@@ -36,6 +36,10 @@ commits.
   credentials.
 - **Control plane on the local machine** first; hosts inventory (local now; remote
   workers later) with labels and health.
+- **Built-in container engine** (done): rootless namespaces + overlayfs + cgroups v2,
+  own OCI registry client; Docker as an optional engine. Next: services with desired
+  state (replicas, restart, health checks), private networks between containers,
+  exec, seccomp.
 - **Docker nodes** over the Engine API: images, containers, networks, volumes, logs,
   exec. (done: idempotent run/ensure with `changed`/`action` results)
 - **Check/apply** in the node contract and a plan view in executions.

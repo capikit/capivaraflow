@@ -1,0 +1,424 @@
+package container
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// InitArg is the hidden first argument that turns the llmflow binary into a
+// container's init process (PID 1 inside the container).
+const InitArg = "__container-init"
+
+// initConfig is what the engine tells init (config.json in the container dir).
+type initConfig struct {
+	Lower    string   `json:"lower"`
+	Upper    string   `json:"upper"`
+	Work     string   `json:"work"`
+	Merged   string   `json:"merged"`
+	Args     []string `json:"args"`
+	Env      []string `json:"env"`
+	WorkDir  string   `json:"workDir"`
+	Hostname string   `json:"hostname"`
+	Network  string   `json:"network"`
+	Mounts   []Mount  `json:"mounts"`
+	UID      int      `json:"uid"`
+	GID      int      `json:"gid"`
+}
+
+// logRecord is one line of log.jsonl.
+type logRecord struct {
+	T time.Time `json:"t"`
+	S string    `json:"s"`
+	M string    `json:"m"`
+}
+
+// InitMain runs inside the new namespaces. It never returns.
+func InitMain(dir string) {
+	code, err := runInit(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "llmflow container init:", err)
+		if code == 0 {
+			code = 125
+		}
+	}
+	os.Exit(code)
+}
+
+func runInit(dir string) (int, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err != nil {
+		return 125, err
+	}
+	var cfg initConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return 125, err
+	}
+	// Everything that lives on the host side is opened before pivot_root.
+	logf, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 125, err
+	}
+	exitf, err := os.OpenFile(filepath.Join(dir, "exit"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 125, err
+	}
+	dirf, err := os.Open(dir)
+	if err != nil {
+		return 125, err
+	}
+	sock := fmt.Sprintf("/proc/self/fd/%d/ctl.sock", dirf.Fd())
+	_ = os.Remove(sock)
+	ctl, err := net.Listen("unix", sock)
+	if err != nil {
+		return 125, fmt.Errorf("control socket: %w", err)
+	}
+	if err := setupRoot(cfg); err != nil {
+		return 125, err
+	}
+	if cfg.Hostname != "" {
+		_ = syscall.Sethostname([]byte(cfg.Hostname))
+	}
+	if cfg.Network == NetworkNone {
+		if err := loopbackUp(); err != nil {
+			return 125, fmt.Errorf("loopback: %w", err)
+		}
+	}
+	// Wait for the engine (cgroup placement) before starting the workload.
+	if gate := os.NewFile(3, "gate"); gate != nil {
+		b := make([]byte, 1)
+		_, _ = gate.Read(b)
+		gate.Close()
+	}
+	go serveControl(ctl)
+	return supervise(cfg, logf, exitf)
+}
+
+// setupRoot builds the container's filesystem and switches into it.
+func setupRoot(cfg initConfig) error {
+	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("make / private: %w", err)
+	}
+	m := cfg.Merged
+	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", cfg.Lower, cfg.Upper, cfg.Work)
+	if err := syscall.Mount("overlay", m, "overlay", 0, opts+",userxattr"); err != nil {
+		if err2 := syscall.Mount("overlay", m, "overlay", 0, opts); err2 != nil {
+			return fmt.Errorf("overlay mount: %w", err)
+		}
+	}
+	for _, d := range []string{"proc", "dev", "sys", "tmp", "etc", "run"} {
+		_ = os.MkdirAll(filepath.Join(m, d), 0o755)
+	}
+	_ = os.Chmod(filepath.Join(m, "tmp"), 0o1777)
+	if err := syscall.Mount("proc", filepath.Join(m, "proc"), "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
+		return fmt.Errorf("mount /proc: %w", err)
+	}
+	if cfg.Network == NetworkNone {
+		if err := syscall.Mount("sysfs", filepath.Join(m, "sys"), "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
+			_ = syscall.Mount("/sys", filepath.Join(m, "sys"), "", syscall.MS_BIND|syscall.MS_REC, "")
+		}
+	} else {
+		_ = syscall.Mount("/sys", filepath.Join(m, "sys"), "", syscall.MS_BIND|syscall.MS_REC, "")
+	}
+	if err := setupDev(filepath.Join(m, "dev")); err != nil {
+		return err
+	}
+	for _, mt := range cfg.Mounts {
+		target := filepath.Join(m, filepath.Clean("/"+mt.Target))
+		fi, err := os.Stat(mt.Source)
+		if err != nil {
+			return fmt.Errorf("mount %s: %w", mt.Source, err)
+		}
+		if fi.IsDir() {
+			_ = os.MkdirAll(target, 0o755)
+		} else {
+			_ = os.MkdirAll(filepath.Dir(target), 0o755)
+			if f, err := os.OpenFile(target, os.O_CREATE, 0o644); err == nil {
+				f.Close()
+			}
+		}
+		if err := syscall.Mount(mt.Source, target, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
+			return fmt.Errorf("mount %s: %w", mt.Source, err)
+		}
+		if mt.ReadOnly {
+			_ = syscall.Mount("", target, "", syscall.MS_BIND|syscall.MS_REMOUNT|syscall.MS_RDONLY, "")
+		}
+	}
+	writeEtc(m, cfg)
+	if err := os.Chdir(m); err != nil {
+		return err
+	}
+	// pivot_root(".", ".") stacks the old root under the new one; detaching
+	// it leaves only the container's filesystem.
+	if err := syscall.PivotRoot(".", "."); err != nil {
+		return fmt.Errorf("pivot_root: %w", err)
+	}
+	if err := syscall.Unmount(".", syscall.MNT_DETACH); err != nil {
+		return fmt.Errorf("detach old root: %w", err)
+	}
+	return os.Chdir("/")
+}
+
+func setupDev(dev string) error {
+	if err := syscall.Mount("tmpfs", dev, "tmpfs", syscall.MS_NOSUID|syscall.MS_STRICTATIME, "mode=755,size=65536k"); err != nil {
+		return fmt.Errorf("mount /dev: %w", err)
+	}
+	for _, n := range []string{"null", "zero", "full", "random", "urandom", "tty"} {
+		p := filepath.Join(dev, n)
+		f, err := os.OpenFile(p, os.O_CREATE, 0o666)
+		if err != nil {
+			return err
+		}
+		f.Close()
+		if err := syscall.Mount("/dev/"+n, p, "", syscall.MS_BIND, ""); err != nil {
+			_ = os.Remove(p)
+		}
+	}
+	_ = os.MkdirAll(filepath.Join(dev, "pts"), 0o755)
+	if err := syscall.Mount("devpts", filepath.Join(dev, "pts"), "devpts", syscall.MS_NOSUID|syscall.MS_NOEXEC, "newinstance,ptmxmode=0666,mode=0620"); err == nil {
+		_ = os.Symlink("pts/ptmx", filepath.Join(dev, "ptmx"))
+	}
+	_ = os.MkdirAll(filepath.Join(dev, "shm"), 0o1777)
+	_ = syscall.Mount("shm", filepath.Join(dev, "shm"), "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, "mode=1777,size=65536k")
+	_ = os.MkdirAll(filepath.Join(dev, "mqueue"), 0o755)
+	for name, target := range map[string]string{"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2"} {
+		_ = os.Symlink(target, filepath.Join(dev, name))
+	}
+	return nil
+}
+
+// writeEtc gives the container a hostname, hosts and DNS configuration.
+func writeEtc(root string, cfg initConfig) {
+	etc := filepath.Join(root, "etc")
+	host := cfg.Hostname
+	if host == "" {
+		host = "container"
+	}
+	_ = os.Remove(filepath.Join(etc, "hostname"))
+	_ = os.WriteFile(filepath.Join(etc, "hostname"), []byte(host+"\n"), 0o644)
+	if cfg.Network == NetworkHost {
+		if b, err := os.ReadFile("/etc/hosts"); err == nil {
+			_ = os.Remove(filepath.Join(etc, "hosts"))
+			_ = os.WriteFile(filepath.Join(etc, "hosts"), b, 0o644)
+		}
+	} else {
+		_ = os.Remove(filepath.Join(etc, "hosts"))
+		_ = os.WriteFile(filepath.Join(etc, "hosts"), []byte("127.0.0.1\tlocalhost "+host+"\n::1\tlocalhost ip6-localhost ip6-loopback\n"), 0o644)
+	}
+	// systemd-resolved points at a loopback stub the container cannot reach
+	// from its own network; use the real upstream list when there is one.
+	resolv := "/etc/resolv.conf"
+	if _, err := os.Stat("/run/systemd/resolve/resolv.conf"); err == nil {
+		if b, _ := os.ReadFile(resolv); strings.Contains(string(b), "127.0.0.53") && cfg.Network != NetworkHost {
+			resolv = "/run/systemd/resolve/resolv.conf"
+		}
+	}
+	if b, err := os.ReadFile(resolv); err == nil {
+		_ = os.Remove(filepath.Join(etc, "resolv.conf"))
+		_ = os.WriteFile(filepath.Join(etc, "resolv.conf"), b, 0o644)
+	}
+}
+
+// supervise starts the workload as PID 2, forwards signals, reaps orphans,
+// copies output to the log and exits with the workload's status.
+func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
+	if len(cfg.Args) == 0 {
+		return 125, fmt.Errorf("no command to run (the image has no CMD; give one)")
+	}
+	for _, kv := range cfg.Env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "PATH" {
+			os.Setenv("PATH", v)
+		}
+	}
+	prog := cfg.Args[0]
+	if !strings.Contains(prog, "/") {
+		p, err := exec.LookPath(prog)
+		if err != nil {
+			writeLog(logf, &sync.Mutex{}, "stderr", fmt.Sprintf("llmflow: %s: command not found", prog))
+			fmt.Fprintf(exitf, "127")
+			return 127, nil
+		}
+		prog = p
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return 125, err
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		return 125, err
+	}
+	devnull, _ := os.Open("/dev/null")
+	wd := cfg.WorkDir
+	if wd == "" {
+		wd = "/"
+	}
+	_ = os.MkdirAll(wd, 0o755)
+	attr := &syscall.SysProcAttr{Setpgid: true}
+	if cfg.UID != 0 || cfg.GID != 0 {
+		attr.Credential = &syscall.Credential{Uid: uint32(cfg.UID), Gid: uint32(cfg.GID), NoSetGroups: true}
+	}
+	proc, err := os.StartProcess(prog, cfg.Args, &os.ProcAttr{Dir: wd, Env: cfg.Env, Files: []*os.File{devnull, outW, errW}, Sys: attr})
+	outW.Close()
+	errW.Close()
+	if err != nil {
+		writeLog(logf, &sync.Mutex{}, "stderr", "llmflow: start "+cfg.Args[0]+": "+err.Error())
+		fmt.Fprintf(exitf, "126")
+		return 126, nil
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for stream, r := range map[string]*os.File{"stdout": outR, "stderr": errR} {
+		wg.Add(1)
+		go func(stream string, r *os.File) {
+			defer wg.Done()
+			copyLines(logf, &mu, stream, r)
+		}(stream, r)
+	}
+
+	sigs := make(chan os.Signal, 16)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGCHLD)
+	code := -1
+	for code < 0 {
+		sig := <-sigs
+		if sig != syscall.SIGCHLD {
+			_ = syscall.Kill(-proc.Pid, sig.(syscall.Signal))
+			continue
+		}
+		for {
+			var ws syscall.WaitStatus
+			pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
+			if pid <= 0 || err != nil {
+				break
+			}
+			if pid == proc.Pid {
+				switch {
+				case ws.Exited():
+					code = ws.ExitStatus()
+				case ws.Signaled():
+					code = 128 + int(ws.Signal())
+				default:
+					code = 1
+				}
+			}
+		}
+	}
+	// Give the log copiers a moment: daemons may still hold the pipes.
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+	}
+	fmt.Fprintf(exitf, "%d", code)
+	exitf.Sync()
+	return code, nil
+}
+
+const maxLogBytes = 64 << 20
+
+func copyLines(w *os.File, mu *sync.Mutex, stream string, r io.Reader) {
+	br := bufio.NewReaderSize(r, 64<<10)
+	for {
+		line, err := br.ReadSlice('\n')
+		if len(line) > 0 {
+			text := strings.TrimRight(string(line), "\r\n")
+			writeLog(w, mu, stream, text)
+		}
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func writeLog(w *os.File, mu *sync.Mutex, stream, text string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if fi, err := w.Stat(); err == nil && fi.Size() > maxLogBytes {
+		return // keep the head; the engine reports the log is full
+	}
+	b, _ := json.Marshal(logRecord{T: time.Now().UTC(), S: stream, M: text})
+	_, _ = w.Write(append(b, '\n'))
+}
+
+// serveControl answers the engine's requests through ctl.sock. Today it
+// dials ports inside the container's network and hands the connected socket
+// back, which is how published ports work without root.
+func serveControl(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			line, err := bufio.NewReader(c).ReadString('\n')
+			if err != nil {
+				return
+			}
+			f := strings.Fields(line)
+			if len(f) != 3 || f[0] != "dial" || f[1] != "tcp" {
+				fmt.Fprintf(c, "error bad request\n")
+				return
+			}
+			port, err := strconv.Atoi(f[2])
+			if err != nil || port <= 0 || port > 65535 {
+				fmt.Fprintf(c, "error bad port\n")
+				return
+			}
+			tc, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", f[2]), 5*time.Second)
+			if err != nil {
+				fmt.Fprintf(c, "error %s\n", err)
+				return
+			}
+			defer tc.Close()
+			tf, err := tc.(*net.TCPConn).File()
+			if err != nil {
+				fmt.Fprintf(c, "error %s\n", err)
+				return
+			}
+			defer tf.Close()
+			uc := c.(*net.UnixConn)
+			_, _, _ = uc.WriteMsgUnix([]byte("k"), syscall.UnixRights(int(tf.Fd())), nil)
+		}(c)
+	}
+}
+
+// loopbackUp brings "lo" up in a fresh network namespace.
+func loopbackUp() error {
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	var ifr struct {
+		name  [16]byte
+		flags uint16
+		_     [22]byte
+	}
+	copy(ifr.name[:], "lo")
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), syscall.SIOCGIFFLAGS, uintptr(unsafe.Pointer(&ifr))); e != 0 {
+		return e
+	}
+	ifr.flags |= syscall.IFF_UP | syscall.IFF_RUNNING
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), syscall.SIOCSIFFLAGS, uintptr(unsafe.Pointer(&ifr))); e != 0 {
+		return e
+	}
+	return nil
+}

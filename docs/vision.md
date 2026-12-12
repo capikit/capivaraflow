@@ -9,6 +9,13 @@ by an AI assistant on a visual canvas:
 | **Development** | build real application interfaces, assembled by the AI from prebuilt blocks | Appsmith, Retool, Budibase |
 | **Infrastructure** | containers, servers, networks, jobs and deployments, integrating with these tools and replacing part of their work | Ansible, Docker, k3s, Jenkins |
 
+**Why it exists.** With AI, many people stopped believing in their own role in
+building software. llmflow is a place where people and AI build and maintain things
+together, with the same capabilities: everything the assistant can do, a person can do
+on the canvas, and the other way round. Because the platform does the heavy work in
+well-engineered blocks, even small local models can build applications and run
+infrastructure: the AI only assembles workflows from blocks that already work.
+
 The owner states *what*; this page records *how* we intend to build it. Nothing below
 the "Today" section exists yet. The owner's decisions are listed at the end.
 
@@ -202,6 +209,13 @@ One assistant builds all three on the same canvas.
    exist, each language runs in its runtime image.
 6. **Organisation:** **projects** with **folders**, like a software repository, so
    large automations are split into workflows that call each other.
+7. **Own container runtime:** llmflow orchestrates its own containers the way k3s
+   does, without depending on Docker being installed: the binary keeps working with no
+   external software, as SQLite keeps it free of system libraries. Implemented as the
+   built-in engine (Linux namespaces, overlayfs, cgroups v2, own OCI registry client);
+   Docker is an optional engine.
+8. **Audit:** detailed logs and an audit trail per project, beyond executions: who
+   changed, ran or published what, and every infrastructure change.
 
 ## How organisation works
 

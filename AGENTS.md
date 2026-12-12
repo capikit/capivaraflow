@@ -14,9 +14,9 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
 3. **Infrastructure**: containers, servers, networks, deployments.
 
-Pillar 1 is implemented. Pillar 3 (infrastructure) has started: idempotent Docker
-nodes and a Code block that runs many languages in containers, plus SSH, AWX, Jenkins
-and local shell nodes. The vision and how each pillar will be built are in
+Pillar 1 is implemented. Pillar 3 (infrastructure) has started: a built-in container
+engine (no Docker needed), idempotent Container and Docker nodes, a Code block that
+runs many languages in containers, plus SSH, AWX, Jenkins and local shell nodes. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Working with the owner
@@ -48,7 +48,9 @@ and local shell nodes. The vision and how each pillar will be built are in
 - **The master key never touches disk through llmflow**. It comes only from
   `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file`. Never add a
   fallback that generates or stores it. See [docs/security.md](docs/security.md).
-- **Single self-contained binary**:
+- **Single self-contained binary**, and it must keep working without external software
+  (no Docker, no system libraries): optional integrations degrade gracefully.
+- Binary details:
   - Go with `CGO_ENABLED=0`, frontend embedded;
   - workers are goroutines, not separate services;
   - the CLI uses **cobra + viper**.
@@ -85,6 +87,8 @@ internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
+internal/oci            OCI image registry client and image store (pull, import, unpack)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA, Codex CLI)

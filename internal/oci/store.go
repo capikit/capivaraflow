@@ -1,0 +1,551 @@
+package oci
+
+import (
+	"archive/tar"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ErrNotFound means the image is not in the local store.
+var ErrNotFound = errors.New("image not found")
+
+// Image is an unpacked image ready to run.
+type Image struct {
+	ID      string      `json:"id"` // sha256 of the config
+	Refs    []string    `json:"refs"`
+	Config  ImageConfig `json:"config"`
+	Size    int64       `json:"size"` // compressed layers, as downloaded
+	Created time.Time   `json:"created"`
+	Rootfs  string      `json:"-"`
+}
+
+// Store keeps images under one directory:
+//
+//	images/<id>/rootfs      the flattened root filesystem (read-only lower layer)
+//	images/<id>/image.json  metadata
+//	refs.json               name -> id
+//	tmp/                    downloads in progress
+type Store struct {
+	root  string
+	chown bool
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+// NewStore opens (creating) a store. chown restores file owners, which only
+// root can do; rootless stores leave everything owned by the llmflow user.
+func NewStore(root string) (*Store, error) {
+	for _, d := range []string{"images", "tmp"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
+			return nil, err
+		}
+	}
+	// Leftovers of interrupted pulls.
+	if entries, err := os.ReadDir(filepath.Join(root, "tmp")); err == nil {
+		for _, e := range entries {
+			_ = removeAll(filepath.Join(root, "tmp", e.Name()))
+		}
+	}
+	return &Store{root: root, chown: os.Geteuid() == 0, locks: map[string]*sync.Mutex{}}, nil
+}
+
+// Progress reports pull steps to a node log.
+type Progress func(format string, args ...any)
+
+func (s *Store) refLock(key string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, ok := s.locks[key]
+	if !ok {
+		l = &sync.Mutex{}
+		s.locks[key] = l
+	}
+	return l
+}
+
+// Get finds a local image by name or id.
+func (s *Store) Get(name string) (Image, error) {
+	id := strings.TrimPrefix(name, "sha256:")
+	if len(id) == 64 {
+		if img, err := s.load(id); err == nil {
+			return img, nil
+		}
+	}
+	ref, err := ParseReference(name)
+	if err != nil {
+		return Image{}, err
+	}
+	refs, err := s.refs()
+	if err != nil {
+		return Image{}, err
+	}
+	if id, ok := refs[ref.String()]; ok {
+		return s.load(id)
+	}
+	return Image{}, ErrNotFound
+}
+
+// Ensure returns the local image, pulling it when missing (or always).
+func (s *Store) Ensure(ctx context.Context, name string, auth Auth, always bool, progress Progress) (Image, error) {
+	if !always {
+		if img, err := s.Get(name); err == nil {
+			return img, nil
+		}
+	}
+	return s.Pull(ctx, name, auth, progress)
+}
+
+// Pull downloads an image and unpacks it. Layers are verified against their
+// digests and discarded after unpacking; only the root filesystem is kept.
+func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progress) (Image, error) {
+	if progress == nil {
+		progress = func(string, ...any) {}
+	}
+	ref, err := ParseReference(name)
+	if err != nil {
+		return Image{}, err
+	}
+	l := s.refLock(ref.String())
+	l.Lock()
+	defer l.Unlock()
+
+	c := newClient(ref, auth)
+	m, _, err := c.manifest(ctx)
+	if err != nil {
+		return Image{}, err
+	}
+	id := strings.TrimPrefix(m.Config.Digest, "sha256:")
+	if img, err := s.load(id); err == nil {
+		return img, s.tag(ref, id)
+	}
+	cfgBody, err := c.blob(ctx, m.Config.Digest)
+	if err != nil {
+		return Image{}, err
+	}
+	cfgRaw, err := readVerified(cfgBody, m.Config.Digest, 1<<22)
+	if err != nil {
+		return Image{}, err
+	}
+	var total int64
+	for _, l := range m.Layers {
+		total += l.Size
+	}
+	progress("pulling %s: %d layers, %s", ref.Short(), len(m.Layers), humanSize(total))
+	return s.unpack(ref, cfgRaw, m.Layers, func(i int, d Descriptor) (io.ReadCloser, error) {
+		progress("layer %d/%d %s (%s)", i+1, len(m.Layers), d.Digest[7:19], humanSize(d.Size))
+		return c.blob(ctx, d.Digest)
+	})
+}
+
+// unpack builds images/<id>/rootfs from layers fetched by open, atomically.
+func (s *Store) unpack(ref Reference, cfgRaw []byte, layers []Descriptor, open func(int, Descriptor) (io.ReadCloser, error)) (Image, error) {
+	var cfg ImageConfig
+	if err := json.Unmarshal(cfgRaw, &cfg); err != nil {
+		return Image{}, fmt.Errorf("bad image config: %w", err)
+	}
+	if cfg.OS != "" && cfg.OS != "linux" {
+		return Image{}, fmt.Errorf("image %s is for %s, not linux", ref.Short(), cfg.OS)
+	}
+	sum := sha256.Sum256(cfgRaw)
+	id := hex.EncodeToString(sum[:])
+	tmp, err := os.MkdirTemp(filepath.Join(s.root, "tmp"), id[:12]+"-")
+	if err != nil {
+		return Image{}, err
+	}
+	defer removeAll(tmp)
+	rootfs := filepath.Join(tmp, "rootfs")
+	if err := os.Mkdir(rootfs, 0o755); err != nil {
+		return Image{}, err
+	}
+	var size int64
+	for i, d := range layers {
+		rc, err := open(i, d)
+		if err != nil {
+			return Image{}, err
+		}
+		vr := newVerifier(rc, d.Digest)
+		err = applyLayer(rootfs, vr, d.MediaType, s.chown)
+		if err == nil {
+			err = vr.check()
+		}
+		rc.Close()
+		if err != nil {
+			return Image{}, fmt.Errorf("layer %d of %s: %w", i+1, ref.Short(), err)
+		}
+		size += vr.n
+	}
+	img := Image{ID: id, Config: cfg, Size: size, Created: time.Now().UTC()}
+	meta, _ := json.MarshalIndent(img, "", "  ")
+	if err := os.WriteFile(filepath.Join(tmp, "image.json"), meta, 0o600); err != nil {
+		return Image{}, err
+	}
+	dst := filepath.Join(s.root, "images", id)
+	if err := os.Rename(tmp, dst); err != nil {
+		if _, statErr := os.Stat(dst); statErr != nil {
+			return Image{}, err
+		}
+	}
+	if err := s.tag(ref, id); err != nil {
+		return Image{}, err
+	}
+	return s.load(id)
+}
+
+// Import loads an image saved with "docker save" (or any OCI image layout in
+// a tar). It lets air-gapped hosts run images without a registry.
+func (s *Store) Import(tarPath, name string) (Image, error) {
+	tmp, err := os.MkdirTemp(filepath.Join(s.root, "tmp"), "import-")
+	if err != nil {
+		return Image{}, err
+	}
+	defer removeAll(tmp)
+	if err := extractPlain(tarPath, tmp); err != nil {
+		return Image{}, err
+	}
+	read := func(p string) ([]byte, error) {
+		full, err := secureJoin(tmp, p)
+		if err != nil {
+			return nil, err
+		}
+		return os.ReadFile(full)
+	}
+	blob := func(digest string) string { return "blobs/sha256/" + strings.TrimPrefix(digest, "sha256:") }
+
+	var cfgRaw []byte
+	var layers []Descriptor
+	var paths []string
+	var tags []string
+	if raw, err := read("manifest.json"); err == nil { // docker save
+		var dm []struct {
+			Config   string
+			RepoTags []string
+			Layers   []string
+		}
+		if err := json.Unmarshal(raw, &dm); err != nil || len(dm) == 0 {
+			return Image{}, fmt.Errorf("import: bad manifest.json")
+		}
+		if cfgRaw, err = read(dm[0].Config); err != nil {
+			return Image{}, err
+		}
+		tags = dm[0].RepoTags
+		for _, l := range dm[0].Layers {
+			layers = append(layers, Descriptor{})
+			paths = append(paths, l)
+		}
+	} else if raw, err := read("index.json"); err == nil { // OCI layout
+		var idx Manifest
+		if err := json.Unmarshal(raw, &idx); err != nil || len(idx.Manifests) == 0 {
+			return Image{}, fmt.Errorf("import: bad index.json")
+		}
+		d := idx.Manifests[0]
+		for depth := 0; depth < 3; depth++ {
+			raw, err := read(blob(d.Digest))
+			if err != nil {
+				return Image{}, err
+			}
+			var m Manifest
+			if err := json.Unmarshal(raw, &m); err != nil {
+				return Image{}, err
+			}
+			if len(m.Manifests) == 0 {
+				if cfgRaw, err = read(blob(m.Config.Digest)); err != nil {
+					return Image{}, err
+				}
+				for _, l := range m.Layers {
+					layers = append(layers, l)
+					paths = append(paths, blob(l.Digest))
+				}
+				break
+			}
+			if d, err = pickPlatform(m.Manifests); err != nil {
+				return Image{}, err
+			}
+		}
+	} else {
+		return Image{}, fmt.Errorf("import: not a docker save or OCI layout archive")
+	}
+	if cfgRaw == nil {
+		return Image{}, fmt.Errorf("import: no image found")
+	}
+	if name == "" && len(tags) > 0 {
+		name = tags[0]
+	}
+	if name == "" {
+		return Image{}, fmt.Errorf("import: give the image a name")
+	}
+	ref, err := ParseReference(name)
+	if err != nil {
+		return Image{}, err
+	}
+	return s.unpack(ref, cfgRaw, layers, func(i int, d Descriptor) (io.ReadCloser, error) {
+		full, err := secureJoin(tmp, paths[i])
+		if err != nil {
+			return nil, err
+		}
+		return os.Open(full)
+	})
+}
+
+// List returns all local images.
+func (s *Store) List() ([]Image, error) {
+	entries, err := os.ReadDir(filepath.Join(s.root, "images"))
+	if err != nil {
+		return nil, err
+	}
+	var out []Image
+	for _, e := range entries {
+		if img, err := s.load(e.Name()); err == nil {
+			out = append(out, img)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
+	return out, nil
+}
+
+// Remove deletes a name; the image itself goes when no name is left (or
+// when removed by id). inUse reports images still used by containers.
+func (s *Store) Remove(name string, inUse func(id string) bool) (bool, error) {
+	img, err := s.Get(name)
+	if err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refs, err := s.refsLocked()
+	if err != nil {
+		return false, err
+	}
+	byID := len(strings.TrimPrefix(name, "sha256:")) == 64
+	if !byID {
+		r, _ := ParseReference(name)
+		delete(refs, r.String())
+	}
+	left := 0
+	for k, v := range refs {
+		if v == img.ID {
+			if byID {
+				delete(refs, k)
+			} else {
+				left++
+			}
+		}
+	}
+	if err := s.writeRefs(refs); err != nil {
+		return false, err
+	}
+	if left > 0 {
+		return false, nil
+	}
+	if inUse != nil && inUse(img.ID) {
+		return false, fmt.Errorf("image %s is used by a container", shortID(img.ID))
+	}
+	return true, removeAll(filepath.Join(s.root, "images", img.ID))
+}
+
+// DiskUsage sums the unpacked images.
+func (s *Store) DiskUsage() int64 {
+	var n int64
+	_ = filepath.WalkDir(filepath.Join(s.root, "images"), func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+func (s *Store) load(id string) (Image, error) {
+	if len(id) != 64 || strings.ContainsAny(id, "/.") {
+		return Image{}, ErrNotFound
+	}
+	dir := filepath.Join(s.root, "images", id)
+	raw, err := os.ReadFile(filepath.Join(dir, "image.json"))
+	if err != nil {
+		return Image{}, ErrNotFound
+	}
+	var img Image
+	if err := json.Unmarshal(raw, &img); err != nil {
+		return Image{}, err
+	}
+	img.Rootfs = filepath.Join(dir, "rootfs")
+	refs, _ := s.refs()
+	for k, v := range refs {
+		if v == id {
+			r, _ := ParseReference(k)
+			img.Refs = append(img.Refs, r.Short())
+		}
+	}
+	sort.Strings(img.Refs)
+	return img, nil
+}
+
+func (s *Store) refs() (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refsLocked()
+}
+
+func (s *Store) refsLocked() (map[string]string, error) {
+	raw, err := os.ReadFile(filepath.Join(s.root, "refs.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]string{}
+	return m, json.Unmarshal(raw, &m)
+}
+
+func (s *Store) writeRefs(m map[string]string) error {
+	raw, _ := json.MarshalIndent(m, "", "  ")
+	tmp := filepath.Join(s.root, "refs.json.tmp")
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(s.root, "refs.json"))
+}
+
+func (s *Store) tag(ref Reference, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refs, err := s.refsLocked()
+	if err != nil {
+		return err
+	}
+	refs[ref.String()] = id
+	if ref.Digest == "" {
+		return s.writeRefs(refs)
+	}
+	return s.writeRefs(refs)
+}
+
+// verifier hashes a blob while it is read.
+type verifier struct {
+	r      io.Reader
+	h      hash.Hash
+	digest string
+	n      int64
+}
+
+func newVerifier(r io.Reader, digest string) *verifier {
+	v := &verifier{h: sha256.New(), digest: digest}
+	v.r = io.TeeReader(r, writerFunc(func(b []byte) (int, error) {
+		v.n += int64(len(b))
+		return v.h.Write(b)
+	}))
+	return v
+}
+
+func (v *verifier) Read(b []byte) (int, error) { return v.r.Read(b) }
+
+func (v *verifier) check() error {
+	_, _ = io.Copy(io.Discard, v.r)
+	if v.digest == "" {
+		return nil // docker save layers are addressed by path
+	}
+	if got := "sha256:" + hex.EncodeToString(v.h.Sum(nil)); got != v.digest {
+		return fmt.Errorf("digest mismatch: got %s, want %s", got[:19], v.digest[:19])
+	}
+	return nil
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+func readVerified(rc io.ReadCloser, digest string, max int64) ([]byte, error) {
+	defer rc.Close()
+	v := newVerifier(io.LimitReader(rc, max), digest)
+	b, err := io.ReadAll(v)
+	if err != nil {
+		return nil, err
+	}
+	return b, v.check()
+}
+
+// extractPlain unpacks an archive of regular files and directories.
+func extractPlain(tarPath, dst string) error {
+	f, err := os.Open(tarPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	tr := tar.NewReader(f)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		name := path.Clean("/" + hdr.Name)
+		target := filepath.Join(dst, filepath.FromSlash(name))
+		switch hdr.Typeflag {
+		case tar.TypeDir:
+			if err := os.MkdirAll(target, 0o700); err != nil {
+				return err
+			}
+		case tar.TypeReg, tar.TypeRegA:
+			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+				return err
+			}
+			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(out, tr)
+			out.Close()
+			if err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// removeAll also clears directories a layer left without write permission.
+func removeAll(p string) error {
+	_ = filepath.WalkDir(p, func(q string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(q, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(p)
+}
+
+func shortID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
+}

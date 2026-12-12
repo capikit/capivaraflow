@@ -96,7 +96,8 @@ assistant only builds and edits workflows; humans can review and change every st
 The Code node is one block with an open-ended language list:
 - **JavaScript** runs in the goja sandbox (no network or filesystem), instantly.
 - **Container languages** (`script.Runtime`) run in a throwaway container of the
-  language's image through `script.ContainerRunner`. Built in: Python, Node.js, Shell,
+  language's image through `script.ContainerRunner`, on llmflow's container engine
+  (see below). Built in: Python, Node.js, Shell,
   Go, Ruby, PHP. Administrators add or override languages with `code_runtimes` in the
   configuration (id, label, image, file, cmd, protocol, editor, starter).
   - Two protocols. `wrapped`: a harness runs the code as a function body with the same
@@ -126,10 +127,40 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 - `$env`, limited to allow-listed variables;
 - `$if` and the `$h` utility helpers.
 
-## Infrastructure (Docker)
+## Container engine
+
+llmflow runs its own containers (Code languages, the *Container* nodes, and later
+services) through `container.Engine`. Two implementations, picked by `container_engine`
+(`auto` by default):
+
+- **Built-in** (`container.Native`, Linux): needs no Docker, root or other software,
+  the way k3s embeds its runtime. `internal/oci` pulls images from any OCI/Docker
+  registry (token or basic auth, digests verified, layers unpacked with whiteouts, paths
+  confined to the image root) and keeps one flattened root filesystem per image; `docker
+  save` archives can be imported offline. Each container is:
+  - the llmflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
+    new user, mount, PID, UTS, IPC and (for the `none` network) network namespaces;
+  - an overlay of the image (read-only lower) and a per-container upper directory,
+    then `pivot_root`, fresh `/proc`, a minimal `/dev`, hostname, hosts and DNS files;
+  - the llmflow user mapped to root inside, so it runs without privileges on the host;
+  - its output kept as JSON lines (`log.jsonl`), its state in `state.json`.
+  Networks: `none` (isolated, loopback only; published ports are forwarded by llmflow:
+  init dials the port inside the container and passes the socket back over
+  `ctl.sock`) and `host` (shares the host network, outbound access). Memory, CPU and
+  process limits use cgroup v2 when llmflow owns a delegated cgroup (a systemd service
+  with `Delegate=yes`); otherwise they are reported as not enforced. Containers keep
+  running across llmflow restarts and are adopted again on start.
+- **Docker** (`container.Docker`): the same operations on a Docker daemon, used when
+  `container_engine: docker`, or by `auto` when the built-in engine is unavailable and
+  `allow_docker` is on.
+
+Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name>/`).
+
+## Docker integration
 
 `internal/docker` is a small Docker Engine API client over the daemon socket (standard
-library only). The engine gets it when `allow_docker` is on, and nodes reach it via
+library only). It backs the Docker engine above and the *Docker* nodes, which manage an
+existing Docker host (local or remote) directly. The engine gets it when `allow_docker` is on, and nodes reach it via
 `Context.Docker()`. Infrastructure nodes (`docker.container`, `docker.exec`,
 `docker.image`, `docker.network`, `docker.volume`) are **idempotent**:
 - `run` creates a container, or recreates it only when its spec changed (a hash of the

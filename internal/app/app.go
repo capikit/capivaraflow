@@ -10,12 +10,14 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"llmflow/internal/agent"
 	"llmflow/internal/api"
 	"llmflow/internal/config"
+	"llmflow/internal/container"
 	"llmflow/internal/crypto"
 	"llmflow/internal/docker"
 	"llmflow/internal/engine"
@@ -140,9 +142,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		}
 		cancel()
 	}
+	ctrs, err := containerEngine(cfg, dock, log)
+	if err != nil {
+		return nil, err
+	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python,
-		Docker: dock, Runtimes: script.RuntimeMap(runtimes)}, log)
+		Docker: dock, Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}, log)
 	ag := agent.New(st, eng, mgr, bus, log)
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {
@@ -213,4 +219,42 @@ func (a *App) maintenance(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// containerEngine picks what runs llmflow's own containers. "auto" prefers
+// the built-in engine (no extra software), then Docker when it is enabled.
+func containerEngine(cfg *config.Config, dock *docker.Client, log *slog.Logger) (container.Engine, error) {
+	mode := strings.ToLower(strings.TrimSpace(cfg.ContainerEngine))
+	switch mode {
+	case "off", "none", "disabled":
+		log.Info("containers are disabled")
+		return nil, nil
+	case "docker":
+		if dock == nil {
+			return nil, fmt.Errorf("container_engine is docker, but Docker is not enabled (set allow_docker)")
+		}
+		log.Info("containers run on Docker", "host", cfg.DockerHost)
+		return container.Docker{C: dock}, nil
+	case "", "auto", "builtin", "built-in":
+	default:
+		return nil, fmt.Errorf("container_engine must be auto, builtin, docker or off (got %q)", cfg.ContainerEngine)
+	}
+	n, err := container.NewNative(filepath.Join(cfg.DataDir, "containers"), log)
+	if err == nil {
+		if note := n.LimitsNote(); note != "" {
+			log.Info("built-in container engine ready", "limits", note)
+		} else {
+			log.Info("built-in container engine ready", "limits", "enforced")
+		}
+		return n, nil
+	}
+	if mode == "builtin" || mode == "built-in" {
+		return nil, err
+	}
+	if dock != nil {
+		log.Info("built-in container engine unavailable; using Docker", "reason", err)
+		return container.Docker{C: dock}, nil
+	}
+	log.Warn("containers are unavailable", "reason", err)
+	return nil, nil
 }

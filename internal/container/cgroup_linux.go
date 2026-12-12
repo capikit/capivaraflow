@@ -1,0 +1,127 @@
+package container
+
+import (
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+)
+
+// cgroups places containers in cgroup v2 groups for memory, CPU and process
+// limits. It needs a cgroup delegated to llmflow (a systemd service with
+// Delegate=yes). llmflow first moves itself to a "llmflow" leaf so its own
+// group may hold children; it only does that when it is alone in the group,
+// so it never moves processes that are not its own.
+type cgroups struct {
+	base string // where container groups go; "" when limits are off
+	note string
+	log  *slog.Logger
+}
+
+const cgroupRoot = "/sys/fs/cgroup"
+
+func newCgroups(log *slog.Logger) *cgroups {
+	cg := &cgroups{log: log}
+	raw, err := os.ReadFile("/proc/self/cgroup")
+	if err != nil {
+		cg.note = "cgroups unavailable"
+		return cg
+	}
+	var rel string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if strings.HasPrefix(line, "0::") {
+			rel = strings.TrimPrefix(line, "0::")
+		}
+	}
+	if rel == "" {
+		cg.note = "cgroup v2 is not in use, so memory and CPU limits are not enforced"
+		return cg
+	}
+	self := filepath.Join(cgroupRoot, rel)
+	if filepath.Base(self) == "llmflow" { // already moved (restart in the same group)
+		self = filepath.Dir(self)
+	}
+	if syscall.Access(self, 2 /* W_OK */) != nil {
+		cg.note = "llmflow's cgroup is not delegated to it, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
+		return cg
+	}
+	procs, _ := os.ReadFile(filepath.Join(self, "cgroup.procs"))
+	others := 0
+	for _, p := range strings.Fields(string(procs)) {
+		if p != strconv.Itoa(os.Getpid()) {
+			others++
+		}
+	}
+	if others > 0 {
+		cg.note = "llmflow shares its cgroup with other programs, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
+		return cg
+	}
+	leaf := filepath.Join(self, "llmflow")
+	if err := os.MkdirAll(leaf, 0o755); err == nil && len(strings.Fields(string(procs))) > 0 {
+		if err := os.WriteFile(filepath.Join(leaf, "cgroup.procs"), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
+			cg.note = "could not prepare cgroups: " + err.Error()
+			return cg
+		}
+	}
+	available, _ := os.ReadFile(filepath.Join(self, "cgroup.controllers"))
+	for _, c := range []string{"memory", "cpu", "pids"} {
+		if strings.Contains(" "+string(available)+" ", " "+c+" ") {
+			_ = os.WriteFile(filepath.Join(self, "cgroup.subtree_control"), []byte("+"+c), 0o644)
+		}
+	}
+	enabled, _ := os.ReadFile(filepath.Join(self, "cgroup.subtree_control"))
+	if !strings.Contains(string(enabled), "memory") {
+		cg.note = "the memory controller is not delegated to llmflow, so limits are not enforced"
+		return cg
+	}
+	if !strings.Contains(string(enabled), "cpu") {
+		cg.note = "the CPU controller is not delegated to llmflow; memory limits are enforced, CPU limits are not"
+	}
+	cg.base = self
+	return cg
+}
+
+// place moves a container's init into its own group with the spec's limits.
+func (cg *cgroups) place(id string, pid int, s Spec) bool {
+	if cg.base == "" {
+		return false
+	}
+	dir := filepath.Join(cg.base, "c-"+id[:12])
+	if err := os.Mkdir(dir, 0o755); err != nil && !os.IsExist(err) {
+		cg.log.Warn("cgroup", "error", err)
+		return false
+	}
+	write := func(file, v string) {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(v), 0o644); err != nil && !os.IsNotExist(err) {
+			cg.log.Debug("cgroup limit", "file", file, "error", err)
+		}
+	}
+	if s.MemoryMB > 0 {
+		write("memory.max", strconv.FormatInt(s.MemoryMB<<20, 10))
+		write("memory.swap.max", "0")
+	}
+	if s.CPUs > 0 {
+		write("cpu.max", fmt.Sprintf("%d 100000", int64(s.CPUs*100000)))
+	}
+	pids := s.Pids
+	if pids <= 0 {
+		pids = 4096
+	}
+	write("pids.max", strconv.FormatInt(pids, 10))
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(strconv.Itoa(pid)), 0o644); err != nil {
+		cg.log.Warn("cgroup placement", "error", err)
+		_ = os.Remove(dir)
+		return false
+	}
+	return true
+}
+
+func (cg *cgroups) remove(id string) {
+	if cg.base == "" || len(id) < 12 {
+		return
+	}
+	_ = os.Remove(filepath.Join(cg.base, "c-"+id[:12]))
+}

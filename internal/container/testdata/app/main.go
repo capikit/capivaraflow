@@ -1,0 +1,41 @@
+// Program app is the workload of the container tests.
+package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"strings"
+	"time"
+)
+
+func main() {
+	switch os.Args[1] {
+	case "echo":
+		fmt.Println("out:", strings.Join(os.Args[2:], " "))
+		fmt.Fprintln(os.Stderr, "err line")
+	case "facts":
+		h, _ := os.Hostname()
+		_, statErr := os.Stat("/tmp/llmflow-test-host-only")
+		in, _ := os.ReadFile("/data/in.txt")
+		_, dialErr := net.DialTimeout("tcp", "1.1.1.1:53", time.Second)
+		fmt.Printf("pid=%d uid=%d host=%s hostfs=%v in=%s net=%v env=%s\n", os.Getpid(), os.Getuid(), h, statErr == nil, in, dialErr == nil, os.Getenv("GREETING"))
+	case "serve":
+		l, err := net.Listen("tcp", "127.0.0.1:"+os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		fmt.Println("listening")
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			fmt.Fprintf(c, "hello from %s\n", os.Getenv("HOSTNAME"))
+			c.Close()
+		}
+	case "exit":
+		os.Exit(7)
+	}
+}

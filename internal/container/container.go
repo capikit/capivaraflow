@@ -1,0 +1,169 @@
+// Package container runs containers for llmflow. Engine is what the rest of
+// llmflow uses; the built-in engine (Linux namespaces, overlayfs, cgroups v2,
+// images pulled by internal/oci) needs no Docker, root or other software, and
+// a Docker engine is available as an alternative.
+package container
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"llmflow/internal/oci"
+)
+
+// Labels llmflow puts on its containers.
+const (
+	LabelManaged   = "io.llmflow.managed"
+	LabelWorkspace = "io.llmflow.workspace"
+	LabelWorkflow  = "io.llmflow.workflow"
+	LabelSpec      = "io.llmflow.spec"
+	LabelRole      = "io.llmflow.role"
+)
+
+// Network modes.
+const (
+	// NetworkNone isolates the container: only loopback, no outbound access;
+	// published ports are forwarded in by llmflow.
+	NetworkNone = "none"
+	// NetworkHost shares the host's network: outbound access works and the
+	// container listens directly on host ports.
+	NetworkHost = "host"
+)
+
+// ErrNotFound means no such container.
+var ErrNotFound = errors.New("container not found")
+
+// ErrUnsupported means the engine cannot run on this host.
+var ErrUnsupported = errors.New("containers are not supported on this host")
+
+// Auth is a registry login.
+type Auth = oci.Auth
+
+// Port publishes a container port on the host.
+type Port struct {
+	HostIP    string `json:"hostIp,omitempty"` // default 127.0.0.1 for "none"; listen address
+	Host      int    `json:"host"`
+	Container int    `json:"container"`
+}
+
+// Mount binds a host path into the container.
+type Mount struct {
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
+}
+
+// Spec describes a container to run.
+type Spec struct {
+	Name       string            `json:"name"`
+	Image      string            `json:"image"`
+	Entrypoint []string          `json:"entrypoint,omitempty"`
+	Cmd        []string          `json:"cmd,omitempty"`
+	Env        map[string]string `json:"env,omitempty"`
+	WorkDir    string            `json:"workDir,omitempty"`
+	User       string            `json:"user,omitempty"`
+	Hostname   string            `json:"hostname,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Network    string            `json:"network,omitempty"`
+	Ports      []Port            `json:"ports,omitempty"`
+	Mounts     []Mount           `json:"mounts,omitempty"`
+	MemoryMB   int64             `json:"memoryMb,omitempty"`
+	CPUs       float64           `json:"cpus,omitempty"`
+	Pids       int64             `json:"pids,omitempty"`
+	// Files are written into the container before it starts (absolute paths).
+	Files map[string][]byte `json:"-"`
+	// AutoRemove deletes the container when it exits.
+	AutoRemove bool `json:"autoRemove,omitempty"`
+}
+
+// Info is a container's current state.
+type Info struct {
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	Image      string            `json:"image"`
+	ImageID    string            `json:"imageId,omitempty"`
+	State      string            `json:"state"` // created | running | exited
+	ExitCode   int               `json:"exitCode"`
+	Pid        int               `json:"pid,omitempty"`
+	CreatedAt  time.Time         `json:"createdAt"`
+	StartedAt  *time.Time        `json:"startedAt,omitempty"`
+	FinishedAt *time.Time        `json:"finishedAt,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Ports      []Port            `json:"ports,omitempty"`
+	Network    string            `json:"network,omitempty"`
+	Engine     string            `json:"engine"`
+	// Limited says whether memory/CPU limits are enforced (cgroups).
+	Limited bool   `json:"limited"`
+	Note    string `json:"note,omitempty"`
+}
+
+// Running reports whether the container runs.
+func (i Info) Running() bool { return i.State == "running" }
+
+// LogLine is one line a container wrote.
+type LogLine struct {
+	Time   time.Time `json:"time"`
+	Stream string    `json:"stream"` // stdout | stderr
+	Text   string    `json:"text"`
+}
+
+// Result of a run-to-completion container.
+type Result struct {
+	Stdout   string
+	Stderr   string
+	ExitCode int
+}
+
+// Progress reports long steps (image downloads).
+type Progress func(format string, args ...any)
+
+// Engine runs containers.
+type Engine interface {
+	// Name is "built-in" or "docker".
+	Name() string
+	EnsureImage(ctx context.Context, image string, auth Auth, always bool, progress Progress) error
+	// Run creates and starts a container.
+	Run(ctx context.Context, s Spec) (Info, error)
+	// RunOnce runs a container to completion and removes it.
+	RunOnce(ctx context.Context, s Spec) (Result, error)
+	Start(ctx context.Context, id string) error
+	Stop(ctx context.Context, id string, timeout time.Duration) error
+	Remove(ctx context.Context, id string, force bool) error
+	Inspect(ctx context.Context, idOrName string) (Info, error)
+	List(ctx context.Context, labels map[string]string, all bool) ([]Info, error)
+	Logs(ctx context.Context, id string, tail int) ([]LogLine, error)
+	Wait(ctx context.Context, id string) (int, error)
+	Images(ctx context.Context) ([]ImageInfo, error)
+	RemoveImage(ctx context.Context, name string) error
+}
+
+// ImageInfo describes a local image.
+type ImageInfo struct {
+	ID      string    `json:"id"`
+	Tags    []string  `json:"tags"`
+	SizeMB  float64   `json:"sizeMb"`
+	Created time.Time `json:"created"`
+}
+
+// SplitLogs separates the streams of a run.
+func SplitLogs(lines []LogLine) (stdout, stderr string) {
+	var o, e []byte
+	for _, l := range lines {
+		if l.Stream == "stderr" {
+			e = append(append(e, l.Text...), '\n')
+		} else {
+			o = append(append(o, l.Text...), '\n')
+		}
+	}
+	return string(o), string(e)
+}
+
+func matchLabels(have, want map[string]string) bool {
+	for k, v := range want {
+		if have[k] != v {
+			return false
+		}
+	}
+	return true
+}

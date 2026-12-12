@@ -1,0 +1,171 @@
+package container
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"llmflow/internal/docker"
+)
+
+// Docker runs llmflow's containers on a Docker daemon instead of the
+// built-in engine.
+type Docker struct{ C *docker.Client }
+
+func (d Docker) Name() string { return "docker" }
+
+func (d Docker) EnsureImage(ctx context.Context, image string, auth Auth, always bool, progress Progress) error {
+	if !always {
+		if ok, err := d.C.ImageExists(ctx, image); err != nil || ok {
+			return err
+		}
+	}
+	if progress != nil {
+		progress("pulling %s", image)
+	}
+	var a map[string]string
+	if auth.Username != "" {
+		a = map[string]string{"username": auth.Username, "password": auth.Password}
+	}
+	return d.C.PullImage(ctx, image, a)
+}
+
+func (d Docker) spec(s Spec) docker.ContainerSpec {
+	ds := docker.ContainerSpec{Name: s.Name, Image: s.Image, Cmd: s.Cmd, Entrypoint: s.Entrypoint, Env: s.Env,
+		Labels: s.Labels, WorkingDir: s.WorkDir, User: s.User, MemoryMB: s.MemoryMB, CPUs: s.CPUs, AutoRemove: s.AutoRemove}
+	switch s.Network {
+	case NetworkNone, "":
+		ds.NetworkNone = len(s.Ports) == 0
+	case NetworkHost:
+		ds.Network = "host"
+	default:
+		ds.Network = s.Network
+	}
+	for _, p := range s.Ports {
+		ip := p.HostIP
+		if ip == "" {
+			ip = "127.0.0.1"
+		}
+		ds.Ports = append(ds.Ports, docker.Port{HostIP: ip, HostPort: p.Host, ContainerPort: p.Container})
+	}
+	for _, m := range s.Mounts {
+		ds.Mounts = append(ds.Mounts, docker.Mount{Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
+	}
+	return ds
+}
+
+func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
+	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
+		return Info{}, err
+	}
+	id, err := d.C.CreateContainer(ctx, d.spec(s))
+	if err != nil {
+		return Info{}, err
+	}
+	if len(s.Files) > 0 {
+		if err := d.C.CopyFiles(ctx, id, "/", s.Files); err != nil {
+			_ = d.C.RemoveContainer(ctx, id, true, true)
+			return Info{}, err
+		}
+	}
+	if err := d.C.StartContainer(ctx, id); err != nil {
+		_ = d.C.RemoveContainer(ctx, id, true, true)
+		return Info{}, err
+	}
+	return d.Inspect(ctx, id)
+}
+
+func (d Docker) RunOnce(ctx context.Context, s Spec) (Result, error) {
+	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
+		return Result{}, err
+	}
+	res, err := d.C.RunOnce(ctx, d.spec(s), s.Files)
+	return Result{Stdout: res.Stdout, Stderr: res.Stderr, ExitCode: res.ExitCode}, err
+}
+
+func (d Docker) Start(ctx context.Context, id string) error { return wrap(d.C.StartContainer(ctx, id)) }
+
+func (d Docker) Stop(ctx context.Context, id string, timeout time.Duration) error {
+	return wrap(d.C.StopContainer(ctx, id, timeout))
+}
+
+func (d Docker) Remove(ctx context.Context, id string, force bool) error {
+	return wrap(d.C.RemoveContainer(ctx, id, force, true))
+}
+
+func (d Docker) Inspect(ctx context.Context, id string) (Info, error) {
+	c, err := d.C.InspectContainer(ctx, id)
+	if err != nil {
+		return Info{}, wrap(err)
+	}
+	info := Info{ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, ExitCode: c.ExitCode,
+		Labels: c.Labels, Engine: "docker", Limited: true}
+	if t, err := time.Parse(time.RFC3339Nano, c.Started); err == nil && !t.IsZero() && t.Year() > 1 {
+		info.StartedAt = &t
+	}
+	if len(c.Networks) > 0 {
+		info.Network = c.Networks[0]
+	}
+	return info, nil
+}
+
+func (d Docker) List(ctx context.Context, labels map[string]string, all bool) ([]Info, error) {
+	list, err := d.C.ListContainers(ctx, all, labels)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Info, 0, len(list))
+	for _, c := range list {
+		i := Info{ID: c.ID, Name: c.Name, Image: c.Image, State: c.State, Labels: c.Labels, CreatedAt: c.Created, Engine: "docker", Limited: true}
+		for _, p := range c.Ports {
+			i.Ports = append(i.Ports, Port{HostIP: p.HostIP, Host: p.HostPort, Container: p.ContainerPort})
+		}
+		out = append(out, i)
+	}
+	return out, nil
+}
+
+func (d Docker) Logs(ctx context.Context, id string, tail int) ([]LogLine, error) {
+	so, se, err := d.C.Logs(ctx, id, tail, time.Time{})
+	if err != nil {
+		return nil, wrap(err)
+	}
+	var out []LogLine
+	for stream, text := range map[string]string{"stdout": so, "stderr": se} {
+		for _, l := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+			if l != "" {
+				out = append(out, LogLine{Stream: stream, Text: l})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (d Docker) Wait(ctx context.Context, id string) (int, error) {
+	code, err := d.C.WaitContainer(ctx, id)
+	return code, wrap(err)
+}
+
+func wrap(err error) error {
+	if errors.Is(err, docker.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (d Docker) Images(ctx context.Context) ([]ImageInfo, error) {
+	list, err := d.C.ListImages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ImageInfo, 0, len(list))
+	for _, i := range list {
+		out = append(out, ImageInfo{ID: i.ID, Tags: i.Tags, SizeMB: i.SizeMB, Created: i.Created})
+	}
+	return out, nil
+}
+
+func (d Docker) RemoveImage(ctx context.Context, name string) error {
+	return wrap(d.C.RemoveImage(ctx, name, false))
+}

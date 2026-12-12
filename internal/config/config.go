@@ -39,6 +39,9 @@ type Config struct {
 	PythonBin         string // interpreter used by the Code node
 	AllowDocker       bool   // infrastructure nodes may use the Docker daemon
 	DockerHost        string // unix:///var/run/docker.sock or tcp://host:2375
+	// ContainerEngine runs llmflow's own containers (Code languages,
+	// container nodes, services): auto | builtin | docker | off.
+	ContainerEngine string
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
@@ -74,6 +77,7 @@ var defaults = map[string]any{
 	"python_bin":            "python3",
 	"allow_docker":          false,
 	"docker_host":           "unix:///var/run/docker.sock",
+	"container_engine":      "auto",
 	"allowed_env":           []string{},
 	"auto_migrate":          true,
 	"llm.default_model":     "",
@@ -136,6 +140,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.Int("workers", 8, "number of workflow worker goroutines")
 	fs.Bool("allow-python", false, "let Code nodes run Python with the local interpreter (not sandboxed)")
 	fs.Bool("allow-docker", false, "let workflows manage containers through the Docker daemon (root-equivalent access)")
+	fs.String("container-engine", "auto", "engine for llmflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
@@ -144,6 +149,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 	_ = v.BindPFlag("allow_python", fs.Lookup("allow-python"))
 	_ = v.BindPFlag("allow_docker", fs.Lookup("allow-docker"))
+	_ = v.BindPFlag("container_engine", fs.Lookup("container-engine"))
 }
 
 // BindDBFlags registers database flags shared by every command.
@@ -174,6 +180,7 @@ func Load(v *viper.Viper) *Config {
 		PythonBin:         v.GetString("python_bin"),
 		AllowDocker:       v.GetBool("allow_docker"),
 		DockerHost:        v.GetString("docker_host"),
+		ContainerEngine:   v.GetString("container_engine"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
 		DefaultLLMModel:   v.GetString("llm.default_model"),
 		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),

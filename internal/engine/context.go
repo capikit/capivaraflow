@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"llmflow/internal/container"
 	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
@@ -199,10 +200,10 @@ func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, e
 		return nil, fmt.Errorf("unknown code language %q (available: javascript, %s)", lang, strings.Join(script.RuntimeIDs(c.eng.opts.Runtimes), ", "))
 	}
 	var runner *script.ContainerRunner
-	if c.eng.opts.Docker != nil {
-		runner = &script.ContainerRunner{Docker: c.eng.opts.Docker, Timeout: c.eng.opts.CodeTimeout}
+	if c.eng.opts.Containers != nil {
+		runner = &script.ContainerRunner{Engine: c.eng.opts.Containers, Timeout: c.eng.opts.CodeTimeout}
 	}
-	labels := map[string]string{docker.LabelManaged: "true", docker.LabelWorkspace: c.ex.WorkspaceID, docker.LabelWorkflow: c.ex.WorkflowID, "io.llmflow.role": "code"}
+	labels := map[string]string{container.LabelManaged: "true", container.LabelWorkspace: c.ex.WorkspaceID, container.LabelWorkflow: c.ex.WorkflowID, container.LabelRole: "code"}
 	return runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
 }
 
@@ -258,6 +259,13 @@ func (c *nodeContext) Audit(action, target string, details map[string]any) {
 
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
 	return c.eng.callWorkflow(c.ctx, c.ex, workflowID, items)
+}
+
+func (c *nodeContext) Containers() (container.Engine, error) {
+	if c.eng.opts.Containers == nil {
+		return nil, errors.New("containers are unavailable on this server (see the server log; container_engine may be off, or the kernel lacks user namespaces)")
+	}
+	return c.eng.opts.Containers, nil
 }
 
 func (c *nodeContext) Docker() (*docker.Client, error) {

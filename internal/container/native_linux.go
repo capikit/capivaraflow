@@ -1,0 +1,738 @@
+package container
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"llmflow/internal/oci"
+)
+
+// Native is the built-in engine. Every container is a set of Linux
+// namespaces (user, mount, PID, UTS, IPC and, for NetworkNone, network)
+// around an overlay of the image's root filesystem, with llmflow's own
+// binary as PID 1. It needs no root: the llmflow user becomes root inside the
+// container only.
+type Native struct {
+	root   string // <data>/containers
+	images *oci.Store
+	log    *slog.Logger
+	cg     *cgroups
+
+	mu   sync.Mutex
+	ctrs map[string]*native
+}
+
+type native struct {
+	Info
+	Spec    Spec      `json:"spec"`
+	dir     string
+	done    chan struct{}
+	proc    *os.Process
+	closers []io.Closer
+}
+
+// state.json
+type nativeState struct {
+	Info Info `json:"info"`
+	Spec Spec `json:"spec"`
+}
+
+var nameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+
+// NewNative opens the built-in engine under root and adopts containers that
+// kept running while llmflow was down.
+func NewNative(root string, log *slog.Logger) (*Native, error) {
+	if os.Geteuid() == 0 {
+		return nil, fmt.Errorf("%w: run llmflow as a regular user (for example a dedicated \"llmflow\" system user); the built-in engine maps that user to root inside containers", ErrUnsupported)
+	}
+	if err := probeUserNS(); err != nil {
+		return nil, fmt.Errorf("%w: user namespaces are not available (%v)", ErrUnsupported, err)
+	}
+	images, err := oci.NewStore(filepath.Join(root, "images"))
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(root, "run"), 0o700); err != nil {
+		return nil, err
+	}
+	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}}
+	n.cg = newCgroups(log)
+	n.adopt()
+	return n, nil
+}
+
+// ImageStore gives access to the image store.
+func (n *Native) ImageStore() *oci.Store { return n.images }
+
+func (n *Native) Name() string { return "built-in" }
+
+// LimitsNote explains when CPU/memory limits are not enforced.
+func (n *Native) LimitsNote() string { return n.cg.note }
+
+func (n *Native) EnsureImage(ctx context.Context, image string, auth Auth, always bool, progress Progress) error {
+	_, err := n.images.Ensure(ctx, image, auth, always, oci.Progress(progress))
+	return err
+}
+
+func (n *Native) Run(ctx context.Context, s Spec) (Info, error) {
+	c, err := n.create(ctx, s)
+	if err != nil {
+		return Info{}, err
+	}
+	if err := n.start(c); err != nil {
+		n.cleanup(c)
+		return Info{}, err
+	}
+	return n.snapshot(c), nil
+}
+
+func (n *Native) RunOnce(ctx context.Context, s Spec) (Result, error) {
+	s.AutoRemove = false
+	c, err := n.create(ctx, s)
+	if err != nil {
+		return Result{}, err
+	}
+	defer n.cleanup(c)
+	if err := n.start(c); err != nil {
+		return Result{}, err
+	}
+	select {
+	case <-c.done:
+	case <-ctx.Done():
+		_ = n.kill(c, 0)
+		<-c.done
+		return Result{}, ctx.Err()
+	}
+	lines, err := readLogs(filepath.Join(c.dir, "log.jsonl"), 0)
+	if err != nil {
+		return Result{}, err
+	}
+	out, errOut := SplitLogs(lines)
+	if b, _ := os.ReadFile(filepath.Join(c.dir, "init.log")); len(b) > 0 {
+		errOut += string(b)
+	}
+	return Result{Stdout: out, Stderr: errOut, ExitCode: n.snapshot(c).ExitCode}, nil
+}
+
+// create prepares the container directory without starting it.
+func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
+	if s.Name != "" && !nameRe.MatchString(s.Name) {
+		return nil, fmt.Errorf("invalid container name %q", s.Name)
+	}
+	if s.Network == "" {
+		s.Network = NetworkNone
+	}
+	if s.Network != NetworkNone && s.Network != NetworkHost {
+		return nil, fmt.Errorf("network %q is not available in the built-in engine (use %q or %q)", s.Network, NetworkNone, NetworkHost)
+	}
+	img, err := n.images.Get(s.Image)
+	if errors.Is(err, oci.ErrNotFound) {
+		img, err = n.images.Pull(ctx, s.Image, Auth{}, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	n.mu.Lock()
+	if s.Name != "" {
+		for _, c := range n.ctrs {
+			if c.Name == s.Name {
+				n.mu.Unlock()
+				return nil, fmt.Errorf("a container named %q already exists", s.Name)
+			}
+		}
+	}
+	id := newID()
+	if s.Name == "" {
+		s.Name = "llmflow-" + id[:8]
+	}
+	c := &native{Info: Info{ID: id, Name: s.Name, Image: s.Image, ImageID: img.ID, State: "created", CreatedAt: time.Now().UTC(),
+		Labels: s.Labels, Ports: s.Ports, Network: s.Network, Engine: n.Name()}, Spec: s, dir: filepath.Join(n.root, "run", id)}
+	n.ctrs[id] = c
+	n.mu.Unlock()
+
+	fail := func(err error) (*native, error) {
+		n.cleanup(c)
+		return nil, err
+	}
+	for _, d := range []string{"upper", "work", "merged"} {
+		if err := os.MkdirAll(filepath.Join(c.dir, d), 0o700); err != nil {
+			return fail(err)
+		}
+	}
+	for p, body := range s.Files {
+		target, err := oci.SecureJoin(filepath.Join(c.dir, "upper"), p)
+		if err != nil {
+			return fail(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fail(err)
+		}
+		if err := os.WriteFile(target, body, 0o644); err != nil {
+			return fail(err)
+		}
+	}
+	args := append(append([]string{}, img.Config.Config.Entrypoint...), img.Config.Config.Cmd...)
+	if len(s.Entrypoint) > 0 {
+		args = append(append([]string{}, s.Entrypoint...), s.Cmd...)
+	} else if len(s.Cmd) > 0 {
+		args = append(append([]string{}, img.Config.Config.Entrypoint...), s.Cmd...)
+	}
+	env := map[string]string{"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOSTNAME": s.Name}
+	for _, kv := range img.Config.Config.Env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			env[k] = v
+		}
+	}
+	for k, v := range s.Env {
+		env[k] = v
+	}
+	if _, ok := env["HOME"]; !ok {
+		env["HOME"] = "/root"
+	}
+	envList := make([]string, 0, len(env))
+	for k, v := range env {
+		envList = append(envList, k+"="+v)
+	}
+	sort.Strings(envList)
+	wd := s.WorkDir
+	if wd == "" {
+		wd = img.Config.Config.WorkingDir
+	}
+	user := s.User
+	if user == "" {
+		user = img.Config.Config.User
+	}
+	if user != "" && user != "0" && user != "root" && user != "0:0" {
+		c.Note = fmt.Sprintf("runs as root inside the container instead of user %q (the built-in engine maps only the llmflow user)", user)
+	}
+	for i, m := range s.Mounts {
+		if filepath.IsAbs(m.Source) {
+			continue
+		}
+		// A plain name is a volume: a directory llmflow keeps for it.
+		if !nameRe.MatchString(m.Source) {
+			return fail(fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -) or give an absolute host path", m.Source))
+		}
+		vol := filepath.Join(n.root, "volumes", m.Source)
+		if err := os.MkdirAll(vol, 0o700); err != nil {
+			return fail(err)
+		}
+		s.Mounts[i].Source = vol
+	}
+	c.Spec.Mounts = s.Mounts
+	host := s.Hostname
+	if host == "" {
+		host = s.Name
+	}
+	cfg := initConfig{Lower: img.Rootfs, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
+		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts}
+	raw, _ := json.MarshalIndent(cfg, "", "  ")
+	if err := os.WriteFile(filepath.Join(c.dir, "config.json"), raw, 0o600); err != nil {
+		return fail(err)
+	}
+	n.save(c)
+	return c, nil
+}
+
+// start launches init for a created or exited container.
+func (n *Native) start(c *native) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	gateR, gateW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer gateR.Close()
+	initLog, err := os.OpenFile(filepath.Join(c.dir, "init.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		gateW.Close()
+		return err
+	}
+	defer initLog.Close()
+	_ = os.Remove(filepath.Join(c.dir, "exit"))
+	cmd := exec.Command(self, InitArg, c.dir)
+	cmd.Stdout, cmd.Stderr = initLog, initLog
+	cmd.ExtraFiles = []*os.File{gateR}
+	flags := syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWUTS | syscall.CLONE_NEWIPC
+	if c.Spec.Network == NetworkNone {
+		flags |= syscall.CLONE_NEWNET
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:                 uintptr(flags),
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
+		GidMappingsEnableSetgroups: false,
+		Setsid:                     true,
+	}
+	if err := cmd.Start(); err != nil {
+		gateW.Close()
+		return fmt.Errorf("start container: %w", err)
+	}
+	limited := n.cg.place(c.ID, cmd.Process.Pid, c.Spec)
+	_, _ = gateW.Write([]byte{1})
+	gateW.Close()
+
+	now := time.Now().UTC()
+	n.mu.Lock()
+	c.State, c.Pid, c.StartedAt, c.FinishedAt, c.ExitCode, c.Limited = "running", cmd.Process.Pid, &now, nil, 0, limited
+	c.proc = cmd.Process
+	c.done = make(chan struct{})
+	n.mu.Unlock()
+	n.save(c)
+	n.publish(c)
+	go func() {
+		_ = cmd.Wait()
+		n.exited(c, cmd.ProcessState)
+	}()
+	return nil
+}
+
+// exited records the end of a container and removes it when asked.
+func (n *Native) exited(c *native, ps *os.ProcessState) {
+	code := -1
+	if b, err := os.ReadFile(filepath.Join(c.dir, "exit")); err == nil {
+		if v, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
+			code = v
+		}
+	}
+	if code < 0 && ps != nil {
+		if ws, ok := ps.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = 128 + int(ws.Signal())
+		} else {
+			code = ps.ExitCode()
+		}
+	}
+	now := time.Now().UTC()
+	n.mu.Lock()
+	c.State, c.ExitCode, c.FinishedAt, c.Pid = "exited", code, &now, 0
+	closers := c.closers
+	c.closers = nil
+	done := c.done
+	n.mu.Unlock()
+	for _, cl := range closers {
+		cl.Close()
+	}
+	n.cg.remove(c.ID)
+	n.save(c)
+	if done != nil {
+		close(done)
+	}
+	if c.Spec.AutoRemove {
+		n.cleanup(c)
+	}
+}
+
+func (n *Native) Start(ctx context.Context, id string) error {
+	c, err := n.find(id)
+	if err != nil {
+		return err
+	}
+	if n.snapshot(c).Running() {
+		return nil
+	}
+	return n.start(c)
+}
+
+func (n *Native) Stop(ctx context.Context, id string, timeout time.Duration) error {
+	c, err := n.find(id)
+	if err != nil {
+		return err
+	}
+	return n.kill(c, timeout)
+}
+
+// kill sends SIGTERM to the workload (through init) and SIGKILL to init
+// after timeout, which ends every process of the container.
+func (n *Native) kill(c *native, timeout time.Duration) error {
+	n.mu.Lock()
+	pid, done := c.Pid, c.done
+	n.mu.Unlock()
+	if pid == 0 || done == nil {
+		return nil
+	}
+	if timeout > 0 {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+		select {
+		case <-done:
+			return nil
+		case <-time.After(timeout):
+		}
+	}
+	_ = syscall.Kill(pid, syscall.SIGKILL)
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		return fmt.Errorf("container %s did not stop", c.Name)
+	}
+	return nil
+}
+
+func (n *Native) Remove(ctx context.Context, id string, force bool) error {
+	c, err := n.find(id)
+	if err != nil {
+		return err
+	}
+	if n.snapshot(c).Running() {
+		if !force {
+			return fmt.Errorf("container %s is running; stop it first", c.Name)
+		}
+		if err := n.kill(c, 0); err != nil {
+			return err
+		}
+	}
+	n.cleanup(c)
+	return nil
+}
+
+func (n *Native) cleanup(c *native) {
+	n.mu.Lock()
+	delete(n.ctrs, c.ID)
+	n.mu.Unlock()
+	n.cg.remove(c.ID)
+	_ = removeTree(c.dir)
+}
+
+func (n *Native) Inspect(ctx context.Context, idOrName string) (Info, error) {
+	c, err := n.find(idOrName)
+	if err != nil {
+		return Info{}, err
+	}
+	return n.snapshot(c), nil
+}
+
+func (n *Native) List(ctx context.Context, labels map[string]string, all bool) ([]Info, error) {
+	n.mu.Lock()
+	out := make([]Info, 0, len(n.ctrs))
+	for _, c := range n.ctrs {
+		if (all || c.State == "running") && matchLabels(c.Labels, labels) {
+			out = append(out, c.Info)
+		}
+	}
+	n.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (n *Native) Logs(ctx context.Context, id string, tail int) ([]LogLine, error) {
+	c, err := n.find(id)
+	if err != nil {
+		return nil, err
+	}
+	return readLogs(filepath.Join(c.dir, "log.jsonl"), tail)
+}
+
+func (n *Native) Wait(ctx context.Context, id string) (int, error) {
+	c, err := n.find(id)
+	if err != nil {
+		return 0, err
+	}
+	n.mu.Lock()
+	done := c.done
+	n.mu.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+	return n.snapshot(c).ExitCode, nil
+}
+
+func (n *Native) Images(ctx context.Context) ([]ImageInfo, error) {
+	list, err := n.images.List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ImageInfo, 0, len(list))
+	for _, img := range list {
+		out = append(out, ImageInfo{ID: "sha256:" + img.ID, Tags: img.Refs, SizeMB: float64(img.Size) / (1 << 20), Created: img.Created})
+	}
+	return out, nil
+}
+
+func (n *Native) RemoveImage(ctx context.Context, name string) error {
+	_, err := n.images.Remove(name, n.ImageInUse)
+	if errors.Is(err, oci.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// ImageInUse reports whether a container uses the image.
+func (n *Native) ImageInUse(id string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, c := range n.ctrs {
+		if c.ImageID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Native) find(idOrName string) (*native, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if c, ok := n.ctrs[idOrName]; ok {
+		return c, nil
+	}
+	for _, c := range n.ctrs {
+		if c.Name == idOrName || (len(idOrName) >= 6 && strings.HasPrefix(c.ID, idOrName)) {
+			return c, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (n *Native) snapshot(c *native) Info {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return c.Info
+}
+
+func (n *Native) save(c *native) {
+	n.mu.Lock()
+	raw, _ := json.MarshalIndent(nativeState{Info: c.Info, Spec: c.Spec}, "", "  ")
+	n.mu.Unlock()
+	tmp := filepath.Join(c.dir, "state.json.tmp")
+	if os.WriteFile(tmp, raw, 0o600) == nil {
+		_ = os.Rename(tmp, filepath.Join(c.dir, "state.json"))
+	}
+}
+
+// adopt reloads containers from disk. Running ones whose init is still alive
+// are watched again and get their ports back; the rest are marked exited.
+func (n *Native) adopt() {
+	entries, _ := os.ReadDir(filepath.Join(n.root, "run"))
+	for _, e := range entries {
+		dir := filepath.Join(n.root, "run", e.Name())
+		raw, err := os.ReadFile(filepath.Join(dir, "state.json"))
+		if err != nil {
+			_ = removeTree(dir)
+			continue
+		}
+		var st nativeState
+		if json.Unmarshal(raw, &st) != nil || st.Info.ID != e.Name() {
+			continue
+		}
+		c := &native{Info: st.Info, Spec: st.Spec, dir: dir}
+		n.ctrs[c.ID] = c
+		if c.State != "running" {
+			continue
+		}
+		if c.Pid > 0 && isInit(c.Pid, dir) {
+			c.done = make(chan struct{})
+			n.publish(c)
+			go n.watch(c)
+			continue
+		}
+		n.exited(c, nil)
+	}
+}
+
+// watch polls an adopted container (not our child, so no wait()).
+func (n *Native) watch(c *native) {
+	for {
+		time.Sleep(time.Second)
+		n.mu.Lock()
+		pid := c.Pid
+		n.mu.Unlock()
+		if pid == 0 || !isInit(pid, c.dir) {
+			n.exited(c, nil)
+			return
+		}
+	}
+}
+
+func isInit(pid int, dir string) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	return err == nil && strings.Contains(string(b), InitArg) && strings.Contains(string(b), dir)
+}
+
+// publish forwards host ports to the container. In NetworkNone the
+// connection is made by init inside the container's network and handed back
+// over ctl.sock; in NetworkHost the container already listens on the host,
+// so only differing port numbers need a forwarder.
+func (n *Native) publish(c *native) {
+	for _, p := range c.Spec.Ports {
+		if c.Spec.Network == NetworkHost && (p.Host == p.Container || p.Host == 0) {
+			continue
+		}
+		ip := p.HostIP
+		if ip == "" {
+			ip = "127.0.0.1"
+		}
+		l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(p.Host)))
+		if err != nil {
+			n.log.Warn("publish port", "container", c.Name, "port", p.Host, "error", err)
+			n.mu.Lock()
+			c.Note = strings.TrimSpace(c.Note + fmt.Sprintf(" port %d could not be published: %v", p.Host, err))
+			n.mu.Unlock()
+			continue
+		}
+		n.mu.Lock()
+		c.closers = append(c.closers, l)
+		n.mu.Unlock()
+		go n.forward(c, l, p.Container)
+	}
+}
+
+func (n *Native) forward(c *native, l net.Listener, port int) {
+	for {
+		in, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer in.Close()
+			var out net.Conn
+			var err error
+			if c.Spec.Network == NetworkHost {
+				out, err = net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 5*time.Second)
+			} else {
+				out, err = dialInside(c.dir, port)
+			}
+			if err != nil {
+				return
+			}
+			defer out.Close()
+			pipe(in, out)
+		}()
+	}
+}
+
+// dialInside asks init for a connection to a port inside the container.
+func dialInside(dir string, port int) (net.Conn, error) {
+	d, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	conn, err := net.Dial("unix", fmt.Sprintf("/proc/self/fd/%d/ctl.sock", d.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	uc := conn.(*net.UnixConn)
+	_ = uc.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := fmt.Fprintf(uc, "dial tcp %d\n", port); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, 512)
+	oob := make([]byte, syscall.CmsgSpace(4))
+	nb, noob, _, _, err := uc.ReadMsgUnix(buf, oob)
+	if err != nil {
+		return nil, err
+	}
+	if noob == 0 {
+		return nil, errors.New(strings.TrimSpace(strings.TrimPrefix(string(buf[:nb]), "error ")))
+	}
+	msgs, err := syscall.ParseSocketControlMessage(oob[:noob])
+	if err != nil || len(msgs) == 0 {
+		return nil, fmt.Errorf("bad answer from container")
+	}
+	fds, err := syscall.ParseUnixRights(&msgs[0])
+	if err != nil || len(fds) == 0 {
+		return nil, fmt.Errorf("bad answer from container")
+	}
+	f := os.NewFile(uintptr(fds[0]), "conn")
+	defer f.Close()
+	return net.FileConn(f)
+}
+
+func pipe(a, b net.Conn) {
+	done := make(chan struct{}, 2)
+	cp := func(dst, src net.Conn) {
+		_, _ = io.Copy(dst, src)
+		if tc, ok := dst.(interface{ CloseWrite() error }); ok {
+			_ = tc.CloseWrite()
+		}
+		done <- struct{}{}
+	}
+	go cp(a, b)
+	go cp(b, a)
+	<-done
+	<-done
+}
+
+func readLogs(path string, tail int) ([]LogLine, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []LogLine{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var out []LogLine
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		var r logRecord
+		if json.Unmarshal(sc.Bytes(), &r) == nil {
+			out = append(out, LogLine{Time: r.T, Stream: r.S, Text: r.M})
+			if tail > 0 && len(out) > 2*tail {
+				out = append([]LogLine(nil), out[len(out)-tail:]...)
+			}
+		}
+	}
+	if tail > 0 && len(out) > tail {
+		out = out[len(out)-tail:]
+	}
+	return out, sc.Err()
+}
+
+// probeUserNS checks that unprivileged user namespaces work.
+func probeUserNS() error {
+	cmd := exec.Command("/proc/self/exe", "-h")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER,
+		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}}
+	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	return nil
+}
+
+func newID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// removeTree deletes a container directory, including directories the
+// workload made read-only.
+func removeTree(p string) error {
+	_ = filepath.WalkDir(p, func(q string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(q, 0o700)
+		}
+		return nil
+	})
+	return os.RemoveAll(p)
+}

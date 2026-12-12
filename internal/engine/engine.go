@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"llmflow/internal/crypto"
+	"llmflow/internal/container"
 	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/eventbus"
@@ -45,6 +46,8 @@ type Options struct {
 	Python *script.Python
 	// Docker is the daemon infrastructure nodes use; nil means disabled.
 	Docker *docker.Client
+	// Containers runs llmflow's own containers; nil means unavailable.
+	Containers container.Engine
 	// Runtimes are the container languages of the Code block, by id.
 	Runtimes map[string]script.Runtime
 	// CodeTimeout bounds one container Code run (default 5 minutes).

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"llmflow/internal/container"
 	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 )
@@ -179,6 +180,8 @@ type Context interface {
 	LLM() LLM
 	// Docker returns the daemon client, or an error when Docker is disabled.
 	Docker() (*docker.Client, error)
+	// Containers returns llmflow's own container engine (built-in or Docker).
+	Containers() (container.Engine, error)
 	WorkflowID() string
 	// CallWorkflow runs another workflow of the workspace with items as its
 	// input and returns the items its last steps produced.

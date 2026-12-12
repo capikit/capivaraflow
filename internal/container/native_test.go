@@ -1,0 +1,176 @@
+//go:build linux
+
+package container
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The test binary doubles as the container init, like llmflow's main.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == InitArg {
+		InitMain(os.Args[2])
+	}
+	os.Exit(m.Run())
+}
+
+// engine builds a static test program, packs it as a "docker save" archive
+// with the image name "test/app:1" and imports it. Nothing is downloaded.
+func engine(t *testing.T) *Native {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "app")
+	build := exec.Command("go", "build", "-o", bin, "./testdata/app")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build test app: %v\n%s", err, out)
+	}
+	n, err := NewNative(filepath.Join(dir, "containers"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Skipf("built-in engine unavailable here: %v", err)
+	}
+	appBytes, _ := os.ReadFile(bin)
+	var layer bytes.Buffer
+	tw := tar.NewWriter(&layer)
+	for _, d := range []string{"bin/", "etc/", "data/"} {
+		tw.WriteHeader(&tar.Header{Name: d, Typeflag: tar.TypeDir, Mode: 0o755})
+	}
+	tw.WriteHeader(&tar.Header{Name: "bin/app", Mode: 0o755, Size: int64(len(appBytes))})
+	tw.Write(appBytes)
+	tw.Close()
+	cfg := []byte(`{"os":"linux","architecture":"amd64","config":{"Env":["GREETING=hi"],"Cmd":["/bin/app","echo","default"]}}`)
+	sum := sha256.Sum256(cfg)
+	cfgName := hex.EncodeToString(sum[:]) + ".json"
+	manifest, _ := json.Marshal([]map[string]any{{"Config": cfgName, "RepoTags": []string{"test/app:1"}, "Layers": []string{"layer.tar"}}})
+	archive := filepath.Join(dir, "img.tar")
+	f, _ := os.Create(archive)
+	aw := tar.NewWriter(f)
+	for name, body := range map[string][]byte{"manifest.json": manifest, cfgName: cfg, "layer.tar": layer.Bytes()} {
+		aw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body))})
+		aw.Write(body)
+	}
+	aw.Close()
+	f.Close()
+	if _, err := n.ImageStore().Import(archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestRunOnceIsolated(t *testing.T) {
+	n := engine(t)
+	os.WriteFile("/tmp/llmflow-test-host-only", nil, 0o600)
+	defer os.Remove("/tmp/llmflow-test-host-only")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	res, err := n.RunOnce(ctx, Spec{Image: "test/app:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 || res.Stdout != "out: default\n" || !strings.Contains(res.Stderr, "err line") {
+		t.Fatalf("default cmd: %+v", res)
+	}
+
+	res, err = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "facts"}, Hostname: "box",
+		Files: map[string][]byte{"/data/in.txt": []byte("file-ok")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Own PID namespace: low PIDs (init's Go threads take the first few).
+	pid, _ := strconv.Atoi(strings.TrimPrefix(strings.Fields(res.Stdout + " x")[0], "pid="))
+	want := "uid=0 host=box hostfs=false in=file-ok net=false env=hi\n"
+	if pid < 2 || pid > 64 || !strings.HasSuffix(res.Stdout, want) {
+		t.Fatalf("facts = %q (stderr %q), want %q", res.Stdout, res.Stderr, want)
+	}
+
+	res, err = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "exit"}})
+	if err != nil || res.ExitCode != 7 {
+		t.Fatalf("exit code: %+v %v", res, err)
+	}
+	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"nope"}})
+	if res.ExitCode != 127 {
+		t.Fatalf("missing command: %+v", res)
+	}
+	if list, _ := n.List(ctx, nil, true); len(list) != 0 {
+		t.Fatalf("run-once containers left behind: %+v", list)
+	}
+}
+
+func TestServicePortsAndStop(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+
+	info, err := n.Run(ctx, Spec{Name: "web", Image: "test/app:1", Cmd: []string{"/bin/app", "serve", "8080"},
+		Ports: []Port{{Host: port, Container: 8080}}, Labels: map[string]string{"app": "web"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.Running() || info.Engine != "built-in" {
+		t.Fatalf("info = %+v", info)
+	}
+	if _, err := n.Run(ctx, Spec{Name: "web", Image: "test/app:1"}); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	var line string
+	for i := 0; i < 50; i++ {
+		c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err == nil {
+			line, _ = bufio.NewReader(c).ReadString('\n')
+			c.Close()
+			if line != "" {
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if line != "hello from web\n" {
+		t.Fatalf("published port answered %q", line)
+	}
+	if list, _ := n.List(ctx, map[string]string{"app": "web"}, false); len(list) != 1 {
+		t.Fatalf("list by label = %d", len(list))
+	}
+	logs, _ := n.Logs(ctx, "web", 10)
+	if len(logs) == 0 || logs[0].Text != "listening" {
+		t.Fatalf("logs = %+v", logs)
+	}
+	if err := n.Stop(ctx, "web", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := n.Inspect(ctx, "web")
+	if got.Running() || got.ExitCode != 128+15 {
+		t.Fatalf("after stop: %+v", got)
+	}
+	if err := n.Start(ctx, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := n.Inspect(ctx, "web"); !got.Running() {
+		t.Fatal("restart failed")
+	}
+	if err := n.Remove(ctx, "web", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Inspect(ctx, "web"); err != ErrNotFound {
+		t.Fatalf("still there: %v", err)
+	}
+}

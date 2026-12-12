@@ -93,7 +93,15 @@ the step's *Logs* tab.
   root-equivalent on that host, so only enable it where workflow editors are trusted.
   Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
   write, remove destructive, which drives the assistant's approvals.
-- Code in container languages runs as `nobody`, without network (unless the runtime
+- The built-in container engine refuses to run as root: run llmflow as a regular
+  (system) user. Containers run in their own user namespace where only that user is
+  mapped (as root inside), so a container process has no privileges on the host beyond
+  the llmflow user's, sees only its image's filesystem (`pivot_root`), its own processes
+  and, with the `none` network, no network but loopback. Image layers are unpacked
+  with paths and links confined to the image root, and digests are checked. Not yet:
+  seccomp filters and capability dropping inside the namespace, so treat container code
+  as code run by the llmflow user, not as a hard multi-tenant boundary.
+- Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.
 - Child processes (shell, Python, Codex CLI) never see llmflow secrets:

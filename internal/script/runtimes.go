@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/docker"
+	"llmflow/internal/container"
 )
 
 // Runtime describes a language the Code block can run in a container. The
@@ -126,7 +126,7 @@ func RuntimeIDs(m map[string]Runtime) []string {
 // the runtime asks for it, unprivileged user, memory and CPU limits, a
 // timeout, and the container is removed afterwards.
 type ContainerRunner struct {
-	Docker   *docker.Client
+	Engine   container.Engine
 	Timeout  time.Duration
 	MemoryMB int64
 	CPUs     float64
@@ -134,8 +134,8 @@ type ContainerRunner struct {
 
 // Run executes code with req as input. Logs go to log.
 func (r *ContainerRunner) Run(ctx context.Context, rt Runtime, code string, req PythonRequest, labels map[string]string, log func(string)) (any, error) {
-	if r == nil || r.Docker == nil {
-		return nil, fmt.Errorf("%s runs in a container, and Docker is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_DOCKER=true)", rt.Label)
+	if r == nil || r.Engine == nil {
+		return nil, fmt.Errorf("%s runs in a container, and containers are unavailable on this server (see the server log)", rt.Label)
 	}
 	timeout := r.Timeout
 	if timeout <= 0 {
@@ -143,24 +143,24 @@ func (r *ContainerRunner) Run(ctx context.Context, rt Runtime, code string, req 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	ok, err := r.Docker.ImageExists(ctx, rt.Image)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		log(fmt.Sprintf("downloading the %s runtime image %s (first use only)", rt.Label, rt.Image))
-		if err := r.Docker.PullImage(ctx, rt.Image, nil); err != nil {
-			return nil, err
+	announced := false
+	if err := r.Engine.EnsureImage(ctx, rt.Image, container.Auth{}, false, func(format string, args ...any) {
+		if !announced {
+			log(fmt.Sprintf("downloading the %s runtime image %s (first use only)", rt.Label, rt.Image))
+			announced = true
 		}
+		log(fmt.Sprintf(format, args...))
+	}); err != nil {
+		return nil, err
 	}
 	req.Code = ""
 	input, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
-	files := map[string][]byte{"llmflow/input.json": input, "llmflow/" + rt.File: []byte(code)}
+	files := map[string][]byte{runDir + "/input.json": input, runDir + "/" + rt.File: []byte(code)}
 	for name, body := range rt.harness {
-		files["llmflow/"+name] = []byte(body)
+		files[runDir+"/"+name] = []byte(body)
 	}
 	cmd := make([]string, len(rt.Cmd))
 	for i, a := range rt.Cmd {
@@ -180,9 +180,17 @@ func (r *ContainerRunner) Run(ctx context.Context, rt Runtime, code string, req 
 	if cpus <= 0 {
 		cpus = 1
 	}
-	spec := docker.ContainerSpec{Image: rt.Image, Cmd: cmd, Env: env, WorkingDir: "/tmp", User: "65534:65534",
-		MemoryMB: mem, CPUs: cpus, NetworkNone: !rt.Network, Labels: labels}
-	res, err := r.Docker.RunOnce(ctx, spec, files)
+	network := container.NetworkNone
+	if rt.Network {
+		network = container.NetworkHost
+	}
+	user := "65534:65534"
+	if r.Engine.Name() != "docker" {
+		user = "" // the built-in engine runs as the unprivileged llmflow user already
+	}
+	spec := container.Spec{Image: rt.Image, Cmd: cmd, Env: env, WorkDir: "/tmp", User: user,
+		MemoryMB: mem, CPUs: cpus, Network: network, Labels: labels, Files: files}
+	res, err := r.Engine.RunOnce(ctx, spec)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("%s code timed out after %s", rt.Label, timeout)
 	}

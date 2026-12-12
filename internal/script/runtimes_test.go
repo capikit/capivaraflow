@@ -3,6 +3,9 @@ package script
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"llmflow/internal/container"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,7 +94,17 @@ func TestMergeRuntimes(t *testing.T) {
 	}
 }
 
-// TestContainerRunner uses an image already present (no download).
+// TestMain lets the test binary act as the built-in engine's container init.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == container.InitArg {
+		container.InitMain(os.Args[2])
+	}
+	os.Exit(m.Run())
+}
+
+// TestContainerRunner runs code on both engines with an image already present
+// locally (nothing is downloaded): Docker directly, and the built-in engine
+// after importing the image with "docker save".
 func TestContainerRunner(t *testing.T) {
 	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
@@ -99,7 +112,26 @@ func TestContainerRunner(t *testing.T) {
 	}
 	cli, err := docker.New(os.Getenv("LLMFLOW_TEST_DOCKER_HOST"))
 	must(t, err)
-	r := &ContainerRunner{Docker: cli, Timeout: time.Minute}
+	t.Run("docker", func(t *testing.T) { runnerCase(t, container.Docker{C: cli}, img, "nobody") })
+	t.Run("builtin", func(t *testing.T) {
+		dir := t.TempDir()
+		n, err := container.NewNative(filepath.Join(dir, "c"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err != nil {
+			t.Skipf("built-in engine unavailable: %v", err)
+		}
+		archive := filepath.Join(dir, "img.tar")
+		if out, err := exec.Command("docker", "save", "-o", archive, img).CombinedOutput(); err != nil {
+			t.Skipf("docker save: %v %s", err, out)
+		}
+		if _, err := n.ImageStore().Import(archive, img); err != nil {
+			t.Fatal(err)
+		}
+		runnerCase(t, n, img, "root")
+	})
+}
+
+func runnerCase(t *testing.T, eng container.Engine, img, user string) {
+	r := &ContainerRunner{Engine: eng, Timeout: time.Minute}
 	rt := Runtime{ID: "sh", Label: "Shell", Image: img, File: "main.sh", Cmd: []string{"sh", "{file}"}}
 	var logs []string
 	v, err := r.Run(context.Background(), rt,
@@ -111,7 +143,7 @@ func TestContainerRunner(t *testing.T) {
 		t.Fatalf("got %s", b)
 	}
 	joined := strings.Join(logs, "|")
-	if !strings.Contains(joined, `items: {"code":"","items`) || !strings.Contains(joined, "nobody") || !strings.Contains(joined, "nonet") {
+	if !strings.Contains(joined, `items: {"code":"","items`) || !strings.Contains(joined, user) || !strings.Contains(joined, "nonet") {
 		t.Fatalf("logs: %v", logs)
 	}
 	_, err = r.Run(context.Background(), rt, "echo nope >&2; exit 4", PythonRequest{}, nil, func(string) {})
