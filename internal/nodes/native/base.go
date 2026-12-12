@@ -1,0 +1,202 @@
+// Package native implements integrations written in Go: HTTP, AI, SSH,
+// shell, messaging, e-mail and infrastructure tools.
+package native
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+)
+
+type fn struct {
+	d    nodes.Descriptor
+	exec func(c nodes.Context) (nodes.Result, error)
+}
+
+func (f fn) Descriptor() nodes.Descriptor                  { return f.d }
+func (f fn) Execute(c nodes.Context) (nodes.Result, error) { return f.exec(c) }
+
+func define(d nodes.Descriptor, exec func(c nodes.Context) (nodes.Result, error)) nodes.Node {
+	if d.Version == 0 {
+		d.Version = 1
+	}
+	d.Source = "native"
+	if d.Kind == "" {
+		d.Kind = nodes.KindAction
+	}
+	if d.Inputs == nil {
+		d.Inputs = []string{"main"}
+	}
+	if d.Outputs == nil {
+		d.Outputs = []string{"main"}
+	}
+	return fn{d: d, exec: exec}
+}
+
+// All returns every native node.
+func All() []nodes.Node {
+	return []nodes.Node{
+		httpRequest(), llmNode(), sshCommand(), shellCommand(),
+		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
+		jenkinsBuild(), awxLaunch(),
+	}
+}
+
+// Credentials returns the credential types used by native nodes.
+func Credentials() []nodes.CredentialType {
+	s := func(name, label string) nodes.ParamSpec {
+		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true}
+	}
+	secret := func(name, label string) nodes.ParamSpec {
+		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true, Description: "secret"}
+	}
+	return []nodes.CredentialType{
+		{Name: "httpBearer", DisplayName: "Bearer token", Icon: "key-round", Fields: []nodes.ParamSpec{secret("token", "Token")}, Secret: []string{"token"}},
+		{Name: "httpHeader", DisplayName: "Header auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("name", "Header name"), secret("value", "Header value")}, Secret: []string{"value"}},
+		{Name: "httpBasic", DisplayName: "Basic auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("user", "User"), secret("password", "Password")}, Secret: []string{"password"}},
+		{Name: "httpQuery", DisplayName: "Query auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("name", "Parameter name"), secret("value", "Value")}, Secret: []string{"value"}},
+		{Name: "ssh", DisplayName: "SSH", Icon: "server", Fields: []nodes.ParamSpec{
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 22}, s("username", "Username"),
+			{Name: "password", Label: "Password", Type: nodes.TString, Description: "secret"},
+			{Name: "privateKey", Label: "Private key (PEM)", Type: nodes.TString, Multiline: true, Description: "secret"},
+			{Name: "passphrase", Label: "Key passphrase", Type: nodes.TString, Description: "secret"},
+			{Name: "hostKey", Label: "Host key fingerprint (SHA256:...)", Type: nodes.TString,
+				Description: "Recommended. When empty the host key is not verified."},
+		}, Secret: []string{"password", "privateKey", "passphrase"}},
+		{Name: "telegramApi", DisplayName: "Telegram bot", Icon: "send", Fields: []nodes.ParamSpec{secret("token", "Bot token")}, Secret: []string{"token"}},
+		{Name: "slackWebhook", DisplayName: "Slack incoming webhook", Icon: "message-square", Fields: []nodes.ParamSpec{secret("url", "Webhook URL")}, Secret: []string{"url"}},
+		{Name: "discordWebhook", DisplayName: "Discord webhook", Icon: "message-square", Fields: []nodes.ParamSpec{secret("url", "Webhook URL")}, Secret: []string{"url"}},
+		{Name: "smtp", DisplayName: "SMTP", Icon: "mail", Fields: []nodes.ParamSpec{
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 587}, s("username", "Username"),
+			secret("password", "Password"), s("from", "From address"),
+			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "starttls", Options: []nodes.Option{
+				{Value: "starttls", Label: "STARTTLS"}, {Value: "tls", Label: "TLS"}, {Value: "none", Label: "None"}}},
+		}, Secret: []string{"password"}},
+		{Name: "jenkins", DisplayName: "Jenkins", Icon: "hammer", Fields: []nodes.ParamSpec{
+			s("url", "Jenkins URL"), s("username", "Username"), secret("apiToken", "API token")}, Secret: []string{"apiToken"}},
+		{Name: "awx", DisplayName: "AWX / Ansible Automation Platform", Icon: "workflow", Fields: []nodes.ParamSpec{
+			s("url", "AWX URL"), secret("token", "OAuth2 token"),
+			{Name: "insecure", Label: "Skip TLS verification", Type: nodes.TBoolean, Default: false}}, Secret: []string{"token"}},
+	}
+}
+
+var httpClient = &http.Client{Timeout: 5 * time.Minute}
+
+// doJSON sends a request with an optional JSON body and decodes the reply.
+func doJSON(ctx context.Context, client *http.Client, method, url string, headers map[string]string, body any) (int, any, http.Header, error) {
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, r)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Accept", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if client == nil {
+		client = httpClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
+	if err != nil {
+		return resp.StatusCode, nil, resp.Header, err
+	}
+	var parsed any
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			parsed = string(raw)
+		}
+	}
+	return resp.StatusCode, parsed, resp.Header, nil
+}
+
+func statusErr(code int, body any) error {
+	s := fmt.Sprint(body)
+	if b, err := json.Marshal(body); err == nil {
+		s = string(b)
+	}
+	if len(s) > 500 {
+		s = s[:500] + "…"
+	}
+	return fmt.Errorf("HTTP %d: %s", code, s)
+}
+
+func credString(m map[string]any, key string) string {
+	if v, ok := m[key]; ok && v != nil {
+		return strings.TrimSpace(fmt.Sprint(v))
+	}
+	return ""
+}
+
+// perItem runs f for every input item with bounded concurrency while keeping
+// the output order. Goroutines make slow APIs or SSH hosts run in parallel.
+func perItem(c nodes.Context, concurrency int, f func(i int, it domain.Item) ([]domain.Item, error)) ([]domain.Item, error) {
+	in := c.Input()
+	if len(in) == 0 {
+		in = []domain.Item{{}}
+	}
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	results := make([][]domain.Item, len(in))
+	errs := make([]error, len(in))
+	sem := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	for i, it := range in {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, it domain.Item) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			results[i], errs[i] = f(i, it)
+		}(i, it)
+	}
+	wg.Wait()
+	var out []domain.Item
+	for i := range in {
+		if errs[i] != nil {
+			if len(in) > 1 {
+				return nil, fmt.Errorf("item %d: %w", i, errs[i])
+			}
+			return nil, errs[i]
+		}
+		out = append(out, results[i]...)
+	}
+	return out, nil
+}
+
+func concurrencyParam() nodes.ParamSpec {
+	return nodes.ParamSpec{Name: "concurrency", Label: "Items in parallel", Type: nodes.TNumber, Default: 1, NoExpr: true,
+		Description: "How many items are processed at the same time."}
+}
+
+func intParam(c nodes.Context, name string, def int) int {
+	v, err := c.Number(name, 0)
+	if err != nil || v <= 0 {
+		return def
+	}
+	return int(v)
+}

@@ -1,0 +1,51 @@
+package core
+
+import (
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+)
+
+func passTrigger(c nodes.Context) (nodes.Result, error) {
+	in := c.Input()
+	if len(in) == 0 {
+		in = []domain.Item{{}}
+	}
+	return nodes.Main(in), nil
+}
+
+func triggers() []nodes.Node {
+	return []nodes.Node{
+		define(nodes.Descriptor{
+			Type: "trigger.manual", DisplayName: "Manual trigger", Category: "trigger", Icon: "play", Kind: nodes.KindTrigger,
+			Description: "Starts the workflow when you click Run or when the agent tests it.",
+			AgentHints:  "Use as the start node while building or for workflows that only run on demand. Outputs one empty item.",
+		}, passTrigger),
+		define(nodes.Descriptor{
+			Type: "trigger.schedule", DisplayName: "Schedule", Category: "trigger", Icon: "clock", Kind: nodes.KindTrigger,
+			Description: "Runs the published workflow on a schedule (cron expression or fixed interval).",
+			Params: []nodes.ParamSpec{
+				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "interval", NoExpr: true, Options: []nodes.Option{
+					{Value: "interval", Label: "Every X minutes"}, {Value: "cron", Label: "Cron expression"}}},
+				{Name: "minutes", Label: "Every (minutes)", Type: nodes.TNumber, Default: 60, NoExpr: true, ShowIf: map[string][]string{"mode": {"interval"}}},
+				{Name: "cron", Label: "Cron expression", Type: nodes.TString, Placeholder: "0 8 * * 1-5", NoExpr: true,
+					Description: "Standard 5-field cron (minute hour day month weekday).", ShowIf: map[string][]string{"mode": {"cron"}}},
+				{Name: "timezone", Label: "Timezone", Type: nodes.TString, Placeholder: "America/Sao_Paulo", NoExpr: true},
+			},
+			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}.`,
+		}, passTrigger),
+		define(nodes.Descriptor{
+			Type: "trigger.webhook", DisplayName: "Webhook", Category: "trigger", Icon: "webhook", Kind: nodes.KindTrigger,
+			Description: "Starts the workflow when an HTTP request hits /webhook/<path>.",
+			Params: []nodes.ParamSpec{
+				{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "new-order", NoExpr: true},
+				{Name: "method", Label: "HTTP method", Type: nodes.TOptions, Default: "POST", NoExpr: true, Options: []nodes.Option{
+					{Value: "POST", Label: "POST"}, {Value: "GET", Label: "GET"}, {Value: "PUT", Label: "PUT"}, {Value: "ANY", Label: "Any"}}},
+				{Name: "respond", Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
+					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "With the last node's output"}}},
+				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true,
+					Description: "When set, requests must send it in the X-Webhook-Secret header."},
+			},
+			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}.`,
+		}, passTrigger),
+	}
+}

@@ -1,0 +1,178 @@
+package core
+
+import (
+	"fmt"
+	"strings"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+)
+
+func logic() []nodes.Node {
+	return []nodes.Node{
+		define(nodes.Descriptor{
+			Type: "core.if", DisplayName: "If", Category: "logic", Icon: "git-branch", Kind: nodes.KindLogic,
+			Description: "Routes each item to true or false based on a condition.",
+			Outputs:     []string{"true", "false"},
+			Params: []nodes.ParamSpec{
+				{Name: "condition", Label: "Condition", Type: nodes.TString, Required: true,
+					Placeholder: "{{ $json.total > 500 }}", Description: "A JavaScript expression evaluated for each item."},
+			},
+			AgentHints: `Connect from sourcePort "true" or "false". Example: {"condition":"{{ $json.status === 'paid' && $json.total > 500 }}"}.`,
+		}, func(c nodes.Context) (nodes.Result, error) {
+			res := nodes.Result{"true": {}, "false": {}}
+			for i, it := range c.Input() {
+				v, err := c.Param("condition", i)
+				if err != nil {
+					return nil, err
+				}
+				if nodes.Truthy(v) {
+					res["true"] = append(res["true"], it)
+				} else {
+					res["false"] = append(res["false"], it)
+				}
+			}
+			return res, nil
+		}),
+		define(nodes.Descriptor{
+			Type: "core.switch", DisplayName: "Switch", Category: "logic", Icon: "split", Kind: nodes.KindLogic,
+			Description:    "Routes each item to the first rule whose condition is true.",
+			DynamicOutputs: &nodes.DynamicOutputs{Param: "rules", LabelKey: "name", Fallback: true},
+			Params: []nodes.ParamSpec{
+				{Name: "rules", Label: "Rules", Type: nodes.TCollection, Fields: []nodes.ParamSpec{
+					{Name: "name", Label: "Output name", Type: nodes.TString, NoExpr: true},
+					{Name: "condition", Label: "Condition", Type: nodes.TString, Placeholder: "{{ $json.priority === 'high' }}"},
+				}},
+				{Name: "allMatches", Label: "Send to every matching rule", Type: nodes.TBoolean, Default: false, NoExpr: true},
+			},
+			AgentHints: `Output ports are the rule index as a string ("0", "1", ...) plus "fallback". Example: {"rules":[{"name":"high","condition":"{{ $json.priority === 'high' }}"},{"name":"low","condition":"{{ true }}"}]}.`,
+		}, func(c nodes.Context) (nodes.Result, error) {
+			rules := listParam(c, "rules")
+			all, _ := c.Bool("allMatches", 0)
+			res := nodes.Result{"fallback": {}}
+			for i := range rules {
+				res[fmt.Sprint(i)] = []domain.Item{}
+			}
+			for i, it := range c.Input() {
+				matched := false
+				for r, rule := range rules {
+					cond, _ := rule["condition"].(string)
+					v, err := evalTemplate(c, cond, i)
+					if err != nil {
+						return nil, fmt.Errorf("rule %d: %w", r, err)
+					}
+					if nodes.Truthy(v) {
+						res[fmt.Sprint(r)] = append(res[fmt.Sprint(r)], it)
+						matched = true
+						if !all {
+							break
+						}
+					}
+				}
+				if !matched {
+					res["fallback"] = append(res["fallback"], it)
+				}
+			}
+			return res, nil
+		}),
+		define(nodes.Descriptor{
+			Type: "core.filter", DisplayName: "Filter", Category: "logic", Icon: "filter", Kind: nodes.KindLogic,
+			Description: "Keeps only the items that match a condition.",
+			Params: []nodes.ParamSpec{
+				{Name: "condition", Label: "Keep items where", Type: nodes.TString, Required: true, Placeholder: "{{ $json.active }}"},
+			},
+		}, func(c nodes.Context) (nodes.Result, error) {
+			var out []domain.Item
+			for i, it := range c.Input() {
+				v, err := c.Param("condition", i)
+				if err != nil {
+					return nil, err
+				}
+				if nodes.Truthy(v) {
+					out = append(out, it)
+				}
+			}
+			return nodes.Main(out), nil
+		}),
+		define(nodes.Descriptor{
+			Type: "core.merge", DisplayName: "Merge", Category: "logic", Icon: "merge", Kind: nodes.KindLogic,
+			Description: "Combines items from two inputs.",
+			Inputs:      []string{"input1", "input2"},
+			Params: []nodes.ParamSpec{
+				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "append", NoExpr: true, Options: []nodes.Option{
+					{Value: "append", Label: "Append (input 1 then input 2)"},
+					{Value: "position", Label: "Combine by position"},
+					{Value: "field", Label: "Combine by matching field"},
+					{Value: "wait", Label: "Wait for both, output input 1"}}},
+				{Name: "field1", Label: "Field in input 1", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"mode": {"field"}}},
+				{Name: "field2", Label: "Field in input 2", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"mode": {"field"}}},
+			},
+			AgentHints: `Connect with targetPort "input1" and "input2". Runs when both upstream branches finished.`,
+		}, func(c nodes.Context) (nodes.Result, error) {
+			in := c.Inputs()
+			a, b := in["input1"], in["input2"]
+			mode, _ := c.String("mode", 0)
+			switch mode {
+			case "position":
+				n := len(a)
+				if len(b) > n {
+					n = len(b)
+				}
+				out := make([]domain.Item, n)
+				for i := 0; i < n; i++ {
+					m := domain.Item{}
+					if i < len(a) {
+						for k, v := range a[i] {
+							m[k] = v
+						}
+					}
+					if i < len(b) {
+						for k, v := range b[i] {
+							m[k] = v
+						}
+					}
+					out[i] = m
+				}
+				return nodes.Main(out), nil
+			case "field":
+				f1, _ := c.String("field1", 0)
+				f2, _ := c.String("field2", 0)
+				idx := map[string]domain.Item{}
+				for _, it := range b {
+					idx[fmt.Sprint(GetPath(it, f2))] = it
+				}
+				var out []domain.Item
+				for _, it := range a {
+					if match, ok := idx[fmt.Sprint(GetPath(it, f1))]; ok {
+						m := copyItem(it)
+						for k, v := range match {
+							if _, exists := m[k]; !exists {
+								m[k] = v
+							}
+						}
+						out = append(out, m)
+					}
+				}
+				return nodes.Main(out), nil
+			case "wait":
+				return nodes.Main(a), nil
+			default:
+				return nodes.Main(append(append([]domain.Item{}, a...), b...)), nil
+			}
+		}),
+		define(nodes.Descriptor{
+			Type: "core.noop", DisplayName: "No operation", Category: "logic", Icon: "circle-dashed", Kind: nodes.KindLogic,
+			Description: "Passes items through unchanged. Useful as a placeholder or end marker.",
+		}, func(c nodes.Context) (nodes.Result, error) { return nodes.Main(c.Input()), nil }),
+	}
+}
+
+func evalTemplate(c nodes.Context, cond string, i int) (any, error) {
+	if strings.TrimSpace(cond) == "" {
+		return nil, nil
+	}
+	if strings.Contains(cond, "{{") {
+		return c.Template(cond, i)
+	}
+	return c.Eval(cond, i)
+}

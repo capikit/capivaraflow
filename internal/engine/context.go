@@ -1,0 +1,210 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strconv"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+	"llmflow/internal/script"
+)
+
+// nodeContext implements nodes.Context for one node execution.
+type nodeContext struct {
+	ctx     context.Context
+	eng     *Engine
+	ex      *domain.Execution
+	node    domain.Node
+	desc    nodes.Descriptor
+	in      map[string][]domain.Item
+	outputs map[string][]domain.Item
+}
+
+func (c *nodeContext) Ctx() context.Context             { return c.ctx }
+func (c *nodeContext) Node() domain.Node                { return c.node }
+func (c *nodeContext) WorkspaceID() string              { return c.ex.WorkspaceID }
+func (c *nodeContext) ExecutionID() string              { return c.ex.ID }
+func (c *nodeContext) TriggerData() map[string]any      { return c.ex.TriggerData }
+func (c *nodeContext) Inputs() map[string][]domain.Item { return c.in }
+func (c *nodeContext) LLM() nodes.LLM                   { return c.eng.llm }
+func (c *nodeContext) AllowLocalShell() bool            { return c.eng.opts.AllowLocalShell }
+
+func (c *nodeContext) Input() []domain.Item {
+	if items, ok := c.in["main"]; ok {
+		return items
+	}
+	var all []domain.Item
+	for _, items := range c.in {
+		all = append(all, items...)
+	}
+	return all
+}
+
+func (c *nodeContext) env(item int) *script.Env {
+	in := c.Input()
+	var cur map[string]any
+	if item >= 0 && item < len(in) {
+		cur = in[item]
+	}
+	nodesOut := make(map[string][]map[string]any, len(c.outputs))
+	for k, v := range c.outputs {
+		nodesOut[k] = v
+	}
+	return &script.Env{
+		JSON: cur, Items: in, ItemIndex: item, Nodes: nodesOut, EnvVars: c.eng.opts.EnvVars,
+		Execution: map[string]any{"id": c.ex.ID, "mode": string(c.ex.Mode)},
+		Workflow:  map[string]any{"id": c.ex.WorkflowID},
+	}
+}
+
+func (c *nodeContext) spec(name string) *nodes.ParamSpec {
+	for i := range c.desc.Params {
+		if c.desc.Params[i].Name == name {
+			return &c.desc.Params[i]
+		}
+	}
+	return nil
+}
+
+func (c *nodeContext) Raw(name string) any {
+	if v, ok := c.node.Params[name]; ok {
+		return v
+	}
+	if s := c.spec(name); s != nil {
+		return s.Default
+	}
+	return nil
+}
+
+func (c *nodeContext) Param(name string, item int) (any, error) {
+	v := c.Raw(name)
+	if s := c.spec(name); s != nil && s.NoExpr {
+		return v, nil
+	}
+	return c.resolve(v, item)
+}
+
+// resolve evaluates templates recursively inside strings, maps and lists.
+func (c *nodeContext) resolve(v any, item int) (any, error) {
+	switch x := v.(type) {
+	case string:
+		if !script.HasExpression(x) {
+			return x, nil
+		}
+		return c.eng.js.Template(c.ctx, x, c.env(item))
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			r, err := c.resolve(val, item)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = r
+		}
+		return out, nil
+	case []any:
+		out := make([]any, len(x))
+		for i, val := range x {
+			r, err := c.resolve(val, item)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = r
+		}
+		return out, nil
+	}
+	return v, nil
+}
+
+func (c *nodeContext) String(name string, item int) (string, error) {
+	v, err := c.Param(name, item)
+	if err != nil {
+		return "", err
+	}
+	return script.Stringify(v), nil
+}
+
+func (c *nodeContext) Number(name string, item int) (float64, error) {
+	v, err := c.Param(name, item)
+	if err != nil {
+		return 0, err
+	}
+	switch x := v.(type) {
+	case float64:
+		return x, nil
+	case int64:
+		return float64(x), nil
+	case int:
+		return float64(x), nil
+	case string:
+		if x == "" {
+			return 0, nil
+		}
+		f, err := strconv.ParseFloat(x, 64)
+		if err != nil {
+			return 0, fmt.Errorf("parameter %s: %q is not a number", name, x)
+		}
+		return f, nil
+	case nil:
+		return 0, nil
+	}
+	return 0, fmt.Errorf("parameter %s is not a number", name)
+}
+
+func (c *nodeContext) Bool(name string, item int) (bool, error) {
+	v, err := c.Param(name, item)
+	if err != nil {
+		return false, err
+	}
+	return nodes.Truthy(v), nil
+}
+
+func (c *nodeContext) Eval(expr string, item int) (any, error) {
+	return c.eng.js.Eval(c.ctx, expr, c.env(item))
+}
+
+func (c *nodeContext) Template(s string, item int) (any, error) {
+	return c.eng.js.Template(c.ctx, s, c.env(item))
+}
+
+func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
+	env := c.env(item)
+	if all {
+		env.JSON = nil
+	}
+	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
+		c.Log("console: %s", s)
+	})
+}
+
+func (c *nodeContext) Credential() (string, map[string]any, error) {
+	if c.node.Credential == "" {
+		return "", nil, nil
+	}
+	cred, err := c.eng.store.Credential(c.ctx, c.ex.WorkspaceID, c.node.Credential)
+	if err != nil {
+		return "", nil, fmt.Errorf("credential %s not found", c.node.Credential)
+	}
+	if len(c.desc.Credentials) > 0 {
+		allowed := false
+		for _, t := range c.desc.Credentials {
+			if t == cred.Type {
+				allowed = true
+			}
+		}
+		if !allowed {
+			return "", nil, fmt.Errorf("credential %q has type %s, but this node accepts %v", cred.Name, cred.Type, c.desc.Credentials)
+		}
+	}
+	data := map[string]any{}
+	if err := c.eng.vault.DecryptJSON(cred.Data, &data); err != nil {
+		return "", nil, fmt.Errorf("decrypt credential: %w", err)
+	}
+	return cred.Type, data, nil
+}
+
+func (c *nodeContext) Log(format string, args ...any) {
+	c.eng.log.Debug(fmt.Sprintf(format, args...), slog.String("node", c.node.Name), slog.String("execution", c.ex.ID))
+}

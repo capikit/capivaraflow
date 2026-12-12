@@ -1,0 +1,358 @@
+// Package nodes defines the Node interface, its descriptor (used to render
+// forms in the UI and as the schema the agent reads) and the registry.
+// Every integration — native Go, declarative manifest, script or MCP —
+// implements the same interface, so the engine never knows its origin.
+package nodes
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+
+	"llmflow/internal/domain"
+)
+
+// Kind classifies a node.
+type Kind string
+
+const (
+	KindTrigger Kind = "trigger"
+	KindAction  Kind = "action"
+	KindLogic   Kind = "logic"
+)
+
+// Risk tells the agent policy what running the node can do.
+type Risk string
+
+const (
+	RiskRead        Risk = "read"
+	RiskWrite       Risk = "write"
+	RiskDestructive Risk = "destructive"
+)
+
+// Level orders risks for comparisons.
+func (r Risk) Level() int {
+	switch r {
+	case RiskWrite:
+		return 1
+	case RiskDestructive:
+		return 2
+	}
+	return 0
+}
+
+// ParamType is the editor used for a parameter.
+type ParamType string
+
+const (
+	TString     ParamType = "string"
+	TNumber     ParamType = "number"
+	TBoolean    ParamType = "boolean"
+	TOptions    ParamType = "options"
+	TJSON       ParamType = "json"
+	TCode       ParamType = "code"
+	TCollection ParamType = "collection" // list of objects described by Fields
+	TKeyValue   ParamType = "keyvalue"   // list of {name, value}
+)
+
+// Option is a choice of an options parameter.
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// ParamSpec describes a node parameter.
+type ParamSpec struct {
+	Name        string              `json:"name"`
+	Label       string              `json:"label"`
+	Type        ParamType           `json:"type"`
+	Description string              `json:"description,omitempty"`
+	Default     any                 `json:"default,omitempty"`
+	Required    bool                `json:"required,omitempty"`
+	Options     []Option            `json:"options,omitempty"`
+	Placeholder string              `json:"placeholder,omitempty"`
+	Multiline   bool                `json:"multiline,omitempty"`
+	Language    string              `json:"language,omitempty"` // for code: javascript | shell
+	Fields      []ParamSpec         `json:"fields,omitempty"`   // for collection
+	ShowIf      map[string][]string `json:"showIf,omitempty"`   // show when param in values
+	NoExpr      bool                `json:"noExpr,omitempty"`   // never evaluated as template
+}
+
+// DynamicOutputs derives output ports from a collection parameter: one port
+// per entry ("0", "1", ...) plus an optional "fallback".
+type DynamicOutputs struct {
+	Param    string `json:"param"`
+	LabelKey string `json:"labelKey,omitempty"`
+	Fallback bool   `json:"fallback"`
+}
+
+// Descriptor is everything the UI and the agent know about a node type.
+type Descriptor struct {
+	Type           string          `json:"type"`
+	Version        int             `json:"version"`
+	DisplayName    string          `json:"displayName"`
+	Description    string          `json:"description"`
+	Category       string          `json:"category"` // trigger | logic | data | ai | infra | communication | http
+	Icon           string          `json:"icon"`
+	Kind           Kind            `json:"kind"`
+	Risk           Risk            `json:"risk"`
+	Params         []ParamSpec     `json:"params"`
+	Inputs         []string        `json:"inputs"`
+	Outputs        []string        `json:"outputs"`
+	DynamicOutputs *DynamicOutputs `json:"dynamicOutputs,omitempty"`
+	Credentials    []string        `json:"credentials,omitempty"`
+	// AgentHints are usage notes and examples shown to the agent only.
+	AgentHints string `json:"agentHints,omitempty"`
+	Source     string `json:"source"` // core | native | manifest | script | mcp
+	Disabled   bool   `json:"disabled,omitempty"`
+}
+
+// Result maps output port names to items.
+type Result map[string][]domain.Item
+
+// Main builds a result on the "main" port.
+func Main(items []domain.Item) Result { return Result{"main": items} }
+
+// LLM lets nodes call a configured model.
+type LLM interface {
+	Complete(ctx context.Context, req CompleteRequest) (string, error)
+}
+
+// CompleteRequest is a single-turn completion request from a node.
+type CompleteRequest struct {
+	WorkspaceID string
+	ProviderID  string
+	Model       string
+	System      string
+	Prompt      string
+	JSON        bool
+	MaxTokens   int
+}
+
+// Context is what the engine gives a node while it runs.
+type Context interface {
+	Ctx() context.Context
+	Node() domain.Node
+	WorkspaceID() string
+	ExecutionID() string
+	TriggerData() map[string]any
+
+	// Input returns items on the "main" input; Inputs returns every port.
+	Input() []domain.Item
+	Inputs() map[string][]domain.Item
+
+	// Param evaluates a parameter for item i (templates resolved). Missing
+	// params fall back to the descriptor default.
+	Param(name string, item int) (any, error)
+	String(name string, item int) (string, error)
+	Number(name string, item int) (float64, error)
+	Bool(name string, item int) (bool, error)
+	// Raw returns the unevaluated parameter.
+	Raw(name string) any
+	// Eval evaluates a JavaScript expression for item i.
+	Eval(expr string, item int) (any, error)
+	// Template resolves {{ }} blocks in s for item i.
+	Template(s string, item int) (any, error)
+	// RunCode executes a Code-node program.
+	RunCode(code string, item int, all bool) (any, error)
+
+	// Credential decrypts the node's credential.
+	Credential() (string, map[string]any, error)
+	LLM() LLM
+	Log(format string, args ...any)
+	AllowLocalShell() bool
+}
+
+// Node is a block type.
+type Node interface {
+	Descriptor() Descriptor
+	Execute(c Context) (Result, error)
+}
+
+// CredentialType describes a kind of secret and the form to collect it.
+type CredentialType struct {
+	Name        string      `json:"name"`
+	DisplayName string      `json:"displayName"`
+	Icon        string      `json:"icon"`
+	Fields      []ParamSpec `json:"fields"`
+	Secret      []string    `json:"-"` // field names never echoed back
+}
+
+// Registry holds node and credential types.
+type Registry struct {
+	mu    sync.RWMutex
+	nodes map[string]Node
+	creds map[string]CredentialType
+}
+
+// NewRegistry creates an empty registry.
+func NewRegistry() *Registry {
+	return &Registry{nodes: map[string]Node{}, creds: map[string]CredentialType{}}
+}
+
+// Register adds node types; a later registration replaces an earlier one.
+func (r *Registry) Register(ns ...Node) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range ns {
+		r.nodes[n.Descriptor().Type] = n
+	}
+}
+
+// RegisterCredential adds credential types.
+func (r *Registry) RegisterCredential(cs ...CredentialType) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range cs {
+		r.creds[c.Name] = c
+	}
+}
+
+// Get returns a node type.
+func (r *Registry) Get(typ string) (Node, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	n, ok := r.nodes[typ]
+	return n, ok
+}
+
+// Credential returns a credential type.
+func (r *Registry) Credential(name string) (CredentialType, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	c, ok := r.creds[name]
+	return c, ok
+}
+
+// List returns all descriptors sorted by category then name.
+func (r *Registry) List() []Descriptor {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Descriptor, 0, len(r.nodes))
+	for _, n := range r.nodes {
+		out = append(out, n.Descriptor())
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Category != out[j].Category {
+			return categoryOrder(out[i].Category) < categoryOrder(out[j].Category)
+		}
+		return out[i].DisplayName < out[j].DisplayName
+	})
+	return out
+}
+
+// Credentials lists credential types.
+func (r *Registry) Credentials() []CredentialType {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]CredentialType, 0, len(r.creds))
+	for _, c := range r.creds {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DisplayName < out[j].DisplayName })
+	return out
+}
+
+// Search finds node types whose name, description, type or category match
+// any word of the query.
+func (r *Registry) Search(query string) []Descriptor {
+	words := strings.Fields(strings.ToLower(query))
+	var out []Descriptor
+	for _, d := range r.List() {
+		hay := strings.ToLower(d.Type + " " + d.DisplayName + " " + d.Description + " " + d.Category)
+		if len(words) == 0 {
+			out = append(out, d)
+			continue
+		}
+		for _, w := range words {
+			if strings.Contains(hay, w) {
+				out = append(out, d)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// OutputsFor returns the concrete output ports of a node instance.
+func OutputsFor(d Descriptor, n domain.Node) []string {
+	if d.DynamicOutputs == nil {
+		return d.Outputs
+	}
+	var ports []string
+	if list, ok := n.Params[d.DynamicOutputs.Param].([]any); ok {
+		for i := range list {
+			ports = append(ports, fmt.Sprint(i))
+		}
+	}
+	if d.DynamicOutputs.Fallback {
+		ports = append(ports, "fallback")
+	}
+	return ports
+}
+
+func categoryOrder(c string) int {
+	order := []string{"trigger", "logic", "data", "http", "ai", "communication", "infra"}
+	for i, x := range order {
+		if x == c {
+			return i
+		}
+	}
+	return len(order)
+}
+
+// Truthy converts a JS-ish value to bool.
+func Truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != "" && x != "false" && x != "0"
+	case int64:
+		return x != 0
+	case int:
+		return x != 0
+	case float64:
+		return x != 0
+	case []any:
+		return true
+	case map[string]any:
+		return true
+	}
+	return true
+}
+
+// ToItems converts a script result (array of {json} or plain objects) into
+// items.
+func ToItems(v any) ([]domain.Item, error) {
+	switch x := v.(type) {
+	case nil:
+		return []domain.Item{}, nil
+	case []any:
+		out := make([]domain.Item, 0, len(x))
+		for _, e := range x {
+			m, ok := e.(map[string]any)
+			if !ok {
+				out = append(out, domain.Item{"value": e})
+				continue
+			}
+			if j, ok := m["json"].(map[string]any); ok && len(m) <= 2 {
+				out = append(out, j)
+			} else {
+				out = append(out, m)
+			}
+		}
+		return out, nil
+	case map[string]any:
+		if j, ok := x["json"].(map[string]any); ok && len(x) <= 2 {
+			return []domain.Item{j}, nil
+		}
+		return []domain.Item{x}, nil
+	default:
+		return []domain.Item{{"value": x}}, nil
+	}
+}
