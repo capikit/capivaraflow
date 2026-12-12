@@ -17,6 +17,9 @@ Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
 
 Startup behaviour:
 - Without a master key, the server does not start.
+- `deploy/install.sh` generates the key once and pipes it into `systemd-creds encrypt`;
+  the service reads it from its private credentials directory. The plain key never
+  touches disk (except the root-only fallback on systemd older than 250).
 - With the wrong key, the server does not start: `Check` fails on the first data key.
 
 Rotation works like this:

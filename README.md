@@ -26,5 +26,17 @@ llmflow: vem só de `LLMFLOW_MASTER_KEY` (ou de um arquivo indicado por
 `LLMFLOW_MASTER_KEY_FILE`, para secrets do Docker/Kubernetes). Sem ela o servidor não
 sobe. Para trocar a chave: `llmflow rotate-master-key` (veja `--help`).
 
+### Instalando num servidor (serviço do sistema)
+
+```bash
+make build
+sudo ./deploy/install.sh            # opções: --address 0.0.0.0 --port 7731 --docker
+```
+
+Tudo fica em `/opt/llmflow` (binário, configuração, dados), roda como o usuário de sistema
+`llmflow` num serviço systemd e a chave mestra é gerada e cifrada com `systemd-creds`.
+Rodar de novo atualiza o binário mantendo dados e chave; `--uninstall` remove o serviço
+(`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
+
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)); `llmflow config` mostra os valores efetivos.

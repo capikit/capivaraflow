@@ -98,6 +98,7 @@ internal/scheduler      cron and webhook trigger activation
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks, MCP endpoint
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
+deploy/install.sh       installs llmflow as a systemd service under /opt/llmflow
 docs/                   documentation for humans and agents
 ```
 

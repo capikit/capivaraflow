@@ -32,8 +32,9 @@ commits.
 
 ## Phase 1: foundations for infrastructure
 
-- `install.sh`: system user, `/opt/llmflow`, systemd unit, master key in systemd
-  credentials.
+- `install.sh` (done, `deploy/install.sh`): system user, `/opt/llmflow`, systemd unit
+  with cgroup delegation, master key in systemd credentials, AppArmor profile for user
+  namespaces. Next: release downloads (the script installs a local binary today).
 - **Control plane on the local machine** first; hosts inventory (local now; remote
   workers later) with labels and health.
 - **Built-in container engine** (done): rootless namespaces + overlayfs + cgroups v2,
