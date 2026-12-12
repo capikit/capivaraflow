@@ -223,8 +223,7 @@ func AutoLayout(g *Graph) {
 			}
 		}
 	}
-	// The flow runs top to bottom: depth grows downwards, siblings sit side by side.
-	const colW, rowH = 300.0, 150.0
+	// The flow runs left to right: depth grows rightwards, siblings stack downwards.
 	occupied := map[int]int{}
 	for _, n := range g.Nodes {
 		if !n.Position.Auto() {
@@ -237,7 +236,7 @@ func AutoLayout(g *Graph) {
 			continue
 		}
 		d := depth[n.ID]
-		// Prefer to sit beside the parent when there is exactly one.
+		// Prefer to sit to the right of the parent when there is one.
 		if in := g.Incoming(n.ID); len(in) > 0 {
 			if p := g.Node(in[0].Source); p != nil && !p.Position.Auto() {
 				siblings := 0
@@ -247,18 +246,37 @@ func AutoLayout(g *Graph) {
 					}
 					siblings++
 				}
-				n.Position = Position{X: p.Position.X + float64(siblings)*colW, Y: p.Position.Y + rowH}
+				n.Position = Position{X: p.Position.X + LayoutColumn, Y: p.Position.Y + float64(siblings)*LayoutRow}
 				for overlaps(g, n) {
-					n.Position.X += colW
+					n.Position.Y += LayoutRow
 				}
 				continue
 			}
 		}
-		n.Position = Position{X: float64(occupied[d]) * colW, Y: float64(d) * rowH}
+		n.Position = Position{X: float64(d) * LayoutColumn, Y: float64(occupied[d]) * LayoutRow}
 		occupied[d]++
 		for overlaps(g, n) {
-			n.Position.X += colW
+			n.Position.Y += LayoutRow
 		}
+	}
+}
+
+// Canvas grid of the automatic layout: one column per step of depth, one row
+// per sibling. Nodes are 260 px wide and about 70 px tall.
+const (
+	LayoutColumn = 340.0
+	LayoutRow    = 130.0
+)
+
+// TransposeLayout turns a top-to-bottom layout (the canvas before December
+// 2026) into a left-to-right one, keeping the relative placement of steps.
+func TransposeLayout(g *Graph) {
+	for i := range g.Nodes {
+		p := &g.Nodes[i].Position
+		if p.Auto() {
+			continue
+		}
+		p.X, p.Y = p.Y*LayoutColumn/150, p.X*LayoutRow/300
 	}
 }
 
@@ -268,7 +286,7 @@ func overlaps(g *Graph, n *Node) bool {
 		if o.ID == n.ID || o.Position.Auto() {
 			continue
 		}
-		if abs(o.Position.X-n.Position.X) < 280 && abs(o.Position.Y-n.Position.Y) < 110 {
+		if abs(o.Position.X-n.Position.X) < 300 && abs(o.Position.Y-n.Position.Y) < 100 {
 			return true
 		}
 	}

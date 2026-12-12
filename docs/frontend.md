@@ -78,7 +78,7 @@ patches to the API; moves are batched.
 |---|---|
 | Header | name, status badge, executions menu, add step, test run, active switch, publish |
 | Left pane | `AgentPanel.svelte`: chat with the assistant, mode toggle, model menu, subagent blocks, interaction cards |
-| Centre | `Canvas.svelte` + `FlowNode.svelte`: vertical flow (inputs on top, outputs at the bottom), smoothstep edges, "Arrange" re-lays the graph top to bottom (`ed.tidy()`) |
+| Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server) |
 | Right pane | `NodeInspector.svelte`: opens on node click; tabs Parameters / Node settings; Input / Output data below (`DataView.svelte`) |
 | Dialog | `NodePalette.svelte`: command palette to add steps |
 

@@ -71,7 +71,7 @@ rules:
 ### Visual identity
 
 llmflow has its own look:
-- the flow runs top to bottom;
+- the flow runs left to right (inputs on the left edge, outputs on the right);
 - the assistant sits on the left and the inspector docks on the right;
 - navigation is a top bar;
 - three themes ship (see [frontend.md](frontend.md)).

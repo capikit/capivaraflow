@@ -5,6 +5,7 @@
 	import { nodeType } from '#lib/session.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
+	import { LAYOUT } from './editor.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { GraphNode, ExecStatus } from '#lib/types.js';
 
@@ -32,8 +33,8 @@
 	const pct = (i: number, total: number) => ((i + 1) / (total + 1)) * 100;
 </script>
 
-<!-- Steps read top to bottom: inputs enter at the top edge, outputs leave at
-     the bottom. The category shows as a thin bar on the left edge. -->
+<!-- Steps read left to right: inputs enter at the left edge, outputs leave at
+     the right edge. The category shows as a thin bar on the left edge. -->
 <div class="group/node relative w-[260px]">
 	{#if isTrigger}
 		<div class="absolute -top-7 left-0 flex items-center gap-1">
@@ -61,6 +62,7 @@
 			touched && 'agent-touch'
 		)}
 		style:box-shadow={selected ? undefined : 'var(--node-shadow)'}
+		style:min-height="{Math.max(68, Math.max(outs.length, inputs.length) * 30 + 8)}px"
 		ondblclick={() => (ed.openNode = id)}
 		role="button"
 		tabindex="-1"
@@ -90,43 +92,45 @@
 
 	{#if hasInput}
 		{#each inputs as port, i}
-			<Handle type="target" position={Position.Top} id={port} style="left:{pct(i, inputs.length)}%" class="flow-handle" />
+			<Handle type="target" position={Position.Left} id={port} style="top:{pct(i, inputs.length)}%" class="flow-handle" />
 			{#if inputs.length > 1}
-				<span class="pointer-events-none absolute -top-5 -translate-x-1/2 text-[10px] text-muted-foreground" style="left:{pct(i, inputs.length)}%">{port.replace('input', '')}</span>
+				<span class="pointer-events-none absolute right-[calc(100%+9px)] -translate-y-full text-[10px] text-muted-foreground" style="top:{pct(i, inputs.length)}%">{port.replace('input', '')}</span>
 			{/if}
 		{/each}
 	{/if}
 
 	{#each outs as port, i}
-		{@const left = pct(i, outs.length)}
+		{@const top = pct(i, outs.length)}
 		{@const label = portLabel(nt, n, port)}
-		<Handle type="source" position={Position.Bottom} id={port} style="left:{left}%" class="flow-handle" />
-		{#if label}
-			<span
-				class={cn(
-					'pointer-events-none absolute top-full mt-2 max-w-24 -translate-x-1/2 truncate rounded-full bg-card px-1.5 text-[10.5px] font-medium ring-1 ring-border',
-					port === 'true' ? 'text-success' : port === 'false' ? 'text-destructive' : 'text-muted-foreground'
-				)}
-				style="left:{left}%">{label}</span
-			>
-		{/if}
-		{#if !connected.has(port)}
-			<button
-				class={cn(
-					'nodrag absolute grid size-6 -translate-x-1/2 place-items-center rounded-full bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-agent hover:ring-agent focus-visible:opacity-100',
-					label ? 'top-[calc(100%+30px)]' : 'top-[calc(100%+14px)]',
-					selected && 'opacity-100'
-				)}
-				style="left:{left}%"
-				title={t('Add node')}
-				aria-label={t('Add node')}
-				onclick={(e) => {
-					e.stopPropagation();
-					ui.openPalette({ connectFrom: { source: id, port }, position: { x: n.position.x + (i - (outs.length - 1) / 2) * 300, y: n.position.y + 150 } });
-				}}
-			>
-				<Plus class="size-3.5" />
-			</button>
+		<Handle type="source" position={Position.Right} id={port} style="top:{top}%" class="flow-handle" />
+		{#if label || !connected.has(port)}
+			<!-- Beside the output: its name (sitting on the line) and, while free, a "+" to add the next step. -->
+			<div class="absolute left-[calc(100%+8px)] flex -translate-y-1/2 items-center gap-1.5" style="top:{top}%">
+				{#if label}
+					<span
+						class={cn(
+							'pointer-events-none max-w-24 truncate rounded-full bg-card px-1.5 text-[10.5px] font-medium ring-1 ring-border',
+							port === 'true' ? 'text-success' : port === 'false' ? 'text-destructive' : 'text-muted-foreground'
+						)}>{label}</span
+					>
+				{/if}
+				{#if !connected.has(port)}
+					<button
+						class={cn(
+							'nodrag grid size-6 place-items-center rounded-full bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-agent hover:ring-agent focus-visible:opacity-100',
+							selected && 'opacity-100'
+						)}
+						title={t('Add node')}
+						aria-label={t('Add node')}
+						onclick={(e) => {
+							e.stopPropagation();
+							ui.openPalette({ connectFrom: { source: id, port }, position: { x: n.position.x + LAYOUT.column, y: n.position.y + (i - (outs.length - 1) / 2) * LAYOUT.row } });
+						}}
+					>
+						<Plus class="size-3.5" />
+					</button>
+				{/if}
+			</div>
 		{/if}
 	{/each}
 </div>

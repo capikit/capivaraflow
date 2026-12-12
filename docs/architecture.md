@@ -62,7 +62,7 @@ Nothing runs as a separate service.
   `Edges` (source and port, target and port). Edits go through **patches**
   (`domain/patch.go`: `add_node`, `update_node`, `move_node`, `remove_node`, `connect`,
   `disconnect`). The UI and the agent use the same patch API, so every change is
-  validated in one place. `AutoLayout` places new nodes top to bottom.
+  validated in one place. `AutoLayout` places new nodes left to right (`LayoutColumn` 340 px per step of depth, `LayoutRow` 130 px per sibling). Migration `20261212000005` transposed workflows laid out top to bottom before that.
 - **Item**: the unit of data flowing between nodes, a JSON object
   (`domain.Item = map[string]any`). A node receives a list of items on each input port
   and returns lists per output port (`nodes.Result`).

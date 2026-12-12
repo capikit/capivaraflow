@@ -2,10 +2,11 @@
 // assistant conversation, all kept in sync with the server over SSE.
 import { toast } from 'svelte-sonner';
 import { api, ApiError, subscribe } from '#lib/api.js';
-import { session, wsPath } from '#lib/session.svelte.js';
+import { session, wsPath, nodeType } from '#lib/session.svelte.js';
+import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import type {
-	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphNode, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
@@ -16,6 +17,9 @@ export interface PatchOp {
 }
 
 export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
+
+/** Canvas grid shared with the server's auto layout (domain.LayoutColumn/Row). */
+export const LAYOUT = { column: 340, row: 130 };
 
 export class Editor {
 	wf = $state<Workflow | null>(null);
@@ -160,7 +164,11 @@ export class Editor {
 		this.moveTimer = setTimeout(() => this.flushMoves(), 400);
 	}
 
-	/** Lays the whole graph out top to bottom: depth downwards, branches side by side. */
+	/**
+	 * Lays the whole graph out left to right: one column per step of depth, and
+	 * inside a column, steps follow the height of what feeds them (and the order
+	 * of the output they come from), so branches do not cross.
+	 */
 	tidy() {
 		const { nodes, edges } = this.graph;
 		const depth = new Map<string, number>(nodes.map((n) => [n.id, 0]));
@@ -175,14 +183,37 @@ export class Editor {
 			}
 			if (!changed) break;
 		}
-		const rows = new Map<number, string[]>();
-		const order = [...nodes].sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
-		for (const n of order) {
+		const columns = new Map<number, GraphNode[]>();
+		for (const n of nodes) {
 			const d = depth.get(n.id) ?? 0;
-			rows.set(d, [...(rows.get(d) ?? []), n.id]);
+			columns.set(d, [...(columns.get(d) ?? []), n]);
 		}
-		for (const [d, ids] of rows) {
-			ids.forEach((id, i) => this.move(id, { x: (i - (ids.length - 1) / 2) * 300, y: d * 150 }));
+		// Each step sits at the mean height of what feeds it, shifted by the output
+		// it comes from (first output higher, last lower), so branches get their own
+		// lanes; then steps of a column are pushed apart until none overlap.
+		const placedY = new Map<string, number>();
+		const portShift = (e: GraphEdge) => {
+			const src = this.node(e.source);
+			const outs = src ? outputsOf(nodeType(src.type), src) : [];
+			if (outs.length < 2) return 0;
+			return (Math.max(0, outs.indexOf(e.sourcePort || 'main')) - (outs.length - 1) / 2) * LAYOUT.row;
+		};
+		let roots = 0;
+		for (const d of [...columns.keys()].sort((a, b) => a - b)) {
+			const col = columns.get(d)!;
+			const want = new Map<string, number>();
+			for (const n of col) {
+				const ins = edges.filter((e) => e.target === n.id && placedY.has(e.source));
+				want.set(n.id, ins.length ? ins.reduce((a, e) => a + placedY.get(e.source)! + portShift(e), 0) / ins.length : roots++ * LAYOUT.row);
+			}
+			col.sort((a, b) => want.get(a.id)! - want.get(b.id)! || a.position.y - b.position.y);
+			let last = -Infinity;
+			for (const n of col) {
+				const y = Math.max(want.get(n.id)!, last + LAYOUT.row);
+				last = y;
+				placedY.set(n.id, y);
+				this.move(n.id, { x: d * LAYOUT.column, y });
+			}
 		}
 		this.graphVersion++;
 	}
