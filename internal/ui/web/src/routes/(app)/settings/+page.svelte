@@ -8,6 +8,9 @@
 	import { setMode, userPrefersMode } from 'mode-watcher';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import type { Role, User } from '#lib/types.js';
 
 	type Member = { userId: string; name: string; email: string; role: Role };
@@ -99,7 +102,7 @@
 			toast.success(t('Saved'));
 		} catch (e) { err(e); }
 	}
-	const sel = 'rounded-md border border-input bg-background px-2.5 py-1.5 text-sm';
+	const modelHint: Record<string, string> = { anthropic: 'claude-opus-5-5', ollama: 'llama3.3', nvidia: 'meta/llama-3.3-70b-instruct' };
 	const kindLabel: Record<string, string> = { anthropic: 'Claude (Anthropic)', openai: 'OpenAI', nvidia: 'NVIDIA', codex: 'ChatGPT (Codex CLI)', ollama: 'Ollama', openai_compat: 'OpenAI-compatible' };
 </script>
 
@@ -141,56 +144,86 @@
 			</ul>
 			{#if can('workspace')}
 				{#if showProv}
-					<form class="mt-4 grid gap-3 rounded-xl border p-4" onsubmit={addProvider}>
-						<div class="grid gap-3 sm:grid-cols-2">
-							<label class="grid gap-1.5 text-[13px] font-medium">{t('Type')}
-								<select class={sel} bind:value={prov.kind}>
-									{#each Object.entries(kindLabel) as [k, l]}<option value={k}>{l}</option>{/each}
-								</select>
-							</label>
-							<label class="grid gap-1.5 text-[13px] font-medium">{t('Name')}<Input bind:value={prov.name} placeholder={kindLabel[prov.kind]} /></label>
-						</div>
-						{#if prov.kind === 'codex'}
-							<p class="text-[13px] text-muted-foreground">{t('Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.')}</p>
-						{:else if prov.kind !== 'ollama'}
-							<label class="grid gap-1.5 text-[13px] font-medium">{t('API key')}<Input type="password" autocomplete="off" bind:value={prov.apiKey} required={prov.kind !== 'openai_compat'} /></label>
-						{/if}
-						{#if prov.kind === 'ollama' || prov.kind === 'openai_compat'}
-							<label class="grid gap-1.5 text-[13px] font-medium">{t('Base URL')}<Input bind:value={prov.baseUrl} placeholder={prov.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'} required={prov.kind === 'openai_compat'} /></label>
-						{/if}
-						<label class="grid gap-1.5 text-[13px] font-medium">{t('Default model')}<Input bind:value={prov.defaultModel} placeholder={prov.kind === 'anthropic' ? 'claude-opus-5-5' : prov.kind === 'ollama' ? 'llama3.3' : prov.kind === 'nvidia' ? 'meta/llama-3.3-70b-instruct' : ''} /></label>
-						<div class="flex justify-end gap-2">
-							<Button variant="ghost" type="button" onclick={() => (showProv = false)}>{t('Cancel')}</Button>
-							<Button type="submit">{t('Save')}</Button>
-						</div>
+					<form class="mt-4 rounded-xl border p-4" onsubmit={addProvider}>
+						<Field.Group class="gap-4">
+							<div class="grid gap-4 sm:grid-cols-2">
+								<Field.Field>
+									<Field.Label for="prov-kind">{t('Type')}</Field.Label>
+									<NativeSelect.Root id="prov-kind" bind:value={prov.kind}>
+										{#each Object.entries(kindLabel) as [k, l]}<NativeSelect.Option value={k}>{l}</NativeSelect.Option>{/each}
+									</NativeSelect.Root>
+								</Field.Field>
+								<Field.Field>
+									<Field.Label for="prov-name">{t('Name')}</Field.Label>
+									<Input id="prov-name" bind:value={prov.name} placeholder={kindLabel[prov.kind]} />
+								</Field.Field>
+							</div>
+							{#if prov.kind === 'codex'}
+								<Field.Description>{t('Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.')}</Field.Description>
+							{:else if prov.kind !== 'ollama'}
+								<Field.Field>
+									<Field.Label for="prov-key">{t('API key')}</Field.Label>
+									<Input id="prov-key" type="password" autocomplete="off" bind:value={prov.apiKey} required={prov.kind !== 'openai_compat'} />
+								</Field.Field>
+							{/if}
+							{#if prov.kind === 'ollama' || prov.kind === 'openai_compat'}
+								<Field.Field>
+									<Field.Label for="prov-url">{t('Base URL')}</Field.Label>
+									<Input id="prov-url" bind:value={prov.baseUrl} placeholder={prov.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'} required={prov.kind === 'openai_compat'} />
+								</Field.Field>
+							{/if}
+							<Field.Field>
+								<Field.Label for="prov-model">{t('Default model')}</Field.Label>
+								<Input id="prov-model" bind:value={prov.defaultModel} placeholder={modelHint[prov.kind] ?? ''} />
+							</Field.Field>
+							<div class="flex justify-end gap-2">
+								<Button variant="ghost" type="button" onclick={() => (showProv = false)}>{t('Cancel')}</Button>
+								<Button type="submit">{t('Save')}</Button>
+							</div>
+						</Field.Group>
 					</form>
 				{:else}
-					<Button variant="outline" class="mt-4" onclick={() => (showProv = true)}><Plus />{t('Add provider')}</Button>
+					<Button variant="outline" class="mt-4" onclick={() => (showProv = true)}><Plus data-icon="inline-start" />{t('Add provider')}</Button>
 				{/if}
 			{/if}
 		{/snippet}
 		{@render section(t('AI providers'), t('providers.body'), providers)}
 
 		{#snippet profileForm()}
-			<form class="grid max-w-md gap-4" onsubmit={saveProfile}>
-				<label class="grid gap-1.5 text-[13px] font-medium">{t('Name')}<Input bind:value={profile.name} /></label>
-				<div class="grid grid-cols-2 gap-3">
-					<label class="grid gap-1.5 text-[13px] font-medium">{t('Language')}
-						<select class={sel} value={i18n.locale} onchange={(e) => setLocale(e.currentTarget.value as any)}>
-							{#each locales as l}<option value={l.id}>{l.label}</option>{/each}
-						</select>
-					</label>
-					<label class="grid gap-1.5 text-[13px] font-medium">{t('Theme')}
-						<select class={sel} value={userPrefersMode.current} onchange={(e) => setMode(e.currentTarget.value as any)}>
-							<option value="system">{t('System')}</option><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option>
-						</select>
-					</label>
-				</div>
-				<div class="grid grid-cols-2 gap-3">
-					<label class="grid gap-1.5 text-[13px] font-medium">{t('Current password')}<Input type="password" autocomplete="current-password" bind:value={profile.currentPassword} /></label>
-					<label class="grid gap-1.5 text-[13px] font-medium">{t('New password')}<Input type="password" autocomplete="new-password" bind:value={profile.newPassword} /></label>
-				</div>
-				<div><Button type="submit">{t('Save')}</Button></div>
+			<form class="max-w-md" onsubmit={saveProfile}>
+				<Field.Group class="gap-4">
+					<Field.Field>
+						<Field.Label for="me-name">{t('Name')}</Field.Label>
+						<Input id="me-name" bind:value={profile.name} />
+					</Field.Field>
+					<div class="grid grid-cols-2 gap-4">
+						<Field.Field>
+							<Field.Label for="me-lang">{t('Language')}</Field.Label>
+							<NativeSelect.Root id="me-lang" value={i18n.locale} onchange={(e) => setLocale(e.currentTarget.value as any)}>
+								{#each locales as l}<NativeSelect.Option value={l.id}>{l.label}</NativeSelect.Option>{/each}
+							</NativeSelect.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.Label for="me-theme">{t('Theme')}</Field.Label>
+							<NativeSelect.Root id="me-theme" value={userPrefersMode.current} onchange={(e) => setMode(e.currentTarget.value as any)}>
+								<NativeSelect.Option value="system">{t('System')}</NativeSelect.Option>
+								<NativeSelect.Option value="light">{t('Light')}</NativeSelect.Option>
+								<NativeSelect.Option value="dark">{t('Dark')}</NativeSelect.Option>
+							</NativeSelect.Root>
+						</Field.Field>
+					</div>
+					<div class="grid grid-cols-2 gap-4">
+						<Field.Field>
+							<Field.Label for="me-cur">{t('Current password')}</Field.Label>
+							<Input id="me-cur" type="password" autocomplete="current-password" bind:value={profile.currentPassword} />
+						</Field.Field>
+						<Field.Field>
+							<Field.Label for="me-new">{t('New password')}</Field.Label>
+							<Input id="me-new" type="password" autocomplete="new-password" bind:value={profile.newPassword} />
+						</Field.Field>
+					</div>
+					<div><Button type="submit">{t('Save')}</Button></div>
+				</Field.Group>
 			</form>
 		{/snippet}
 		{@render section(t('Profile'), session.user?.email ?? '', profileForm)}
@@ -206,9 +239,9 @@
 						{#if m.role === 'owner' || !can('members')}
 							<span class="text-xs text-muted-foreground">{t('role.' + m.role)}</span>
 						{:else}
-							<select class="{sel} py-1 text-xs" value={m.role} onchange={(e) => setRole(m, e.currentTarget.value as Role)}>
-								{#each ['admin', 'editor', 'viewer'] as r}<option value={r}>{t('role.' + r)}</option>{/each}
-							</select>
+							<NativeSelect.Root size="sm" aria-label={t('Role')} value={m.role} onchange={(e) => setRole(m, e.currentTarget.value as Role)}>
+								{#each ['admin', 'editor', 'viewer'] as r}<NativeSelect.Option value={r}>{t('role.' + r)}</NativeSelect.Option>{/each}
+							</NativeSelect.Root>
 							<Button variant="ghost" size="icon-sm" onclick={() => removeMember(m)} aria-label={t('Delete')}><Trash2 /></Button>
 						{/if}
 					</li>
@@ -217,10 +250,10 @@
 			{#if can('members')}
 				<form class="mt-4 flex flex-wrap gap-2" onsubmit={addMember}>
 					<Input class="max-w-xs flex-1" type="email" placeholder={t('E-mail')} bind:value={mem.email} required />
-					<select class={sel} bind:value={mem.role}>
-						{#each ['admin', 'editor', 'viewer'] as r}<option value={r}>{t('role.' + r)}</option>{/each}
-					</select>
-					<Button type="submit" variant="outline"><Plus />{t('Add member')}</Button>
+					<NativeSelect.Root aria-label={t('Role')} bind:value={mem.role}>
+						{#each ['admin', 'editor', 'viewer'] as r}<NativeSelect.Option value={r}>{t('role.' + r)}</NativeSelect.Option>{/each}
+					</NativeSelect.Root>
+					<Button type="submit" variant="outline"><Plus data-icon="inline-start" />{t('Add member')}</Button>
 				</form>
 			{/if}
 		{/snippet}
@@ -240,7 +273,7 @@
 					<Input placeholder={t('Name')} bind:value={nu.name} required />
 					<Input type="email" placeholder={t('E-mail')} bind:value={nu.email} required />
 					<Input type="password" autocomplete="new-password" placeholder={t('Password')} bind:value={nu.password} required minlength={8} />
-					<Button type="submit" variant="outline"><Plus />{t('New user')}</Button>
+					<Button type="submit" variant="outline"><Plus data-icon="inline-start" />{t('New user')}</Button>
 				</form>
 			{/snippet}
 			{@render section(t('Users'), '', usersList)}
@@ -248,13 +281,15 @@
 
 		{#snippet keysList()}
 			{#if newToken}
-				<div class="mb-4 rounded-xl border border-agent/50 bg-agent-soft p-3 text-[13px]">
-					<div>{t('apikey.created')}</div>
-					<div class="mt-2 flex items-center gap-2">
-						<code class="min-w-0 flex-1 truncate rounded bg-card px-2 py-1 font-mono text-xs">{newToken}</code>
-						<Button size="sm" variant="outline" onclick={() => { navigator.clipboard.writeText(newToken); toast.success(t('Copied')); }}><Copy />{t('Copy')}</Button>
-					</div>
-				</div>
+				<Alert.Root class="mb-4">
+					<Alert.Description>
+						{t('apikey.created')}
+						<div class="mt-2 flex w-full items-center gap-2">
+							<code class="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">{newToken}</code>
+							<Button size="sm" variant="outline" onclick={() => { navigator.clipboard.writeText(newToken); toast.success(t('Copied')); }}><Copy data-icon="inline-start" />{t('Copy')}</Button>
+						</div>
+					</Alert.Description>
+				</Alert.Root>
 			{/if}
 			{#if keys.length}
 				<ul class="mb-4 divide-y rounded-xl border bg-card">
@@ -271,7 +306,7 @@
 			{/if}
 			<form class="flex gap-2" onsubmit={createKey}>
 				<Input class="max-w-xs" placeholder={t('Name')} bind:value={keyName} required />
-				<Button type="submit" variant="outline"><Plus />{t('New key')}</Button>
+				<Button type="submit" variant="outline"><Plus data-icon="inline-start" />{t('New key')}</Button>
 			</form>
 		{/snippet}
 		{@render section(t('API keys'), t('apikeys.body'), keysList)}
