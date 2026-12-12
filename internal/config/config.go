@@ -4,7 +4,6 @@
 package config
 
 import (
-	"errors"
 	"llmflow/internal/script"
 	"os"
 	"path/filepath"
@@ -112,24 +111,30 @@ func New() *viper.Viper {
 // directory, the user config directory and /etc/llmflow. A missing file is
 // only an error when it was named explicitly.
 func ReadFile(v *viper.Viper, configFile string) error {
-	if configFile != "" {
-		v.SetConfigFile(configFile)
-	} else {
-		v.SetConfigName("llmflow")
-		v.SetConfigType("yaml")
-		v.AddConfigPath(".")
+	if configFile == "" {
+		// Look for the file by its full name: viper's own search also accepts a
+		// file called just "llmflow", which is the binary itself when it is run
+		// from its own folder (./llmflow serve).
+		dirs := []string{"."}
 		if dir, err := os.UserConfigDir(); err == nil {
-			v.AddConfigPath(filepath.Join(dir, "llmflow"))
+			dirs = append(dirs, filepath.Join(dir, "llmflow"))
 		}
-		v.AddConfigPath("/etc/llmflow")
-	}
-	if err := v.ReadInConfig(); err != nil {
-		var nf viper.ConfigFileNotFoundError
-		if configFile != "" || !errors.As(err, &nf) {
-			return err
+		dirs = append(dirs, "/etc/llmflow")
+	search:
+		for _, d := range dirs {
+			for _, name := range []string{"llmflow.yaml", "llmflow.yml"} {
+				if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
+					configFile = filepath.Join(d, name)
+					break search
+				}
+			}
+		}
+		if configFile == "" {
+			return nil
 		}
 	}
-	return nil
+	v.SetConfigFile(configFile)
+	return v.ReadInConfig()
 }
 
 // BindServeFlags registers the flags of the serve command and binds them.
