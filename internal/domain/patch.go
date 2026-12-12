@@ -446,3 +446,6 @@ func abs(f float64) float64 {
 
 // Auto reports whether the position is the "place automatically" sentinel.
 func (p Position) Auto() bool { return p.X == -1 && p.Y == -1 }
+
+// FrameNote sizes and places n around the named steps (ids or names).
+func FrameNote(g *Graph, n *Note, refs []string) bool { return frameNodes(g, n, refs) }

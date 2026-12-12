@@ -1,0 +1,1123 @@
+package ctl
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/signal"
+	"sort"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
+	"golang.org/x/term"
+
+	"llmflow/internal/manifest"
+	"llmflow/internal/nodes"
+)
+
+// Command builds `llmflow ctl`. annotations marks it (and so every
+// subcommand) as not needing the server's config file.
+func Command(annotations map[string]string) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "ctl",
+		Short: "Control an llmflow server from the terminal (workflows, executions)",
+		Long: `Control an llmflow server through its REST API, from this machine or any other.
+
+Start by connecting with an API key (Settings > API keys in the panel):
+
+  llmflow ctl login --server https://llmflow.example.com
+
+In CI and scripts, set LLMFLOW_SERVER and LLMFLOW_TOKEN instead.`,
+		Example: `  llmflow ctl list workflows
+  llmflow ctl run "Daily report"
+  llmflow ctl logs <execution>
+  llmflow ctl export "Daily report" > report.yaml
+  llmflow ctl apply -f report.yaml
+  llmflow ctl explain workflow`,
+		Annotations:   annotations,
+		SilenceUsage:  true,
+		SilenceErrors: false,
+	}
+	root.AddCommand(loginCmd(), logoutCmd(), listCmd(), showCmd(), runCmd(), logsCmd(),
+		exportCmd(), applyCmd(), deleteCmd(), explainCmd())
+	return root
+}
+
+func connect() (*Client, error) {
+	s, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	c, err := NewClient(s)
+	if err != nil {
+		return nil, err
+	}
+	if c.Workspace == "" {
+		return nil, errors.New("no workspace chosen: run llmflow ctl login again")
+	}
+	return c, nil
+}
+
+// --- login ------------------------------------------------------------------
+
+type workspace struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+func loginCmd() *cobra.Command {
+	var s Settings
+	var wsName string
+	cmd := &cobra.Command{
+		Use:   "login",
+		Short: "Connect to a server with an API key",
+		Long: `Connect to a server with an API key and remember it for the next commands.
+Create the key in the panel (Settings > API keys). The token is asked for
+without echo, or read from standard input when piped:
+
+  echo "$TOKEN" | llmflow ctl login --server https://llmflow.example.com
+
+The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
+		Example: `  llmflow ctl login --server https://llmflow.example.com
+  llmflow ctl login --server http://localhost:7731 --workspace Marketing`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if s.Server == "" {
+				return errors.New("--server is required")
+			}
+			if s.Token == "" {
+				tok, err := readToken()
+				if err != nil {
+					return err
+				}
+				s.Token = tok
+			}
+			c, err := NewClient(s)
+			if err != nil {
+				return err
+			}
+			var me struct {
+				User struct {
+					Name  string `json:"name"`
+					Email string `json:"email"`
+				} `json:"user"`
+				Workspaces []workspace `json:"workspaces"`
+			}
+			if err := c.Do(cmd.Context(), "GET", "/auth/me", nil, &me); err != nil {
+				return err
+			}
+			if len(me.Workspaces) == 0 {
+				return errors.New("this account belongs to no workspace")
+			}
+			chosen := me.Workspaces[0]
+			if wsName != "" {
+				found := false
+				for _, w := range me.Workspaces {
+					if strings.EqualFold(w.Name, wsName) || w.ID == wsName {
+						chosen, found = w, true
+					}
+				}
+				if !found {
+					return fmt.Errorf("no workspace named %q (yours: %s)", wsName, wsNames(me.Workspaces))
+				}
+			}
+			c.Settings.Workspace = chosen.ID
+			file, err := Save(c.Settings)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Logged in to %s as %s, workspace %q (%s).\nSaved in %s.\n", c.Server, me.User.Name, chosen.Name, chosen.Role, file)
+			if c.Insecure {
+				fmt.Fprintln(os.Stderr, "warning: --insecure: the server's certificate is not checked. Use it only for tests.")
+			}
+			if strings.HasPrefix(c.Server, "http://") && !isLocal(c.Server) {
+				fmt.Fprintln(os.Stderr, "warning: the connection is not encrypted (http://); the token can be read on the network. Use https://.")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://llmflow.example.com")
+	cmd.Flags().StringVar(&s.Token, "token", "", "API key (prefer typing it when asked, so it stays out of the shell history)")
+	cmd.Flags().StringVar(&wsName, "workspace", "", "workspace to use (default: your first)")
+	cmd.Flags().BoolVar(&s.Insecure, "insecure", false, "do not check the TLS certificate (self-signed test servers only)")
+	return cmd
+}
+
+func isLocal(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+func wsNames(ws []workspace) string {
+	var n []string
+	for _, w := range ws {
+		n = append(n, w.Name)
+	}
+	return strings.Join(n, ", ")
+}
+
+func readToken() (string, error) {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, "API key: ")
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	if line = strings.TrimSpace(line); line == "" {
+		return "", errors.New("no API key given")
+	}
+	return line, nil
+}
+
+func logoutCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "logout",
+		Short: "Forget the saved login",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			f, err := SettingsFile()
+			if err != nil {
+				return err
+			}
+			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			fmt.Println("Logged out. The API key itself still works until it is deleted in the panel.")
+			return nil
+		},
+	}
+}
+
+// --- list -------------------------------------------------------------------
+
+type workflowSummary struct {
+	ID                 string     `json:"id"`
+	ProjectID          string     `json:"projectId"`
+	Name               string     `json:"name"`
+	Description        string     `json:"description"`
+	Active             bool       `json:"active"`
+	PublishedVersionID *string    `json:"publishedVersionId"`
+	NodeCount          int        `json:"nodeCount"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	LastStatus         string     `json:"lastStatus,omitempty"`
+	LastRunAt          *time.Time `json:"lastRunAt,omitempty"`
+}
+
+type project struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Workflows int    `json:"workflows"`
+}
+
+type executionSummary struct {
+	ID           string     `json:"id"`
+	WorkflowID   string     `json:"workflowId"`
+	WorkflowName string     `json:"workflowName"`
+	Status       string     `json:"status"`
+	Mode         string     `json:"mode"`
+	Error        string     `json:"error,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	StartedAt    *time.Time `json:"startedAt"`
+	FinishedAt   *time.Time `json:"finishedAt"`
+}
+
+func listCmd() *cobra.Command {
+	var output, projectName, workflowName string
+	var failed bool
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "list workflows|executions|projects|connections|types",
+		Short: "List workflows, executions, projects, connections or step types",
+		Example: `  llmflow ctl list workflows
+  llmflow ctl list workflows --project Billing
+  llmflow ctl list executions --failed
+  llmflow ctl list executions --workflow "Daily report" -o json`,
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"workflows", "executions", "projects", "connections", "types"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			switch strings.TrimSuffix(args[0], "s") {
+			case "workflow":
+				projects, err := c.projects(ctx)
+				if err != nil {
+					return err
+				}
+				var list []workflowSummary
+				path := "/workflows"
+				if projectName != "" {
+					p, err := findProject(projects, projectName)
+					if err != nil {
+						return err
+					}
+					path += "?projectId=" + url.QueryEscape(p.ID)
+				}
+				if err := c.Do(ctx, "GET", c.ws(path), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "PROJECT", "STATE", "STEPS", "LAST RUN", "UPDATED")
+					for _, w := range list {
+						last := "-"
+						if w.LastRunAt != nil {
+							last = w.LastStatus + " " + ago(*w.LastRunAt)
+						}
+						t.row(w.Name, projectNameOf(projects, w.ProjectID), state(w), fmt.Sprint(w.NodeCount), last, ago(w.UpdatedAt))
+					}
+				})
+			case "execution":
+				q := url.Values{}
+				if failed {
+					q.Set("status", "error")
+				}
+				if limit > 0 {
+					q.Set("limit", fmt.Sprint(limit))
+				}
+				if workflowName != "" {
+					wf, err := c.findWorkflow(ctx, workflowName)
+					if err != nil {
+						return err
+					}
+					q.Set("workflowId", wf.ID)
+				}
+				var list []executionSummary
+				if err := c.Do(ctx, "GET", c.ws("/executions?"+q.Encode()), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("ID", "WORKFLOW", "STATUS", "STARTED BY", "WHEN", "TOOK")
+					for _, e := range list {
+						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
+					}
+				})
+			case "project":
+				list, err := c.projects(ctx)
+				if err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "WORKFLOWS")
+					for _, p := range list {
+						t.row(p.Name, fmt.Sprint(p.Workflows))
+					}
+				})
+			case "connection":
+				var list []struct {
+					ID        string    `json:"id"`
+					Name      string    `json:"name"`
+					Type      string    `json:"type"`
+					UpdatedAt time.Time `json:"updatedAt"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/credentials"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "TYPE", "UPDATED")
+					for _, x := range list {
+						t.row(x.Name, x.Type, ago(x.UpdatedAt))
+					}
+				})
+			case "type":
+				ds, err := c.types(ctx)
+				if err != nil {
+					return err
+				}
+				if output != "" && output != "table" {
+					return render(output, ds, nil)
+				}
+				fmt.Print(manifest.ExplainTypes(ds))
+				return nil
+			}
+			return fmt.Errorf("unknown kind %q: use workflows, executions, projects, connections or types", args[0])
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.Flags().StringVar(&projectName, "project", "", "only workflows of this project")
+	cmd.Flags().StringVar(&workflowName, "workflow", "", "only executions of this workflow")
+	cmd.Flags().BoolVar(&failed, "failed", false, "only failed executions")
+	cmd.Flags().IntVar(&limit, "limit", 20, "most executions to list")
+	return cmd
+}
+
+func state(w workflowSummary) string {
+	switch {
+	case w.Active:
+		return "active"
+	case w.PublishedVersionID != nil:
+		return "published"
+	}
+	return "draft"
+}
+
+func (c *Client) projects(ctx context.Context) ([]project, error) {
+	var list []project
+	return list, c.Do(ctx, "GET", c.ws("/projects"), nil, &list)
+}
+
+func (c *Client) types(ctx context.Context) ([]nodes.Descriptor, error) {
+	var ds []nodes.Descriptor
+	return ds, c.Do(ctx, "GET", "/node-types", nil, &ds)
+}
+
+func findProject(ps []project, name string) (project, error) {
+	var names []string
+	for _, p := range ps {
+		if strings.EqualFold(p.Name, name) || p.ID == name {
+			return p, nil
+		}
+		names = append(names, p.Name)
+	}
+	return project{}, fmt.Errorf("no project named %q (projects: %s)", name, strings.Join(names, ", "))
+}
+
+func projectNameOf(ps []project, id string) string {
+	for _, p := range ps {
+		if p.ID == id {
+			return p.Name
+		}
+	}
+	return "-"
+}
+
+// findWorkflow finds a workflow by id or name (any project).
+func (c *Client) findWorkflow(ctx context.Context, ref string) (workflowSummary, error) {
+	var list []workflowSummary
+	if err := c.Do(ctx, "GET", c.ws("/workflows"), nil, &list); err != nil {
+		return workflowSummary{}, err
+	}
+	var hits []workflowSummary
+	for _, w := range list {
+		if w.ID == ref {
+			return w, nil
+		}
+		if strings.EqualFold(w.Name, ref) {
+			hits = append(hits, w)
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return workflowSummary{}, fmt.Errorf("no workflow named %q (see: llmflow ctl list workflows)", ref)
+	}
+	var ids []string
+	for _, h := range hits {
+		ids = append(ids, h.ID)
+	}
+	return workflowSummary{}, fmt.Errorf("%d workflows are named %q; use the id: %s", len(hits), ref, strings.Join(ids, ", "))
+}
+
+// --- show -------------------------------------------------------------------
+
+func showCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "show workflow NAME | show execution ID",
+		Short: "Show the details of a workflow or an execution",
+		Example: `  llmflow ctl show workflow "Daily report"
+  llmflow ctl show execution 0193a7c2-...`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			switch strings.TrimSuffix(args[0], "s") {
+			case "workflow":
+				sum, err := c.findWorkflow(ctx, args[1])
+				if err != nil {
+					return err
+				}
+				var wf struct {
+					workflowSummary
+					Revision int `json:"revision"`
+					Graph    struct {
+						Nodes []struct {
+							Name     string `json:"name"`
+							Type     string `json:"type"`
+							Disabled bool   `json:"disabled"`
+						} `json:"nodes"`
+					} `json:"graph"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/workflows/"+sum.ID), nil, &wf); err != nil {
+					return err
+				}
+				if output != "" && output != "table" {
+					var raw any
+					if err := c.Do(ctx, "GET", c.ws("/workflows/"+sum.ID), nil, &raw); err != nil {
+						return err
+					}
+					return render(output, raw, nil)
+				}
+				projects, _ := c.projects(ctx)
+				t := newTable()
+				t.row("Name:", wf.Name)
+				t.row("ID:", wf.ID)
+				t.row("Project:", projectNameOf(projects, wf.ProjectID))
+				if wf.Description != "" {
+					t.row("Description:", wf.Description)
+				}
+				t.row("State:", state(sum))
+				t.row("Updated:", ago(wf.UpdatedAt)+fmt.Sprintf(" (revision %d)", wf.Revision))
+				if sum.LastRunAt != nil {
+					t.row("Last run:", sum.LastStatus+" "+ago(*sum.LastRunAt))
+				}
+				t.flush()
+				fmt.Println("\nSteps:")
+				t = newTable()
+				for _, n := range wf.Graph.Nodes {
+					extra := ""
+					if n.Disabled {
+						extra = "(disabled)"
+					}
+					t.row("  "+n.Name, n.Type, extra)
+				}
+				t.flush()
+				fmt.Printf("\nAs a file: llmflow ctl export %q\n", wf.Name)
+				return nil
+			case "execution":
+				ex, err := c.execution(ctx, args[1])
+				if err != nil {
+					return err
+				}
+				if output != "" && output != "table" {
+					return render(output, ex, nil)
+				}
+				printExecution(ex, "", true)
+				return nil
+			}
+			return fmt.Errorf("unknown kind %q: use workflow or execution", args[0])
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	return cmd
+}
+
+// --- run and logs ----------------------------------------------------------
+
+type nodeRun struct {
+	NodeName   string                      `json:"nodeName"`
+	Status     string                      `json:"status"`
+	Input      []map[string]any            `json:"input"`
+	Output     map[string][]map[string]any `json:"output"`
+	Error      string                      `json:"error,omitempty"`
+	StartedAt  time.Time                   `json:"startedAt"`
+	FinishedAt *time.Time                  `json:"finishedAt"`
+	DurationMs int64                       `json:"durationMs"`
+	Logs       []struct {
+		Time    time.Time `json:"time"`
+		Message string    `json:"message"`
+	} `json:"logs,omitempty"`
+}
+
+type execution struct {
+	ID         string     `json:"id"`
+	WorkflowID string     `json:"workflowId"`
+	Status     string     `json:"status"`
+	Mode       string     `json:"mode"`
+	Error      string     `json:"error,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	StartedAt  *time.Time `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	NodeRuns   []nodeRun  `json:"nodeRuns"`
+}
+
+func finished(status string) bool {
+	return status == "success" || status == "error" || status == "canceled"
+}
+
+func (c *Client) execution(ctx context.Context, id string) (execution, error) {
+	var ex execution
+	return ex, c.Do(ctx, "GET", c.ws("/executions/"+url.PathEscape(id)), nil, &ex)
+}
+
+func runCmd() *cobra.Command {
+	var data, dataFile, output string
+	var noWait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "run WORKFLOW",
+		Short: "Run a workflow and show what each step did",
+		Long: `Runs the workflow's current draft, as the Run button does, waits for it to
+finish and shows each step. The command fails when the execution fails, so it
+can gate a CI job. Data for the trigger comes from --data or --data-file.`,
+		Example: `  llmflow ctl run "Daily report"
+  llmflow ctl run "New customer" --data '{"email": "ana@example.com"}'
+  llmflow ctl run "Import" --data-file input.json --no-wait`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			wf, err := c.findWorkflow(ctx, args[0])
+			if err != nil {
+				return err
+			}
+			body := map[string]any{}
+			if dataFile != "" {
+				b, err := readInput(dataFile)
+				if err != nil {
+					return err
+				}
+				data = string(b)
+			}
+			if data != "" {
+				var td map[string]any
+				if err := json.Unmarshal([]byte(data), &td); err != nil {
+					return fmt.Errorf("--data must be a JSON object: %w", err)
+				}
+				body["triggerData"] = td
+			}
+			var started struct {
+				ExecutionID string `json:"executionId"`
+			}
+			if err := c.Do(ctx, "POST", c.ws("/workflows/"+wf.ID+"/run"), body, &started); err != nil {
+				return err
+			}
+			if noWait {
+				fmt.Println(started.ExecutionID)
+				return nil
+			}
+			fmt.Fprintf(os.Stderr, "Running %q (execution %s)\n", wf.Name, started.ExecutionID)
+			ex, err := c.follow(ctx, started.ExecutionID, timeout, output == "table" || output == "")
+			if err != nil {
+				return err
+			}
+			if output != "" && output != "table" {
+				if err := render(output, ex, nil); err != nil {
+					return err
+				}
+			} else {
+				printResult(ex)
+			}
+			if ex.Status != "success" {
+				return fmt.Errorf("the execution ended with %s", ex.Status)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&data, "data", "", "trigger data, a JSON object")
+	cmd.Flags().StringVar(&dataFile, "data-file", "", "file with the trigger data (- for standard input)")
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "start it and print the execution id")
+	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait")
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	return cmd
+}
+
+func logsCmd() *cobra.Command {
+	var follow bool
+	var step, output string
+	cmd := &cobra.Command{
+		Use:   "logs EXECUTION",
+		Short: "Show what each step of an execution received and returned",
+		Example: `  llmflow ctl logs 0193a7c2-...
+  llmflow ctl logs 0193a7c2-... -f               # follow until it ends
+  llmflow ctl logs 0193a7c2-... --step "Get the rate"`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			var ex execution
+			if follow {
+				ex, err = c.follow(ctx, args[0], 24*time.Hour, true)
+			} else {
+				ex, err = c.execution(ctx, args[0])
+			}
+			if err != nil {
+				return err
+			}
+			if output != "" && output != "table" {
+				return render(output, ex, nil)
+			}
+			if !follow {
+				printExecution(ex, step, step != "")
+			} else if step != "" {
+				printExecution(ex, step, true)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "follow the execution until it ends")
+	cmd.Flags().StringVar(&step, "step", "", "show the full input and output of this step")
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	return cmd
+}
+
+// follow polls an execution until it ends, printing each step as it finishes.
+func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, show bool) (execution, error) {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	printed := map[int]bool{}
+	for {
+		ex, err := c.execution(ctx, id)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ex, fmt.Errorf("stopped waiting; it may still be running: llmflow ctl logs %s -f", id)
+			}
+			return ex, err
+		}
+		if show {
+			for i, r := range ex.NodeRuns {
+				if !printed[i] && (finished(r.Status) || r.Status == "skipped") {
+					printed[i] = true
+					printStep(r)
+				}
+			}
+		}
+		if finished(ex.Status) {
+			return ex, nil
+		}
+		select {
+		case <-ctx.Done():
+			return ex, fmt.Errorf("stopped waiting; it may still be running: llmflow ctl logs %s -f", id)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func mark(status string) string {
+	switch status {
+	case "success":
+		return "ok  "
+	case "error":
+		return "FAIL"
+	case "skipped":
+		return "skip"
+	case "canceled":
+		return "stop"
+	}
+	return "... "
+}
+
+func printStep(r nodeRun) {
+	items := 0
+	for _, out := range r.Output {
+		items += len(out)
+	}
+	line := fmt.Sprintf("  %s %-32s %6s  %d item(s)", mark(r.Status), r.NodeName, fmt.Sprintf("%dms", r.DurationMs), items)
+	if r.Error != "" {
+		line += "\n         " + r.Error
+	}
+	fmt.Fprintln(os.Stderr, line)
+}
+
+func printExecution(ex execution, step string, details bool) {
+	fmt.Printf("Execution %s: %s (started by %s, %s, took %s)\n", ex.ID, ex.Status, ex.Mode, ago(ex.CreatedAt), took(ex.StartedAt, ex.FinishedAt))
+	if ex.Error != "" {
+		fmt.Printf("Error: %s\n", ex.Error)
+	}
+	found := false
+	for _, r := range ex.NodeRuns {
+		if step != "" && !strings.EqualFold(r.NodeName, step) {
+			continue
+		}
+		found = true
+		if !details {
+			items := 0
+			for _, out := range r.Output {
+				items += len(out)
+			}
+			fmt.Printf("  %s %-32s %6s  %d item(s)\n", mark(r.Status), r.NodeName, fmt.Sprintf("%dms", r.DurationMs), items)
+			if r.Error != "" {
+				fmt.Printf("         %s\n", r.Error)
+			}
+			continue
+		}
+		fmt.Printf("\n== %s (%s, %dms)\n", r.NodeName, r.Status, r.DurationMs)
+		if r.Error != "" {
+			fmt.Printf("Error: %s\n", r.Error)
+		}
+		for _, l := range r.Logs {
+			fmt.Printf("log %s %s\n", l.Time.Local().Format("15:04:05"), l.Message)
+		}
+		fmt.Println("Input:")
+		printJSON(r.Input, "  ")
+		ports := make([]string, 0, len(r.Output))
+		for p := range r.Output {
+			ports = append(ports, p)
+		}
+		sort.Strings(ports)
+		for _, p := range ports {
+			fmt.Printf("Output (%s):\n", p)
+			printJSON(r.Output[p], "  ")
+		}
+	}
+	if step != "" && !found {
+		fmt.Printf("No step named %q ran in this execution.\n", step)
+	} else if !details {
+		fmt.Printf("\nDetails of a step: llmflow ctl logs %s --step NAME\n", ex.ID)
+	}
+}
+
+// printResult shows the output of the last step that ran.
+func printResult(ex execution) {
+	fmt.Fprintf(os.Stderr, "Execution %s: %s, took %s\n", ex.ID, ex.Status, took(ex.StartedAt, ex.FinishedAt))
+	if ex.Error != "" {
+		fmt.Fprintf(os.Stderr, "Error: %s\n", ex.Error)
+	}
+	for i := len(ex.NodeRuns) - 1; i >= 0; i-- {
+		r := ex.NodeRuns[i]
+		if r.Status != "success" {
+			continue
+		}
+		var items []map[string]any
+		for _, out := range r.Output {
+			items = append(items, out...)
+		}
+		fmt.Fprintf(os.Stderr, "Result of %q:\n", r.NodeName)
+		b, _ := json.MarshalIndent(items, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+}
+
+func printJSON(v any, indent string) {
+	b, _ := json.MarshalIndent(v, indent, "  ")
+	s := string(b)
+	const max = 4000
+	if len(s) > max {
+		s = s[:max] + "\n" + indent + "... (cut; use -o json for everything)"
+	}
+	fmt.Println(indent + s)
+}
+
+// --- export, apply, delete --------------------------------------------------
+
+func exportCmd() *cobra.Command {
+	var out string
+	cmd := &cobra.Command{
+		Use:   "export WORKFLOW",
+		Short: "Print a workflow as a YAML file",
+		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
+apply elsewhere. Secrets are never included: connections appear by name.
+See the format with: llmflow ctl explain workflow`,
+		Example: `  llmflow ctl export "Daily report" > daily-report.yaml
+  llmflow ctl export "Daily report" -o daily-report.yaml`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			var data []byte
+			if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
+				return err
+			}
+			if out == "" || out == "-" {
+				_, err = os.Stdout.Write(data)
+				return err
+			}
+			if err := os.WriteFile(out, data, 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(os.Stderr, "Wrote %s\n", out)
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
+	return cmd
+}
+
+type applyResult struct {
+	Workflow *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"workflow"`
+	Created   bool                  `json:"created"`
+	Changed   bool                  `json:"changed"`
+	DryRun    bool                  `json:"dryRun"`
+	Published *struct{ Number int } `json:"published"`
+	Problems  []manifest.Problem    `json:"problems"`
+}
+
+func applyCmd() *cobra.Command {
+	var files []string
+	var publish, dryRun bool
+	cmd := &cobra.Command{
+		Use:   "apply -f FILE",
+		Short: "Create or update workflows from YAML files",
+		Long: `Creates the workflow named in the file, or updates its draft when it exists
+(matched by name inside its project). Applying the same file again changes
+nothing. --publish also publishes it and turns its triggers on.`,
+		Example: `  llmflow ctl apply -f daily-report.yaml
+  llmflow ctl apply -f workflows/*.yaml --publish
+  llmflow ctl apply -f daily-report.yaml --dry-run      # only check it
+  cat daily-report.yaml | llmflow ctl apply -f -`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if len(files) == 0 {
+				return errors.New("name a file with -f (or -f - for standard input)")
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			q := url.Values{}
+			if publish {
+				q.Set("publish", "1")
+			}
+			if dryRun {
+				q.Set("dry_run", "1")
+			}
+			bad := 0
+			for _, f := range files {
+				data, err := readInput(f)
+				if err != nil {
+					return err
+				}
+				var res applyResult
+				err = c.Do(cmd.Context(), "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+				if err != nil && !errors.Is(err, errUnprocessable) {
+					return fmt.Errorf("%s: %w", f, err)
+				}
+				for _, p := range res.Problems {
+					level := "error"
+					if p.Warning {
+						level = "warning"
+					}
+					fmt.Fprintf(os.Stderr, "%s: %s: %s\n", f, level, p)
+				}
+				if errors.Is(err, errUnprocessable) {
+					bad++
+					continue
+				}
+				name := res.Workflow.Name
+				verb := "unchanged"
+				switch {
+				case res.Created && res.DryRun:
+					verb = "would be created"
+				case res.Created:
+					verb = "created"
+				case res.Changed && res.DryRun:
+					verb = "would be updated"
+				case res.Changed:
+					verb = "updated"
+				}
+				msg := fmt.Sprintf("%s: workflow %q %s", f, name, verb)
+				if res.Published != nil {
+					msg += fmt.Sprintf(", published as version %d", res.Published.Number)
+				}
+				fmt.Println(msg)
+			}
+			if bad > 0 {
+				return fmt.Errorf("%d file(s) not applied", bad)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow file (repeat for several; - for standard input)")
+	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the file; change nothing")
+	return cmd
+}
+
+func deleteCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "delete workflow NAME",
+		Short: "Delete a workflow",
+		Long:  "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given.",
+		Example: `  llmflow ctl delete workflow "Old import"
+  llmflow ctl delete workflow 0193a7c2-... --yes`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSuffix(args[0], "s") != "workflow" {
+				return fmt.Errorf("only workflows can be deleted here, not %q", args[0])
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			wf, err := c.findWorkflow(cmd.Context(), args[1])
+			if err != nil {
+				return err
+			}
+			if !yes {
+				if !term.IsTerminal(int(os.Stdin.Fd())) {
+					return errors.New("add --yes to delete without a terminal to confirm on")
+				}
+				fmt.Fprintf(os.Stderr, "This deletes %q and its executions for good. Type its name to go on: ", wf.Name)
+				line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+				if strings.TrimSpace(line) != wf.Name {
+					return errors.New("nothing was deleted")
+				}
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/workflows/"+wf.ID), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted workflow %q.\n", wf.Name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	return cmd
+}
+
+// --- explain ----------------------------------------------------------------
+
+func explainCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "explain workflow | types | TYPE",
+		Short: "Explain the workflow file format and the step types",
+		Long: `Quick reference without leaving the terminal:
+
+  llmflow ctl explain workflow       the YAML format, field by field
+  llmflow ctl explain types          every step type, by category
+  llmflow ctl explain http.request   one type: its settings and an example`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
+				fmt.Print(manifest.Reference)
+				return nil
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ds, err := c.types(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if args[0] == "types" || args[0] == "type" || args[0] == "steps" {
+				fmt.Print(manifest.ExplainTypes(ds))
+				return nil
+			}
+			var names []string
+			for _, d := range ds {
+				if strings.EqualFold(d.Type, args[0]) {
+					fmt.Print(manifest.ExplainType(d))
+					return nil
+				}
+				names = append(names, d.Type)
+			}
+			var near []string
+			for _, n := range names {
+				if strings.Contains(strings.ToLower(n), strings.ToLower(args[0])) {
+					near = append(near, n)
+				}
+			}
+			if len(near) > 0 {
+				return fmt.Errorf("no step type %q; similar: %s", args[0], strings.Join(near, ", "))
+			}
+			return fmt.Errorf("no step type %q (see: llmflow ctl explain types)", args[0])
+		},
+	}
+}
+
+// --- output helpers ---------------------------------------------------------
+
+type table struct{ w *tabwriter.Writer }
+
+func newTable() *table { return &table{tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)} }
+
+func (t *table) head(cols ...string) { t.row(cols...) }
+func (t *table) row(cols ...string)  { fmt.Fprintln(t.w, strings.Join(cols, "\t")) }
+func (t *table) flush()              { t.w.Flush() }
+
+// print writes v as JSON or YAML, or as a table built by fill.
+func render(format string, v any, fill func(*table)) error {
+	switch format {
+	case "json":
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(v)
+	case "yaml":
+		// Through JSON, so field names match the API.
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		var generic any
+		if err := json.Unmarshal(b, &generic); err != nil {
+			return err
+		}
+		out, err := yaml.Marshal(generic)
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(out)
+		return err
+	case "table", "":
+		if fill == nil {
+			return render("yaml", v, nil)
+		}
+		t := newTable()
+		fill(t)
+		t.flush()
+		return nil
+	}
+	return fmt.Errorf("unknown output %q: use table, json or yaml", format)
+}
+
+func ago(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	}
+	return t.Local().Format("2006-01-02")
+}
+
+func took(start, end *time.Time) string {
+	if start == nil {
+		return "-"
+	}
+	stop := time.Now()
+	if end != nil {
+		stop = *end
+	}
+	d := stop.Sub(*start)
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	return d.Round(100 * time.Millisecond).String()
+}
+
+func readInput(name string) ([]byte, error) {
+	if name == "-" {
+		return io.ReadAll(io.LimitReader(os.Stdin, 8<<20))
+	}
+	return os.ReadFile(name)
+}

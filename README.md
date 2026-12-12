@@ -40,5 +40,18 @@ Pode rodar de novo à vontade: só muda o que mudou, mantém dados e chave. Nova
 aparecem para o administrador no app, que aprova a atualização em Configurações.
 `--uninstall` remove o serviço (`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
 
+### Pelo terminal (`llmflow ctl`)
+
+```bash
+llmflow ctl login --server https://llmflow.exemplo.com   # com uma chave de API (Configurações)
+llmflow ctl list workflows
+llmflow ctl run "Cotações em reais"
+llmflow ctl export "Cotações em reais" > cotacoes.yaml   # workflow como arquivo, para o git
+llmflow ctl apply -f cotacoes.yaml --publish
+llmflow ctl explain workflow                              # o formato do arquivo
+```
+
+Detalhes em [docs/cli.md](docs/cli.md).
+
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)). `llmflow config init` cria o arquivo comentado para preencher, `llmflow config validate` aponta erros de digitação e `llmflow config show` mostra os valores efetivos.

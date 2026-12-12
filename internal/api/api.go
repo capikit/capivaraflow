@@ -131,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 
 				r.Get("/workflows", s.need(domain.ActView, s.listWorkflows))
 				r.Post("/workflows", s.need(domain.ActEdit, s.createWorkflow))
+				r.Post("/workflows/apply", s.need(domain.ActEdit, s.applyWorkflow))
 				r.Route("/workflows/{id}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getWorkflow))
 					r.Patch("/", s.need(domain.ActEdit, s.updateWorkflow))
@@ -139,6 +140,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/patch", s.need(domain.ActEdit, s.patchGraph))
 					r.Post("/publish", s.need(domain.ActEdit, s.publish))
 					r.Post("/activate", s.need(domain.ActEdit, s.activate))
+					r.Get("/export", s.need(domain.ActView, s.exportWorkflow))
 					r.Get("/versions", s.need(domain.ActView, s.listVersions))
 					r.Post("/versions/{vid}/restore", s.need(domain.ActEdit, s.restoreVersion))
 					r.Post("/run", s.need(domain.ActEdit, s.runWorkflow))

@@ -1,0 +1,208 @@
+// Package ctl is `llmflow ctl`, the command-line client of an llmflow
+// server. It talks only to the REST API, with an API key, so it works from
+// any machine and needs nothing from the server's own files.
+package ctl
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Settings is what `llmflow ctl login` saves.
+type Settings struct {
+	Server    string `yaml:"server"`
+	Token     string `yaml:"token"`
+	Workspace string `yaml:"workspace"`
+	// Insecure skips TLS certificate checks (self-signed test servers only).
+	Insecure bool `yaml:"insecure,omitempty"`
+}
+
+// SettingsFile is where the login is kept (readable by its owner only).
+func SettingsFile() (string, error) {
+	if f := os.Getenv("LLMFLOW_CTL_CONFIG"); f != "" {
+		return f, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "llmflow", "ctl.yaml"), nil
+}
+
+// Load reads the saved login, then lets LLMFLOW_SERVER, LLMFLOW_TOKEN and
+// LLMFLOW_WORKSPACE override it (for CI and scripts).
+func Load() (Settings, error) {
+	var s Settings
+	if f, err := SettingsFile(); err == nil {
+		if data, err := os.ReadFile(f); err == nil {
+			if err := yaml.Unmarshal(data, &s); err != nil {
+				return s, fmt.Errorf("%s: %w", f, err)
+			}
+		}
+	}
+	if v := os.Getenv("LLMFLOW_SERVER"); v != "" {
+		s.Server = v
+	}
+	if v := os.Getenv("LLMFLOW_TOKEN"); v != "" {
+		s.Token = v
+	}
+	if v := os.Getenv("LLMFLOW_WORKSPACE"); v != "" {
+		s.Workspace = v
+	}
+	if s.Server == "" || s.Token == "" {
+		return s, errors.New("not logged in: run llmflow ctl login --server URL (or set LLMFLOW_SERVER and LLMFLOW_TOKEN)")
+	}
+	return s, nil
+}
+
+// Save writes the login with owner-only permissions.
+func Save(s Settings) (string, error) {
+	f, err := SettingsFile()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return "", err
+	}
+	data, err := yaml.Marshal(s)
+	if err != nil {
+		return "", err
+	}
+	tmp := f + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return "", err
+	}
+	return f, os.Rename(tmp, f)
+}
+
+// Client calls the REST API.
+type Client struct {
+	Settings
+	http *http.Client
+}
+
+// NewClient builds a client for the settings.
+func NewClient(s Settings) (*Client, error) {
+	u, err := url.Parse(strings.TrimRight(s.Server, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("server must be a URL such as https://llmflow.example.com, got %q", s.Server)
+	}
+	s.Server = u.String()
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if s.Insecure {
+		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // asked for with --insecure
+	}
+	return &Client{Settings: s, http: &http.Client{Transport: tr, Timeout: 2 * time.Minute,
+		// Never send the token to another host on a redirect.
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.URL.Host != via[0].URL.Host {
+				return errors.New("the server redirected to another host; use its final address with --server")
+			}
+			return nil
+		}}}, nil
+}
+
+// APIError is an error answer from the server.
+type APIError struct {
+	Status  int
+	Code    string
+	Message string
+	Body    []byte
+}
+
+func (e *APIError) Error() string {
+	switch e.Status {
+	case http.StatusUnauthorized:
+		return "the server refused the token: run llmflow ctl login again"
+	case http.StatusForbidden:
+		return "not allowed: " + e.Message
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	return fmt.Sprintf("the server answered %d", e.Status)
+}
+
+// Do sends a request to /api/v1+path. A non-nil in is sent as JSON unless it
+// is a []byte (sent as YAML). out receives the JSON answer.
+func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	ctype := ""
+	switch v := in.(type) {
+	case nil:
+	case []byte:
+		body, ctype = bytes.NewReader(v), "application/yaml"
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		body, ctype = bytes.NewReader(b), "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.Server+"/api/v1"+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("User-Agent", "llmflow-ctl")
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach %s: %w", c.Server, err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusUnprocessableEntity {
+		ae := &APIError{Status: resp.StatusCode, Body: data}
+		var e struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(data, &e) == nil {
+			ae.Code, ae.Message = e.Error.Code, e.Error.Message
+		}
+		return ae
+	}
+	switch o := out.(type) {
+	case nil:
+		return nil
+	case *[]byte:
+		*o = data
+		return nil
+	default:
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("unexpected answer from the server: %w", err)
+		}
+		if resp.StatusCode == http.StatusUnprocessableEntity {
+			return errUnprocessable
+		}
+		return nil
+	}
+}
+
+var errUnprocessable = errors.New("the server could not use the file")
+
+// ws prefixes a path with the current workspace.
+func (c *Client) ws(path string) string {
+	return "/workspaces/" + url.PathEscape(c.Workspace) + path
+}

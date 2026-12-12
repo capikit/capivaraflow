@@ -255,37 +255,43 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		Activate *bool  `json:"activate"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in)
-	if len(wf.Graph.Nodes) == 0 {
-		s.fail(w, r, domain.Invalid("graph", "an empty workflow cannot be published"))
-		return
-	}
-	if err := wf.Graph.Validate(); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	for _, n := range wf.Graph.Nodes {
-		if _, ok := s.Engine.Registry().Get(n.Type); !ok {
-			s.fail(w, r, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type)))
-			return
-		}
-	}
-	v, err := s.Store.PublishWorkflow(r.Context(), wf, in.Message, userFrom(r).ID)
+	v, err := s.publishWorkflow(r, &wf, in.Message, in.Activate == nil || *in.Activate)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if in.Activate == nil || *in.Activate {
+	writeJSON(w, http.StatusOK, map[string]any{"version": v, "workflow": wf})
+}
+
+// publishWorkflow snapshots the draft as a new version and, when asked,
+// activates its triggers.
+func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message string, activate bool) (domain.WorkflowVersion, error) {
+	if len(wf.Graph.Nodes) == 0 {
+		return domain.WorkflowVersion{}, domain.Invalid("graph", "an empty workflow cannot be published")
+	}
+	if err := wf.Graph.Validate(); err != nil {
+		return domain.WorkflowVersion{}, err
+	}
+	for _, n := range wf.Graph.Nodes {
+		if _, ok := s.Engine.Registry().Get(n.Type); !ok {
+			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+		}
+	}
+	v, err := s.Store.PublishWorkflow(r.Context(), *wf, message, userFrom(r).ID)
+	if err != nil {
+		return v, err
+	}
+	if activate {
 		if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, true); err != nil {
-			s.fail(w, r, err)
-			return
+			return v, err
 		}
 		wf.Active = true
 	}
-	s.auditWorkflow(r, "workflow.publish", wf, map[string]any{"version": v.Number, "message": in.Message})
+	s.auditWorkflow(r, "workflow.publish", *wf, map[string]any{"version": v.Number, "message": message})
 	s.reloadTriggers()
 	wf.PublishedVersionID = &v.ID
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active})
-	writeJSON(w, http.StatusOK, map[string]any{"version": v, "workflow": wf})
+	return v, nil
 }
 
 func (s *Server) activate(w http.ResponseWriter, r *http.Request) {

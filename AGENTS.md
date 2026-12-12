@@ -81,7 +81,9 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, version
+internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl
+internal/ctl            `llmflow ctl`: REST client for workflows and executions (login, list, run, logs, export, apply)
+internal/manifest       workflows as simple YAML files (export/apply), and the `explain` reference
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
@@ -112,6 +114,7 @@ docs/                   documentation for humans and agents
 - [docs/development.md](docs/development.md): setup, running, testing, migrations, releases.
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
+- [docs/cli.md](docs/cli.md): `llmflow ctl` and the workflow YAML format.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, themes, editor.
 - [docs/security.md](docs/security.md): vault, auth, RBAC, risk levels.

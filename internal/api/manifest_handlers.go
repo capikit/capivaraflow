@@ -1,0 +1,233 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/eventbus"
+	"llmflow/internal/manifest"
+)
+
+// catalog gives the manifest package the step types and the workspace's
+// connections.
+func (s *Server) catalog(ctx context.Context, ws string) (manifest.Catalog, error) {
+	cat := manifest.NewCatalog(s.Engine.Registry().List())
+	creds, err := s.Store.ListCredentials(ctx, ws)
+	if err != nil {
+		return cat, err
+	}
+	cat.ConnectionID = func(name string) (string, bool) {
+		var found []string
+		for _, c := range creds {
+			if c.ID == name {
+				return c.ID, true
+			}
+			if strings.EqualFold(c.Name, name) {
+				found = append(found, c.ID)
+			}
+		}
+		if len(found) == 1 {
+			return found[0], true
+		}
+		return "", false
+	}
+	cat.ConnectionName = func(id string) string {
+		for _, c := range creds {
+			if c.ID == id {
+				return c.Name
+			}
+		}
+		return id
+	}
+	return cat, nil
+}
+
+// exportWorkflow returns a workflow as a YAML manifest.
+func (s *Server) exportWorkflow(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.exportManifest(r.Context(), wsID(r), wf)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	_, _ = w.Write(out)
+}
+
+func (s *Server) exportManifest(ctx context.Context, ws string, wf domain.Workflow) ([]byte, error) {
+	cat, err := s.catalog(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	project := ""
+	if p, err := s.Store.Project(ctx, ws, wf.ProjectID); err == nil {
+		project = p.Name
+	}
+	return manifest.Export(wf, project, cat)
+}
+
+// ApplyResult says what applying a manifest did.
+type ApplyResult struct {
+	Workflow  *domain.Workflow        `json:"workflow,omitempty"`
+	Created   bool                    `json:"created"`
+	Changed   bool                    `json:"changed"`
+	DryRun    bool                    `json:"dryRun,omitempty"`
+	Published *domain.WorkflowVersion `json:"published,omitempty"`
+	Problems  []manifest.Problem      `json:"problems"`
+}
+
+// applyWorkflow creates or updates a workflow from a YAML manifest (the
+// request body). ?dry_run=1 only checks it; ?publish=1 also publishes it.
+func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the file is larger than 1 MiB")
+		return
+	}
+	q := r.URL.Query()
+	res, err := s.applyManifest(r, data, q.Get("publish") == "1" || q.Get("publish") == "true", q.Get("dry_run") == "1" || q.Get("dry_run") == "true")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	switch {
+	case len(manifest.Errors(res.Problems)) > 0:
+		status = http.StatusUnprocessableEntity
+	case res.Created && !res.DryRun:
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, res)
+}
+
+func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun bool) (ApplyResult, error) {
+	ctx, ws := r.Context(), wsID(r)
+	res := ApplyResult{DryRun: dryRun, Problems: []manifest.Problem{}}
+	m, probs := manifest.Parse(data)
+	res.Problems = append(res.Problems, probs...)
+	if m == nil || len(manifest.Errors(probs)) > 0 {
+		return res, nil
+	}
+	fail := func(msg string) (ApplyResult, error) {
+		res.Problems = append(res.Problems, manifest.Problem{Message: msg})
+		return res, nil
+	}
+
+	// Where it goes: the project by name (default: the first), and the
+	// workflow by name inside it.
+	project, err := s.Store.DefaultProject(ctx, ws)
+	if err != nil {
+		return res, err
+	}
+	if m.Project != "" {
+		list, err := s.Store.ListProjects(ctx, ws)
+		if err != nil {
+			return res, err
+		}
+		var names []string
+		found := false
+		for _, p := range list {
+			names = append(names, p.Name)
+			if strings.EqualFold(p.Name, m.Project) || p.ID == m.Project {
+				project, found = p.Project, true
+			}
+		}
+		if !found {
+			return fail(fmt.Sprintf("there is no project named %q (projects: %s)", m.Project, strings.Join(names, ", ")))
+		}
+	}
+	wfs, err := s.Store.ListWorkflows(ctx, ws, project.ID)
+	if err != nil {
+		return res, err
+	}
+	var existing *domain.Workflow
+	for _, sum := range wfs {
+		if sum.Name != strings.TrimSpace(m.Workflow) {
+			continue
+		}
+		if existing != nil {
+			return fail(fmt.Sprintf("project %q has two workflows named %q; rename one in the panel first", project.Name, m.Workflow))
+		}
+		wf, err := s.Store.Workflow(ctx, ws, sum.ID)
+		if err != nil {
+			return res, err
+		}
+		existing = &wf
+	}
+
+	cat, err := s.catalog(ctx, ws)
+	if err != nil {
+		return res, err
+	}
+	var old *domain.Graph
+	if existing != nil {
+		old = &existing.Graph
+	}
+	g, probs := manifest.Build(m, cat, old)
+	res.Problems = append(res.Problems, probs...)
+	if len(manifest.Errors(probs)) > 0 {
+		return res, nil
+	}
+
+	if existing == nil {
+		res.Created, res.Changed = true, true
+		wf := domain.Workflow{WorkspaceID: ws, ProjectID: project.ID, Name: strings.TrimSpace(m.Workflow),
+			Description: m.Description, Graph: g, CreatedBy: userFrom(r).ID}
+		res.Workflow = &wf
+		if dryRun {
+			return res, nil
+		}
+		if err := s.Store.CreateWorkflow(ctx, &wf); err != nil {
+			return res, err
+		}
+		s.auditWorkflow(r, "workflow.apply", wf, map[string]any{"created": true, "nodes": len(g.Nodes)})
+	} else {
+		wf := *existing
+		before, _ := json.Marshal(wf.Graph)
+		after, _ := json.Marshal(g)
+		graphChanged := string(before) != string(after)
+		metaChanged := wf.Description != m.Description
+		res.Changed = graphChanged || metaChanged
+		wf.Graph, wf.Description = g, m.Description
+		res.Workflow = &wf
+		if dryRun {
+			return res, nil
+		}
+		if graphChanged {
+			rev, err := s.Store.SaveWorkflowGraph(ctx, wf.ID, existing.Revision, g)
+			if errors.Is(err, domain.ErrConflict) {
+				return fail("the workflow changed while applying; run apply again")
+			}
+			if err != nil {
+				return res, err
+			}
+			wf.Revision = rev
+			s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": g, "revision": rev, "by": "user", "userId": userFrom(r).ID})
+		}
+		if metaChanged {
+			if err := s.Store.UpdateWorkflowMeta(ctx, wf.ID, wf.Name, wf.Description); err != nil {
+				return res, err
+			}
+		}
+		if res.Changed {
+			s.auditWorkflow(r, "workflow.apply", wf, map[string]any{"revision": wf.Revision, "nodes": len(g.Nodes)})
+		}
+	}
+	if publish && (res.Changed || res.Workflow.PublishedVersionID == nil) {
+		v, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
+		if err != nil {
+			return res, err
+		}
+		res.Published = &v
+	}
+	return res, nil
+}
