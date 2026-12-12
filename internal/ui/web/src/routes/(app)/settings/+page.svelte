@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
-	import { Plus, Trash2, Copy } from '@lucide/svelte';
+	import { Plus, Trash2, Copy, KeyRound, Terminal } from '@lucide/svelte';
+	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { session, wsPath, can, loadProviders } from '#lib/session.svelte.js';
@@ -15,7 +16,7 @@
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { themes, theme, setTheme, type ThemeId } from '#lib/theme.svelte.js';
 	import { cn } from '#lib/utils.js';
-	import type { Role, User } from '#lib/types.js';
+	import type { ProviderKind, Role, User } from '#lib/types.js';
 
 	type Member = { userId: string; name: string; email: string; role: Role };
 	type Key = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt?: string };
@@ -39,6 +40,7 @@
 	const err = (e: unknown) => toast.error(e instanceof ApiError ? e.message : t('error.generic'));
 
 	onMount(async () => {
+		kinds = await api.get<ProviderKind[]>('/provider-kinds').catch(() => []);
 		members = await loadMembers().catch(() => []);
 		keys = await api.get<Key[]>('/api-keys').catch(() => []);
 		if (session.user?.isAdmin) users = await api.get<User[]>('/users').catch(() => []);
@@ -106,8 +108,9 @@
 			toast.success(t('Saved'));
 		} catch (e) { err(e); }
 	}
-	const modelHint: Record<string, string> = { anthropic: 'claude-opus-5-5', ollama: 'llama3.3', nvidia: 'meta/llama-3.3-70b-instruct' };
-	const kindLabel: Record<string, string> = { anthropic: 'Claude (Anthropic)', openai: 'OpenAI', nvidia: 'NVIDIA', codex: 'ChatGPT (Codex CLI)', ollama: 'Ollama', openai_compat: 'OpenAI-compatible' };
+	let kinds = $state<ProviderKind[]>([]);
+	const kind = $derived(kinds.find((k) => k.kind === prov.kind));
+	const kindName = (k: string) => kinds.find((x) => x.kind === k)?.name ?? k;
 </script>
 
 <svelte:head><title>{t('Settings')} · llmflow</title></svelte:head>
@@ -127,25 +130,43 @@
 		<h1 class="mb-10 text-2xl font-semibold tracking-tight">{t('Settings')}</h1>
 
 		{#snippet providers()}
-			<ul class="divide-y rounded-xl border bg-card">
-				{#each session.providers as p (p.id)}
-					<li class="flex items-center gap-3 px-4 py-3">
-						<div class="min-w-0 flex-1">
-							<div class="text-sm font-medium">{p.name}</div>
-							<div class="flex gap-3 text-xs text-muted-foreground">
-								<span>{kindLabel[p.kind] ?? p.kind}</span>
-								{#if p.defaultModel}<span class="font-mono">{p.defaultModel}</span>{/if}
-								{#if p.fromEnv}<span>{t('from environment')}</span>{/if}
-							</div>
+			<div class="flex flex-col gap-5">
+				{#each groupProviders(session.providers) as g (g.access)}
+					<div>
+						<div class="mb-2 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
+							<h3 class="flex shrink-0 items-center gap-1.5 text-sm font-medium">
+								{#if g.access === 'cli'}<Terminal class="size-3.5 text-muted-foreground" />{:else}<KeyRound class="size-3.5 text-muted-foreground" />{/if}
+								{t(g.title)}
+							</h3>
+							<span class="text-xs text-muted-foreground">{t(g.hint)}</span>
 						</div>
-						{#if !p.fromEnv && can('workspace')}
-							<Button variant="ghost" size="icon-sm" onclick={() => delProvider(p.id, p.name)} aria-label={t('Delete')}><Trash2 /></Button>
-						{/if}
-					</li>
+						<ul class="divide-y rounded-xl border bg-card">
+							{#each g.items as p (p.id)}
+								<li class="flex items-center gap-3 px-4 py-3">
+									<div class="min-w-0 flex-1">
+										<div class="flex items-center gap-2 text-sm font-medium">
+											<span class="truncate">{p.name}</span>
+											{#if p.access === 'cli' && p.installed === false}
+												<span class="shrink-0 rounded-full bg-destructive/10 px-1.5 text-[11px] font-normal text-destructive">{t('provider.notInstalled')}</span>
+											{/if}
+										</div>
+										<div class="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+											<span>{kindName(p.kind)}</span>
+											{#if p.defaultModel}<span class="font-mono">{p.defaultModel}</span>{/if}
+											{#if p.fromEnv}<span>{t('from environment')}</span>{/if}
+										</div>
+									</div>
+									{#if !p.fromEnv && can('workspace')}
+										<Button variant="ghost" size="icon-sm" onclick={() => delProvider(p.id, p.name)} aria-label={t('Delete')}><Trash2 /></Button>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</div>
 				{:else}
-					<li class="px-4 py-6 text-sm text-muted-foreground">{t('No AI provider configured')}</li>
+					<p class="rounded-xl border bg-card px-4 py-6 text-sm text-muted-foreground">{t('No AI provider configured')}</p>
 				{/each}
-			</ul>
+			</div>
 			{#if can('workspace')}
 				{#if showProv}
 					<form class="mt-4 rounded-xl border p-4" onsubmit={addProvider}>
@@ -154,31 +175,39 @@
 								<Field.Field>
 									<Field.Label for="prov-kind">{t('Type')}</Field.Label>
 									<NativeSelect.Root id="prov-kind" bind:value={prov.kind}>
-										{#each Object.entries(kindLabel) as [k, l]}<NativeSelect.Option value={k}>{l}</NativeSelect.Option>{/each}
+										{#each ACCESS_GROUPS as g (g.access)}
+											<NativeSelect.OptGroup label={t(g.title)}>
+												{#each kinds.filter((k) => k.access === g.access) as k (k.kind)}<NativeSelect.Option value={k.kind}>{k.name}</NativeSelect.Option>{/each}
+											</NativeSelect.OptGroup>
+										{/each}
 									</NativeSelect.Root>
 								</Field.Field>
 								<Field.Field>
 									<Field.Label for="prov-name">{t('Name')}</Field.Label>
-									<Input id="prov-name" bind:value={prov.name} placeholder={kindLabel[prov.kind]} />
+									<Input id="prov-name" bind:value={prov.name} placeholder={kind?.name} />
 								</Field.Field>
 							</div>
-							{#if prov.kind === 'codex'}
-								<Field.Description>{t('Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.')}</Field.Description>
-							{:else if prov.kind !== 'ollama'}
+							{#if kind?.access === 'cli'}
+								<Field.Description>
+									{t(`provider.${kind.kind}.d`)}
+									{#if kind.installed === false}<span class="text-destructive"> {t('provider.cliMissing', { bin: kind.binary ?? '' })}</span>{/if}
+								</Field.Description>
+							{/if}
+							{#if kind && kind.key !== 'none'}
 								<Field.Field>
 									<Field.Label for="prov-key">{t('API key')}</Field.Label>
-									<Input id="prov-key" type="password" autocomplete="off" bind:value={prov.apiKey} required={prov.kind !== 'openai_compat'} />
+									<Input id="prov-key" type="password" autocomplete="off" bind:value={prov.apiKey} required={kind.key === 'required'} />
 								</Field.Field>
 							{/if}
-							{#if prov.kind === 'ollama' || prov.kind === 'openai_compat'}
+							{#if kind && kind.baseUrl !== 'none'}
 								<Field.Field>
 									<Field.Label for="prov-url">{t('Base URL')}</Field.Label>
-									<Input id="prov-url" bind:value={prov.baseUrl} placeholder={prov.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'} required={prov.kind === 'openai_compat'} />
+									<Input id="prov-url" bind:value={prov.baseUrl} placeholder={kind.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'} required={kind.baseUrl === 'required'} />
 								</Field.Field>
 							{/if}
 							<Field.Field>
 								<Field.Label for="prov-model">{t('Default model')}</Field.Label>
-								<Input id="prov-model" bind:value={prov.defaultModel} placeholder={modelHint[prov.kind] ?? ''} />
+								<Input id="prov-model" bind:value={prov.defaultModel} placeholder={kind?.modelHint ?? ''} />
 							</Field.Field>
 							<div class="flex justify-end gap-2">
 								<Button variant="ghost" type="button" onclick={() => (showProv = false)}>{t('Cancel')}</Button>

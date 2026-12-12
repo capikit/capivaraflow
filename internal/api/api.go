@@ -100,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users", s.listUsers)
 			r.Post("/users", s.createUser)
 			r.Get("/node-types", s.nodeTypes)
+			r.Get("/provider-kinds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, llm.KindsWithStatus()) })
 			r.Get("/credential-types", s.credentialTypes)
 			r.Get("/workspaces", s.listWorkspaces)
 			r.Post("/workspaces", s.createWorkspace)

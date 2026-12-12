@@ -49,7 +49,16 @@ export interface NodeType {
 }
 export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[] }
 export interface Credential { id: string; name: string; type: string; createdAt: string; updatedAt: string }
-export interface Provider { id: string; kind: string; name: string; defaultModel: string; fromEnv: boolean; baseUrl?: string }
+/** How llmflow reaches a provider: an official API, or a coding tool installed on the server. */
+export type ProviderAccess = 'api' | 'cli';
+export interface Provider {
+	id: string; kind: string; name: string; defaultModel: string; fromEnv: boolean; baseUrl?: string;
+	access?: ProviderAccess; installed?: boolean;
+}
+export interface ProviderKind {
+	kind: string; name: string; access: ProviderAccess; key: 'required' | 'optional' | 'none'; baseUrl: 'required' | 'optional' | 'none';
+	modelHint?: string; binary?: string; installed?: boolean;
+}
 export interface Part {
 	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking';
 	text?: string; id?: string; name?: string; input?: unknown; content?: string; isError?: boolean; hidden?: boolean;

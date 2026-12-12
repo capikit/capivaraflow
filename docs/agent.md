@@ -64,6 +64,20 @@ Each role can use its own provider and model (`Options.Subagents`, kept in the b
 The subagent's record (steps, report) is stored in the tool result's `Meta`, which is
 never sent to models. The UI shows it as a collapsible block.
 
+## Provider groups
+
+`llm.Kinds` (`internal/llm/kinds.go`) describes every provider kind: name, whether it
+needs a key or a base URL, a model hint, and its **access**:
+- `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Ollama, OpenAI-compatible) that
+  need only a key or a server address;
+- `cli`: coding tools installed on the server that llmflow adapts (Codex CLI today),
+  with their own login, plan and agent loop.
+
+`GET /api/v1/provider-kinds` returns the catalog, with `installed` for CLI kinds
+(looked up on `PATH`); the providers list carries `access` and `installed` too. The
+settings screen and the model picker show the two groups apart, and provider creation
+validates against the catalog. A new kind is added there first.
+
 ## External agents (Codex CLI)
 
 Providers implementing `llm.ExternalAgent` run their own loop. llmflow uses this to work

@@ -8,6 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { session, can } from '#lib/session.svelte.js';
+	import { groupProviders } from '#lib/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
 	import { editorUI } from './context';
@@ -210,11 +211,15 @@
 				<Settings2 class="size-3.5 shrink-0" /><span class="truncate">{ed.model || provider?.defaultModel || provider?.name || '—'}</span>
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end" class="w-64">
-				{#each session.providers as p}
-					<DropdownMenu.Item onclick={() => setProvider(p.id)}>
-						<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
-						{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
-					</DropdownMenu.Item>
+				{#each groupProviders(session.providers) as g, gi (g.access)}
+					{#if gi > 0}<DropdownMenu.Separator />{/if}
+					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t(g.title)}</DropdownMenu.Label>
+					{#each g.items as p (p.id)}
+						<DropdownMenu.Item onclick={() => setProvider(p.id)} disabled={p.installed === false} title={p.installed === false ? t('provider.notInstalled') : undefined}>
+							<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+							{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
+						</DropdownMenu.Item>
+					{/each}
 				{/each}
 				{#if !session.providers.length}<DropdownMenu.Item disabled>{t('No AI provider configured')}</DropdownMenu.Item>{/if}
 				{#if session.providers.length}
@@ -233,11 +238,14 @@
 								<DropdownMenu.Item onclick={() => setSubagent(role, '')}>
 									<span class="flex-1">{t('Same as assistant')}</span>{#if !pick}<Check class="size-4" />{/if}
 								</DropdownMenu.Item>
-								{#each session.providers as p}
-									<DropdownMenu.Item onclick={() => setSubagent(role, p.id)}>
-										<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
-										{#if pick?.id === p.id}<Check class="size-4" />{/if}
-									</DropdownMenu.Item>
+								{#each groupProviders(session.providers) as g (g.access)}
+									<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t(g.title)}</DropdownMenu.Label>
+									{#each g.items as p (p.id)}
+										<DropdownMenu.Item onclick={() => setSubagent(role, p.id)} disabled={p.installed === false}>
+											<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+											{#if pick?.id === p.id}<Check class="size-4" />{/if}
+										</DropdownMenu.Item>
+									{/each}
 								{/each}
 							</DropdownMenu.SubContent>
 						</DropdownMenu.Sub>
