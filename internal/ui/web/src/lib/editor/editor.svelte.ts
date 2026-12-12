@@ -62,6 +62,14 @@ export class Editor {
 		this.setWorkflow(wf);
 		this.unsub = subscribe(this.path('/events'), (ev) => this.onEvent(ev));
 		await this.loadConversation();
+		// Show the latest run on the canvas so results survive a reload.
+		const last = await api.get<{ id: string; status: string }[]>(wsPath(`/executions?workflowId=${this.id}&limit=1`)).catch(() => []);
+		if (last[0] && !this.execution) {
+			if (last[0].status === 'running' || last[0].status === 'queued') {
+				this.trackedExecution = last[0].id;
+				this.running = true;
+			} else await this.showExecution(last[0].id);
+		}
 	}
 
 	destroy() {
