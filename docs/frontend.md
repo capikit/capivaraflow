@@ -74,6 +74,17 @@ parameter can take its language from a sibling parameter (`languageFrom`), and
 switching language swaps in that language's starter code (`languageDefaults`)
 unless the user already wrote their own.
 
+## Updates and errors
+
+- `internal/ui` serves `index.html` and `_app/version.json` with `no-cache` and build chunks
+  as immutable. A missing `_app/` file is a 404, never `index.html`.
+- `version.pollInterval` (60 s) makes an open page notice a new build; the next link
+  click then loads the page fully.
+- `hooks.client.ts` reloads once when a chunk fails to load (server restarted or
+  updated); the root layout clears that guard after a successful start.
+- `routes/+error.svelte` shows a translated "page not found" or "could not load" page
+  with Reload and Go to projects.
+
 ## Themes
 
 Three palette themes, each with light and dark variants:

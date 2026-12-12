@@ -35,6 +35,13 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		upath = "index.html"
 	}
 	if _, err := fs.Stat(s.staticFS, upath); err != nil {
+		// A missing build asset (a page open from an older build asking for a
+		// chunk that no longer exists) must be a 404, not index.html: the app
+		// then notices and reloads itself instead of failing on bad JavaScript.
+		if strings.HasPrefix(upath, "_app/") {
+			http.NotFound(w, r)
+			return
+		}
 		if _, err := fs.Stat(s.staticFS, "index.html"); err != nil {
 			http.Error(w, "The web interface was not built into this binary. Run `make build`.", http.StatusServiceUnavailable)
 			return
@@ -45,6 +52,9 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(upath, "_app/immutable/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		// index.html and version.json change with every build.
+		w.Header().Set("Cache-Control", "no-cache")
 	}
 	s.fileServer.ServeHTTP(w, r)
 }

@@ -112,6 +112,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'mode.schedule': ['Schedule', 'Agendado', 'Programado'],
 	'mode.webhook': ['Webhook', 'Webhook', 'Webhook'],
 	'mode.agent': ['Assistant test', 'Teste do assistente', 'Prueba del asistente'],
+	'mode.subworkflow': ['Called by a workflow', 'Chamado por outro fluxo', 'Llamado por otro flujo'],
 	'Workflow': ['Workflow', 'Fluxo', 'Flujo'],
 	'Status': ['Status', 'Status', 'Estado'],
 	'Started': ['Started', 'Início', 'Inicio'],
@@ -275,4 +276,10 @@ export const dict: Record<string, [string, string, string]> = {
 	'1 workflow': ['1 workflow', '1 fluxo', '1 flujo'],
 	'1 folder': ['1 folder', '1 pasta', '1 carpeta'],
 	'1 item': ['1 item', '1 item', '1 elemento'],
+	'error.page.title': ['This page could not load', 'Esta página não carregou', 'Esta página no se pudo cargar'],
+	'error.page.body': ['The server may have restarted or been updated. Reloading usually fixes it; if not, check that llmflow is running.', 'O servidor pode ter reiniciado ou sido atualizado. Recarregar costuma resolver; se não resolver, confira se o llmflow está rodando.', 'Puede que el servidor se haya reiniciado o actualizado. Recargar suele resolverlo; si no, comprueba que llmflow está en marcha.'],
+	'error.notFound.title': ['Page not found', 'Página não encontrada', 'Página no encontrada'],
+	'error.notFound.body': ['The address may be wrong, or what it pointed to was deleted.', 'O endereço pode estar errado, ou o que ele mostrava foi excluído.', 'La dirección puede ser incorrecta o lo que mostraba se eliminó.'],
+	'Reload': ['Reload', 'Recarregar', 'Recargar'],
+	'Go to projects': ['Go to projects', 'Ir para os projetos', 'Ir a los proyectos'],
 };

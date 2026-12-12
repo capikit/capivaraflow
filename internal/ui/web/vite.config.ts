@@ -11,7 +11,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// Notice a new build while a page is open; the next link click then
+			// loads the page fully instead of asking for chunks that no longer exist.
+			version: { pollInterval: 60_000 }
 		})
 	],
 	server: {
