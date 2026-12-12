@@ -44,7 +44,7 @@ func TestOpenCodeConfig(t *testing.T) {
 	}
 	var cfg struct {
 		Agents      map[string]struct{ System string } `json:"agents"`
-		Permissions []map[string]string               `json:"permissions"`
+		Permissions []map[string]string                `json:"permissions"`
 		MCP         struct {
 			Servers map[string]struct {
 				URL     string            `json:"url"`
