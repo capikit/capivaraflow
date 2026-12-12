@@ -475,7 +475,9 @@ type coalescer struct {
 
 const deltaEvery = 40 * time.Millisecond
 
-func newCoalescer(r *run, event string) *coalescer { return &coalescer{r: r, event: event, last: time.Now()} }
+func newCoalescer(r *run, event string) *coalescer {
+	return &coalescer{r: r, event: event, last: time.Now()}
+}
 
 func (c *coalescer) add(s string) {
 	c.buf.WriteString(s)

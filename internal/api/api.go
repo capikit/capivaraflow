@@ -47,6 +47,9 @@ type Deps struct {
 	Orchestrator *orchestrator.Orchestrator
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
+	// Closing is closed when the server shuts down, so live event streams end
+	// at once instead of holding the shutdown until it times out.
+	Closing <-chan struct{}
 }
 
 // Server holds the HTTP handlers.

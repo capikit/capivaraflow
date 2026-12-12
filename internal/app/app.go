@@ -188,11 +188,13 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	go a.maintenance(ctx)
 
+	closing := make(chan struct{})
 	srv := &http.Server{
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
-			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers)}).Handler(),
+			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers),
+			Closing: closing}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -213,6 +215,7 @@ func (a *App) Run(ctx context.Context) error {
 	a.Log.Info("shutting down")
 	shutCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	close(closing)
 	_ = srv.Shutdown(shutCtx)
 	stopEngine()
 	a.Engine.Stop()
