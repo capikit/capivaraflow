@@ -136,11 +136,11 @@ uninstall() {
 		apparmor_parser -R "$APPARMOR" 2>/dev/null || true
 		rm -f "$APPARMOR"
 	fi
-	rm -rf "$PREFIX/bin"
+	rm -rf "${PREFIX:?}/bin"
 	if [ "$PURGE" -eq 1 ]; then
 		say "Deleting data, config, master key and the $USER_NAME user"
 		# A separately mounted data disk cannot be removed itself; empty it and go on.
-		rm -rf "$PREFIX" 2>/dev/null || { find "$PREFIX" -mindepth 1 -delete 2>/dev/null; warn "kept mount points under $PREFIX"; }
+		rm -rf "${PREFIX:?}" 2>/dev/null || { find "${PREFIX:?}" -mindepth 1 -delete 2>/dev/null; warn "kept mount points under $PREFIX"; }
 		rm -f "$KEY_ENC" "$KEY_PLAIN"
 		userdel "$USER_NAME" 2>/dev/null || true
 	else
