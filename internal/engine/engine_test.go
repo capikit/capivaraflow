@@ -29,10 +29,7 @@ func setup(t *testing.T) (*engine.Engine, *store.Store) {
 	if _, err := st.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	vault, err := crypto.NewVault("", filepath.Join(dir, "secret.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	vault := crypto.TestVault()
 	reg := nodes.NewRegistry()
 	reg.Register(core.All()...)
 	eng := engine.New(reg, script.New(time.Second), st, eventbus.New(), vault, nil, engine.Options{Workers: 2},

@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -91,7 +90,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	vault, err := crypto.NewVault(cfg.EncryptionKey, filepath.Join(cfg.DataDir, "secret.key"))
+	vault, err := OpenVault(ctx, cfg, st, log)
 	if err != nil {
 		st.Close()
 		return nil, err

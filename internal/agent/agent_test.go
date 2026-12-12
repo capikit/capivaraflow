@@ -86,7 +86,7 @@ func setup(t *testing.T) *fixture {
 	if _, err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	vault, _ := crypto.NewVault("", filepath.Join(dir, "k"))
+	vault := crypto.TestVault()
 	reg := nodes.NewRegistry()
 	reg.Register(core.All()...)
 	bus := eventbus.New()

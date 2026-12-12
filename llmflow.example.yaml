@@ -15,7 +15,8 @@ db:
   # dsn: postgres://llmflow:secret@localhost:5432/llmflow?sslmode=disable
   # dsn: llmflow:secret@tcp(localhost:3306)/llmflow?parseTime=true&loc=UTC
 
-# encryption_key: base64 of 32 random bytes; empty = generated in data_dir/secret.key
+# The master key that protects saved connections is never read from this file:
+# set LLMFLOW_MASTER_KEY (or LLMFLOW_MASTER_KEY_FILE). Generate one with `llmflow keygen`.
 secure_cookies: false     # true behind HTTPS
 auto_migrate: true
 

@@ -48,7 +48,7 @@ func (s *Server) createCredential(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	enc, err := s.Vault.EncryptJSON(in.Data)
+	enc, err := s.Vault.EncryptJSON(r.Context(), wsID(r), in.Data)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -71,7 +71,7 @@ func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := map[string]any{}
-	_ = s.Vault.DecryptJSON(c.Data, &data)
+	_ = s.Vault.DecryptJSON(r.Context(), c.WorkspaceID, c.Data, &data)
 	public := map[string]any{}
 	if ct, ok := s.Engine.Registry().Credential(c.Type); ok {
 		secret := map[string]bool{}
@@ -110,14 +110,14 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Data != nil {
 		cur := map[string]any{}
-		_ = s.Vault.DecryptJSON(c.Data, &cur)
+		_ = s.Vault.DecryptJSON(r.Context(), c.WorkspaceID, c.Data, &cur)
 		for k, v := range in.Data {
 			if toString(v) == "••••••••" {
 				continue // unchanged secret
 			}
 			cur[k] = v
 		}
-		enc, err := s.Vault.EncryptJSON(cur)
+		enc, err := s.Vault.EncryptJSON(r.Context(), c.WorkspaceID, cur)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -197,7 +197,7 @@ func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
 		p.Name = map[string]string{"anthropic": "Claude", "openai": "OpenAI", "nvidia": "NVIDIA", "codex": "ChatGPT (Codex)", "ollama": "Ollama", "openai_compat": "OpenAI-compatible"}[in.Kind]
 	}
 	if in.APIKey != nil && *in.APIKey != "" {
-		enc, err := s.Vault.Encrypt([]byte(*in.APIKey))
+		enc, err := s.Vault.Encrypt(r.Context(), wsID(r), []byte(*in.APIKey))
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -230,7 +230,7 @@ func (s *Server) updateProvider(w http.ResponseWriter, r *http.Request) {
 	p.DefaultModel = in.DefaultModel
 	p.APIKey = nil
 	if in.APIKey != nil && *in.APIKey != "" {
-		enc, err := s.Vault.Encrypt([]byte(*in.APIKey))
+		enc, err := s.Vault.Encrypt(r.Context(), wsID(r), []byte(*in.APIKey))
 		if err != nil {
 			s.fail(w, r, err)
 			return

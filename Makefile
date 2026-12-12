@@ -13,6 +13,7 @@ backend:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/llmflow .
 
 dev: ## backend on :7731 (run `make dev-web` in another terminal for hot reload on :5173)
+	@test -n "$$LLMFLOW_MASTER_KEY$$LLMFLOW_MASTER_KEY_FILE" || { echo "Set LLMFLOW_MASTER_KEY first (generate one with: go run . keygen)"; exit 1; }
 	go run . serve
 
 dev-web:

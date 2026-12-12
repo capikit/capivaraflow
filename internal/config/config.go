@@ -22,8 +22,10 @@ type Config struct {
 
 	DBDriver string // sqlite | postgres | mysql
 	DBDSN    string
+	// MasterKeyFile names a file with the master key; the key itself is never
+	// part of the configuration.
+	MasterKeyFile string
 
-	EncryptionKey string // base64 32 bytes; generated in DataDir when empty
 	Workers       int
 	SecureCookies bool
 	LogFormat     string // text | json
@@ -53,7 +55,6 @@ var defaults = map[string]any{
 	"data_dir":              "data",
 	"db.driver":             "sqlite",
 	"db.dsn":                "",
-	"encryption_key":        "",
 	"workers":               8,
 	"secure_cookies":        false,
 	"log.format":            "text",
@@ -119,12 +120,14 @@ func ReadFile(v *viper.Viper, configFile string) error {
 func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("address", "127.0.0.1", "address to listen on")
 	fs.String("port", "7731", "port to listen on")
-	fs.String("data-dir", "data", "directory for the SQLite database, secret key and files")
+	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
+	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
+	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 }
 
 // BindDBFlags registers database flags shared by every command.
@@ -141,9 +144,9 @@ func Load(v *viper.Viper) *Config {
 		Address:           v.GetString("address"),
 		Port:              v.GetString("port"),
 		DataDir:           v.GetString("data_dir"),
+		MasterKeyFile:     v.GetString("master_key_file"),
 		DBDriver:          strings.ToLower(v.GetString("db.driver")),
 		DBDSN:             v.GetString("db.dsn"),
-		EncryptionKey:     v.GetString("encryption_key"),
 		Workers:           v.GetInt("workers"),
 		SecureCookies:     v.GetBool("secure_cookies"),
 		LogFormat:         v.GetString("log.format"),

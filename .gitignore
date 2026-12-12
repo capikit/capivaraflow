@@ -17,6 +17,7 @@ data/
 
 # Chave-mestra de criptografia das credenciais
 secret.key
+*.key
 .env
 .claude/*
 !.claude/skills/

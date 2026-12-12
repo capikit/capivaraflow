@@ -13,8 +13,17 @@ roda sozinho (cron, webhooks, eventos).
 ## Rodando
 
 ```bash
-go build -o dist/llmflow . && ./dist/llmflow        # http://127.0.0.1:7731
+go build -o dist/llmflow .
+./dist/llmflow keygen          # gera a chave mestra; guarde num gerenciador de senhas
+export LLMFLOW_MASTER_KEY=...  # a chave gerada acima
+./dist/llmflow                 # http://127.0.0.1:7731
 ```
+
+Os dados ficam em `data/llmflow.db` (SQLite). As senhas e tokens das conexões são
+cifrados no banco; a **chave mestra** que os protege nunca é gravada em disco pelo
+llmflow: vem só de `LLMFLOW_MASTER_KEY` (ou de um arquivo indicado por
+`LLMFLOW_MASTER_KEY_FILE`, para secrets do Docker/Kubernetes). Sem ela o servidor não
+sobe. Para trocar a chave: `llmflow rotate-master-key` (veja `--help`).
 
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)); `llmflow config` mostra os valores efetivos.

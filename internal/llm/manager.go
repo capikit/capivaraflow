@@ -132,7 +132,7 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 	}
 	key := ""
 	if len(cfg.APIKey) > 0 {
-		b, err := m.vault.Decrypt(cfg.APIKey)
+		b, err := m.vault.Decrypt(ctx, workspaceID, cfg.APIKey)
 		if err != nil {
 			return nil, Info{}, fmt.Errorf("decrypt provider key: %w", err)
 		}

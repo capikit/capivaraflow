@@ -351,8 +351,16 @@ Só versões **publicadas** são ativadas pelos triggers automáticos.
 
 ## 9. Credenciais e segurança
 
-- Criptografia **AES-256-GCM** com chave-mestra vinda de `LLMFLOW_ENCRYPTION_KEY` ou de um
-  arquivo gerado na primeira execução (`secret.key`, com permissão 0600).
+- **Envelope encryption** (como Grafana e Windmill): cada workspace tem sua chave de dados
+  (AES-256-GCM), guardada no banco cifrada pela **chave mestra**. Cada valor cifrado leva o
+  id da chave e fica preso ao workspace (dado associado do GCM).
+- A chave mestra vem só de `LLMFLOW_MASTER_KEY` ou `LLMFLOW_MASTER_KEY_FILE` (secrets do
+  Docker/Kubernetes); nunca é gerada nem gravada pelo llmflow. Sem ela o servidor não sobe;
+  com a chave errada, também não (erro claro na partida).
+- `llmflow keygen` gera uma chave; `llmflow rotate-master-key` recifra só as chaves de
+  dados com uma chave mestra nova.
+- Bancos da versão antiga (`secret.key`) são migrados na primeira partida e o arquivo é
+  apagado.
 - Credenciais são escopadas por workspace e podem ser compartilhadas com usuários
   específicos.
 - O SSH usa `golang.org/x/crypto/ssh`, com verificação de host key (known_hosts por
