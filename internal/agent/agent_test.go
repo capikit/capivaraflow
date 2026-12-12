@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -62,14 +63,26 @@ func call(id, name string, input any) llm.Part {
 	return llm.Part{Type: "tool_call", ID: id, Name: name, Input: b}
 }
 
-func TestAgentBuildsAndTestsWorkflow(t *testing.T) {
+type fixture struct {
+	st   *store.Store
+	eng  *engine.Engine
+	bus  *eventbus.Bus
+	log  *slog.Logger
+	u    *domain.User
+	ws   domain.Workspace
+	wf   *domain.Workflow
+	conv domain.Conversation
+}
+
+func setup(t *testing.T) *fixture {
+	t.Helper()
 	dir := t.TempDir()
 	ctx := context.Background()
 	st, err := store.Open("sqlite", "file:"+filepath.Join(dir, "t.db")+"?_pragma=journal_mode(WAL)")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	t.Cleanup(func() { st.Close() })
 	if _, err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +93,7 @@ func TestAgentBuildsAndTestsWorkflow(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	eng := engine.New(reg, script.New(time.Second), st, bus, vault, nil, engine.Options{Workers: 2}, log)
 	ectx, cancel := context.WithCancel(ctx)
-	defer func() { cancel(); eng.Stop() }()
+	t.Cleanup(func() { cancel(); eng.Stop() })
 	eng.Start(ectx)
 
 	u := &domain.User{Email: "a@example.test", Name: "A", PasswordHash: "x"}
@@ -97,6 +110,13 @@ func TestAgentBuildsAndTestsWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	return &fixture{st: st, eng: eng, bus: bus, log: log, u: u, ws: ws, wf: wf, conv: conv}
+}
+
+func TestAgentBuildsAndTestsWorkflow(t *testing.T) {
+	f := setup(t)
+	ctx, st, eng, bus, log, u, ws, wf, conv := context.Background(), f.st, f.eng, f.bus, f.log, f.u, f.ws, f.wf, f.conv
+	_ = eng
 	model := &scripted{turns: []llm.Message{
 		{Role: "assistant", Parts: []llm.Part{
 			{Type: "text", Text: "Building it."},
@@ -188,6 +208,124 @@ wait:
 		t.Errorf("hidden context note missing: %+v", first.Parts)
 	}
 	for i := 0; ag.Busy(conv.ID); i++ {
+		if i > 100 {
+			t.Fatal("agent still busy")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// router answers as the assistant or as a subagent, by system prompt.
+type router struct {
+	scripted
+	mu   sync.Mutex
+	reqs map[string][]llm.Request
+}
+
+func (r *router) Get(context.Context, string, string) (llm.Provider, llm.Info, error) {
+	return r, llm.Info{ID: "fake", Kind: "fake", Name: "Fake"}, nil
+}
+
+func (r *router) Stream(ctx context.Context, req llm.Request, on func(llm.Event)) (*llm.Response, error) {
+	who := "main"
+	switch {
+	case strings.Contains(req.System, "research subagent"):
+		who = "researcher"
+	case strings.Contains(req.System, "review subagent"):
+		who = "reviewer"
+	}
+	r.mu.Lock()
+	r.reqs[who] = append(r.reqs[who], req)
+	n := len(r.reqs[who])
+	r.mu.Unlock()
+	reply := func(parts ...llm.Part) (*llm.Response, error) {
+		stop := "end_turn"
+		for _, p := range parts {
+			if p.Type == "tool_call" {
+				stop = "tool_use"
+			}
+		}
+		return &llm.Response{Message: llm.Message{Role: "assistant", Parts: parts}, StopReason: stop}, nil
+	}
+	switch who {
+	case "researcher":
+		if n == 1 {
+			return reply(call("r1", "get_workflow", map[string]any{}))
+		}
+		return reply(llm.Part{Type: "text", Text: "Use GET /repos/{owner}/{repo}; no auth needed."})
+	case "reviewer":
+		return reply(llm.Part{Type: "text", Text: "Nothing serious."})
+	}
+	if n == 1 {
+		return reply(
+			call("d1", "delegate_task", map[string]any{"role": "researcher", "title": "API do GitHub", "task": "How to read a repo?"}),
+			call("d2", "delegate_task", map[string]any{"role": "reviewer", "title": "Revisão", "task": "Review it"}),
+		)
+	}
+	return reply(llm.Part{Type: "text", Text: "Done."})
+}
+
+func TestSubagentsRunInParallelWithTheirOwnTools(t *testing.T) {
+	f := setup(t)
+	model := &router{reqs: map[string][]llm.Request{}}
+	events, unsub := f.bus.Subscribe(eventbus.WorkflowTopic(f.wf.ID))
+	defer unsub()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "build it", agent.Options{Mode: domain.AgentAuto}); err != nil {
+		t.Fatal(err)
+	}
+	subEvents := 0
+	deadline := time.After(10 * time.Second)
+wait:
+	for {
+		select {
+		case ev := <-events:
+			switch ev.Type {
+			case "agent.subagent":
+				subEvents++
+			case "agent.finished":
+				if e := ev.Data.(map[string]any)["error"]; e != nil {
+					t.Fatalf("agent failed: %v", e)
+				}
+				break wait
+			}
+		case <-deadline:
+			t.Fatal("agent did not finish")
+		}
+	}
+	if subEvents < 4 {
+		t.Errorf("expected subagent progress events, got %d", subEvents)
+	}
+	// Subagents only see their role's tools and never delegate_task.
+	for _, tl := range model.reqs["researcher"][0].Tools {
+		if tl.Name == "apply_patch" || tl.Name == "delegate_task" {
+			t.Errorf("researcher was given %s", tl.Name)
+		}
+	}
+	// The assistant receives each report, and the stored result keeps the record.
+	last := model.reqs["main"][len(model.reqs["main"])-1]
+	results := map[string]llm.Part{}
+	for _, m := range last.Messages {
+		for _, p := range m.Parts {
+			if p.Type == "tool_result" {
+				results[p.ID] = p
+			}
+		}
+	}
+	if r := results["d1"]; r.IsError || !strings.Contains(r.Content, "GET /repos") || len(r.Meta) == 0 {
+		t.Fatalf("researcher result: %+v", r)
+	}
+	if r := results["d2"]; r.IsError || !strings.Contains(r.Content, "Nothing serious") {
+		t.Fatalf("reviewer result: %+v", r)
+	}
+	var meta struct {
+		Steps []map[string]any `json:"steps"`
+	}
+	_ = json.Unmarshal(results["d1"].Meta, &meta)
+	if len(meta.Steps) != 1 || meta.Steps[0]["name"] != "get_workflow" {
+		t.Errorf("researcher steps: %+v", meta.Steps)
+	}
+	for i := 0; ag.Busy(f.conv.ID); i++ {
 		if i > 100 {
 			t.Fatal("agent still busy")
 		}

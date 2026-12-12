@@ -28,6 +28,20 @@ func obj(props map[string]any, required ...string) map[string]any {
 func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 
 func (r *run) tools() []llm.Tool {
+	all := append(r.baseTools(), delegateTool())
+	if r.sub == nil {
+		return all
+	}
+	out := all[:0]
+	for _, t := range all {
+		if r.sub.role.allows(t.Name) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (r *run) baseTools() []llm.Tool {
 	patchOp := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -92,7 +106,20 @@ func (r *run) tools() []llm.Tool {
 type handler func(map[string]any) (any, error)
 
 func (r *run) handlers() map[string]handler {
+	hs := r.allHandlers()
+	if r.sub != nil {
+		for k := range hs {
+			if !r.sub.role.allows(k) {
+				delete(hs, k)
+			}
+		}
+	}
+	return hs
+}
+
+func (r *run) allHandlers() map[string]handler {
 	return map[string]handler{
+		"delegate_task":      r.delegateTask,
 		"search_node_types":  r.searchNodeTypes,
 		"get_node_type":      r.getNodeType,
 		"get_workflow":       r.getWorkflow,

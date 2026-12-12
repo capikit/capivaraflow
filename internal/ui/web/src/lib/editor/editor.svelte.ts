@@ -5,7 +5,7 @@ import { api, ApiError, subscribe } from '#lib/api.js';
 import { session, wsPath } from '#lib/session.svelte.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import type {
-	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphNode, Interaction, NodeRun, Part, Workflow
+	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphNode, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
@@ -42,6 +42,12 @@ export class Editor {
 	mode = $state<AgentMode>((localStorage.getItem('llmflow.mode') as AgentMode) || 'auto');
 	providerId = $state(localStorage.getItem('llmflow.provider') || '');
 	model = $state(localStorage.getItem('llmflow.model') || '');
+	/** Provider per subagent role; a missing role uses the assistant's. */
+	subagentModels = $state<Record<string, { providerId: string; model: string }>>(
+		JSON.parse(localStorage.getItem('llmflow.subagents') || '{}')
+	);
+	/** Live subagent activity, keyed by the delegate_task call id. */
+	subagents = $state<Record<string, SubagentRecord>>({});
 
 	selected = $state<string | null>(null);
 	openNode = $state<string | null>(null);
@@ -251,7 +257,7 @@ export class Editor {
 		localStorage.setItem('llmflow.mode', this.mode);
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
-				text, mode: this.mode, providerId: this.providerId, model: this.model
+				text, mode: this.mode, providerId: this.providerId, model: this.model, subagents: this.subagentModels
 			});
 			this.addMessage(normalize(msg));
 			this.busy = true;
@@ -345,7 +351,25 @@ export class Editor {
 					});
 				}
 				break;
+			case 'agent.subagent': {
+				const cur = this.subagents[d.id] ?? { role: d.role, title: d.title, status: 'running', steps: [] };
+				const next: SubagentRecord = { ...cur, steps: [...cur.steps] };
+				if (d.event === 'model') next.model = d.model;
+				if (d.event === 'finished') {
+					next.status = d.status;
+					next.report = d.report;
+				}
+				if (d.event === 'tool') {
+					const i = next.steps.findIndex((s) => s.id === d.callId);
+					const step = { id: d.callId, name: d.name, status: d.status };
+					if (i >= 0) next.steps[i] = step;
+					else next.steps.push(step);
+				}
+				this.subagents = { ...this.subagents, [d.id]: next };
+				break;
+			}
 			case 'agent.started':
+				this.subagents = {};
 				this.busy = true;
 				this.streamText = '';
 				this.thinking = '';

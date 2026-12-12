@@ -50,6 +50,12 @@ export interface Provider { id: string; kind: string; name: string; defaultModel
 export interface Part {
 	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking';
 	text?: string; id?: string; name?: string; input?: unknown; content?: string; isError?: boolean; hidden?: boolean;
+	meta?: SubagentRecord;
+}
+export type SubagentRole = 'researcher' | 'tester' | 'reviewer';
+export interface SubagentRecord {
+	role: SubagentRole; title?: string; model?: string; status: 'running' | 'done' | 'error';
+	steps: { id: string; name: string; status: string }[]; report?: string;
 }
 export interface ChatMessage {
 	id: string; role: 'user' | 'assistant'; parts: Part[]; provider?: string; model?: string; createdAt: string;

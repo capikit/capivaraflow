@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import {
-		ArrowUp, Square, Sparkles, ChevronRight, Check, X, Loader, MoreHorizontal, Trash2, Settings2, Brain
+		ArrowUp, Square, Sparkles, ChevronRight, Check, X, Loader, MoreHorizontal, Trash2, Settings2, Brain,
+		BookOpenText, FlaskConical, ShieldCheck
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { AgentMode, ChatMessage, Part } from '#lib/types.js';
+	import type { AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
 	import { editorUI } from './context';
 	import { markdown } from './markdown';
 	import InteractionCard from './InteractionCard.svelte';
@@ -28,6 +29,32 @@
 		for (const msg of ed.messages) for (const p of msg.parts) if (p.type === 'tool_result' && p.id) m.set(p.id, p);
 		return m;
 	});
+	const persistedCalls = $derived.by(() => {
+		const s = new Set<string>();
+		for (const msg of ed.messages) for (const p of msg.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
+		return s;
+	});
+	const roles: SubagentRole[] = ['researcher', 'tester', 'reviewer'];
+	const roleIcon = { researcher: BookOpenText, tester: FlaskConical, reviewer: ShieldCheck };
+	function subRecord(p: Part): SubagentRecord | null {
+		const r = p.id ? results.get(p.id) : undefined;
+		if (r?.meta) return r.meta;
+		const live = p.id ? ed.subagents[p.id] : undefined;
+		if (live) return live;
+		const input = (p.input ?? {}) as Record<string, any>;
+		return input.role ? { role: input.role, title: input.title, status: r ? (r.isError ? 'error' : 'done') : 'running', steps: [] } : null;
+	}
+	function liveStatus(p: Part): string | undefined {
+		if (!p.id || results.has(p.id) || !ed.busy) return undefined;
+		return ed.tools.find((x) => x.id === p.id)?.status ?? 'running';
+	}
+	function setSubagent(role: string, providerId: string) {
+		const next = { ...ed.subagentModels };
+		if (providerId) next[role] = { providerId, model: '' };
+		else delete next[role];
+		ed.subagentModels = next;
+		localStorage.setItem('llmflow.subagents', JSON.stringify(next));
+	}
 	const visible = $derived(
 		ed.messages.filter((m) => m.parts.some((p) => !p.hidden && (p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking')))
 	);
@@ -85,7 +112,7 @@
 
 {#snippet toolLine(p: Part, live?: string)}
 	{@const r = p.id ? results.get(p.id) : undefined}
-	{@const status = live ?? (r ? (r.isError ? 'error' : 'done') : 'done')}
+	{@const status = live ?? liveStatus(p) ?? (r ? (r.isError ? 'error' : 'done') : 'done')}
 	{@const rs = runStatus(p)}
 	<div class="flex items-start gap-2 py-0.5 text-[12.5px] text-muted-foreground">
 		<span class="mt-[3px] grid size-3.5 shrink-0 place-items-center">
@@ -103,6 +130,39 @@
 			{#if r?.isError && r.content}<span class="block truncate text-destructive/80" title={r.content}>{r.content}</span>{/if}
 		</span>
 	</div>
+{/snippet}
+
+{#snippet subagent(p: Part)}
+	{@const rec = subRecord(p)}
+	{#if rec}
+		{@const Icon = roleIcon[rec.role] ?? Sparkles}
+		{@const st = liveStatus(p) ? 'running' : rec.status}
+		<div class="rounded-lg border bg-background/60 text-[12.5px]">
+			<div class="flex items-center gap-2 px-2.5 py-1.5">
+				<span class="grid size-5 shrink-0 place-items-center rounded bg-agent-soft"><Icon class="size-3 text-agent" /></span>
+				<span class="min-w-0 flex-1 truncate"><span class="font-medium text-foreground">{t('role.' + rec.role)}</span>{#if rec.title}<span class="text-muted-foreground">: {rec.title}</span>{/if}</span>
+				{#if rec.model}<span class="max-w-28 shrink-0 truncate font-mono text-[10.5px] text-muted-foreground" title={rec.model}>{rec.model}</span>{/if}
+				{#if st === 'running'}<Loader class="size-3.5 shrink-0 animate-spin text-agent" />
+				{:else if st === 'error'}<X class="size-3.5 shrink-0 text-destructive" />
+				{:else}<Check class="size-3.5 shrink-0 opacity-60" />{/if}
+			</div>
+			{#if rec.steps.length || rec.report}
+				<div class="grid gap-0.5 border-t px-2.5 py-1.5">
+					{#each rec.steps as s (s.id)}
+						{@render toolLine({ type: 'tool_call', name: s.name, id: '' }, s.status === 'running' ? 'running' : s.status)}
+					{/each}
+					{#if rec.report}
+						<details class="group mt-0.5">
+							<summary class="flex cursor-pointer list-none items-center gap-1 text-muted-foreground select-none hover:text-foreground">
+								<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" />{t('Report')}
+							</summary>
+							<div class="prose-agent mt-1 border-l-2 pl-3 text-[12.5px] leading-relaxed">{@html markdown(rec.report)}</div>
+						</details>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet message(m: ChatMessage)}
@@ -123,6 +183,8 @@
 					</details>
 				{:else if p.type === 'text' && p.text && !p.hidden}
 					<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(p.text)}</div>
+				{:else if p.type === 'tool_call' && p.name === 'delegate_task'}
+					{@render subagent(p)}
 				{:else if p.type === 'tool_call'}
 					{@render toolLine(p)}
 				{/if}
@@ -148,6 +210,32 @@
 					</DropdownMenu.Item>
 				{/each}
 				{#if !session.providers.length}<DropdownMenu.Item disabled>{t('No AI provider configured')}</DropdownMenu.Item>{/if}
+				{#if session.providers.length}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t('Subagents')}</DropdownMenu.Label>
+					{#each roles as role}
+						{@const pick = session.providers.find((x) => x.id === ed.subagentModels[role]?.providerId)}
+						{@const Icon = roleIcon[role]}
+						<DropdownMenu.Sub>
+							<DropdownMenu.SubTrigger title={t('role.' + role + '.d')}>
+								<Icon class="size-4 text-muted-foreground" />
+								<span class="flex-1">{t('role.' + role)}</span>
+								<span class="max-w-24 truncate text-xs text-muted-foreground">{pick?.name ?? t('Same as assistant')}</span>
+							</DropdownMenu.SubTrigger>
+							<DropdownMenu.SubContent class="w-56">
+								<DropdownMenu.Item onclick={() => setSubagent(role, '')}>
+									<span class="flex-1">{t('Same as assistant')}</span>{#if !pick}<Check class="size-4" />{/if}
+								</DropdownMenu.Item>
+								{#each session.providers as p}
+									<DropdownMenu.Item onclick={() => setSubagent(role, p.id)}>
+										<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+										{#if pick?.id === p.id}<Check class="size-4" />{/if}
+									</DropdownMenu.Item>
+								{/each}
+							</DropdownMenu.SubContent>
+						</DropdownMenu.Sub>
+					{/each}
+				{/if}
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item onclick={() => (location.href = '/settings')}>{t('AI providers')}</DropdownMenu.Item>
 			</DropdownMenu.Content>
@@ -177,7 +265,7 @@
 					{#if ed.streamText}
 						<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(ed.streamText)}</div>
 					{/if}
-					{#each ed.tools.filter((x) => x.status === 'running' || x.status === 'preparing') as tool}
+					{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
 						{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
 					{/each}
 					{#if !ed.pending.length}

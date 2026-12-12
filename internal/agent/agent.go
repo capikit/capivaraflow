@@ -42,6 +42,14 @@ type Options struct {
 	Mode       domain.AgentMode `json:"mode"`
 	ProviderID string           `json:"providerId"`
 	Model      string           `json:"model"`
+	// Subagents picks the model of each subagent role; empty uses the assistant's.
+	Subagents map[string]SubagentModel `json:"subagents,omitempty"`
+}
+
+// SubagentModel is the provider and model chosen for a subagent role.
+type SubagentModel struct {
+	ProviderID string `json:"providerId"`
+	Model      string `json:"model"`
 }
 
 // Answer resolves a pending interaction.
@@ -92,6 +100,9 @@ type run struct {
 	opts      Options
 	topic     string
 	inspected map[string]bool
+	sub       *subState // set when this run is a subagent
+	subMu     sync.Mutex
+	subMeta   map[string]json.RawMessage // delegate_task call id -> subagent record
 }
 
 // Busy reports whether a conversation has an active turn.
@@ -240,6 +251,9 @@ func (a *Agent) persist(ctx context.Context, convID, role string, parts []llm.Pa
 }
 
 func (r *run) history() ([]llm.Message, error) {
+	if r.sub != nil {
+		return append([]llm.Message(nil), r.sub.mem...), nil
+	}
 	msgs, err := r.a.store.Messages(r.ctx, r.conv.ID)
 	if err != nil {
 		return nil, err
@@ -280,42 +294,54 @@ func (r *run) contextNote() string {
 }
 
 func (r *run) loop() error {
-	provider, info, err := r.a.llm.Get(r.ctx, r.wsID, r.opts.ProviderID)
+	providerID, model := r.opts.ProviderID, r.opts.Model
+	if r.sub != nil && r.sub.providerID != "" {
+		providerID, model = r.sub.providerID, r.sub.model
+	}
+	provider, info, err := r.a.llm.Get(r.ctx, r.wsID, providerID)
 	if err != nil {
 		return err
 	}
-	model := r.opts.Model
 	if model == "" {
 		model = provider.DefaultModel()
+	}
+	if r.sub != nil {
+		r.sub.modelLabel = info.Name
+		if model != "" {
+			r.sub.modelLabel = model
+		}
+		r.emit("agent.subagent.model", map[string]any{"model": r.sub.modelLabel})
 	}
 	if ext, ok := provider.(llm.ExternalAgent); ok {
 		return r.external(ext, info, model)
 	}
 	tools := r.tools()
-	for it := 0; it < r.a.maxIts; it++ {
+	system, maxIts := systemPrompt, r.a.maxIts
+	if r.sub != nil {
+		system, maxIts = r.sub.role.system(), 25
+	}
+	for it := 0; it < maxIts; it++ {
 		hist, err := r.history()
 		if err != nil {
 			return err
 		}
-		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: systemPrompt, Messages: hist, Tools: tools,
+		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
 			MaxTokens: 64000, Effort: "high"}, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
-				r.a.bus.Publish(r.topic, "agent.delta", map[string]any{"text": ev.Text})
+				r.emit("agent.delta", map[string]any{"text": ev.Text})
 			case "thinking_delta":
-				r.a.bus.Publish(r.topic, "agent.thinking", map[string]any{"text": ev.Text})
+				r.emit("agent.thinking", map[string]any{"text": ev.Text})
 			case "tool_start":
-				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
+				r.emit("agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
 			}
 		})
 		if err != nil {
 			return err
 		}
-		msg, err := r.a.persist(r.ctx, r.conv.ID, "assistant", resp.Message.Parts, info.Kind, model, resp.Usage)
-		if err != nil {
+		if err := r.save("assistant", resp.Message.Parts, info.Kind, model, resp.Usage); err != nil {
 			return err
 		}
-		r.a.bus.Publish(r.topic, "agent.message", msg)
 		var calls []llm.Part
 		for _, p := range resp.Message.Parts {
 			if p.Type == "tool_call" {
@@ -325,31 +351,46 @@ func (r *run) loop() error {
 		if len(calls) == 0 || resp.StopReason == "refusal" {
 			return nil
 		}
-		results := make([]llm.Part, 0, len(calls))
-		for _, c := range calls {
-			if r.ctx.Err() != nil {
-				return r.ctx.Err()
-			}
+		results := make([]llm.Part, len(calls))
+		var wg sync.WaitGroup
+		exec := func(i int, c llm.Part) {
 			var out string
 			var isErr bool
 			if resp.StopReason == "max_tokens" {
 				out, isErr = "Your response was cut off before this tool call was complete. Send it again, smaller.", true
 			} else {
-				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
+				r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
 				out, isErr = r.call(c)
 				status := "done"
 				if isErr {
 					status = "error"
 				}
-				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
+				r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
 			}
-			results = append(results, llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr})
+			results[i] = llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr, Meta: r.takeSubMeta(c.ID)}
 		}
-		tm, err := r.a.persist(r.ctx, r.conv.ID, "user", results, "", "", llm.Usage{})
-		if err != nil {
+		// Delegated tasks run in parallel; everything else in order.
+		for i, c := range calls {
+			if c.Name == "delegate_task" && resp.StopReason != "max_tokens" {
+				wg.Add(1)
+				go func() { defer wg.Done(); exec(i, c) }()
+			}
+		}
+		for i, c := range calls {
+			if r.ctx.Err() != nil {
+				break
+			}
+			if c.Name != "delegate_task" || resp.StopReason == "max_tokens" {
+				exec(i, c)
+			}
+		}
+		wg.Wait()
+		if r.ctx.Err() != nil {
+			return r.ctx.Err()
+		}
+		if err := r.save("user", results, "", "", llm.Usage{}); err != nil {
 			return err
 		}
-		r.a.bus.Publish(r.topic, "agent.message", tm)
 	}
 	return errors.New("the agent reached its step limit for this message; send another message to continue")
 }
@@ -368,6 +409,9 @@ func (r *run) call(c llm.Part) (string, bool) {
 	h, ok := r.handlers()[c.Name]
 	if !ok {
 		return "unknown tool " + c.Name, true
+	}
+	if c.Name == "delegate_task" {
+		input["_callId"] = c.ID
 	}
 	out, err := h(input)
 	if err != nil {

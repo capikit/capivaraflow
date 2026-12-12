@@ -158,9 +158,11 @@ func (a *Agent) handleRPC(b *mcpBinding, m rpcMsg) map[string]any {
 		if err := json.Unmarshal(m.Params, &p); err != nil || p.Name == "" {
 			return rpcError(m.ID, -32602, "invalid params")
 		}
-		b.mu.Lock()
+		if p.Name != "delegate_task" { // subagents may run side by side
+			b.mu.Lock()
+			defer b.mu.Unlock()
+		}
 		out, isErr := b.r.externalCall(p.Name, p.Arguments)
-		b.mu.Unlock()
 		return rpcResult(m.ID, map[string]any{
 			"content": []map[string]any{{"type": "text", "text": out}},
 			"isError": isErr,
@@ -180,20 +182,16 @@ func (r *run) externalCall(name string, args json.RawMessage) (string, bool) {
 	}
 	id := "call_" + randID()
 	c := llm.Part{Type: "tool_call", ID: id, Name: name, Input: args}
-	if msg, err := r.a.persist(r.ctx, r.conv.ID, "assistant", []llm.Part{c}, "codex", "", llm.Usage{}); err == nil {
-		r.a.bus.Publish(r.topic, "agent.message", msg)
-	}
-	r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": id, "name": name, "status": "running"})
+	_ = r.save("assistant", []llm.Part{c}, "codex", "", llm.Usage{})
+	r.emit("agent.tool", map[string]any{"id": id, "name": name, "status": "running"})
 	out, isErr := r.call(c)
 	status := "done"
 	if isErr {
 		status = "error"
 	}
-	r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": id, "name": name, "status": status})
-	res := llm.Part{Type: "tool_result", ID: id, Name: name, Content: out, IsError: isErr}
-	if msg, err := r.a.persist(r.ctx, r.conv.ID, "user", []llm.Part{res}, "", "", llm.Usage{}); err == nil {
-		r.a.bus.Publish(r.topic, "agent.message", msg)
-	}
+	r.emit("agent.tool", map[string]any{"id": id, "name": name, "status": status})
+	res := llm.Part{Type: "tool_result", ID: id, Name: name, Content: out, IsError: isErr, Meta: r.takeSubMeta(id)}
+	_ = r.save("user", []llm.Part{res}, "", "", llm.Usage{})
 	return out, isErr
 }
 
@@ -218,11 +216,16 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 
 	var mu sync.Mutex // text events and tool calls persist in order
 	sessionID := session
-	res, err := ext.Turn(r.ctx, llm.ExternalTurn{SessionID: session, Instructions: systemPrompt + externalNote,
+	instructions := systemPrompt
+	if r.sub != nil {
+		instructions = r.sub.role.system()
+	}
+	instructions += externalNote
+	res, err := ext.Turn(r.ctx, llm.ExternalTurn{SessionID: session, Instructions: instructions,
 		Prompt: prompt, Model: model, MCPURL: r.a.mcpURL, MCPToken: tok}, func(ev llm.ExternalEvent) {
 		switch ev.Type {
 		case "thinking":
-			r.a.bus.Publish(r.topic, "agent.thinking", map[string]any{"text": ev.Text})
+			r.emit("agent.thinking", map[string]any{"text": ev.Text})
 		case "session":
 			mu.Lock()
 			sessionID = ev.Text
@@ -234,16 +237,14 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 				parts = append(parts, llm.Part{Type: "session", Name: info.Kind, ID: sessionID})
 			}
 			mu.Unlock()
-			r.a.bus.Publish(r.topic, "agent.delta", map[string]any{"text": ev.Text})
-			if msg, err := r.a.persist(r.ctx, r.conv.ID, "assistant", parts, info.Kind, model, llm.Usage{}); err == nil {
-				r.a.bus.Publish(r.topic, "agent.message", msg)
-			}
+			r.emit("agent.delta", map[string]any{"text": ev.Text})
+			_ = r.save("assistant", parts, info.Kind, model, llm.Usage{})
 		}
 	})
 	if err != nil && session != "" && r.ctx.Err() == nil && res.Text == "" && strings.Contains(err.Error(), "thread") {
 		// The saved session is gone (e.g. another machine): start over with the transcript.
 		_, prompt = externalPrompt("", hist)
-		res, err = ext.Turn(r.ctx, llm.ExternalTurn{Instructions: systemPrompt + externalNote, Prompt: prompt,
+		res, err = ext.Turn(r.ctx, llm.ExternalTurn{Instructions: instructions, Prompt: prompt,
 			Model: model, MCPURL: r.a.mcpURL, MCPToken: tok}, func(ev llm.ExternalEvent) {})
 	}
 	return err

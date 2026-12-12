@@ -198,5 +198,15 @@ export const dict: Record<string, [string, string, string]> = {
 	'tool.ask_user': ['Asked you', 'Perguntou a você', 'Te preguntó'],
 	'tool.list_credentials': ['Listed credentials', 'Listou credenciais', 'Listó credenciales'],
 	'tool.request_credential': ['Requested a credential', 'Pediu uma credencial', 'Pidió una credencial'],
-	'tool.fetch_url': ['Read a web page', 'Leu uma página web', 'Leyó una página web']
+	'tool.fetch_url': ['Read a web page', 'Leu uma página web', 'Leyó una página web'],
+	'tool.delegate_task': ['Delegated a task', 'Delegou uma tarefa', 'Delegó una tarea'],
+	'role.researcher': ['Researcher', 'Pesquisador', 'Investigador'],
+	'role.tester': ['Tester', 'Testador', 'Probador'],
+	'role.reviewer': ['Reviewer', 'Revisor', 'Revisor'],
+	'role.researcher.d': ['Reads API docs and the node catalog', 'Lê documentação de APIs e o catálogo de nós', 'Lee documentación de APIs y el catálogo de nodos'],
+	'role.tester.d': ['Runs the workflow and fixes failures', 'Executa o fluxo e corrige falhas', 'Ejecuta el flujo y corrige fallos'],
+	'role.reviewer.d': ['Reviews risks before publishing', 'Revisa riscos antes de publicar', 'Revisa riesgos antes de publicar'],
+	'Subagents': ['Subagents', 'Subagentes', 'Subagentes'],
+	'Same as assistant': ['Same as the assistant', 'Mesmo do assistente', 'Igual que el asistente'],
+	'Report': ['Report', 'Relatório', 'Informe']
 };

@@ -21,6 +21,7 @@ type Part struct {
 	Data      string          `json:"data,omitempty"`
 	Origin    string          `json:"origin,omitempty"` // provider kind that produced a thinking part
 	Hidden    bool            `json:"hidden,omitempty"` // context for the model, not shown in the UI
+	Meta      json.RawMessage `json:"meta,omitempty"`   // app data never sent to models (e.g. a subagent record)
 }
 
 // Message is a conversation turn.
