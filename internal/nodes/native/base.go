@@ -48,6 +48,7 @@ func All() []nodes.Node {
 		httpRequest(), llmNode(), sshCommand(), shellCommand(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
+		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
 	}
 }
 
@@ -72,6 +73,9 @@ func Credentials() []nodes.CredentialType {
 			{Name: "hostKey", Label: "Host key fingerprint (SHA256:...)", Type: nodes.TString,
 				Description: "Recommended. When empty the host key is not verified."},
 		}, Secret: []string{"password", "privateKey", "passphrase"}},
+		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{
+			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub."},
+			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},
 		{Name: "telegramApi", DisplayName: "Telegram bot", Icon: "send", Fields: []nodes.ParamSpec{secret("token", "Bot token")}, Secret: []string{"token"}},
 		{Name: "slackWebhook", DisplayName: "Slack incoming webhook", Icon: "message-square", Fields: []nodes.ParamSpec{secret("url", "Webhook URL")}, Secret: []string{"url"}},
 		{Name: "discordWebhook", DisplayName: "Discord webhook", Icon: "message-square", Fields: []nodes.ParamSpec{secret("url", "Webhook URL")}, Secret: []string{"url"}},

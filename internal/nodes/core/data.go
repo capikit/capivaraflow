@@ -3,10 +3,12 @@ package core
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
+	"llmflow/internal/script"
 )
 
 func data() []nodes.Node {
@@ -52,25 +54,28 @@ func data() []nodes.Node {
 		}),
 		define(nodes.Descriptor{
 			Type: "core.code", DisplayName: "Code", Category: "data", Icon: "code", Kind: nodes.KindAction,
-			Description: "Runs JavaScript or Python to transform items.",
+			Description: "Runs code to transform items: JavaScript built in, or Python, Node.js, Shell, Go and more in isolated containers.",
+			RiskBy:      &nodes.RiskBy{Param: "language", Values: map[string]nodes.Risk{"javascript": nodes.RiskRead}},
+			Risk:        nodes.RiskWrite,
 			Params: []nodes.ParamSpec{
-				{Name: "language", Label: "Language", Type: nodes.TOptions, Default: "javascript", NoExpr: true, Options: []nodes.Option{
-					{Value: "javascript", Label: "JavaScript"}, {Value: "python", Label: "Python"}}},
+				{Name: "language", Label: "Language", Type: nodes.TOptions, Default: "javascript", NoExpr: true, Options: codeLanguageOptions()},
 				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: []nodes.Option{
 					{Value: "all", Label: "Run once for all items"}, {Value: "each", Label: "Run once for each item"}}},
 				{Name: "code", Label: "Code", Type: nodes.TCode, Language: "javascript", LanguageFrom: "language", NoExpr: true,
-					Default: codeDefaults["javascript"], LanguageDefaults: codeDefaults},
+					Default: jsStarter, LanguageDefaults: codeStarters(), LanguageEditors: codeEditors()},
 			},
-			AgentHints: `language "javascript" (default, sandboxed) or "python" (only if the server enables it).
+			AgentHints: `language "javascript" (default, sandboxed, instant) or a container language: ` + codeLanguageList() + `. Prefer javascript unless the task needs another language or its libraries.
 JavaScript — mode "all": the code gets "items" (array of {json}) and must return an array of {json} objects. Mode "each": gets "$json" / "item" and returns one object. Also available: $node, $("Node name"), $vars, $now, $h (uuid, sha256, base64, slug, formatDate, addDays), console.log. No network or filesystem access — use HTTP Request for APIs.
-Python — same contract with Python globals: "items" (list of {"json": dict}), "item" (mode "each"), "nodes" (name -> list of {"json": dict}), "vars", "execution", "workflow"; the code body must "return" the result; print() goes to the execution log. Standard library only unless the server has more packages.`,
+Python and Node.js — same contract: globals "items" (list of {"json": …}), "item" (mode "each"), "nodes" (name -> list of {"json": …}), "vars", "execution", "workflow"; the code body must "return" the result; print()/console.log go to the execution log. Node.js also has require() for built-in modules and await.
+Other languages (shell, go, ruby, php, …) — a complete program: read the input from /llmflow/input.json ({"items":[…], "item":…, "vars":…}) and print the result as JSON on stdout; stderr goes to the log.
+Container languages have no network access and only the language's standard library.`,
 		}, func(c nodes.Context) (nodes.Result, error) {
 			code, _ := c.Raw("code").(string)
 			mode, _ := c.String("mode", 0)
 			lang, _ := c.Raw("language").(string)
 			run := c.RunCode
-			if lang == "python" {
-				run = c.RunPython
+			if lang != "" && lang != "javascript" {
+				run = func(code string, item int, all bool) (any, error) { return c.RunLanguage(lang, code, item, all) }
 			}
 			if mode == "each" {
 				var out []domain.Item
@@ -221,7 +226,43 @@ func evalValue(c nodes.Context, s string, i int) (any, error) {
 }
 
 // codeDefaults is the starter program of the Code node per language.
-var codeDefaults = map[string]string{
-	"javascript": "// items: [{ json: {...} }]\nreturn items.map(item => ({ json: { ...item.json, processed: true } }));",
-	"python":     "# items: [{\"json\": {...}}]\nfor item in items:\n    item[\"json\"][\"processed\"] = True\nreturn items",
+const jsStarter = "// items: [{ json: {...} }]\nreturn items.map(item => ({ json: { ...item.json, processed: true } }));"
+
+// codeRuntimes are the container languages offered by the Code block; the
+// application replaces them with the configured list (SetCodeRuntimes).
+var codeRuntimes = script.BuiltinRuntimes()
+
+// SetCodeRuntimes sets the Code block's container languages. Call it before All.
+func SetCodeRuntimes(rs []script.Runtime) { codeRuntimes = rs }
+
+func codeLanguageOptions() []nodes.Option {
+	out := []nodes.Option{{Value: "javascript", Label: "JavaScript"}}
+	for _, r := range codeRuntimes {
+		out = append(out, nodes.Option{Value: r.ID, Label: r.Label})
+	}
+	return out
+}
+
+func codeStarters() map[string]string {
+	m := map[string]string{"javascript": jsStarter}
+	for _, r := range codeRuntimes {
+		m[r.ID] = r.Starter
+	}
+	return m
+}
+
+func codeEditors() map[string]string {
+	m := map[string]string{"javascript": "javascript"}
+	for _, r := range codeRuntimes {
+		m[r.ID] = r.Editor
+	}
+	return m
+}
+
+func codeLanguageList() string {
+	ids := make([]string, 0, len(codeRuntimes))
+	for _, r := range codeRuntimes {
+		ids = append(ids, `"`+r.ID+`"`)
+	}
+	return strings.Join(ids, ", ")
 }

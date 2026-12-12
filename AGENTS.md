@@ -14,8 +14,9 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
 3. **Infrastructure**: containers, servers, networks, deployments.
 
-Today only pillar 1 is implemented, plus a few infrastructure nodes (SSH, AWX,
-Jenkins, local shell). The vision and how each pillar will be built are in
+Pillar 1 is implemented. Pillar 3 (infrastructure) has started: idempotent Docker
+nodes and a Code block that runs many languages in containers, plus SSH, AWX, Jenkins
+and local shell nodes. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Working with the owner
@@ -83,7 +84,8 @@ internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
-internal/script         goja JavaScript for expressions and the Code node
+internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
+internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA, Codex CLI)
 internal/crypto         envelope-encryption vault

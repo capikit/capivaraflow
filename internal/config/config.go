@@ -5,6 +5,7 @@ package config
 
 import (
 	"errors"
+	"llmflow/internal/script"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,14 +37,19 @@ type Config struct {
 	AllowLocalShell   bool
 	AllowPython       bool   // Code node may run Python (local interpreter, not sandboxed)
 	PythonBin         string // interpreter used by the Code node
-	AllowedEnvVars    []string
-	AutoMigrate       bool
-	DefaultLLMModel   string
-	AnthropicAPIKey   string
-	OpenAIAPIKey      string
-	OpenAIBaseURL     string
-	OllamaBaseURL     string
-	NvidiaAPIKey      string
+	AllowDocker       bool   // infrastructure nodes may use the Docker daemon
+	DockerHost        string // unix:///var/run/docker.sock or tcp://host:2375
+	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
+	CodeRuntimes    []script.Runtime
+	CodeRuntimesErr error // set when code_runtimes could not be read
+	AllowedEnvVars  []string
+	AutoMigrate     bool
+	DefaultLLMModel string
+	AnthropicAPIKey string
+	OpenAIAPIKey    string
+	OpenAIBaseURL   string
+	OllamaBaseURL   string
+	NvidiaAPIKey    string
 
 	// File is the config file that was read, if any.
 	File string
@@ -66,6 +72,8 @@ var defaults = map[string]any{
 	"allow_local_shell":     false,
 	"allow_python":          false,
 	"python_bin":            "python3",
+	"allow_docker":          false,
+	"docker_host":           "unix:///var/run/docker.sock",
 	"allowed_env":           []string{},
 	"auto_migrate":          true,
 	"llm.default_model":     "",
@@ -127,6 +135,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
 	fs.Bool("allow-python", false, "let Code nodes run Python with the local interpreter (not sandboxed)")
+	fs.Bool("allow-docker", false, "let workflows manage containers through the Docker daemon (root-equivalent access)")
 	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
@@ -134,6 +143,7 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 	_ = v.BindPFlag("allow_python", fs.Lookup("allow-python"))
+	_ = v.BindPFlag("allow_docker", fs.Lookup("allow-docker"))
 }
 
 // BindDBFlags registers database flags shared by every command.
@@ -162,6 +172,8 @@ func Load(v *viper.Viper) *Config {
 		AllowLocalShell:   v.GetBool("allow_local_shell"),
 		AllowPython:       v.GetBool("allow_python"),
 		PythonBin:         v.GetString("python_bin"),
+		AllowDocker:       v.GetBool("allow_docker"),
+		DockerHost:        v.GetString("docker_host"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
 		DefaultLLMModel:   v.GetString("llm.default_model"),
 		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),
@@ -170,6 +182,9 @@ func Load(v *viper.Viper) *Config {
 		OllamaBaseURL:     strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
 		NvidiaAPIKey:      v.GetString("llm.nvidia_api_key"),
 		File:              v.ConfigFileUsed(),
+	}
+	if err := v.UnmarshalKey("code_runtimes", &cfg.CodeRuntimes); err != nil {
+		cfg.CodeRuntimesErr = err
 	}
 	// allowed_env accepts a YAML list or a comma-separated env value.
 	for _, s := range v.GetStringSlice("allowed_env") {

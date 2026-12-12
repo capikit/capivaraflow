@@ -446,11 +446,12 @@ func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
 			continue
 		}
 		d := t.Descriptor()
-		if d.Risk.Level() > risk.Level() {
-			risk = d.Risk
+		r := nodes.RiskFor(d, n)
+		if r.Level() > risk.Level() {
+			risk = r
 		}
-		if d.Risk.Level() > 0 {
-			risky = append(risky, fmt.Sprintf("%s (%s: %s)", n.Name, d.DisplayName, d.Risk))
+		if r.Level() > 0 {
+			risky = append(risky, fmt.Sprintf("%s (%s: %s)", n.Name, d.DisplayName, r))
 		}
 	}
 	return risk, risky

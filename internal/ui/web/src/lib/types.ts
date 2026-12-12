@@ -36,7 +36,7 @@ export interface ParamOption { value: string; label: string }
 export interface ParamSpec {
 	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
-	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
+	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
 }
 export interface NodeType {
 	type: string; version: number; displayName: string; description: string; category: string; icon: string;

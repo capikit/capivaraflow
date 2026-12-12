@@ -17,8 +17,9 @@
 		onchange,
 		readonly = false,
 		compact = false,
-		language
-	}: { spec: ParamSpec; value: unknown; onchange: (v: unknown) => void; readonly?: boolean; compact?: boolean; language?: string } = $props();
+		language,
+		languageLabel
+	}: { spec: ParamSpec; value: unknown; onchange: (v: unknown) => void; readonly?: boolean; compact?: boolean; language?: string; languageLabel?: string } = $props();
 
 	const lang = $derived(language || spec.language || (spec.type === 'json' ? 'json' : 'javascript'));
 	const langLabel: Record<string, string> = { javascript: 'JavaScript', python: 'Python', json: 'JSON', shell: 'Shell' };
@@ -93,7 +94,7 @@
 		<Dialog.Root bind:open={expanded}>
 			<Dialog.Content class="flex h-[86vh] max-w-[min(1100px,94vw)] flex-col gap-3 sm:max-w-[min(1100px,94vw)]">
 				<Dialog.Header>
-					<Dialog.Title class="flex items-center gap-2">{spec.label}<Badge variant="secondary">{langLabel[lang] ?? lang}</Badge></Dialog.Title>
+					<Dialog.Title class="flex items-center gap-2">{spec.label}<Badge variant="secondary">{languageLabel ?? langLabel[lang] ?? lang}</Badge></Dialog.Title>
 					<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
 				</Dialog.Header>
 				{#if expanded}

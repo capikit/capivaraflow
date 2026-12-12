@@ -88,6 +88,7 @@
 			case 'json':
 				return [json(), autocompletion()];
 			case 'shell':
+			case 'plain':
 				return [autocompletion()];
 			default:
 				return [javascript(), autocompletion({ override: [llmflowCompletions('javascript'), jsLocal, completeFromList(jsSnippets)] })];

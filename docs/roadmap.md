@@ -35,9 +35,11 @@ commits.
 - **Control plane on the local machine** first; hosts inventory (local now; remote
   workers later) with labels and health.
 - **Docker nodes** over the Engine API: images, containers, networks, volumes, logs,
-  exec.
+  exec. (done: idempotent run/ensure with `changed`/`action` results)
 - **Check/apply** in the node contract and a plan view in executions.
 - Code block runs any language through runtime images (open-ended language list).
+  (done: Python, Node.js, Shell, Go, Ruby, PHP built in; `code_runtimes` adds more;
+  next: per-workflow packages/dependencies)
 - Simplified Deployments, Services and Ingress managed by llmflow (internal or public).
 - Kubernetes integration nodes for external clusters.
 - Assistant prompt and catalogue updated for infrastructure workflows.

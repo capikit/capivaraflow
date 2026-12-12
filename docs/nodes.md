@@ -19,6 +19,7 @@ type Node interface {
 | `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives colour and grouping |
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
+| `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
 | `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` renders a password field |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
 | `Credentials` | accepted connection types |

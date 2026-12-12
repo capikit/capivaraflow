@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"llmflow/internal/crypto"
+	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/eventbus"
 	"llmflow/internal/nodes"
@@ -40,8 +41,14 @@ type Options struct {
 	NodeParallelism int
 	AllowLocalShell bool
 	// Python runs Python Code nodes; nil means Python is disabled.
-	Python  *script.Python
-	EnvVars map[string]any
+	Python *script.Python
+	// Docker is the daemon infrastructure nodes use; nil means disabled.
+	Docker *docker.Client
+	// Runtimes are the container languages of the Code block, by id.
+	Runtimes map[string]script.Runtime
+	// CodeTimeout bounds one container Code run (default 5 minutes).
+	CodeTimeout time.Duration
+	EnvVars     map[string]any
 }
 
 // Engine runs executions.

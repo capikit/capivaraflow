@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
+	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
 	"llmflow/internal/script"
@@ -180,17 +182,26 @@ func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
 	})
 }
 
-func (c *nodeContext) RunPython(code string, item int, all bool) (any, error) {
-	if c.eng.opts.Python == nil {
-		return nil, errors.New("Python is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_PYTHON=true)")
-	}
+func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, error) {
 	env := c.env(item)
 	req := script.PythonRequest{Code: code, Items: env.Items, ItemIndex: item, Nodes: env.Nodes, Vars: env.Vars,
 		Env: env.EnvVars, Execution: env.Execution, Workflow: env.Workflow}
 	if !all {
 		req.Item = env.JSON
 	}
-	return c.eng.opts.Python.Run(c.ctx, req, func(s string) { c.Log("print: %s", s) })
+	if lang == "python" && c.eng.opts.Python != nil {
+		return c.eng.opts.Python.Run(c.ctx, req, func(s string) { c.Log("print: %s", s) })
+	}
+	rt, ok := c.eng.opts.Runtimes[lang]
+	if !ok {
+		return nil, fmt.Errorf("unknown code language %q (available: javascript, %s)", lang, strings.Join(script.RuntimeIDs(c.eng.opts.Runtimes), ", "))
+	}
+	var runner *script.ContainerRunner
+	if c.eng.opts.Docker != nil {
+		runner = &script.ContainerRunner{Docker: c.eng.opts.Docker, Timeout: c.eng.opts.CodeTimeout}
+	}
+	labels := map[string]string{docker.LabelManaged: "true", docker.LabelWorkspace: c.ex.WorkspaceID, docker.LabelWorkflow: c.ex.WorkflowID, "io.llmflow.role": "code"}
+	return runner.Run(c.ctx, rt, code, req, labels, func(s string) { c.Log("%s", s) })
 }
 
 func (c *nodeContext) Credential() (string, map[string]any, error) {
@@ -226,3 +237,12 @@ func (c *nodeContext) Log(format string, args ...any) {
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
 	return c.eng.callWorkflow(c.ctx, c.ex, workflowID, items)
 }
+
+func (c *nodeContext) Docker() (*docker.Client, error) {
+	if c.eng.opts.Docker == nil {
+		return nil, errors.New("Docker is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_DOCKER=true)")
+	}
+	return c.eng.opts.Docker, nil
+}
+
+func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }

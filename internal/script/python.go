@@ -34,7 +34,13 @@ def _reply(obj):
     sys.__stdout__.flush()
 
 def _main():
-    req = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    if len(sys.argv) > 2:  # container mode: input and code come as files
+        with open(sys.argv[1], encoding="utf-8") as f:
+            req = json.load(f)
+        with open(sys.argv[2], encoding="utf-8") as f:
+            req["code"] = f.read()
+    else:
+        req = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     src = req["code"]
     try:
         tree = ast.parse(src, filename="<code>")

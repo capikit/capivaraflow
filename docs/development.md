@@ -39,6 +39,8 @@ Precedence: flags, then environment variables (`LLMFLOW_*`), then `llmflow.yaml`
 | Database | SQLite at `data/llmflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
 | Master key | `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file` |
 | Python in the Code node | off; `--allow-python` (needs `python3`, or set `python_bin`) |
+| Docker (infrastructure nodes, container languages) | off; `--allow-docker`, `docker_host` (default the local socket) |
+| Extra Code languages | `code_runtimes` list in `llmflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 
 ## Frontend loop
 
@@ -63,6 +65,10 @@ Testing conventions:
   builds a full stack on a temporary SQLite database. `router` routes by system prompt
   to test subagents.
 - **Engine tests** run real graphs against SQLite.
+- **Docker tests** run against a real daemon only when `LLMFLOW_TEST_DOCKER_IMAGE` names
+  an image already present locally (nothing is downloaded), e.g.
+  `LLMFLOW_TEST_DOCKER_IMAGE=ubuntu:24.04 go test ./...`. `LLMFLOW_TEST_DOCKER_HOST`
+  picks another daemon.
 - **Vault tests**: `crypto.TestVault()` gives a vault with a random key and in-memory
   key storage.
 

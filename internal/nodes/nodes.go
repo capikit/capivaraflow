@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 )
 
@@ -78,12 +79,14 @@ type ParamSpec struct {
 	Language    string    `json:"language,omitempty"` // for code: javascript | python | shell | json
 	// LanguageFrom names the sibling parameter that chooses the language of
 	// a code parameter; LanguageDefaults gives the starter code per language.
-	LanguageFrom     string              `json:"languageFrom,omitempty"`
-	LanguageDefaults map[string]string   `json:"languageDefaults,omitempty"`
-	Fields           []ParamSpec         `json:"fields,omitempty"` // for collection
-	ShowIf           map[string][]string `json:"showIf,omitempty"` // show when param in values
-	NoExpr           bool                `json:"noExpr,omitempty"` // never evaluated as template
-	Secret           bool                `json:"secret,omitempty"` // rendered as a password field
+	LanguageFrom     string            `json:"languageFrom,omitempty"`
+	LanguageDefaults map[string]string `json:"languageDefaults,omitempty"`
+	// LanguageEditors maps a language to the editor's syntax highlighting.
+	LanguageEditors map[string]string   `json:"languageEditors,omitempty"`
+	Fields          []ParamSpec         `json:"fields,omitempty"` // for collection
+	ShowIf          map[string][]string `json:"showIf,omitempty"` // show when param in values
+	NoExpr          bool                `json:"noExpr,omitempty"` // never evaluated as template
+	Secret          bool                `json:"secret,omitempty"` // rendered as a password field
 }
 
 // DynamicOutputs derives output ports from a collection parameter: one port
@@ -96,14 +99,17 @@ type DynamicOutputs struct {
 
 // Descriptor is everything the UI and the agent know about a node type.
 type Descriptor struct {
-	Type           string          `json:"type"`
-	Version        int             `json:"version"`
-	DisplayName    string          `json:"displayName"`
-	Description    string          `json:"description"`
-	Category       string          `json:"category"` // trigger | logic | data | ai | infra | communication | http
-	Icon           string          `json:"icon"`
-	Kind           Kind            `json:"kind"`
-	Risk           Risk            `json:"risk"`
+	Type        string `json:"type"`
+	Version     int    `json:"version"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	Category    string `json:"category"` // trigger | logic | data | ai | infra | communication | http
+	Icon        string `json:"icon"`
+	Kind        Kind   `json:"kind"`
+	Risk        Risk   `json:"risk"`
+	// RiskBy refines Risk from a parameter (usually "operation"): listing
+	// containers is read, removing them destructive. Risk stays the highest.
+	RiskBy         *RiskBy         `json:"riskBy,omitempty"`
 	Params         []ParamSpec     `json:"params"`
 	Inputs         []string        `json:"inputs"`
 	Outputs        []string        `json:"outputs"`
@@ -163,13 +169,17 @@ type Context interface {
 	Template(s string, item int) (any, error)
 	// RunCode executes a Code-node program.
 	RunCode(code string, item int, all bool) (any, error)
-	// RunPython executes a Python Code-node program; it fails when the
-	// administrator has not enabled Python.
-	RunPython(code string, item int, all bool) (any, error)
+	// RunLanguage executes a Code-node program in another language: Python
+	// with the local interpreter when the administrator enabled it, otherwise
+	// in a container of the language's runtime image.
+	RunLanguage(lang, code string, item int, all bool) (any, error)
 
 	// Credential decrypts the node's credential.
 	Credential() (string, map[string]any, error)
 	LLM() LLM
+	// Docker returns the daemon client, or an error when Docker is disabled.
+	Docker() (*docker.Client, error)
+	WorkflowID() string
 	// CallWorkflow runs another workflow of the workspace with items as its
 	// input and returns the items its last steps produced.
 	CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error)
@@ -367,4 +377,33 @@ func ToItems(v any) ([]domain.Item, error) {
 	default:
 		return []domain.Item{{"value": x}}, nil
 	}
+}
+
+// RiskBy maps the values of one parameter to a risk level.
+type RiskBy struct {
+	Param  string          `json:"param"`
+	Values map[string]Risk `json:"values"`
+}
+
+// RiskFor is the risk of one configured node: the level for its parameter
+// value when the descriptor declares RiskBy, otherwise the descriptor's Risk.
+func RiskFor(d Descriptor, n domain.Node) Risk {
+	if d.RiskBy == nil {
+		return d.Risk
+	}
+	v, ok := n.Params[d.RiskBy.Param].(string)
+	if !ok {
+		for _, p := range d.Params {
+			if p.Name == d.RiskBy.Param {
+				v, _ = p.Default.(string)
+			}
+		}
+	}
+	if strings.Contains(v, "{{") { // decided at run time: assume the worst
+		return d.Risk
+	}
+	if r, ok := d.RiskBy.Values[v]; ok {
+		return r
+	}
+	return d.Risk
 }

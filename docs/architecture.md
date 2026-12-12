@@ -93,9 +93,22 @@ Workflows are **deterministic once built**: the engine runs the published graph
 exactly as configured, with no AI involved unless a step is an explicit AI node. The
 assistant only builds and edits workflows; humans can review and change every step.
 
-The Code node runs JavaScript in the goja sandbox (no network or filesystem), or Python
-when the administrator enables it with `--allow-python` / `allow_python`.
-`script.Python` starts one isolated `python3 -I` process per run with:
+The Code node is one block with an open-ended language list:
+- **JavaScript** runs in the goja sandbox (no network or filesystem), instantly.
+- **Container languages** (`script.Runtime`) run in a throwaway container of the
+  language's image through `script.ContainerRunner`. Built in: Python, Node.js, Shell,
+  Go, Ruby, PHP. Administrators add or override languages with `code_runtimes` in the
+  configuration (id, label, image, file, cmd, protocol, editor, starter).
+  - Two protocols. `wrapped`: a harness runs the code as a function body with the same
+    globals as JavaScript (Python and Node.js). `stdio`: a complete program reads
+    `/llmflow/input.json` and prints JSON; stderr goes to the log (any language).
+  - Code and input are copied in through the API (works with a remote daemon). The
+    container runs as `nobody`, with no network unless the runtime asks for it,
+    512 MB and 1 CPU, a timeout, and is removed afterwards.
+- **Python** prefers the local interpreter when the administrator enabled
+  `--allow-python`; otherwise it runs in its container.
+
+`script.Python` (local Python) starts one isolated `python3 -I` process per run with:
 - the code wrapped in a function, so top-level `return` works;
 - inputs as globals (`items`, `item`, `nodes`, `vars`, …);
 - `print()` captured into the execution log;
@@ -112,6 +125,20 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 - `$now` and `$today`;
 - `$env`, limited to allow-listed variables;
 - `$if` and the `$h` utility helpers.
+
+## Infrastructure (Docker)
+
+`internal/docker` is a small Docker Engine API client over the daemon socket (standard
+library only). The engine gets it when `allow_docker` is on, and nodes reach it via
+`Context.Docker()`. Infrastructure nodes (`docker.container`, `docker.exec`,
+`docker.image`, `docker.network`, `docker.volume`) are **idempotent**:
+- `run` creates a container, or recreates it only when its spec changed (a hash of the
+  spec is kept in the `io.llmflow.spec` label), otherwise just makes sure it runs;
+- `ensure` creates networks and volumes only when missing;
+- every result says `changed` and `action`, so re-running a workflow is safe.
+
+Everything llmflow creates is labelled `io.llmflow.managed`, `io.llmflow.workspace`
+and `io.llmflow.workflow`. `run` refuses to replace a container llmflow did not create.
 
 ## Triggers
 

@@ -180,7 +180,15 @@
 									</Field.Field>
 								{/if}
 								{#each visible as p (p.name)}
-									<ParamField spec={p} value={params[p.name] ?? p.default} language={p.languageFrom ? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '') : undefined} readonly={!editable} onchange={(v) => setParam(p.name, v)} />
+									{@const langId = p.languageFrom ? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '') : ''}
+									<ParamField
+										spec={p}
+										value={params[p.name] ?? p.default}
+										language={p.languageFrom ? (p.languageEditors ? p.languageEditors[langId] || 'plain' : langId) : undefined}
+										languageLabel={p.languageFrom ? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label : undefined}
+										readonly={!editable}
+										onchange={(v) => setParam(p.name, v)}
+									/>
 								{/each}
 								{#if !visible.length && !nt?.credentials?.length}
 									<Field.Description>{nt?.description}</Field.Description>

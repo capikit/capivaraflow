@@ -17,6 +17,7 @@ import (
 	"llmflow/internal/api"
 	"llmflow/internal/config"
 	"llmflow/internal/crypto"
+	"llmflow/internal/docker"
 	"llmflow/internal/engine"
 	"llmflow/internal/eventbus"
 	"llmflow/internal/llm"
@@ -95,6 +96,16 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		st.Close()
 		return nil, err
 	}
+	if cfg.CodeRuntimesErr != nil {
+		st.Close()
+		return nil, fmt.Errorf("code_runtimes in the configuration: %w", cfg.CodeRuntimesErr)
+	}
+	runtimes, err := script.MergeRuntimes(cfg.CodeRuntimes)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	core.SetCodeRuntimes(runtimes)
 	reg := nodes.NewRegistry()
 	reg.Register(core.All()...)
 	reg.Register(native.All()...)
@@ -116,8 +127,22 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 			}
 		}
 	}
+	var dock *docker.Client
+	if cfg.AllowDocker {
+		if dock, err = docker.New(cfg.DockerHost); err != nil {
+			return nil, err
+		}
+		vctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if v, err := dock.Version(vctx); err != nil {
+			log.Warn("docker is enabled but the daemon is not reachable", "host", cfg.DockerHost, "error", err)
+		} else {
+			log.Info("docker connected", "host", cfg.DockerHost, "version", v.Version)
+		}
+		cancel()
+	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
-		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python}, log)
+		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python,
+		Docker: dock, Runtimes: script.RuntimeMap(runtimes)}, log)
 	ag := agent.New(st, eng, mgr, bus, log)
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {

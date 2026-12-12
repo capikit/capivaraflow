@@ -67,6 +67,13 @@ Sensitive actions are written to the audit log.
   node is disabled unless `allow_python` is set; unlike JavaScript it is not sandboxed
   (it has the server's filesystem and network), so enable it only where editors are
   trusted.
+- Docker is disabled unless `allow_docker` is set. Access to the Docker daemon is
+  root-equivalent on that host, so only enable it where workflow editors are trusted.
+  Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
+  write, remove destructive, which drives the assistant's approvals.
+- Code in container languages runs as `nobody`, without network (unless the runtime
+  sets `network: true`), with memory, CPU and time limits, in a container removed after
+  the run.
 - Child processes (shell, Python, Codex CLI) never see llmflow secrets:
   - the master key variables are removed from the process environment right after
     the vault opens;
