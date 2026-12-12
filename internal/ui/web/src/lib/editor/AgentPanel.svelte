@@ -6,6 +6,7 @@
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
@@ -305,17 +306,11 @@
 					aria-label={t('chat.placeholder')}
 				></textarea>
 				<div class="flex items-center gap-2 px-2 pb-2">
-					<div class="flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Mode">
+					<ToggleGroup.Root type="single" size="sm" value={ed.mode} onValueChange={(v) => v && setMode(v as AgentMode)} aria-label={t('Mode')} class="rounded-lg bg-muted p-0.5">
 						{#each modes as m}
-							<button
-								role="radio"
-								aria-checked={ed.mode === m}
-								title={t('mode.' + m + '.d')}
-								class="rounded-md px-2 py-0.5 text-[11.5px] transition-colors {ed.mode === m ? 'bg-card font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
-								onclick={() => setMode(m)}>{t('mode.' + m)}</button
-							>
+							<ToggleGroup.Item value={m} title={t('mode.' + m + '.d')} class="h-6 rounded-md px-2 text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs">{t('mode.' + m)}</ToggleGroup.Item>
 						{/each}
-					</div>
+					</ToggleGroup.Root>
 					<div class="flex-1"></div>
 					{#if ed.busy}
 						<Button size="icon-sm" variant="secondary" class="rounded-full" onclick={() => ed.stopAgent()} aria-label={t('Stop')}><Square class="size-3 fill-current" /></Button>

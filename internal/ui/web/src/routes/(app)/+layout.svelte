@@ -2,14 +2,16 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { Workflow, History, KeyRound, Settings, LogOut, Moon, Sun, Languages, Check } from '@lucide/svelte';
+	import { LogOut, Moon, Sun, Languages, Check, Palette, ChevronsUpDown } from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
 	import { session, loadSession, switchWorkspace } from '#lib/session.svelte.js';
 	import { t, locales, setLocale, i18n } from '#lib/i18n/index.svelte.js';
+	import { themes, theme, setTheme } from '#lib/theme.svelte.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import Logo from '../Logo.svelte';
 
 	let { children } = $props();
 
@@ -24,11 +26,14 @@
 	});
 
 	const nav = [
-		{ href: '/', label: 'Workflows', Icon: Workflow, match: (p: string) => p === '/' || p.startsWith('/workflow') },
-		{ href: '/executions', label: 'Executions', Icon: History, match: (p: string) => p.startsWith('/executions') },
-		{ href: '/credentials', label: 'Credentials', Icon: KeyRound, match: (p: string) => p.startsWith('/credentials') },
-		{ href: '/settings', label: 'Settings', Icon: Settings, match: (p: string) => p.startsWith('/settings') }
+		{ href: '/', label: 'Workflows', match: (p: string) => p === '/' },
+		{ href: '/executions', label: 'Executions', match: (p: string) => p.startsWith('/executions') },
+		{ href: '/credentials', label: 'Connections', match: (p: string) => p.startsWith('/credentials') },
+		{ href: '/settings', label: 'Settings', match: (p: string) => p.startsWith('/settings') }
 	];
+	// The editor is a full-screen workspace with its own header.
+	const inEditor = $derived(page.url.pathname.startsWith('/workflow/'));
+	const workspace = $derived(session.workspaces.find((w) => w.id === session.wsId));
 
 	async function logout() {
 		await api.post('/auth/logout').catch(() => {});
@@ -39,82 +44,115 @@
 	);
 </script>
 
+{#snippet userMenu()}
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger class="rounded-full focus-visible:outline-2" aria-label={session.user?.name}>
+			<Avatar.Root class="size-8">
+				<Avatar.Fallback class="bg-primary text-[11px] font-semibold text-primary-foreground">{initials}</Avatar.Fallback>
+			</Avatar.Root>
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content align="end" class="w-60">
+			<DropdownMenu.Group>
+				<DropdownMenu.Label class="font-normal">
+					<div class="font-medium">{session.user?.name}</div>
+					<div class="truncate text-xs text-muted-foreground">{session.user?.email}</div>
+				</DropdownMenu.Label>
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
+				<DropdownMenu.Item onclick={toggleMode}>
+					{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
+					{mode.current === 'dark' ? t('Light') : t('Dark')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Sub>
+					<DropdownMenu.SubTrigger><Palette />{t('Theme')}</DropdownMenu.SubTrigger>
+					<DropdownMenu.SubContent>
+						<DropdownMenu.Group>
+							{#each themes as th}
+								<DropdownMenu.Item onclick={() => setTheme(th.id)}>
+									<span class="flex -space-x-0.5" aria-hidden="true">
+										{#each th.swatch as c}<span class="size-3 rounded-full ring-1 ring-border" style:background={c}></span>{/each}
+									</span>
+									<span class="flex-1">{t('theme.' + th.id)}</span>
+									{#if theme.current === th.id}<Check />{/if}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.Group>
+					</DropdownMenu.SubContent>
+				</DropdownMenu.Sub>
+				<DropdownMenu.Sub>
+					<DropdownMenu.SubTrigger><Languages />{t('Language')}</DropdownMenu.SubTrigger>
+					<DropdownMenu.SubContent>
+						<DropdownMenu.Group>
+							{#each locales as l}
+								<DropdownMenu.Item onclick={() => setLocale(l.id)}>
+									<span class="flex-1">{l.label}</span>
+									{#if i18n.locale === l.id}<Check />{/if}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.Group>
+					</DropdownMenu.SubContent>
+				</DropdownMenu.Sub>
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
+				<DropdownMenu.Item onclick={logout}><LogOut />{t('Sign out')}</DropdownMenu.Item>
+			</DropdownMenu.Group>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+{/snippet}
+
 {#if !session.loaded}
-	<div class="grid h-dvh place-items-center"><Spinner class="size-5 text-muted-foreground" /></div>
+	<div class="grid h-dvh place-items-center"><Spinner class="text-muted-foreground" /></div>
+{:else if inEditor}
+	{#key session.wsId}
+		{@render children()}
+	{/key}
 {:else}
-	<Tooltip.Provider delayDuration={300}>
-		<div class="flex h-dvh overflow-hidden">
-			<nav class="flex w-14 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-3" aria-label="Main">
-				<a href="/" class="mb-3 grid size-9 place-items-center" aria-label="llmflow">
-					<img src="/favicon.svg" alt="" class="size-8" />
-				</a>
+	<div class="flex h-dvh flex-col overflow-hidden">
+		<header class="flex h-14 shrink-0 items-center gap-6 border-b bg-card/80 px-5 backdrop-blur">
+			<a href="/" class="flex items-center gap-2" aria-label="llmflow">
+				<Logo class="size-7" />
+				<span class="text-[15px] font-semibold tracking-tight">llmflow</span>
+			</a>
+			<nav class="flex h-full items-stretch gap-1" aria-label="Main">
 				{#each nav as item}
 					{@const active = item.match(page.url.pathname)}
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<a
-									{...props}
-									href={item.href}
-									aria-label={t(item.label)}
-									aria-current={active ? 'page' : undefined}
-									class="grid size-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
-								>
-									<item.Icon class="size-[18px]" strokeWidth={1.8} />
-								</a>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content side="right">{t(item.label)}</Tooltip.Content>
-					</Tooltip.Root>
-				{/each}
-				<div class="flex-1"></div>
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class="grid size-8 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
-						aria-label={session.user?.name}
+					<a
+						href={item.href}
+						aria-current={active ? 'page' : undefined}
+						class="relative flex items-center px-3 text-sm text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:-bottom-px aria-[current=page]:after:h-0.5 aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-primary"
 					>
-						{initials}
+						{t(item.label)}
+					</a>
+				{/each}
+			</nav>
+			<div class="flex-1"></div>
+			{#if session.workspaces.length > 1}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+						{workspace?.name}<ChevronsUpDown class="size-3.5" />
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content side="right" align="end" class="w-60">
-						<DropdownMenu.Label class="font-normal">
-							<div class="font-medium">{session.user?.name}</div>
-							<div class="truncate text-xs text-muted-foreground">{session.user?.email}</div>
-						</DropdownMenu.Label>
-						{#if session.workspaces.length > 1}
-							<DropdownMenu.Separator />
+					<DropdownMenu.Content align="end">
+						<DropdownMenu.Group>
 							{#each session.workspaces as w}
 								<DropdownMenu.Item onclick={() => switchWorkspace(w.id)}>
 									<span class="flex-1 truncate">{w.name}</span>
-									{#if w.id === session.wsId}<Check class="size-4" />{/if}
+									{#if w.id === session.wsId}<Check />{/if}
 								</DropdownMenu.Item>
 							{/each}
-						{/if}
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onclick={toggleMode}>
-							{#if mode.current === 'dark'}<Sun class="size-4" />{:else}<Moon class="size-4" />{/if}
-							{mode.current === 'dark' ? t('Light') : t('Dark')}
-						</DropdownMenu.Item>
-						<DropdownMenu.Sub>
-							<DropdownMenu.SubTrigger><Languages class="size-4" />{t('Language')}</DropdownMenu.SubTrigger>
-							<DropdownMenu.SubContent>
-								{#each locales as l}
-									<DropdownMenu.Item onclick={() => setLocale(l.id)}>
-										<span class="flex-1">{l.label}</span>
-										{#if i18n.locale === l.id}<Check class="size-4" />{/if}
-									</DropdownMenu.Item>
-								{/each}
-							</DropdownMenu.SubContent>
-						</DropdownMenu.Sub>
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onclick={logout}><LogOut class="size-4" />{t('Sign out')}</DropdownMenu.Item>
+						</DropdownMenu.Group>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
-			</nav>
-			<div class="min-w-0 flex-1 overflow-hidden">
-				{#key session.wsId}
-					{@render children()}
-				{/key}
-			</div>
-		</div>
-	</Tooltip.Provider>
+			{:else if workspace}
+				<span class="text-sm text-muted-foreground">{workspace.name}</span>
+			{/if}
+			{@render userMenu()}
+		</header>
+		<main class="min-h-0 flex-1 overflow-hidden">
+			{#key session.wsId}
+				{@render children()}
+			{/key}
+		</main>
+	</div>
 {/if}

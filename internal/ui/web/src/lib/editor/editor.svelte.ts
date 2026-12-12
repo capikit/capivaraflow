@@ -130,6 +130,33 @@ export class Editor {
 		this.moveTimer = setTimeout(() => this.flushMoves(), 400);
 	}
 
+	/** Lays the whole graph out top to bottom: depth downwards, branches side by side. */
+	tidy() {
+		const { nodes, edges } = this.graph;
+		const depth = new Map<string, number>(nodes.map((n) => [n.id, 0]));
+		for (let pass = 0; pass < nodes.length; pass++) {
+			let changed = false;
+			for (const e of edges) {
+				const d = (depth.get(e.source) ?? 0) + 1;
+				if (d > (depth.get(e.target) ?? 0)) {
+					depth.set(e.target, d);
+					changed = true;
+				}
+			}
+			if (!changed) break;
+		}
+		const rows = new Map<number, string[]>();
+		const order = [...nodes].sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
+		for (const n of order) {
+			const d = depth.get(n.id) ?? 0;
+			rows.set(d, [...(rows.get(d) ?? []), n.id]);
+		}
+		for (const [d, ids] of rows) {
+			ids.forEach((id, i) => this.move(id, { x: (i - (ids.length - 1) / 2) * 300, y: d * 150 }));
+		}
+		this.graphVersion++;
+	}
+
 	private flushMoves() {
 		if (!this.pendingMoves.size) return;
 		const ops: PatchOp[] = [...this.pendingMoves].map(([id, position]) => ({ op: 'move_node', id, position }));

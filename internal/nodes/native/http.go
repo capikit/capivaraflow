@@ -16,7 +16,7 @@ import (
 
 func httpRequest() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "http.request", DisplayName: "HTTP Request", Category: "http", Icon: "globe", Risk: nodes.RiskWrite,
+		Type: "http.request", DisplayName: "HTTP call", Category: "http", Icon: "globe", Risk: nodes.RiskWrite,
 		Description: "Calls any REST API or web page.",
 		Credentials: []string{"httpBearer", "httpHeader", "httpBasic", "httpQuery"},
 		Params: []nodes.ParamSpec{

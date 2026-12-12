@@ -45,7 +45,8 @@
 			return {
 				id: e.id, source: e.source, target: e.target,
 				sourceHandle: e.sourcePort || 'main', targetHandle: e.targetPort || 'main',
-				type: 'default',
+				type: 'smoothstep',
+				pathOptions: { borderRadius: 14, offset: 18 },
 				class: [active ? 'running' : '', agentEdges[e.id] ? 'agent-new' : ''].join(' '),
 				style: ok ? 'stroke: color-mix(in oklch, var(--success) 70%, transparent)' : undefined,
 				data: { e }
@@ -82,6 +83,14 @@
 		ed.selected = sel.length === 1 ? sel[0].id : null;
 	}
 
+	function onnodeclick({ node }: { node: Node }) {
+		ed.openNode = node.id;
+	}
+
+	function onpaneclick() {
+		ed.openNode = null;
+	}
+
 	function onpanecontextmenu({ event }: { event: MouseEvent }) {
 		if (!editable) return;
 		event.preventDefault();
@@ -98,7 +107,7 @@
 	bind:edges
 	{nodeTypes}
 	fitView
-	fitViewOptions={{ padding: 0.3, maxZoom: 1.1 }}
+	fitViewOptions={{ padding: 0.35, maxZoom: 1 }}
 	minZoom={0.2}
 	maxZoom={2}
 	snapGrid={[20, 20]}
@@ -113,10 +122,12 @@
 	{onnodedragstop}
 	{onselectionchange}
 	{onpanecontextmenu}
+	{onnodeclick}
+	{onpaneclick}
 >
-	<Background variant={BackgroundVariant.Dots} gap={22} size={1.3} patternColor="var(--canvas-dot)" />
-	<Controls position="bottom-left" showLock={false} />
+	<Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} patternColor="var(--canvas-line)" />
+	<Controls position="bottom-right" orientation="horizontal" showLock={false} />
 	{#if nodes.length > 6}
-		<MiniMap position="bottom-right" pannable zoomable nodeColor={(n) => catColor(nodeType((n.data as any).node.type)?.category)} nodeBorderRadius={6} />
+		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => catColor(nodeType((n.data as any).node.type)?.category)} nodeBorderRadius={6} />
 	{/if}
 </SvelteFlow>

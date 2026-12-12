@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Plus, Trash2 } from '@lucide/svelte';
+	import { Plus, Trash2, KeyRound } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
 	import { session, wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import { iconFor } from '#lib/node-meta.js';
+	import { iconFor, catColor } from '#lib/node-meta.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
 	import type { Credential } from '#lib/types.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,21 +32,26 @@
 	<div class="mx-auto max-w-3xl px-6 pt-10 pb-16 sm:px-10">
 		<header class="flex items-end justify-between gap-4">
 			<div>
-				<h1 class="text-2xl font-semibold tracking-tight">{t('Credentials')}</h1>
+				<h1 class="text-2xl font-semibold tracking-tight">{t('Connections')}</h1>
 				<p class="mt-1 text-sm text-muted-foreground">{t('cred.secure')}</p>
 			</div>
-			{#if can('edit')}<Button variant="outline" onclick={() => (open = true)}><Plus />{t('New credential')}</Button>{/if}
+			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New connection')}</Button>{/if}
 		</header>
 
 		{#if list && !list.length}
-			<p class="mt-12 max-w-md text-sm text-muted-foreground">{t('empty.credentials')}</p>
+			<Empty.Root class="mt-8 border border-dashed">
+				<Empty.Header>
+					<Empty.Media variant="icon"><KeyRound /></Empty.Media>
+					<Empty.Description>{t('empty.credentials')}</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
 		{:else if list}
 			<ul class="mt-6 divide-y rounded-xl border bg-card">
 				{#each list as c (c.id)}
 					{@const type = ct(c.type)}
 					{@const Icon = iconFor(type?.icon)}
 					<li class="flex items-center gap-3 px-4 py-3">
-						<span class="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon class="size-4" /></span>
+						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><Icon class="size-4" /></span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-medium">{c.name}</div>
 							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span></div>
@@ -62,7 +68,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header><Dialog.Title>{t('New credential')}</Dialog.Title></Dialog.Header>
+		<Dialog.Header><Dialog.Title>{t('New connection')}</Dialog.Title><Dialog.Description>{t('cred.secure')}</Dialog.Description></Dialog.Header>
 		{#if open}
 			<CredentialForm oncreated={() => { open = false; load(); }} oncancel={() => (open = false)} />
 		{/if}

@@ -11,7 +11,7 @@ import (
 func logic() []nodes.Node {
 	return []nodes.Node{
 		define(nodes.Descriptor{
-			Type: "core.if", DisplayName: "If", Category: "logic", Icon: "git-branch", Kind: nodes.KindLogic,
+			Type: "core.if", DisplayName: "Condition", Category: "logic", Icon: "git-branch", Kind: nodes.KindLogic,
 			Description: "Routes each item to true or false based on a condition.",
 			Outputs:     []string{"true", "false"},
 			Params: []nodes.ParamSpec{
@@ -35,7 +35,7 @@ func logic() []nodes.Node {
 			return res, nil
 		}),
 		define(nodes.Descriptor{
-			Type: "core.switch", DisplayName: "Switch", Category: "logic", Icon: "split", Kind: nodes.KindLogic,
+			Type: "core.switch", DisplayName: "Route by rules", Category: "logic", Icon: "split", Kind: nodes.KindLogic,
 			Description:    "Routes each item to the first rule whose condition is true.",
 			DynamicOutputs: &nodes.DynamicOutputs{Param: "rules", LabelKey: "name", Fallback: true},
 			Params: []nodes.ParamSpec{
@@ -95,7 +95,7 @@ func logic() []nodes.Node {
 			return nodes.Main(out), nil
 		}),
 		define(nodes.Descriptor{
-			Type: "core.merge", DisplayName: "Merge", Category: "logic", Icon: "merge", Kind: nodes.KindLogic,
+			Type: "core.merge", DisplayName: "Join branches", Category: "logic", Icon: "merge", Kind: nodes.KindLogic,
 			Description: "Combines items from two inputs.",
 			Inputs:      []string{"input1", "input2"},
 			Params: []nodes.ParamSpec{
@@ -161,7 +161,7 @@ func logic() []nodes.Node {
 			}
 		}),
 		define(nodes.Descriptor{
-			Type: "core.noop", DisplayName: "No operation", Category: "logic", Icon: "circle-dashed", Kind: nodes.KindLogic,
+			Type: "core.noop", DisplayName: "Pass through", Category: "logic", Icon: "circle-dashed", Kind: nodes.KindLogic,
 			Description: "Passes items through unchanged. Useful as a placeholder or end marker.",
 		}, func(c nodes.Context) (nodes.Result, error) { return nodes.Main(c.Input()), nil }),
 	}

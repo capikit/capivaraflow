@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { GitPullRequestArrow, ShieldAlert, KeyRound, MessageCircleQuestion } from '@lucide/svelte';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Interaction } from '#lib/types.js';
@@ -51,18 +53,15 @@
 					<div class="grid gap-2">
 						<div class="text-[13px]">{q.question}</div>
 						{#if q.options?.length}
-							<div class="flex flex-wrap gap-1.5">
+							<div class="flex flex-wrap gap-1.5" role="group" aria-label={q.question}>
 								{#each q.options as o}
 									{@const on = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).includes(o) : answers[q.id] === o}
-									<button
-										class="rounded-full border px-2.5 py-1 text-xs transition-colors {on ? 'border-agent bg-agent-soft text-agent-foreground' : 'hover:border-foreground/30'}"
-										onclick={() => toggle(q.id, o, q.multiSelect)}>{o}</button
-									>
+									<Toggle size="sm" variant="outline" pressed={on} onPressedChange={() => toggle(q.id, o, q.multiSelect)} class="h-7 rounded-full px-2.5 text-xs data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground">{o}</Toggle>
 								{/each}
 							</div>
 						{/if}
-						<input
-							class="rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"
+						<Input
+							aria-label={q.question}
 							placeholder={q.placeholder ?? (q.options?.length ? '…' : '')}
 							value={typeof answers[q.id] === 'string' && !q.options?.includes(answers[q.id] as string) ? answers[q.id] : ''}
 							oninput={(e) => (answers[q.id] = e.currentTarget.value)}
@@ -82,7 +81,7 @@
 				oncancel={() => ed.resolve(it, { approved: false })}
 			/>
 		{:else}
-			<input class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm" placeholder={t('Feedback (optional)')} bind:value={feedback} />
+			<Input placeholder={t('Feedback (optional)')} aria-label={t('Feedback (optional)')} bind:value={feedback} />
 			<div class="mt-2.5 flex justify-end gap-2">
 				<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false, message: feedback })}>{t('Reject')}</Button>
 				<Button size="sm" onclick={() => ed.resolve(it, { approved: true, message: feedback })}>{it.kind === 'run' ? t('Allow run') : t('Approve')}</Button>

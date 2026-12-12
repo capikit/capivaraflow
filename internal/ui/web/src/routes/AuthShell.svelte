@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Logo from './Logo.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	let { title, body, children }: { title: string; body: string; children: Snippet } = $props();
 </script>
 
@@ -8,50 +10,52 @@
 <div class="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
 	<main class="flex flex-col justify-between px-6 py-8 sm:px-12">
 		<div class="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
-			<img src="/favicon.svg" alt="" class="size-7" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+			<Logo class="size-7" />
 			llmflow
 		</div>
 		<div class="mx-auto w-full max-w-sm py-12">
-			<h1 class="text-[28px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
+			<h1 class="text-[30px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
 			<p class="mt-2 text-muted-foreground text-pretty">{body}</p>
 			<div class="mt-8">{@render children()}</div>
 		</div>
-		<div class="text-xs text-muted-foreground">Self-hosted, open source</div>
+		<div class="text-xs text-muted-foreground">{t('Self-hosted and open source')}</div>
 	</main>
+	<!-- A still frame of a workflow being built, drawn in the product's own
+	     visual language: steps top to bottom, the AI adding the last one. -->
 	<aside class="relative hidden overflow-hidden border-l bg-canvas lg:block" aria-hidden="true">
 		<svg class="absolute inset-0 size-full" xmlns="http://www.w3.org/2000/svg">
 			<defs>
-				<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
-					<circle cx="1" cy="1" r="1" fill="var(--canvas-dot)" />
+				<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+					<path d="M28 0H0V28" fill="none" stroke="var(--canvas-line)" stroke-width="1" />
 				</pattern>
 			</defs>
-			<rect width="100%" height="100%" fill="url(#dots)" />
+			<rect width="100%" height="100%" fill="url(#grid)" />
 		</svg>
 		<div class="absolute inset-0 flex items-center justify-center">
-			<svg viewBox="0 0 560 360" class="w-[min(88%,620px)]">
-				<g fill="none" stroke-width="1.6">
-					<path d="M150 180 C 205 180, 205 110, 260 110" stroke="var(--muted-foreground)" opacity=".5" />
-					<path d="M150 180 C 205 180, 205 250, 260 250" stroke="var(--muted-foreground)" opacity=".5" />
-					<path d="M380 110 C 420 110, 420 110, 440 110" stroke="var(--agent)" stroke-dasharray="5 5" />
+			<svg viewBox="0 0 420 470" class="h-[min(78%,560px)]" font-family="inherit">
+				<g fill="none" stroke-width="1.5">
+					<path d="M210 86 V124" stroke="var(--muted-foreground)" opacity=".45" />
+					<path d="M210 192 V212 Q210 222 200 222 H120 Q110 222 110 232 V252" stroke="var(--muted-foreground)" opacity=".45" />
+					<path d="M210 192 V212 Q210 222 220 222 H300 Q310 222 310 232 V252" stroke="var(--muted-foreground)" opacity=".45" />
+					<path d="M310 320 V358" stroke="var(--agent)" stroke-dasharray="5 5" />
 				</g>
-				{#each [{ x: 30, y: 152, c: 'trigger', l: 'Every day 08:00' }, { x: 260, y: 82, c: 'http', l: 'Check status page' }, { x: 260, y: 222, c: 'logic', l: 'Is anything down?' }] as n}
+				{#each [{ x: 110, y: 26, w: 200, c: 'trigger', l: 'Every day at 08:00', s: 'On a schedule' }, { x: 110, y: 124, w: 200, c: 'http', l: 'Check status page', s: 'GET status.example.com' }, { x: 20, y: 252, w: 180, c: 'logic', l: 'All systems up', s: 'Condition: true' }, { x: 220, y: 252, w: 180, c: 'logic', l: 'Something is down', s: 'Condition: false' }] as n}
 					<g transform="translate({n.x} {n.y})">
-						<rect width="120" height="56" rx="10" fill="var(--card)" stroke="var(--border)" />
-						<rect x="10" y="14" width="28" height="28" rx="7" fill="var(--cat-{n.c})" opacity=".16" />
-						<circle cx="24" cy="28" r="6" fill="var(--cat-{n.c})" />
-						<text x="46" y="32" font-size="9.5" fill="var(--foreground)" font-family="inherit">{n.l}</text>
+						<rect width={n.w} height="64" rx="12" fill="var(--card)" stroke="var(--border)" />
+						<rect width="3" height="64" rx="1.5" fill="var(--cat-{n.c})" />
+						<rect x="14" y="16" width="32" height="32" rx="8" fill="var(--cat-{n.c})" opacity=".14" />
+						<circle cx="30" cy="32" r="6" fill="var(--cat-{n.c})" />
+						<text x="58" y="29" font-size="11.5" font-weight="600" fill="var(--foreground)">{n.l}</text>
+						<text x="58" y="45" font-size="9.5" fill="var(--muted-foreground)">{n.s}</text>
 					</g>
 				{/each}
-				<g transform="translate(440 82)">
-					<rect width="110" height="56" rx="10" fill="var(--card)" stroke="var(--agent)" stroke-width="1.5" />
-					<rect x="-6" y="-6" width="122" height="68" rx="14" fill="none" stroke="var(--agent)" opacity=".25" />
-					<circle cx="24" cy="28" r="6" fill="var(--cat-communication)" />
-					<text x="40" y="32" font-size="9.5" fill="var(--foreground)">Send Telegram</text>
-				</g>
-				<g transform="translate(300 300)">
-					<rect width="250" height="40" rx="20" fill="var(--card)" stroke="var(--border)" />
-					<circle cx="20" cy="20" r="5" fill="var(--agent)" class="agent-breathe" />
-					<text x="34" y="24" font-size="10" fill="var(--muted-foreground)">Adding a Telegram message for alerts…</text>
+				<g transform="translate(220 358)">
+					<rect x="-6" y="-6" width="192" height="76" rx="17" fill="none" stroke="var(--agent)" opacity=".25" />
+					<rect width="180" height="64" rx="12" fill="var(--card)" stroke="var(--agent)" stroke-width="1.5" />
+					<rect x="14" y="16" width="32" height="32" rx="8" fill="var(--cat-communication)" opacity=".14" />
+					<circle cx="30" cy="32" r="6" fill="var(--cat-communication)" />
+					<text x="58" y="29" font-size="11.5" font-weight="600" fill="var(--foreground)">Alert the team</text>
+					<text x="58" y="45" font-size="9.5" fill="var(--agent-foreground)">added by the assistant</text>
 				</g>
 			</svg>
 		</div>

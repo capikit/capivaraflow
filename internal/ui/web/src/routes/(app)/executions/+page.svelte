@@ -5,6 +5,12 @@
 	import { t, relTime, duration } from '#lib/i18n/index.svelte.js';
 	import type { ExecutionSummary } from '#lib/types.js';
 	import StatusDot from '#lib/editor/StatusDot.svelte';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { History } from '@lucide/svelte';
 
 	let list = $state<ExecutionSummary[] | null>(null);
 	let status = $state('');
@@ -24,52 +30,55 @@
 <svelte:head><title>{t('Executions')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-5xl px-6 pt-10 pb-16 sm:px-10">
+	<div class="mx-auto max-w-6xl px-6 pt-10 pb-16 sm:px-10">
 		<header class="flex flex-wrap items-end justify-between gap-4">
 			<h1 class="text-2xl font-semibold tracking-tight">{t('Executions')}</h1>
-			<div class="flex rounded-lg border p-0.5 text-[13px]">
-				{#each ['', 'success', 'error', 'running'] as s}
-					<button class="rounded-md px-2.5 py-1 {status === s ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground'}" onclick={() => { status = s; load(); }}>
-						{s ? t('status.' + s) : t('All')}
-					</button>
+			<ToggleGroup.Root type="single" variant="outline" size="sm" value={status || 'all'} onValueChange={(v) => { if (!v) return; status = v === 'all' ? '' : v; load(); }} aria-label={t('Status')}>
+				{#each ['all', 'success', 'error', 'running'] as s}
+					<ToggleGroup.Item value={s}>{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
 				{/each}
-			</div>
+			</ToggleGroup.Root>
 		</header>
 
 		{#if list === null}
-			<div class="mt-6 h-40 animate-pulse rounded-xl bg-muted"></div>
+			<Skeleton class="mt-6 h-40 rounded-xl" />
 		{:else if !list.length}
-			<p class="mt-12 text-sm text-muted-foreground">{t('empty.executions')}</p>
+			<Empty.Root class="mt-8 border border-dashed">
+				<Empty.Header>
+					<Empty.Media variant="icon"><History /></Empty.Media>
+					<Empty.Description>{t('empty.executions')}</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
 		{:else}
 			<div class="mt-6 overflow-x-auto rounded-xl border bg-card">
-				<table class="w-full text-left text-[13px]">
-					<thead class="border-b text-xs text-muted-foreground">
-						<tr>
-							<th class="px-4 py-2.5 font-medium">{t('Workflow')}</th>
-							<th class="px-4 py-2.5 font-medium">{t('Status')}</th>
-							<th class="px-4 py-2.5 font-medium">{t('Trigger')}</th>
-							<th class="px-4 py-2.5 font-medium">{t('Started')}</th>
-							<th class="px-4 py-2.5 text-right font-medium">{t('Duration')}</th>
-						</tr>
-					</thead>
-					<tbody>
+				<Table.Root class="text-[13px]">
+					<Table.Header>
+						<Table.Row>
+							<Table.Head class="px-4">{t('Workflow')}</Table.Head>
+							<Table.Head>{t('Status')}</Table.Head>
+							<Table.Head>{t('Trigger')}</Table.Head>
+							<Table.Head>{t('Started')}</Table.Head>
+							<Table.Head class="pr-4 text-right">{t('Duration')}</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
 						{#each list as e (e.id)}
-							<tr class="relative border-b last:border-0 hover:bg-accent/40">
-								<td class="px-4 py-2.5 font-medium">
+							<Table.Row class="relative">
+								<Table.Cell class="px-4 font-medium">
 									<a href="/workflow/{e.workflowId}?execution={e.id}" class="after:absolute after:inset-0">{e.workflowName || '—'}</a>
 									{#if e.error}<div class="max-w-md truncate text-xs font-normal text-destructive" title={e.error}>{e.error}</div>{/if}
-								</td>
-								<td class="px-4 py-2.5"><StatusDot status={e.status} label /></td>
-								<td class="px-4 py-2.5 text-muted-foreground">{t('mode.' + e.mode)}</td>
-								<td class="px-4 py-2.5 text-muted-foreground" title={new Date(e.createdAt).toLocaleString()}>{relTime(e.createdAt)}</td>
-								<td class="px-4 py-2.5 text-right text-muted-foreground tabular-nums">{took(e)}</td>
-							</tr>
+								</Table.Cell>
+								<Table.Cell><StatusDot status={e.status} label /></Table.Cell>
+								<Table.Cell class="text-muted-foreground">{t('mode.' + e.mode)}</Table.Cell>
+								<Table.Cell class="text-muted-foreground" title={new Date(e.createdAt).toLocaleString()}>{relTime(e.createdAt)}</Table.Cell>
+								<Table.Cell class="pr-4 text-right text-muted-foreground tabular-nums">{took(e)}</Table.Cell>
+							</Table.Row>
 						{/each}
-					</tbody>
-				</table>
+					</Table.Body>
+				</Table.Root>
 			</div>
 			{#if more}
-				<div class="mt-4 text-center"><button class="text-[13px] text-muted-foreground hover:text-foreground" onclick={() => load(false)}>…</button></div>
+				<div class="mt-4 text-center"><Button variant="ghost" size="sm" onclick={() => load(false)}>{t('Load more')}</Button></div>
 			{/if}
 		{/if}
 	</div>

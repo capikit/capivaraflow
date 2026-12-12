@@ -12,7 +12,7 @@ import (
 func data() []nodes.Node {
 	return []nodes.Node{
 		define(nodes.Descriptor{
-			Type: "core.set", DisplayName: "Edit fields", Category: "data", Icon: "pen-line", Kind: nodes.KindAction,
+			Type: "core.set", DisplayName: "Set fields", Category: "data", Icon: "pen-line", Kind: nodes.KindAction,
 			Description: "Adds or changes fields on each item.",
 			Params: []nodes.ParamSpec{
 				{Name: "fields", Label: "Fields", Type: nodes.TKeyValue, Description: "Field names accept dot paths (customer.name)."},
@@ -148,7 +148,7 @@ func data() []nodes.Node {
 			return nodes.Main(out), nil
 		}),
 		define(nodes.Descriptor{
-			Type: "core.splitOut", DisplayName: "Split out", Category: "data", Icon: "ungroup", Kind: nodes.KindAction,
+			Type: "core.splitOut", DisplayName: "Expand list", Category: "data", Icon: "ungroup", Kind: nodes.KindAction,
 			Description: "Turns a list inside an item into separate items.",
 			Params: []nodes.ParamSpec{
 				{Name: "field", Label: "List field", Type: nodes.TString, Required: true, NoExpr: true, Placeholder: "body.orders"},
@@ -181,7 +181,7 @@ func data() []nodes.Node {
 			return nodes.Main(out), nil
 		}),
 		define(nodes.Descriptor{
-			Type: "core.aggregate", DisplayName: "Aggregate", Category: "data", Icon: "group", Kind: nodes.KindAction,
+			Type: "core.aggregate", DisplayName: "Group into one", Category: "data", Icon: "group", Kind: nodes.KindAction,
 			Description: "Combines all items into a single item with a list.",
 			Params: []nodes.ParamSpec{
 				{Name: "field", Label: "Only this field", Type: nodes.TString, NoExpr: true, Description: "Leave empty to collect whole items."},

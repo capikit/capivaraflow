@@ -223,7 +223,8 @@ func AutoLayout(g *Graph) {
 			}
 		}
 	}
-	const colW, rowH = 300.0, 160.0
+	// The flow runs top to bottom: depth grows downwards, siblings sit side by side.
+	const colW, rowH = 300.0, 150.0
 	occupied := map[int]int{}
 	for _, n := range g.Nodes {
 		if !n.Position.Auto() {
@@ -246,17 +247,17 @@ func AutoLayout(g *Graph) {
 					}
 					siblings++
 				}
-				n.Position = Position{X: p.Position.X + colW, Y: p.Position.Y + float64(siblings)*rowH}
+				n.Position = Position{X: p.Position.X + float64(siblings)*colW, Y: p.Position.Y + rowH}
 				for overlaps(g, n) {
-					n.Position.Y += rowH
+					n.Position.X += colW
 				}
 				continue
 			}
 		}
-		n.Position = Position{X: float64(d) * colW, Y: float64(occupied[d]) * rowH}
+		n.Position = Position{X: float64(occupied[d]) * colW, Y: float64(d) * rowH}
 		occupied[d]++
 		for overlaps(g, n) {
-			n.Position.Y += rowH
+			n.Position.X += colW
 		}
 	}
 }
@@ -267,7 +268,7 @@ func overlaps(g *Graph, n *Node) bool {
 		if o.ID == n.ID || o.Position.Auto() {
 			continue
 		}
-		if abs(o.Position.X-n.Position.X) < 200 && abs(o.Position.Y-n.Position.Y) < 100 {
+		if abs(o.Position.X-n.Position.X) < 280 && abs(o.Position.Y-n.Position.Y) < 110 {
 			return true
 		}
 	}

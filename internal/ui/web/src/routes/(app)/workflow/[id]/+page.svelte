@@ -2,11 +2,14 @@
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { ArrowLeft, Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize } from '@lucide/svelte';
+	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop } from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Separator } from '#lib/components/ui/separator/index.js';
+	import Logo from '../../../Logo.svelte';
 	import { can, session } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Editor } from '#lib/editor/editor.svelte.js';
@@ -14,7 +17,7 @@
 	import Canvas from '#lib/editor/Canvas.svelte';
 	import AgentPanel from '#lib/editor/AgentPanel.svelte';
 	import NodePalette from '#lib/editor/NodePalette.svelte';
-	import NodeDialog from '#lib/editor/NodeDialog.svelte';
+	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
 
 	const ed = new Editor(page.params.id!);
@@ -71,12 +74,14 @@
 	function onKey(e: KeyboardEvent) {
 		const tag = (e.target as HTMLElement)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
-		if (paletteOpen || ed.openNode || document.querySelector('[role=dialog]')) return;
-		if (e.key === 'Tab' && editable && !paletteOpen && !ed.openNode) {
+		if (paletteOpen || document.querySelector('[role=dialog]')) return;
+		if (e.key === 'Escape' && ed.openNode) {
+			ed.openNode = null;
+		} else if (e.key === 'Tab' && editable && !paletteOpen) {
 			e.preventDefault();
 			paletteCtx = {};
 			paletteOpen = true;
-		} else if (e.key === 'Enter' && ed.selected && !ed.openNode) {
+		} else if (e.key === 'Enter' && ed.selected) {
 			ed.openNode = ed.selected;
 		} else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && editable) {
 			e.preventDefault();
@@ -89,57 +94,66 @@
 <svelte:window onkeydown={onKey} />
 
 {#if failed}
-	<div class="grid h-full place-items-center text-sm text-muted-foreground">{failed}</div>
+	<div class="grid h-dvh place-items-center text-sm text-muted-foreground">{failed}</div>
 {:else if !ready}
-	<div class="grid h-full place-items-center"><Spinner class="size-5 text-muted-foreground" /></div>
+	<div class="grid h-dvh place-items-center"><Spinner class="text-muted-foreground" /></div>
 {:else}
-	<div class="flex h-full flex-col">
-		<header class="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-2">
-			<a href="/" class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={t('Back')}>
-				<ArrowLeft class="size-4" />
+	<div class="flex h-dvh flex-col">
+		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
+			<a href="/" class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent" aria-label={t('Workflows')}>
+				<Logo class="size-7" />
 			</a>
+			<ChevronRight class="size-4 text-muted-foreground/60" />
 			<input
-				class="w-[min(40vw,360px)] truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[14px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
+				class="w-[min(36vw,340px)] truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
 				value={ed.wf?.name}
 				disabled={!editable}
 				onchange={(e) => ed.rename(e.currentTarget.value)}
 				aria-label={t('Rename')}
 			/>
-			<span class="hidden rounded-md px-1.5 py-0.5 text-[11px] sm:inline {published ? 'bg-success/12 text-success' : 'bg-muted text-muted-foreground'}">
+			<Badge variant={published ? 'secondary' : 'outline'} class="hidden sm:inline-flex">
+				{#if published}<span class="size-1.5 rounded-full bg-success"></span>{/if}
 				{published ? t('Published') : t('Draft')}
-			</span>
+			</Badge>
 			<div class="flex-1"></div>
 			<ExecutionsMenu />
 			{#if editable}
-				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}><Plus />{t('Add node')}</Button>
+				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}><Plus data-icon="inline-start" />{t('Add step')}</Button>
+				<Separator orientation="vertical" class="mx-1 h-6" />
+				{#if ed.running}
+					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}><Square data-icon="inline-start" class="fill-current" />{t('Stop')}</Button>
+				{:else}
+					<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} title="Ctrl+Enter"><Play data-icon="inline-start" />{t('Test run')}</Button>
+				{/if}
 				<label class="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground" title={published ? '' : t('publish.needed')}>
-					<span class="hidden md:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
-					<Switch checked={!!ed.wf?.active} disabled={!published} onCheckedChange={(v) => ed.setActive(v)} />
+					<Switch checked={!!ed.wf?.active} disabled={!published} onCheckedChange={(v) => ed.setActive(v)} aria-label={t('Active')} />
+					<span class="hidden lg:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
 				</label>
-				<Button variant="outline" size="sm" onclick={() => ed.publish()} disabled={empty}><Upload />{t('Publish')}</Button>
+				<Button size="sm" onclick={() => ed.publish()} disabled={empty}><Upload data-icon="inline-start" />{t('Publish')}</Button>
 			{/if}
 		</header>
 
-		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.editor">
-			<Resizable.Pane defaultSize={70} minSize={35} class="relative">
+		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.editor.v2">
+			<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
+				<AgentPanel bind:this={panel} />
+			</Resizable.Pane>
+			<Resizable.Handle />
+			<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
 				<SvelteFlowProvider>
 					<Canvas bind:this={canvas} />
 				</SvelteFlowProvider>
 
-				<!-- floating run controls -->
-				{#if !empty && editable}
-					<div class="absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
-						{#if ed.running}
-							<Button size="lg" variant="secondary" class="rounded-full shadow-md" onclick={() => ed.stopExecution()}><Square class="size-3.5 fill-current" />{t('Stop')}</Button>
-						{:else}
-							<Button size="lg" class="rounded-full shadow-md" onclick={() => ed.run()}><Play class="size-4 fill-current" />{t('Test workflow')}</Button>
+				{#if !empty}
+					<div class="absolute top-3 left-3 z-10 flex gap-1.5">
+						<Button variant="outline" size="icon-sm" class="bg-card" onclick={() => canvas?.center()} aria-label={t('Fit view')} title={t('Fit view')}>
+							<Maximize />
+						</Button>
+						{#if editable}
+							<Button variant="outline" size="sm" class="bg-card" onclick={() => { ed.tidy(); setTimeout(() => canvas?.center(), 60); }} title={t('Arrange steps from top to bottom')}>
+								<LayoutPanelTop data-icon="inline-start" />{t('Arrange')}
+							</Button>
 						{/if}
 					</div>
-				{/if}
-				{#if !empty}
-					<button class="absolute top-3 right-3 z-10 grid size-8 place-items-center rounded-md border bg-card text-muted-foreground shadow-xs hover:text-foreground" onclick={() => canvas?.center()} aria-label="Fit view">
-						<Maximize class="size-4" />
-					</button>
 				{/if}
 
 				<!-- empty canvas: the prompt is the starting point -->
@@ -151,10 +165,10 @@
 									<span class="size-2.5 rounded-full bg-agent agent-breathe"></span>{t('Working')}…
 								</div>
 							{:else}
-								<h2 class="text-center text-[26px] font-semibold tracking-tight text-balance">{t('hero.title')}</h2>
+								<h2 class="text-center text-[28px] leading-tight font-semibold tracking-tight text-balance">{t('hero.title')}</h2>
 								<p class="mx-auto mt-2 max-w-md text-center text-[14px] text-balance text-muted-foreground">{t('hero.body')}</p>
-								<div class="mt-6 rounded-2xl border bg-card p-1.5 shadow-lg shadow-black/5 transition-colors focus-within:border-agent/60">
-									<div class="flex items-start gap-3 px-3 pt-3">
+								<div class="mt-6 rounded-[calc(var(--radius)+8px)] border bg-card p-2 shadow-[var(--node-shadow)] transition-colors focus-within:border-agent/60 focus-within:ring-4 focus-within:ring-agent/10">
+									<div class="flex items-start gap-3 px-3 pt-2.5">
 										<Sparkles class="mt-0.5 size-[18px] shrink-0 text-agent" />
 										<textarea
 											bind:value={heroText}
@@ -165,7 +179,7 @@
 											onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); heroSubmit(); } }}
 										></textarea>
 									</div>
-									<div class="flex justify-end px-2 pb-1">
+									<div class="flex justify-end px-1">
 										<Button size="icon-sm" class="rounded-full" disabled={!heroText.trim() || !session.providers.length} onclick={heroSubmit} aria-label={t('Send')}><ArrowUp /></Button>
 									</div>
 								</div>
@@ -173,20 +187,21 @@
 									<p class="mt-3 text-center text-[13px] text-muted-foreground">{t('provider.missing.body')} <a class="font-medium text-foreground underline underline-offset-2" href="/settings">{t('Open settings')}</a></p>
 								{/if}
 								<div class="mt-5 text-center">
-									<button class="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onclick={() => ((paletteCtx = { position: { x: 0, y: 0 } }), (paletteOpen = true))}>{t('hero.manual')}</button>
+									<Button variant="link" size="sm" class="text-muted-foreground" onclick={() => ((paletteCtx = { position: { x: 0, y: 0 } }), (paletteOpen = true))}>{t('hero.manual')}</Button>
 								</div>
 							{/if}
 						</div>
 					</div>
 				{/if}
 			</Resizable.Pane>
-			<Resizable.Handle />
-			<Resizable.Pane defaultSize={30} minSize={22} maxSize={50}>
-				<AgentPanel bind:this={panel} />
-			</Resizable.Pane>
+			{#if ed.openNode}
+				<Resizable.Handle />
+				<Resizable.Pane order={3} defaultSize={30} minSize={22} maxSize={50}>
+					<NodeInspector />
+				</Resizable.Pane>
+			{/if}
 		</Resizable.PaneGroup>
 	</div>
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
-	<NodeDialog />
 {/if}

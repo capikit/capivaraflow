@@ -16,12 +16,12 @@ func passTrigger(c nodes.Context) (nodes.Result, error) {
 func triggers() []nodes.Node {
 	return []nodes.Node{
 		define(nodes.Descriptor{
-			Type: "trigger.manual", DisplayName: "Manual trigger", Category: "trigger", Icon: "play", Kind: nodes.KindTrigger,
+			Type: "trigger.manual", DisplayName: "Run manually", Category: "trigger", Icon: "play", Kind: nodes.KindTrigger,
 			Description: "Starts the workflow when you click Run or when the agent tests it.",
 			AgentHints:  "Use as the start node while building or for workflows that only run on demand. Outputs one empty item.",
 		}, passTrigger),
 		define(nodes.Descriptor{
-			Type: "trigger.schedule", DisplayName: "Schedule", Category: "trigger", Icon: "clock", Kind: nodes.KindTrigger,
+			Type: "trigger.schedule", DisplayName: "On a schedule", Category: "trigger", Icon: "clock", Kind: nodes.KindTrigger,
 			Description: "Runs the published workflow on a schedule (cron expression or fixed interval).",
 			Params: []nodes.ParamSpec{
 				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "interval", NoExpr: true, Options: []nodes.Option{
@@ -34,7 +34,7 @@ func triggers() []nodes.Node {
 			AgentHints: `Fires only for the published + active version. Output item: {"timestamp": ISO, "scheduledFor": ISO}. Example params: {"mode":"cron","cron":"0 8 * * *","timezone":"America/Sao_Paulo"}.`,
 		}, passTrigger),
 		define(nodes.Descriptor{
-			Type: "trigger.webhook", DisplayName: "Webhook", Category: "trigger", Icon: "webhook", Kind: nodes.KindTrigger,
+			Type: "trigger.webhook", DisplayName: "On webhook", Category: "trigger", Icon: "webhook", Kind: nodes.KindTrigger,
 			Description: "Starts the workflow when an HTTP request hits /webhook/<path>.",
 			Params: []nodes.ParamSpec{
 				{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "new-order", NoExpr: true},

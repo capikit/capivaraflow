@@ -11,6 +11,9 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { themes, theme, setTheme, type ThemeId } from '#lib/theme.svelte.js';
+	import { cn } from '#lib/utils.js';
 	import type { Role, User } from '#lib/types.js';
 
 	type Member = { userId: string; name: string; email: string; role: Role };
@@ -204,7 +207,7 @@
 							</NativeSelect.Root>
 						</Field.Field>
 						<Field.Field>
-							<Field.Label for="me-theme">{t('Theme')}</Field.Label>
+							<Field.Label for="me-theme">{t('Color mode')}</Field.Label>
 							<NativeSelect.Root id="me-theme" value={userPrefersMode.current} onchange={(e) => setMode(e.currentTarget.value as any)}>
 								<NativeSelect.Option value="system">{t('System')}</NativeSelect.Option>
 								<NativeSelect.Option value="light">{t('Light')}</NativeSelect.Option>
@@ -227,6 +230,30 @@
 			</form>
 		{/snippet}
 		{@render section(t('Profile'), session.user?.email ?? '', profileForm)}
+
+		{#snippet appearance()}
+			<RadioGroup.Root value={theme.current} onValueChange={(v) => setTheme(v as ThemeId)} class="grid gap-3 sm:grid-cols-3" aria-label={t('Theme')}>
+				{#each themes as th}
+					<label
+						class={cn(
+							'flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-3 transition-colors hover:border-foreground/25',
+							theme.current === th.id && 'border-primary ring-4 ring-primary/12'
+						)}
+					>
+						<span class="flex h-16 overflow-hidden rounded-lg ring-1 ring-border" aria-hidden="true">
+							<span class="flex-[3]" style:background={th.swatch[0]}></span>
+							<span class="flex-1" style:background={th.swatch[1]}></span>
+							<span class="flex-1" style:background={th.swatch[2]}></span>
+						</span>
+						<span class="flex items-center gap-2 text-sm font-medium">
+							<RadioGroup.Item value={th.id} />
+							{t('theme.' + th.id)}
+						</span>
+					</label>
+				{/each}
+			</RadioGroup.Root>
+		{/snippet}
+		{@render section(t('Appearance'), t('appearance.body'), appearance)}
 
 		{#snippet membersList()}
 			<ul class="divide-y rounded-xl border bg-card">
