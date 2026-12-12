@@ -719,19 +719,37 @@ func readLogs(path string, tail int) ([]LogLine, error) {
 	return out, sc.Err()
 }
 
-// probeUserNS checks that unprivileged user namespaces work.
+// probeUserNS checks that unprivileged user and mount namespaces work, and
+// that mounts are allowed in them, by running init in probe mode.
 func probeUserNS() error {
-	cmd := exec.Command("/proc/self/exe", "-h")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER,
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(self, InitArg, probeDir)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
 		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}}
-	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+	var stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = io.Discard, &stderr
+	done := make(chan error, 1)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	return nil
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			if msg := strings.TrimSpace(stderr.String()); msg != "" {
+				return fmt.Errorf("mounts are not allowed in user namespaces here (%s)", msg)
+			}
+			return err
+		}
+		return nil
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		return errors.New("user namespace probe timed out")
+	}
 }
 
 func newID() string {

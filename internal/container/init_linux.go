@@ -45,8 +45,19 @@ type logRecord struct {
 	M string    `json:"m"`
 }
 
+// probeDir, given to init instead of a container directory, makes it only
+// check that mounts work in the new namespaces, then exit.
+const probeDir = "probe:mounts" // never an absolute container path
+
 // InitMain runs inside the new namespaces. It never returns.
 func InitMain(dir string) {
+	if dir == probeDir {
+		if err := probeMounts(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	code, err := runInit(dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "llmflow container init:", err)
@@ -104,6 +115,20 @@ func runInit(dir string) (int, error) {
 	}
 	go serveControl(ctl)
 	return supervise(cfg, logf, exitf)
+}
+
+// probeMounts does what setupRoot needs first: make the mount tree private
+// and mount a file system. Some kernels let unprivileged users create user
+// namespaces but refuse mounts in them (Ubuntu 23.10+ without an AppArmor
+// profile for the binary).
+func probeMounts() error {
+	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("make / private: %w", err)
+	}
+	if err := syscall.Mount("tmpfs", os.TempDir(), "tmpfs", 0, "size=64k"); err != nil {
+		return fmt.Errorf("mount tmpfs: %w", err)
+	}
+	return nil
 }
 
 // setupRoot builds the container's filesystem and switches into it.
