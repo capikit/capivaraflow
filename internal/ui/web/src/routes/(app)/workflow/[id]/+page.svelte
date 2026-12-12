@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, Undo2, Redo2, Workflow as WorkflowIcon } from '@lucide/svelte';
+	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, StickyNote, Undo2, Redo2, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -136,8 +136,11 @@
 							<Maximize />
 						</Button>
 						{#if editable}
-							<Button variant="outline" size="sm" class="bg-card" onclick={() => { ed.tidy(); setTimeout(() => canvas?.center(), 60); }} title={t('Arrange steps from top to bottom')}>
+							<Button variant="outline" size="sm" class="bg-card" onclick={() => { ed.tidy(); setTimeout(() => canvas?.center(), 60); }} title={t('Arrange steps from left to right')}>
 								<LayoutPanelTop data-icon="inline-start" />{t('Arrange')}
+							</Button>
+							<Button variant="outline" size="sm" class="bg-card" onclick={() => canvas?.addNote()} title={t('note.add.hint')}>
+								<StickyNote data-icon="inline-start" />{t('Note')}
 							</Button>
 						{/if}
 					</div>

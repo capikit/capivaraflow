@@ -6,11 +6,12 @@ import { session, wsPath, nodeType } from '#lib/session.svelte.js';
 import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import type {
-	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
-	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node';
+	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node' | 'add_note' | 'update_note' | 'remove_note';
+	text?: string; width?: number; height?: number; color?: string; around?: string[];
 	id?: string; type?: string; name?: string; params?: Record<string, unknown>; position?: { x: number; y: number };
 	disabled?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
 	replaceParams?: boolean; source?: string; sourcePort?: string; target?: string; targetPort?: string;
@@ -68,6 +69,8 @@ export class Editor {
 
 	selected = $state<string | null>(null);
 	openNode = $state<string | null>(null);
+	/** A note just created, waiting to open for writing on the canvas. */
+	editingNote = $state<string | null>(null);
 
 	private unsub: (() => void) | null = null;
 	private moveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -154,10 +157,13 @@ export class Editor {
 		return p;
 	}
 
-	/** Moves are batched: dragging sends one patch when the pointer rests. */
+	/**
+	 * Moves are batched: dragging sends one patch when the pointer rests.
+	 * Ids starting with "note:" move notes.
+	 */
 	move(id: string, pos: { x: number; y: number }) {
 		if (!this.pendingMoves.size && !this.moveStart) this.moveStart = this.snapshot();
-		const n = this.node(id);
+		const n = id.startsWith('note:') ? this.note(id.slice(5)) : this.node(id);
 		if (n) n.position = pos;
 		this.pendingMoves.set(id, { x: Math.round(pos.x), y: Math.round(pos.y) });
 		if (this.moveTimer) clearTimeout(this.moveTimer);
@@ -220,7 +226,9 @@ export class Editor {
 
 	private flushMoves() {
 		if (!this.pendingMoves.size) return;
-		const ops: PatchOp[] = [...this.pendingMoves].map(([id, position]) => ({ op: 'move_node', id, position }));
+		const ops: PatchOp[] = [...this.pendingMoves].map(([id, position]) =>
+			id.startsWith('note:') ? { op: 'update_note', id: id.slice(5), position } : { op: 'move_node', id, position }
+		);
 		this.pendingMoves.clear();
 		const before = this.moveStart ?? undefined;
 		this.moveStart = null;
@@ -287,6 +295,28 @@ export class Editor {
 		if (!ids.length) return;
 		if (this.openNode && ids.includes(this.openNode)) this.openNode = null;
 		return this.patch(ids.map((id) => ({ op: 'remove_node', id })));
+	}
+
+	note(id: string): GraphNote | undefined {
+		return this.graph.notes?.find((n) => n.id === id);
+	}
+
+	/** Adds a note framing the given steps, or at a position; it opens for writing. */
+	async addNote(opts: { position?: { x: number; y: number }; around?: string[] }) {
+		this.flushMoves();
+		const res = await this.patch([{ op: 'add_note', text: '', ...opts }]);
+		const id = res?.created?.['0'];
+		if (id) this.editingNote = id;
+		return id;
+	}
+
+	updateNote(id: string, changes: Omit<PatchOp, 'op' | 'id'>) {
+		return this.patch([{ op: 'update_note', id, ...changes }]);
+	}
+
+	removeNotes(ids: string[]) {
+		if (!ids.length) return;
+		return this.patch(ids.map((id) => ({ op: 'remove_note', id })));
 	}
 
 	connect(source: string, sourcePort: string, target: string, targetPort: string) {

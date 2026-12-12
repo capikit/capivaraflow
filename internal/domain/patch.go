@@ -8,7 +8,7 @@ import (
 // PatchOp is one atomic change to a graph. Patches are produced by the UI and
 // by the agent; both go through the same validation path.
 type PatchOp struct {
-	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node
+	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node | add_note | update_note | remove_note
 
 	// add_node / update_node
 	ID            string           `json:"id,omitempty"`
@@ -21,6 +21,14 @@ type PatchOp struct {
 	Credential    *string          `json:"credential,omitempty"`
 	PinnedData    []map[string]any `json:"pinnedData,omitempty"`
 	ReplaceParams bool             `json:"replaceParams,omitempty"`
+
+	// add_note / update_note (ID, Position also apply)
+	Text   *string  `json:"text,omitempty"`
+	Width  *float64 `json:"width,omitempty"`
+	Height *float64 `json:"height,omitempty"`
+	Color  *string  `json:"color,omitempty"`
+	// Around sizes and places a note so it frames these nodes (ids or names).
+	Around []string `json:"around,omitempty"`
 
 	// connect / disconnect
 	Source     string `json:"source,omitempty"`
@@ -48,6 +56,19 @@ func ApplyPatch(g Graph, ops []PatchOp) (Graph, PatchResult, error) {
 		return g, res, err
 	}
 	AutoLayout(&out)
+	// Notes framing steps added in the same patch: frame them now that the
+	// steps have a place.
+	for i, op := range ops {
+		if (op.Op == "add_note" || op.Op == "update_note") && len(op.Around) > 0 {
+			id := op.ID
+			if op.Op == "add_note" {
+				id = res.CreatedNodeIDs[i]
+			}
+			if n := out.Note(id); n != nil {
+				frameNodes(&out, n, op.Around)
+			}
+		}
+	}
 	return out, res, nil
 }
 
@@ -180,10 +201,133 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 			}
 		}
 		g.Edges = edges
+	case "add_note":
+		id := op.ID
+		if id == "" || g.Note(id) != nil {
+			id = "note-" + NewID()[28:]
+		}
+		n := Note{ID: id, Width: 320, Height: 160}
+		if !frameNodes(g, &n, op.Around) {
+			if op.Position != nil {
+				n.Position = *op.Position
+			} else {
+				n.Position = notePlace(g)
+			}
+		}
+		if err := setNote(&n, op); err != nil {
+			return err
+		}
+		g.Notes = append(g.Notes, n)
+		res.CreatedNodeIDs[idx] = id
+	case "update_note":
+		n := g.Note(op.ID)
+		if n == nil {
+			return fmt.Errorf("%w: note %q", ErrNotFound, op.ID)
+		}
+		if op.Position != nil {
+			n.Position = *op.Position
+		}
+		frameNodes(g, n, op.Around)
+		return setNote(n, op)
+	case "remove_note":
+		if g.Note(op.ID) == nil {
+			return fmt.Errorf("%w: note %q", ErrNotFound, op.ID)
+		}
+		notes := g.Notes[:0]
+		for _, n := range g.Notes {
+			if n.ID != op.ID {
+				notes = append(notes, n)
+			}
+		}
+		g.Notes = notes
 	default:
 		return Invalid("op", "unknown operation")
 	}
 	return nil
+}
+
+func setNote(n *Note, op PatchOp) error {
+	if op.Text != nil {
+		if len(*op.Text) > 20000 {
+			return Invalid("text", "a note holds at most 20000 characters")
+		}
+		n.Text = *op.Text
+	}
+	if op.Width != nil {
+		n.Width = *op.Width
+	}
+	if op.Height != nil {
+		n.Height = *op.Height
+	}
+	n.Width, n.Height = clamp(n.Width, 160, 6000), clamp(n.Height, 80, 6000)
+	if op.Color != nil {
+		c := *op.Color
+		if c == "yellow" {
+			c = ""
+		}
+		if c != "" && !contains(NoteColors, c) {
+			return Invalid("color", "use one of "+strings.Join(NoteColors, ", "))
+		}
+		n.Color = c
+	}
+	return nil
+}
+
+// Node size on the canvas, for framing notes around steps.
+const nodeW, nodeH = 260.0, 72.0
+
+// frameNodes sizes and places n so it frames the named nodes, with room for
+// a title above them. It reports whether any of them was found.
+func frameNodes(g *Graph, n *Note, refs []string) bool {
+	found := false
+	var minX, minY, maxX, maxY float64
+	for _, ref := range refs {
+		nd := g.Node(ref)
+		if nd == nil || nd.Position.Auto() {
+			continue
+		}
+		p := nd.Position
+		if !found {
+			minX, minY, maxX, maxY = p.X, p.Y, p.X+nodeW, p.Y+nodeH
+			found = true
+			continue
+		}
+		minX, minY = min(minX, p.X), min(minY, p.Y)
+		maxX, maxY = max(maxX, p.X+nodeW), max(maxY, p.Y+nodeH)
+	}
+	if !found {
+		return false
+	}
+	const padX, padY, title = 28.0, 36.0, 64.0
+	n.Position = Position{X: minX - padX, Y: minY - padY - title}
+	n.Width, n.Height = maxX-minX+2*padX, maxY-minY+2*padY+title
+	return true
+}
+
+// notePlace puts a new note above the top-left corner of the workflow.
+func notePlace(g *Graph) Position {
+	if len(g.Nodes) == 0 {
+		return Position{X: 0, Y: -220}
+	}
+	minX, minY := g.Nodes[0].Position.X, g.Nodes[0].Position.Y
+	for _, nd := range g.Nodes {
+		if nd.Position.Auto() {
+			continue
+		}
+		minX, minY = min(minX, nd.Position.X), min(minY, nd.Position.Y)
+	}
+	return Position{X: minX, Y: minY - 220}
+}
+
+func clamp(v, lo, hi float64) float64 { return max(lo, min(hi, v)) }
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func uniqueName(g *Graph, base string) string {

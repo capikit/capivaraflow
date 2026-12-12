@@ -8,7 +8,10 @@ export interface GraphNode {
 	retryOnFail?: number; continueOnFail?: boolean;
 }
 export interface GraphEdge { id: string; source: string; sourcePort: string; target: string; targetPort: string }
-export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
+/** Canvas annotation drawn behind the steps (Markdown text). */
+export interface GraphNote { id: string; text: string; position: Position; width: number; height: number; color?: string }
+export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'] as const;
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNote[] }
 export interface Workflow {
 	id: string; workspaceId: string; projectId: string; folderId: string; name: string; description: string; graph: Graph; revision: number;
 	active: boolean; publishedVersionId: string | null; createdAt: string; updatedAt: string;

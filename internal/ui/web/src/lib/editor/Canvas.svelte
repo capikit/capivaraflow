@@ -5,6 +5,7 @@
 	} from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import FlowNode from './FlowNode.svelte';
+	import NoteNode from './NoteNode.svelte';
 	import { editorUI } from './context';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { catColor } from '#lib/node-meta.js';
@@ -13,7 +14,8 @@
 	const ui = editorUI();
 	const ed = ui.ed;
 	const flow = useSvelteFlow();
-	const nodeTypes = { llm: FlowNode };
+	const nodeTypes = { llm: FlowNode, note: NoteNode };
+	const isNote = (id: string) => id.startsWith('note:');
 	const editable = can('edit');
 
 	let nodes = $state.raw<Node[]>([]);
@@ -28,9 +30,14 @@
 			if (ed.selected) s.add(ed.selected);
 			return s;
 		});
-		nodes = ed.graph.nodes.map((n) => ({
-			id: n.id, type: 'llm', position: { ...n.position }, data: { node: n }, selected: sel.has(n.id)
+		// Notes come first and sit below everything, so steps and lines stay on top.
+		const notes: Node[] = (ed.graph.notes ?? []).map((n) => ({
+			id: 'note:' + n.id, type: 'note', position: { ...n.position }, width: n.width, height: n.height,
+			zIndex: -1, data: { note: n }, selected: sel.has('note:' + n.id), class: 'note-node'
 		}));
+		nodes = [...notes, ...ed.graph.nodes.map((n) => ({
+			id: n.id, type: 'llm', position: { ...n.position }, data: { node: n }, selected: sel.has(n.id)
+		}))];
 	});
 
 	$effect(() => {
@@ -59,7 +66,7 @@
 	let initialized = false;
 	setTimeout(() => (initialized = true), 500);
 	$effect(() => {
-		const c = ed.graph.nodes.length;
+		const c = ed.graph.nodes.length + (ed.graph.notes?.length ?? 0);
 		if (lastCount === 0 && c > 0 && initialized) setTimeout(() => flow.fitView({ padding: 0.3, maxZoom: 1.1, duration: 300 }), 200);
 		lastCount = c;
 	});
@@ -69,22 +76,71 @@
 	}
 
 	function ondelete({ nodes: ns, edges: es }: { nodes: Node[]; edges: Edge[] }) {
-		const ids = ns.map((n) => n.id);
+		const noteIds = ns.filter((n) => isNote(n.id)).map((n) => n.id.slice(5));
+		if (noteIds.length) ed.removeNotes(noteIds);
+		const ids = ns.filter((n) => !isNote(n.id)).map((n) => n.id);
 		if (ids.length) ed.removeNodes(ids);
 		const loose = es.filter((e) => !ids.includes(e.source) && !ids.includes(e.target));
 		ed.disconnect(loose.map((e) => ({ source: e.source, sourcePort: e.sourceHandle ?? 'main', target: e.target, targetPort: e.targetHandle ?? 'main' })));
 	}
 
+	// Dragging a note carries the steps lying wholly on it (hold Alt to move the
+	// note alone), so a note works as a frame for a part of the workflow.
+	let carried: { id: string; x: number; y: number }[] = [];
+	let dragFrom: { x: number; y: number } | null = null;
+
+	function onnodedragstart({ targetNode, nodes: dragged, event }: { targetNode: Node | null; nodes: Node[]; event: MouseEvent | TouchEvent }) {
+		carried = [];
+		dragFrom = null;
+		if (!targetNode || !isNote(targetNode.id) || ('altKey' in event && event.altKey)) return;
+		const note = ed.note(targetNode.id.slice(5));
+		if (!note) return;
+		const moving = new Set(dragged.map((n) => n.id));
+		dragFrom = { ...targetNode.position };
+		for (const n of nodes) {
+			if (isNote(n.id) || moving.has(n.id)) continue;
+			const w = n.measured?.width ?? 260, h = n.measured?.height ?? 72;
+			const p = n.position;
+			if (p.x >= note.position.x && p.y >= note.position.y && p.x + w <= note.position.x + note.width && p.y + h <= note.position.y + note.height) {
+				carried.push({ id: n.id, x: p.x, y: p.y });
+			}
+		}
+	}
+
+	function onnodedrag({ targetNode }: { targetNode: Node | null }) {
+		if (!carried.length || !dragFrom || !targetNode) return;
+		const dx = targetNode.position.x - dragFrom.x, dy = targetNode.position.y - dragFrom.y;
+		const at = new Map(carried.map((c) => [c.id, { x: c.x + dx, y: c.y + dy }]));
+		nodes = nodes.map((n) => (at.has(n.id) ? { ...n, position: at.get(n.id)! } : n));
+	}
+
 	function onnodedragstop({ nodes: moved }: { nodes: Node[] }) {
 		for (const n of moved) ed.move(n.id, n.position);
+		if (carried.length) {
+			const ids = new Set(carried.map((c) => c.id));
+			for (const n of nodes) if (ids.has(n.id)) ed.move(n.id, n.position);
+		}
+		carried = [];
+		dragFrom = null;
 	}
 
 	function onselectionchange({ nodes: sel }: { nodes: Node[] }) {
-		ed.selected = sel.length === 1 ? sel[0].id : null;
+		const steps = sel.filter((n) => !isNote(n.id));
+		ed.selected = steps.length === 1 && sel.length === 1 ? steps[0].id : null;
 	}
 
 	function onnodeclick({ node }: { node: Node }) {
+		if (isNote(node.id)) return;
 		ed.openNode = node.id;
+	}
+
+	/** Adds a note framing the selected steps, or one in the middle of the view. */
+	export function addNote() {
+		const around = nodes.filter((n) => n.selected && !isNote(n.id)).map((n) => n.id);
+		if (around.length) return ed.addNote({ around });
+		const el = document.querySelector('.svelte-flow')?.getBoundingClientRect();
+		const c = el ? flow.screenToFlowPosition({ x: el.left + el.width / 2, y: el.top + el.height / 2 }) : { x: 0, y: 0 };
+		return ed.addNote({ position: { x: Math.round(c.x - 160), y: Math.round(c.y - 80) } });
 	}
 
 	function onpaneclick() {
@@ -119,7 +175,10 @@
 	proOptions={{ hideAttribution: true }}
 	{onconnect}
 	{ondelete}
+	{onnodedragstart}
+	{onnodedrag}
 	{onnodedragstop}
+	elevateNodesOnSelect={false}
 	{onselectionchange}
 	{onpanecontextmenu}
 	{onnodeclick}
@@ -127,7 +186,7 @@
 >
 	<Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} patternColor="var(--canvas-line)" />
 	<Controls position="bottom-right" orientation="horizontal" showLock={false} />
-	{#if nodes.length > 6}
-		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => catColor(nodeType((n.data as any).node.type)?.category)} nodeBorderRadius={6} />
+	{#if ed.graph.nodes.length > 6}
+		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => (n.type === 'note' ? 'color-mix(in oklch, var(--muted-foreground) 25%, transparent)' : catColor(nodeType((n.data as any).node.type)?.category))} nodeBorderRadius={6} />
 	{/if}
 </SvelteFlow>

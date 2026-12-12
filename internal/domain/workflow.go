@@ -39,6 +39,32 @@ type WorkflowVersion struct {
 type Graph struct {
 	Nodes []Node `json:"nodes"`
 	Edges []Edge `json:"edges"`
+	// Notes are annotations on the canvas, drawn behind the steps. They never
+	// run; people use them to explain a workflow or to frame its parts.
+	Notes []Note `json:"notes,omitempty"`
+}
+
+// Note is a resizable annotation on the canvas (Markdown text).
+type Note struct {
+	ID       string   `json:"id"`
+	Text     string   `json:"text"`
+	Position Position `json:"position"`
+	Width    float64  `json:"width"`
+	Height   float64  `json:"height"`
+	Color    string   `json:"color,omitempty"`
+}
+
+// NoteColors are the tints a note can take ("" is the default, yellow).
+var NoteColors = []string{"yellow", "blue", "green", "pink", "purple", "gray"}
+
+// Note returns the note with the given id, or nil.
+func (g *Graph) Note(id string) *Note {
+	for i := range g.Notes {
+		if g.Notes[i].ID == id {
+			return &g.Notes[i]
+		}
+	}
+	return nil
 }
 
 // Position places a node on the canvas.

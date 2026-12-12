@@ -78,7 +78,7 @@ patches to the API; moves are batched.
 |---|---|
 | Header | name, status badge, executions menu, add step, test run, active switch, publish |
 | Left pane | `AgentPanel.svelte`: chat with the assistant, mode toggle, model menu, subagent blocks, interaction cards |
-| Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server) |
+| Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps lying wholly on it (Alt moves it alone) |
 | Right pane | `NodeInspector.svelte`: opens on node click; tabs Parameters / Node settings; Input / Output data below (`DataView.svelte`) |
 | Dialog | `NodePalette.svelte`: command palette to add steps |
 

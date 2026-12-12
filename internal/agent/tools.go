@@ -45,8 +45,8 @@ func (r *run) baseTools() []llm.Tool {
 	patchOp := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"op":         map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect"}},
-			"id":         str("add_node: optional short id you choose (letters, digits, dashes) so later ops can reference it. update_node/remove_node: node id or name."),
+			"op":         map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect", "add_note", "update_note", "remove_note"}},
+			"id":         str("add_node/add_note: optional short id you choose (letters, digits, dashes) so later ops can reference it. update_node/remove_node: node id or name. update_note/remove_note: note id."),
 			"type":       str("add_node: node type, e.g. http.request"),
 			"name":       str("add_node/update_node: display name, unique in the workflow"),
 			"params":     map[string]any{"type": "object", "description": "add_node: parameters. update_node: parameters to change (merged; null removes a key)."},
@@ -57,6 +57,9 @@ func (r *run) baseTools() []llm.Tool {
 			"sourcePort": str("output port, default main (If: true/false, Switch: 0,1,...,fallback)"),
 			"target":     str("connect/disconnect: target node id or name"),
 			"targetPort": str("input port, default main (Merge: input1/input2)"),
+			"text":       str("add_note/update_note: Markdown shown on a canvas note (a title line such as '## Fetch data', then a sentence or two)"),
+			"around":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "add_note/update_note: node ids or names the note should frame; it is sized and placed behind them"},
+			"color":      map[string]any{"type": "string", "enum": []string{"yellow", "blue", "green", "pink", "purple", "gray"}},
 		},
 		"required": []string{"op"},
 	}
@@ -65,9 +68,9 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"query": str("words such as 'telegram', 'schedule', 'ssh', 'branch'")})},
 		{Name: "get_node_type", Description: "Full description of a node type: parameters with types and defaults, output ports, accepted credential types, risk and usage hints. Read this before using a type.",
 			Schema: obj(map[string]any{"type": str("node type id")}, "type")},
-		{Name: "get_workflow", Description: "Current draft of the workflow: nodes (id, name, type, params, credential) and connections.",
+		{Name: "get_workflow", Description: "Current draft of the workflow: nodes (id, name, type, params, credential), connections and canvas notes.",
 			Schema: obj(map[string]any{})},
-		{Name: "apply_patch", Description: "Change the workflow draft atomically with a list of operations (add/update/remove nodes, connect/disconnect). The canvas updates live. Returns the ids of created nodes and validation errors, if any.",
+		{Name: "apply_patch", Description: "Change the workflow draft atomically with a list of operations (add/update/remove nodes, connect/disconnect, add/update/remove canvas notes). The canvas updates live. Returns the ids of created nodes and validation errors, if any.",
 			Schema: obj(map[string]any{
 				"summary":    str("one short sentence for the user describing the change, in their language"),
 				"operations": map[string]any{"type": "array", "items": patchOp},
@@ -188,7 +191,15 @@ func compactGraph(g domain.Graph) map[string]any {
 	for _, e := range g.Edges {
 		es = append(es, map[string]any{"source": e.Source, "sourcePort": e.SourcePort, "target": e.Target, "targetPort": e.TargetPort})
 	}
-	return map[string]any{"nodes": ns, "connections": es}
+	out := map[string]any{"nodes": ns, "connections": es}
+	if len(g.Notes) > 0 {
+		notes := make([]map[string]any, 0, len(g.Notes))
+		for _, n := range g.Notes {
+			notes = append(notes, map[string]any{"id": n.ID, "text": n.Text})
+		}
+		out["notes"] = notes
+	}
+	return out
 }
 
 func (r *run) getWorkflow(map[string]any) (any, error) {

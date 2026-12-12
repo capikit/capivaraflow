@@ -23,7 +23,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 |---|---|
 | `get_workflow` | current graph, compact |
 | `search_node_types`, `get_node_type` | discover nodes and read their parameter schema and `AgentHints` |
-| `apply_patch` | change the graph through domain patch operations, validated server-side |
+| `apply_patch` | change the graph through domain patch operations, validated server-side; also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
 | `set_workflow_info` | rename, describe |
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
 | `run_workflow`, `get_execution` | test and inspect |
