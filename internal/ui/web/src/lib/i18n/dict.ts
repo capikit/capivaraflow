@@ -46,6 +46,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'hero.placeholder': ['Every morning at 8, check our status page and send a Telegram message if anything is down…', 'Todo dia às 8h, verificar nossa página de status e mandar mensagem no Telegram se algo estiver fora…', 'Cada mañana a las 8, revisar la página de estado y enviar un Telegram si algo falla…'],
 	'hero.manual': ['or add the first step yourself', 'ou adicione a primeira etapa você mesmo', 'o añade el primer paso tú mismo'],
 	'Assistant': ['Assistant', 'Assistente', 'Asistente'],
+	'Canvas': ['Canvas', 'Canvas', 'Lienzo'],
 	'chat.placeholder': ['Ask for a change, a test or an explanation…', 'Peça uma mudança, um teste ou uma explicação…', 'Pide un cambio, una prueba o una explicación…'],
 	'chat.empty': ['Tell the assistant what to automate. It will ask questions, build the workflow on the canvas and test it.', 'Diga ao assistente o que automatizar. Ele vai perguntar, montar o fluxo no canvas e testar.', 'Dile al asistente qué automatizar. Hará preguntas, construirá el flujo en el lienzo y lo probará.'],
 	'Send': ['Send', 'Enviar', 'Enviar'],

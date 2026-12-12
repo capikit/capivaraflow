@@ -38,6 +38,19 @@ src/
     audit/                 ActivityLog: audit timeline of a project or workspace, filters, CSV export
 ```
 
+## Phones and small screens
+
+The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
+
+- below `md` (768 px) the main sections move from the top bar to a bottom tab bar that
+  respects the safe area (`viewport-fit=cover` + `env(safe-area-inset-bottom)`);
+- the editor shows one pane at a time: the canvas or the assistant, switched from a
+  bottom bar (`IsMobile` hook); a step's settings cover the whole screen;
+- editor toolbar buttons are icon-only below `lg`, with `aria-label`s;
+- tables hide secondary columns (`hidden sm:table-cell`) instead of scrolling sideways.
+
+Check new screens at 390 px wide as well as on desktop.
+
 ## Editor
 
 `editor/editor.svelte.ts` holds the editor state (`ed`): workflow, graph, selection,

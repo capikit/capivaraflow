@@ -56,9 +56,9 @@
 						<Table.Row>
 							<Table.Head class="px-4">{t('Workflow')}</Table.Head>
 							<Table.Head>{t('Status')}</Table.Head>
-							<Table.Head>{t('Trigger')}</Table.Head>
+							<Table.Head class="hidden sm:table-cell">{t('Trigger')}</Table.Head>
 							<Table.Head>{t('Started')}</Table.Head>
-							<Table.Head class="pr-4 text-right">{t('Duration')}</Table.Head>
+							<Table.Head class="hidden pr-4 text-right sm:table-cell">{t('Duration')}</Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -69,9 +69,9 @@
 									{#if e.error}<div class="max-w-md truncate text-xs font-normal text-destructive" title={e.error}>{e.error}</div>{/if}
 								</Table.Cell>
 								<Table.Cell><StatusDot status={e.status} label /></Table.Cell>
-								<Table.Cell class="text-muted-foreground">{t('mode.' + e.mode)}</Table.Cell>
+								<Table.Cell class="hidden text-muted-foreground sm:table-cell">{t('mode.' + e.mode)}</Table.Cell>
 								<Table.Cell class="text-muted-foreground" title={new Date(e.createdAt).toLocaleString()}>{relTime(e.createdAt)}</Table.Cell>
-								<Table.Cell class="pr-4 text-right text-muted-foreground tabular-nums">{took(e)}</Table.Cell>
+								<Table.Cell class="hidden pr-4 text-right text-muted-foreground tabular-nums sm:table-cell">{took(e)}</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>

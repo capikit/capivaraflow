@@ -242,9 +242,9 @@
 								<Table.Row>
 									<Table.Head class="px-4">{t('Name')}</Table.Head>
 									<Table.Head>{t('State')}</Table.Head>
-									<Table.Head>{t('Image')}</Table.Head>
-									<Table.Head>{t('Created by')}</Table.Head>
-									<Table.Head>{t('Started')}</Table.Head>
+									<Table.Head class="hidden md:table-cell">{t('Image')}</Table.Head>
+									<Table.Head class="hidden sm:table-cell">{t('Created by')}</Table.Head>
+									<Table.Head class="hidden sm:table-cell">{t('Started')}</Table.Head>
 									<Table.Head class="pr-4 text-right"><span class="sr-only">{t('Actions')}</span></Table.Head>
 								</Table.Row>
 							</Table.Header>
@@ -262,15 +262,15 @@
 										<Table.Cell>
 											{@render tone(c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off', c.state === 'running' ? t('Running') : t('Exited ({code})', { code: c.exitCode }))}
 										</Table.Cell>
-										<Table.Cell class="max-w-56 truncate font-mono text-xs text-muted-foreground" title={c.image}>{c.image}</Table.Cell>
-										<Table.Cell class="text-muted-foreground">
+										<Table.Cell class="hidden max-w-56 truncate font-mono md:table-cell text-xs text-muted-foreground" title={c.image}>{c.image}</Table.Cell>
+										<Table.Cell class="hidden text-muted-foreground sm:table-cell">
 											{#if c.labels?.['io.llmflow.workflow'] && c.labels?.['io.llmflow.role'] !== 'service'}
 												<a class="hover:underline" href="/workflow/{c.labels['io.llmflow.workflow']}">{role(c)}</a>
 											{:else}
 												{role(c)}
 											{/if}
 										</Table.Cell>
-										<Table.Cell class="text-muted-foreground" title={c.startedAt ? new Date(c.startedAt).toLocaleString() : ''}>{relTime(c.startedAt ?? c.createdAt)}</Table.Cell>
+										<Table.Cell class="hidden text-muted-foreground sm:table-cell" title={c.startedAt ? new Date(c.startedAt).toLocaleString() : ''}>{relTime(c.startedAt ?? c.createdAt)}</Table.Cell>
 										<Table.Cell class="pr-4 text-right whitespace-nowrap">
 											<Button size="icon-sm" variant="ghost" title={t('Logs')} aria-label={t('Logs')} onclick={() => showLogs(c.name, `/containers/${c.id}/logs`)}><ScrollText /></Button>
 											{#if can('edit')}

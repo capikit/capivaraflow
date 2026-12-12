@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { LogOut, Moon, Sun, Languages, Check, Palette, ChevronsUpDown } from '@lucide/svelte';
+	import { LogOut, Moon, Sun, Languages, Check, Palette, ChevronsUpDown, FolderKanban, History, Server, Plug, Settings } from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
 	import { session, loadSession, switchWorkspace } from '#lib/session.svelte.js';
@@ -26,11 +26,11 @@
 	});
 
 	const nav = [
-		{ href: '/', label: 'Projects', match: (p: string) => p === '/' || p.startsWith('/project/') },
-		{ href: '/executions', label: 'Executions', match: (p: string) => p.startsWith('/executions') },
-		{ href: '/infra', label: 'Infrastructure', match: (p: string) => p.startsWith('/infra') },
-		{ href: '/credentials', label: 'Connections', match: (p: string) => p.startsWith('/credentials') },
-		{ href: '/settings', label: 'Settings', match: (p: string) => p.startsWith('/settings') }
+		{ href: '/', label: 'Projects', icon: FolderKanban, match: (p: string) => p === '/' || p.startsWith('/project/') },
+		{ href: '/executions', label: 'Executions', icon: History, match: (p: string) => p.startsWith('/executions') },
+		{ href: '/infra', label: 'Infrastructure', icon: Server, match: (p: string) => p.startsWith('/infra') },
+		{ href: '/credentials', label: 'Connections', icon: Plug, match: (p: string) => p.startsWith('/credentials') },
+		{ href: '/settings', label: 'Settings', icon: Settings, match: (p: string) => p.startsWith('/settings') }
 	];
 	// The editor is a full-screen workspace with its own header.
 	const inEditor = $derived(page.url.pathname.startsWith('/workflow/'));
@@ -111,12 +111,12 @@
 	{/key}
 {:else}
 	<div class="flex h-dvh flex-col overflow-hidden">
-		<header class="flex h-14 shrink-0 items-center gap-6 border-b bg-card/80 px-5 backdrop-blur">
+		<header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card/80 px-4 backdrop-blur md:gap-6 md:px-5">
 			<a href="/" class="flex items-center gap-2" aria-label="llmflow">
 				<Logo class="size-7" />
 				<span class="text-[15px] font-semibold tracking-tight">llmflow</span>
 			</a>
-			<nav class="flex h-full items-stretch gap-1" aria-label="Main">
+			<nav class="hidden h-full items-stretch gap-1 md:flex" aria-label="Main">
 				{#each nav as item}
 					{@const active = item.match(page.url.pathname)}
 					<a
@@ -131,8 +131,8 @@
 			<div class="flex-1"></div>
 			{#if session.workspaces.length > 1}
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
-						{workspace?.name}<ChevronsUpDown class="size-3.5" />
+					<DropdownMenu.Trigger class="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+						<span class="max-w-36 truncate">{workspace?.name}</span><ChevronsUpDown class="size-3.5 shrink-0" />
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end">
 						<DropdownMenu.Group>
@@ -146,7 +146,7 @@
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{:else if workspace}
-				<span class="text-sm text-muted-foreground">{workspace.name}</span>
+				<span class="max-w-36 truncate text-sm text-muted-foreground">{workspace.name}</span>
 			{/if}
 			{@render userMenu()}
 		</header>
@@ -155,5 +155,19 @@
 				{@render children()}
 			{/key}
 		</main>
+		<!-- Phones: the sections move to a bottom bar, within thumb reach. -->
+		<nav class="grid shrink-0 grid-cols-5 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
+			{#each nav as item}
+				{@const active = item.match(page.url.pathname)}
+				<a
+					href={item.href}
+					aria-current={active ? 'page' : undefined}
+					class="flex min-w-0 flex-col items-center gap-1 px-1 pt-2 pb-1.5 text-[10px] leading-none text-muted-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary"
+				>
+					<item.icon class="size-5" />
+					<span class="w-full truncate text-center">{t(item.label)}</span>
+				</a>
+			{/each}
+		</nav>
 	</div>
 {/if}

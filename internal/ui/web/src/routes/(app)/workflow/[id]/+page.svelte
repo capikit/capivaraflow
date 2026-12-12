@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, Undo2, Redo2 } from '@lucide/svelte';
+	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, Undo2, Redo2, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -22,6 +22,16 @@
 	import NodePalette from '#lib/editor/NodePalette.svelte';
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
+	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+
+	// Phones get one pane at a time: the canvas or the assistant, switched from a
+	// bottom bar, and a step's settings over the whole screen.
+	const mobile = new IsMobile();
+	let mobileView = $state<'canvas' | 'assistant'>('canvas');
+	function showMobile(v: 'canvas' | 'assistant') {
+		mobileView = v;
+		if (v === 'canvas') setTimeout(() => canvas?.center(), 60);
+	}
 
 	const ed = new Editor(page.params.id!);
 	const editable = can('edit');
@@ -115,66 +125,7 @@
 <svelte:head><title>{ed.wf?.name ?? t('Workflow')} · llmflow</title></svelte:head>
 <svelte:window onkeydown={onKey} />
 
-{#if failed}
-	<div class="grid h-dvh place-items-center text-sm text-muted-foreground">{failed}</div>
-{:else if !ready}
-	<div class="grid h-dvh place-items-center"><Spinner class="text-muted-foreground" /></div>
-{:else}
-	<div class="flex h-dvh flex-col">
-		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
-			<a href="/" class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent" aria-label={t('Workflows')}>
-				<Logo class="size-7" />
-			</a>
-			<ChevronRight class="size-4 text-muted-foreground/60" />
-			{#if where}
-				<nav class="hidden shrink-0 items-center gap-1 text-sm text-muted-foreground xl:flex" aria-label={t('Location')}>
-					<a href="/project/{where.project.id}" class="max-w-40 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{where.project.name}</a>
-					{#each where.folders as f (f.id)}
-						<ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60" />
-						<a href="/project/{where.project.id}?folder={f.id}" class="max-w-32 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{f.name}</a>
-					{/each}
-					<ChevronRight class="size-4 shrink-0 text-muted-foreground/60" />
-				</nav>
-			{/if}
-			<input
-				class="w-[min(36vw,340px)] truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
-				value={ed.wf?.name}
-				disabled={!editable}
-				onchange={(e) => ed.rename(e.currentTarget.value)}
-				aria-label={t('Rename')}
-			/>
-			<Badge variant={published ? 'secondary' : 'outline'} class="hidden sm:inline-flex">
-				{#if published}<span class="size-1.5 rounded-full bg-success"></span>{/if}
-				{published ? t('Published') : t('Draft')}
-			</Badge>
-			<div class="flex-1"></div>
-			<ExecutionsMenu />
-			{#if editable}
-				<div class="flex items-center">
-					<Button variant="ghost" size="icon-sm" disabled={!ed.canUndo} onclick={() => ed.undo()} aria-label={t('Undo')} title="{t('Undo')} (Ctrl+Z)"><Undo2 /></Button>
-					<Button variant="ghost" size="icon-sm" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={t('Redo')} title="{t('Redo')} (Ctrl+Shift+Z)"><Redo2 /></Button>
-				</div>
-				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}><Plus data-icon="inline-start" />{t('Add step')}</Button>
-				<Separator orientation="vertical" class="mx-1 h-6" />
-				{#if ed.running}
-					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}><Square data-icon="inline-start" class="fill-current" />{t('Stop')}</Button>
-				{:else}
-					<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} title="Ctrl+Enter"><Play data-icon="inline-start" />{t('Test run')}</Button>
-				{/if}
-				<label class="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground" title={published ? '' : t('publish.needed')}>
-					<Switch checked={!!ed.wf?.active} disabled={!published} onCheckedChange={(v) => ed.setActive(v)} aria-label={t('Active')} />
-					<span class="hidden lg:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
-				</label>
-				<Button size="sm" onclick={() => ed.publish()} disabled={empty}><Upload data-icon="inline-start" />{t('Publish')}</Button>
-			{/if}
-		</header>
-
-		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.editor.v2">
-			<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
-				<AgentPanel bind:this={panel} />
-			</Resizable.Pane>
-			<Resizable.Handle />
-			<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
+{#snippet stage()}
 				<SvelteFlowProvider>
 					<Canvas bind:this={canvas} />
 				</SvelteFlowProvider>
@@ -229,6 +180,86 @@
 						</div>
 					</div>
 				{/if}
+{/snippet}
+
+{#if failed}
+	<div class="grid h-dvh place-items-center text-sm text-muted-foreground">{failed}</div>
+{:else if !ready}
+	<div class="grid h-dvh place-items-center"><Spinner class="text-muted-foreground" /></div>
+{:else}
+	<div class="flex h-dvh flex-col">
+		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
+			<a href="/" class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent" aria-label={t('Workflows')}>
+				<Logo class="size-7" />
+			</a>
+			<ChevronRight class="hidden size-4 text-muted-foreground/60 sm:block" />
+			{#if where}
+				<nav class="hidden shrink-0 items-center gap-1 text-sm text-muted-foreground xl:flex" aria-label={t('Location')}>
+					<a href="/project/{where.project.id}" class="max-w-40 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{where.project.name}</a>
+					{#each where.folders as f (f.id)}
+						<ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60" />
+						<a href="/project/{where.project.id}?folder={f.id}" class="max-w-32 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{f.name}</a>
+					{/each}
+					<ChevronRight class="size-4 shrink-0 text-muted-foreground/60" />
+				</nav>
+			{/if}
+			<input
+				class="min-w-0 flex-1 truncate sm:w-[min(36vw,340px)] sm:flex-none rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
+				value={ed.wf?.name}
+				disabled={!editable}
+				onchange={(e) => ed.rename(e.currentTarget.value)}
+				aria-label={t('Rename')}
+			/>
+			<Badge variant={published ? 'secondary' : 'outline'} class="hidden lg:inline-flex">
+				{#if published}<span class="size-1.5 rounded-full bg-success"></span>{/if}
+				{published ? t('Published') : t('Draft')}
+			</Badge>
+			<div class="hidden flex-1 sm:block"></div>
+			<ExecutionsMenu />
+			{#if editable}
+				<div class="hidden items-center sm:flex">
+					<Button variant="ghost" size="icon-sm" disabled={!ed.canUndo} onclick={() => ed.undo()} aria-label={t('Undo')} title="{t('Undo')} (Ctrl+Z)"><Undo2 /></Button>
+					<Button variant="ghost" size="icon-sm" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={t('Redo')} title="{t('Redo')} (Ctrl+Shift+Z)"><Redo2 /></Button>
+				</div>
+				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))} aria-label={t('Add step')}><Plus data-icon="inline-start" /><span class="hidden lg:inline">{t('Add step')}</span></Button>
+				<Separator orientation="vertical" class="mx-1 hidden h-6 sm:block" />
+				{#if ed.running}
+					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}><Square data-icon="inline-start" class="fill-current" /><span class="hidden lg:inline">{t('Stop')}</span></Button>
+				{:else}
+					<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} title="Ctrl+Enter" aria-label={t('Test run')}><Play data-icon="inline-start" /><span class="hidden lg:inline">{t('Test run')}</span></Button>
+				{/if}
+				<label class="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground" title={published ? '' : t('publish.needed')}>
+					<Switch checked={!!ed.wf?.active} disabled={!published} onCheckedChange={(v) => ed.setActive(v)} aria-label={t('Active')} />
+					<span class="hidden lg:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
+				</label>
+				<Button size="sm" onclick={() => ed.publish()} disabled={empty} aria-label={t('Publish')}><Upload data-icon="inline-start" /><span class="hidden lg:inline">{t('Publish')}</span></Button>
+			{/if}
+		</header>
+
+		{#if mobile.current}
+			<div class="relative min-h-0 flex-1">
+				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas'}>{@render stage()}</div>
+				<div class="absolute inset-0 bg-background" class:hidden={mobileView !== 'assistant'}><AgentPanel bind:this={panel} /></div>
+				{#if ed.openNode}
+					<div class="absolute inset-0 z-30 bg-background"><NodeInspector /></div>
+				{/if}
+			</div>
+			<nav class="grid shrink-0 grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)]" aria-label={t('View')}>
+				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-agent-foreground" aria-current={mobileView === 'assistant'} onclick={() => showMobile('assistant')}>
+					<Sparkles class="size-4" />{t('Assistant')}{#if ed.busy}<span class="size-2 rounded-full bg-agent agent-breathe"></span>{/if}
+				</button>
+				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground" aria-current={mobileView === 'canvas'} onclick={() => showMobile('canvas')}>
+					<WorkflowIcon class="size-4" />{t('Canvas')}
+				</button>
+			</nav>
+		{:else}
+		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.editor.v2">
+			<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
+				<AgentPanel bind:this={panel} />
+			</Resizable.Pane>
+			<Resizable.Handle />
+			<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
+				{@render stage()}
 			</Resizable.Pane>
 			{#if ed.openNode}
 				<Resizable.Handle />
@@ -237,6 +268,7 @@
 				</Resizable.Pane>
 			{/if}
 		</Resizable.PaneGroup>
+		{/if}
 	</div>
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
