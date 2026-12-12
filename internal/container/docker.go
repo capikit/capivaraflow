@@ -3,6 +3,8 @@ package container
 import (
 	"context"
 	"errors"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,4 +170,17 @@ func (d Docker) Images(ctx context.Context) ([]ImageInfo, error) {
 
 func (d Docker) RemoveImage(ctx context.Context, name string) error {
 	return wrap(d.C.RemoveImage(ctx, name, false))
+}
+
+func (d Docker) Dial(ctx context.Context, id string, port int) (net.Conn, error) {
+	c, err := d.C.InspectContainer(ctx, id)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	host := c.IP
+	if host == "" {
+		host = "127.0.0.1" // host network
+	}
+	var dl net.Dialer
+	return dl.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 }

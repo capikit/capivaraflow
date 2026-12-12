@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/crypto"
 	"llmflow/internal/container"
+	"llmflow/internal/crypto"
 	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/eventbus"
@@ -48,6 +48,8 @@ type Options struct {
 	Docker *docker.Client
 	// Containers runs llmflow's own containers; nil means unavailable.
 	Containers container.Engine
+	// Services is the orchestrator; nil when containers are unavailable.
+	Services nodes.Services
 	// Runtimes are the container languages of the Code block, by id.
 	Runtimes map[string]script.Runtime
 	// CodeTimeout bounds one container Code run (default 5 minutes).

@@ -43,7 +43,7 @@ type Native struct {
 
 type native struct {
 	Info
-	Spec    Spec      `json:"spec"`
+	Spec    Spec `json:"spec"`
 	dir     string
 	done    chan struct{}
 	proc    *os.Process
@@ -196,7 +196,11 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	} else if len(s.Cmd) > 0 {
 		args = append(append([]string{}, img.Config.Config.Entrypoint...), s.Cmd...)
 	}
-	env := map[string]string{"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOSTNAME": s.Name}
+	host := s.Hostname
+	if host == "" {
+		host = s.Name
+	}
+	env := map[string]string{"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOSTNAME": host}
 	for _, kv := range img.Config.Config.Env {
 		if k, v, ok := strings.Cut(kv, "="); ok {
 			env[k] = v
@@ -239,10 +243,6 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		s.Mounts[i].Source = vol
 	}
 	c.Spec.Mounts = s.Mounts
-	host := s.Hostname
-	if host == "" {
-		host = s.Name
-	}
 	cfg := initConfig{Lower: img.Rootfs, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
 		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts}
 	raw, _ := json.MarshalIndent(cfg, "", "  ")
@@ -478,6 +478,21 @@ func (n *Native) RemoveImage(ctx context.Context, name string) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+func (n *Native) Dial(ctx context.Context, id string, port int) (net.Conn, error) {
+	c, err := n.find(id)
+	if err != nil {
+		return nil, err
+	}
+	if !n.snapshot(c).Running() {
+		return nil, fmt.Errorf("container %s is not running", c.Name)
+	}
+	if c.Spec.Network == NetworkHost {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	}
+	return dialInside(c.dir, port)
 }
 
 // ImageInUse reports whether a container uses the image.

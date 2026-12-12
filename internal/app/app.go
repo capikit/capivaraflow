@@ -26,6 +26,7 @@ import (
 	"llmflow/internal/nodes"
 	"llmflow/internal/nodes/core"
 	"llmflow/internal/nodes/native"
+	"llmflow/internal/orchestrator"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/script"
 	"llmflow/internal/store"
@@ -47,6 +48,9 @@ type App struct {
 	LLM       *llm.Manager
 	Agent     *agent.Agent
 	Scheduler *scheduler.Scheduler
+	// Containers and Orchestrator are nil when containers are unavailable.
+	Containers   container.Engine
+	Orchestrator *orchestrator.Orchestrator
 }
 
 // NewLogger builds the process logger.
@@ -146,9 +150,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
+	opts := engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python,
-		Docker: dock, Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}, log)
+		Docker: dock, Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}
+	var orch *orchestrator.Orchestrator
+	if ctrs != nil {
+		orch = orchestrator.New(st, ctrs, log)
+		opts.Services = orch
+	}
+	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, opts, log)
 	ag := agent.New(st, eng, mgr, bus, log)
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {
@@ -156,7 +166,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
-	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch}, nil
+	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
+		Containers: ctrs, Orchestrator: orch}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -168,6 +179,9 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
+	if a.Orchestrator != nil {
+		a.Orchestrator.Start(ctx)
+	}
 	if err := a.Scheduler.Start(ctx); err != nil {
 		stopEngine()
 		return fmt.Errorf("start scheduler: %w", err)
@@ -177,7 +191,8 @@ func (a *App) Run(ctx context.Context) error {
 	srv := &http.Server{
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
-			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa}).Handler(),
+			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
+			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers)}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -257,4 +272,11 @@ func containerEngine(cfg *config.Config, dock *docker.Client, log *slog.Logger) 
 	}
 	log.Warn("containers are unavailable", "reason", err)
 	return nil, nil
+}
+
+func containerNote(e container.Engine) string {
+	if n, ok := e.(*container.Native); ok && n != nil {
+		return n.LimitsNote()
+	}
+	return ""
 }

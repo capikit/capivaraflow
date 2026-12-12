@@ -25,6 +25,7 @@ src/
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
+    (app)/infra/           Infrastructure: services, containers, images, logs (?tab=)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)

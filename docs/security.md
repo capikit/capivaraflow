@@ -101,6 +101,8 @@ the step's *Logs* tab.
   with paths and links confined to the image root, and digests are checked. Not yet:
   seccomp filters and capability dropping inside the namespace, so treat container code
   as code run by the llmflow user, not as a hard multi-tenant boundary.
+- Service ports listen on 127.0.0.1 unless marked public (all interfaces). Publishing
+  one is a `write` action of the Service node and is audited.
 - Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.

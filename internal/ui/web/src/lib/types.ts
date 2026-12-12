@@ -80,3 +80,20 @@ export interface AuditEvent {
 	userId?: string; userName?: string; actor: 'user' | 'agent' | 'workflow' | 'system'; action: string;
 	target?: string; targetName?: string; ip?: string; via?: string; details?: Record<string, any>; createdAt: string;
 }
+export interface ServicePort { port: number; target: number; public: boolean }
+export interface ServiceReplica { id: string; name: string; state: string; current: boolean; exitCode: number; startedAt?: string }
+export interface ServiceStatus {
+	desired: number; ready: number; updating: boolean; restarts: number; lastError?: string;
+	replicas: ServiceReplica[]; endpoints: { address: string; target: number; error?: string }[];
+}
+export interface ServiceView {
+	id: string; projectId: string; workflowId?: string; name: string; image: string; replicas: number; network: string;
+	ports?: ServicePort[]; restart: string; stopped: boolean; updatedAt: string; status: ServiceStatus;
+}
+export interface ContainerInfo {
+	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;
+	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string;
+	engine: string; limited: boolean; note?: string;
+}
+export interface ContainerLog { time: string; stream: string; text: string }
+export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string }

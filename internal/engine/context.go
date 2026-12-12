@@ -268,6 +268,25 @@ func (c *nodeContext) Containers() (container.Engine, error) {
 	return c.eng.opts.Containers, nil
 }
 
+func (c *nodeContext) Services() (nodes.Services, error) {
+	if c.eng.opts.Services == nil {
+		return nil, errors.New("services need containers, which are unavailable on this server (see the server log)")
+	}
+	return c.eng.opts.Services, nil
+}
+
+// ProjectID is the project of the running workflow ("" when unknown).
+func (c *nodeContext) ProjectID() string {
+	if c.ex.WorkflowID == "" {
+		return ""
+	}
+	wf, err := c.eng.store.Workflow(c.ctx, c.ex.WorkspaceID, c.ex.WorkflowID)
+	if err != nil {
+		return ""
+	}
+	return wf.ProjectID
+}
+
 func (c *nodeContext) Docker() (*docker.Client, error) {
 	if c.eng.opts.Docker == nil {
 		return nil, errors.New("Docker is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_DOCKER=true)")

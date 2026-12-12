@@ -48,7 +48,7 @@ func All() []nodes.Node {
 		httpRequest(), llmNode(), sshCommand(), shellCommand(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
-		ctrContainer(), ctrImage(),
+		ctrContainer(), ctrImage(), serviceNode(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
 	}
 }

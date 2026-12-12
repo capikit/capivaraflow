@@ -7,6 +7,7 @@ package container
 import (
 	"context"
 	"errors"
+	"net"
 	"time"
 
 	"llmflow/internal/oci"
@@ -134,6 +135,8 @@ type Engine interface {
 	List(ctx context.Context, labels map[string]string, all bool) ([]Info, error)
 	Logs(ctx context.Context, id string, tail int) ([]LogLine, error)
 	Wait(ctx context.Context, id string) (int, error)
+	// Dial connects to a TCP port inside a running container.
+	Dial(ctx context.Context, id string, port int) (net.Conn, error)
 	Images(ctx context.Context) ([]ImageInfo, error)
 	RemoveImage(ctx context.Context, name string) error
 }

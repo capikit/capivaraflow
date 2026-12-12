@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"llmflow/internal/container"
+	"llmflow/internal/orchestrator"
 	"log/slog"
 	"net"
 	"net/http"
@@ -40,6 +42,11 @@ type Deps struct {
 	SecureCookies bool
 	Version       string
 	SPA           http.Handler
+	// Containers and Orchestrator are nil when containers are unavailable.
+	Containers   container.Engine
+	Orchestrator *orchestrator.Orchestrator
+	// ContainerNote explains limits that are not enforced.
+	ContainerNote string
 }
 
 // Server holds the HTTP handlers.
@@ -151,6 +158,21 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/providers/{id}/models", s.need(domain.ActView, s.providerModels))
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
+				r.Get("/infra", s.need(domain.ActView, s.infraStatus))
+				r.Get("/services", s.need(domain.ActView, s.listServices))
+				r.Route("/services/{sid}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getService))
+					r.Get("/logs", s.need(domain.ActView, s.serviceLogs))
+					r.Post("/{action:restart|stop|start}", s.need(domain.ActEdit, s.serviceAction))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteService))
+				})
+				r.Get("/containers", s.need(domain.ActView, s.listContainers))
+				r.Route("/containers/{cid}", func(r chi.Router) {
+					r.Get("/logs", s.need(domain.ActView, s.containerLogs))
+					r.Post("/{action:stop|start}", s.need(domain.ActEdit, s.containerAction))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteContainer))
+				})
+				r.Get("/images", s.need(domain.ActView, s.listImages))
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {

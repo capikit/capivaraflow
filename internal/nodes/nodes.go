@@ -182,6 +182,10 @@ type Context interface {
 	Docker() (*docker.Client, error)
 	// Containers returns llmflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
+	// Services returns the orchestrator that keeps services running.
+	Services() (Services, error)
+	// ProjectID is the project of the running workflow.
+	ProjectID() string
 	WorkflowID() string
 	// CallWorkflow runs another workflow of the workspace with items as its
 	// input and returns the items its last steps produced.
@@ -412,4 +416,16 @@ func RiskFor(d Descriptor, n domain.Node) Risk {
 		return r
 	}
 	return d.Risk
+}
+
+// Services keeps long-running services in their desired state.
+type Services interface {
+	Apply(ctx context.Context, svc domain.Service) (domain.Service, bool, error)
+	Remove(ctx context.Context, workspaceID, idOrName string) (bool, error)
+	Restart(ctx context.Context, workspaceID, idOrName string) (domain.Service, error)
+	Status(svc domain.Service) domain.ServiceStatus
+	WaitReady(ctx context.Context, svc domain.Service) (domain.ServiceStatus, error)
+	Logs(ctx context.Context, svc domain.Service, tail int) ([]container.LogLine, error)
+	Get(ctx context.Context, workspaceID, idOrName string) (domain.Service, error)
+	List(ctx context.Context, workspaceID, projectID string) ([]domain.Service, error)
 }

@@ -156,6 +156,29 @@ services) through `container.Engine`. Two implementations, picked by `container_
 
 Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name>/`).
 
+## Services (orchestrator)
+
+A **service** (`domain.Service`, table `services`) is a long-running workload declared
+by its desired state: image, command, environment, volumes, network, replicas, ports,
+restart policy, limits. It is a simplified Kubernetes Deployment + Service. Workflows
+declare services with the *Service* node (`service.manage`, idempotent `apply`); from
+then on `internal/orchestrator` keeps them running with no workflow involved:
+
+- a control loop (every 5 s, or at once after a change) compares each service with its
+  containers (label `io.llmflow.service`, spec hash in `io.llmflow.spec`);
+- missing replicas are started; stopped ones restart per policy (`always`,
+  `on-failure`, `never`) with exponential backoff;
+- a spec change is a rolling update: new replicas start first, old ones are removed
+  once the new ones run, so the service never goes down;
+- each service port is a listener owned by llmflow (127.0.0.1, or all interfaces when
+  `public`) that spreads connections over the running replicas
+  (`container.Engine.Dial`), so replicas need no host ports of their own;
+- containers of deleted services are removed; every action is audited (actor
+  `system`).
+
+The *Infrastructure* page shows services, containers and images, with logs and
+start/stop/restart/delete.
+
 ## Docker integration
 
 `internal/docker` is a small Docker Engine API client over the daemon socket (standard

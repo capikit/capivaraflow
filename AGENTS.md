@@ -89,6 +89,7 @@ internal/nodes          Node interface, registry; core/ (logic, data, triggers),
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
 internal/oci            OCI image registry client and image store (pull, import, unpack)
+internal/orchestrator   keeps services in their desired state (replicas, restarts, rolling updates, ports)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA, Codex CLI)
