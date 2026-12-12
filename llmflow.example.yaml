@@ -1,0 +1,38 @@
+# llmflow configuration. Copy to llmflow.yaml (current dir,
+# ~/.config/llmflow/ or /etc/llmflow/) or pass --config path.
+# Every key can also be set as an environment variable: LLMFLOW_ + key in
+# upper case with "." replaced by "_" (db.dsn -> LLMFLOW_DB_DSN).
+# Precedence: flags > environment > this file > defaults.
+
+address: 127.0.0.1
+port: "7731"
+data_dir: data
+workers: 8
+
+db:
+  driver: sqlite          # sqlite | postgres | mysql
+  dsn: ""                 # empty = data/llmflow.db
+  # dsn: postgres://llmflow:secret@localhost:5432/llmflow?sslmode=disable
+  # dsn: llmflow:secret@tcp(localhost:3306)/llmflow?parseTime=true&loc=UTC
+
+# encryption_key: base64 of 32 random bytes; empty = generated in data_dir/secret.key
+secure_cookies: false     # true behind HTTPS
+auto_migrate: true
+
+log:
+  format: text            # text | json
+  level: info             # debug | info | warn | error
+
+exec:
+  timeout: 30m
+  retention_days: 30
+
+allow_local_shell: false  # enables the "Shell command" node on this host
+allowed_env: []           # host variables readable as $env in expressions
+
+llm:
+  default_model: ""
+  anthropic_api_key: ""   # or ANTHROPIC_API_KEY
+  openai_api_key: ""      # or OPENAI_API_KEY
+  openai_base_url: https://api.openai.com/v1
+  ollama_base_url: ""     # e.g. http://localhost:11434

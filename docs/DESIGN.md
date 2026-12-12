@@ -67,7 +67,8 @@ llmflow/
 ├── docs/
 ├── internal/
 │   ├── app/                   # composition root: NewApp, Run, wiring de dependências
-│   ├── config/                # env + arquivo opcional + flags
+│   ├── cli/                   # comandos cobra
+│   ├── config/                # viper: flags > env > llmflow.yaml > padrões
 │   ├── domain/                # entidades e regras puras (sem I/O)
 │   │   ├── workflow/          # Workflow, Node, Edge, Version, validação de grafo
 │   │   ├── execution/         # Execution, NodeRun, Status
@@ -470,8 +471,10 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 
 ## 14. Configuração e observabilidade
 
-- **Configuração:** variáveis `LLMFLOW_*`, com arquivo opcional `llmflow.yaml` e flags com
-  precedência maior. Endereço padrão: `127.0.0.1:7731`.
+- **Configuração:** **viper**: flags > variáveis `LLMFLOW_*` > `llmflow.yaml` > padrões
+  (exemplo em `llmflow.example.yaml`; `llmflow config` mostra o efetivo). CLI com **cobra**
+  (`serve`, `migrate [status]`, `user create`, `config`, `version`, `completion`).
+  Endereço padrão: `127.0.0.1:7731`.
 - **Logs:** `log/slog` (texto em dev, JSON em produção).
 - **Métricas:** Prometheus em `/metrics` (execuções, duração, fila, tokens).
 - **Futuro:** traces OpenTelemetry.

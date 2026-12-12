@@ -24,14 +24,14 @@ import (
 
 // Env is the data visible to an expression.
 type Env struct {
-	JSON      map[string]any            // $json: current item
-	Items     []map[string]any          // $input.all()
-	ItemIndex int                       // $itemIndex
+	JSON      map[string]any              // $json: current item
+	Items     []map[string]any            // $input.all()
+	ItemIndex int                         // $itemIndex
 	Nodes     map[string][]map[string]any // outputs of executed nodes (main port)
-	Vars      map[string]any            // $vars
-	EnvVars   map[string]any            // $env (allow-listed)
-	Execution map[string]any            // $execution
-	Workflow  map[string]any            // $workflow
+	Vars      map[string]any              // $vars
+	EnvVars   map[string]any              // $env (allow-listed)
+	Execution map[string]any              // $execution
+	Workflow  map[string]any              // $workflow
 }
 
 // Engine evaluates expressions and scripts.
@@ -178,18 +178,9 @@ func (e *Engine) compile(expr string) (*goja.Program, error) {
 }
 
 func (e *Engine) run(ctx context.Context, rt *goja.Runtime, prog *goja.Program) (v goja.Value, err error) {
-	stop := make(chan struct{})
-	defer close(stop)
-	timer := time.AfterFunc(e.timeout, func() { rt.Interrupt("timeout") })
-	defer timer.Stop()
-	go func() {
-		select {
-		case <-ctx.Done():
-			rt.Interrupt("canceled")
-		case <-stop:
-		}
-	}()
-	defer rt.ClearInterrupt()
+	rt.ClearInterrupt()
+	release := watch(ctx, rt, e.timeout)
+	defer release()
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("script panic: %v", r)
@@ -237,17 +228,8 @@ func (e *Engine) RunCode(ctx context.Context, code string, env *Env, logf func(s
 	if err != nil {
 		return nil, fmt.Errorf("syntax error: %w", cleanErr(err))
 	}
-	timer := time.AfterFunc(e.timeout*10, func() { rt.Interrupt("timeout") })
-	defer timer.Stop()
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		select {
-		case <-ctx.Done():
-			rt.Interrupt("canceled")
-		case <-stop:
-		}
-	}()
+	release := watch(ctx, rt, e.timeout*10)
+	defer release()
 	v, err := rt.RunProgram(prog)
 	if err != nil {
 		return nil, cleanErr(err)
@@ -464,4 +446,30 @@ func truncate(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// watch interrupts rt on timeout or context cancellation. The returned
+// release stops the watchers, waits for them to exit and only then clears
+// any interrupt, so a pooled runtime never carries a stale interrupt into
+// its next use.
+func watch(ctx context.Context, rt *goja.Runtime, timeout time.Duration) func() {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTimer(timeout)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+			rt.Interrupt("canceled")
+		case <-t.C:
+			rt.Interrupt("timeout")
+		case <-stop:
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+		rt.ClearInterrupt()
+	}
 }

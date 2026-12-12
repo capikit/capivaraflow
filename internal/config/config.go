@@ -1,12 +1,17 @@
-// Package config loads runtime configuration from environment variables.
+// Package config loads runtime configuration with viper. Values come from,
+// in order of precedence: command-line flags, LLMFLOW_* environment
+// variables, a YAML config file (llmflow.yaml) and the defaults below.
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
 )
 
 // Config holds every runtime setting of the application.
@@ -24,78 +29,153 @@ type Config struct {
 	LogFormat     string // text | json
 	LogLevel      string
 
-	ExecTimeout      time.Duration
-	AllowLocalShell  bool
-	AllowedEnvVars   []string
-	AutoMigrate      bool
-	DefaultLLMModel  string
-	AnthropicAPIKey  string
-	OpenAIAPIKey     string
-	OpenAIBaseURL    string
-	OllamaBaseURL    string
+	ExecTimeout       time.Duration
+	ExecRetentionDays int
+	AllowLocalShell   bool
+	AllowedEnvVars    []string
+	AutoMigrate       bool
+	DefaultLLMModel   string
+	AnthropicAPIKey   string
+	OpenAIAPIKey      string
+	OpenAIBaseURL     string
+	OllamaBaseURL     string
+
+	// File is the config file that was read, if any.
+	File string
 }
 
-// Load reads configuration from LLMFLOW_* variables with sane defaults.
-func Load() *Config {
-	dataDir := env("LLMFLOW_DATA_DIR", "data")
-	cfg := &Config{
-		Address:         env("LLMFLOW_ADDRESS", "127.0.0.1"),
-		Port:            env("LLMFLOW_PORT", "7731"),
-		DataDir:         dataDir,
-		DBDriver:        strings.ToLower(env("LLMFLOW_DB_DRIVER", "sqlite")),
-		DBDSN:           env("LLMFLOW_DB_DSN", ""),
-		EncryptionKey:   env("LLMFLOW_ENCRYPTION_KEY", ""),
-		Workers:         envInt("LLMFLOW_WORKERS", 8),
-		SecureCookies:   envBool("LLMFLOW_SECURE_COOKIES", false),
-		LogFormat:       env("LLMFLOW_LOG_FORMAT", "text"),
-		LogLevel:        env("LLMFLOW_LOG_LEVEL", "info"),
-		ExecTimeout:     envDuration("LLMFLOW_EXEC_TIMEOUT", 30*time.Minute),
-		AllowLocalShell: envBool("LLMFLOW_ALLOW_LOCAL_SHELL", false),
-		AutoMigrate:     envBool("LLMFLOW_AUTO_MIGRATE", true),
-		DefaultLLMModel: env("LLMFLOW_DEFAULT_MODEL", ""),
-		AnthropicAPIKey: os.Getenv("ANTHROPIC_API_KEY"),
-		OpenAIAPIKey:    os.Getenv("OPENAI_API_KEY"),
-		OpenAIBaseURL:   env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-		OllamaBaseURL:   env("OLLAMA_BASE_URL", ""),
+// Defaults lists every key with its default value. Nested keys map to
+// environment variables with "." replaced by "_" (db.dsn -> LLMFLOW_DB_DSN).
+var defaults = map[string]any{
+	"address":               "127.0.0.1",
+	"port":                  "7731",
+	"data_dir":              "data",
+	"db.driver":             "sqlite",
+	"db.dsn":                "",
+	"encryption_key":        "",
+	"workers":               8,
+	"secure_cookies":        false,
+	"log.format":            "text",
+	"log.level":             "info",
+	"exec.timeout":          "30m",
+	"exec.retention_days":   30,
+	"allow_local_shell":     false,
+	"allowed_env":           []string{},
+	"auto_migrate":          true,
+	"llm.default_model":     "",
+	"llm.anthropic_api_key": "",
+	"llm.openai_api_key":    "",
+	"llm.openai_base_url":   "https://api.openai.com/v1",
+	"llm.ollama_base_url":   "",
+}
+
+// New creates a viper instance with defaults and environment binding.
+// Flags are bound to it by the commands; ReadFile adds the config file.
+func New() *viper.Viper {
+	v := viper.New()
+	for k, d := range defaults {
+		v.SetDefault(k, d)
 	}
-	if v := os.Getenv("LLMFLOW_ALLOWED_ENV"); v != "" {
-		for _, s := range strings.Split(v, ",") {
-			if s = strings.TrimSpace(s); s != "" {
-				cfg.AllowedEnvVars = append(cfg.AllowedEnvVars, s)
+	v.SetEnvPrefix("LLMFLOW")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+	// Conventional provider variables work too.
+	_ = v.BindEnv("llm.anthropic_api_key", "LLMFLOW_LLM_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+	_ = v.BindEnv("llm.openai_api_key", "LLMFLOW_LLM_OPENAI_API_KEY", "OPENAI_API_KEY")
+	_ = v.BindEnv("llm.openai_base_url", "LLMFLOW_LLM_OPENAI_BASE_URL", "OPENAI_BASE_URL")
+	_ = v.BindEnv("llm.ollama_base_url", "LLMFLOW_LLM_OLLAMA_BASE_URL", "OLLAMA_BASE_URL")
+	_ = v.BindEnv("llm.default_model", "LLMFLOW_LLM_DEFAULT_MODEL", "LLMFLOW_DEFAULT_MODEL")
+	return v
+}
+
+// ReadFile loads configFile, or searches for llmflow.yaml in the current
+// directory, the user config directory and /etc/llmflow. A missing file is
+// only an error when it was named explicitly.
+func ReadFile(v *viper.Viper, configFile string) error {
+	if configFile != "" {
+		v.SetConfigFile(configFile)
+	} else {
+		v.SetConfigName("llmflow")
+		v.SetConfigType("yaml")
+		v.AddConfigPath(".")
+		if dir, err := os.UserConfigDir(); err == nil {
+			v.AddConfigPath(filepath.Join(dir, "llmflow"))
+		}
+		v.AddConfigPath("/etc/llmflow")
+	}
+	if err := v.ReadInConfig(); err != nil {
+		var nf viper.ConfigFileNotFoundError
+		if configFile != "" || !errors.As(err, &nf) {
+			return err
+		}
+	}
+	return nil
+}
+
+// BindServeFlags registers the flags of the serve command and binds them.
+func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
+	fs.String("address", "127.0.0.1", "address to listen on")
+	fs.String("port", "7731", "port to listen on")
+	fs.String("data-dir", "data", "directory for the SQLite database, secret key and files")
+	fs.Int("workers", 8, "number of workflow worker goroutines")
+	_ = v.BindPFlag("address", fs.Lookup("address"))
+	_ = v.BindPFlag("port", fs.Lookup("port"))
+	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
+	_ = v.BindPFlag("workers", fs.Lookup("workers"))
+}
+
+// BindDBFlags registers database flags shared by every command.
+func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
+	fs.String("db-driver", "sqlite", "database driver: sqlite, postgres or mysql")
+	fs.String("db-dsn", "", "database connection string (default: SQLite file in the data dir)")
+	_ = v.BindPFlag("db.driver", fs.Lookup("db-driver"))
+	_ = v.BindPFlag("db.dsn", fs.Lookup("db-dsn"))
+}
+
+// Load builds the Config from a viper instance.
+func Load(v *viper.Viper) *Config {
+	cfg := &Config{
+		Address:           v.GetString("address"),
+		Port:              v.GetString("port"),
+		DataDir:           v.GetString("data_dir"),
+		DBDriver:          strings.ToLower(v.GetString("db.driver")),
+		DBDSN:             v.GetString("db.dsn"),
+		EncryptionKey:     v.GetString("encryption_key"),
+		Workers:           v.GetInt("workers"),
+		SecureCookies:     v.GetBool("secure_cookies"),
+		LogFormat:         v.GetString("log.format"),
+		LogLevel:          v.GetString("log.level"),
+		ExecTimeout:       v.GetDuration("exec.timeout"),
+		ExecRetentionDays: v.GetInt("exec.retention_days"),
+		AllowLocalShell:   v.GetBool("allow_local_shell"),
+		AutoMigrate:       v.GetBool("auto_migrate"),
+		DefaultLLMModel:   v.GetString("llm.default_model"),
+		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),
+		OpenAIAPIKey:      v.GetString("llm.openai_api_key"),
+		OpenAIBaseURL:     v.GetString("llm.openai_base_url"),
+		OllamaBaseURL:     strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
+		File:              v.ConfigFileUsed(),
+	}
+	// allowed_env accepts a YAML list or a comma-separated env value.
+	for _, s := range v.GetStringSlice("allowed_env") {
+		for _, p := range strings.Split(s, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				cfg.AllowedEnvVars = append(cfg.AllowedEnvVars, p)
 			}
 		}
 	}
+	if cfg.Workers <= 0 {
+		cfg.Workers = 8
+	}
+	if cfg.ExecTimeout <= 0 {
+		cfg.ExecTimeout = 30 * time.Minute
+	}
+	if cfg.ExecRetentionDays <= 0 {
+		cfg.ExecRetentionDays = 30
+	}
 	if cfg.DBDSN == "" && cfg.DBDriver == "sqlite" {
-		cfg.DBDSN = "file:" + filepath.Join(dataDir, "llmflow.db") +
+		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "llmflow.db") +
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
 	}
 	return cfg
-}
-
-func env(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-func envInt(key string, def int) int {
-	if v, err := strconv.Atoi(os.Getenv(key)); err == nil && v > 0 {
-		return v
-	}
-	return def
-}
-
-func envBool(key string, def bool) bool {
-	if v, err := strconv.ParseBool(os.Getenv(key)); err == nil {
-		return v
-	}
-	return def
-}
-
-func envDuration(key string, def time.Duration) time.Duration {
-	if v, err := time.ParseDuration(os.Getenv(key)); err == nil && v > 0 {
-		return v
-	}
-	return def
 }

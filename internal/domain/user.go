@@ -50,7 +50,7 @@ type Action string
 
 const (
 	ActView            Action = "view"
-	ActEdit            Action = "edit"    // workflows, conversations, executions
+	ActEdit            Action = "edit" // workflows, conversations, executions
 	ActManageCreds     Action = "credentials"
 	ActManageMembers   Action = "members"
 	ActManageWorkspace Action = "workspace"

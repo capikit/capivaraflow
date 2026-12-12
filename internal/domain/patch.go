@@ -11,16 +11,16 @@ type PatchOp struct {
 	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node
 
 	// add_node / update_node
-	ID         string           `json:"id,omitempty"`
-	Type       string           `json:"type,omitempty"`
-	Name       string           `json:"name,omitempty"`
-	Params     map[string]any   `json:"params,omitempty"`
-	Position   *Position        `json:"position,omitempty"`
-	Disabled   *bool            `json:"disabled,omitempty"`
-	Notes      *string          `json:"notes,omitempty"`
-	Credential *string          `json:"credential,omitempty"`
-	PinnedData []map[string]any `json:"pinnedData,omitempty"`
-	ReplaceParams bool          `json:"replaceParams,omitempty"`
+	ID            string           `json:"id,omitempty"`
+	Type          string           `json:"type,omitempty"`
+	Name          string           `json:"name,omitempty"`
+	Params        map[string]any   `json:"params,omitempty"`
+	Position      *Position        `json:"position,omitempty"`
+	Disabled      *bool            `json:"disabled,omitempty"`
+	Notes         *string          `json:"notes,omitempty"`
+	Credential    *string          `json:"credential,omitempty"`
+	PinnedData    []map[string]any `json:"pinnedData,omitempty"`
+	ReplaceParams bool             `json:"replaceParams,omitempty"`
 
 	// connect / disconnect
 	Source     string `json:"source,omitempty"`

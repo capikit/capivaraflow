@@ -9,3 +9,12 @@ roda sozinho (cron, webhooks, eventos).
 - **Banco:** SQLite (padrão), Postgres ou MySQL/MariaDB
 
 > Em fase de design. Veja [docs/DESIGN.md](docs/DESIGN.md).
+
+## Rodando
+
+```bash
+go build -o dist/llmflow . && ./dist/llmflow        # http://127.0.0.1:7731
+```
+
+Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
+[llmflow.example.yaml](llmflow.example.yaml)); `llmflow config` mostra os valores efetivos.

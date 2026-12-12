@@ -103,7 +103,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bus := eventbus.New()
 	mgr := llm.NewManager(st, vault, llm.EnvConfig{AnthropicKey: cfg.AnthropicAPIKey, OpenAIKey: cfg.OpenAIAPIKey,
-		OpenAIBaseURL: cfg.OpenAIBaseURL, OllamaBaseURL: strings.TrimRight(cfg.OllamaBaseURL, "/"), DefaultModel: cfg.DefaultLLMModel})
+		OpenAIBaseURL: cfg.OpenAIBaseURL, OllamaBaseURL: cfg.OllamaBaseURL, DefaultModel: cfg.DefaultLLMModel})
 	envVars := map[string]any{}
 	for _, k := range cfg.AllowedEnvVars {
 		envVars[k] = os.Getenv(k)
@@ -139,7 +139,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		a.Log.Info("llmflow is running", "url", "http://"+srv.Addr, "database", a.Store.Driver(), "version", Version)
+		a.Log.Info("llmflow is running", "url", "http://"+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -163,13 +163,7 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) maintenance(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
-	retention := 30 * 24 * time.Hour
-	if v := os.Getenv("LLMFLOW_EXEC_RETENTION_DAYS"); v != "" {
-		var d int
-		if _, err := fmt.Sscan(v, &d); err == nil && d > 0 {
-			retention = time.Duration(d) * 24 * time.Hour
-		}
-	}
+	retention := time.Duration(a.Cfg.ExecRetentionDays) * 24 * time.Hour
 	for {
 		_ = a.Store.PurgeExpiredSessions(ctx)
 		if err := a.Store.PurgeExecutions(ctx, time.Now().Add(-retention)); err != nil {

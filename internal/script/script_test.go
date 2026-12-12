@@ -11,14 +11,14 @@ func TestTemplate(t *testing.T) {
 	env := &Env{JSON: map[string]any{"name": "Ana", "total": 750, "items": []any{map[string]any{"p": 10}, map[string]any{"p": 200}}},
 		Nodes: map[string][]map[string]any{"Pedidos": {{"id": 1}}}}
 	cases := map[string]any{
-		"Olá {{ $json.name }}!":                        "Olá Ana!",
-		"{{ $json.total }}":                             750,
-		"{{ $json.total > 500 ? 'VIP' : 'normal' }}":    "VIP",
+		"Olá {{ $json.name }}!":                           "Olá Ana!",
+		"{{ $json.total }}":                               750,
+		"{{ $json.total > 500 ? 'VIP' : 'normal' }}":      "VIP",
 		"{{ $json.items.filter(i => i.p > 100).length }}": int64(1),
-		"{{ $node['Pedidos'].json.id }}":                int64(1),
-		"{{ $('Pedidos').json.id + 1 }}":                int64(2),
-		"{{ $json.missing }}":                           nil,
-		"{{ $h.slug('Olá Mundo!') }}":                   "ol-mundo",
+		"{{ $node['Pedidos'].json.id }}":                  int64(1),
+		"{{ $('Pedidos').json.id + 1 }}":                  int64(2),
+		"{{ $json.missing }}":                             nil,
+		"{{ $h.slug('Olá Mundo!') }}":                     "ol-mundo",
 	}
 	for tpl, want := range cases {
 		got, err := e.Template(context.Background(), tpl, env)
