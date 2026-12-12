@@ -1,0 +1,94 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/eventbus"
+)
+
+// MaxCallDepth limits how deep workflows may call each other, so a workflow
+// that calls itself cannot run forever.
+const MaxCallDepth = 8
+
+type depthKey struct{}
+
+func callDepth(ctx context.Context) int {
+	d, _ := ctx.Value(depthKey{}).(int)
+	return d
+}
+
+// callWorkflow runs another workflow of the same workspace inline, as a child
+// execution recorded under the callee, and returns the items its last steps
+// produced. Production runs use the callee's published version; a draft run
+// (testing in the editor) may call a callee that has not been published yet.
+func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, workflowID string, items []domain.Item) ([]domain.Item, error) {
+	depth := callDepth(ctx) + 1
+	if depth > MaxCallDepth {
+		return nil, fmt.Errorf("workflows called each other more than %d levels deep", MaxCallDepth)
+	}
+	if workflowID == "" {
+		return nil, errors.New("choose the workflow to call")
+	}
+	wf, err := e.store.Workflow(ctx, parent.WorkspaceID, workflowID)
+	if err != nil {
+		return nil, fmt.Errorf("workflow %q not found in this workspace", workflowID)
+	}
+	child := &domain.Execution{WorkspaceID: parent.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeSubflow,
+		CreatedBy: parent.CreatedBy, Status: domain.StatusRunning,
+		TriggerData: map[string]any{"calledBy": parent.WorkflowID, "parentExecutionId": parent.ID}}
+	switch {
+	case wf.PublishedVersionID != nil:
+		v, err := e.store.Version(ctx, *wf.PublishedVersionID)
+		if err != nil {
+			return nil, fmt.Errorf("load published version of %q: %w", wf.Name, err)
+		}
+		child.VersionID, child.Graph = wf.PublishedVersionID, v.Graph
+	case parent.VersionID == nil:
+		child.Graph = wf.Graph
+	default:
+		return nil, fmt.Errorf("workflow %q is not published yet", wf.Name)
+	}
+	if items == nil {
+		items = []domain.Item{}
+	}
+	child.Input = items
+
+	if err := e.store.CreateExecution(ctx, child); err != nil {
+		return nil, err
+	}
+	started := time.Now()
+	_ = e.store.MarkExecutionRunning(ctx, child.ID, started)
+	topic := eventbus.WorkflowTopic(wf.ID)
+	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": child.ID, "mode": child.Mode})
+
+	runs, out, runErr := e.runGraph(context.WithValue(ctx, depthKey{}, depth), child)
+
+	status, msg := domain.StatusSuccess, ""
+	if runErr != nil {
+		status, msg = domain.StatusError, runErr.Error()
+		if errors.Is(ctx.Err(), context.Canceled) {
+			status, msg = domain.StatusCanceled, "canceled"
+		}
+	}
+	saveCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := e.store.SaveNodeRuns(saveCtx, runs); err != nil {
+		e.log.Error("save node runs", "execution", child.ID, "error", err)
+	}
+	if err := e.store.FinishExecution(saveCtx, child.ID, status, msg, time.Now()); err != nil {
+		e.log.Error("finish execution", "execution", child.ID, "error", err)
+	}
+	e.bus.Publish(topic, "execution.finished", map[string]any{"executionId": child.ID, "status": status, "error": msg,
+		"durationMs": time.Since(started).Milliseconds()})
+	if runErr != nil {
+		return nil, fmt.Errorf("workflow %q failed: %w", wf.Name, runErr)
+	}
+	if out == nil {
+		out = []domain.Item{}
+	}
+	return out, nil
+}

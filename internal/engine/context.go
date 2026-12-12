@@ -222,3 +222,7 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 func (c *nodeContext) Log(format string, args ...any) {
 	c.eng.log.Debug(fmt.Sprintf(format, args...), slog.String("node", c.node.Name), slog.String("execution", c.ex.ID))
 }
+
+func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {
+	return c.eng.callWorkflow(c.ctx, c.ex, workflowID, items)
+}

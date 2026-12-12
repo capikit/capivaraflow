@@ -28,6 +28,7 @@ const (
 	ModeSchedule ExecMode = "schedule"
 	ModeWebhook  ExecMode = "webhook"
 	ModeAgent    ExecMode = "agent"
+	ModeSubflow  ExecMode = "subworkflow" // called by another workflow
 )
 
 // Execution is one run of a workflow.
@@ -41,12 +42,15 @@ type Execution struct {
 	Graph       Graph          `json:"graph"`
 	TriggerData map[string]any `json:"triggerData,omitempty"`
 	StartNode   string         `json:"startNode,omitempty"`
-	Error       string         `json:"error,omitempty"`
-	CreatedBy   string         `json:"createdBy,omitempty"`
-	CreatedAt   time.Time      `json:"createdAt"`
-	StartedAt   *time.Time     `json:"startedAt"`
-	FinishedAt  *time.Time     `json:"finishedAt"`
-	NodeRuns    []NodeRun      `json:"nodeRuns,omitempty"`
+	// Input, when set, replaces TriggerData as the start items. It is used
+	// for workflows called by other workflows and is not persisted.
+	Input      []Item     `json:"-"`
+	Error      string     `json:"error,omitempty"`
+	CreatedBy  string     `json:"createdBy,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	StartedAt  *time.Time `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt"`
+	NodeRuns   []NodeRun  `json:"nodeRuns,omitempty"`
 }
 
 // Item is one record flowing between nodes.

@@ -55,6 +55,7 @@ const (
 	TCode       ParamType = "code"
 	TCollection ParamType = "collection" // list of objects described by Fields
 	TKeyValue   ParamType = "keyvalue"   // list of {name, value}
+	TWorkflow   ParamType = "workflow"   // id of another workflow in the workspace
 )
 
 // Option is a choice of an options parameter.
@@ -169,6 +170,9 @@ type Context interface {
 	// Credential decrypts the node's credential.
 	Credential() (string, map[string]any, error)
 	LLM() LLM
+	// CallWorkflow runs another workflow of the workspace with items as its
+	// input and returns the items its last steps produced.
+	CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error)
 	Log(format string, args ...any)
 	AllowLocalShell() bool
 }

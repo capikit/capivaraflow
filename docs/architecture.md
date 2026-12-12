@@ -51,6 +51,11 @@ Nothing runs as a separate service.
 - **Workspace**: the tenant boundary. Every workflow, connection, provider and data key
   belongs to one. Members have roles (owner, admin, editor, viewer). Permissions are
   checked by `domain.Act*` actions in `api.need`.
+- **Project / Folder**: a project groups work inside a workspace, like a repository,
+  and holds nested folders (`domain/project.go`). Every workflow has a `projectId`
+  and a `folderId` (empty = project root). A workspace always has at least one project;
+  new workspaces get "General", and the migration moved older workflows into it.
+  Folder and project deletes refuse when they are not empty.
 - **Workflow**: has a draft `Graph` and published `Version`s. Triggers only run the
   published version. `active` toggles its triggers.
 - **Graph**: `Nodes` (id, type, name, params, position, disabled, pinned data) and
@@ -62,7 +67,7 @@ Nothing runs as a separate service.
   (`domain.Item = map[string]any`). A node receives a list of items on each input port
   and returns lists per output port (`nodes.Result`).
 - **Execution**: one run of a workflow:
-  - mode: `manual`, `schedule`, `webhook` or `agent`;
+  - mode: `manual`, `schedule`, `webhook`, `agent` or `subworkflow`;
   - status: `queued`, then `running` (or `waiting`), then `success`, `error` or `canceled`;
   - one `NodeRun` per executed node, holding its input and output samples.
 - **Conversation / Message**: the chat with the assistant for one workflow. Messages
@@ -115,6 +120,17 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 - **cron** schedules, through robfig/cron;
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens.
+
+**Workflows calling workflows**:
+- A workflow that starts with `trigger.called` is a reusable unit.
+- The `flow.call` block runs it **inline** (`engine/subflow.go`), once with all items or
+  once per item. The callee's items become the call's output: the main output of the
+  callee's steps that have no outgoing connection.
+- The callee is recorded as its own execution (mode `subworkflow`, trigger data names
+  the caller).
+- Production runs use the callee's published version. A draft run may call an
+  unpublished callee's draft.
+- Calls nest at most `engine.MaxCallDepth` (8) levels, which stops runaway recursion.
 
 ## AI assistant
 

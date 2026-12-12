@@ -29,6 +29,8 @@ type Store interface {
 	QueuedExecutionIDs(ctx context.Context) ([]string, error)
 	FailInterruptedExecutions(ctx context.Context) (int64, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
+	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
+	Version(ctx context.Context, id string) (domain.WorkflowVersion, error)
 }
 
 // Options tune the engine.
@@ -38,8 +40,8 @@ type Options struct {
 	NodeParallelism int
 	AllowLocalShell bool
 	// Python runs Python Code nodes; nil means Python is disabled.
-	Python *script.Python
-	EnvVars         map[string]any
+	Python  *script.Python
+	EnvVars map[string]any
 }
 
 // Engine runs executions.
@@ -201,7 +203,7 @@ func (e *Engine) execute(parent context.Context, id string) {
 	topic := eventbus.WorkflowTopic(ex.WorkflowID)
 	e.bus.Publish(topic, "execution.started", map[string]any{"executionId": id, "mode": ex.Mode})
 
-	runs, runErr := e.runGraph(ctx, &ex)
+	runs, _, runErr := e.runGraph(ctx, &ex)
 
 	status := domain.StatusSuccess
 	msg := ""
@@ -236,14 +238,16 @@ type nodeResult struct {
 
 // runGraph schedules nodes by readiness. Only this goroutine mutates the
 // scheduling state; node goroutines report back on a channel.
-func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.NodeRun, error) {
+// It also returns the main output of the steps that ran last (those with no
+// outgoing connection), which is what a called workflow gives back.
+func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.NodeRun, []domain.Item, error) {
 	g := ex.Graph
 	if err := g.Validate(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	starts := e.startNodes(ex)
 	if len(starts) == 0 {
-		return nil, errors.New("the workflow has no nodes to run")
+		return nil, nil, errors.New("the workflow has no nodes to run")
 	}
 	reach := map[string]bool{}
 	stack := append([]string{}, starts...)
@@ -273,6 +277,10 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 	if ex.TriggerData != nil {
 		trigger = []domain.Item{ex.TriggerData}
 	}
+	if ex.Input != nil {
+		trigger = ex.Input
+	}
+	var leaf []domain.Item
 	isStart := map[string]bool{}
 	for _, s := range starts {
 		isStart[s] = true
@@ -350,6 +358,9 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 			outputs[node.Name] = firstPort(res.out, e.outputsOf(*node))
 		}
 		outMu.Unlock()
+		if len(g.Outgoing(res.nodeID)) == 0 && node != nil {
+			leaf = append(leaf, firstPort(res.out, e.outputsOf(*node))...)
+		}
 		for _, ed := range g.Outgoing(res.nodeID) {
 			if !reach[ed.Target] {
 				continue
@@ -364,7 +375,7 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 			}
 		}
 	}
-	return runs, firstErr
+	return runs, leaf, firstErr
 }
 
 func firstPort(r nodes.Result, ports []string) []domain.Item {
@@ -398,7 +409,10 @@ func (e *Engine) startNodes(ex *domain.Execution) []string {
 			continue
 		}
 		if t, ok := e.reg.Get(n.Type); ok && t.Descriptor().Kind == nodes.KindTrigger {
-			if n.Type == "trigger.manual" {
+			if n.Type == "trigger.called" && ex.Mode == domain.ModeSubflow {
+				return []string{n.ID}
+			}
+			if n.Type == "trigger.manual" && ex.Mode != domain.ModeSubflow {
 				return []string{n.ID}
 			}
 			triggers = append(triggers, n.ID)

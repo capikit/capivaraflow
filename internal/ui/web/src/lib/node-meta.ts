@@ -1,7 +1,7 @@
 import {
 	ArrowUpDown, CircleDashed, Clock, Code, Filter, GitBranch, Globe, Group, Hammer, KeyRound, ListEnd, Mail,
 	Merge, MessageSquare, PenLine, Play, Send, Server, Sparkles, Split, Terminal, Timer, Ungroup, Webhook,
-	Workflow, Box, ListFilter, Layers
+	Workflow, Box, ListFilter, Layers, CornerDownRight
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
@@ -11,7 +11,7 @@ const icons: Record<string, Component<any>> = {
 	'git-branch': GitBranch, globe: Globe, group: Group, hammer: Hammer, 'key-round': KeyRound, 'list-end': ListEnd,
 	mail: Mail, merge: Merge, 'message-square': MessageSquare, 'pen-line': PenLine, play: Play, send: Send,
 	server: Server, sparkles: Sparkles, split: Split, terminal: Terminal, timer: Timer, ungroup: Ungroup,
-	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers
+	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers, 'corner-down-right': CornerDownRight
 };
 
 export function iconFor(name: string | undefined): Component<any> {

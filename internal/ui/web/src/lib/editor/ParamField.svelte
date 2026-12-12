@@ -5,6 +5,7 @@
 	import type { ParamSpec } from '#lib/types.js';
 	import Self from './ParamField.svelte';
 	import CodeEditor from './CodeEditor.svelte';
+	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -75,6 +76,8 @@
 		<select id="p-{spec.name}" class="{inputCls} pr-8" disabled={readonly} value={str || String(spec.default ?? '')} onchange={(e) => onchange(e.currentTarget.value)}>
 			{#each spec.options ?? [] as o}<option value={o.value}>{o.label}</option>{/each}
 		</select>
+	{:else if spec.type === 'workflow'}
+		<WorkflowPicker id="p-{spec.name}" class={inputCls} value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
 		<div class="group/code relative">
 			<CodeEditor value={str} language={lang} {readonly} placeholder={spec.placeholder} class="max-h-80 [&_.cm-editor]:max-h-80 [&_.cm-scroller]:min-h-32" onchange={codeChange} />

@@ -93,6 +93,8 @@ func (r *run) baseTools() []llm.Tool {
 				},
 				"required": []string{"id", "question"},
 			}}}, "questions")},
+		{Name: "list_workflows", Description: "List the workflows of this workspace (id, name, description, whether published) to reuse one with the flow.call block instead of rebuilding it.",
+			Schema: obj(map[string]any{"query": str("optional text to filter by name or description")})},
 		{Name: "list_credentials", Description: "List the credentials available in this workspace (id, name, type). Values are never shown.",
 			Schema: obj(map[string]any{})},
 		{Name: "request_credential", Description: "Ask the user to create a credential of a given type in a secure form. Returns its id when created.",
@@ -130,6 +132,7 @@ func (r *run) allHandlers() map[string]handler {
 		"get_execution":      r.getExecution,
 		"ask_user":           r.askUser,
 		"list_credentials":   r.listCredentials,
+		"list_workflows":     r.listWorkflows,
 		"request_credential": r.requestCredential,
 		"fetch_url":          r.fetchURL,
 	}
@@ -511,6 +514,27 @@ func (r *run) askUser(in map[string]any) (any, error) {
 		return map[string]any{"skipped": true, "note": "The user skipped the questions. Make sensible assumptions and say which."}, nil
 	}
 	return map[string]any{"answers": ans.Answers}, nil
+}
+
+func (r *run) listWorkflows(in map[string]any) (any, error) {
+	ws, err := r.a.store.ListWorkflows(r.ctx, r.wsID, "")
+	if err != nil {
+		return nil, err
+	}
+	q := strings.ToLower(s(in, "query"))
+	out := []map[string]any{}
+	for _, w := range ws {
+		if q != "" && !strings.Contains(strings.ToLower(w.Name+" "+w.Description), q) {
+			continue
+		}
+		reusable := false
+		for _, t := range w.NodeTypes {
+			reusable = reusable || t == "trigger.called"
+		}
+		out = append(out, map[string]any{"id": w.ID, "name": w.Name, "description": w.Description,
+			"published": w.PublishedVersionID != nil, "callable": reusable, "current": w.ID == r.wfID})
+	}
+	return map[string]any{"workflows": out}, nil
 }
 
 func (r *run) listCredentials(map[string]any) (any, error) {

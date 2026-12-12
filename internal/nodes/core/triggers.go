@@ -47,5 +47,12 @@ func triggers() []nodes.Node {
 			},
 			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}.`,
 		}, passTrigger),
+		define(nodes.Descriptor{
+			Type: "trigger.called", DisplayName: "When called by another workflow", Category: "trigger", Icon: "corner-down-right", Kind: nodes.KindTrigger,
+			Description: "Makes this workflow a reusable step: other workflows run it with the Call workflow block.",
+			AgentHints: `Start node of a reusable workflow (like a function). It outputs the items the caller sent. ` +
+				`The items produced by the last steps (steps with no outgoing connection) are returned to the caller. ` +
+				`The caller runs the published version; draft test runs may call an unpublished one.`,
+		}, passTrigger),
 	}
 }

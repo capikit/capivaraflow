@@ -17,6 +17,7 @@ import (
 	"llmflow/internal/eventbus"
 	"llmflow/internal/llm"
 	"llmflow/internal/nodes"
+	"llmflow/internal/store"
 )
 
 // Providers resolves the model used for a workspace (llm.Manager).
@@ -32,6 +33,7 @@ type Store interface {
 	AddMessage(ctx context.Context, m *domain.Message) error
 	Messages(ctx context.Context, conversationID string) ([]domain.Message, error)
 	ListCredentials(ctx context.Context, workspaceID string) ([]domain.Credential, error)
+	ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]store.WorkflowSummary, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
 	Audit(ctx context.Context, workspaceID, userID, actor, action, target string, details map[string]any) error

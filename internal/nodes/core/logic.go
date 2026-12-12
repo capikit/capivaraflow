@@ -11,6 +11,20 @@ import (
 func logic() []nodes.Node {
 	return []nodes.Node{
 		define(nodes.Descriptor{
+			Type: "flow.call", DisplayName: "Call workflow", Category: "logic", Icon: "workflow", Kind: nodes.KindAction,
+			Description: "Runs another workflow of this workspace and continues with the items it returns.",
+			Risk:        nodes.RiskWrite,
+			Params: []nodes.ParamSpec{
+				{Name: "workflowId", Label: "Workflow", Type: nodes.TWorkflow, Required: true, NoExpr: true,
+					Description: "Best started with the trigger \"When called by another workflow\"."},
+				{Name: "mode", Label: "Call", Type: nodes.TOptions, Default: "once", NoExpr: true, Options: []nodes.Option{
+					{Value: "once", Label: "Once with all items"}, {Value: "each", Label: "Once for each item"}}},
+			},
+			AgentHints: `Splits big automations into reusable workflows. params: {"workflowId":"<id from list_workflows>","mode":"once"|"each"}. ` +
+				`The called workflow should start with trigger.called; its last steps' items become this step's output. ` +
+				`Risk is write because the called workflow may change things.`,
+		}, callWorkflow),
+		define(nodes.Descriptor{
 			Type: "core.if", DisplayName: "Condition", Category: "logic", Icon: "git-branch", Kind: nodes.KindLogic,
 			Description: "Routes each item to true or false based on a condition.",
 			Outputs:     []string{"true", "false"},
@@ -175,4 +189,29 @@ func evalTemplate(c nodes.Context, cond string, i int) (any, error) {
 		return c.Template(cond, i)
 	}
 	return c.Eval(cond, i)
+}
+
+func callWorkflow(c nodes.Context) (nodes.Result, error) {
+	id, _ := c.Raw("workflowId").(string)
+	mode, _ := c.Raw("mode").(string)
+	in := c.Input()
+	if mode != "each" {
+		out, err := c.CallWorkflow(id, in)
+		if err != nil {
+			return nil, err
+		}
+		return nodes.Main(out), nil
+	}
+	var all []domain.Item
+	for _, it := range in {
+		out, err := c.CallWorkflow(id, []domain.Item{it})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, out...)
+	}
+	if all == nil {
+		all = []domain.Item{}
+	}
+	return nodes.Main(all), nil
 }
