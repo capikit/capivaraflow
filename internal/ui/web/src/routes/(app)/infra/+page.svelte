@@ -100,6 +100,18 @@
 
 <svelte:head><title>{t('Infrastructure')} · llmflow</title></svelte:head>
 
+{#snippet containerActions(c: ContainerInfo)}
+											<Button size="icon-sm" variant="ghost" title={t('Logs')} aria-label={t('Logs')} onclick={() => showLogs(c.name, `/containers/${c.id}/logs`)}><ScrollText /></Button>
+											{#if can('edit')}
+												{#if c.state === 'running'}
+													<Button size="icon-sm" variant="ghost" title={t('Stop')} aria-label={t('Stop')} onclick={() => act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }))}><Square /></Button>
+												{:else}
+													<Button size="icon-sm" variant="ghost" title={t('Start')} aria-label={t('Start')} onclick={() => act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }))}><Play /></Button>
+												{/if}
+												<Button size="icon-sm" variant="ghost" title={t('Delete')} aria-label={t('Delete')} onclick={() => remove(`/containers/${c.id}`, c.name)}><Trash2 /></Button>
+											{/if}
+{/snippet}
+
 {#snippet tone(kind: string, label: string)}
 	<span class="inline-flex items-center gap-1.5 text-xs font-medium">
 		<span
@@ -236,7 +248,21 @@
 						</Empty.Header>
 					</Empty.Root>
 				{:else}
-					<div class="overflow-x-auto rounded-xl border bg-card">
+					<ul class="divide-y rounded-xl border bg-card sm:hidden">
+						{#each containers as c (c.id)}
+							<li class="flex items-center gap-2 py-2.5 pr-2 pl-4">
+								<div class="min-w-0 flex-1">
+									<div class="flex items-center gap-2">
+										<span class="truncate text-sm font-medium">{c.name}</span>
+										{@render tone(c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off', c.state === 'running' ? t('Running') : t('Exited ({code})', { code: c.exitCode }))}
+									</div>
+									<div class="flex gap-2 truncate text-xs text-muted-foreground"><span>{role(c)}</span><span>{relTime(c.startedAt ?? c.createdAt)}</span></div>
+								</div>
+								{@render containerActions(c)}
+							</li>
+						{/each}
+					</ul>
+					<div class="hidden overflow-x-auto rounded-xl border bg-card sm:block">
 						<Table.Root class="text-[13px]">
 							<Table.Header>
 								<Table.Row>
@@ -272,15 +298,7 @@
 										</Table.Cell>
 										<Table.Cell class="hidden text-muted-foreground sm:table-cell" title={c.startedAt ? new Date(c.startedAt).toLocaleString() : ''}>{relTime(c.startedAt ?? c.createdAt)}</Table.Cell>
 										<Table.Cell class="pr-4 text-right whitespace-nowrap">
-											<Button size="icon-sm" variant="ghost" title={t('Logs')} aria-label={t('Logs')} onclick={() => showLogs(c.name, `/containers/${c.id}/logs`)}><ScrollText /></Button>
-											{#if can('edit')}
-												{#if c.state === 'running'}
-													<Button size="icon-sm" variant="ghost" title={t('Stop')} aria-label={t('Stop')} onclick={() => act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }))}><Square /></Button>
-												{:else}
-													<Button size="icon-sm" variant="ghost" title={t('Start')} aria-label={t('Start')} onclick={() => act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }))}><Play /></Button>
-												{/if}
-												<Button size="icon-sm" variant="ghost" title={t('Delete')} aria-label={t('Delete')} onclick={() => remove(`/containers/${c.id}`, c.name)}><Trash2 /></Button>
-											{/if}
+											{@render containerActions(c)}
 										</Table.Cell>
 									</Table.Row>
 								{/each}

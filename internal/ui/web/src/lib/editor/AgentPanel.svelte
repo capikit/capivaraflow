@@ -12,6 +12,7 @@
 	import type { AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
 	import { editorUI } from './context';
 	import { markdown } from './markdown';
+	import StreamingText from './StreamingText.svelte';
 	import InteractionCard from './InteractionCard.svelte';
 
 	const { ed } = editorUI();
@@ -64,6 +65,10 @@
 		ed.messages.length; ed.streamText; ed.tools.length; ed.pending.length; ed.thinking;
 		if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
 	});
+	// Keep the newest text in view while it is being revealed.
+	function follow() {
+		if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
+	}
 	function onScroll() {
 		if (!scroller) return;
 		stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
@@ -167,6 +172,7 @@
 {/snippet}
 
 {#snippet message(m: ChatMessage)}
+	{@const fresh = ed.fresh.get(m.id)}
 	{#if m.role === 'user'}
 		{@const txt = m.parts.filter((p) => p.type === 'text' && !p.hidden).map((p) => p.text).join('\n')}
 		{#if txt}
@@ -183,7 +189,7 @@
 						<div class="mt-1 border-l-2 pl-3 whitespace-pre-wrap">{p.text}</div>
 					</details>
 				{:else if p.type === 'text' && p.text && !p.hidden}
-					<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(p.text)}</div>
+					<StreamingText text={p.text} animate={fresh !== undefined} start={p === m.parts.find((x) => x.type === 'text') ? (fresh ?? 0) : 0} onprogress={follow} />
 				{:else if p.type === 'tool_call' && p.name === 'delegate_task'}
 					{@render subagent(p)}
 				{:else if p.type === 'tool_call'}
@@ -264,7 +270,7 @@
 						<div class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic">{ed.thinking.slice(-400)}</div>
 					{/if}
 					{#if ed.streamText}
-						<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(ed.streamText)}</div>
+						<StreamingText text={ed.streamText} onprogress={(n) => ((ed.streamShown = n), follow())} />
 					{/if}
 					{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
 						{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
@@ -323,19 +329,3 @@
 	{/if}
 </aside>
 
-<style>
-	.prose-agent :global(p) { margin: 0 0 0.5em; }
-	.prose-agent :global(p:last-child) { margin-bottom: 0; }
-	.prose-agent :global(ul), .prose-agent :global(ol) { margin: 0.25em 0 0.6em; padding-left: 1.2em; }
-	.prose-agent :global(ul) { list-style: disc; }
-	.prose-agent :global(ol) { list-style: decimal; }
-	.prose-agent :global(li) { margin: 0.15em 0; }
-	.prose-agent :global(h4) { font-weight: 600; margin: 0.6em 0 0.3em; }
-	.prose-agent :global(code) { font-family: var(--font-mono); font-size: 0.85em; background: var(--muted); padding: 0.1em 0.35em; border-radius: 4px; }
-	.prose-agent :global(pre) { max-width: 100%; background: var(--muted); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.4em 0 0.6em; }
-	.prose-agent :global(pre code) { background: none; padding: 0; font-size: 11.5px; }
-	.prose-agent :global(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; margin: 0.4em 0 0.6em; }
-	.prose-agent :global(th), .prose-agent :global(td) { border: 1px solid var(--border); padding: 0.25em 0.5em; text-align: left; overflow-wrap: normal; }
-	.prose-agent :global(th) { background: var(--muted); font-weight: 600; }
-	.prose-agent :global(a) { text-decoration: underline; text-underline-offset: 2px; }
-</style>

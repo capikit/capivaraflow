@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -20,6 +21,11 @@ type SPA struct {
 }
 
 // NewSPA loads the embedded build.
+func init() {
+	// Not in Go's table; browsers expect this type for the app manifest.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
 func NewSPA() (*SPA, error) {
 	staticFS, err := fs.Sub(webBuildFS, "web/build")
 	if err != nil {

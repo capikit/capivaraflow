@@ -62,7 +62,7 @@
 	}
 </script>
 
-<div class="grid gap-1.5">
+<div class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
 	{#if !compact}
 		<div class="flex items-baseline justify-between gap-2">
 			<label class="text-[13px] font-medium" for="p-{spec.name}">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusDot from './StatusDot.svelte';
 	import { onMount } from 'svelte';
 	import { X, Play, Pin, PinOff, BookOpen, Plus, ArrowDownToLine, ArrowUpFromLine, ScrollText } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -235,7 +236,8 @@
 							{#if pinned}
 								<Badge variant="secondary">{t('Pinned')}</Badge>
 							{:else if run}
-								<Badge variant={run.status === 'error' ? 'destructive' : 'secondary'}>{t('status.' + run.status)}</Badge>
+								<Badge variant={run.status === 'error' ? 'destructive' : 'secondary'} class="max-sm:hidden">{t('status.' + run.status)}</Badge>
+								<span class="sm:hidden" title={t('status.' + run.status)}><StatusDot status={run.status} /></span>
 								<span class="text-xs text-muted-foreground tabular-nums">{duration(run.durationMs)}</span>
 							{/if}
 							{#if outputPorts.length > 1 && !pinned}

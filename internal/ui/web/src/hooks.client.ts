@@ -14,3 +14,18 @@ export const handleError: HandleClientError = ({ error }) => {
 	}
 	return { message };
 };
+
+// Safari ignores maximum-scale for pinch gestures: cancel page zoom by hand.
+// The canvas still zooms, since it handles touches itself.
+if (typeof document !== 'undefined') {
+	const stop = (e: Event) => e.preventDefault();
+	document.addEventListener('gesturestart', stop, { passive: false });
+	document.addEventListener('gesturechange', stop, { passive: false });
+	document.addEventListener(
+		'touchmove',
+		(e) => {
+			if (e.touches.length > 1 && !(e.target as Element)?.closest?.('.svelte-flow')) e.preventDefault();
+		},
+		{ passive: false }
+	);
+}

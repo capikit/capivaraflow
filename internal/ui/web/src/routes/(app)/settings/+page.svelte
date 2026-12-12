@@ -277,7 +277,7 @@
 			</ul>
 			{#if can('members')}
 				<form class="mt-4 flex flex-wrap gap-2" onsubmit={addMember}>
-					<Input class="max-w-xs flex-1" type="email" placeholder={t('E-mail')} bind:value={mem.email} required />
+					<Input class="basis-full sm:max-w-xs sm:flex-1 sm:basis-auto" type="email" placeholder={t('E-mail')} bind:value={mem.email} required />
 					<NativeSelect.Root aria-label={t('Role')} bind:value={mem.role}>
 						{#each ['admin', 'editor', 'viewer'] as r}<NativeSelect.Option value={r}>{t('role.' + r)}</NativeSelect.Option>{/each}
 					</NativeSelect.Root>

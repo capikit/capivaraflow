@@ -58,7 +58,7 @@ func (s *Server) createCredential(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "credential.create", c.ID, map[string]any{"type": c.Type, "name": c.Name})
+	s.auditEvent(r, domain.AuditEvent{Action: "credential.create", Target: c.ID, TargetName: c.Name, Details: map[string]any{"type": c.Type}})
 	c.Data = nil
 	writeJSON(w, http.StatusCreated, c)
 }
@@ -130,17 +130,21 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "credential.update", c.ID, nil)
+	s.auditEvent(r, domain.AuditEvent{Action: "credential.update", Target: c.ID, TargetName: c.Name})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	name := ""
+	if c, err := s.Store.Credential(r.Context(), wsID(r), id); err == nil {
+		name = c.Name
+	}
 	if err := s.Store.DeleteCredential(r.Context(), wsID(r), id); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "credential.delete", id, nil)
+	s.auditEvent(r, domain.AuditEvent{Action: "credential.delete", Target: id, TargetName: name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -208,7 +212,7 @@ func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "provider.create", p.ID, map[string]any{"kind": p.Kind})
+	s.auditEvent(r, domain.AuditEvent{Action: "provider.create", Target: p.ID, TargetName: p.Name, Details: map[string]any{"kind": p.Kind}})
 	p.APIKey = nil
 	writeJSON(w, http.StatusCreated, p)
 }

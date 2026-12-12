@@ -327,17 +327,25 @@ func (r *run) loop() error {
 		if err != nil {
 			return err
 		}
+		// Models send a few characters at a time; batch them so the event bus,
+		// which drops events for slow listeners, never loses text.
+		text, thinking := newCoalescer(r, "agent.delta"), newCoalescer(r, "agent.thinking")
 		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
 			MaxTokens: 64000, Effort: "high"}, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
-				r.emit("agent.delta", map[string]any{"text": ev.Text})
+				thinking.flush()
+				text.add(ev.Text)
 			case "thinking_delta":
-				r.emit("agent.thinking", map[string]any{"text": ev.Text})
+				thinking.add(ev.Text)
 			case "tool_start":
+				thinking.flush()
+				text.flush()
 				r.emit("agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
 			}
 		})
+		thinking.flush()
+		text.flush()
 		if err != nil {
 			return err
 		}
@@ -455,4 +463,32 @@ func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
 		}
 	}
 	return risk, risky
+}
+
+// coalescer batches streamed text into one event every deltaEvery.
+type coalescer struct {
+	r     *run
+	event string
+	buf   strings.Builder
+	last  time.Time
+}
+
+const deltaEvery = 40 * time.Millisecond
+
+func newCoalescer(r *run, event string) *coalescer { return &coalescer{r: r, event: event, last: time.Now()} }
+
+func (c *coalescer) add(s string) {
+	c.buf.WriteString(s)
+	if time.Since(c.last) >= deltaEvery {
+		c.flush()
+	}
+}
+
+func (c *coalescer) flush() {
+	if c.buf.Len() == 0 {
+		return
+	}
+	c.r.emit(c.event, map[string]any{"text": c.buf.String()})
+	c.buf.Reset()
+	c.last = time.Now()
 }

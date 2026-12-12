@@ -50,7 +50,24 @@
 				</Empty.Header>
 			</Empty.Root>
 		{:else}
-			<div class="mt-6 overflow-x-auto rounded-xl border bg-card">
+			<!-- Phones: one card per run instead of a wide table. -->
+			<ul class="mt-6 divide-y rounded-xl border bg-card sm:hidden">
+				{#each list as e (e.id)}
+					<li class="relative px-4 py-3">
+						<div class="flex items-center gap-3">
+							<a href="/workflow/{e.workflowId}?execution={e.id}" class="min-w-0 flex-1 truncate text-sm font-medium after:absolute after:inset-0">{e.workflowName || '—'}</a>
+							<StatusDot status={e.status} label />
+						</div>
+						<div class="mt-0.5 flex gap-2 text-xs text-muted-foreground">
+							<span>{relTime(e.createdAt)}</span>
+							{#if took(e)}<span class="tabular-nums">{took(e)}</span>{/if}
+							<span class="truncate">{t('mode.' + e.mode)}</span>
+						</div>
+						{#if e.error}<div class="mt-1 line-clamp-2 text-xs break-words text-destructive">{e.error}</div>{/if}
+					</li>
+				{/each}
+			</ul>
+			<div class="mt-6 hidden overflow-x-auto rounded-xl border bg-card sm:block">
 				<Table.Root class="text-[13px]">
 					<Table.Header>
 						<Table.Row>

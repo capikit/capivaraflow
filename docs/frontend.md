@@ -47,9 +47,26 @@ The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
 - the editor shows one pane at a time: the canvas or the assistant, switched from a
   bottom bar (`IsMobile` hook); a step's settings cover the whole screen;
 - editor toolbar buttons are icon-only below `lg`, with `aria-label`s;
-- tables hide secondary columns (`hidden sm:table-cell`) instead of scrolling sideways.
+- tables become card lists below `sm` (or hide secondary columns with
+  `hidden sm:table-cell`); nothing may scroll the page sideways (`overflow-x: clip` on
+  `html`/`body`), wide content scrolls inside its own box;
+- grid/flex children that hold code or long text need `min-w-0` (or
+  `grid-cols-[minmax(0,1fr)]`), or they grow to their longest line;
+- it behaves like an app: no page zoom (viewport `maximum-scale=1`, `touch-action:
+  pan-x pan-y`, Safari `gesturestart` cancelled in `hooks.client.ts`) while the canvas
+  keeps its own pinch zoom; fields use 16 px text on touch screens so iOS does not zoom
+  in on focus; `manifest.webmanifest` and `apple-touch-icon.png` let people add it to
+  the home screen.
 
 Check new screens at 390 px wide as well as on desktop.
+
+### Assistant text
+
+The agent batches streamed text into one `agent.delta` event every 40 ms (the event bus
+drops events for slow listeners). `StreamingText.svelte` reveals text gradually at a
+pace that follows the backlog, so providers that send whole answers (Codex CLI) also
+read like a live chat; a message that arrives while the page is open keeps revealing
+from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 
 ## Editor
 

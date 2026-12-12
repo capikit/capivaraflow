@@ -376,6 +376,11 @@ export class Editor {
 		});
 	}
 
+	// Assistant messages that arrived while this page was open keep revealing
+	// their text from where the live stream had got to (StreamingText).
+	fresh = new Map<string, number>();
+	streamShown = 0;
+
 	private addMessage(m: ChatMessage) {
 		if (this.messages.some((x) => x.id === m.id)) return;
 		this.messages = [...this.messages, m];
@@ -464,6 +469,7 @@ export class Editor {
 				break;
 			}
 			case 'agent.started':
+				this.streamShown = 0;
 				this.subagents = {};
 				this.busy = true;
 				this.streamText = '';
@@ -486,8 +492,10 @@ export class Editor {
 				break;
 			}
 			case 'agent.message':
+				if (d.role === 'assistant' && d.id) this.fresh.set(d.id, this.streamShown);
 				this.addMessage(normalize(d));
 				if (d.role === 'assistant') {
+					this.streamShown = 0;
 					this.streamText = '';
 					this.thinking = '';
 				}

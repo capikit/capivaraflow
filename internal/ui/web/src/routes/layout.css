@@ -293,6 +293,31 @@
 	body {
 		@apply h-full bg-background text-foreground antialiased;
 	}
+	/* Behave like an app on phones: no page zoom (pinch or double tap), no
+	   rubber-band bounce, no grey flash on tap. The canvas zooms on its own. */
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+		touch-action: pan-x pan-y;
+		-webkit-tap-highlight-color: transparent;
+	}
+	body {
+		overscroll-behavior: none;
+	}
+	/* Nothing may push the page sideways; wide content scrolls in its own box. */
+	html,
+	body {
+		overflow-x: clip;
+	}
+	/* iOS zooms into any field whose text is smaller than 16px. */
+	@media (pointer: coarse) {
+		input:not([type='checkbox'], [type='radio'], [type='range']),
+		textarea,
+		select,
+		.cm-content {
+			font-size: 16px !important;
+		}
+	}
 	:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
@@ -301,6 +326,7 @@
 
 /* ---- canvas ------------------------------------------------------------ */
 .svelte-flow {
+	touch-action: none;
 	--xy-background-color: var(--canvas);
 	--xy-edge-stroke: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
 	--xy-edge-stroke-selected: var(--foreground);
@@ -501,3 +527,22 @@
 .code-editor .tok-invalid {
 	color: var(--destructive);
 }
+
+/* ---- assistant messages (AgentPanel, StreamingText) ------------------- */
+.prose-agent {
+	overflow-wrap: anywhere;
+}
+.prose-agent p { margin: 0 0 0.5em; }
+.prose-agent p:last-child { margin-bottom: 0; }
+.prose-agent ul, .prose-agent ol { margin: 0.25em 0 0.6em; padding-left: 1.2em; }
+.prose-agent ul { list-style: disc; }
+.prose-agent ol { list-style: decimal; }
+.prose-agent li { margin: 0.15em 0; }
+.prose-agent h4 { font-weight: 600; margin: 0.6em 0 0.3em; }
+.prose-agent code { font-family: var(--font-mono); font-size: 0.85em; background: var(--muted); padding: 0.1em 0.35em; border-radius: 4px; }
+.prose-agent pre { max-width: 100%; background: var(--muted); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.4em 0 0.6em; }
+.prose-agent pre code { background: none; padding: 0; font-size: 11.5px; }
+.prose-agent table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; margin: 0.4em 0 0.6em; }
+.prose-agent th, .prose-agent td { border: 1px solid var(--border); padding: 0.25em 0.5em; text-align: left; overflow-wrap: normal; }
+.prose-agent th { background: var(--muted); font-weight: 600; }
+.prose-agent a { text-decoration: underline; text-underline-offset: 2px; }
