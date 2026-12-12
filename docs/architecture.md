@@ -84,6 +84,20 @@ Nothing runs as a separate service.
 Live progress is published on the event bus and streamed to the editor by SSE. If the
 process stops while executions are running, they are marked failed on the next start.
 
+Workflows are **deterministic once built**: the engine runs the published graph
+exactly as configured, with no AI involved unless a step is an explicit AI node. The
+assistant only builds and edits workflows; humans can review and change every step.
+
+The Code node runs JavaScript in the goja sandbox (no network or filesystem), or Python
+when the administrator enables it with `--allow-python` / `allow_python`.
+`script.Python` starts one isolated `python3 -I` process per run with:
+- the code wrapped in a function, so top-level `return` works;
+- inputs as globals (`items`, `item`, `nodes`, `vars`, …);
+- `print()` captured into the execution log;
+- a timeout;
+- an empty temporary working directory;
+- a scrubbed environment (`script.SafeEnv`: no llmflow secrets).
+
 Expressions use JavaScript in `{{ … }}`, evaluated with
 [goja](https://github.com/dop251/goja) in `internal/script`. Available helpers:
 - `$json`, the current item, and `$itemIndex`;

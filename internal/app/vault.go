@@ -24,6 +24,9 @@ func OpenVault(ctx context.Context, cfg *config.Config, st *store.Store, log *sl
 	if err != nil {
 		return nil, err
 	}
+	// Child processes (shell and Python nodes, the Codex CLI) must never inherit the key.
+	_ = os.Unsetenv(crypto.EnvMasterKey)
+	_ = os.Unsetenv(crypto.EnvMasterKeyFile)
 	vault, err := crypto.NewVault(master, st)
 	if err != nil {
 		return nil, err

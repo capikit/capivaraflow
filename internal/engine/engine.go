@@ -37,6 +37,8 @@ type Options struct {
 	Timeout         time.Duration
 	NodeParallelism int
 	AllowLocalShell bool
+	// Python runs Python Code nodes; nil means Python is disabled.
+	Python *script.Python
 	EnvVars         map[string]any
 }
 

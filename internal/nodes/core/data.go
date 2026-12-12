@@ -52,21 +52,30 @@ func data() []nodes.Node {
 		}),
 		define(nodes.Descriptor{
 			Type: "core.code", DisplayName: "Code", Category: "data", Icon: "code", Kind: nodes.KindAction,
-			Description: "Runs JavaScript to transform items.",
+			Description: "Runs JavaScript or Python to transform items.",
 			Params: []nodes.ParamSpec{
+				{Name: "language", Label: "Language", Type: nodes.TOptions, Default: "javascript", NoExpr: true, Options: []nodes.Option{
+					{Value: "javascript", Label: "JavaScript"}, {Value: "python", Label: "Python"}}},
 				{Name: "mode", Label: "Mode", Type: nodes.TOptions, Default: "all", NoExpr: true, Options: []nodes.Option{
 					{Value: "all", Label: "Run once for all items"}, {Value: "each", Label: "Run once for each item"}}},
-				{Name: "code", Label: "JavaScript", Type: nodes.TCode, Language: "javascript", NoExpr: true,
-					Default: "// items: [{ json: {...} }]\nreturn items.map(item => ({ json: { ...item.json, processed: true } }));"},
+				{Name: "code", Label: "Code", Type: nodes.TCode, Language: "javascript", LanguageFrom: "language", NoExpr: true,
+					Default: codeDefaults["javascript"], LanguageDefaults: codeDefaults},
 			},
-			AgentHints: `Mode "all": the code gets "items" (array of {json}) and must return an array of {json} objects. Mode "each": gets "$json" / "item" and returns one object. Also available: $node, $("Node name"), $vars, $now, $h (uuid, sha256, base64, slug, formatDate, addDays), console.log. No network or filesystem access — use HTTP Request for APIs.`,
+			AgentHints: `language "javascript" (default, sandboxed) or "python" (only if the server enables it).
+JavaScript — mode "all": the code gets "items" (array of {json}) and must return an array of {json} objects. Mode "each": gets "$json" / "item" and returns one object. Also available: $node, $("Node name"), $vars, $now, $h (uuid, sha256, base64, slug, formatDate, addDays), console.log. No network or filesystem access — use HTTP Request for APIs.
+Python — same contract with Python globals: "items" (list of {"json": dict}), "item" (mode "each"), "nodes" (name -> list of {"json": dict}), "vars", "execution", "workflow"; the code body must "return" the result; print() goes to the execution log. Standard library only unless the server has more packages.`,
 		}, func(c nodes.Context) (nodes.Result, error) {
 			code, _ := c.Raw("code").(string)
 			mode, _ := c.String("mode", 0)
+			lang, _ := c.Raw("language").(string)
+			run := c.RunCode
+			if lang == "python" {
+				run = c.RunPython
+			}
 			if mode == "each" {
 				var out []domain.Item
 				for i := range c.Input() {
-					v, err := c.RunCode(code, i, false)
+					v, err := run(code, i, false)
 					if err != nil {
 						return nil, fmt.Errorf("item %d: %w", i, err)
 					}
@@ -78,7 +87,7 @@ func data() []nodes.Node {
 				}
 				return nodes.Main(out), nil
 			}
-			v, err := c.RunCode(code, 0, true)
+			v, err := run(code, 0, true)
 			if err != nil {
 				return nil, err
 			}
@@ -209,4 +218,10 @@ func data() []nodes.Node {
 // evalValue evaluates a template string for item i (non-templates pass).
 func evalValue(c nodes.Context, s string, i int) (any, error) {
 	return c.Template(s, i)
+}
+
+// codeDefaults is the starter program of the Code node per language.
+var codeDefaults = map[string]string{
+	"javascript": "// items: [{ json: {...} }]\nreturn items.map(item => ({ json: { ...item.json, processed: true } }));",
+	"python":     "# items: [{\"json\": {...}}]\nfor item in items:\n    item[\"json\"][\"processed\"] = True\nreturn items",
 }

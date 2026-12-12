@@ -34,6 +34,8 @@ type Config struct {
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
 	AllowLocalShell   bool
+	AllowPython       bool   // Code node may run Python (local interpreter, not sandboxed)
+	PythonBin         string // interpreter used by the Code node
 	AllowedEnvVars    []string
 	AutoMigrate       bool
 	DefaultLLMModel   string
@@ -62,6 +64,8 @@ var defaults = map[string]any{
 	"exec.timeout":          "30m",
 	"exec.retention_days":   30,
 	"allow_local_shell":     false,
+	"allow_python":          false,
+	"python_bin":            "python3",
 	"allowed_env":           []string{},
 	"auto_migrate":          true,
 	"llm.default_model":     "",
@@ -122,12 +126,14 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("port", "7731", "port to listen on")
 	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
+	fs.Bool("allow-python", false, "let Code nodes run Python with the local interpreter (not sandboxed)")
 	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
+	_ = v.BindPFlag("allow_python", fs.Lookup("allow-python"))
 }
 
 // BindDBFlags registers database flags shared by every command.
@@ -154,6 +160,8 @@ func Load(v *viper.Viper) *Config {
 		ExecTimeout:       v.GetDuration("exec.timeout"),
 		ExecRetentionDays: v.GetInt("exec.retention_days"),
 		AllowLocalShell:   v.GetBool("allow_local_shell"),
+		AllowPython:       v.GetBool("allow_python"),
+		PythonBin:         v.GetString("python_bin"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
 		DefaultLLMModel:   v.GetString("llm.default_model"),
 		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),

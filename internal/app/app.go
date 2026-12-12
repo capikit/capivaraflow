@@ -107,8 +107,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	for _, k := range cfg.AllowedEnvVars {
 		envVars[k] = os.Getenv(k)
 	}
+	var python *script.Python
+	if cfg.AllowPython {
+		python = &script.Python{Bin: cfg.PythonBin, Timeout: 5 * time.Minute}
+		for _, k := range cfg.AllowedEnvVars {
+			if v, ok := os.LookupEnv(k); ok {
+				python.Env = append(python.Env, k+"="+v)
+			}
+		}
+	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
-		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars}, log)
+		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python}, log)
 	ag := agent.New(st, eng, mgr, bus, log)
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {

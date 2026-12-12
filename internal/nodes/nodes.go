@@ -65,20 +65,24 @@ type Option struct {
 
 // ParamSpec describes a node parameter.
 type ParamSpec struct {
-	Name        string              `json:"name"`
-	Label       string              `json:"label"`
-	Type        ParamType           `json:"type"`
-	Description string              `json:"description,omitempty"`
-	Default     any                 `json:"default,omitempty"`
-	Required    bool                `json:"required,omitempty"`
-	Options     []Option            `json:"options,omitempty"`
-	Placeholder string              `json:"placeholder,omitempty"`
-	Multiline   bool                `json:"multiline,omitempty"`
-	Language    string              `json:"language,omitempty"` // for code: javascript | shell
-	Fields      []ParamSpec         `json:"fields,omitempty"`   // for collection
-	ShowIf      map[string][]string `json:"showIf,omitempty"`   // show when param in values
-	NoExpr      bool                `json:"noExpr,omitempty"`   // never evaluated as template
-	Secret      bool                `json:"secret,omitempty"`   // rendered as a password field
+	Name        string    `json:"name"`
+	Label       string    `json:"label"`
+	Type        ParamType `json:"type"`
+	Description string    `json:"description,omitempty"`
+	Default     any       `json:"default,omitempty"`
+	Required    bool      `json:"required,omitempty"`
+	Options     []Option  `json:"options,omitempty"`
+	Placeholder string    `json:"placeholder,omitempty"`
+	Multiline   bool      `json:"multiline,omitempty"`
+	Language    string    `json:"language,omitempty"` // for code: javascript | python | shell | json
+	// LanguageFrom names the sibling parameter that chooses the language of
+	// a code parameter; LanguageDefaults gives the starter code per language.
+	LanguageFrom     string              `json:"languageFrom,omitempty"`
+	LanguageDefaults map[string]string   `json:"languageDefaults,omitempty"`
+	Fields           []ParamSpec         `json:"fields,omitempty"` // for collection
+	ShowIf           map[string][]string `json:"showIf,omitempty"` // show when param in values
+	NoExpr           bool                `json:"noExpr,omitempty"` // never evaluated as template
+	Secret           bool                `json:"secret,omitempty"` // rendered as a password field
 }
 
 // DynamicOutputs derives output ports from a collection parameter: one port
@@ -158,6 +162,9 @@ type Context interface {
 	Template(s string, item int) (any, error)
 	// RunCode executes a Code-node program.
 	RunCode(code string, item int, all bool) (any, error)
+	// RunPython executes a Python Code-node program; it fails when the
+	// administrator has not enabled Python.
+	RunPython(code string, item int, all bool) (any, error)
 
 	// Credential decrypts the node's credential.
 	Credential() (string, map[string]any, error)

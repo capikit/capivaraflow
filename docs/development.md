@@ -38,6 +38,7 @@ Precedence: flags, then environment variables (`LLMFLOW_*`), then `llmflow.yaml`
 | Data directory | `data/` |
 | Database | SQLite at `data/llmflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
 | Master key | `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file` |
+| Python in the Code node | off; `--allow-python` (needs `python3`, or set `python_bin`) |
 
 ## Frontend loop
 

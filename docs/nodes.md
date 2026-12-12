@@ -19,7 +19,7 @@ type Node interface {
 | `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives colour and grouping |
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
-| `Params` | `ParamSpec` list. Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`. `ShowIf` hides fields conditionally, and `Secret` renders a password field |
+| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`. `ShowIf` hides fields conditionally, and `Secret` renders a password field |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |

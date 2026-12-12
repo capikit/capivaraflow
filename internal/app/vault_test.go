@@ -81,7 +81,13 @@ func TestOpenVaultMigratesLegacySecrets(t *testing.T) {
 		t.Fatalf("provider key after migration: %q %v", k, err)
 	}
 
+	// The key is removed from the environment so child processes cannot see it.
+	if os.Getenv(crypto.EnvMasterKey) != "" {
+		t.Fatal("master key still in the environment")
+	}
+
 	// Next start: same key works, another key is refused.
+	t.Setenv(crypto.EnvMasterKey, master)
 	if _, err := OpenVault(ctx, cfg, st, log); err != nil {
 		t.Fatal(err)
 	}

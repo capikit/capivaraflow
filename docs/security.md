@@ -63,7 +63,15 @@ Sensitive actions are written to the audit log.
 
 - Node `Risk` levels gate what the assistant may run without approval
   (see [agent.md](agent.md)).
-- The local shell node is disabled unless `allow_local_shell` is set.
+- The local shell node is disabled unless `allow_local_shell` is set. Python in the Code
+  node is disabled unless `allow_python` is set; unlike JavaScript it is not sandboxed
+  (it has the server's filesystem and network), so enable it only where editors are
+  trusted.
+- Child processes (shell, Python, Codex CLI) never see llmflow secrets:
+  - the master key variables are removed from the process environment right after
+    the vault opens;
+  - shell and Python run with `script.SafeEnv()`: PATH, HOME, locale and nothing else;
+    Python also gets the allow-listed variables.
 - `$env` exposes only allow-listed environment variables.
 - Data from APIs, web pages and executions is treated as untrusted. The assistant's
   prompt says so, and tool results are never executed as instructions.

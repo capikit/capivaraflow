@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -177,6 +178,19 @@ func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
 	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
 		c.Log("console: %s", s)
 	})
+}
+
+func (c *nodeContext) RunPython(code string, item int, all bool) (any, error) {
+	if c.eng.opts.Python == nil {
+		return nil, errors.New("Python is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_PYTHON=true)")
+	}
+	env := c.env(item)
+	req := script.PythonRequest{Code: code, Items: env.Items, ItemIndex: item, Nodes: env.Nodes, Vars: env.Vars,
+		Env: env.EnvVars, Execution: env.Execution, Workflow: env.Workflow}
+	if !all {
+		req.Item = env.JSON
+	}
+	return c.eng.opts.Python.Run(c.ctx, req, func(s string) { c.Log("print: %s", s) })
 }
 
 func (c *nodeContext) Credential() (string, map[string]any, error) {

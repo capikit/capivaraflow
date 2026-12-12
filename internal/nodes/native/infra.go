@@ -18,6 +18,7 @@ import (
 
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
+	"llmflow/internal/script"
 )
 
 func sshCommand() nodes.Node {
@@ -179,6 +180,7 @@ func shellCommand() nodes.Node {
 			ctx, cancel := context.WithTimeout(c.Ctx(), timeout)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "/bin/sh", "-c", cmdline)
+			cmd.Env = script.SafeEnv()
 			var so, se bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &limitWriter{b: &so}, &limitWriter{b: &se}
 			err = cmd.Run()
