@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop } from '@lucide/svelte';
+	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, Undo2, Redo2 } from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -75,6 +75,18 @@
 		const tag = (e.target as HTMLElement)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
 		if (paletteOpen || document.querySelector('[role=dialog]')) return;
+		const mod = e.ctrlKey || e.metaKey;
+		if (mod && editable && e.key.toLowerCase() === 'z') {
+			e.preventDefault();
+			if (e.shiftKey) ed.redo();
+			else ed.undo();
+			return;
+		}
+		if (mod && editable && e.key.toLowerCase() === 'y') {
+			e.preventDefault();
+			ed.redo();
+			return;
+		}
 		if (e.key === 'Escape' && ed.openNode) {
 			ed.openNode = null;
 		} else if (e.key === 'Tab' && editable && !paletteOpen) {
@@ -118,6 +130,10 @@
 			<div class="flex-1"></div>
 			<ExecutionsMenu />
 			{#if editable}
+				<div class="flex items-center">
+					<Button variant="ghost" size="icon-sm" disabled={!ed.canUndo} onclick={() => ed.undo()} aria-label={t('Undo')} title="{t('Undo')} (Ctrl+Z)"><Undo2 /></Button>
+					<Button variant="ghost" size="icon-sm" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={t('Redo')} title="{t('Redo')} (Ctrl+Shift+Z)"><Redo2 /></Button>
+				</div>
 				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}><Plus data-icon="inline-start" />{t('Add step')}</Button>
 				<Separator orientation="vertical" class="mx-1 h-6" />
 				{#if ed.running}

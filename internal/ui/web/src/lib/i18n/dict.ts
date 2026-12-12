@@ -237,4 +237,9 @@ export const dict: Record<string, [string, string, string]> = {
 	'More': ['More', 'Mais', 'Más'],
 	'Load more': ['Load more', 'Carregar mais', 'Cargar más'],
 	'Self-hosted and open source': ['Self-hosted and open source', 'Hospedado por você, código aberto', 'Autohospedado y de código abierto'],
+	'Undo': ['Undo', 'Desfazer', 'Deshacer'],
+	'Redo': ['Redo', 'Refazer', 'Rehacer'],
+	'Open in full editor': ['Open in full editor', 'Abrir no editor completo', 'Abrir en el editor completo'],
+	'code.editor.help': ['Changes are saved when you pause typing or leave the editor.', 'As alterações são salvas quando você pausa a digitação ou sai do editor.', 'Los cambios se guardan cuando dejas de escribir o sales del editor.'],
+	'Line {line}, column {col}': ['Line {line}, column {col}', 'Linha {line}, coluna {col}', 'Línea {line}, columna {col}'],
 };

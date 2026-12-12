@@ -52,7 +52,25 @@ Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 - `Tab` opens the palette;
 - `Enter` opens the selected node;
 - `Escape` closes the inspector;
-- `Ctrl+Enter` runs the workflow.
+- `Ctrl+Enter` runs the workflow;
+- `Ctrl+Z` undoes, `Ctrl+Shift+Z` / `Ctrl+Y` redoes.
+
+**Undo/redo**:
+- The history lives in the editor state: a snapshot of the graph is kept before each
+  change, including changes made by the assistant. A drag counts as one step.
+- Undo and redo save the chosen snapshot with `PUT /graph`. Echoes of the editor's own
+  in-flight requests are not recorded twice.
+- The history covers the open session only.
+
+**Code editor**: `CodeEditor.svelte` wraps CodeMirror 6 (MIT). It provides:
+- line numbers, folding, bracket matching, search and history;
+- completion of the Code node's globals before the language's own;
+- theme-aware colours from `layout.css` (`.code-editor`, lezer `tok-*` classes).
+
+Code parameters use it inline, with a full-screen dialog for longer programs. A code
+parameter can take its language from a sibling parameter (`languageFrom`), and
+switching language swaps in that language's starter code (`languageDefaults`)
+unless the user already wrote their own.
 
 ## Themes
 

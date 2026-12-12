@@ -15,6 +15,9 @@ commits.
 - Multi-user, workspaces, RBAC, API keys, audit log.
 - Envelope-encrypted vault with the master key from the environment.
 - Own visual identity with three themes; i18n en/pt-BR/es.
+- Editor undo/redo (including the assistant's changes); embedded code editor
+  (CodeMirror) with a full-screen mode.
+- Code node in JavaScript (sandboxed) or Python (opt-in, local interpreter).
 - SQLite, Postgres and MySQL via bun (Postgres and MySQL not yet verified against live
   servers).
 
@@ -61,3 +64,6 @@ commits.
 - The expression syntax mirrors a familiar `$json` style by the owner's choice; it may
   get our own syntax later.
 - Data key rotation per workspace is supported by the format but not exposed.
+- Python runs on the host interpreter; once container support lands it should run in
+  an ephemeral container (sandboxed, with per-workflow packages).
+- Undo history is per editor session (not persisted).

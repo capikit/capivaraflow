@@ -4,14 +4,29 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ParamSpec } from '#lib/types.js';
 	import Self from './ParamField.svelte';
+	import CodeEditor from './CodeEditor.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Maximize2 } from '@lucide/svelte';
 
 	let {
 		spec,
 		value,
 		onchange,
 		readonly = false,
-		compact = false
-	}: { spec: ParamSpec; value: unknown; onchange: (v: unknown) => void; readonly?: boolean; compact?: boolean } = $props();
+		compact = false,
+		language
+	}: { spec: ParamSpec; value: unknown; onchange: (v: unknown) => void; readonly?: boolean; compact?: boolean; language?: string } = $props();
+
+	const lang = $derived(language || spec.language || (spec.type === 'json' ? 'json' : 'javascript'));
+	const langLabel: Record<string, string> = { javascript: 'JavaScript', python: 'Python', json: 'JSON', shell: 'Shell' };
+	let expanded = $state(false);
+	let cursor = $state({ line: 1, col: 1 });
+	function codeChange(v: string) {
+		if (spec.type === 'json') parseJSON(v);
+		else onchange(v);
+	}
 
 	const str = $derived(value === undefined || value === null ? '' : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value));
 	const isExpr = $derived(typeof value === 'string' && value.includes('{{'));
@@ -60,11 +75,38 @@
 		<select id="p-{spec.name}" class="{inputCls} pr-8" disabled={readonly} value={str || String(spec.default ?? '')} onchange={(e) => onchange(e.currentTarget.value)}>
 			{#each spec.options ?? [] as o}<option value={o.value}>{o.label}</option>{/each}
 		</select>
-	{:else if spec.type === 'code' || spec.type === 'json' || spec.multiline}
+	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
+		<div class="group/code relative">
+			<CodeEditor value={str} language={lang} {readonly} placeholder={spec.placeholder} class="max-h-80 [&_.cm-editor]:max-h-80 [&_.cm-scroller]:min-h-32" onchange={codeChange} />
+			<Button
+				variant="secondary"
+				size="icon-xs"
+				class="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-focus-within/code:opacity-100 group-hover/code:opacity-100"
+				onclick={() => (expanded = true)}
+				aria-label={t('Open in full editor')}
+				title={t('Open in full editor')}><Maximize2 /></Button
+			>
+		</div>
+		<Dialog.Root bind:open={expanded}>
+			<Dialog.Content class="flex h-[86vh] max-w-[min(1100px,94vw)] flex-col gap-3 sm:max-w-[min(1100px,94vw)]">
+				<Dialog.Header>
+					<Dialog.Title class="flex items-center gap-2">{spec.label}<Badge variant="secondary">{langLabel[lang] ?? lang}</Badge></Dialog.Title>
+					<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
+				</Dialog.Header>
+				{#if expanded}
+					<CodeEditor value={str} language={lang} {readonly} class="min-h-0 flex-1 text-[13.5px] [&_.cm-editor]:h-full" onchange={codeChange} oncursor={(c) => (cursor = c)} />
+				{/if}
+				<div class="flex items-center justify-between text-xs text-muted-foreground">
+					<span class="tabular-nums">{t('Line {line}, column {col}', { line: cursor.line, col: cursor.col })}</span>
+					<span>Ctrl+F · Ctrl+Space · Ctrl+Z</span>
+				</div>
+			</Dialog.Content>
+		</Dialog.Root>
+	{:else if spec.type === 'json' || spec.multiline}
 		<textarea
 			id="p-{spec.name}"
 			class="{inputCls} {spec.type !== 'string' || isExpr ? 'font-mono text-[12.5px]' : ''} {isExpr && spec.type === 'string' ? exprCls : ''} min-h-24 resize-y leading-relaxed"
-			rows={spec.type === 'code' ? 12 : 4}
+			rows={4}
 			spellcheck="false"
 			placeholder={spec.placeholder}
 			disabled={readonly}

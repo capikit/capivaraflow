@@ -28,6 +28,7 @@
 	const id = $derived(ed.openNode);
 	const n = $derived(id ? ed.node(id) : undefined);
 	const nt = $derived(n ? nodeType(n.type) : undefined);
+	const specOf = (name: string) => nt?.params.find((p) => p.name === name);
 	const Icon = $derived(iconFor(nt?.icon));
 	const color = $derived(catColor(nt?.category));
 	const run = $derived(id ? ed.runs[id] : undefined);
@@ -79,7 +80,16 @@
 	const output = $derived<Item[]>(pinned ? (n!.pinnedData as Item[]) : (run?.output?.[outPort || outputPorts[0]] ?? []));
 
 	function setParam(k: string, v: unknown) {
-		params = { ...params, [k]: v };
+		const next: Record<string, unknown> = { ...params, [k]: v };
+		// Switching a code language swaps in that language's starter code,
+		// unless the user already wrote their own.
+		for (const p of nt?.params ?? []) {
+			if (p.languageFrom !== k || !p.languageDefaults) continue;
+			const oldLang = String(params[k] ?? specOf(k)?.default ?? '');
+			const cur = String(params[p.name] ?? p.default ?? '');
+			if (!cur.trim() || cur === p.languageDefaults[oldLang]) next[p.name] = p.languageDefaults[String(v)] ?? cur;
+		}
+		params = next;
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(flush, 500);
 	}
@@ -170,7 +180,7 @@
 									</Field.Field>
 								{/if}
 								{#each visible as p (p.name)}
-									<ParamField spec={p} value={params[p.name] ?? p.default} readonly={!editable} onchange={(v) => setParam(p.name, v)} />
+									<ParamField spec={p} value={params[p.name] ?? p.default} language={p.languageFrom ? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '') : undefined} readonly={!editable} onchange={(v) => setParam(p.name, v)} />
 								{/each}
 								{#if !visible.length && !nt?.credentials?.length}
 									<Field.Description>{nt?.description}</Field.Description>

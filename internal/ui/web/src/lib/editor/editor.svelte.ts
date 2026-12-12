@@ -49,6 +49,19 @@ export class Editor {
 	/** Live subagent activity, keyed by the delegate_task call id. */
 	subagents = $state<Record<string, SubagentRecord>>({});
 
+	/** Undo/redo history: graph snapshots before each change (user or assistant). */
+	private past = $state<Graph[]>([]);
+	private future = $state<Graph[]>([]);
+	get canUndo() {
+		return this.past.length > 0;
+	}
+	get canRedo() {
+		return this.future.length > 0;
+	}
+	private moveStart: Graph | null = null;
+	/** requests of this editor still in flight; their echoes are not new history */
+	private inflight = 0;
+
 	selected = $state<string | null>(null);
 	openNode = $state<string | null>(null);
 
@@ -101,11 +114,25 @@ export class Editor {
 
 	// --- graph edits (serialised so they apply in order) ---------------------
 
-	patch(ops: PatchOp[]): Promise<{ created?: Record<string, string> } | undefined> {
+	/** Remembers prev as an undo step; any new change clears the redo stack. */
+	private remember(prev: Graph) {
+		const last = this.past[this.past.length - 1];
+		if (last && JSON.stringify(last) === JSON.stringify(prev)) return;
+		this.past = [...this.past.slice(-99), prev];
+		this.future = [];
+	}
+
+	private snapshot(): Graph {
+		return $state.snapshot(this.graph) as Graph;
+	}
+
+	patch(ops: PatchOp[], before: Graph = this.snapshot()): Promise<{ created?: Record<string, string> } | undefined> {
 		const run = async () => {
+			this.inflight++;
 			try {
 				const res = await api.post<{ revision: number; graph: Graph; created?: Record<string, string> }>(this.path('/patch'), { operations: ops });
 				this.revision = res.revision;
+				this.remember(before);
 				this.graph = res.graph;
 				this.graphVersion++;
 				if (this.wf) this.wf.updatedAt = new Date().toISOString();
@@ -114,6 +141,8 @@ export class Editor {
 				toast.error(e instanceof ApiError ? e.message : t('error.generic'));
 				const wf = await api.get<Workflow>(this.path());
 				this.setWorkflow(wf);
+			} finally {
+				this.inflight--;
 			}
 		};
 		const p = this.queue.then(run, run);
@@ -123,6 +152,7 @@ export class Editor {
 
 	/** Moves are batched: dragging sends one patch when the pointer rests. */
 	move(id: string, pos: { x: number; y: number }) {
+		if (!this.pendingMoves.size && !this.moveStart) this.moveStart = this.snapshot();
 		const n = this.node(id);
 		if (n) n.position = pos;
 		this.pendingMoves.set(id, { x: Math.round(pos.x), y: Math.round(pos.y) });
@@ -161,7 +191,44 @@ export class Editor {
 		if (!this.pendingMoves.size) return;
 		const ops: PatchOp[] = [...this.pendingMoves].map(([id, position]) => ({ op: 'move_node', id, position }));
 		this.pendingMoves.clear();
-		this.patch(ops);
+		const before = this.moveStart ?? undefined;
+		this.moveStart = null;
+		this.patch(ops, before);
+	}
+
+	undo() {
+		this.step(this.past, this.future);
+	}
+
+	redo() {
+		this.step(this.future, this.past);
+	}
+
+	/** Moves one snapshot from `from` to the canvas, pushing the current graph onto `to`. */
+	private step(from: Graph[], to: Graph[]) {
+		this.flushMoves();
+		const run = async () => {
+			const target = from.pop();
+			if (!target) return;
+			const current = this.snapshot();
+			this.inflight++;
+			try {
+				const res = await api.put<{ revision: number; graph: Graph }>(this.path('/graph'), { revision: this.revision, graph: target });
+				to.push(current);
+				this.revision = res.revision;
+				this.graph = res.graph;
+				this.graphVersion++;
+				if (this.wf) this.wf.updatedAt = new Date().toISOString();
+			} catch (e) {
+				from.push(target);
+				toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+				this.setWorkflow(await api.get<Workflow>(this.path()));
+			} finally {
+				this.inflight--;
+			}
+		};
+		const p = this.queue.then(run, run);
+		this.queue = p;
 	}
 
 	async addNode(type: string, position?: { x: number; y: number }, connectFrom?: { source: string; port: string }) {
@@ -322,6 +389,7 @@ export class Editor {
 			case 'workflow.updated': {
 				if (d.revision <= this.revision) break;
 				this.revision = d.revision;
+				if (!this.inflight) this.remember(this.snapshot());
 				const before = new Set(this.graph.nodes.map((n) => n.id));
 				const beforeEdges = new Set(this.graph.edges.map((e) => e.id));
 				this.graph = d.graph;

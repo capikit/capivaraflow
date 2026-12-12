@@ -383,3 +383,121 @@
 .scrollbar-thin {
 	scrollbar-width: thin;
 }
+
+/* --- Code editor (CodeMirror) -------------------------------------------
+   Colours come from theme tokens, so the editor follows every theme in
+   light and dark mode. Token classes are lezer's classHighlighter. */
+.code-editor .cm-editor {
+	background: transparent;
+	color: var(--foreground);
+	font-family: var(--font-mono);
+}
+.code-editor .cm-editor.cm-focused {
+	outline: none;
+}
+.code-editor:focus-within {
+	border-color: var(--ring);
+	box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 30%, transparent);
+}
+.code-editor .cm-scroller {
+	font-family: var(--font-mono);
+	line-height: 1.6;
+}
+.code-editor .cm-gutters {
+	background: color-mix(in oklch, var(--muted) 55%, transparent);
+	border-right: 1px solid var(--border);
+	color: var(--muted-foreground);
+}
+.code-editor .cm-activeLine {
+	background: color-mix(in oklch, var(--primary) 6%, transparent);
+}
+.code-editor .cm-activeLineGutter {
+	background: color-mix(in oklch, var(--primary) 10%, transparent);
+	color: var(--foreground);
+}
+.code-editor .cm-cursor {
+	border-left-color: var(--primary);
+}
+.code-editor .cm-selectionBackground,
+.code-editor .cm-editor.cm-focused .cm-selectionBackground,
+.code-editor .cm-content ::selection {
+	background: color-mix(in oklch, var(--primary) 22%, transparent) !important;
+}
+.code-editor .cm-selectionMatch {
+	background: color-mix(in oklch, var(--warning) 22%, transparent);
+}
+.code-editor .cm-matchingBracket {
+	background: color-mix(in oklch, var(--primary) 18%, transparent);
+	outline: 1px solid color-mix(in oklch, var(--primary) 45%, transparent);
+}
+.code-editor .cm-placeholder {
+	color: var(--muted-foreground);
+}
+.code-editor .cm-tooltip {
+	background: var(--popover);
+	color: var(--popover-foreground);
+	border: 1px solid var(--border);
+	border-radius: calc(var(--radius) - 2px);
+	box-shadow: var(--node-shadow);
+	overflow: hidden;
+}
+.code-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+	background: var(--accent);
+	color: var(--accent-foreground);
+}
+.code-editor .cm-completionDetail {
+	color: var(--muted-foreground);
+	font-style: normal;
+	margin-left: 0.75em;
+}
+.code-editor .cm-panels {
+	background: var(--muted);
+	color: var(--foreground);
+	border-color: var(--border);
+}
+.code-editor .cm-panels input,
+.code-editor .cm-panels button {
+	font: inherit;
+	color: inherit;
+}
+.code-editor .cm-foldPlaceholder {
+	background: var(--muted);
+	border-color: var(--border);
+	color: var(--muted-foreground);
+}
+.code-editor .tok-keyword,
+.code-editor .tok-operatorKeyword {
+	color: var(--cat-logic);
+	font-weight: 500;
+}
+.code-editor .tok-string,
+.code-editor .tok-string2 {
+	color: var(--cat-data);
+}
+.code-editor .tok-number,
+.code-editor .tok-bool,
+.code-editor .tok-atom {
+	color: var(--cat-trigger);
+}
+.code-editor .tok-comment {
+	color: var(--muted-foreground);
+	font-style: italic;
+}
+.code-editor .tok-variableName.tok-definition,
+.code-editor .tok-propertyName.tok-definition {
+	color: var(--cat-http);
+}
+.code-editor .tok-typeName,
+.code-editor .tok-className {
+	color: var(--cat-infra);
+}
+.code-editor .tok-propertyName {
+	color: var(--foreground);
+}
+.code-editor .tok-punctuation,
+.code-editor .tok-operator {
+	color: var(--muted-foreground);
+}
+.code-editor .tok-invalid {
+	color: var(--destructive);
+}
