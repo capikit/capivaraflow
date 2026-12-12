@@ -4,6 +4,8 @@
 package cli
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -25,12 +27,19 @@ func Execute() error {
 		Long: "llmflow serves the web interface, REST API, scheduler and workflow workers.\n" +
 			"Configuration comes from flags, LLMFLOW_* environment variables or llmflow.yaml.",
 		SilenceUsage: true,
-		PersistentPreRunE: func(*cobra.Command, []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			// Client commands (ctl) and those that need no server settings run
+			// anywhere, by anyone, without reading the server's config file.
+			for p := cmd; p != nil; p = p.Parent() {
+				if p.Annotations[noConfig] != "" {
+					return nil
+				}
+			}
 			return config.ReadFile(c.v, c.cfgFile)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error { return c.serve(cmd.Context()) },
 	}
-	root.PersistentFlags().StringVar(&c.cfgFile, "config", "", "config file (default: ./llmflow.yaml, then the user config dir, then /etc/llmflow)")
+	root.PersistentFlags().StringVar(&c.cfgFile, "config", os.Getenv("LLMFLOW_CONFIG"), "config file (default: $LLMFLOW_CONFIG, ./llmflow.yaml, the user config dir, /etc/llmflow, then the install folder's config.yaml)")
 	config.BindDBFlags(c.v, root.PersistentFlags())
 	serveFlags := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	config.BindServeFlags(c.v, serveFlags)
@@ -38,5 +47,8 @@ func Execute() error {
 	root.AddCommand(c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), c.configCmd(), keygenCmd(), c.rotateKeyCmd(), versionCmd(), c.updateCmd())
 	return root.Execute()
 }
+
+// noConfig marks a command that does not read the server configuration.
+const noConfig = "llmflow/no-config"
 
 func (c *cli) config() *config.Config { return config.Load(c.v) }

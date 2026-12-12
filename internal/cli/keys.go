@@ -12,8 +12,9 @@ import (
 
 func keygenCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "keygen",
-		Short: "Print a new random master key for " + crypto.EnvMasterKey,
+		Annotations: map[string]string{noConfig: "1"},
+		Use:         "keygen",
+		Short:       "Print a new random master key for " + crypto.EnvMasterKey,
 		Long: "Print a new random master key. Store it somewhere safe (a password manager, your\n" +
 			"secret store) and pass it to llmflow as " + crypto.EnvMasterKey + ", or put it in a file\n" +
 			"and set " + crypto.EnvMasterKeyFile + ". Without it the saved connections cannot be read.",

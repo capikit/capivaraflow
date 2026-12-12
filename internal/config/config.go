@@ -65,51 +65,25 @@ type Config struct {
 	UpdateAPIURL      string
 	UpdateDownloadURL string
 
+	// TLSCertFile and TLSKeyFile make llmflow serve HTTPS itself.
+	TLSCertFile string
+	TLSKeyFile  string
+
+	// MCPEnabled serves the control MCP endpoint (/mcp) for external agents.
+	MCPEnabled bool
+	// MCPAllowedOrigins lists browser origins allowed to call /mcp.
+	MCPAllowedOrigins []string
+
 	// File is the config file that was read, if any.
 	File string
-}
-
-// Defaults lists every key with its default value. Nested keys map to
-// environment variables with "." replaced by "_" (db.dsn -> LLMFLOW_DB_DSN).
-var defaults = map[string]any{
-	"address":               "127.0.0.1",
-	"port":                  "7731",
-	"data_dir":              "data",
-	"db.driver":             "sqlite",
-	"db.dsn":                "",
-	"workers":               8,
-	"secure_cookies":        false,
-	"log.format":            "text",
-	"log.level":             "info",
-	"exec.timeout":          "30m",
-	"exec.retention_days":   30,
-	"allow_local_shell":     false,
-	"allow_python":          false,
-	"python_bin":            "python3",
-	"allow_docker":          false,
-	"docker_host":           "unix:///var/run/docker.sock",
-	"container_engine":      "auto",
-	"allowed_env":           []string{},
-	"auto_migrate":          true,
-	"llm.default_model":     "",
-	"llm.anthropic_api_key": "",
-	"llm.openai_api_key":    "",
-	"llm.openai_base_url":   "https://api.openai.com/v1",
-	"llm.ollama_base_url":   "",
-	"llm.nvidia_api_key":    "",
-	"update.check":          true,
-	"update.repository":     "iagobragadasilva/llmflow",
-	"update.request_file":   "",
-	"update.api_url":        "https://api.github.com",
-	"update.download_url":   "https://github.com",
 }
 
 // New creates a viper instance with defaults and environment binding.
 // Flags are bound to it by the commands; ReadFile adds the config file.
 func New() *viper.Viper {
 	v := viper.New()
-	for k, d := range defaults {
-		v.SetDefault(k, d)
+	for _, k := range Keys {
+		v.SetDefault(k.Name, k.Default)
 	}
 	v.SetEnvPrefix("LLMFLOW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
@@ -125,7 +99,8 @@ func New() *viper.Viper {
 }
 
 // ReadFile loads configFile, or searches for llmflow.yaml in the current
-// directory, the user config directory and /etc/llmflow. A missing file is
+// directory, the user config directory and /etc/llmflow, then config.yaml in
+// the install prefix of the binary (/opt/llmflow/config.yaml). A missing file is
 // only an error when it was named explicitly.
 func ReadFile(v *viper.Viper, configFile string) error {
 	if configFile == "" {
@@ -137,9 +112,19 @@ func ReadFile(v *viper.Viper, configFile string) error {
 			dirs = append(dirs, filepath.Join(dir, "llmflow"))
 		}
 		dirs = append(dirs, "/etc/llmflow")
+		// An installed binary (<prefix>/bin/llmflow) finds <prefix>/config.yaml,
+		// so admin commands on the server need no --config.
+		if exe, err := os.Executable(); err == nil {
+			if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
+				dirs = append(dirs, filepath.Dir(filepath.Dir(exe)))
+			}
+		}
 	search:
 		for _, d := range dirs {
-			for _, name := range []string{"llmflow.yaml", "llmflow.yml"} {
+			for _, name := range []string{"llmflow.yaml", "llmflow.yml", "config.yaml"} {
+				if name == "config.yaml" && d != dirs[len(dirs)-1] {
+					continue
+				}
 				if st, err := os.Stat(filepath.Join(d, name)); err == nil && st.Mode().IsRegular() {
 					configFile = filepath.Join(d, name)
 					break search
@@ -216,17 +201,17 @@ func Load(v *viper.Viper) *Config {
 		OllamaBaseURL:     strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
 		NvidiaAPIKey:      v.GetString("llm.nvidia_api_key"),
 		File:              v.ConfigFileUsed(),
+		TLSCertFile:       v.GetString("tls.cert_file"),
+		TLSKeyFile:        v.GetString("tls.key_file"),
+		MCPEnabled:        v.GetBool("mcp.enabled"),
+		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
 	}
 	if err := v.UnmarshalKey("code_runtimes", &cfg.CodeRuntimes); err != nil {
 		cfg.CodeRuntimesErr = err
 	}
-	// allowed_env accepts a YAML list or a comma-separated env value.
-	for _, s := range v.GetStringSlice("allowed_env") {
-		for _, p := range strings.Split(s, ",") {
-			if p = strings.TrimSpace(p); p != "" {
-				cfg.AllowedEnvVars = append(cfg.AllowedEnvVars, p)
-			}
-		}
+	cfg.AllowedEnvVars = list(v.GetStringSlice("allowed_env"))
+	if cfg.TLSCertFile != "" {
+		cfg.SecureCookies = true
 	}
 	if cfg.Workers <= 0 {
 		cfg.Workers = 8
@@ -242,4 +227,17 @@ func Load(v *viper.Viper) *Config {
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
 	}
 	return cfg
+}
+
+// list accepts a YAML list or a comma-separated environment value.
+func list(in []string) []string {
+	var out []string
+	for _, s := range in {
+		for _, p := range strings.Split(s, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }

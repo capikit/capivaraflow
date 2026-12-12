@@ -82,7 +82,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, version
-internal/config         viper config (flags > env LLMFLOW_* > llmflow.yaml > defaults)
+internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations

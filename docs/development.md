@@ -28,9 +28,28 @@ same data directory, a different key is rejected at startup.
 
 ## Configuration
 
-Precedence: flags, then environment variables (`LLMFLOW_*`), then `llmflow.yaml`
-(see [llmflow.example.yaml](../llmflow.example.yaml)), then defaults.
-`llmflow config` prints the effective values with secrets hidden.
+Precedence: flags, then environment variables (`LLMFLOW_*`), then the YAML file,
+then defaults. No file is required. The file is looked up as `--config`,
+`$LLMFLOW_CONFIG`, `./llmflow.yaml`, the user config dir, `/etc/llmflow/llmflow.yaml`,
+then `config.yaml` in the install folder of the binary (`/opt/llmflow/config.yaml`
+for `/opt/llmflow/bin/llmflow`, so admin commands on a server need no flag).
+
+| Command | Does |
+|---|---|
+| `llmflow config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |
+| `llmflow config validate [file]` | unknown keys (with a suggestion) are warnings; wrong types, ports, durations and values are errors, with the line |
+| `llmflow config show [-o yaml\|json\|env]` | the settings in effect, secrets masked |
+| `llmflow config example` | the commented file with the defaults |
+
+Every key, its default and its help live in one list, `internal/config/schema.go`:
+add a key there and the example, `init` and `validate` follow. The repository's
+[llmflow.example.yaml](../llmflow.example.yaml) is generated from it
+(`go run . config example > llmflow.example.yaml`; a test fails when it is stale).
+`serve` validates its file on start: errors stop it, unknown keys are logged.
+
+HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and llmflow serves HTTPS itself
+(TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
+without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`.
 
 | Setting | Default |
 |---|---|

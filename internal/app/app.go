@@ -189,6 +189,14 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	go a.maintenance(ctx)
 
+	var certs *certReloader
+	if a.Cfg.TLSCertFile != "" || a.Cfg.TLSKeyFile != "" {
+		var err error
+		if certs, err = newCertReloader(a.Cfg.TLSCertFile, a.Cfg.TLSKeyFile); err != nil {
+			stopEngine()
+			return err
+		}
+	}
 	closing := make(chan struct{})
 	srv := &http.Server{
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
@@ -199,10 +207,20 @@ func (a *App) Run(ctx context.Context) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+	scheme := "http://"
+	if certs != nil {
+		srv.TLSConfig, scheme = certs.config(), "https://"
+	}
 	errCh := make(chan error, 1)
 	go func() {
-		a.Log.Info("llmflow is running", "url", "http://"+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		a.Log.Info("llmflow is running", "url", scheme+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
+		var err error
+		if certs != nil {
+			err = srv.ListenAndServeTLS("", "")
+		} else {
+			err = srv.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 		close(errCh)

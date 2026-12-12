@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"llmflow/internal/config"
 	"os"
 	"os/signal"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -31,6 +31,23 @@ func (c *cli) serveCmd(fs *pflag.FlagSet) *cobra.Command {
 func (c *cli) serve(parent context.Context) error {
 	if parent == nil {
 		parent = context.Background()
+	}
+	// Wrong values stop the start with the line to fix; unknown keys (typos)
+	// are reported and ignored.
+	if f := c.v.ConfigFileUsed(); f != "" {
+		if data, err := os.ReadFile(f); err == nil {
+			bad := 0
+			for _, p := range config.Validate(data) {
+				level := "warning"
+				if !p.Warning {
+					level, bad = "error", bad+1
+				}
+				fmt.Fprintf(os.Stderr, "%s: %s: %s\n", f, level, p)
+			}
+			if bad > 0 {
+				return fmt.Errorf("fix %s and start again (check it with: llmflow config validate %s)", f, f)
+			}
+		}
 	}
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -138,34 +155,11 @@ func (c *cli) userCmd() *cobra.Command {
 	return cmd
 }
 
-func (c *cli) configCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "config",
-		Short: "Print the effective configuration (secrets hidden)",
-		RunE: func(*cobra.Command, []string) error {
-			if f := c.v.ConfigFileUsed(); f != "" {
-				fmt.Println("# file:", f)
-			} else {
-				fmt.Println("# no config file found; using flags, environment and defaults")
-			}
-			keys := c.v.AllKeys()
-			sort.Strings(keys)
-			for _, k := range keys {
-				val := fmt.Sprint(c.v.Get(k))
-				if (strings.Contains(k, "key") || strings.Contains(k, "dsn")) && val != "" {
-					val = "********"
-				}
-				fmt.Printf("%s = %s\n", k, val)
-			}
-			return nil
-		},
-	}
-}
-
 func versionCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Print the version",
-		Run:   func(*cobra.Command, []string) { fmt.Println(app.Version) },
+		Annotations: map[string]string{noConfig: "1"},
+		Use:         "version",
+		Short:       "Print the version",
+		Run:         func(*cobra.Command, []string) { fmt.Println(app.Version) },
 	}
 }

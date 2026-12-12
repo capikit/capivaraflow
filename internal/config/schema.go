@@ -1,0 +1,381 @@
+package config
+
+import (
+	"bytes"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v3"
+)
+
+// Key describes one configuration key: the single source of the defaults,
+// the generated example file (`llmflow config example`) and validation.
+type Key struct {
+	Name    string   // dotted path, e.g. db.dsn
+	Default any      // string, int, bool or []string
+	Help    string   // one line, shown as a comment above the key
+	Values  []string // allowed values, when the key is an enumeration
+	Kind    string   // "duration" or "port" for extra validation
+	Secret  bool     // masked by `config show`, never written by `config init`
+}
+
+// Sections titles the top-level groups in the generated file, in order.
+var sections = []struct{ prefix, title string }{
+	{"", "Server"},
+	{"tls", "HTTPS. With a certificate and key llmflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
+	{"db", "Database"},
+	{"log", "Logs"},
+	{"exec", "Workflow executions"},
+	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
+	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
+	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
+}
+
+// Keys lists every configuration key with its default.
+var Keys = []Key{
+	{Name: "address", Default: "127.0.0.1", Help: "address to listen on (0.0.0.0 for every interface)"},
+	{Name: "port", Default: "7731", Help: "port to listen on", Kind: "port"},
+	{Name: "data_dir", Default: "data", Help: "database (SQLite), files, images and containers"},
+	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set LLMFLOW_MASTER_KEY)"},
+	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
+	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy"},
+	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
+	{Name: "allow_local_shell", Default: false, Help: "enable the Shell command step, which runs commands on this host as the llmflow user"},
+	{Name: "allow_python", Default: false, Help: "let Code steps run Python with the local interpreter (not sandboxed)"},
+	{Name: "python_bin", Default: "python3", Help: "interpreter for allow_python"},
+	{Name: "allow_docker", Default: false, Help: "let workflows use the Docker daemon (root-equivalent access)"},
+	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address"},
+	{Name: "container_engine", Default: "auto", Help: "engine for llmflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
+	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
+
+	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
+	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
+
+	{Name: "db.driver", Default: "sqlite", Help: "database engine", Values: []string{"sqlite", "postgres", "mysql"}},
+	{Name: "db.dsn", Default: "", Help: "connection string; empty uses data_dir/llmflow.db. postgres://user:pass@host:5432/llmflow or user:pass@tcp(host:3306)/llmflow?parseTime=true", Secret: true},
+
+	{Name: "log.format", Default: "text", Help: "log format", Values: []string{"text", "json"}},
+	{Name: "log.level", Default: "info", Help: "lowest level logged", Values: []string{"debug", "info", "warn", "error"}},
+
+	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
+	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},
+
+	{Name: "llm.default_model", Default: "", Help: "model the assistant uses when none is chosen, e.g. claude-sonnet-5-5"},
+	{Name: "llm.anthropic_api_key", Default: "", Help: "or ANTHROPIC_API_KEY; prefer the environment file for keys", Secret: true},
+	{Name: "llm.openai_api_key", Default: "", Help: "or OPENAI_API_KEY", Secret: true},
+	{Name: "llm.openai_base_url", Default: "https://api.openai.com/v1", Help: "any OpenAI-compatible endpoint"},
+	{Name: "llm.ollama_base_url", Default: "", Help: "e.g. http://localhost:11434"},
+	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
+
+	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
+	{Name: "mcp.allowed_origins", Default: []string{}, Help: "browser origins allowed to call /mcp (empty: none; agents send no Origin)"},
+
+	{Name: "update.check", Default: true, Help: "look up new releases"},
+	{Name: "update.repository", Default: "iagobragadasilva/llmflow", Help: "GitHub repository releases come from"},
+	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
+	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
+	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},
+}
+
+// freeformKeys may hold anything (validated where they are used).
+var freeformKeys = map[string]bool{"code_runtimes": true}
+
+// KeyByName finds a key.
+func KeyByName(name string) (Key, bool) {
+	for _, k := range Keys {
+		if k.Name == name {
+			return k, true
+		}
+	}
+	return Key{}, false
+}
+
+// EnvName is the environment variable of a key (db.dsn -> LLMFLOW_DB_DSN).
+func EnvName(key string) string {
+	return "LLMFLOW_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+}
+
+func section(name string) string {
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		return name[:i]
+	}
+	return ""
+}
+
+func yamlScalar(v any) string {
+	switch t := v.(type) {
+	case []string:
+		if len(t) == 0 {
+			return "[]"
+		}
+		return "[" + strings.Join(quoteAll(t), ", ") + "]"
+	case []any:
+		s := make([]string, len(t))
+		for i, x := range t {
+			s[i] = fmt.Sprint(x)
+		}
+		return yamlScalar(s)
+	case string:
+		b, _ := yaml.Marshal(t)
+		out := strings.TrimSpace(string(b))
+		if t == "" {
+			return `""`
+		}
+		// Quote values YAML would read as another type (port numbers, booleans).
+		if _, err := strconv.ParseFloat(t, 64); err == nil {
+			return strconv.Quote(t)
+		}
+		return out
+	default:
+		return fmt.Sprint(t)
+	}
+}
+
+func quoteAll(s []string) []string {
+	out := make([]string, len(s))
+	for i, x := range s {
+		out[i] = yamlScalar(x)
+	}
+	return out
+}
+
+// Template renders a commented configuration file. value gives each key's
+// value (defaults for the example, effective values for `config init`);
+// secret keys are always written empty.
+func Template(value func(Key) any) []byte {
+	var b bytes.Buffer
+	b.WriteString(`# llmflow configuration (generated by "llmflow config example").
+#
+# Every key can also be an environment variable: LLMFLOW_ + the key in upper
+# case with "." as "_" (db.dsn -> LLMFLOW_DB_DSN). Precedence: flags >
+# environment > this file > defaults. Check it with "llmflow config validate"
+# and see what is in effect with "llmflow config show".
+#
+# Keep secrets (API keys, database passwords) out of this file: put them in the
+# environment file (/opt/llmflow/llmflow.env when installed as a service).
+# The master key is never read from here.
+`)
+	for _, s := range sections {
+		b.WriteString("\n# " + s.title + "\n")
+		indent := ""
+		if s.prefix != "" {
+			b.WriteString(s.prefix + ":\n")
+			indent = "  "
+		}
+		for _, k := range Keys {
+			if section(k.Name) != s.prefix {
+				continue
+			}
+			name := strings.TrimPrefix(k.Name, s.prefix+".")
+			if s.prefix == "" {
+				name = k.Name
+			}
+			help := k.Help
+			if len(k.Values) > 0 {
+				help += ": " + strings.Join(k.Values, " | ")
+			}
+			v := value(k)
+			if k.Secret {
+				v = ""
+			}
+			fmt.Fprintf(&b, "%s# %s\n%s%s: %s\n", indent, help, indent, name, yamlScalar(v))
+		}
+	}
+	b.WriteString(`
+# Extra languages for the Code step, each run in a container image:
+# code_runtimes:
+#   - id: ruby
+#     label: Ruby
+#     image: docker.io/library/ruby:3-alpine
+#     file: main.rb
+#     cmd: ["ruby", "{file}"]
+`)
+	return b.Bytes()
+}
+
+// Example is the configuration file with every default.
+func Example() []byte { return Template(func(k Key) any { return k.Default }) }
+
+// Effective returns the value of every key in v, with secrets masked.
+func Effective(v *viper.Viper) map[string]any {
+	out := map[string]any{}
+	for _, k := range Keys {
+		val := v.Get(k.Name)
+		if k.Secret && fmt.Sprint(val) != "" {
+			val = "********"
+		}
+		out[k.Name] = val
+	}
+	return out
+}
+
+// Nested turns dotted keys into nested maps, for YAML and JSON output.
+func Nested(flat map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range flat {
+		parts := strings.Split(k, ".")
+		m := out
+		for _, p := range parts[:len(parts)-1] {
+			sub, ok := m[p].(map[string]any)
+			if !ok {
+				sub = map[string]any{}
+				m[p] = sub
+			}
+			m = sub
+		}
+		m[parts[len(parts)-1]] = v
+	}
+	return out
+}
+
+// Problem is one finding of Validate.
+type Problem struct {
+	Line    int
+	Key     string
+	Message string
+	Warning bool // unknown keys are warnings: the file still loads
+}
+
+func (p Problem) String() string {
+	loc := p.Key
+	if p.Line > 0 {
+		loc = fmt.Sprintf("line %d: %s", p.Line, p.Key)
+	}
+	return loc + ": " + p.Message
+}
+
+// Validate checks a YAML configuration file: syntax, unknown keys (with a
+// suggestion), types and allowed values.
+func Validate(data []byte) []Problem {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return []Problem{{Key: "file", Message: err.Error()}}
+	}
+	if len(root.Content) == 0 {
+		return nil
+	}
+	var probs []Problem
+	var walk func(n *yaml.Node, prefix string)
+	walk = func(n *yaml.Node, prefix string) {
+		if n.Kind != yaml.MappingNode {
+			probs = append(probs, Problem{Line: n.Line, Key: strings.TrimSuffix(prefix, "."), Message: "expected a mapping of keys"})
+			return
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			kn, vn := n.Content[i], n.Content[i+1]
+			name := prefix + kn.Value
+			if freeformKeys[name] {
+				continue
+			}
+			if isSection(name) {
+				if vn.Kind == yaml.MappingNode || (vn.Kind == yaml.ScalarNode && vn.Tag == "!!null") {
+					if vn.Kind == yaml.MappingNode {
+						walk(vn, name+".")
+					}
+					continue
+				}
+			}
+			k, ok := KeyByName(name)
+			if !ok {
+				msg := "unknown key"
+				if s := suggest(name); s != "" {
+					msg += fmt.Sprintf("; did you mean %q?", s)
+				}
+				probs = append(probs, Problem{Line: kn.Line, Key: name, Message: msg, Warning: true})
+				continue
+			}
+			if msg := checkValue(k, vn); msg != "" {
+				probs = append(probs, Problem{Line: vn.Line, Key: name, Message: msg})
+			}
+		}
+	}
+	walk(root.Content[0], "")
+	sort.SliceStable(probs, func(i, j int) bool { return probs[i].Line < probs[j].Line })
+	return probs
+}
+
+func isSection(name string) bool {
+	for _, s := range sections {
+		if s.prefix != "" && s.prefix == name {
+			return true
+		}
+	}
+	return false
+}
+
+func checkValue(k Key, n *yaml.Node) string {
+	if _, isList := k.Default.([]string); isList {
+		if n.Kind == yaml.SequenceNode || (n.Kind == yaml.ScalarNode && n.Tag != "!!map") {
+			return ""
+		}
+		return "expected a list"
+	}
+	if n.Kind != yaml.ScalarNode {
+		return "expected a single value"
+	}
+	v := n.Value
+	switch k.Default.(type) {
+	case bool:
+		if _, err := strconv.ParseBool(v); err != nil {
+			return fmt.Sprintf("expected true or false, got %q", v)
+		}
+	case int:
+		if _, err := strconv.Atoi(v); err != nil {
+			return fmt.Sprintf("expected a whole number, got %q", v)
+		}
+	}
+	switch k.Kind {
+	case "duration":
+		if _, err := time.ParseDuration(v); err != nil {
+			return fmt.Sprintf("expected a duration such as 30m or 2h, got %q", v)
+		}
+	case "port":
+		if p, err := strconv.Atoi(v); err != nil || p < 1 || p > 65535 {
+			return fmt.Sprintf("expected a port between 1 and 65535, got %q", v)
+		}
+	}
+	if len(k.Values) > 0 {
+		for _, a := range k.Values {
+			if strings.EqualFold(a, v) {
+				return ""
+			}
+		}
+		return fmt.Sprintf("must be one of %s, got %q", strings.Join(k.Values, ", "), v)
+	}
+	return ""
+}
+
+// suggest finds the closest known key, for typos.
+func suggest(name string) string {
+	best, bestD := "", 4
+	for _, k := range Keys {
+		if d := distance(name, k.Name); d < bestD {
+			best, bestD = k.Name, d
+		}
+	}
+	return best
+}
+
+func distance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			c := 1
+			if a[i-1] == b[j-1] {
+				c = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+c)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}

@@ -41,4 +41,4 @@ aparecem para o administrador no app, que aprova a atualização em Configuraç�
 `--uninstall` remove o serviço (`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
 
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
-[llmflow.example.yaml](llmflow.example.yaml)); `llmflow config` mostra os valores efetivos.
+[llmflow.example.yaml](llmflow.example.yaml)). `llmflow config init` cria o arquivo comentado para preencher, `llmflow config validate` aponta erros de digitação e `llmflow config show` mostra os valores efetivos.
