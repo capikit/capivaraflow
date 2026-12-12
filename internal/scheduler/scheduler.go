@@ -1,0 +1,190 @@
+// Package scheduler activates triggers of published workflows: cron
+// schedules and webhook routes. It rebuilds its tables when workflows are
+// published, activated or deleted.
+package scheduler
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/robfig/cron/v3"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/store"
+)
+
+// Store is what the scheduler reads.
+type Store interface {
+	ActiveWorkflows(ctx context.Context) ([]store.ActiveWorkflow, error)
+}
+
+// Submitter queues executions.
+type Submitter interface {
+	Submit(ctx context.Context, ex *domain.Execution) error
+}
+
+// Webhook is a registered production webhook route.
+type Webhook struct {
+	WorkspaceID string
+	WorkflowID  string
+	VersionID   string
+	NodeID      string
+	Method      string
+	Respond     string
+	Secret      string
+	Graph       domain.Graph
+}
+
+// Scheduler owns the cron runner and the webhook table.
+type Scheduler struct {
+	store Store
+	sub   Submitter
+	log   *slog.Logger
+	mu    sync.RWMutex
+	cron  *cron.Cron
+	hooks map[string]Webhook // path -> route
+	jobs  int
+}
+
+// New creates a scheduler.
+func New(st Store, sub Submitter, log *slog.Logger) *Scheduler {
+	return &Scheduler{store: st, sub: sub, log: log, hooks: map[string]Webhook{}}
+}
+
+// Start loads triggers.
+func (s *Scheduler) Start(ctx context.Context) error {
+	if err := s.Reload(ctx); err != nil {
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		s.mu.Lock()
+		if s.cron != nil {
+			s.cron.Stop()
+		}
+		s.mu.Unlock()
+	}()
+	return nil
+}
+
+// NormalizePath trims slashes from a webhook path.
+func NormalizePath(p string) string { return strings.Trim(strings.TrimSpace(p), "/") }
+
+// Reload rebuilds cron jobs and webhook routes from active workflows.
+func (s *Scheduler) Reload(ctx context.Context) error {
+	active, err := s.store.ActiveWorkflows(ctx)
+	if err != nil {
+		return err
+	}
+	c := cron.New()
+	hooks := map[string]Webhook{}
+	jobs := 0
+	for _, aw := range active {
+		for _, n := range aw.Version.Graph.Nodes {
+			if n.Disabled {
+				continue
+			}
+			switch n.Type {
+			case "trigger.schedule":
+				spec, err := cronSpec(n.Params)
+				if err != nil {
+					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "node", n.Name, "error", err)
+					continue
+				}
+				aw, n := aw, n
+				if _, err := c.AddFunc(spec, func() { s.fire(aw, n.ID) }); err != nil {
+					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "spec", spec, "error", err)
+					continue
+				}
+				jobs++
+			case "trigger.webhook":
+				path := NormalizePath(fmt.Sprint(n.Params["path"]))
+				if path == "" || path == "<nil>" {
+					continue
+				}
+				if _, dup := hooks[path]; dup {
+					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
+					continue
+				}
+				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
+					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: param(n.Params, "respond", "immediately"),
+					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
+			}
+		}
+	}
+	c.Start()
+	s.mu.Lock()
+	old := s.cron
+	s.cron, s.hooks, s.jobs = c, hooks, jobs
+	s.mu.Unlock()
+	if old != nil {
+		old.Stop()
+	}
+	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks))
+	return nil
+}
+
+// Webhook looks up a production webhook route.
+func (s *Scheduler) Webhook(path string) (Webhook, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	h, ok := s.hooks[NormalizePath(path)]
+	return h, ok
+}
+
+func (s *Scheduler) fire(aw store.ActiveWorkflow, nodeID string) {
+	now := time.Now().UTC()
+	vid := aw.Version.ID
+	ex := &domain.Execution{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: &vid,
+		Mode: domain.ModeSchedule, Graph: aw.Version.Graph, StartNode: nodeID,
+		TriggerData: map[string]any{"timestamp": now.Format(time.RFC3339), "scheduledFor": now.Truncate(time.Minute).Format(time.RFC3339)}}
+	if err := s.sub.Submit(context.Background(), ex); err != nil {
+		s.log.Error("scheduled execution failed to queue", "workflow", aw.Workflow.ID, "error", err)
+	}
+}
+
+func param(p map[string]any, k, def string) string {
+	if v, ok := p[k].(string); ok && v != "" {
+		return v
+	}
+	return def
+}
+
+// cronSpec converts schedule params into a robfig/cron spec.
+func cronSpec(p map[string]any) (string, error) {
+	tz := param(p, "timezone", "")
+	prefix := ""
+	if tz != "" {
+		if _, err := time.LoadLocation(tz); err != nil {
+			return "", fmt.Errorf("unknown timezone %q", tz)
+		}
+		prefix = "CRON_TZ=" + tz + " "
+	}
+	if param(p, "mode", "interval") == "cron" {
+		expr := strings.TrimSpace(param(p, "cron", ""))
+		if expr == "" {
+			return "", fmt.Errorf("cron expression is empty")
+		}
+		if _, err := cron.ParseStandard(expr); err != nil {
+			return "", err
+		}
+		return prefix + expr, nil
+	}
+	minutes := 60.0
+	switch v := p["minutes"].(type) {
+	case float64:
+		minutes = v
+	case int64:
+		minutes = float64(v)
+	case string:
+		fmt.Sscan(v, &minutes)
+	}
+	if minutes < 1 {
+		minutes = 1
+	}
+	return fmt.Sprintf("@every %dm", int(minutes)), nil
+}

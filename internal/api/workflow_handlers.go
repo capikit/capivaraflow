@@ -1,0 +1,502 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"llmflow/internal/agent"
+	"llmflow/internal/domain"
+	"llmflow/internal/eventbus"
+	"llmflow/internal/nodes"
+	"llmflow/internal/store"
+)
+
+func (s *Server) nodeTypes(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Engine.Registry().List())
+}
+
+func (s *Server) credentialTypes(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.Engine.Registry().Credentials())
+}
+
+func (s *Server) loadWorkflow(w http.ResponseWriter, r *http.Request) (domain.Workflow, bool) {
+	wf, err := s.Store.Workflow(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return wf, false
+	}
+	return wf, true
+}
+
+func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.ListWorkflows(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if list == nil {
+		list = []store.WorkflowSummary{}
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name        string        `json:"name"`
+		Description string        `json:"description"`
+		Graph       *domain.Graph `json:"graph"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" {
+		in.Name = "Untitled workflow"
+	}
+	wf := &domain.Workflow{WorkspaceID: wsID(r), Name: strings.TrimSpace(in.Name), Description: in.Description, CreatedBy: userFrom(r).ID}
+	if in.Graph != nil {
+		if err := in.Graph.Validate(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		wf.Graph = in.Graph.Clone()
+	}
+	if err := s.Store.CreateWorkflow(r.Context(), wf); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "workflow.create", wf.ID, map[string]any{"name": wf.Name})
+	writeJSON(w, http.StatusCreated, wf)
+}
+
+func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, wf)
+}
+
+func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name        *string `json:"name"`
+		Description *string `json:"description"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
+		wf.Name = strings.TrimSpace(*in.Name)
+	}
+	if in.Description != nil {
+		wf.Description = *in.Description
+	}
+	if err := s.Store.UpdateWorkflowMeta(r.Context(), wf.ID, wf.Name, wf.Description); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.meta", map[string]any{"name": wf.Name, "description": wf.Description})
+	writeJSON(w, http.StatusOK, wf)
+}
+
+func (s *Server) deleteWorkflow(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.Store.DeleteWorkflow(r.Context(), wsID(r), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "workflow.delete", id, nil)
+	s.reloadTriggers()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// saveGraph replaces the draft (used by manual edits in the canvas).
+func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Revision int          `json:"revision"`
+		Graph    domain.Graph `json:"graph"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	g := in.Graph.Clone()
+	if err := g.Validate(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rev, err := s.Store.SaveWorkflowGraph(r.Context(), wf.ID, in.Revision, g)
+	if errors.Is(err, domain.ErrConflict) {
+		cur, _ := s.Store.Workflow(r.Context(), wsID(r), wf.ID)
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "conflict",
+			"message": "the workflow changed in the meantime"}, "workflow": cur})
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": g, "revision": rev, "by": "user", "userId": userFrom(r).ID})
+	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": g})
+}
+
+// patchGraph applies patch operations from the UI with automatic retry on
+// concurrent changes (the agent may be editing at the same time).
+func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Operations []domain.PatchOp `json:"operations"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		wf, ok := s.loadWorkflow(w, r)
+		if !ok {
+			return
+		}
+		next, res, err := domain.ApplyPatch(wf.Graph, in.Operations)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		rev, err := s.Store.SaveWorkflowGraph(r.Context(), wf.ID, wf.Revision, next)
+		if errors.Is(err, domain.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "user", "userId": userFrom(r).ID})
+		writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": next, "created": res.CreatedNodeIDs})
+		return
+	}
+	writeError(w, http.StatusConflict, "conflict", "the workflow kept changing; try again")
+}
+
+func (s *Server) reloadTriggers() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.Scheduler.Reload(ctx); err != nil {
+			s.Log.Error("reload triggers", "error", err)
+		}
+	}()
+}
+
+func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Message  string `json:"message"`
+		Activate *bool  `json:"activate"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in)
+	if len(wf.Graph.Nodes) == 0 {
+		s.fail(w, r, domain.Invalid("graph", "an empty workflow cannot be published"))
+		return
+	}
+	if err := wf.Graph.Validate(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for _, n := range wf.Graph.Nodes {
+		if _, ok := s.Engine.Registry().Get(n.Type); !ok {
+			s.fail(w, r, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type)))
+			return
+		}
+	}
+	v, err := s.Store.PublishWorkflow(r.Context(), wf, in.Message, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Activate == nil || *in.Activate {
+		if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, true); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		wf.Active = true
+	}
+	s.audit(r, "workflow.publish", wf.ID, map[string]any{"version": v.Number})
+	s.reloadTriggers()
+	wf.PublishedVersionID = &v.ID
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active})
+	writeJSON(w, http.StatusOK, map[string]any{"version": v, "workflow": wf})
+}
+
+func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Active bool `json:"active"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Active && wf.PublishedVersionID == nil {
+		s.fail(w, r, domain.Invalid("active", "publish the workflow before activating it"))
+		return
+	}
+	if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, in.Active); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "workflow.activate", wf.ID, map[string]any{"active": in.Active})
+	s.reloadTriggers()
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.activated", map[string]any{"active": in.Active})
+	writeJSON(w, http.StatusOK, map[string]any{"active": in.Active})
+}
+
+func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) {
+	vs, err := s.Store.ListVersions(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if vs == nil {
+		vs = []domain.WorkflowVersion{}
+	}
+	writeJSON(w, http.StatusOK, vs)
+}
+
+func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.Store.Version(r.Context(), chi.URLParam(r, "vid"))
+	if err != nil || v.WorkflowID != wf.ID {
+		s.fail(w, r, domain.ErrNotFound)
+		return
+	}
+	rev, err := s.Store.SaveWorkflowGraph(r.Context(), wf.ID, wf.Revision, v.Graph)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": v.Graph, "revision": rev, "by": "user"})
+	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": v.Graph})
+}
+
+func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		StartNode   string         `json:"startNode"`
+		TriggerData map[string]any `json:"triggerData"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in)
+	if len(wf.Graph.Nodes) == 0 {
+		s.fail(w, r, domain.Invalid("graph", "add nodes before running the workflow"))
+		return
+	}
+	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
+		StartNode: in.StartNode, TriggerData: in.TriggerData, CreatedBy: userFrom(r).ID}
+	if err := s.Engine.Submit(r.Context(), ex); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
+}
+
+// --- conversation -----------------------------------------------------------
+
+func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	msgs, err := s.Store.Messages(r.Context(), conv.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if msgs == nil {
+		msgs = []domain.Message{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
+		"pending": s.Agent.Pending(wf.ID)})
+}
+
+func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Text string `json:"text"`
+		agent.Options
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if strings.TrimSpace(in.Text) == "" {
+		s.fail(w, r, domain.Invalid("text", "write a message"))
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	msg, err := s.Agent.Send(userFrom(r), wf, conv, strings.TrimSpace(in.Text), in.Options)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, msg)
+}
+
+func (s *Server) stopAgent(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.Agent.Stop(conv.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) clearConversation(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if s.Agent.Busy(conv.ID) {
+		s.fail(w, r, fmt.Errorf("%w: stop the agent first", domain.ErrConflict))
+		return
+	}
+	if err := s.Store.ClearConversation(r.Context(), conv.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) resolveInteraction(w http.ResponseWriter, r *http.Request) {
+	var in agent.Answer
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.Agent.Resolve(wsID(r), chi.URLParam(r, "iid"), in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- executions -------------------------------------------------------------
+
+func (s *Server) listExecutions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := store.ExecutionFilter{WorkspaceID: wsID(r), WorkflowID: q.Get("workflowId"), Status: q.Get("status")}
+	fmt.Sscan(q.Get("limit"), &f.Limit)
+	if b := q.Get("before"); b != "" {
+		if t, err := time.Parse(time.RFC3339Nano, b); err == nil {
+			f.Before = &t
+		}
+	}
+	list, err := s.Store.ListExecutions(r.Context(), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) getExecution(w http.ResponseWriter, r *http.Request) {
+	ex, err := s.Store.Execution(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ex)
+}
+
+func (s *Server) stopExecution(w http.ResponseWriter, r *http.Request) {
+	ex, err := s.Store.Execution(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": s.Engine.Cancel(ex.ID)})
+}
+
+// --- events (SSE) -----------------------------------------------------------
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "no_stream", "streaming unsupported")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	ch, cancel := s.Bus.Subscribe(eventbus.WorkflowTopic(wf.ID))
+	defer cancel()
+	fmt.Fprint(w, "retry: 2000\n\n")
+	flusher.Flush()
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ping.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			flusher.Flush()
+		}
+	}
+}
+
+var _ = nodes.RiskRead

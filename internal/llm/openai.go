@@ -1,0 +1,311 @@
+package llm
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// OpenAICompat speaks the OpenAI Chat Completions API, which also covers
+// Ollama, OpenRouter, Groq, DeepSeek, Mistral, LM Studio and vLLM.
+type OpenAICompat struct {
+	kind         string
+	baseURL      string
+	apiKey       string
+	defaultModel string
+	http         *http.Client
+}
+
+// NewOpenAICompat creates a provider for an OpenAI-compatible endpoint.
+func NewOpenAICompat(kind, baseURL, apiKey, defaultModel string) *OpenAICompat {
+	return &OpenAICompat{kind: kind, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, defaultModel: defaultModel,
+		http: &http.Client{Timeout: 15 * time.Minute}}
+}
+
+func (o *OpenAICompat) Kind() string { return o.kind }
+
+// DefaultModel returns the configured model or the first one available.
+func (o *OpenAICompat) DefaultModel() string { return o.defaultModel }
+
+func (o *OpenAICompat) newReq(ctx context.Context, method, path string, body any) (*http.Request, error) {
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, o.baseURL+path, r)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if o.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+o.apiKey)
+	}
+	return req, nil
+}
+
+// Models lists models from /models.
+func (o *OpenAICompat) Models(ctx context.Context) ([]string, error) {
+	req, err := o.newReq(ctx, http.MethodGet, "/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := o.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 2000))
+		return nil, fmt.Errorf("%s: HTTP %d: %s", o.kind, resp.StatusCode, b)
+	}
+	var body struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(body.Data))
+	for _, m := range body.Data {
+		out = append(out, m.ID)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+type oaMessage struct {
+	Role       string       `json:"role"`
+	Content    any          `json:"content"`
+	ToolCalls  []oaToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string       `json:"tool_call_id,omitempty"`
+}
+
+type oaToolCall struct {
+	Index    *int   `json:"index,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Type     string `json:"type,omitempty"`
+	Function struct {
+		Name      string `json:"name,omitempty"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+func toOpenAIMessages(system string, msgs []Message) []oaMessage {
+	out := []oaMessage{}
+	if system != "" {
+		out = append(out, oaMessage{Role: "system", Content: system})
+	}
+	for _, m := range msgs {
+		if m.Role == "assistant" {
+			am := oaMessage{Role: "assistant"}
+			text := ""
+			for _, p := range m.Parts {
+				switch p.Type {
+				case "text":
+					text += p.Text
+				case "tool_call":
+					tc := oaToolCall{ID: p.ID, Type: "function"}
+					tc.Function.Name = p.Name
+					tc.Function.Arguments = string(p.Input)
+					if tc.Function.Arguments == "" {
+						tc.Function.Arguments = "{}"
+					}
+					am.ToolCalls = append(am.ToolCalls, tc)
+				}
+			}
+			if text != "" {
+				am.Content = text
+			}
+			if am.Content != nil || len(am.ToolCalls) > 0 {
+				out = append(out, am)
+			}
+			continue
+		}
+		text := ""
+		for _, p := range m.Parts {
+			switch p.Type {
+			case "tool_result":
+				content := p.Content
+				if p.IsError {
+					content = "ERROR: " + content
+				}
+				out = append(out, oaMessage{Role: "tool", ToolCallID: p.ID, Content: content})
+			case "text":
+				text += p.Text
+			}
+		}
+		if text != "" {
+			out = append(out, oaMessage{Role: "user", Content: text})
+		}
+	}
+	return out
+}
+
+// Stream calls /chat/completions with stream=true.
+func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Event)) (*Response, error) {
+	model := req.Model
+	if model == "" {
+		model = o.defaultModel
+	}
+	if model == "" {
+		if ms, err := o.Models(ctx); err == nil && len(ms) > 0 {
+			model = ms[0]
+		} else {
+			return nil, fmt.Errorf("%s: no model configured", o.kind)
+		}
+	}
+	body := map[string]any{
+		"model":          model,
+		"messages":       toOpenAIMessages(req.System, req.Messages),
+		"stream":         true,
+		"stream_options": map[string]any{"include_usage": true},
+	}
+	if len(req.Tools) > 0 {
+		tools := make([]map[string]any, len(req.Tools))
+		for i, t := range req.Tools {
+			tools[i] = map[string]any{"type": "function", "function": map[string]any{
+				"name": t.Name, "description": t.Description, "parameters": t.Schema}}
+		}
+		body["tools"] = tools
+	}
+	if req.JSON {
+		body["response_format"] = map[string]any{"type": "json_object"}
+	}
+	httpReq, err := o.newReq(ctx, http.MethodPost, "/chat/completions", body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := o.http.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", o.kind, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4000))
+		return nil, fmt.Errorf("%s: HTTP %d: %s", o.kind, resp.StatusCode, b)
+	}
+	var text strings.Builder
+	calls := map[int]*oaToolCall{}
+	finish := ""
+	usage := Usage{}
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			break
+		}
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content          string       `json:"content"`
+					Reasoning        string       `json:"reasoning"`
+					ReasoningContent string       `json:"reasoning_content"`
+					ToolCalls        []oaToolCall `json:"tool_calls"`
+				} `json:"delta"`
+				FinishReason *string `json:"finish_reason"`
+			} `json:"choices"`
+			Usage *struct {
+				PromptTokens     int `json:"prompt_tokens"`
+				CompletionTokens int `json:"completion_tokens"`
+			} `json:"usage"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue
+		}
+		if chunk.Error != nil {
+			return nil, fmt.Errorf("%s: %s", o.kind, chunk.Error.Message)
+		}
+		if chunk.Usage != nil {
+			usage = Usage{InputTokens: chunk.Usage.PromptTokens, OutputTokens: chunk.Usage.CompletionTokens}
+		}
+		for _, ch := range chunk.Choices {
+			d := ch.Delta
+			if d.Content != "" {
+				text.WriteString(d.Content)
+				if onEvent != nil {
+					onEvent(Event{Type: "text_delta", Text: d.Content})
+				}
+			}
+			if r := d.Reasoning + d.ReasoningContent; r != "" && onEvent != nil {
+				onEvent(Event{Type: "thinking_delta", Text: r})
+			}
+			for _, tc := range d.ToolCalls {
+				idx := len(calls)
+				if tc.Index != nil {
+					idx = *tc.Index
+				}
+				cur, ok := calls[idx]
+				if !ok {
+					cur = &oaToolCall{ID: tc.ID}
+					calls[idx] = cur
+				}
+				if tc.ID != "" {
+					cur.ID = tc.ID
+				}
+				if tc.Function.Name != "" {
+					if cur.Function.Name == "" && onEvent != nil {
+						onEvent(Event{Type: "tool_start", Name: tc.Function.Name})
+					}
+					cur.Function.Name += tc.Function.Name
+				}
+				cur.Function.Arguments += tc.Function.Arguments
+			}
+			if ch.FinishReason != nil {
+				finish = *ch.FinishReason
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", o.kind, err)
+	}
+	out := &Response{Message: Message{Role: "assistant"}, Usage: usage}
+	if text.Len() > 0 {
+		out.Message.Parts = append(out.Message.Parts, Part{Type: "text", Text: text.String()})
+	}
+	idxs := make([]int, 0, len(calls))
+	for i := range calls {
+		idxs = append(idxs, i)
+	}
+	sort.Ints(idxs)
+	for _, i := range idxs {
+		c := calls[i]
+		id := c.ID
+		if id == "" {
+			id = fmt.Sprintf("call_%d_%d", time.Now().UnixNano(), i)
+		}
+		args := c.Function.Arguments
+		if strings.TrimSpace(args) == "" {
+			args = "{}"
+		}
+		out.Message.Parts = append(out.Message.Parts, Part{Type: "tool_call", ID: id, Name: c.Function.Name, Input: json.RawMessage(args)})
+	}
+	switch {
+	case len(calls) > 0:
+		out.StopReason = "tool_use"
+	case finish == "length":
+		out.StopReason = "max_tokens"
+	default:
+		out.StopReason = "end_turn"
+	}
+	return out, nil
+}

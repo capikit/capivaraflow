@@ -1,0 +1,401 @@
+// Package agent implements the workflow-building harness: an LLM loop with
+// tools that read and change the workflow graph, run it and talk to the user.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/engine"
+	"llmflow/internal/eventbus"
+	"llmflow/internal/llm"
+	"llmflow/internal/nodes"
+)
+
+// Store is the persistence the agent needs.
+type Store interface {
+	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
+	SaveWorkflowGraph(ctx context.Context, id string, expectedRev int, g domain.Graph) (int, error)
+	UpdateWorkflowMeta(ctx context.Context, id, name, desc string) error
+	AddMessage(ctx context.Context, m *domain.Message) error
+	Messages(ctx context.Context, conversationID string) ([]domain.Message, error)
+	ListCredentials(ctx context.Context, workspaceID string) ([]domain.Credential, error)
+	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
+	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
+	Audit(ctx context.Context, workspaceID, userID, actor, action, target string, details map[string]any) error
+}
+
+// Options are chosen by the user per message.
+type Options struct {
+	Mode       domain.AgentMode `json:"mode"`
+	ProviderID string           `json:"providerId"`
+	Model      string           `json:"model"`
+}
+
+// Answer resolves a pending interaction.
+type Answer struct {
+	Approved bool           `json:"approved"`
+	Answers  map[string]any `json:"answers,omitempty"`
+	Message  string         `json:"message,omitempty"`
+}
+
+type interaction struct {
+	id          string
+	workflowID  string
+	workspaceID string
+	convID      string
+	payload     map[string]any
+	ch          chan Answer
+}
+
+// Agent runs conversations.
+type Agent struct {
+	store  Store
+	eng    *engine.Engine
+	llm    *llm.Manager
+	bus    *eventbus.Bus
+	log    *slog.Logger
+	mu     sync.Mutex
+	runs   map[string]context.CancelFunc // conversation id -> cancel
+	asks   map[string]*interaction
+	maxIts int
+}
+
+// New creates an agent.
+func New(store Store, eng *engine.Engine, mgr *llm.Manager, bus *eventbus.Bus, log *slog.Logger) *Agent {
+	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
+		asks: map[string]*interaction{}, maxIts: 40}
+}
+
+// run carries the state of one agent turn.
+type run struct {
+	a         *Agent
+	ctx       context.Context
+	user      domain.User
+	wsID      string
+	wfID      string
+	conv      domain.Conversation
+	opts      Options
+	topic     string
+	inspected map[string]bool
+}
+
+// Busy reports whether a conversation has an active turn.
+func (a *Agent) Busy(convID string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.runs[convID]
+	return ok
+}
+
+// Send stores the user's message and starts the agent loop in background.
+func (a *Agent) Send(user domain.User, wf domain.Workflow, conv domain.Conversation, text string, opts Options) (domain.Message, error) {
+	if !opts.Mode.Valid() {
+		opts.Mode = domain.AgentAuto
+	}
+	a.mu.Lock()
+	if _, busy := a.runs[conv.ID]; busy {
+		a.mu.Unlock()
+		return domain.Message{}, fmt.Errorf("%w: the agent is still working on the previous message", domain.ErrConflict)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
+	a.runs[conv.ID] = cancel
+	a.mu.Unlock()
+
+	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts,
+		topic: eventbus.WorkflowTopic(wf.ID), inspected: map[string]bool{}}
+	// The context note is stored with the message so history stays
+	// append-only (keeps the prompt cache and replayed thinking valid).
+	parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
+	msg, err := a.persist(ctx, conv.ID, "user", parts, "", "", llm.Usage{})
+	if err != nil {
+		a.finishRun(conv.ID)
+		cancel()
+		return domain.Message{}, err
+	}
+	go func() {
+		defer cancel()
+		defer a.finishRun(conv.ID)
+		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
+		err := r.loop()
+		payload := map[string]any{"conversationId": conv.ID}
+		if err != nil && !errors.Is(err, context.Canceled) {
+			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
+			payload["error"] = err.Error()
+		}
+		if errors.Is(err, context.Canceled) {
+			payload["stopped"] = true
+		}
+		a.bus.Publish(r.topic, "agent.finished", payload)
+	}()
+	return msg, nil
+}
+
+// Stop cancels the active turn of a conversation.
+func (a *Agent) Stop(convID string) {
+	a.mu.Lock()
+	if c, ok := a.runs[convID]; ok {
+		c()
+	}
+	for _, it := range a.asks {
+		if it.convID != convID {
+			continue
+		}
+		select {
+		case it.ch <- Answer{Approved: false, Message: "stopped"}:
+		default:
+		}
+	}
+	a.mu.Unlock()
+}
+
+func (a *Agent) finishRun(convID string) {
+	a.mu.Lock()
+	delete(a.runs, convID)
+	a.mu.Unlock()
+}
+
+// Resolve answers a pending interaction (approval, question, credential).
+func (a *Agent) Resolve(workspaceID, id string, ans Answer) error {
+	a.mu.Lock()
+	it, ok := a.asks[id]
+	a.mu.Unlock()
+	if !ok || it.workspaceID != workspaceID {
+		return domain.ErrNotFound
+	}
+	select {
+	case it.ch <- ans:
+		return nil
+	default:
+		return domain.ErrConflict
+	}
+}
+
+// Pending returns interactions waiting for an answer on a workflow, so a
+// reloaded page can show them again.
+func (a *Agent) Pending(workflowID string) []map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []map[string]any{}
+	for _, it := range a.asks {
+		if it.workflowID == workflowID {
+			out = append(out, it.payload)
+		}
+	}
+	return out
+}
+
+// ask publishes an interaction and waits for the user's answer.
+func (r *run) ask(kind string, payload map[string]any) (Answer, error) {
+	id := domain.NewID()
+	payload["id"] = id
+	payload["kind"] = kind
+	payload["conversationId"] = r.conv.ID
+	it := &interaction{id: id, workflowID: r.wfID, workspaceID: r.wsID, convID: r.conv.ID, payload: payload, ch: make(chan Answer, 1)}
+	r.a.mu.Lock()
+	r.a.asks[id] = it
+	r.a.mu.Unlock()
+	defer func() {
+		r.a.mu.Lock()
+		delete(r.a.asks, id)
+		r.a.mu.Unlock()
+		r.a.bus.Publish(r.topic, "agent.interaction.resolved", map[string]any{"id": id})
+	}()
+	r.a.bus.Publish(r.topic, "agent.interaction", payload)
+	select {
+	case ans := <-it.ch:
+		return ans, nil
+	case <-time.After(30 * time.Minute):
+		return Answer{}, errors.New("the user did not answer in time")
+	case <-r.ctx.Done():
+		return Answer{}, r.ctx.Err()
+	}
+}
+
+func (a *Agent) persist(ctx context.Context, convID, role string, parts []llm.Part, provider, model string, u llm.Usage) (domain.Message, error) {
+	b, err := json.Marshal(parts)
+	if err != nil {
+		return domain.Message{}, err
+	}
+	m := &domain.Message{ConversationID: convID, Role: role, Parts: b, Provider: provider, Model: model,
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	if err := a.store.AddMessage(ctx, m); err != nil {
+		return domain.Message{}, err
+	}
+	return *m, nil
+}
+
+func (r *run) history() ([]llm.Message, error) {
+	msgs, err := r.a.store.Messages(r.ctx, r.conv.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]llm.Message, 0, len(msgs))
+	for _, m := range msgs {
+		var parts []llm.Part
+		if err := json.Unmarshal(m.Parts, &parts); err != nil {
+			continue
+		}
+		out = append(out, llm.Message{Role: m.Role, Parts: parts})
+	}
+	return out, nil
+}
+
+func (r *run) contextNote() string {
+	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
+	if err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(wf.Graph.Nodes))
+	for _, n := range wf.Graph.Nodes {
+		names = append(names, fmt.Sprintf("%s (%s)", n.Name, n.Type))
+	}
+	nodesTxt := "empty canvas"
+	if len(names) > 0 {
+		nodesTxt = strings.Join(names, ", ")
+	}
+	published := "never published"
+	if wf.PublishedVersionID != nil {
+		published = "has a published version"
+		if wf.Active {
+			published += " and is active"
+		}
+	}
+	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; today: %s]",
+		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, time.Now().Format("2006-01-02"))
+}
+
+func (r *run) loop() error {
+	provider, info, err := r.a.llm.Get(r.ctx, r.wsID, r.opts.ProviderID)
+	if err != nil {
+		return err
+	}
+	model := r.opts.Model
+	if model == "" {
+		model = provider.DefaultModel()
+	}
+	tools := r.tools()
+	for it := 0; it < r.a.maxIts; it++ {
+		hist, err := r.history()
+		if err != nil {
+			return err
+		}
+		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: systemPrompt, Messages: hist, Tools: tools,
+			MaxTokens: 64000, Effort: "high"}, func(ev llm.Event) {
+			switch ev.Type {
+			case "text_delta":
+				r.a.bus.Publish(r.topic, "agent.delta", map[string]any{"text": ev.Text})
+			case "thinking_delta":
+				r.a.bus.Publish(r.topic, "agent.thinking", map[string]any{"text": ev.Text})
+			case "tool_start":
+				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
+			}
+		})
+		if err != nil {
+			return err
+		}
+		msg, err := r.a.persist(r.ctx, r.conv.ID, "assistant", resp.Message.Parts, info.Kind, model, resp.Usage)
+		if err != nil {
+			return err
+		}
+		r.a.bus.Publish(r.topic, "agent.message", msg)
+		var calls []llm.Part
+		for _, p := range resp.Message.Parts {
+			if p.Type == "tool_call" {
+				calls = append(calls, p)
+			}
+		}
+		if len(calls) == 0 || resp.StopReason == "refusal" {
+			return nil
+		}
+		results := make([]llm.Part, 0, len(calls))
+		for _, c := range calls {
+			if r.ctx.Err() != nil {
+				return r.ctx.Err()
+			}
+			var out string
+			var isErr bool
+			if resp.StopReason == "max_tokens" {
+				out, isErr = "Your response was cut off before this tool call was complete. Send it again, smaller.", true
+			} else {
+				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
+				out, isErr = r.call(c)
+				status := "done"
+				if isErr {
+					status = "error"
+				}
+				r.a.bus.Publish(r.topic, "agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
+			}
+			results = append(results, llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr})
+		}
+		tm, err := r.a.persist(r.ctx, r.conv.ID, "user", results, "", "", llm.Usage{})
+		if err != nil {
+			return err
+		}
+		r.a.bus.Publish(r.topic, "agent.message", tm)
+	}
+	return errors.New("the agent reached its step limit for this message; send another message to continue")
+}
+
+// call validates a tool call's input and dispatches it.
+func (r *run) call(c llm.Part) (string, bool) {
+	var input map[string]any
+	if len(c.Input) > 0 {
+		if err := json.Unmarshal(c.Input, &input); err != nil {
+			return "INVALID_JSON: the tool input was not valid JSON. Send the call again.", true
+		}
+	}
+	if input == nil {
+		input = map[string]any{}
+	}
+	h, ok := r.handlers()[c.Name]
+	if !ok {
+		return "unknown tool " + c.Name, true
+	}
+	out, err := h(input)
+	if err != nil {
+		return err.Error(), true
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return fmt.Sprint(out), false
+	}
+	return truncate(string(b), 30000), false
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "…[truncated]"
+	}
+	return s
+}
+
+// riskOf returns the highest risk among nodes that would really execute.
+func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
+	risk := nodes.RiskRead
+	var risky []string
+	for _, n := range g.Nodes {
+		if n.Disabled || len(n.PinnedData) > 0 {
+			continue
+		}
+		t, ok := reg.Get(n.Type)
+		if !ok {
+			continue
+		}
+		d := t.Descriptor()
+		if d.Risk.Level() > risk.Level() {
+			risk = d.Risk
+		}
+		if d.Risk.Level() > 0 {
+			risky = append(risky, fmt.Sprintf("%s (%s: %s)", n.Name, d.DisplayName, d.Risk))
+		}
+	}
+	return risk, risky
+}

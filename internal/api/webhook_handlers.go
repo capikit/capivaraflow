@@ -1,0 +1,177 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/scheduler"
+)
+
+func fmtAny(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(b)
+}
+
+func requestData(r *http.Request) (map[string]any, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 10<<20))
+	if err != nil {
+		return nil, err
+	}
+	var parsed any
+	ct := r.Header.Get("Content-Type")
+	switch {
+	case len(body) == 0:
+		parsed = map[string]any{}
+	case strings.Contains(ct, "json"):
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, fmt.Errorf("invalid JSON body")
+		}
+	case strings.Contains(ct, "x-www-form-urlencoded"):
+		_ = r.ParseForm()
+		m := map[string]any{}
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
+		if err := r.ParseForm(); err == nil {
+			for k, v := range r.PostForm {
+				if len(v) == 1 {
+					m[k] = v[0]
+				} else {
+					m[k] = v
+				}
+			}
+		}
+		parsed = m
+	default:
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			parsed = string(body)
+		}
+	}
+	q := map[string]any{}
+	for k, v := range r.URL.Query() {
+		if len(v) == 1 {
+			q[k] = v[0]
+		} else {
+			q[k] = v
+		}
+	}
+	h := map[string]any{}
+	for k := range r.Header {
+		lk := strings.ToLower(k)
+		if lk == "cookie" || lk == "authorization" || lk == "x-webhook-secret" {
+			continue
+		}
+		h[lk] = r.Header.Get(k)
+	}
+	return map[string]any{"body": parsed, "query": q, "headers": h, "method": r.Method}, nil
+}
+
+// webhook serves /webhook/<path> (published, active workflows) and
+// /webhook-test/<path> (current drafts, for building).
+func (s *Server) webhook(test bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		prefix := "/webhook/"
+		if test {
+			prefix = "/webhook-test/"
+		}
+		path := scheduler.NormalizePath(strings.TrimPrefix(r.URL.Path, prefix))
+		var hook scheduler.Webhook
+		var found bool
+		if test {
+			hook, found = s.findTestWebhook(r.Context(), path)
+		} else {
+			hook, found = s.Scheduler.Webhook(path)
+		}
+		if !found {
+			writeError(w, http.StatusNotFound, "webhook_not_found", "no active workflow listens on this path")
+			return
+		}
+		if hook.Method != "ANY" && !strings.EqualFold(hook.Method, r.Method) {
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "this webhook expects "+hook.Method)
+			return
+		}
+		if hook.Secret != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Webhook-Secret")), []byte(hook.Secret)) != 1 {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid webhook secret")
+			return
+		}
+		data, err := requestData(r)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_body", err.Error())
+			return
+		}
+		ex := &domain.Execution{WorkspaceID: hook.WorkspaceID, WorkflowID: hook.WorkflowID, Mode: domain.ModeWebhook,
+			Graph: hook.Graph, StartNode: hook.NodeID, TriggerData: data}
+		if hook.VersionID != "" {
+			vid := hook.VersionID
+			ex.VersionID = &vid
+		}
+		if err := s.Engine.Submit(context.Background(), ex); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if hook.Respond != "lastNode" {
+			writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+		defer cancel()
+		res, err := s.Engine.Wait(ctx, hook.WorkspaceID, ex.ID)
+		if err != nil {
+			writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID, "status": "running"})
+			return
+		}
+		if res.Status != domain.StatusSuccess {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"executionId": ex.ID, "status": res.Status, "error": res.Error})
+			return
+		}
+		var last []domain.Item
+		if len(res.NodeRuns) > 0 {
+			lr := res.NodeRuns[len(res.NodeRuns)-1]
+			for _, items := range lr.Output {
+				last = append(last, items...)
+			}
+		}
+		switch len(last) {
+		case 0:
+			writeJSON(w, http.StatusOK, map[string]any{"executionId": ex.ID, "status": "success"})
+		case 1:
+			writeJSON(w, http.StatusOK, last[0])
+		default:
+			writeJSON(w, http.StatusOK, last)
+		}
+	}
+}
+
+func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.Webhook, bool) {
+	wfs, err := s.Store.AllWorkflows(ctx)
+	if err != nil {
+		return scheduler.Webhook{}, false
+	}
+	for _, wf := range wfs {
+		for _, n := range wf.Graph.Nodes {
+			if n.Type != "trigger.webhook" || n.Disabled {
+				continue
+			}
+			if scheduler.NormalizePath(fmt.Sprint(n.Params["path"])) != path {
+				continue
+			}
+			str := func(k, def string) string {
+				if v, ok := n.Params[k].(string); ok && v != "" {
+					return v
+				}
+				return def
+			}
+			return scheduler.Webhook{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Method: str("method", "POST"),
+				Respond: str("respond", "immediately"), Secret: str("secret", ""), Graph: wf.Graph}, true
+		}
+	}
+	return scheduler.Webhook{}, false
+}

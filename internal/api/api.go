@@ -1,0 +1,286 @@
+// Package api exposes the REST API (/api/v1), server-sent events and the
+// public webhook endpoints. Handlers stay thin: they decode input, check
+// permissions and delegate to the store, engine, agent and scheduler.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"llmflow/internal/agent"
+	"llmflow/internal/auth"
+	"llmflow/internal/crypto"
+	"llmflow/internal/domain"
+	"llmflow/internal/engine"
+	"llmflow/internal/eventbus"
+	"llmflow/internal/llm"
+	"llmflow/internal/scheduler"
+	"llmflow/internal/store"
+)
+
+// Deps are the collaborators of the API.
+type Deps struct {
+	Store         *store.Store
+	Engine        *engine.Engine
+	Agent         *agent.Agent
+	LLM           *llm.Manager
+	Scheduler     *scheduler.Scheduler
+	Bus           *eventbus.Bus
+	Vault         *crypto.Vault
+	Log           *slog.Logger
+	SecureCookies bool
+	Version       string
+	SPA           http.Handler
+}
+
+// Server holds the HTTP handlers.
+type Server struct{ Deps }
+
+// New creates the API server.
+func New(d Deps) *Server { return &Server{Deps: d} }
+
+const sessionCookie = "llmflow_session"
+
+type ctxKey int
+
+const (
+	ctxUser ctxKey = iota
+	ctxRole
+	ctxViaCookie
+)
+
+// Handler builds the router.
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(s.requestLogger)
+	r.Use(middleware.Recoverer)
+	r.Use(securityHeaders)
+
+	r.HandleFunc("/webhook/*", s.webhook(false))
+	r.HandleFunc("/webhook-test/*", s.webhook(true))
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(middleware.Compress(5, "application/json"))
+		r.Get("/health", s.health)
+		r.Get("/setup", s.setupStatus)
+		r.Post("/setup", s.setup)
+		r.Post("/auth/login", s.login)
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.authenticate)
+			r.Post("/auth/logout", s.logout)
+			r.Get("/auth/me", s.me)
+			r.Patch("/auth/me", s.updateMe)
+			r.Get("/api-keys", s.listAPIKeys)
+			r.Post("/api-keys", s.createAPIKey)
+			r.Delete("/api-keys/{id}", s.deleteAPIKey)
+			r.Get("/users", s.listUsers)
+			r.Post("/users", s.createUser)
+			r.Get("/node-types", s.nodeTypes)
+			r.Get("/credential-types", s.credentialTypes)
+			r.Get("/workspaces", s.listWorkspaces)
+			r.Post("/workspaces", s.createWorkspace)
+
+			r.Route("/workspaces/{ws}", func(r chi.Router) {
+				r.Use(s.workspace)
+				r.Get("/members", s.need(domain.ActView, s.listMembers))
+				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
+				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
+				r.Delete("/members/{userId}", s.need(domain.ActManageMembers, s.removeMember))
+
+				r.Get("/workflows", s.need(domain.ActView, s.listWorkflows))
+				r.Post("/workflows", s.need(domain.ActEdit, s.createWorkflow))
+				r.Route("/workflows/{id}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getWorkflow))
+					r.Patch("/", s.need(domain.ActEdit, s.updateWorkflow))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteWorkflow))
+					r.Put("/graph", s.need(domain.ActEdit, s.saveGraph))
+					r.Post("/patch", s.need(domain.ActEdit, s.patchGraph))
+					r.Post("/publish", s.need(domain.ActEdit, s.publish))
+					r.Post("/activate", s.need(domain.ActEdit, s.activate))
+					r.Get("/versions", s.need(domain.ActView, s.listVersions))
+					r.Post("/versions/{vid}/restore", s.need(domain.ActEdit, s.restoreVersion))
+					r.Post("/run", s.need(domain.ActEdit, s.runWorkflow))
+					r.Get("/events", s.need(domain.ActView, s.events))
+					r.Get("/conversation", s.need(domain.ActView, s.getConversation))
+					r.Post("/conversation/messages", s.need(domain.ActEdit, s.sendMessage))
+					r.Post("/conversation/stop", s.need(domain.ActEdit, s.stopAgent))
+					r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation))
+				})
+				r.Post("/interactions/{iid}", s.need(domain.ActEdit, s.resolveInteraction))
+
+				r.Get("/executions", s.need(domain.ActView, s.listExecutions))
+				r.Get("/executions/{id}", s.need(domain.ActView, s.getExecution))
+				r.Post("/executions/{id}/stop", s.need(domain.ActEdit, s.stopExecution))
+
+				r.Get("/credentials", s.need(domain.ActView, s.listCredentials))
+				r.Post("/credentials", s.need(domain.ActEdit, s.createCredential))
+				r.Get("/credentials/{id}", s.need(domain.ActView, s.getCredential))
+				r.Patch("/credentials/{id}", s.need(domain.ActManageCreds, s.updateCredential))
+				r.Delete("/credentials/{id}", s.need(domain.ActManageCreds, s.deleteCredential))
+
+				r.Get("/providers", s.need(domain.ActView, s.listProviders))
+				r.Post("/providers", s.need(domain.ActManageWorkspace, s.createProvider))
+				r.Patch("/providers/{id}", s.need(domain.ActManageWorkspace, s.updateProvider))
+				r.Delete("/providers/{id}", s.need(domain.ActManageWorkspace, s.deleteProvider))
+				r.Get("/providers/{id}/models", s.need(domain.ActView, s.providerModels))
+
+				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
+			})
+		})
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusNotFound, "not_found", "unknown API route")
+		})
+	})
+
+	if s.SPA != nil {
+		r.NotFound(s.SPA.ServeHTTP)
+	}
+	return r
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "database": s.Store.Driver()})
+}
+
+// --- middleware -------------------------------------------------------------
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/webhook") {
+			s.Log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(), "duration", time.Since(start).Round(time.Millisecond))
+		}
+	})
+}
+
+// authenticate accepts a session cookie or a Bearer API key. Cookie-based
+// mutations must carry the X-Requested-With header, which a cross-site form
+// cannot set (CSRF protection on top of SameSite=Lax).
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var user domain.User
+		var err error
+		viaCookie := false
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+			user, err = s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
+		} else if c, cerr := r.Cookie(sessionCookie); cerr == nil {
+			viaCookie = true
+			user, err = s.Store.SessionUser(r.Context(), auth.HashToken(c.Value))
+		} else {
+			err = domain.ErrUnauthorized
+		}
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to continue")
+			return
+		}
+		if viaCookie && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-Requested-With") != "llmflow" {
+			writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
+			return
+		}
+		ctx := context.WithValue(r.Context(), ctxUser, user)
+		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) workspace(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		role, err := s.Store.MemberRole(r.Context(), chi.URLParam(r, "ws"), userFrom(r).ID)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "not_found", "workspace not found")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxRole, role)))
+	})
+}
+
+func (s *Server) need(a domain.Action, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		role, _ := r.Context().Value(ctxRole).(domain.Role)
+		if !role.Can(a) {
+			writeError(w, http.StatusForbidden, "forbidden", "your role does not allow this action")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func userFrom(r *http.Request) domain.User {
+	u, _ := r.Context().Value(ctxUser).(domain.User)
+	return u
+}
+
+func wsID(r *http.Request) string { return chi.URLParam(r, "ws") }
+
+func (s *Server) audit(r *http.Request, action, target string, details map[string]any) {
+	if err := s.Store.Audit(r.Context(), wsID(r), userFrom(r).ID, "user", action, target, details); err != nil {
+		s.Log.Warn("audit failed", "error", err)
+	}
+}
+
+// --- JSON helpers -----------------------------------------------------------
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]any{"error": map[string]any{"code": code, "message": msg}})
+}
+
+// fail maps domain errors to HTTP responses.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var ve *domain.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid", "message": ve.Error(), "field": ve.Field}})
+	case errors.Is(err, domain.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "invalid", err.Error())
+	case errors.Is(err, domain.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, domain.ErrConflict):
+		writeError(w, http.StatusConflict, "conflict", err.Error())
+	case errors.Is(err, domain.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "not allowed")
+	case errors.Is(err, domain.ErrUnauthorized):
+		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to continue")
+	default:
+		s.Log.Error("request failed", "path", r.URL.Path, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal", "something went wrong; check the server logs")
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "invalid JSON body: "+err.Error())
+		return false
+	}
+	return true
+}

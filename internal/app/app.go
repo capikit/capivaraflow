@@ -1,0 +1,184 @@
+// Package app is the composition root: it wires configuration, storage,
+// engine, agent, scheduler and HTTP server together and runs them.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"llmflow/internal/agent"
+	"llmflow/internal/api"
+	"llmflow/internal/config"
+	"llmflow/internal/crypto"
+	"llmflow/internal/engine"
+	"llmflow/internal/eventbus"
+	"llmflow/internal/llm"
+	"llmflow/internal/nodes"
+	"llmflow/internal/nodes/core"
+	"llmflow/internal/nodes/native"
+	"llmflow/internal/scheduler"
+	"llmflow/internal/script"
+	"llmflow/internal/store"
+	"llmflow/internal/ui"
+)
+
+// Version is set at build time with -ldflags "-X llmflow/internal/app.Version=...".
+var Version = "dev"
+
+// App holds every long-lived component.
+type App struct {
+	Cfg       *config.Config
+	Log       *slog.Logger
+	Store     *store.Store
+	Vault     *crypto.Vault
+	Bus       *eventbus.Bus
+	Registry  *nodes.Registry
+	Engine    *engine.Engine
+	LLM       *llm.Manager
+	Agent     *agent.Agent
+	Scheduler *scheduler.Scheduler
+}
+
+// NewLogger builds the process logger.
+func NewLogger(cfg *config.Config) *slog.Logger {
+	level := slog.LevelInfo
+	switch strings.ToLower(cfg.LogLevel) {
+	case "debug":
+		level = slog.LevelDebug
+	case "warn":
+		level = slog.LevelWarn
+	case "error":
+		level = slog.LevelError
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	if cfg.LogFormat == "json" {
+		return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, opts))
+}
+
+// OpenStore connects to the database and applies migrations when enabled.
+func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrate bool) (*store.Store, error) {
+	st, err := store.Open(cfg.DBDriver, cfg.DBDSN)
+	if err != nil {
+		return nil, err
+	}
+	if migrate {
+		applied, err := st.Migrate(ctx)
+		if err != nil {
+			st.Close()
+			return nil, fmt.Errorf("migrate: %w", err)
+		}
+		if len(applied) > 0 {
+			log.Info("migrations applied", "names", applied)
+		}
+	}
+	return st, nil
+}
+
+// New wires the application.
+func New(ctx context.Context, cfg *config.Config) (*App, error) {
+	log := NewLogger(cfg)
+	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)
+	if err != nil {
+		return nil, err
+	}
+	vault, err := crypto.NewVault(cfg.EncryptionKey, filepath.Join(cfg.DataDir, "secret.key"))
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	reg := nodes.NewRegistry()
+	reg.Register(core.All()...)
+	reg.Register(native.All()...)
+	reg.RegisterCredential(native.Credentials()...)
+
+	bus := eventbus.New()
+	mgr := llm.NewManager(st, vault, llm.EnvConfig{AnthropicKey: cfg.AnthropicAPIKey, OpenAIKey: cfg.OpenAIAPIKey,
+		OpenAIBaseURL: cfg.OpenAIBaseURL, OllamaBaseURL: strings.TrimRight(cfg.OllamaBaseURL, "/"), DefaultModel: cfg.DefaultLLMModel})
+	envVars := map[string]any{}
+	for _, k := range cfg.AllowedEnvVars {
+		envVars[k] = os.Getenv(k)
+	}
+	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
+		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars}, log)
+	ag := agent.New(st, eng, mgr, bus, log)
+	sch := scheduler.New(st, eng, log)
+	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch}, nil
+}
+
+// Run starts workers, triggers and the HTTP server until ctx is canceled.
+func (a *App) Run(ctx context.Context) error {
+	defer a.Store.Close()
+	spa, err := ui.NewSPA()
+	if err != nil {
+		return err
+	}
+	engCtx, stopEngine := context.WithCancel(context.Background())
+	a.Engine.Start(engCtx)
+	if err := a.Scheduler.Start(ctx); err != nil {
+		stopEngine()
+		return fmt.Errorf("start scheduler: %w", err)
+	}
+	go a.maintenance(ctx)
+
+	srv := &http.Server{
+		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
+		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
+			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa}).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		a.Log.Info("llmflow is running", "url", "http://"+srv.Addr, "database", a.Store.Driver(), "version", Version)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+	select {
+	case <-ctx.Done():
+	case err := <-errCh:
+		stopEngine()
+		return err
+	}
+	a.Log.Info("shutting down")
+	shutCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutCtx)
+	stopEngine()
+	a.Engine.Stop()
+	return nil
+}
+
+func (a *App) maintenance(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	retention := 30 * 24 * time.Hour
+	if v := os.Getenv("LLMFLOW_EXEC_RETENTION_DAYS"); v != "" {
+		var d int
+		if _, err := fmt.Sscan(v, &d); err == nil && d > 0 {
+			retention = time.Duration(d) * 24 * time.Hour
+		}
+	}
+	for {
+		_ = a.Store.PurgeExpiredSessions(ctx)
+		if err := a.Store.PurgeExecutions(ctx, time.Now().Add(-retention)); err != nil {
+			a.Log.Warn("purge executions", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

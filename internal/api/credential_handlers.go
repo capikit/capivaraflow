@@ -1,0 +1,282 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"llmflow/internal/domain"
+)
+
+func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request) {
+	cs, err := s.Store.ListCredentials(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if cs == nil {
+		cs = []domain.Credential{}
+	}
+	writeJSON(w, http.StatusOK, cs)
+}
+
+func (s *Server) createCredential(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string         `json:"name"`
+		Type string         `json:"type"`
+		Data map[string]any `json:"data"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	ct, ok := s.Engine.Registry().Credential(in.Type)
+	if !ok {
+		s.fail(w, r, domain.Invalid("type", "unknown credential type"))
+		return
+	}
+	if strings.TrimSpace(in.Name) == "" {
+		in.Name = ct.DisplayName
+	}
+	for _, f := range ct.Fields {
+		if f.Required {
+			if v, ok := in.Data[f.Name]; !ok || strings.TrimSpace(toString(v)) == "" {
+				s.fail(w, r, domain.Invalid(f.Name, "required"))
+				return
+			}
+		}
+	}
+	enc, err := s.Vault.EncryptJSON(in.Data)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	c := &domain.Credential{WorkspaceID: wsID(r), Name: strings.TrimSpace(in.Name), Type: in.Type, Data: enc, CreatedBy: userFrom(r).ID}
+	if err := s.Store.CreateCredential(r.Context(), c); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "credential.create", c.ID, map[string]any{"type": c.Type, "name": c.Name})
+	c.Data = nil
+	writeJSON(w, http.StatusCreated, c)
+}
+
+// getCredential returns metadata and non-secret fields only.
+func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
+	c, err := s.Store.Credential(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	data := map[string]any{}
+	_ = s.Vault.DecryptJSON(c.Data, &data)
+	public := map[string]any{}
+	if ct, ok := s.Engine.Registry().Credential(c.Type); ok {
+		secret := map[string]bool{}
+		for _, f := range ct.Secret {
+			secret[f] = true
+		}
+		for k, v := range data {
+			if secret[k] {
+				if toString(v) != "" {
+					public[k] = "••••••••"
+				}
+				continue
+			}
+			public[k] = v
+		}
+	}
+	c.Data = nil
+	writeJSON(w, http.StatusOK, map[string]any{"credential": c, "fields": public})
+}
+
+func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
+	c, err := s.Store.Credential(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Name string         `json:"name"`
+		Data map[string]any `json:"data"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if strings.TrimSpace(in.Name) != "" {
+		c.Name = strings.TrimSpace(in.Name)
+	}
+	if in.Data != nil {
+		cur := map[string]any{}
+		_ = s.Vault.DecryptJSON(c.Data, &cur)
+		for k, v := range in.Data {
+			if toString(v) == "••••••••" {
+				continue // unchanged secret
+			}
+			cur[k] = v
+		}
+		enc, err := s.Vault.EncryptJSON(cur)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		c.Data = enc
+	} else {
+		c.Data = nil
+	}
+	if err := s.Store.UpdateCredential(r.Context(), c); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "credential.update", c.ID, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.Store.DeleteCredential(r.Context(), wsID(r), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "credential.delete", id, nil)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- AI providers -----------------------------------------------------------
+
+func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
+	list, err := s.LLM.List(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	stored, _ := s.Store.ListProviders(r.Context(), wsID(r))
+	baseURLs := map[string]string{}
+	for _, p := range stored {
+		baseURLs[p.ID] = p.BaseURL
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, p := range list {
+		out = append(out, map[string]any{"id": p.ID, "kind": p.Kind, "name": p.Name, "defaultModel": p.DefaultModel,
+			"fromEnv": p.FromEnv, "baseUrl": baseURLs[p.ID]})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+type providerInput struct {
+	Kind         string  `json:"kind"`
+	Name         string  `json:"name"`
+	BaseURL      string  `json:"baseUrl"`
+	APIKey       *string `json:"apiKey"`
+	DefaultModel string  `json:"defaultModel"`
+}
+
+func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
+	var in providerInput
+	if !decode(w, r, &in) {
+		return
+	}
+	switch in.Kind {
+	case "anthropic", "openai", "ollama", "openai_compat":
+	default:
+		s.fail(w, r, domain.Invalid("kind", "choose anthropic, openai, ollama or openai_compat"))
+		return
+	}
+	if in.Kind == "openai_compat" && in.BaseURL == "" {
+		s.fail(w, r, domain.Invalid("baseUrl", "required for OpenAI-compatible providers"))
+		return
+	}
+	if (in.Kind == "anthropic" || in.Kind == "openai") && (in.APIKey == nil || *in.APIKey == "") {
+		s.fail(w, r, domain.Invalid("apiKey", "required"))
+		return
+	}
+	p := &domain.LLMProvider{WorkspaceID: wsID(r), Kind: in.Kind, Name: strings.TrimSpace(in.Name), BaseURL: strings.TrimRight(in.BaseURL, "/"), DefaultModel: in.DefaultModel}
+	if p.Name == "" {
+		p.Name = map[string]string{"anthropic": "Claude", "openai": "OpenAI", "ollama": "Ollama", "openai_compat": "OpenAI-compatible"}[in.Kind]
+	}
+	if in.APIKey != nil && *in.APIKey != "" {
+		enc, err := s.Vault.Encrypt([]byte(*in.APIKey))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		p.APIKey = enc
+	}
+	if err := s.Store.CreateProvider(r.Context(), p); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.audit(r, "provider.create", p.ID, map[string]any{"kind": p.Kind})
+	p.APIKey = nil
+	writeJSON(w, http.StatusCreated, p)
+}
+
+func (s *Server) updateProvider(w http.ResponseWriter, r *http.Request) {
+	p, err := s.Store.Provider(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var in providerInput
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Name != "" {
+		p.Name = in.Name
+	}
+	p.BaseURL = strings.TrimRight(in.BaseURL, "/")
+	p.DefaultModel = in.DefaultModel
+	p.APIKey = nil
+	if in.APIKey != nil && *in.APIKey != "" {
+		enc, err := s.Vault.Encrypt([]byte(*in.APIKey))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		p.APIKey = enc
+	}
+	if err := s.Store.UpdateProvider(r.Context(), p); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.LLM.Invalidate(wsID(r) + "/" + p.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := s.Store.DeleteProvider(r.Context(), wsID(r), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.LLM.Invalidate(wsID(r) + "/" + id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) providerModels(w http.ResponseWriter, r *http.Request) {
+	p, _, err := s.LLM.Get(r.Context(), wsID(r), chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	models, err := p.Models(ctx)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "provider_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": models, "default": p.DefaultModel()})
+}
+
+func toString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case nil:
+		return ""
+	}
+	return fmtAny(v)
+}
