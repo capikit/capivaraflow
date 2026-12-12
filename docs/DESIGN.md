@@ -440,7 +440,7 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 ## 14. Configuração e observabilidade
 
 - **Configuração:** variáveis `LLMFLOW_*`, com arquivo opcional `llmflow.yaml` e flags com
-  precedência maior.
+  precedência maior. Endereço padrão: `127.0.0.1:7731`.
 - **Logs:** `log/slog` (texto em dev, JSON em produção).
 - **Métricas:** Prometheus em `/metrics` (execuções, duração, fila, tokens).
 - **Futuro:** traces OpenTelemetry.
@@ -485,11 +485,16 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 
 **Onda 4+:** o restante do catálogo de referência, sob demanda.
 
-## 16. Decisões em aberto (para o dono do projeto)
+## 16. Decisões
 
-1. **Sintaxe de expressões:** expr-lang (proposto: rápida e segura) ou JavaScript (goja),
-   como o n8n, que é mais familiar porém mais lento e mais difícil de isolar?
-2. **Licença do projeto:** privado por enquanto. Pensa em abrir no futuro (isso influencia
-   a escolha da licença e das dependências)?
-3. **Porta padrão:** `127.0.0.1:8080`, igual ao `brinks`?
-4. **Armazenamento de binários:** disco local por padrão, com S3 opcional na fase 2. Ok?
+### 16.1 Tomadas
+
+| Tema | Decisão |
+|---|---|
+| Licença | Privado por enquanto, **com plano de abrir o código**. Só entram dependências com licença permissiva (MIT, BSD, Apache-2.0, MPL-2.0). Nada de AGPL, SSPL ou licenças "source-available" |
+| Endereço padrão | `127.0.0.1:7731` (configurável por `LLMFLOW_ADDRESS` / `LLMFLOW_PORT`) |
+| Arquivos binários | Disco local por padrão (`data/blobs`), com S3/MinIO opcional na fase 2 |
+
+### 16.2 Em aberto
+
+1. **Sintaxe de expressões:** expr-lang ou JavaScript (goja). Em discussão.
