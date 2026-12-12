@@ -1,0 +1,71 @@
+# Security
+
+## Secrets vault (envelope encryption)
+
+Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
+`app.OpenVault`. The layers are:
+- **Master key** (32 bytes, base64). Read only from `LLMFLOW_MASTER_KEY`, from the file
+  named by `LLMFLOW_MASTER_KEY_FILE` (Docker and Kubernetes secrets, systemd
+  credentials), or from `--master-key-file`. llmflow never generates, stores or logs it.
+  `llmflow keygen` prints a new one.
+- **Data keys**: one per workspace, created on first use. They are stored in the
+  `data_keys` table **wrapped** (AES-256-GCM) by the master key. The associated data
+  binds each wrapped key to its id and workspace.
+- **Sealed values** (connection data, AI provider API keys) use the format
+  `LFv2 | len(keyID) | keyID | nonce | ciphertext`, with the workspace id as associated
+  data. A value cannot be decrypted in another workspace.
+
+Startup behaviour:
+- Without a master key, the server does not start.
+- With the wrong key, the server does not start: `Check` fails on the first data key.
+
+Rotation works like this:
+- `llmflow rotate-master-key` rewraps all data keys from `LLMFLOW_MASTER_KEY` to
+  `LLMFLOW_NEW_MASTER_KEY` in one transaction.
+- Sealed values are untouched.
+- Data key rotation (new active key per workspace) is supported by the format but not
+  yet exposed.
+
+Legacy: databases from the single-key version (`data/secret.key`) are re-sealed on the
+first start, and the file is deleted afterwards.
+
+**Rules for contributors:**
+- Never add a code path that writes the master key, or that falls back to a generated one.
+- Never return secret fields from the API, put them in logs or show them to the agent.
+- Encrypt with the owning workspace id; decrypt with the id of the row being read.
+
+## Authentication
+
+Authentication is in [`internal/auth`](../internal/auth):
+- Passwords use argon2id.
+- Browser sessions use opaque session tokens in an HttpOnly cookie. `secure_cookies`
+  should be set behind HTTPS.
+- API keys use `Authorization: Bearer`.
+- Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
+- The first account is created by `/setup` while the database is empty; later ones by
+  admins or with `llmflow user create`.
+
+## Authorization
+
+Workspace roles and their actions (`domain/user.go`):
+
+| Role | View | Edit | Manage connections | Manage members | Manage workspace |
+|---|---|---|---|---|---|
+| owner | ✓ | ✓ | ✓ | ✓ | ✓ |
+| admin | ✓ | ✓ | ✓ | ✓ | |
+| editor | ✓ | ✓ | | | |
+| viewer | ✓ | | | | |
+
+Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
+Sensitive actions are written to the audit log.
+
+## Execution safety
+
+- Node `Risk` levels gate what the assistant may run without approval
+  (see [agent.md](agent.md)).
+- The local shell node is disabled unless `allow_local_shell` is set.
+- `$env` exposes only allow-listed environment variables.
+- Data from APIs, web pages and executions is treated as untrusted. The assistant's
+  prompt says so, and tool results are never executed as instructions.
+- The MCP endpoint for external agents accepts only a per-turn random token bound to
+  one run.

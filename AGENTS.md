@@ -1,0 +1,106 @@
+# AGENTS.md
+
+Guidance for AI coding agents (Claude, Codex, Gemini, local models…) working on
+**llmflow**. Read this first, then the docs it points to. Keep this file current:
+when a change alters a rule, a command or the architecture, update this file and the
+matching page in `docs/` in the same commit.
+
+## What llmflow is
+
+A self-hosted, single-binary platform where an AI assistant builds and runs
+automations on a visual canvas. It aims to centralise three kinds of work in one tool:
+
+1. **Process workflows**: business rules and integrations (send a message when X happens).
+2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
+3. **Infrastructure**: containers, servers, networks, deployments.
+
+Today only pillar 1 is implemented, plus a few infrastructure nodes (SSH, AWX,
+Jenkins, local shell). The vision and how each pillar will be built are in
+[docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
+
+## Working with the owner
+
+- The owner speaks **Brazilian Portuguese**. Talk to them in Portuguese, but write
+  code, comments, docs, commit messages and UI keys in **English**.
+- The owner says *what* they want and expects the agent to explain and implement *how*.
+  Deliver working software, commit and push often, and let them steer by feedback.
+  Ask only about real decisions (product direction, irreversible choices).
+- Never ask for, print or commit secrets. Downloads of large models or new external
+  services need the owner's OK.
+
+## Hard rules
+
+- **Conventional Commits, in English**:
+  - format: `type(scope): summary`;
+  - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
+  - scopes: package or area (`agent`, `engine`, `crypto`, `ui`, `editor`, `nodes`, `api`, `store`, `cli`, `docs`);
+  - body explains the why;
+  - a breaking change takes `!` and a `BREAKING CHANGE:` footer.
+- **No copying n8n** (or any other product): take ideas only, never their UI,
+  names, layout or code. This is a legal concern. Node names, screens and terms must be
+  our own. Existing exception kept by the owner's choice: the `{{ $json }}` expression
+  syntax.
+- **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
+  AGPL, SSPL or BSL dependencies. The project will be open-sourced.
+- **ChatGPT access only through the official Codex CLI**; never use unofficial or
+  internal ChatGPT APIs.
+- **The master key never touches disk through llmflow**. It comes only from
+  `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file`. Never add a
+  fallback that generates or stores it. See [docs/security.md](docs/security.md).
+- **Single self-contained binary**:
+  - Go with `CGO_ENABLED=0`, frontend embedded;
+  - workers are goroutines, not separate services;
+  - the CLI uses **cobra + viper**.
+- Every database change is a **bun migration in Go**
+  (`internal/store/<timestamp>_<name>.go`) that works on SQLite, Postgres and MySQL.
+- Every user-visible string goes through i18n with **en, pt-BR and es** entries
+  (`internal/ui/web/src/lib/i18n/dict.ts`).
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Build everything | `make build` (frontend, then `dist/llmflow`) |
+| Backend only | `make backend` |
+| Frontend only | `make web` |
+| Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
+| Full check | `make check` (tests, `go vet`, `svelte-check`) |
+| Frontend type-check | `cd internal/ui/web && bun run check` |
+| Run | `LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen) ./dist/llmflow serve` (throwaway key: only for a scratch data dir) |
+| Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
+
+The frontend uses **bun**. Before committing, run at least `go test ./...` and
+`bun run check` when the UI changed.
+
+## Where things are
+
+```
+main.go                 cobra entry point
+internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, version
+internal/config         viper config (flags > env LLMFLOW_* > llmflow.yaml > defaults)
+internal/app            composition root (wires everything), vault bootstrap
+internal/domain         entities and pure rules (workflow graph, patches, RBAC)
+internal/store          bun persistence + migrations
+internal/engine         workflow executor (queue, workers, readiness scheduling)
+internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
+internal/script         goja JavaScript for expressions and the Code node
+internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
+internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA, Codex CLI)
+internal/crypto         envelope-encryption vault
+internal/scheduler      cron and webhook trigger activation
+internal/eventbus       in-memory pub/sub for live UI events (SSE)
+internal/api            REST /api/v1, SSE, webhooks, MCP endpoint
+internal/ui/web         SvelteKit SPA (embedded via internal/ui)
+docs/                   documentation for humans and agents
+```
+
+## Read next
+
+- [docs/architecture.md](docs/architecture.md): how the pieces fit, request and execution flow.
+- [docs/development.md](docs/development.md): setup, running, testing, migrations, releases.
+- [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
+- [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
+- [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
+- [docs/frontend.md](docs/frontend.md): UI structure, themes, editor.
+- [docs/security.md](docs/security.md): vault, auth, RBAC, risk levels.
+- [docs/vision.md](docs/vision.md) and [docs/roadmap.md](docs/roadmap.md): where the product is going.

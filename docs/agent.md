@@ -1,0 +1,86 @@
+# The AI assistant
+
+The assistant builds workflows by chatting with the user while they watch the canvas.
+It lives in [`internal/agent`](../internal/agent).
+
+## Turn loop
+
+1. `Agent.Send` stores the user's message and starts a goroutine for the turn. Each
+   conversation has at most one active turn; `Stop` cancels it.
+2. `loop()` resolves the provider and model (per message, chosen in the UI). It then
+   streams the model's answer with the tool list and runs the requested tools. Tool
+   results are fed back until the model stops calling tools or the iteration limit
+   is hit.
+3. Every step (text, thinking, tool call, tool result) is persisted as `llm.Part`s and
+   published on the event bus, so the UI renders it live and after a reload.
+
+The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn facts
+(mode, graph revision) travel in a hidden context note.
+
+## Tools
+
+| Tool | Purpose |
+|---|---|
+| `get_workflow` | current graph, compact |
+| `search_node_types`, `get_node_type` | discover nodes and read their parameter schema and `AgentHints` |
+| `apply_patch` | change the graph through domain patch operations, validated server-side |
+| `set_workflow_info` | rename, describe |
+| `pin_data` | pin sample output on a node (for example, a webhook trigger) |
+| `run_workflow`, `get_execution` | test and inspect |
+| `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
+| `ask_user` | structured questions with options |
+| `fetch_url` | read documentation pages |
+| `delegate_task` | start a subagent |
+
+## Modes (chosen by the user per message)
+
+| Mode | Behaviour |
+|---|---|
+| `plan` | talk and propose; no graph changes, no runs |
+| `ask` | every patch needs the user's approval |
+| `auto` | edits the draft freely |
+
+Running a workflow asks for approval based on node **risk** (`nodes.Risk`):
+- `destructive` nodes always need approval;
+- `write` nodes need approval except in `auto` mode;
+- `read` nodes never do.
+
+Approvals, questions and connection requests are **interactions**, shown as cards in the
+chat. `Resolve` answers them. Publishing is always done by the user.
+
+## Subagents
+
+`delegate_task {role, title, task}` starts a child run with its own private history and
+a restricted tool list. Several delegations in one model response run in parallel.
+
+| Role | Tools | Use |
+|---|---|---|
+| researcher | search/get node types, get_workflow, list_credentials, fetch_url | learn an unknown API |
+| tester | + apply_patch, pin_data, run_workflow, get_execution | test-and-fix cycles |
+| reviewer | get_workflow, get_node_type, get_execution, list_credentials | risk review before finishing |
+
+Each role can use its own provider and model (`Options.Subagents`, kept in the browser).
+The subagent's record (steps, report) is stored in the tool result's `Meta`, which is
+never sent to models. The UI shows it as a collapsible block.
+
+## External agents (Codex CLI)
+
+Providers implementing `llm.ExternalAgent` run their own loop. llmflow uses this to work
+with a ChatGPT plan through the official Codex CLI (`codex exec --json`), and the flow
+is:
+1. Each turn binds a random bearer token to the run and passes it with the MCP URL
+   (`/api/mcp/agent`).
+2. Codex calls our tools over MCP JSON-RPC. The handlers, modes and approvals are the
+   same as for built-in providers.
+3. The Codex thread id is stored as a `session` part, so later turns resume the same
+   thread.
+4. Codex's own shell, browser and file tools are disabled by flags.
+
+## Adding a tool
+
+1. Declare it in `baseTools()` (`tools.go`): name, description written for the model,
+   and JSON schema.
+2. Implement the handler and register it in `allHandlers()`.
+3. Decide which subagent roles may use it (`subRoles[].Tools`).
+4. Add an i18n label `tool.<name>` (en, pt-BR, es) for the chat UI.
+5. Test it with the scripted fake provider in `agent_test.go`.

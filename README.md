@@ -8,7 +8,8 @@ roda sozinho (cron, webhooks, eventos).
 - **Frontend:** SvelteKit + Tailwind CSS + shadcn-svelte + Svelte Flow
 - **Banco:** SQLite (padrão), Postgres ou MySQL/MariaDB
 
-> Em fase de design. Veja [docs/DESIGN.md](docs/DESIGN.md).
+> Em desenvolvimento ativo. Visão e arquitetura em [docs/](docs/README.md); regras para agentes
+> de IA em [AGENTS.md](AGENTS.md).
 
 ## Rodando
 

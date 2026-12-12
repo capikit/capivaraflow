@@ -1,0 +1,148 @@
+# Architecture
+
+llmflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
+- the REST API and the SvelteKit UI;
+- webhooks;
+- the scheduler;
+- the workflow workers;
+- the AI assistant.
+
+Nothing runs as a separate service.
+
+```
+                    ┌─────────────────────────── llmflow serve ───────────────────────────┐
+ browser ── HTTP ──▶│ api (chi) ──▶ domain/store ◀── engine (queue + worker goroutines)   │
+   ▲   SSE ◀────────│    │              ▲                 ▲        │                       │
+   │                │    ▼              │                 │        ▼                       │
+   │                │ agent (LLM loop) ─┴── tools ────────┘     nodes registry ──▶ SSH, HTTP,│
+   │                │    │  ▲                                    (core + native)    Docker…│
+   │                │    ▼  │ MCP (/api/mcp/agent) for external agents (Codex CLI)        │
+   │                │  llm manager ──▶ Anthropic / OpenAI-compatible / Ollama / NVIDIA /  │
+   │                │                  Codex CLI                                          │
+   │                │ scheduler (cron, webhooks) ──▶ engine                               │
+   │                │ eventbus (in-memory pub/sub) ──▶ SSE streams                         │
+   │                │ crypto vault (envelope encryption) ◀── connections, provider keys  │
+   └────────────────┴─────────────────────────────────────────────────────────────────────┘
+                                    │
+                         SQLite (default) / Postgres / MySQL via bun
+```
+
+## Composition root
+
+[`internal/app/app.go`](../internal/app/app.go) wires everything in `New`:
+1. config;
+2. logger;
+3. store (runs migrations when `auto_migrate`);
+4. vault (`OpenVault`);
+5. node registry (core + native);
+6. event bus;
+7. LLM manager;
+8. engine;
+9. agent;
+10. scheduler.
+
+`Run` starts the workers, loads the triggers and serves HTTP. The CLI commands in
+`internal/cli` call `app.New` or, for maintenance commands, `app.OpenStore` only.
+
+## Domain model
+
+[`internal/domain`](../internal/domain) holds pure types and rules with no I/O.
+
+- **Workspace**: the tenant boundary. Every workflow, connection, provider and data key
+  belongs to one. Members have roles (owner, admin, editor, viewer). Permissions are
+  checked by `domain.Act*` actions in `api.need`.
+- **Workflow**: has a draft `Graph` and published `Version`s. Triggers only run the
+  published version. `active` toggles its triggers.
+- **Graph**: `Nodes` (id, type, name, params, position, disabled, pinned data) and
+  `Edges` (source and port, target and port). Edits go through **patches**
+  (`domain/patch.go`: `add_node`, `update_node`, `move_node`, `remove_node`, `connect`,
+  `disconnect`). The UI and the agent use the same patch API, so every change is
+  validated in one place. `AutoLayout` places new nodes top to bottom.
+- **Item**: the unit of data flowing between nodes, a JSON object
+  (`domain.Item = map[string]any`). A node receives a list of items on each input port
+  and returns lists per output port (`nodes.Result`).
+- **Execution**: one run of a workflow:
+  - mode: `manual`, `schedule`, `webhook` or `agent`;
+  - status: `queued`, then `running` (or `waiting`), then `success`, `error` or `canceled`;
+  - one `NodeRun` per executed node, holding its input and output samples.
+- **Conversation / Message**: the chat with the assistant for one workflow. Messages
+  are lists of `llm.Part` (text, thinking, tool_call, tool_result, session).
+- **Credential** (shown as "Connection" in the UI): typed secret data, encrypted by the
+  vault.
+
+## Execution engine
+
+[`internal/engine`](../internal/engine) runs executions in four steps:
+1. A run request persists the execution as `queued`.
+2. A pool of worker goroutines (`--workers`, default 8) picks it up.
+3. The graph is scheduled by **readiness**: a node starts once all its connected inputs
+   are ready, so independent branches run in parallel.
+4. Each node gets a `nodes.Context`, which resolves `{{ }}` expressions per item
+   through goja, gives access to credentials and to the LLM, and enforces the
+   timeout.
+
+Live progress is published on the event bus and streamed to the editor by SSE. If the
+process stops while executions are running, they are marked failed on the next start.
+
+Expressions use JavaScript in `{{ … }}`, evaluated with
+[goja](https://github.com/dop251/goja) in `internal/script`. Available helpers:
+- `$json`, the current item, and `$itemIndex`;
+- `$node["Name"].json`, the output of another node;
+- `$input`;
+- `$workflow`, `$execution` and `$vars`;
+- `$now` and `$today`;
+- `$env`, limited to allow-listed variables;
+- `$if` and the `$h` utility helpers.
+
+## Triggers
+
+[`internal/scheduler`](../internal/scheduler) activates the triggers of every
+**published and active** workflow:
+- **cron** schedules, through robfig/cron;
+- **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
+  runs the draft while the editor listens.
+
+## AI assistant
+
+See [agent.md](agent.md). In short, `internal/agent` runs a tool-using loop per
+conversation turn. Its tools are:
+- read the graph;
+- search node types;
+- apply patches;
+- run the workflow;
+- ask the user;
+- request a connection;
+- delegate to subagents.
+
+External agents (the Codex CLI) get the same tools over an internal MCP endpoint.
+
+## LLM providers
+
+[`internal/llm`](../internal/llm) exposes the `Provider` interface (streaming chat with
+tools) and `ExternalAgent` (agents that run their own loop and call our tools over MCP).
+The `Manager` resolves providers per workspace from the database or from environment
+variables (`env-anthropic`, `env-openai`, `env-ollama`, `env-nvidia`) and caches them.
+
+## Persistence
+
+[`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
+code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postgres and
+MySQL/MariaDB. Row structs live in `models.go`, and migrations are Go files named
+`<timestamp>_<name>.go`.
+
+## Frontend
+
+The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
+`internal/ui` embeds it into the binary. See [frontend.md](frontend.md).
+
+## HTTP surface
+
+| Path | What |
+|---|---|
+| `/api/v1/...` | REST API (session cookie or `Authorization: Bearer <api key>`) |
+| `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
+| `/webhook/*`, `/webhook-test/*` | workflow webhooks |
+| `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
+| everything else | the SPA |
+
+Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).

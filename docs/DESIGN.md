@@ -1,3 +1,6 @@
+> **Documento histórico.** Este é o design original (pt-BR). A documentação atual, em inglês,
+> está em [docs/README.md](README.md); quando houver divergência, ela e o código prevalecem.
+
 # llmflow — Documento de Design
 
 > Status: **decisões fechadas** · Versão 0.2 · 2026-12-11

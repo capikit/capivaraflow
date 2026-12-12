@@ -1,0 +1,89 @@
+# Conventions
+
+## Commits
+
+Use Conventional Commits in English, in the form `type(scope): summary`:
+- keep the summary in the imperative and under ~72 characters;
+- use the body to explain the why;
+- types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
+- breaking changes take `!` and a `BREAKING CHANGE:` footer.
+
+Commit small working steps and push. Update the docs in the same commit when
+behaviour, commands or architecture change.
+
+## Go
+
+- Standard `gofmt`/`go vet`. The package doc comment says what the package is for.
+- Packages under `internal/`, split by responsibility, not by layer type. `domain` has no
+  I/O. Persistence interfaces are declared by the consumer (`engine.Store`,
+  `agent.Store`, `crypto.KeyStore`) and implemented by `store`.
+- Errors:
+  - wrap with context (`fmt.Errorf("decrypt provider key: %w", err)`);
+  - user-facing validation uses `domain.Invalid(field, msg)`;
+  - not-found uses `domain.ErrNotFound`.
+- Pass `context.Context` through every I/O call; nodes use `c.Ctx()`.
+- Concurrency: goroutines plus channels or mutexes. Run `-race` on packages that
+  spawn goroutines.
+- The CLI uses cobra; configuration uses viper (flags, env `LLMFLOW_*`, yaml, defaults).
+  Secrets are never part of the configuration file.
+- Dependencies need a permissive license and a good reason. Prefer the standard
+  library and mature, maintained libraries.
+- Comments explain why, not what. Names in English.
+
+## Frontend
+
+The project ships the shadcn-svelte skill (`.claude/skills/shadcn-svelte`). Its main
+rules:
+- Use existing components before custom markup, and keep `src/lib/components/ui` as
+  generated.
+- Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-agent`…). Never
+  raw colours, and no manual `dark:` colour overrides.
+- Write `gap-*` instead of `space-x/y-*`, `size-*` for squares, `truncate`, and `cn()`
+  for conditional classes.
+- Follow the component-specific rules:
+
+  | For | Use |
+  |---|---|
+  | Forms | `Field.Group` and `Field.Field` |
+  | Option sets of 2–7 choices | `ToggleGroup` |
+  | Callouts | `Alert` |
+  | Empty states | `Empty` |
+  | Loading placeholders | `Skeleton` |
+  | Toasts | `svelte-sonner` |
+
+- Put items inside their group (`DropdownMenu.Item` inside `DropdownMenu.Group`, and so
+  on). Dialogs need a `Title`.
+- Icons inside `Button` or menu items use `data-icon="inline-start|inline-end"` and no
+  size classes.
+- Svelte 5 runes (`$state`, `$derived`, `$props`, `$effect`); shared state in
+  `*.svelte.ts` modules.
+
+### Text and i18n
+
+- Every visible string goes through `t()`, with en, pt-BR and es in
+  `src/lib/i18n/dict.ts`. Keys are either the English text or `area.name` for longer
+  copy.
+- Write UI copy from the user's point of view, in plain words, with active verbs and
+  sentence case. Example terms: "Connections", not "credentials"; "Test run",
+  "Publish", "Add step".
+- Errors say what happened and how to fix it.
+
+### Visual identity
+
+llmflow has its own look:
+- the flow runs top to bottom;
+- the assistant sits on the left and the inspector docks on the right;
+- navigation is a top bar;
+- three themes ship (see [frontend.md](frontend.md)).
+
+Do not reproduce the layout, node shapes, names or wording of n8n, Appsmith, Node-RED
+or any other product. Take ideas only.
+
+## Documentation
+
+- `AGENTS.md`: rules and the map for agents. `CLAUDE.md` imports it.
+- `docs/`: one topic per page, written for an engineer or LLM new to the project. Link
+  to code with relative paths. Keep each page true to the code; a wrong doc is worse
+  than none.
+- `docs/DESIGN.md` is the original design document (pt-BR). When it disagrees with the
+  English pages, the English pages and the code win.
