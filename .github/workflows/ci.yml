@@ -36,5 +36,5 @@ jobs:
         run: cd internal/ui/web && bun run check
       - name: Check the installer
         run: bash -n deploy/install.sh && shellcheck -S warning deploy/install.sh
-      - name: Build for every release platform
+      - name: Build the release binaries (Linux amd64, arm64)
         run: make release VERSION=ci-${{ github.sha }}

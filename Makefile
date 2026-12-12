@@ -12,12 +12,13 @@ web:
 backend:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/llmflow .
 
-# Release binaries: one per platform, named as the installer and the updater
-# expect (llmflow_<os>_<arch>[.exe]), plus SHA256SUMS. Run `make web` first.
-PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 freebsd/amd64
+# Release binaries for Linux (amd64, arm64), named as the installer and the
+# updater expect (llmflow_linux_<arch>), plus SHA256SUMS. Run `make web` first.
+# Other targets build too: make release PLATFORMS="darwin/arm64 windows/amd64".
+PLATFORMS ?= linux/amd64 linux/arm64
 release:
 	mkdir -p dist/release
-	cd dist/release && : > SHA256SUMS
+	cd dist/release && rm -f llmflow_* && : > SHA256SUMS
 	for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		name=llmflow_$${os}_$${arch}$$ext; echo "building $$name"; \

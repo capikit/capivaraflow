@@ -210,13 +210,14 @@ By hand: `llmflow update` prints the installed and latest release;
 
 `make build` produces `dist/llmflow`; the version comes from `git describe`
 (`-X llmflow/internal/app.Version`). `make release` (after `make web`) cross-compiles
-`dist/release/llmflow_<os>_<arch>[.exe]` for Linux, macOS, Windows (amd64, arm64) and
-FreeBSD (amd64), plus `SHA256SUMS`. No C toolchain is needed.
+`dist/release/llmflow_linux_amd64` and `llmflow_linux_arm64`, plus `SHA256SUMS`: releases
+are Linux only, where llmflow runs as a service. No C toolchain is needed; other targets
+still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
 GitHub Actions:
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: gofmt, vet,
   tests, the race detector on the concurrent packages, `svelte-check`, `bash -n` and
-  shellcheck on the installer, and `make release` for every platform.
+  shellcheck on the installer, and `make release` (Linux amd64 and arm64).
 - `.github/workflows/release.yml` runs on a version tag (`v1.2.3`, or `v1.2.3-rc.1`
   for a pre-release): tests, `make release`, a check that the binary reports the tag,
   then `gh release create` with generated notes and the binaries. The installer and the
