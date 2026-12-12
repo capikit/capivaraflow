@@ -23,6 +23,7 @@ type EnvConfig struct {
 	OpenAIKey     string
 	OpenAIBaseURL string
 	OllamaBaseURL string
+	NvidiaKey     string
 	DefaultModel  string
 }
 
@@ -56,6 +57,9 @@ func (m *Manager) envProviders() []Info {
 	}
 	if m.env.OpenAIKey != "" {
 		out = append(out, Info{ID: "env-openai", Kind: "openai", Name: "OpenAI (environment)", FromEnv: true})
+	}
+	if m.env.NvidiaKey != "" {
+		out = append(out, Info{ID: "env-nvidia", Kind: "nvidia", Name: "NVIDIA (environment)", FromEnv: true})
 	}
 	if m.env.OllamaBaseURL != "" {
 		out = append(out, Info{ID: "env-ollama", Kind: "ollama", Name: "Ollama (environment)", FromEnv: true})
@@ -108,6 +112,11 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 			p := m.cached(id, func() Provider { return NewOpenAICompat("openai", m.env.OpenAIBaseURL, m.env.OpenAIKey, "") })
 			return p, Info{ID: id, Kind: "openai", Name: "OpenAI (environment)", FromEnv: true}, nil
 		}
+	case "env-nvidia":
+		if m.env.NvidiaKey != "" {
+			p := m.cached(id, func() Provider { return NewOpenAICompat("nvidia", NvidiaBaseURL, m.env.NvidiaKey, "") })
+			return p, Info{ID: id, Kind: "nvidia", Name: "NVIDIA (environment)", FromEnv: true}, nil
+		}
 	case "env-ollama":
 		if m.env.OllamaBaseURL != "" {
 			p := m.cached(id, func() Provider { return NewOpenAICompat("ollama", m.env.OllamaBaseURL+"/v1", "", "") })
@@ -146,6 +155,9 @@ func (m *Manager) cached(id string, mk func() Provider) Provider {
 	return p
 }
 
+// NvidiaBaseURL is NVIDIA's hosted, OpenAI-compatible API (build.nvidia.com).
+const NvidiaBaseURL = "https://integrate.api.nvidia.com/v1"
+
 // Build constructs a provider from its configuration.
 func Build(kind, baseURL, apiKey, model string) (Provider, error) {
 	switch kind {
@@ -161,6 +173,13 @@ func Build(kind, baseURL, apiKey, model string) (Provider, error) {
 			baseURL = "http://localhost:11434"
 		}
 		return NewOpenAICompat("ollama", baseURL+"/v1", apiKey, model), nil
+	case "codex":
+		return NewCodex(baseURL, model), nil
+	case "nvidia":
+		if baseURL == "" {
+			baseURL = NvidiaBaseURL
+		}
+		return NewOpenAICompat("nvidia", baseURL, apiKey, model), nil
 	case "openai_compat":
 		if baseURL == "" {
 			return nil, errors.New("base URL is required for OpenAI-compatible providers")

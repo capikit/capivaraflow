@@ -68,6 +68,8 @@ func (s *Server) Handler() http.Handler {
 
 	r.HandleFunc("/webhook/*", s.webhook(false))
 	r.HandleFunc("/webhook-test/*", s.webhook(true))
+	// Tools for external agents (Codex); authenticated by a per-turn token.
+	r.HandleFunc("/api/mcp/agent", s.Agent.ServeMCP)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(middleware.Compress(5, "application/json"))

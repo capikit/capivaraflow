@@ -103,7 +103,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 
 	bus := eventbus.New()
 	mgr := llm.NewManager(st, vault, llm.EnvConfig{AnthropicKey: cfg.AnthropicAPIKey, OpenAIKey: cfg.OpenAIAPIKey,
-		OpenAIBaseURL: cfg.OpenAIBaseURL, OllamaBaseURL: cfg.OllamaBaseURL, DefaultModel: cfg.DefaultLLMModel})
+		OpenAIBaseURL: cfg.OpenAIBaseURL, OllamaBaseURL: cfg.OllamaBaseURL, NvidiaKey: cfg.NvidiaAPIKey, DefaultModel: cfg.DefaultLLMModel})
 	envVars := map[string]any{}
 	for _, k := range cfg.AllowedEnvVars {
 		envVars[k] = os.Getenv(k)
@@ -111,6 +111,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars}, log)
 	ag := agent.New(st, eng, mgr, bus, log)
+	mcpHost := cfg.Address
+	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {
+		mcpHost = "127.0.0.1"
+	}
+	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch}, nil
 }

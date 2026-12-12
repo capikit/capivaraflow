@@ -24,8 +24,23 @@ export function markdown(src: string): string {
 			if (list) out.push(`</${list}>`);
 			list = null;
 		};
+		let table: string[][] = [];
+		const flushTable = () => {
+			if (!table.length) return;
+			const rows = table.filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c.trim())));
+			const [head, ...body] = rows;
+			out.push('<table><thead><tr>' + head.map((c) => `<th>${inline(c.trim())}</th>`).join('') + '</tr></thead><tbody>' +
+				body.map((r) => '<tr>' + r.map((c) => `<td>${inline(c.trim())}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
+			table = [];
+		};
 		for (const raw of b.split('\n')) {
 			const line = raw.trimEnd();
+			if (/^\s*\|.*\|\s*$/.test(line)) {
+				close();
+				table.push(line.trim().slice(1, -1).split('|'));
+				continue;
+			}
+			flushTable();
 			const ul = /^\s*[-*]\s+(.*)/.exec(line);
 			const ol = /^\s*\d+[.)]\s+(.*)/.exec(line);
 			const h = /^(#{1,4})\s+(.*)/.exec(line);
@@ -47,6 +62,7 @@ export function markdown(src: string): string {
 				out.push(`<p>${inline(line)}</p>`);
 			}
 		}
+		flushTable();
 		close();
 	});
 	return out.join('');

@@ -179,22 +179,22 @@ func (s *Server) createProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch in.Kind {
-	case "anthropic", "openai", "ollama", "openai_compat":
+	case "anthropic", "openai", "nvidia", "ollama", "openai_compat", "codex":
 	default:
-		s.fail(w, r, domain.Invalid("kind", "choose anthropic, openai, ollama or openai_compat"))
+		s.fail(w, r, domain.Invalid("kind", "choose anthropic, openai, nvidia, ollama, openai_compat or codex"))
 		return
 	}
 	if in.Kind == "openai_compat" && in.BaseURL == "" {
 		s.fail(w, r, domain.Invalid("baseUrl", "required for OpenAI-compatible providers"))
 		return
 	}
-	if (in.Kind == "anthropic" || in.Kind == "openai") && (in.APIKey == nil || *in.APIKey == "") {
+	if (in.Kind == "anthropic" || in.Kind == "openai" || in.Kind == "nvidia") && (in.APIKey == nil || *in.APIKey == "") {
 		s.fail(w, r, domain.Invalid("apiKey", "required"))
 		return
 	}
 	p := &domain.LLMProvider{WorkspaceID: wsID(r), Kind: in.Kind, Name: strings.TrimSpace(in.Name), BaseURL: strings.TrimRight(in.BaseURL, "/"), DefaultModel: in.DefaultModel}
 	if p.Name == "" {
-		p.Name = map[string]string{"anthropic": "Claude", "openai": "OpenAI", "ollama": "Ollama", "openai_compat": "OpenAI-compatible"}[in.Kind]
+		p.Name = map[string]string{"anthropic": "Claude", "openai": "OpenAI", "nvidia": "NVIDIA", "codex": "ChatGPT (Codex)", "ollama": "Ollama", "openai_compat": "OpenAI-compatible"}[in.Kind]
 	}
 	if in.APIKey != nil && *in.APIKey != "" {
 		enc, err := s.Vault.Encrypt([]byte(*in.APIKey))

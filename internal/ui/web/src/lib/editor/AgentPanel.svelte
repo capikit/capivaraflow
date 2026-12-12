@@ -109,10 +109,10 @@
 	{#if m.role === 'user'}
 		{@const txt = m.parts.filter((p) => p.type === 'text' && !p.hidden).map((p) => p.text).join('\n')}
 		{#if txt}
-			<div class="ml-10 self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground">{txt}</div>
+			<div class="ml-10 max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground">{txt}</div>
 		{/if}
 	{:else}
-		<div class="grid gap-1.5">
+		<div class="grid min-w-0 gap-1.5">
 			{#each m.parts as p}
 				{#if p.type === 'thinking' && p.text}
 					<details class="group text-[12.5px] text-muted-foreground">
@@ -131,7 +131,7 @@
 	{/if}
 {/snippet}
 
-<aside class="flex h-full min-h-0 flex-col bg-card">
+<aside class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
 	<header class="flex h-12 shrink-0 items-center gap-2 border-b px-3">
 		<span class="grid size-6 place-items-center rounded-md bg-agent-soft"><Sparkles class="size-3.5 text-agent" /></span>
 		<span class="text-sm font-semibold">{t('Assistant')}</span>
@@ -160,8 +160,8 @@
 		</DropdownMenu.Root>
 	</header>
 
-	<div bind:this={scroller} onscroll={onScroll} class="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-4">
-		<div class="flex flex-col gap-4">
+	<div bind:this={scroller} onscroll={onScroll} class="scrollbar-thin min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4">
+		<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
 			{#if !visible.length && !ed.busy}
 				<p class="mt-6 text-center text-[13px] text-balance text-muted-foreground">{t('chat.empty')}</p>
 			{/if}
@@ -249,7 +249,10 @@
 	.prose-agent :global(li) { margin: 0.15em 0; }
 	.prose-agent :global(h4) { font-weight: 600; margin: 0.6em 0 0.3em; }
 	.prose-agent :global(code) { font-family: var(--font-mono); font-size: 0.85em; background: var(--muted); padding: 0.1em 0.35em; border-radius: 4px; }
-	.prose-agent :global(pre) { background: var(--muted); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.4em 0 0.6em; }
+	.prose-agent :global(pre) { max-width: 100%; background: var(--muted); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.4em 0 0.6em; }
 	.prose-agent :global(pre code) { background: none; padding: 0; font-size: 11.5px; }
+	.prose-agent :global(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; margin: 0.4em 0 0.6em; }
+	.prose-agent :global(th), .prose-agent :global(td) { border: 1px solid var(--border); padding: 0.25em 0.5em; text-align: left; overflow-wrap: normal; }
+	.prose-agent :global(th) { background: var(--muted); font-weight: 600; }
 	.prose-agent :global(a) { text-decoration: underline; text-underline-offset: 2px; }
 </style>

@@ -100,7 +100,7 @@
 		} catch (e) { err(e); }
 	}
 	const sel = 'rounded-md border border-input bg-background px-2.5 py-1.5 text-sm';
-	const kindLabel: Record<string, string> = { anthropic: 'Claude (Anthropic)', openai: 'OpenAI', ollama: 'Ollama', openai_compat: 'OpenAI-compatible' };
+	const kindLabel: Record<string, string> = { anthropic: 'Claude (Anthropic)', openai: 'OpenAI', nvidia: 'NVIDIA', codex: 'ChatGPT (Codex CLI)', ollama: 'Ollama', openai_compat: 'OpenAI-compatible' };
 </script>
 
 <svelte:head><title>{t('Settings')} · llmflow</title></svelte:head>
@@ -150,13 +150,15 @@
 							</label>
 							<label class="grid gap-1.5 text-[13px] font-medium">{t('Name')}<Input bind:value={prov.name} placeholder={kindLabel[prov.kind]} /></label>
 						</div>
-						{#if prov.kind !== 'ollama'}
+						{#if prov.kind === 'codex'}
+							<p class="text-[13px] text-muted-foreground">{t('Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.')}</p>
+						{:else if prov.kind !== 'ollama'}
 							<label class="grid gap-1.5 text-[13px] font-medium">{t('API key')}<Input type="password" autocomplete="off" bind:value={prov.apiKey} required={prov.kind !== 'openai_compat'} /></label>
 						{/if}
 						{#if prov.kind === 'ollama' || prov.kind === 'openai_compat'}
 							<label class="grid gap-1.5 text-[13px] font-medium">{t('Base URL')}<Input bind:value={prov.baseUrl} placeholder={prov.kind === 'ollama' ? 'http://localhost:11434' : 'https://…/v1'} required={prov.kind === 'openai_compat'} /></label>
 						{/if}
-						<label class="grid gap-1.5 text-[13px] font-medium">{t('Default model')}<Input bind:value={prov.defaultModel} placeholder={prov.kind === 'anthropic' ? 'claude-opus-5-5' : prov.kind === 'ollama' ? 'llama3.3' : ''} /></label>
+						<label class="grid gap-1.5 text-[13px] font-medium">{t('Default model')}<Input bind:value={prov.defaultModel} placeholder={prov.kind === 'anthropic' ? 'claude-opus-5-5' : prov.kind === 'ollama' ? 'llama3.3' : prov.kind === 'nvidia' ? 'meta/llama-3.3-70b-instruct' : ''} /></label>
 						<div class="flex justify-end gap-2">
 							<Button variant="ghost" type="button" onclick={() => (showProv = false)}>{t('Cancel')}</Button>
 							<Button type="submit">{t('Save')}</Button>

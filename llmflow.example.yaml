@@ -36,3 +36,4 @@ llm:
   openai_api_key: ""      # or OPENAI_API_KEY
   openai_base_url: https://api.openai.com/v1
   ollama_base_url: ""     # e.g. http://localhost:11434
+  nvidia_api_key: ""      # or NVIDIA_API_KEY (build.nvidia.com)

@@ -71,12 +71,14 @@ type Agent struct {
 	runs   map[string]context.CancelFunc // conversation id -> cancel
 	asks   map[string]*interaction
 	maxIts int
+	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
+	mcpURL string
 }
 
 // New creates an agent.
 func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {
 	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
-		asks: map[string]*interaction{}, maxIts: 40}
+		asks: map[string]*interaction{}, maxIts: 40, mcp: map[string]*mcpBinding{}}
 }
 
 // run carries the state of one agent turn.
@@ -285,6 +287,9 @@ func (r *run) loop() error {
 	model := r.opts.Model
 	if model == "" {
 		model = provider.DefaultModel()
+	}
+	if ext, ok := provider.(llm.ExternalAgent); ok {
+		return r.external(ext, info, model)
 	}
 	tools := r.tools()
 	for it := 0; it < r.a.maxIts; it++ {

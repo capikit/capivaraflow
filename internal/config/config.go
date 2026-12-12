@@ -39,6 +39,7 @@ type Config struct {
 	OpenAIAPIKey      string
 	OpenAIBaseURL     string
 	OllamaBaseURL     string
+	NvidiaAPIKey      string
 
 	// File is the config file that was read, if any.
 	File string
@@ -67,6 +68,7 @@ var defaults = map[string]any{
 	"llm.openai_api_key":    "",
 	"llm.openai_base_url":   "https://api.openai.com/v1",
 	"llm.ollama_base_url":   "",
+	"llm.nvidia_api_key":    "",
 }
 
 // New creates a viper instance with defaults and environment binding.
@@ -84,6 +86,7 @@ func New() *viper.Viper {
 	_ = v.BindEnv("llm.openai_api_key", "LLMFLOW_LLM_OPENAI_API_KEY", "OPENAI_API_KEY")
 	_ = v.BindEnv("llm.openai_base_url", "LLMFLOW_LLM_OPENAI_BASE_URL", "OPENAI_BASE_URL")
 	_ = v.BindEnv("llm.ollama_base_url", "LLMFLOW_LLM_OLLAMA_BASE_URL", "OLLAMA_BASE_URL")
+	_ = v.BindEnv("llm.nvidia_api_key", "LLMFLOW_LLM_NVIDIA_API_KEY", "NVIDIA_API_KEY")
 	_ = v.BindEnv("llm.default_model", "LLMFLOW_LLM_DEFAULT_MODEL", "LLMFLOW_DEFAULT_MODEL")
 	return v
 }
@@ -154,6 +157,7 @@ func Load(v *viper.Viper) *Config {
 		OpenAIAPIKey:      v.GetString("llm.openai_api_key"),
 		OpenAIBaseURL:     v.GetString("llm.openai_base_url"),
 		OllamaBaseURL:     strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
+		NvidiaAPIKey:      v.GetString("llm.nvidia_api_key"),
 		File:              v.ConfigFileUsed(),
 	}
 	// allowed_env accepts a YAML list or a comma-separated env value.

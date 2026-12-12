@@ -129,6 +129,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'from environment': ['from environment', 'do ambiente', 'del entorno'],
 	'API key': ['API key', 'Chave de API', 'Clave de API'],
 	'Base URL': ['Base URL', 'URL base', 'URL base'],
+	'Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.': ['Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.', 'Usa o seu plano do ChatGPT pelo Codex CLI instalado neste servidor. Instale e rode codex login antes.', 'Usa tu plan de ChatGPT mediante Codex CLI en este servidor. Instálalo y ejecuta codex login antes.'],
 	'Default model': ['Default model', 'Modelo padrão', 'Modelo predeterminado'],
 	'Model': ['Model', 'Modelo', 'Modelo'],
 	'Profile': ['Profile', 'Perfil', 'Perfil'],
