@@ -364,7 +364,15 @@ EOF
 health() {
 	local host port scheme=http settings
 	# The settings in effect, as the service sees them (the env file can override).
-	settings="$(set -a; if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi; "$PREFIX/bin/llmflow" config show -o env --config "$CONFIG" 2>/dev/null)" || true
+	# Read the env file as VARIABLE=value lines, as systemd does, without running it.
+	local -a vars=()
+	local line
+	if [ -f "$ENV_FILE" ]; then
+		while IFS= read -r line || [ -n "$line" ]; do
+			if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then vars+=("$line"); fi
+		done <"$ENV_FILE"
+	fi
+	settings="$(env "${vars[@]}" "$PREFIX/bin/llmflow" config show -o env --config "$CONFIG" 2>/dev/null)" || true
 	host="$(sed -n 's/^LLMFLOW_ADDRESS=//p' <<<"$settings")"
 	port="$(sed -n 's/^LLMFLOW_PORT=//p' <<<"$settings")"
 	if [ -n "$(sed -n 's/^LLMFLOW_TLS_CERT_FILE=//p' <<<"$settings")" ]; then scheme=https; fi
