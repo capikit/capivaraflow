@@ -22,6 +22,17 @@ Startup behaviour:
   touches disk (except the root-only fallback on systemd older than 250).
 - With the wrong key, the server does not start: `Check` fails on the first data key.
 
+Updates (see [development.md](development.md#updates)):
+- The service user cannot replace its own binary. An administrator's approval only
+  writes a version to a request file; a root unit installs it.
+- The root updater trusts nothing from that file but a version string: it refuses
+  symlinks, files over 128 bytes, non-release versions and versions not newer than the
+  installed one (no downgrades to vulnerable releases), and never echoes the content.
+- The repository and download URLs come from the root-owned config only.
+- Each binary is checked against the release's `SHA256SUMS` and must report the
+  requested version before it replaces the old one atomically.
+- Every request is in the audit log (`instance.update`).
+
 Rotation works like this:
 - `llmflow rotate-master-key` rewraps all data keys from `LLMFLOW_MASTER_KEY` to
   `LLMFLOW_NEW_MASTER_KEY` in one transaction.

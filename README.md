@@ -29,14 +29,16 @@ sobe. Para trocar a chave: `llmflow rotate-master-key` (veja `--help`).
 ### Instalando num servidor (serviço do sistema)
 
 ```bash
-make build
-sudo ./deploy/install.sh            # opções: --address 0.0.0.0 --port 7731 --docker
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo bash
+# opções: ... | sudo bash -s -- --address 0.0.0.0 --port 7731 --docker
+# de um checkout: make build && sudo ./deploy/install.sh
 ```
 
 Tudo fica em `/opt/llmflow` (binário, configuração, dados), roda como o usuário de sistema
 `llmflow` num serviço systemd e a chave mestra é gerada e cifrada com `systemd-creds`.
-Rodar de novo atualiza o binário mantendo dados e chave; `--uninstall` remove o serviço
-(`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
+Pode rodar de novo à vontade: só muda o que mudou, mantém dados e chave. Novas versões
+aparecem para o administrador no app, que aprova a atualização em Configurações.
+`--uninstall` remove o serviço (`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
 
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)); `llmflow config` mostra os valores efetivos.

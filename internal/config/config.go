@@ -53,6 +53,18 @@ type Config struct {
 	OllamaBaseURL   string
 	NvidiaAPIKey    string
 
+	// UpdateCheck looks up new releases on GitHub (twice a day).
+	UpdateCheck bool
+	// UpdateRepository is the GitHub repository releases come from.
+	UpdateRepository string
+	// UpdateRequestFile, set by the systemd installer, is where the app asks the
+	// root updater for a version; without it the app only reports updates.
+	UpdateRequestFile string
+	// UpdateAPIURL and UpdateDownloadURL point at GitHub by default; a mirror or
+	// GitHub Enterprise serving the same paths can stand in.
+	UpdateAPIURL      string
+	UpdateDownloadURL string
+
 	// File is the config file that was read, if any.
 	File string
 }
@@ -85,6 +97,11 @@ var defaults = map[string]any{
 	"llm.openai_base_url":   "https://api.openai.com/v1",
 	"llm.ollama_base_url":   "",
 	"llm.nvidia_api_key":    "",
+	"update.check":          true,
+	"update.repository":     "iagobragadasilva/llmflow",
+	"update.request_file":   "",
+	"update.api_url":        "https://api.github.com",
+	"update.download_url":   "https://github.com",
 }
 
 // New creates a viper instance with defaults and environment binding.
@@ -169,6 +186,11 @@ func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
 func Load(v *viper.Viper) *Config {
 	cfg := &Config{
 		Address:           v.GetString("address"),
+		UpdateCheck:       v.GetBool("update.check"),
+		UpdateRepository:  v.GetString("update.repository"),
+		UpdateRequestFile: v.GetString("update.request_file"),
+		UpdateAPIURL:      strings.TrimRight(v.GetString("update.api_url"), "/"),
+		UpdateDownloadURL: strings.TrimRight(v.GetString("update.download_url"), "/"),
 		Port:              v.GetString("port"),
 		DataDir:           v.GetString("data_dir"),
 		MasterKeyFile:     v.GetString("master_key_file"),

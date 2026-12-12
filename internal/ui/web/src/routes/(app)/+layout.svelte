@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { LogOut, Moon, Sun, Languages, Check, Palette, ChevronsUpDown, FolderKanban, History, Server, Plug, Settings } from '@lucide/svelte';
+	import { LogOut, X, Moon, Sun, Languages, Check, Palette, ChevronsUpDown, FolderKanban, History, Server, Plug, Settings } from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
 	import { session, loadSession, switchWorkspace } from '#lib/session.svelte.js';
@@ -12,6 +12,7 @@
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Logo from '../Logo.svelte';
+	import { updates } from '#lib/update/updates.svelte.js';
 
 	let { children } = $props();
 
@@ -20,6 +21,7 @@
 			const s = await api.get<{ needed: boolean }>('/setup');
 			if (s.needed) return goto('/setup', { replaceState: true });
 			await loadSession();
+			if (session.user?.isAdmin) updates.load();
 		} catch {
 			/* api() redirects to /login on 401 */
 		}
@@ -150,6 +152,13 @@
 			{/if}
 			{@render userMenu()}
 		</header>
+		{#if updates.notice && !page.url.pathname.startsWith('/settings')}
+			<div class="flex shrink-0 items-center gap-3 border-b bg-agent-soft px-4 py-2 text-sm sm:px-6" role="status">
+				<span class="min-w-0 flex-1 truncate">{t('update.banner', { version: updates.status?.latest?.version ?? '' })}</span>
+				<a href="/settings#updates" class="shrink-0 font-medium text-agent hover:underline">{t('update.review')}</a>
+				<button class="shrink-0 text-muted-foreground hover:text-foreground" onclick={() => updates.dismiss()} aria-label={t('update.later')} title={t('update.later')}><X class="size-4" /></button>
+			</div>
+		{/if}
 		<main class="min-h-0 flex-1 overflow-hidden">
 			{#key session.wsId}
 				{@render children()}

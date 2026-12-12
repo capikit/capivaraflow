@@ -31,6 +31,7 @@ import (
 	"llmflow/internal/script"
 	"llmflow/internal/store"
 	"llmflow/internal/ui"
+	"llmflow/internal/update"
 )
 
 // Version is set at build time with -ldflags "-X llmflow/internal/app.Version=...".
@@ -194,7 +195,7 @@ func (a *App) Run(ctx context.Context) error {
 		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers),
-			Closing: closing}).Handler(),
+			Closing: closing, Updates: a.updates(ctx)}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -220,6 +221,34 @@ func (a *App) Run(ctx context.Context) error {
 	stopEngine()
 	a.Engine.Stop()
 	return nil
+}
+
+// updates returns the release checker, or nil when update checks are off. It
+// looks for a new release shortly after start and then twice a day.
+func (a *App) updates(ctx context.Context) *update.Checker {
+	if !a.Cfg.UpdateCheck {
+		return nil
+	}
+	k := &update.Checker{Client: &update.Client{Repository: a.Cfg.UpdateRepository,
+		API: a.Cfg.UpdateAPIURL, Download: a.Cfg.UpdateDownloadURL}, Current: Version,
+		RequestFile: a.Cfg.UpdateRequestFile, Every: 12 * time.Hour}
+	go func() {
+		t := time.NewTimer(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				k.Refresh(ctx)
+				if st := k.Status(ctx, false); st.Available {
+					a.Log.Info("a new llmflow release is available", "current", Version, "latest", st.Latest.Version)
+				}
+				t.Reset(12 * time.Hour)
+			}
+		}
+	}()
+	return k
 }
 
 func (a *App) maintenance(ctx context.Context) {

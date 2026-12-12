@@ -34,7 +34,7 @@ commits.
 
 - `install.sh` (done, `deploy/install.sh`): system user, `/opt/llmflow`, systemd unit
   with cgroup delegation, master key in systemd credentials, AppArmor profile for user
-  namespaces. Next: release downloads (the script installs a local binary today).
+  namespaces. It runs as `curl | bash`, downloads releases checked against `SHA256SUMS`, and is idempotent. Releases are built by GitHub Actions on `v*` tags; administrators approve updates in the app.
 - **Control plane on the local machine** first; hosts inventory (local now; remote
   workers later) with labels and health.
 - **Built-in container engine** (done): rootless namespaces + overlayfs + cgroups v2,

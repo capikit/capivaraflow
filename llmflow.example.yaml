@@ -38,3 +38,11 @@ llm:
   openai_base_url: https://api.openai.com/v1
   ollama_base_url: ""     # e.g. http://localhost:11434
   nvidia_api_key: ""      # or NVIDIA_API_KEY (build.nvidia.com)
+
+# New releases: looked up on GitHub twice a day; an administrator approves each
+# update in Settings (installed by the llmflow-update unit of deploy/install.sh).
+update:
+  check: true
+  repository: iagobragadasilva/llmflow
+  api_url: https://api.github.com      # a mirror or GitHub Enterprise can stand in
+  download_url: https://github.com

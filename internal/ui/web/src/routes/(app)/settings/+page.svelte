@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
+	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
 	import { Plus, Trash2, Copy, KeyRound, Terminal } from '@lucide/svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
@@ -341,6 +342,8 @@
 				</form>
 			{/snippet}
 			{@render section(t('Users'), '', usersList)}
+			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
+			{@render section(t('Updates'), t('update.body'), updatePanel)}
 		{/if}
 
 		{#snippet keysList()}

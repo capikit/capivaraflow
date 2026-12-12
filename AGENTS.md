@@ -71,6 +71,8 @@ runs many languages in containers, plus SSH, AWX, Jenkins and local shell nodes.
 | Frontend type-check | `cd internal/ui/web && bun run check` |
 | Run | `LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen) ./dist/llmflow serve` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
+| Release binaries | `make web && make release` (all platforms + SHA256SUMS in `dist/release`) |
+| Publish a release | push a `vX.Y.Z` tag; `.github/workflows/release.yml` builds and publishes it |
 
 The frontend uses **bun**. Before committing, run at least `go test ./...` and
 `bun run check` when the UI changed.
@@ -98,7 +100,9 @@ internal/scheduler      cron and webhook trigger activation
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks, MCP endpoint
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
-deploy/install.sh       installs llmflow as a systemd service under /opt/llmflow
+internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
+deploy/install.sh       installs/upgrades llmflow as a systemd service under /opt/llmflow (curl | bash, idempotent)
+.github/workflows       CI (tests on every push/PR) and releases (binaries per OS/arch on v* tags)
 docs/                   documentation for humans and agents
 ```
 

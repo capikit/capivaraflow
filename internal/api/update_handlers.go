@@ -1,0 +1,47 @@
+package api
+
+import (
+	"net/http"
+
+	"llmflow/internal/domain"
+)
+
+// updateStatus tells instance administrators whether a newer release exists.
+// ?refresh=1 looks it up again now.
+func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		return
+	}
+	if s.Updates == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"current": s.Version, "disabled": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Updates.Status(r.Context(), r.URL.Query().Get("refresh") == "1"))
+}
+
+// requestUpdate asks the system updater to install a release the
+// administrator approved. llmflow restarts when it is installed.
+func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		return
+	}
+	var in struct {
+		Version string `json:"version"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if s.Updates == nil {
+		s.fail(w, r, domain.Invalid("version", "update checks are turned off on this server"))
+		return
+	}
+	if err := s.Updates.Request(in.Version); err != nil {
+		s.fail(w, r, domain.Invalid("version", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "instance.update", Target: in.Version, TargetName: in.Version,
+		Details: map[string]any{"from": s.Version}})
+	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version})
+}

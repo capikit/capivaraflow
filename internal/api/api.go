@@ -27,6 +27,7 @@ import (
 	"llmflow/internal/llm"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/store"
+	"llmflow/internal/update"
 )
 
 // Deps are the collaborators of the API.
@@ -50,6 +51,8 @@ type Deps struct {
 	// Closing is closed when the server shuts down, so live event streams end
 	// at once instead of holding the shutdown until it times out.
 	Closing <-chan struct{}
+	// Updates reports new releases and asks for them to be installed.
+	Updates *update.Checker
 }
 
 // Server holds the HTTP handlers.
@@ -98,6 +101,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/api-keys", s.createAPIKey)
 			r.Delete("/api-keys/{id}", s.deleteAPIKey)
 			r.Get("/users", s.listUsers)
+			r.Get("/update", s.updateStatus)
+			r.Post("/update", s.requestUpdate)
 			r.Post("/users", s.createUser)
 			r.Get("/node-types", s.nodeTypes)
 			r.Get("/provider-kinds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, llm.KindsWithStatus()) })
