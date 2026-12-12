@@ -12,10 +12,12 @@
 # kept, and the service restarts only when something changed.
 #
 # Layout:
-#   /opt/llmflow/bin/llmflow        the binary (root-owned)
-#   /opt/llmflow/llmflow.yaml       config (root:llmflow 0640), created once
+#   /opt/llmflow/bin/llmflow        the binary (root-owned), on the PATH of login shells
+#   /opt/llmflow/config.yaml        settings (root:llmflow 0640), created once by "llmflow config init"
+#   /opt/llmflow/llmflow.env        secrets as LLMFLOW_* variables (root:llmflow 0640), created once
 #   /opt/llmflow/data/              database, files, images, containers (llmflow 0750)
 #   /opt/llmflow/home/              HOME of the service user (CLI tools: Codex, OpenCode)
+#   /etc/profile.d/llmflow.sh       adds /opt/llmflow/bin to PATH
 #   /etc/systemd/system/llmflow.service
 #   /etc/systemd/system/llmflow-update.{path,service}   installs updates approved in the app
 #   /etc/credstore.encrypted/llmflow.master_key   master key, encrypted by systemd-creds
@@ -30,6 +32,9 @@ REPO="${LLMFLOW_REPO:-iagobragadasilva/llmflow}"
 DOWNLOAD_URL="${LLMFLOW_DOWNLOAD_URL:-https://github.com}"
 PREFIX=/opt/llmflow
 USER_NAME=llmflow
+CONFIG="$PREFIX/config.yaml"
+ENV_FILE="$PREFIX/llmflow.env"
+PROFILE=/etc/profile.d/llmflow.sh
 UNIT=/etc/systemd/system/llmflow.service
 UPDATE_PATH=/etc/systemd/system/llmflow-update.path
 UPDATE_UNIT=/etc/systemd/system/llmflow-update.service
@@ -130,7 +135,7 @@ uninstall() {
 	# Stopping the service leaves containers running (KillMode=process); end them too.
 	systemctl kill --kill-who=all llmflow.service 2>/dev/null || true
 	systemctl disable --now llmflow.service llmflow-update.path 2>/dev/null || true
-	rm -f "$UNIT" "$UPDATE_PATH" "$UPDATE_UNIT"
+	rm -f "$UNIT" "$UPDATE_PATH" "$UPDATE_UNIT" "$PROFILE"
 	systemctl daemon-reload
 	if [ -f "$APPARMOR" ]; then
 		apparmor_parser -R "$APPARMOR" 2>/dev/null || true
@@ -165,24 +170,57 @@ install_binary() {
 }
 
 write_config() {
-	# Created once; later runs leave the admin's edits alone.
-	[ -f "$PREFIX/llmflow.yaml" ] && return
-	say "Writing $PREFIX/llmflow.yaml"
-	cat >"$PREFIX/llmflow.yaml" <<EOF
-# llmflow configuration. See llmflow.example.yaml in the repository for every key.
-address: "$ADDRESS"
-port: "$PORT"
-data_dir: $PREFIX/data
-# Containers: built-in engine (no Docker needed), Docker, or off.
-container_engine: $([ "$DOCKER" -eq 1 ] && echo docker || echo auto)
-allow_docker: $([ "$DOCKER" -eq 1 ] && echo true || echo false)
-# Look for new releases on GitHub twice a day; administrators approve each update.
-update:
-  check: true
+	# Installs before the rename to config.yaml used llmflow.yaml.
+	if [ ! -f "$CONFIG" ] && [ -f "$PREFIX/llmflow.yaml" ]; then
+		say "Renaming $PREFIX/llmflow.yaml to $CONFIG"
+		mv "$PREFIX/llmflow.yaml" "$CONFIG"
+		CHANGED=1
+	fi
+	# Created once; later runs leave the admin's edits alone. The binary writes
+	# it, so every key is there with its explanation.
+	if [ ! -f "$CONFIG" ]; then
+		say "Writing $CONFIG"
+		local engine=auto docker=false
+		if [ "$DOCKER" -eq 1 ]; then engine=docker docker=true; fi
+		env -i PATH="$PATH" LLMFLOW_ADDRESS="$ADDRESS" LLMFLOW_PORT="$PORT" LLMFLOW_DATA_DIR="$PREFIX/data" \
+			LLMFLOW_CONTAINER_ENGINE="$engine" LLMFLOW_ALLOW_DOCKER="$docker" \
+			"$PREFIX/bin/llmflow" config init -o "$CONFIG" 2>/dev/null
+		chown root:"$USER_NAME" "$CONFIG"
+		chmod 0640 "$CONFIG"
+		CHANGED=1
+	fi
+	if [ ! -f "$ENV_FILE" ]; then
+		say "Writing $ENV_FILE (for secrets)"
+		(umask 027 && cat >"$ENV_FILE" <<'EOF'
+# Secrets for llmflow, read by the systemd service. One VARIABLE=value per line.
+# Any setting of config.yaml works here as LLMFLOW_ + the key in upper case with
+# "." as "_", and wins over the file. After editing: sudo systemctl restart llmflow
+#
+# ANTHROPIC_API_KEY=
+# OPENAI_API_KEY=
+# LLMFLOW_DB_DSN=postgres://llmflow:password@db.example.com:5432/llmflow
+#
+# The master key is not set here: it is kept encrypted by systemd-creds.
 EOF
-	chown root:"$USER_NAME" "$PREFIX/llmflow.yaml"
-	chmod 0640 "$PREFIX/llmflow.yaml"
-	CHANGED=1
+		)
+		chown root:"$USER_NAME" "$ENV_FILE"
+		CHANGED=1
+	fi
+	if ! "$PREFIX/bin/llmflow" config validate "$CONFIG" >/dev/null 2>&1; then
+		"$PREFIX/bin/llmflow" config validate "$CONFIG" >&2 || true
+		warn "fix $CONFIG, then: systemctl restart llmflow"
+	fi
+}
+
+# path: login shells find the binary as "llmflow".
+path() {
+	write_if_changed "$PROFILE" 0644 <<EOF || true
+# Added by the llmflow installer: puts the llmflow command on the PATH.
+case ":\$PATH:" in
+*:$PREFIX/bin:*) ;;
+*) PATH="\$PATH:$PREFIX/bin" ;;
+esac
+EOF
 }
 
 # master_key: generated once and piped straight into systemd-creds, so it never
@@ -257,8 +295,10 @@ Environment=HOME=$PREFIX/home
 Environment=LLMFLOW_MASTER_KEY_FILE=%d/master_key
 # Updates approved in the app are written here and installed by llmflow-update.
 Environment=LLMFLOW_UPDATE_REQUEST_FILE=$UPDATE_REQUEST
+# Secrets and overrides (LLMFLOW_*), kept out of config.yaml.
+EnvironmentFile=-$ENV_FILE
 $KEY_LINE
-ExecStart=$PREFIX/bin/llmflow serve --config $PREFIX/llmflow.yaml
+ExecStart=$PREFIX/bin/llmflow serve --config $CONFIG
 Restart=on-failure
 RestartSec=3
 # Containers outlive llmflow restarts and upgrades and are adopted again, as with
@@ -307,7 +347,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$PREFIX/bin/llmflow update --config $PREFIX/llmflow.yaml --request $UPDATE_REQUEST --restart llmflow.service
+ExecStart=$PREFIX/bin/llmflow update --config $CONFIG --request $UPDATE_REQUEST --restart llmflow.service
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
@@ -322,19 +362,29 @@ EOF
 }
 
 health() {
-	local host port
-	host="$(awk -F'"' '/^address:/{print $2}' "$PREFIX/llmflow.yaml")"
-	port="$(awk -F'"' '/^port:/{print $2}' "$PREFIX/llmflow.yaml")"
+	local host port scheme=http settings
+	# The settings in effect, as the service sees them (the env file can override).
+	settings="$(set -a; if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi; "$PREFIX/bin/llmflow" config show -o env --config "$CONFIG" 2>/dev/null)" || true
+	host="$(sed -n 's/^LLMFLOW_ADDRESS=//p' <<<"$settings")"
+	port="$(sed -n 's/^LLMFLOW_PORT=//p' <<<"$settings")"
+	if [ -n "$(sed -n 's/^LLMFLOW_TLS_CERT_FILE=//p' <<<"$settings")" ]; then scheme=https; fi
 	host="${host:-$ADDRESS}"
 	port="${port:-$PORT}"
 	if [ "$host" = 0.0.0.0 ] || [ "$host" = "::" ]; then host=127.0.0.1; fi
 	for _ in $(seq 1 30); do
-		if curl -fsS "http://$host:$port/api/v1/health" >/dev/null 2>&1; then
-			say "llmflow is running: http://$host:$port"
-			echo "    On a fresh install, open it to create the first administrator."
-			echo "    Logs:    journalctl -u llmflow -f"
-			echo "    Config:  $PREFIX/llmflow.yaml (then: systemctl restart llmflow)"
-			echo "    Back up $PREFIX/data and the master key; without the key the data cannot be read."
+		if curl -fsSk "$scheme://$host:$port/api/v1/health" >/dev/null 2>&1; then
+			say "llmflow is running: $scheme://$host:$port"
+			cat <<EOF
+    On a fresh install, open it to create the first administrator.
+
+    Settings:  $CONFIG
+    Secrets:   $ENV_FILE
+    After editing either:  sudo $PREFIX/bin/llmflow config validate && sudo systemctl restart llmflow
+    Logs:      journalctl -u llmflow -f
+    Command:   llmflow (in new login shells; or $PREFIX/bin/llmflow)
+
+    Back up $PREFIX/data and the master key; without the key the data cannot be read.
+EOF
 			if [ "$KEY_MODE" = encrypted ]; then
 				echo "    The key is bound to this machine. Keep a copy: systemd-creds decrypt --name=master_key $KEY_ENC - > somewhere-safe"
 			fi
@@ -404,6 +454,7 @@ main() {
 	fi
 
 	install_binary
+	path
 	write_config
 	master_key
 	apparmor

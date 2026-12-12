@@ -141,8 +141,9 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
 
 | Path | What |
 |---|---|
-| `/opt/llmflow/bin/llmflow` | the binary, root-owned, replaced atomically on upgrade |
-| `/opt/llmflow/llmflow.yaml` | config, `root:llmflow 0640`, written once (`--address`, `--port`, `--docker`) |
+| `/opt/llmflow/bin/llmflow` | the binary, root-owned, replaced atomically on upgrade; on the `PATH` of login shells (`/etc/profile.d/llmflow.sh`) |
+| `/opt/llmflow/config.yaml` | settings, `root:llmflow 0640`, written once by `llmflow config init` with every key commented (`--address`, `--port`, `--docker` set its first values) |
+| `/opt/llmflow/llmflow.env` | secrets and overrides as `LLMFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:llmflow 0640`, read by the unit with `EnvironmentFile=` |
 | `/opt/llmflow/data/` | database, files, images, containers (`llmflow`, `0750`) |
 | `/opt/llmflow/home/` | `HOME` of the service user, for CLI tools such as Codex and OpenCode (log in to them as that user) |
 | `/etc/systemd/system/llmflow.service` | the unit |
@@ -165,6 +166,13 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
   and mounts.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
   AppArmor profile that allows user namespaces for the binary.
+- The service runs `/opt/llmflow/bin/llmflow serve --config /opt/llmflow/config.yaml`.
+  To change a setting, edit `config.yaml` (or put secrets in `llmflow.env`), check it
+  with `sudo /opt/llmflow/bin/llmflow config validate` and `systemctl restart llmflow`.
+  On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
+  admin commands need no `--config`. `sudo` keeps its own `PATH`, so use the full path
+  or `sudo -i`.
+- Installs from before this layout had `llmflow.yaml`; the installer renames it.
 - It is idempotent: running it again changes only what differs (the binary, the units,
   the AppArmor profile), keeps config, data and key, and restarts llmflow only when
   something changed. `--uninstall` removes the service and keeps data; `--purge` asks

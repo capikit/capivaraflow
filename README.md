@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deplo
 # de um checkout: make build && sudo ./deploy/install.sh
 ```
 
-Tudo fica em `/opt/llmflow` (binário, configuração, dados), roda como o usuário de sistema
+Tudo fica em `/opt/llmflow`: o binário em `bin/` (o comando `llmflow` entra no PATH), as configurações em `config.yaml`, os segredos em `llmflow.env` e os dados em `data/`. O serviço roda como o usuário de sistema
 `llmflow` num serviço systemd e a chave mestra é gerada e cifrada com `systemd-creds`.
 Pode rodar de novo à vontade: só muda o que mudou, mantém dados e chave. Novas versões
 aparecem para o administrador no app, que aprova a atualização em Configurações.
