@@ -10,7 +10,7 @@ by an AI assistant on a visual canvas:
 | **Infrastructure** | containers, servers, networks, jobs and deployments, integrating with these tools and replacing part of their work | Ansible, Docker, k3s, Jenkins |
 
 The owner states *what*; this page records *how* we intend to build it. Nothing below
-the "Today" section exists yet. Decisions still open are listed at the end.
+the "Today" section exists yet. The owner's decisions are listed at the end.
 
 ## Principles shared by all pillars
 
@@ -185,17 +185,40 @@ Example: "a page where the support team sees failed deployments and restarts the
 
 One assistant builds all three on the same canvas.
 
-## Open questions
+## Decisions (owner, 2026-12-12)
 
-These need the owner's decision and are tracked in [roadmap.md](roadmap.md):
-1. Which pillar comes next after the current process core?
-2. Infrastructure scope first: only the host llmflow runs on, or remote servers from
-   the start?
-3. Container orchestration: should llmflow schedule containers itself (our own
-   reconciler over the Docker API) or drive an existing k3s/Kubernetes? The plan above
-   assumes our own, with Kubernetes as an integration.
-4. Apps: internal tools for workspace members only, or also public apps with their own
-   end users and sign-in?
-5. Apps: should built-in tables exist, or only external databases?
-6. Supported install targets: which distributions, and is Docker a prerequisite or
-   installed by llmflow?
+1. **Order:** both remaining pillars are needed and complement each other. Infrastructure
+   comes first, then the app builder.
+2. **Topology:** the first llmflow installation acts on its own machine and is the
+   **control plane**. Later, other machines run llmflow as **workers**, and the cluster
+   provides high availability, the way Kubernetes does.
+3. **Containers:** llmflow manages its own containers *and* integrates with external
+   Kubernetes clusters.
+4. **Exposure:** pages and services can be internal or public on the internet.
+   llmflow manages simplified equivalents of Kubernetes Deployments, Services and
+   Ingress itself.
+5. **Code block:** a single Code block where the user picks the language. JavaScript and
+   Python were only examples. The language list must be open-ended. Once containers
+   exist, each language runs in its runtime image.
+6. **Organisation:** **projects** with **folders**, like a software repository, so
+   large automations are split into workflows that call each other.
+
+## How organisation works
+
+- **Workspace**: the team. It holds members, permissions, connections and AI providers.
+- **Project**: a unit of work inside a workspace, like a repository. It holds folders
+  and items.
+- **Folder**: nested directories inside a project.
+- **Items**: workflows today; later apps, stacks, services and other first-class
+  objects.
+
+The breadcrumb `Workspace / Project / folder / workflow` is always visible.
+
+Workflows **call each other**:
+- A workflow that starts with the trigger "When called by another workflow" is a
+  reusable unit, like a function.
+- The **Call workflow** block runs it, passes items in and continues with the items it
+  returns.
+- Calls run inline and are limited in depth.
+- The callee's published version runs. While testing a draft, an unpublished callee
+  runs its draft.

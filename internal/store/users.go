@@ -206,8 +206,10 @@ func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID s
 	if _, err := db.NewInsert().Model(&workspaceRow{ID: ws.ID, Name: ws.Name, CreatedAt: ws.CreatedAt}).Exec(ctx); err != nil {
 		return ws, err
 	}
-	_, err := db.NewInsert().Model(&memberRow{WorkspaceID: ws.ID, UserID: ownerID, Role: string(domain.RoleOwner), CreatedAt: now()}).Exec(ctx)
-	return ws, err
+	if _, err := db.NewInsert().Model(&memberRow{WorkspaceID: ws.ID, UserID: ownerID, Role: string(domain.RoleOwner), CreatedAt: now()}).Exec(ctx); err != nil {
+		return ws, err
+	}
+	return ws, createProject(ctx, db, &domain.Project{WorkspaceID: ws.ID, Name: domain.DefaultProjectName})
 }
 
 // UserWorkspaces lists workspaces a user belongs to with their role.

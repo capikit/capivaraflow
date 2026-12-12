@@ -1,7 +1,6 @@
 # Roadmap
 
-Order is provisional until the owner answers the open questions in
-[vision.md](vision.md#open-questions). Each phase ships working software in small
+Decisions behind this order are in [vision.md](vision.md#decisions-owner-2026-12-12). Each phase ships working software in small
 commits.
 
 ## Done
@@ -21,14 +20,26 @@ commits.
 - SQLite, Postgres and MySQL via bun (Postgres and MySQL not yet verified against live
   servers).
 
+## Phase 0.5: organisation (done)
+
+- Projects and nested folders; existing workflows moved to a default project.
+- "When called by another workflow" trigger and "Call workflow" block.
+- Assistant can list workflows across projects to reuse them.
+- Next: drag and drop between folders; connections and variables scoped to a project;
+  apps and stacks as project items.
+
 ## Phase 1: foundations for infrastructure
 
 - `install.sh`: system user, `/opt/llmflow`, systemd unit, master key in systemd
   credentials.
-- **Hosts**: inventory of local and SSH hosts with labels; connection health.
+- **Control plane on the local machine** first; hosts inventory (local now; remote
+  workers later) with labels and health.
 - **Docker nodes** over the Engine API: images, containers, networks, volumes, logs,
   exec.
 - **Check/apply** in the node contract and a plan view in executions.
+- Code block runs any language through runtime images (open-ended language list).
+- Simplified Deployments, Services and Ingress managed by llmflow (internal or public).
+- Kubernetes integration nodes for external clusters.
 - Assistant prompt and catalogue updated for infrastructure workflows.
 
 ## Phase 2: server automation and jobs
@@ -48,7 +59,8 @@ commits.
 
 - Stacks with a reconciler (self-healing, drift reports).
 - Reverse proxy with automatic TLS for containers and apps.
-- Multi-node `llmflow agent` with mTLS; scheduling by labels; WireGuard.
+- Worker nodes (llmflow on other machines) joining the control plane over mTLS;
+  scheduling by labels; high availability; WireGuard.
 
 ## Phase 5: catalogue growth and escape hatches
 

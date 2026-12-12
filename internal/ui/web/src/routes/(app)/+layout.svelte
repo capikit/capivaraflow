@@ -26,7 +26,7 @@
 	});
 
 	const nav = [
-		{ href: '/', label: 'Workflows', match: (p: string) => p === '/' },
+		{ href: '/', label: 'Projects', match: (p: string) => p === '/' || p.startsWith('/project/') },
 		{ href: '/executions', label: 'Executions', match: (p: string) => p.startsWith('/executions') },
 		{ href: '/credentials', label: 'Connections', match: (p: string) => p.startsWith('/credentials') },
 		{ href: '/settings', label: 'Settings', match: (p: string) => p.startsWith('/settings') }

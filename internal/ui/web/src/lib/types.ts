@@ -10,11 +10,11 @@ export interface GraphNode {
 export interface GraphEdge { id: string; source: string; sourcePort: string; target: string; targetPort: string }
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
 export interface Workflow {
-	id: string; workspaceId: string; name: string; description: string; graph: Graph; revision: number;
+	id: string; workspaceId: string; projectId: string; folderId: string; name: string; description: string; graph: Graph; revision: number;
 	active: boolean; publishedVersionId: string | null; createdAt: string; updatedAt: string;
 }
 export interface WorkflowSummary {
-	id: string; name: string; description: string; active: boolean; publishedVersionId: string | null;
+	id: string; projectId: string; folderId: string; name: string; description: string; active: boolean; publishedVersionId: string | null;
 	nodeCount: number; nodeTypes: string[]; updatedAt: string; lastStatus?: string; lastRunAt?: string;
 }
 export interface Version { id: string; workflowId: string; number: number; message: string; createdAt: string; graph: Graph }
@@ -34,7 +34,7 @@ export interface ExecutionSummary {
 }
 export interface ParamOption { value: string; label: string }
 export interface ParamSpec {
-	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue';
+	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
 	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
 }
@@ -69,3 +69,8 @@ export interface Interaction {
 }
 export type AgentMode = 'plan' | 'ask' | 'auto';
 export interface ServerEvent { type: string; data: any; at: string }
+
+export interface Project { id: string; workspaceId: string; name: string; description: string; createdAt: string; updatedAt: string }
+export interface ProjectSummary extends Project { workflows: number; folders: number }
+export interface Folder { id: string; projectId: string; parentId: string; name: string; createdAt: string }
+export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[] }

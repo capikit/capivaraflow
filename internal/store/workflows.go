@@ -17,7 +17,7 @@ func (r *workflowRow) toDomain() domain.Workflow {
 	if g.Edges == nil {
 		g.Edges = []domain.Edge{}
 	}
-	return domain.Workflow{ID: r.ID, WorkspaceID: r.WorkspaceID, Name: r.Name, Description: r.Description,
+	return domain.Workflow{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, FolderID: r.FolderID, Name: r.Name, Description: r.Description,
 		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
@@ -25,6 +25,8 @@ func (r *workflowRow) toDomain() domain.Workflow {
 // WorkflowSummary is the list view of a workflow.
 type WorkflowSummary struct {
 	ID                 string     `json:"id"`
+	ProjectID          string     `json:"projectId"`
+	FolderID           string     `json:"folderId"`
 	Name               string     `json:"name"`
 	Description        string     `json:"description"`
 	Active             bool       `json:"active"`
@@ -43,7 +45,7 @@ func (s *Store) CreateWorkflow(ctx context.Context, w *domain.Workflow) error {
 	if w.Graph.Nodes == nil {
 		w.Graph = domain.Graph{Nodes: []domain.Node{}, Edges: []domain.Edge{}}
 	}
-	_, err := s.db.NewInsert().Model(&workflowRow{ID: w.ID, WorkspaceID: w.WorkspaceID, Name: w.Name,
+	_, err := s.db.NewInsert().Model(&workflowRow{ID: w.ID, WorkspaceID: w.WorkspaceID, ProjectID: w.ProjectID, FolderID: w.FolderID, Name: w.Name,
 		Description: w.Description, Graph: w.Graph, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}).Exec(ctx)
 	return err
 }
@@ -60,14 +62,19 @@ func (s *Store) Workflow(ctx context.Context, workspaceID, id string) (domain.Wo
 }
 
 // ListWorkflows returns workflows of a workspace with their last run.
-func (s *Store) ListWorkflows(ctx context.Context, workspaceID string) ([]WorkflowSummary, error) {
+// A non-empty projectID limits the list to that project.
+func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]WorkflowSummary, error) {
 	var rows []workflowRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Scan(ctx); err != nil {
+	q := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID)
+	if projectID != "" {
+		q = q.Where("project_id = ?", projectID)
+	}
+	if err := q.Order("updated_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]WorkflowSummary, 0, len(rows))
 	for _, r := range rows {
-		sum := WorkflowSummary{ID: r.ID, Name: r.Name, Description: r.Description, Active: r.Active,
+		sum := WorkflowSummary{ID: r.ID, ProjectID: r.ProjectID, FolderID: r.FolderID, Name: r.Name, Description: r.Description, Active: r.Active,
 			PublishedVersionID: r.PublishedVersionID, NodeCount: len(r.Graph.Nodes), UpdatedAt: r.UpdatedAt, NodeTypes: []string{}}
 		seen := map[string]bool{}
 		for _, n := range r.Graph.Nodes {

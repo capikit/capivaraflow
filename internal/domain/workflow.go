@@ -11,6 +11,8 @@ import (
 type Workflow struct {
 	ID                 string    `json:"id"`
 	WorkspaceID        string    `json:"workspaceId"`
+	ProjectID          string    `json:"projectId"`
+	FolderID           string    `json:"folderId"`
 	Name               string    `json:"name"`
 	Description        string    `json:"description"`
 	Graph              Graph     `json:"graph"`

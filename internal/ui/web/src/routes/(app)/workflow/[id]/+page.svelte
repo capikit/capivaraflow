@@ -10,7 +10,10 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import Logo from '../../../Logo.svelte';
-	import { can, session } from '#lib/session.svelte.js';
+	import { can, session, wsPath } from '#lib/session.svelte.js';
+	import { api } from '#lib/api.js';
+	import type { ProjectView } from '#lib/types.js';
+	import { folderPath } from '#lib/workspace/folders.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Editor } from '#lib/editor/editor.svelte.js';
 	import { setEditorUI } from '#lib/editor/context.js';
@@ -29,6 +32,8 @@
 	let heroText = $state('');
 	let canvas: Canvas | undefined = $state();
 	let panel: AgentPanel | undefined = $state();
+	// Where the workflow lives, for the breadcrumb.
+	let where = $state<{ project: { id: string; name: string }; folders: { id: string; name: string }[] } | null>(null);
 
 	setEditorUI({
 		ed,
@@ -42,6 +47,11 @@
 		try {
 			await ed.load();
 			ready = true;
+			if (ed.wf?.projectId) {
+				api.get<ProjectView>(wsPath(`/projects/${ed.wf.projectId}`))
+					.then((v) => (where = { project: v.project, folders: folderPath(v.folders, ed.wf?.folderId ?? '') }))
+					.catch(() => {});
+			}
 			const ex = page.url.searchParams.get('execution');
 			if (ex) ed.showExecution(ex);
 			const key = 'llmflow.prompt.' + ed.id;
@@ -116,6 +126,16 @@
 				<Logo class="size-7" />
 			</a>
 			<ChevronRight class="size-4 text-muted-foreground/60" />
+			{#if where}
+				<nav class="hidden shrink-0 items-center gap-1 text-sm text-muted-foreground xl:flex" aria-label={t('Location')}>
+					<a href="/project/{where.project.id}" class="max-w-40 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{where.project.name}</a>
+					{#each where.folders as f (f.id)}
+						<ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60" />
+						<a href="/project/{where.project.id}?folder={f.id}" class="max-w-32 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{f.name}</a>
+					{/each}
+					<ChevronRight class="size-4 shrink-0 text-muted-foreground/60" />
+				</nav>
+			{/if}
 			<input
 				class="w-[min(36vw,340px)] truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
 				value={ed.wf?.name}

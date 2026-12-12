@@ -36,7 +36,7 @@ func (s *Server) loadWorkflow(w http.ResponseWriter, r *http.Request) (domain.Wo
 }
 
 func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.ListWorkflows(r.Context(), wsID(r))
+	list, err := s.Store.ListWorkflows(r.Context(), wsID(r), r.URL.Query().Get("projectId"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -52,6 +52,8 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 		Name        string        `json:"name"`
 		Description string        `json:"description"`
 		Graph       *domain.Graph `json:"graph"`
+		ProjectID   string        `json:"projectId"`
+		FolderID    string        `json:"folderId"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -59,7 +61,12 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(in.Name) == "" {
 		in.Name = "Untitled workflow"
 	}
-	wf := &domain.Workflow{WorkspaceID: wsID(r), Name: strings.TrimSpace(in.Name), Description: in.Description, CreatedBy: userFrom(r).ID}
+	pid, fid, err := s.location(r.Context(), wsID(r), in.ProjectID, in.FolderID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	wf := &domain.Workflow{WorkspaceID: wsID(r), ProjectID: pid, FolderID: fid, Name: strings.TrimSpace(in.Name), Description: in.Description, CreatedBy: userFrom(r).ID}
 	if in.Graph != nil {
 		if err := in.Graph.Validate(); err != nil {
 			s.fail(w, r, err)
@@ -91,9 +98,30 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name        *string `json:"name"`
 		Description *string `json:"description"`
+		ProjectID   *string `json:"projectId"`
+		FolderID    *string `json:"folderId"`
 	}
 	if !decode(w, r, &in) {
 		return
+	}
+	if in.ProjectID != nil || in.FolderID != nil {
+		pid, fid := wf.ProjectID, wf.FolderID
+		if in.ProjectID != nil {
+			pid, fid = *in.ProjectID, ""
+		}
+		if in.FolderID != nil {
+			fid = *in.FolderID
+		}
+		pid, fid, err := s.location(r.Context(), wsID(r), pid, fid)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := s.Store.MoveWorkflow(r.Context(), wsID(r), wf.ID, pid, fid); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		wf.ProjectID, wf.FolderID = pid, fid
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
 		wf.Name = strings.TrimSpace(*in.Name)

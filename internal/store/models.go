@@ -62,6 +62,8 @@ type workflowRow struct {
 	bun.BaseModel      `bun:"table:workflows"`
 	ID                 string       `bun:",pk,type:varchar(64)"`
 	WorkspaceID        string       `bun:",notnull,type:varchar(64)"`
+	ProjectID          string       `bun:",notnull,default:'',type:varchar(64)"`
+	FolderID           string       `bun:",notnull,default:'',type:varchar(64)"`
 	Name               string       `bun:",notnull,type:varchar(200)"`
 	Description        string       `bun:",notnull,type:text"`
 	Graph              domain.Graph `bun:",type:json"`

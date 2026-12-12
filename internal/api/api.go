@@ -100,6 +100,17 @@ func (s *Server) Handler() http.Handler {
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
 				r.Delete("/members/{userId}", s.need(domain.ActManageMembers, s.removeMember))
 
+				r.Get("/projects", s.need(domain.ActView, s.listProjects))
+				r.Post("/projects", s.need(domain.ActEdit, s.createProject))
+				r.Route("/projects/{pid}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getProject))
+					r.Patch("/", s.need(domain.ActEdit, s.updateProject))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteProject))
+					r.Post("/folders", s.need(domain.ActEdit, s.createFolder))
+					r.Patch("/folders/{fid}", s.need(domain.ActEdit, s.updateFolder))
+					r.Delete("/folders/{fid}", s.need(domain.ActEdit, s.deleteFolder))
+				})
+
 				r.Get("/workflows", s.need(domain.ActView, s.listWorkflows))
 				r.Post("/workflows", s.need(domain.ActEdit, s.createWorkflow))
 				r.Route("/workflows/{id}", func(r chi.Router) {

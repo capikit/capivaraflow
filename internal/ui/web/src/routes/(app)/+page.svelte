@@ -1,34 +1,43 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { Plus, Search, MoreHorizontal, Trash2, Copy, Sparkles, ArrowUp, Workflow as WorkflowIcon } from '@lucide/svelte';
+	import { Plus, Search, Sparkles, ArrowUp, FolderKanban, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
-	import { session, wsPath, can, nodeType } from '#lib/session.svelte.js';
-	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import { iconFor, catColor } from '#lib/node-meta.js';
-	import type { WorkflowSummary, Workflow } from '#lib/types.js';
+	import { wsPath, can } from '#lib/session.svelte.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import type { WorkflowSummary, Workflow, ProjectSummary, Project } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import StatusDot from '#lib/editor/StatusDot.svelte';
+	import WorkflowCard from '#lib/workspace/WorkflowCard.svelte';
+	import NameDialog from '#lib/workspace/NameDialog.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
 
+	let projects = $state<ProjectSummary[] | null>(null);
 	let list = $state<WorkflowSummary[] | null>(null);
 	let q = $state('');
 	let prompt = $state('');
 	let creating = $state(false);
+	let newProject = $state(false);
+	let moving = $state<WorkflowSummary | null>(null);
+	let moveOpen = $state(false);
 
-	const filtered = $derived(
-		(list ?? []).filter((w) => !q || (w.name + ' ' + w.description).toLowerCase().includes(q.toLowerCase()))
+	const projectName = $derived(new Map((projects ?? []).map((p) => [p.id, p.name])));
+	// Without a search: the most recently changed workflows. With one: every match.
+	const shown = $derived(
+		q
+			? (list ?? []).filter((w) => (w.name + ' ' + w.description).toLowerCase().includes(q.toLowerCase()))
+			: (list ?? []).slice(0, 6)
 	);
 
 	async function load() {
-		list = await api.get<WorkflowSummary[]>(wsPath('/workflows'));
+		[projects, list] = await Promise.all([
+			api.get<ProjectSummary[]>(wsPath('/projects')),
+			api.get<WorkflowSummary[]>(wsPath('/workflows'))
+		]);
 	}
 	onMount(load);
 
@@ -44,31 +53,14 @@
 		}
 	}
 
-	async function toggle(w: WorkflowSummary, active: boolean) {
-		if (active && !w.publishedVersionId) {
-			toast.info(t('publish.needed'));
-			return;
-		}
+	async function createProject(name: string, description: string) {
 		try {
-			await api.post(wsPath(`/workflows/${w.id}/activate`), { active });
-			w.active = active;
-			toast.success(active ? t('activated.toast') : t('deactivated.toast'));
+			const p = await api.post<Project>(wsPath('/projects'), { name, description });
+			goto(`/project/${p.id}`);
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+			throw e;
 		}
-	}
-
-	async function remove(w: WorkflowSummary) {
-		if (!confirm(t('confirm.delete', { name: w.name }))) return;
-		await api.del(wsPath(`/workflows/${w.id}`));
-		toast.success(t('Deleted'));
-		load();
-	}
-
-	async function duplicate(w: WorkflowSummary) {
-		const full = await api.get<Workflow>(wsPath(`/workflows/${w.id}`));
-		await api.post(wsPath('/workflows'), { name: full.name + ' (copy)', description: full.description, graph: full.graph });
-		load();
 	}
 
 	function onKey(e: KeyboardEvent) {
@@ -79,7 +71,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('Workflows')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Projects')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<!-- The starting point: describe an automation; the editor opens and the
@@ -116,11 +108,42 @@
 
 	<div class="mx-auto max-w-6xl px-6 pt-8 pb-16 sm:px-10">
 		<div class="flex flex-wrap items-center gap-3">
-			<h2 class="text-lg font-semibold tracking-tight">{t('Your workflows')}</h2>
-			<Badge variant="secondary" class="tabular-nums">{filtered.length}</Badge>
+			<h2 class="text-lg font-semibold tracking-tight">{t('Projects')}</h2>
+			<Badge variant="secondary" class="tabular-nums">{projects?.length ?? 0}</Badge>
+			<div class="flex-1"></div>
+			{#if can('edit')}
+				<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
+			{/if}
+		</div>
+
+		{#if projects === null}
+			<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each [1, 2, 3] as _}<Skeleton class="h-28 rounded-xl" />{/each}
+			</div>
+		{:else}
+			<ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each projects as p (p.id)}
+					<li>
+						<a href="/project/{p.id}" class="flex h-full gap-3.5 rounded-xl border bg-card p-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-[var(--node-shadow)]">
+							<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><FolderKanban class="size-5" /></span>
+							<span class="grid min-w-0 content-start gap-1">
+								<span class="truncate text-[15px] font-semibold">{p.name}</span>
+								{#if p.description}<span class="line-clamp-2 text-sm text-muted-foreground">{p.description}</span>{/if}
+								<span class="text-xs text-muted-foreground tabular-nums">
+									{t(p.workflows === 1 ? '1 workflow' : '{n} workflows', { n: p.workflows })}, {t(p.folders === 1 ? '1 folder' : '{n} folders', { n: p.folders })}
+								</span>
+							</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<div class="mt-12 flex flex-wrap items-center gap-3">
+			<h2 class="text-lg font-semibold tracking-tight">{q ? t('Search results') : t('Recently changed')}</h2>
 			<div class="flex-1"></div>
 			<InputGroup.Root class="w-full max-w-xs">
-				<InputGroup.Input placeholder={t('Search')} bind:value={q} aria-label={t('Search')} />
+				<InputGroup.Input placeholder={t('Search all workflows')} bind:value={q} aria-label={t('Search')} />
 				<InputGroup.Addon><Search /></InputGroup.Addon>
 			</InputGroup.Root>
 		</div>
@@ -139,65 +162,16 @@
 			</Empty.Root>
 		{:else}
 			<ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each filtered as w (w.id)}
-					<li>
-						<Card.Root class="group/card relative h-full gap-4 py-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-[var(--node-shadow)]">
-							<a href="/workflow/{w.id}" class="absolute inset-0 rounded-xl" aria-label="{t('Open')} {w.name}"></a>
-							<Card.Header class="px-4">
-								<Card.Title class="truncate text-[15px]">{w.name}</Card.Title>
-								<Card.Description class="flex items-center gap-2 text-xs">
-									{#if w.publishedVersionId}
-										<span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full {w.active ? 'bg-success' : 'bg-muted-foreground/50'}"></span>{w.active ? t('Active') : t('Published')}</span>
-									{:else}
-										<span>{t('Draft')}</span>
-									{/if}
-									<span>{t('Updated {time}', { time: relTime(w.updatedAt) })}</span>
-								</Card.Description>
-								{#if can('edit')}
-									<Card.Action class="relative z-10">
-										<DropdownMenu.Root>
-											<DropdownMenu.Trigger class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={t('More')}>
-												<MoreHorizontal class="size-4" />
-											</DropdownMenu.Trigger>
-											<DropdownMenu.Content align="end">
-												<DropdownMenu.Group>
-													<DropdownMenu.Item onclick={() => duplicate(w)}><Copy />{t('Duplicate')}</DropdownMenu.Item>
-													<DropdownMenu.Item variant="destructive" onclick={() => remove(w)}><Trash2 />{t('Delete')}</DropdownMenu.Item>
-												</DropdownMenu.Group>
-											</DropdownMenu.Content>
-										</DropdownMenu.Root>
-									</Card.Action>
-								{/if}
-							</Card.Header>
-							<Card.Content class="px-4">
-								<!-- the workflow's own steps, top to bottom, in category colours -->
-								<div class="flex flex-col items-start" aria-label="{w.nodeCount} {t('nodes')}">
-									{#each (w.nodeTypes ?? []).slice(0, 4) as nt, i}
-										{@const d = nodeType(nt)}
-										{@const Icon = iconFor(d?.icon)}
-										{#if i > 0}<span class="ml-[11px] h-2 w-px bg-border"></span>{/if}
-										<span class="flex items-center gap-2 text-xs text-muted-foreground">
-											<span class="grid size-6 place-items-center rounded-md" style:background="color-mix(in oklch, {catColor(d?.category)} 14%, var(--card))" style:color={catColor(d?.category)}>
-												<Icon class="size-3.5" strokeWidth={2.1} />
-											</span>
-											{d?.displayName ?? nt}
-										</span>
-									{/each}
-									{#if (w.nodeTypes?.length ?? 0) > 4}
-										<span class="mt-1 ml-8 text-xs text-muted-foreground">+{(w.nodeTypes?.length ?? 0) - 4}</span>
-									{/if}
-								</div>
-							</Card.Content>
-							<Card.Footer class="relative z-10 mt-auto justify-between px-4">
-								<span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-									{#if w.lastStatus}<StatusDot status={w.lastStatus} />{t('Last run {time}', { time: relTime(w.lastRunAt) })}{:else}{t('Never run')}{/if}
-								</span>
-								<Switch checked={w.active} disabled={!can('edit')} onCheckedChange={(v) => toggle(w, v)} aria-label={t('Active')} />
-							</Card.Footer>
-						</Card.Root>
+				{#each shown as w (w.id)}
+					<li class="grid grid-rows-[auto_1fr] gap-1.5">
+						<a href="/project/{w.projectId}" class="truncate text-xs text-muted-foreground hover:text-foreground">{projectName.get(w.projectId) ?? ''}</a>
+						<WorkflowCard {w} onchanged={load} onmove={(x) => ((moving = x), (moveOpen = true))} />
 					</li>
 				{/each}
 			</ul>
 		{/if}
 	</div>
 </div>
+
+<NameDialog bind:open={newProject} title={t('New project')} action={t('Create')} description="" onsubmit={createProject} />
+<MoveDialog bind:open={moveOpen} workflow={moving} onmoved={load} />

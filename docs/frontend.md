@@ -22,8 +22,9 @@ src/
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
     (app)/+layout.svelte   top navigation bar; the editor route renders full screen
-    (app)/+page.svelte     home: "describe an automation" composer + workflow cards
-    (app)/workflow/[id]/   the editor
+    (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
+    (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=)
+    (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
@@ -32,6 +33,7 @@ src/
     i18n/                  dict.ts (en, pt-BR, es) and t(), relTime(), duration()
     node-meta.ts           icon and category colour per node
     editor/                editor state and components
+    workspace/             WorkflowCard, NameDialog, MoveDialog, WorkflowPicker, folder helpers
 ```
 
 ## Editor
