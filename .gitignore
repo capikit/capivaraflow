@@ -1,0 +1,19 @@
+# Build
+dist/
+*.log
+
+# Frontend
+internal/ui/web/node_modules/
+internal/ui/web/.svelte-kit/
+internal/ui/web/build/
+
+# Runtime local
+llmflow.yaml
+*.db
+*.db-wal
+*.db-shm
+data/
+
+# Chave-mestra de criptografia das credenciais
+secret.key
+.env
