@@ -92,7 +92,7 @@ internal/oci            OCI image registry client and image store (pull, import,
 internal/orchestrator   keeps services in their desired state (replicas, restarts, rolling updates, ports)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
-internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA, Codex CLI)
+internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/scheduler      cron and webhook trigger activation
 internal/eventbus       in-memory pub/sub for live UI events (SSE)

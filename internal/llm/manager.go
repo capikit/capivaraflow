@@ -175,6 +175,8 @@ func Build(kind, baseURL, apiKey, model string) (Provider, error) {
 		return NewOpenAICompat("ollama", baseURL+"/v1", apiKey, model), nil
 	case "codex":
 		return NewCodex(baseURL, model), nil
+	case "opencode":
+		return NewOpenCode(baseURL, model), nil
 	case "nvidia":
 		if baseURL == "" {
 			baseURL = NvidiaBaseURL

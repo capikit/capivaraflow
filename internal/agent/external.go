@@ -14,7 +14,7 @@ import (
 	"llmflow/internal/llm"
 )
 
-// External agents (the Codex CLI with a ChatGPT plan) run their own loop and
+// External agents (the Codex and OpenCode CLIs) run their own loop and
 // reach the assistant's tools through a small MCP server (streamable HTTP,
 // JSON responses). Each turn gets a one-off bearer token bound to its run, so
 // the tools act only on that workflow and conversation, with the same mode
@@ -182,7 +182,7 @@ func (r *run) externalCall(name string, args json.RawMessage) (string, bool) {
 	}
 	id := "call_" + randID()
 	c := llm.Part{Type: "tool_call", ID: id, Name: name, Input: args}
-	_ = r.save("assistant", []llm.Part{c}, "codex", "", llm.Usage{})
+	_ = r.save("assistant", []llm.Part{c}, r.extKind, "", llm.Usage{})
 	r.emit("agent.tool", map[string]any{"id": id, "name": name, "status": "running"})
 	out, isErr := r.call(c)
 	status := "done"
@@ -201,8 +201,9 @@ func randID() string {
 	return hex.EncodeToString(b)
 }
 
-// external runs a turn on an agent with its own loop (Codex).
+// external runs a turn on an agent with its own loop (Codex, OpenCode).
 func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error {
+	r.extKind = info.Kind
 	if r.a.mcpURL == "" {
 		return fmt.Errorf("%s cannot reach llmflow's tools: the MCP URL is not configured", info.Kind)
 	}

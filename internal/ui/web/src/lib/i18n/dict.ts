@@ -132,6 +132,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'API key': ['API key', 'Chave de API', 'Clave de API'],
 	'Base URL': ['Base URL', 'URL base', 'URL base'],
 	'provider.codex.d': ['Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.', 'Usa o seu plano do ChatGPT pelo Codex CLI instalado neste servidor. Instale e rode codex login antes.', 'Usa tu plan de ChatGPT mediante Codex CLI en este servidor. Instálalo y ejecuta codex login antes.'],
+	'provider.opencode.d': ['Uses the models you signed in to in OpenCode on this server (subscriptions, local models, gateways). Install it and run opencode auth login as the user llmflow runs as.', 'Usa os modelos em que você fez login no OpenCode neste servidor (assinaturas, modelos locais, gateways). Instale e rode opencode auth login com o usuário que roda o llmflow.', 'Usa los modelos en los que iniciaste sesión en OpenCode en este servidor (suscripciones, modelos locales, gateways). Instálalo y ejecuta opencode auth login con el usuario que ejecuta llmflow.'],
 	'provider.group.api': ['Official APIs', 'APIs oficiais', 'APIs oficiales'],
 	'provider.group.api.d': ['Need only an API key or a server address', 'Precisam só da chave de API ou do endereço do servidor', 'Solo necesitan una clave de API o la dirección del servidor'],
 	'provider.group.cli': ['Installed tools', 'Ferramentas instaladas', 'Herramientas instaladas'],

@@ -213,8 +213,14 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 
 // Stream lets workflow AI nodes use Codex for plain completions (no tools).
 func (c *Codex) Stream(ctx context.Context, req Request, onEvent func(Event)) (*Response, error) {
+	return externalStream(ctx, c, "codex", req, onEvent)
+}
+
+// externalStream runs a plain completion (no tools) on an agent with its own
+// loop, so workflow AI nodes can use it.
+func externalStream(ctx context.Context, ext ExternalAgent, name string, req Request, onEvent func(Event)) (*Response, error) {
 	if len(req.Tools) > 0 {
-		return nil, errors.New("codex: tools are only available to the workflow assistant")
+		return nil, fmt.Errorf("%s: tools are only available to the workflow assistant", name)
 	}
 	var b strings.Builder
 	for _, m := range req.Messages {
@@ -225,7 +231,7 @@ func (c *Codex) Stream(ctx context.Context, req Request, onEvent func(Event)) (*
 	if req.JSON {
 		b.WriteString("Respond with a single JSON object and nothing else.\n")
 	}
-	res, err := c.Turn(ctx, ExternalTurn{Instructions: req.System, Prompt: b.String(), Model: req.Model},
+	res, err := ext.Turn(ctx, ExternalTurn{Instructions: req.System, Prompt: b.String(), Model: req.Model},
 		func(ev ExternalEvent) {
 			if ev.Type == "text" {
 				onEvent(Event{Type: "text_delta", Text: ev.Text})
