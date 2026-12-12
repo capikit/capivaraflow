@@ -177,7 +177,9 @@ func (s *Server) listAPIKeys(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
+		Name     string   `json:"name"`
+		Scopes   []string `json:"scopes"`
+		ReadOnly bool     `json:"readOnly"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -186,16 +188,33 @@ func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("name", "required"))
 		return
 	}
+	if len(in.Scopes) == 0 {
+		in.Scopes = []string{"api"}
+	}
+	seen := map[string]bool{}
+	var scopes []string
+	for _, sc := range in.Scopes {
+		if sc != "api" && sc != "mcp" {
+			s.fail(w, r, domain.Invalid("scopes", "use api and/or mcp"))
+			return
+		}
+		if !seen[sc] {
+			seen[sc] = true
+			scopes = append(scopes, sc)
+		}
+	}
 	token, hash, err := auth.NewToken("lf_")
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	k, err := s.Store.CreateAPIKey(r.Context(), userFrom(r).ID, in.Name, token[:10], hash)
+	k, err := s.Store.CreateAPIKey(r.Context(), userFrom(r).ID, in.Name, token[:10], hash, scopes, in.ReadOnly)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "apikey.create", Target: k.ID, TargetName: k.Name,
+		Details: map[string]any{"scopes": k.Scopes, "readOnly": k.ReadOnly}})
 	writeJSON(w, http.StatusCreated, map[string]any{"key": k, "token": token})
 }
 

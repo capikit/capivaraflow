@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"llmflow/internal/container"
 	"llmflow/internal/orchestrator"
 	"log/slog"
@@ -53,10 +54,17 @@ type Deps struct {
 	Closing <-chan struct{}
 	// Updates reports new releases and asks for them to be installed.
 	Updates *update.Checker
+	// MCP serves /mcp for external agents; MCPOrigins lists browser origins
+	// allowed to call it (agents send none).
+	MCP        bool
+	MCPOrigins []string
 }
 
 // Server holds the HTTP handlers.
-type Server struct{ Deps }
+type Server struct {
+	Deps
+	router http.Handler // set by Handler; the MCP endpoint calls the API through it
+}
 
 // New creates the API server.
 func New(d Deps) *Server { return &Server{Deps: d} }
@@ -69,6 +77,8 @@ const (
 	ctxUser ctxKey = iota
 	ctxRole
 	ctxViaCookie
+	ctxAPIKey
+	ctxMCP // a request made by the MCP endpoint on behalf of an agent
 )
 
 // Handler builds the router.
@@ -84,6 +94,9 @@ func (s *Server) Handler() http.Handler {
 	r.HandleFunc("/webhook-test/*", s.webhook(true))
 	// Tools for external agents (Codex); authenticated by a per-turn token.
 	r.HandleFunc("/api/mcp/agent", s.Agent.ServeMCP)
+	// Control of llmflow for external agents (Claude Code, Codex, ...),
+	// authenticated with API keys that have the mcp scope.
+	r.HandleFunc("/mcp", s.serveMCP)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(middleware.Compress(5, "application/json"))
@@ -96,14 +109,16 @@ func (s *Server) Handler() http.Handler {
 			r.Use(s.authenticate)
 			r.Post("/auth/logout", s.logout)
 			r.Get("/auth/me", s.me)
-			r.Patch("/auth/me", s.updateMe)
+			r.Patch("/auth/me", s.signedIn(s.updateMe))
 			r.Get("/api-keys", s.listAPIKeys)
-			r.Post("/api-keys", s.createAPIKey)
-			r.Delete("/api-keys/{id}", s.deleteAPIKey)
+			// A key cannot mint keys, change the password, add users or
+			// install updates: those need a person signed in to the panel.
+			r.Post("/api-keys", s.signedIn(s.createAPIKey))
+			r.Delete("/api-keys/{id}", s.signedIn(s.deleteAPIKey))
 			r.Get("/users", s.listUsers)
 			r.Get("/update", s.updateStatus)
-			r.Post("/update", s.requestUpdate)
-			r.Post("/users", s.createUser)
+			r.Post("/update", s.signedIn(s.requestUpdate))
+			r.Post("/users", s.signedIn(s.createUser))
 			r.Get("/node-types", s.nodeTypes)
 			r.Get("/provider-kinds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, llm.KindsWithStatus()) })
 			r.Get("/credential-types", s.credentialTypes)
@@ -194,6 +209,7 @@ func (s *Server) Handler() http.Handler {
 	if s.SPA != nil {
 		r.NotFound(s.SPA.ServeHTTP)
 	}
+	s.router = r
 	return r
 }
 
@@ -232,8 +248,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		var user domain.User
 		var err error
 		viaCookie := false
+		var key *store.APIKey
 		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-			user, err = s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
+			var k store.APIKey
+			user, k, err = s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
+			key = &k
 		} else if c, cerr := r.Cookie(sessionCookie); cerr == nil {
 			viaCookie = true
 			user, err = s.Store.SessionUser(r.Context(), auth.HashToken(c.Value))
@@ -248,8 +267,23 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
 			return
 		}
+		if key != nil {
+			scope := "api"
+			if viaMCP(r) {
+				scope = "mcp"
+			}
+			if !key.Allows(scope) {
+				writeError(w, http.StatusForbidden, "scope", fmt.Sprintf("this API key cannot be used for %s; create one with that access in Settings > API keys", scopeName(scope)))
+				return
+			}
+			if key.ReadOnly && r.Method != http.MethodGet && r.Method != http.MethodHead {
+				writeError(w, http.StatusForbidden, "read_only", "this API key is read-only")
+				return
+			}
+		}
 		ctx := context.WithValue(r.Context(), ctxUser, user)
 		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)
+		ctx = context.WithValue(ctx, ctxAPIKey, key)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -274,6 +308,27 @@ func (s *Server) need(a domain.Action, h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// signedIn allows a request only from a person signed in to the panel, not
+// from an API key.
+func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if via, _ := r.Context().Value(ctxViaCookie).(bool); !via {
+			writeError(w, http.StatusForbidden, "signed_in_only", "this needs a person signed in to the panel; API keys cannot do it")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func viaMCP(r *http.Request) bool { v, _ := r.Context().Value(ctxMCP).(bool); return v }
+
+func scopeName(scope string) string {
+	if scope == "mcp" {
+		return "MCP (AI agents)"
+	}
+	return "the REST API and llmflow ctl"
 }
 
 func userFrom(r *http.Request) domain.User {
@@ -303,7 +358,9 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	}
 	ev.IP = clientIP(r)
 	ev.Via = "ui"
-	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+	if viaMCP(r) {
+		ev.Via = "mcp"
+	} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		ev.Via = "api-key"
 	}
 	if err := s.Store.Audit(r.Context(), ev); err != nil {

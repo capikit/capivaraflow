@@ -15,12 +15,15 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { themes, theme, setTheme, type ThemeId } from '#lib/theme.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import type { ProviderKind, Role, User } from '#lib/types.js';
 
 	type Member = { userId: string; name: string; email: string; role: Role };
-	type Key = { id: string; name: string; prefix: string; createdAt: string; lastUsedAt?: string };
+	type Key = { id: string; name: string; prefix: string; scopes: string[]; readOnly: boolean; createdAt: string; lastUsedAt?: string };
 
 	let members = $state<Member[]>([]);
 	let keys = $state<Key[]>([]);
@@ -31,6 +34,10 @@
 	let showProv = $state(false);
 	let mem = $state({ email: '', role: 'editor' as Role });
 	let keyName = $state('');
+	let keyAccess = $state<'api' | 'mcp' | 'both'>('api');
+	let keyReadOnly = $state(false);
+	let newTokenMCP = $state(false);
+	const mcpURL = typeof location === 'undefined' ? '/mcp' : `${location.origin}/mcp`;
 	let profile = $state({ name: session.user?.name ?? '', currentPassword: '', newPassword: '' });
 	let nu = $state({ name: '', email: '', password: '' });
 
@@ -81,9 +88,12 @@
 	async function createKey(e: SubmitEvent) {
 		e.preventDefault();
 		try {
-			const r = await api.post<{ token: string }>('/api-keys', { name: keyName });
+			const scopes = keyAccess === 'both' ? ['api', 'mcp'] : [keyAccess];
+			const r = await api.post<{ token: string }>('/api-keys', { name: keyName, scopes, readOnly: keyReadOnly });
 			newToken = r.token;
+			newTokenMCP = scopes.includes('mcp');
 			keyName = '';
+			keyReadOnly = false;
 			keys = await api.get<Key[]>('/api-keys');
 		} catch (e) { err(e); }
 	}
@@ -355,6 +365,13 @@
 							<code class="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">{newToken}</code>
 							<Button size="sm" variant="outline" onclick={() => { navigator.clipboard.writeText(newToken); toast.success(t('Copied')); }}><Copy data-icon="inline-start" />{t('Copy')}</Button>
 						</div>
+						{#if newTokenMCP}
+							<p class="mt-3">{t('apikey.mcpHow')}</p>
+							<div class="mt-1 flex w-full items-center gap-2">
+								<code class="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">{mcpURL}</code>
+								<Button size="sm" variant="outline" onclick={() => { navigator.clipboard.writeText(mcpURL); toast.success(t('Copied')); }}><Copy data-icon="inline-start" />{t('Copy')}</Button>
+							</div>
+						{/if}
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -364,16 +381,32 @@
 						<li class="flex items-center gap-3 px-4 py-3">
 							<div class="min-w-0 flex-1">
 								<div class="text-sm font-medium">{k.name}</div>
-								<div class="flex gap-3 text-xs text-muted-foreground"><span class="font-mono">{k.prefix}…</span><span>{relTime(k.createdAt)}</span></div>
+								<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+									<span class="font-mono">{k.prefix}…</span>
+									{#each k.scopes ?? ['api'] as sc (sc)}<Badge variant="secondary">{sc === 'mcp' ? t('apikey.scope.mcp') : t('apikey.scope.api')}</Badge>{/each}
+									{#if k.readOnly}<Badge variant="outline">{t('Read-only')}</Badge>{/if}
+									<span>{relTime(k.createdAt)}</span>
+									{#if k.lastUsedAt}<span>{t('apikey.used', { when: relTime(k.lastUsedAt) })}</span>{/if}
+								</div>
 							</div>
 							<Button variant="ghost" size="icon-sm" onclick={() => delKey(k)} aria-label={t('Delete')}><Trash2 /></Button>
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			<form class="flex gap-2" onsubmit={createKey}>
-				<Input class="max-w-xs" placeholder={t('Name')} bind:value={keyName} required />
-				<Button type="submit" variant="outline"><Plus data-icon="inline-start" />{t('New key')}</Button>
+			<form class="flex flex-col gap-3" onsubmit={createKey}>
+				<div class="flex flex-col gap-2 sm:flex-row">
+					<Input class="sm:max-w-xs" placeholder={t('Name')} aria-label={t('Name')} bind:value={keyName} required />
+					<NativeSelect.Root class="sm:w-60" aria-label={t('apikey.access')} bind:value={keyAccess}>
+						<NativeSelect.Option value="api">{t('apikey.scope.api')}</NativeSelect.Option>
+						<NativeSelect.Option value="mcp">{t('apikey.scope.mcp')}</NativeSelect.Option>
+						<NativeSelect.Option value="both">{t('apikey.scope.both')}</NativeSelect.Option>
+					</NativeSelect.Root>
+				</div>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<Label class="flex items-center gap-2 text-sm font-normal"><Checkbox bind:checked={keyReadOnly} />{t('apikey.readOnly')}</Label>
+					<Button type="submit" variant="outline"><Plus data-icon="inline-start" />{t('New key')}</Button>
+				</div>
 			</form>
 		{/snippet}
 		{@render section(t('API keys'), t('apikeys.body'), keysList)}

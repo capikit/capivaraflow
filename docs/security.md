@@ -54,7 +54,11 @@ Authentication is in [`internal/auth`](../internal/auth):
 - Passwords use argon2id.
 - Browser sessions use opaque session tokens in an HttpOnly cookie. `secure_cookies`
   should be set behind HTTPS.
-- API keys use `Authorization: Bearer`.
+- API keys use `Authorization: Bearer` and are stored as hashes. Each key has scopes
+  (`api`: REST and `llmflow ctl`; `mcp`: the [MCP endpoint](mcp.md)) and may be
+  read-only (only GET). Keys made before scopes have `api` only. No key can create or
+  delete keys, change the password, add users or install updates (`signedIn` routes).
+- `secure_cookies` turns on by itself when llmflow serves HTTPS (`tls.*`).
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `llmflow user create`.

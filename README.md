@@ -53,5 +53,11 @@ llmflow ctl explain workflow                              # o formato do arquivo
 
 Detalhes em [docs/cli.md](docs/cli.md).
 
+### Por agentes de IA (MCP)
+
+Agentes como Claude Code, Codex e OpenCode controlam o llmflow pelo endpoint MCP
+`https://<servidor>/mcp`, com uma chave de API com acesso "Agentes de IA (MCP)" (pode ser
+somente leitura). Veja [docs/mcp.md](docs/mcp.md).
+
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)). `llmflow config init` cria o arquivo comentado para preencher, `llmflow config validate` aponta erros de digitação e `llmflow config show` mostra os valores efetivos.

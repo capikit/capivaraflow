@@ -100,7 +100,7 @@ internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, N
 internal/crypto         envelope-encryption vault
 internal/scheduler      cron and webhook trigger activation
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
-internal/api            REST /api/v1, SSE, webhooks, MCP endpoint
+internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
 deploy/install.sh       installs/upgrades llmflow as a systemd service under /opt/llmflow (curl | bash, idempotent)
@@ -115,6 +115,7 @@ docs/                   documentation for humans and agents
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
 - [docs/cli.md](docs/cli.md): `llmflow ctl` and the workflow YAML format.
+- [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, themes, editor.
 - [docs/security.md](docs/security.md): vault, auth, RBAC, risk levels.

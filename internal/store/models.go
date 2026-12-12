@@ -39,6 +39,8 @@ type apiKeyRow struct {
 	Name          string     `bun:",notnull,type:varchar(200)"`
 	Prefix        string     `bun:",notnull,type:varchar(32)"`
 	KeyHash       string     `bun:",notnull,unique,type:varchar(128)"`
+	Scopes        string     `bun:",notnull,default:'api',type:varchar(64)"`
+	ReadOnly      bool       `bun:",notnull,default:false"`
 	LastUsedAt    *time.Time `bun:",nullzero"`
 	CreatedAt     time.Time  `bun:",notnull"`
 }

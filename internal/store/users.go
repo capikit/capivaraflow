@@ -123,18 +123,43 @@ func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
 
 // APIKey is the public view of an API key.
 type APIKey struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Prefix     string     `json:"prefix"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Prefix is the start of the token, to recognise it; the rest is never stored.
+	Prefix string `json:"prefix"`
+	// Scopes lists where the key works: "api" (REST, llmflow ctl), "mcp".
+	Scopes     []string   `json:"scopes"`
+	ReadOnly   bool       `json:"readOnly"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
 	CreatedAt  time.Time  `json:"createdAt"`
 }
 
+// Allows reports whether the key may be used for scope.
+func (k APIKey) Allows(scope string) bool {
+	for _, s := range k.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
+}
+
+func apiKeyOf(r apiKeyRow) APIKey {
+	k := APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, ReadOnly: r.ReadOnly, LastUsedAt: r.LastUsedAt, CreatedAt: r.CreatedAt, Scopes: []string{}}
+	for _, s := range strings.Split(r.Scopes, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			k.Scopes = append(k.Scopes, s)
+		}
+	}
+	return k
+}
+
 // CreateAPIKey stores a hashed API key.
-func (s *Store) CreateAPIKey(ctx context.Context, userID, name, prefix, hash string) (APIKey, error) {
-	r := &apiKeyRow{ID: domain.NewID(), UserID: userID, Name: name, Prefix: prefix, KeyHash: hash, CreatedAt: now()}
+func (s *Store) CreateAPIKey(ctx context.Context, userID, name, prefix, hash string, scopes []string, readOnly bool) (APIKey, error) {
+	r := &apiKeyRow{ID: domain.NewID(), UserID: userID, Name: name, Prefix: prefix, KeyHash: hash,
+		Scopes: strings.Join(scopes, ","), ReadOnly: readOnly, CreatedAt: now()}
 	_, err := s.db.NewInsert().Model(r).Exec(ctx)
-	return APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, CreatedAt: r.CreatedAt}, err
+	return apiKeyOf(*r), err
 }
 
 // ListAPIKeys lists a user's keys.
@@ -145,7 +170,7 @@ func (s *Store) ListAPIKeys(ctx context.Context, userID string) ([]APIKey, error
 	}
 	out := make([]APIKey, len(rows))
 	for i, r := range rows {
-		out[i] = APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, LastUsedAt: r.LastUsedAt, CreatedAt: r.CreatedAt}
+		out[i] = apiKeyOf(r)
 	}
 	return out, nil
 }
@@ -156,15 +181,17 @@ func (s *Store) DeleteAPIKey(ctx context.Context, userID, id string) error {
 	return err
 }
 
-// APIKeyUser resolves a key hash to its user and touches last_used_at.
-func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, error) {
+// APIKeyUser resolves a key hash to its user and the key, and touches
+// last_used_at.
+func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, APIKey, error) {
 	var r apiKeyRow
 	if err := s.db.NewSelect().Model(&r).Where("key_hash = ?", hash).Scan(ctx); err != nil {
-		return domain.User{}, notFound(err)
+		return domain.User{}, APIKey{}, notFound(err)
 	}
 	t := now()
 	_, _ = s.db.NewUpdate().Model((*apiKeyRow)(nil)).Set("last_used_at = ?", t).Where("id = ?", r.ID).Exec(ctx)
-	return s.UserByID(ctx, r.UserID)
+	u, err := s.UserByID(ctx, r.UserID)
+	return u, apiKeyOf(r), err
 }
 
 // --- workspaces -----------------------------------------------------------

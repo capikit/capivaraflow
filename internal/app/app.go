@@ -203,7 +203,7 @@ func (a *App) Run(ctx context.Context) error {
 		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers),
-			Closing: closing, Updates: a.updates(ctx)}).Handler(),
+			Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
