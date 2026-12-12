@@ -226,19 +226,19 @@ func AutoLayout(g *Graph) {
 	const colW, rowH = 300.0, 160.0
 	occupied := map[int]int{}
 	for _, n := range g.Nodes {
-		if n.Position.X >= 0 {
+		if !n.Position.Auto() {
 			occupied[depth[n.ID]]++
 		}
 	}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		if n.Position.X >= 0 && n.Position.Y >= 0 {
+		if !n.Position.Auto() {
 			continue
 		}
 		d := depth[n.ID]
 		// Prefer to sit beside the parent when there is exactly one.
 		if in := g.Incoming(n.ID); len(in) > 0 {
-			if p := g.Node(in[0].Source); p != nil && p.Position.X >= 0 {
+			if p := g.Node(in[0].Source); p != nil && !p.Position.Auto() {
 				siblings := 0
 				for _, e := range g.Outgoing(p.ID) {
 					if e.Target == n.ID {
@@ -264,7 +264,7 @@ func AutoLayout(g *Graph) {
 func overlaps(g *Graph, n *Node) bool {
 	for i := range g.Nodes {
 		o := &g.Nodes[i]
-		if o.ID == n.ID || o.Position.X < 0 {
+		if o.ID == n.ID || o.Position.Auto() {
 			continue
 		}
 		if abs(o.Position.X-n.Position.X) < 200 && abs(o.Position.Y-n.Position.Y) < 100 {
@@ -280,3 +280,6 @@ func abs(f float64) float64 {
 	}
 	return f
 }
+
+// Auto reports whether the position is the "place automatically" sentinel.
+func (p Position) Auto() bool { return p.X == -1 && p.Y == -1 }

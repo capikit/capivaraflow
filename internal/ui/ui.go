@@ -35,6 +35,10 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		upath = "index.html"
 	}
 	if _, err := fs.Stat(s.staticFS, upath); err != nil {
+		if _, err := fs.Stat(s.staticFS, "index.html"); err != nil {
+			http.Error(w, "The web interface was not built into this binary. Run `make build`.", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, s.staticFS, "index.html")
 		return

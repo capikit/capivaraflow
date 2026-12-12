@@ -1,0 +1,255 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import {
+		ArrowUp, Square, Sparkles, ChevronRight, Check, X, Loader, MoreHorizontal, Trash2, Settings2, Brain
+	} from '@lucide/svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { session, can } from '#lib/session.svelte.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import type { AgentMode, ChatMessage, Part } from '#lib/types.js';
+	import { editorUI } from './context';
+	import { markdown } from './markdown';
+	import InteractionCard from './InteractionCard.svelte';
+
+	const { ed } = editorUI();
+	const editable = can('edit');
+	let text = $state('');
+	let scroller: HTMLDivElement | undefined = $state();
+	let stick = true;
+
+	const modes: AgentMode[] = ['plan', 'ask', 'auto'];
+	const provider = $derived(session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]);
+
+	// Tool results arrive as separate "user" messages; index them by call id
+	// so each call line can show its outcome.
+	const results = $derived.by(() => {
+		const m = new Map<string, Part>();
+		for (const msg of ed.messages) for (const p of msg.parts) if (p.type === 'tool_result' && p.id) m.set(p.id, p);
+		return m;
+	});
+	const visible = $derived(
+		ed.messages.filter((m) => m.parts.some((p) => !p.hidden && (p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking')))
+	);
+
+	$effect(() => {
+		ed.messages.length; ed.streamText; ed.tools.length; ed.pending.length; ed.thinking;
+		if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
+	});
+	function onScroll() {
+		if (!scroller) return;
+		stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+	}
+
+	export async function submit(value = text) {
+		const v = value.trim();
+		if (!v || ed.busy) return;
+		text = '';
+		stick = true;
+		await ed.send(v);
+	}
+	function onKey(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			submit();
+		}
+	}
+	function toolLabel(p: Part): string {
+		const input = (p.input ?? {}) as Record<string, any>;
+		if (p.name === 'apply_patch' && input.summary) return input.summary;
+		if (p.name === 'get_node_type' && input.type) return `${t('tool.get_node_type')}: ${input.type}`;
+		if (p.name === 'search_node_types' && input.query) return `${t('tool.search_node_types')}: “${input.query}”`;
+		if (p.name === 'fetch_url' && input.url) return `${t('tool.fetch_url')}: ${input.url}`;
+		return t('tool.' + p.name);
+	}
+	function runStatus(p: Part): string | null {
+		const r = p.id ? results.get(p.id) : undefined;
+		if (!r || p.name !== 'run_workflow' || r.isError) return null;
+		try {
+			return JSON.parse(r.content ?? '{}').status ?? null;
+		} catch {
+			return null;
+		}
+	}
+	function setMode(m: AgentMode) {
+		ed.mode = m;
+		localStorage.setItem('llmflow.mode', m);
+	}
+	function setProvider(id: string, model = '') {
+		ed.providerId = id;
+		ed.model = model;
+		localStorage.setItem('llmflow.provider', id);
+		localStorage.setItem('llmflow.model', model);
+	}
+</script>
+
+{#snippet toolLine(p: Part, live?: string)}
+	{@const r = p.id ? results.get(p.id) : undefined}
+	{@const status = live ?? (r ? (r.isError ? 'error' : 'done') : 'done')}
+	{@const rs = runStatus(p)}
+	<div class="flex items-start gap-2 py-0.5 text-[12.5px] text-muted-foreground">
+		<span class="mt-[3px] grid size-3.5 shrink-0 place-items-center">
+			{#if status === 'running' || status === 'preparing'}
+				<Loader class="size-3.5 animate-spin text-agent" />
+			{:else if status === 'error'}
+				<X class="size-3.5 text-destructive" />
+			{:else}
+				<Check class="size-3.5 {p.name === 'apply_patch' ? 'text-agent' : 'opacity-60'}" />
+			{/if}
+		</span>
+		<span class="min-w-0 {p.name === 'apply_patch' ? 'text-foreground' : ''}">
+			{toolLabel(p)}
+			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">· {t('status.' + rs)}</span>{/if}
+			{#if r?.isError && r.content}<span class="block truncate text-destructive/80" title={r.content}>{r.content}</span>{/if}
+		</span>
+	</div>
+{/snippet}
+
+{#snippet message(m: ChatMessage)}
+	{#if m.role === 'user'}
+		{@const txt = m.parts.filter((p) => p.type === 'text' && !p.hidden).map((p) => p.text).join('\n')}
+		{#if txt}
+			<div class="ml-10 self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground">{txt}</div>
+		{/if}
+	{:else}
+		<div class="grid gap-1.5">
+			{#each m.parts as p}
+				{#if p.type === 'thinking' && p.text}
+					<details class="group text-[12.5px] text-muted-foreground">
+						<summary class="flex cursor-pointer list-none items-center gap-1.5 select-none hover:text-foreground">
+							<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" /><Brain class="size-3.5" />{t('Thinking')}
+						</summary>
+						<div class="mt-1 border-l-2 pl-3 whitespace-pre-wrap">{p.text}</div>
+					</details>
+				{:else if p.type === 'text' && p.text && !p.hidden}
+					<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(p.text)}</div>
+				{:else if p.type === 'tool_call'}
+					{@render toolLine(p)}
+				{/if}
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+<aside class="flex h-full min-h-0 flex-col bg-card">
+	<header class="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+		<span class="grid size-6 place-items-center rounded-md bg-agent-soft"><Sparkles class="size-3.5 text-agent" /></span>
+		<span class="text-sm font-semibold">{t('Assistant')}</span>
+		<div class="flex-1"></div>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger class="flex h-7 max-w-40 items-center gap-1 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent" aria-label={t('Model')}>
+				<Settings2 class="size-3.5 shrink-0" /><span class="truncate">{ed.model || provider?.defaultModel || provider?.name || '—'}</span>
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end" class="w-64">
+				{#each session.providers as p}
+					<DropdownMenu.Item onclick={() => setProvider(p.id)}>
+						<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+						{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
+					</DropdownMenu.Item>
+				{/each}
+				{#if !session.providers.length}<DropdownMenu.Item disabled>{t('No AI provider configured')}</DropdownMenu.Item>{/if}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onclick={() => (location.href = '/settings')}>{t('AI providers')}</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="More"><MoreHorizontal class="size-4" /></DropdownMenu.Trigger>
+			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}><Trash2 class="size-4" />{t('Clear conversation')}</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</header>
+
+	<div bind:this={scroller} onscroll={onScroll} class="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 py-4">
+		<div class="flex flex-col gap-4">
+			{#if !visible.length && !ed.busy}
+				<p class="mt-6 text-center text-[13px] text-balance text-muted-foreground">{t('chat.empty')}</p>
+			{/if}
+			{#each visible as m (m.id)}
+				{@render message(m)}
+			{/each}
+
+			{#if ed.busy}
+				<div class="grid gap-1.5">
+					{#if ed.thinking && !ed.streamText}
+						<div class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic">{ed.thinking.slice(-400)}</div>
+					{/if}
+					{#if ed.streamText}
+						<div class="prose-agent text-[13.5px] leading-relaxed">{@html markdown(ed.streamText)}</div>
+					{/if}
+					{#each ed.tools.filter((x) => x.status === 'running' || x.status === 'preparing') as tool}
+						{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
+					{/each}
+					{#if !ed.pending.length}
+						<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
+							<span class="size-2 rounded-full bg-agent agent-breathe"></span>{ed.thinking && !ed.streamText ? t('Thinking') : t('Working')}…
+						</div>
+					{/if}
+				</div>
+			{/if}
+
+			{#each ed.pending as it (it.id)}
+				<InteractionCard {it} />
+			{/each}
+
+			{#if ed.agentError}
+				<div class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive">{ed.agentError}</div>
+			{/if}
+		</div>
+	</div>
+
+	{#if editable}
+		<div class="shrink-0 p-3 pt-0">
+			{#if !session.providers.length}
+				<div class="mb-2 rounded-lg border bg-muted/40 p-3 text-[12.5px]">
+					<div class="font-medium">{t('No AI provider configured')}</div>
+					<div class="mt-0.5 text-muted-foreground">{t('provider.missing.body')}</div>
+					<a href="/settings" class="mt-2 inline-block font-medium underline underline-offset-2">{t('Open settings')}</a>
+				</div>
+			{/if}
+			<div class="rounded-xl border bg-background transition-colors focus-within:border-agent/60">
+				<textarea
+					bind:value={text}
+					onkeydown={onKey}
+					rows="3"
+					class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] placeholder:text-muted-foreground focus:ring-0"
+					placeholder={t('chat.placeholder')}
+					aria-label={t('chat.placeholder')}
+				></textarea>
+				<div class="flex items-center gap-2 px-2 pb-2">
+					<div class="flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Mode">
+						{#each modes as m}
+							<button
+								role="radio"
+								aria-checked={ed.mode === m}
+								title={t('mode.' + m + '.d')}
+								class="rounded-md px-2 py-0.5 text-[11.5px] transition-colors {ed.mode === m ? 'bg-card font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
+								onclick={() => setMode(m)}>{t('mode.' + m)}</button
+							>
+						{/each}
+					</div>
+					<div class="flex-1"></div>
+					{#if ed.busy}
+						<Button size="icon-sm" variant="secondary" class="rounded-full" onclick={() => ed.stopAgent()} aria-label={t('Stop')}><Square class="size-3 fill-current" /></Button>
+					{:else}
+						<Button size="icon-sm" class="rounded-full" disabled={!text.trim() || !session.providers.length} onclick={() => submit()} aria-label={t('Send')}><ArrowUp /></Button>
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
+</aside>
+
+<style>
+	.prose-agent :global(p) { margin: 0 0 0.5em; }
+	.prose-agent :global(p:last-child) { margin-bottom: 0; }
+	.prose-agent :global(ul), .prose-agent :global(ol) { margin: 0.25em 0 0.6em; padding-left: 1.2em; }
+	.prose-agent :global(ul) { list-style: disc; }
+	.prose-agent :global(ol) { list-style: decimal; }
+	.prose-agent :global(li) { margin: 0.15em 0; }
+	.prose-agent :global(h4) { font-weight: 600; margin: 0.6em 0 0.3em; }
+	.prose-agent :global(code) { font-family: var(--font-mono); font-size: 0.85em; background: var(--muted); padding: 0.1em 0.35em; border-radius: 4px; }
+	.prose-agent :global(pre) { background: var(--muted); border-radius: 8px; padding: 0.7em 0.9em; overflow-x: auto; margin: 0.4em 0 0.6em; }
+	.prose-agent :global(pre code) { background: none; padding: 0; font-size: 11.5px; }
+	.prose-agent :global(a) { text-decoration: underline; text-underline-offset: 2px; }
+</style>

@@ -78,6 +78,7 @@ type ParamSpec struct {
 	Fields      []ParamSpec         `json:"fields,omitempty"`   // for collection
 	ShowIf      map[string][]string `json:"showIf,omitempty"`   // show when param in values
 	NoExpr      bool                `json:"noExpr,omitempty"`   // never evaluated as template
+	Secret      bool                `json:"secret,omitempty"`   // rendered as a password field
 }
 
 // DynamicOutputs derives output ports from a collection parameter: one port

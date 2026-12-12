@@ -57,7 +57,7 @@ func Credentials() []nodes.CredentialType {
 		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true}
 	}
 	secret := func(name, label string) nodes.ParamSpec {
-		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true, Description: "secret"}
+		return nodes.ParamSpec{Name: name, Label: label, Type: nodes.TString, Required: true, Secret: true}
 	}
 	return []nodes.CredentialType{
 		{Name: "httpBearer", DisplayName: "Bearer token", Icon: "key-round", Fields: []nodes.ParamSpec{secret("token", "Token")}, Secret: []string{"token"}},
@@ -66,9 +66,9 @@ func Credentials() []nodes.CredentialType {
 		{Name: "httpQuery", DisplayName: "Query auth", Icon: "key-round", Fields: []nodes.ParamSpec{s("name", "Parameter name"), secret("value", "Value")}, Secret: []string{"value"}},
 		{Name: "ssh", DisplayName: "SSH", Icon: "server", Fields: []nodes.ParamSpec{
 			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TNumber, Default: 22}, s("username", "Username"),
-			{Name: "password", Label: "Password", Type: nodes.TString, Description: "secret"},
-			{Name: "privateKey", Label: "Private key (PEM)", Type: nodes.TString, Multiline: true, Description: "secret"},
-			{Name: "passphrase", Label: "Key passphrase", Type: nodes.TString, Description: "secret"},
+			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true},
+			{Name: "privateKey", Label: "Private key (PEM)", Type: nodes.TString, Multiline: true, Secret: true},
+			{Name: "passphrase", Label: "Key passphrase", Type: nodes.TString, Secret: true},
 			{Name: "hostKey", Label: "Host key fingerprint (SHA256:...)", Type: nodes.TString,
 				Description: "Recommended. When empty the host key is not verified."},
 		}, Secret: []string{"password", "privateKey", "passphrase"}},

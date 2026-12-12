@@ -19,7 +19,12 @@ import (
 	"llmflow/internal/nodes"
 )
 
-// Store is the persistence the agent needs.
+// Providers resolves the model used for a workspace (llm.Manager).
+type Providers interface {
+	Get(ctx context.Context, workspaceID, id string) (llm.Provider, llm.Info, error)
+}
+
+// Store is what the agent persists and reads.
 type Store interface {
 	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
 	SaveWorkflowGraph(ctx context.Context, id string, expectedRev int, g domain.Graph) (int, error)
@@ -59,7 +64,7 @@ type interaction struct {
 type Agent struct {
 	store  Store
 	eng    *engine.Engine
-	llm    *llm.Manager
+	llm    Providers
 	bus    *eventbus.Bus
 	log    *slog.Logger
 	mu     sync.Mutex
@@ -69,7 +74,7 @@ type Agent struct {
 }
 
 // New creates an agent.
-func New(store Store, eng *engine.Engine, mgr *llm.Manager, bus *eventbus.Bus, log *slog.Logger) *Agent {
+func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {
 	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
 		asks: map[string]*interaction{}, maxIts: 40}
 }

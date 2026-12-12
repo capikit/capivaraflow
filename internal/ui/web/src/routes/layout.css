@@ -1,0 +1,245 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '@fontsource-variable/schibsted-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@xyflow/svelte/dist/base.css';
+
+@custom-variant dark (&:is(.dark *));
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+
+/*
+ * llmflow palette — cool graphite neutrals with one signal colour: amber
+ * marks everything the AI is doing (thinking, editing, touched nodes).
+ * Node categories get their own quiet hues so a graph reads at a glance.
+ */
+:root {
+	color-scheme: light;
+	--background: oklch(0.975 0.004 250);
+	--foreground: oklch(0.22 0.015 255);
+	--card: oklch(1 0 0);
+	--card-foreground: var(--foreground);
+	--popover: oklch(1 0 0);
+	--popover-foreground: var(--foreground);
+	--primary: oklch(0.27 0.02 255);
+	--primary-foreground: oklch(0.98 0.003 250);
+	--secondary: oklch(0.94 0.006 250);
+	--secondary-foreground: var(--foreground);
+	--muted: oklch(0.945 0.006 250);
+	--muted-foreground: oklch(0.5 0.018 255);
+	--accent: oklch(0.935 0.008 250);
+	--accent-foreground: var(--foreground);
+	--destructive: oklch(0.6 0.2 25);
+	--border: oklch(0.9 0.008 250);
+	--input: oklch(0.88 0.01 250);
+	--ring: oklch(0.72 0.14 70);
+	--radius: 0.6rem;
+
+	--agent: oklch(0.76 0.14 72); /* #E8A33D */
+	--agent-soft: oklch(0.76 0.14 72 / 14%);
+	--agent-foreground: oklch(0.3 0.06 65);
+	--success: oklch(0.63 0.14 155);
+	--warning: oklch(0.72 0.15 70);
+	--canvas: oklch(0.955 0.005 250);
+	--canvas-dot: oklch(0.82 0.01 250);
+
+	--cat-trigger: oklch(0.6 0.17 295);
+	--cat-logic: oklch(0.63 0.13 240);
+	--cat-data: oklch(0.64 0.11 185);
+	--cat-http: oklch(0.6 0.12 265);
+	--cat-ai: var(--agent);
+	--cat-communication: oklch(0.64 0.16 350);
+	--cat-infra: oklch(0.6 0.11 150);
+
+	--sidebar: oklch(0.955 0.005 250);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: oklch(0.92 0.008 250);
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: var(--border);
+	--sidebar-ring: var(--ring);
+	--chart-1: var(--cat-logic);
+	--chart-2: var(--cat-data);
+	--chart-3: var(--agent);
+	--chart-4: var(--cat-communication);
+	--chart-5: var(--cat-trigger);
+}
+
+.dark {
+	color-scheme: dark;
+	--background: oklch(0.19 0.012 255);
+	--foreground: oklch(0.93 0.006 250);
+	--card: oklch(0.225 0.013 255);
+	--card-foreground: var(--foreground);
+	--popover: oklch(0.235 0.013 255);
+	--popover-foreground: var(--foreground);
+	--primary: oklch(0.93 0.006 250);
+	--primary-foreground: oklch(0.22 0.015 255);
+	--secondary: oklch(0.27 0.014 255);
+	--secondary-foreground: var(--foreground);
+	--muted: oklch(0.26 0.013 255);
+	--muted-foreground: oklch(0.68 0.015 255);
+	--accent: oklch(0.29 0.015 255);
+	--accent-foreground: var(--foreground);
+	--destructive: oklch(0.66 0.19 25);
+	--border: oklch(0.3 0.014 255);
+	--input: oklch(0.34 0.015 255);
+	--ring: oklch(0.76 0.14 72);
+
+	--agent-soft: oklch(0.76 0.14 72 / 16%);
+	--agent-foreground: oklch(0.86 0.1 75);
+	--canvas: oklch(0.165 0.011 255);
+	--canvas-dot: oklch(0.32 0.014 255);
+
+	--sidebar: oklch(0.165 0.011 255);
+	--sidebar-accent: oklch(0.25 0.013 255);
+	--sidebar-border: var(--border);
+}
+
+@theme inline {
+	--font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-agent: var(--agent);
+	--color-agent-soft: var(--agent-soft);
+	--color-agent-foreground: var(--agent-foreground);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-canvas: var(--canvas);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html,
+	body {
+		@apply h-full bg-background text-foreground antialiased;
+		font-feature-settings: 'ss01', 'cv11';
+	}
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+}
+
+/* ---- canvas ------------------------------------------------------------ */
+.svelte-flow {
+	--xy-background-color: var(--canvas);
+	--xy-edge-stroke: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+	--xy-edge-stroke-selected: var(--foreground);
+	--xy-edge-stroke-width: 1.6;
+	--xy-connectionline-stroke: var(--agent);
+	--xy-handle-background-color: var(--card);
+	--xy-handle-border-color: var(--muted-foreground);
+	--xy-selection-background-color: var(--agent-soft);
+	--xy-selection-border: 1px dashed var(--agent);
+	--xy-minimap-background-color: var(--card);
+	--xy-minimap-mask-background-color: color-mix(in oklch, var(--background) 70%, transparent);
+	--xy-controls-button-background-color: var(--card);
+	--xy-controls-button-background-color-hover: var(--accent);
+	--xy-controls-button-color: var(--foreground);
+	--xy-controls-button-border-color: var(--border);
+	--xy-attribution-background-color: transparent;
+}
+.svelte-flow__attribution {
+	display: none;
+}
+.svelte-flow__controls {
+	border-radius: var(--radius);
+	overflow: hidden;
+	border: 1px solid var(--border);
+	box-shadow: 0 1px 2px oklch(0 0 0 / 6%);
+}
+.svelte-flow__minimap {
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	overflow: hidden;
+}
+.svelte-flow__edge.running path.svelte-flow__edge-path {
+	stroke: var(--success);
+	stroke-dasharray: 6 5;
+	animation: flow-dash 0.6s linear infinite;
+}
+.svelte-flow__edge.agent-new path.svelte-flow__edge-path {
+	stroke: var(--agent);
+}
+@keyframes flow-dash {
+	to {
+		stroke-dashoffset: -11;
+	}
+}
+
+/* The agent's touch: a node the AI just created or changed carries an amber
+   halo that fades out — the one deliberate motion in the product. */
+@keyframes agent-touch {
+	0% {
+		box-shadow:
+			0 0 0 2px var(--agent),
+			0 0 0 10px var(--agent-soft);
+	}
+	100% {
+		box-shadow:
+			0 0 0 2px transparent,
+			0 0 0 22px transparent;
+	}
+}
+.agent-touch {
+	animation: agent-touch 2.4s ease-out 1;
+}
+@keyframes agent-breathe {
+	50% {
+		opacity: 0.45;
+	}
+}
+.agent-breathe {
+	animation: agent-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.agent-touch,
+	.agent-breathe,
+	.svelte-flow__edge.running path.svelte-flow__edge-path {
+		animation: none;
+	}
+}
+
+.scrollbar-thin {
+	scrollbar-width: thin;
+}

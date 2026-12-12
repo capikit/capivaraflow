@@ -5,7 +5,8 @@ dist/
 # Frontend
 internal/ui/web/node_modules/
 internal/ui/web/.svelte-kit/
-internal/ui/web/build/
+internal/ui/web/build/*
+!internal/ui/web/build/.gitkeep
 
 # Runtime local
 llmflow.yaml
@@ -17,3 +18,4 @@ data/
 # Chave-mestra de criptografia das credenciais
 secret.key
 .env
+.claude/

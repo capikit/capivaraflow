@@ -1,0 +1,65 @@
+export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
+export interface User { id: string; email: string; name: string; isAdmin: boolean; locale: string; createdAt: string }
+export interface Workspace { id: string; name: string; role: Role; createdAt?: string }
+export interface Position { x: number; y: number }
+export interface GraphNode {
+	id: string; type: string; name: string; params: Record<string, unknown>; position: Position;
+	disabled?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
+	retryOnFail?: number; continueOnFail?: boolean;
+}
+export interface GraphEdge { id: string; source: string; sourcePort: string; target: string; targetPort: string }
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[] }
+export interface Workflow {
+	id: string; workspaceId: string; name: string; description: string; graph: Graph; revision: number;
+	active: boolean; publishedVersionId: string | null; createdAt: string; updatedAt: string;
+}
+export interface WorkflowSummary {
+	id: string; name: string; description: string; active: boolean; publishedVersionId: string | null;
+	nodeCount: number; nodeTypes: string[]; updatedAt: string; lastStatus?: string; lastRunAt?: string;
+}
+export interface Version { id: string; workflowId: string; number: number; message: string; createdAt: string; graph: Graph }
+export type ExecStatus = 'queued' | 'running' | 'success' | 'error' | 'canceled' | 'skipped' | 'waiting';
+export type Item = Record<string, unknown>;
+export interface NodeRun {
+	id: string; nodeId: string; nodeName: string; status: ExecStatus; input: Item[] | null;
+	output: Record<string, Item[]> | null; error?: string; startedAt: string; durationMs: number;
+}
+export interface Execution {
+	id: string; workflowId: string; status: ExecStatus; mode: string; graph: Graph; error?: string;
+	createdAt: string; startedAt: string | null; finishedAt: string | null; nodeRuns?: NodeRun[]; triggerData?: Item;
+}
+export interface ExecutionSummary {
+	id: string; workflowId: string; workflowName: string; status: ExecStatus; mode: string; error?: string;
+	createdAt: string; startedAt: string | null; finishedAt: string | null;
+}
+export interface ParamOption { value: string; label: string }
+export interface ParamSpec {
+	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue';
+	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
+	multiline?: boolean; language?: string; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
+}
+export interface NodeType {
+	type: string; version: number; displayName: string; description: string; category: string; icon: string;
+	kind: 'trigger' | 'action' | 'logic'; risk: 'read' | 'write' | 'destructive'; params: ParamSpec[];
+	inputs: string[]; outputs: string[]; dynamicOutputs?: { param: string; labelKey?: string; fallback: boolean };
+	credentials?: string[]; agentHints?: string; source: string;
+}
+export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[] }
+export interface Credential { id: string; name: string; type: string; createdAt: string; updatedAt: string }
+export interface Provider { id: string; kind: string; name: string; defaultModel: string; fromEnv: boolean; baseUrl?: string }
+export interface Part {
+	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking';
+	text?: string; id?: string; name?: string; input?: unknown; content?: string; isError?: boolean; hidden?: boolean;
+}
+export interface ChatMessage {
+	id: string; role: 'user' | 'assistant'; parts: Part[]; provider?: string; model?: string; createdAt: string;
+	inputTokens?: number; outputTokens?: number;
+}
+export interface Interaction {
+	id: string; kind: 'patch' | 'run' | 'question' | 'credential'; conversationId: string;
+	summary?: string; operations?: unknown[]; risk?: string; nodes?: string[];
+	questions?: { id: string; question: string; options?: string[]; multiSelect?: boolean; placeholder?: string }[];
+	credentialType?: string; name?: string; reason?: string;
+}
+export type AgentMode = 'plan' | 'ask' | 'auto';
+export interface ServerEvent { type: string; data: any; at: string }

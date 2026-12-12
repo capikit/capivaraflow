@@ -1,0 +1,402 @@
+// Editor state for one workflow: the graph, live execution data and the
+// assistant conversation, all kept in sync with the server over SSE.
+import { toast } from 'svelte-sonner';
+import { api, ApiError, subscribe } from '#lib/api.js';
+import { session, wsPath } from '#lib/session.svelte.js';
+import { t } from '#lib/i18n/index.svelte.js';
+import type {
+	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphNode, Interaction, NodeRun, Part, Workflow
+} from '#lib/types.js';
+
+export interface PatchOp {
+	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node';
+	id?: string; type?: string; name?: string; params?: Record<string, unknown>; position?: { x: number; y: number };
+	disabled?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
+	replaceParams?: boolean; source?: string; sourcePort?: string; target?: string; targetPort?: string;
+}
+
+export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
+
+export class Editor {
+	wf = $state<Workflow | null>(null);
+	graph = $state<Graph>({ nodes: [], edges: [] });
+	revision = 0;
+	/** bumps whenever the graph is replaced from outside the canvas */
+	graphVersion = $state(0);
+
+	execution = $state<Execution | null>(null);
+	runs = $state<Record<string, NodeRun>>({});
+	live = $state<Record<string, { status: ExecStatus; items?: number }>>({});
+	running = $state(false);
+
+	touched = $state<Record<string, number>>({});
+	agentEdges = $state<Record<string, number>>({});
+
+	messages = $state<ChatMessage[]>([]);
+	busy = $state(false);
+	streamText = $state('');
+	thinking = $state('');
+	tools = $state<ToolActivity[]>([]);
+	pending = $state<Interaction[]>([]);
+	agentError = $state('');
+	mode = $state<AgentMode>((localStorage.getItem('llmflow.mode') as AgentMode) || 'auto');
+	providerId = $state(localStorage.getItem('llmflow.provider') || '');
+	model = $state(localStorage.getItem('llmflow.model') || '');
+
+	selected = $state<string | null>(null);
+	openNode = $state<string | null>(null);
+
+	private unsub: (() => void) | null = null;
+	private moveTimer: ReturnType<typeof setTimeout> | null = null;
+	private pendingMoves = new Map<string, { x: number; y: number }>();
+	private queue: Promise<unknown> = Promise.resolve();
+
+	constructor(public id: string) {}
+
+	path(p = '') {
+		return wsPath(`/workflows/${this.id}${p}`);
+	}
+
+	async load() {
+		const wf = await api.get<Workflow>(this.path());
+		this.setWorkflow(wf);
+		this.unsub = subscribe(this.path('/events'), (ev) => this.onEvent(ev));
+		await this.loadConversation();
+	}
+
+	destroy() {
+		this.unsub?.();
+		this.flushMoves();
+	}
+
+	private setWorkflow(wf: Workflow) {
+		this.wf = wf;
+		this.graph = wf.graph ?? { nodes: [], edges: [] };
+		this.revision = wf.revision;
+		this.graphVersion++;
+	}
+
+	node(id: string): GraphNode | undefined {
+		return this.graph.nodes.find((n) => n.id === id);
+	}
+
+	get dirty() {
+		return !!this.wf && (!this.wf.publishedVersionId || this.wf.updatedAt > (this.publishedAt ?? ''));
+	}
+	publishedAt: string | null = null;
+
+	// --- graph edits (serialised so they apply in order) ---------------------
+
+	patch(ops: PatchOp[]): Promise<{ created?: Record<string, string> } | undefined> {
+		const run = async () => {
+			try {
+				const res = await api.post<{ revision: number; graph: Graph; created?: Record<string, string> }>(this.path('/patch'), { operations: ops });
+				this.revision = res.revision;
+				this.graph = res.graph;
+				this.graphVersion++;
+				if (this.wf) this.wf.updatedAt = new Date().toISOString();
+				return res;
+			} catch (e) {
+				toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+				const wf = await api.get<Workflow>(this.path());
+				this.setWorkflow(wf);
+			}
+		};
+		const p = this.queue.then(run, run);
+		this.queue = p;
+		return p;
+	}
+
+	/** Moves are batched: dragging sends one patch when the pointer rests. */
+	move(id: string, pos: { x: number; y: number }) {
+		const n = this.node(id);
+		if (n) n.position = pos;
+		this.pendingMoves.set(id, { x: Math.round(pos.x), y: Math.round(pos.y) });
+		if (this.moveTimer) clearTimeout(this.moveTimer);
+		this.moveTimer = setTimeout(() => this.flushMoves(), 400);
+	}
+
+	private flushMoves() {
+		if (!this.pendingMoves.size) return;
+		const ops: PatchOp[] = [...this.pendingMoves].map(([id, position]) => ({ op: 'move_node', id, position }));
+		this.pendingMoves.clear();
+		this.patch(ops);
+	}
+
+	async addNode(type: string, position?: { x: number; y: number }, connectFrom?: { source: string; port: string }) {
+		const nt = session.nodeTypes.find((n) => n.type === type);
+		const params: Record<string, unknown> = {};
+		for (const p of nt?.params ?? []) if (p.default !== undefined) params[p.name] = p.default;
+		if (type === 'trigger.webhook' && !params.path) params.path = crypto.randomUUID().slice(0, 8);
+		const nid = Math.random().toString(36).slice(2, 10);
+		const ops: PatchOp[] = [{ op: 'add_node', id: nid, type, name: nt?.displayName ?? type, params, position }];
+		if (connectFrom) ops.push({ op: 'connect', source: connectFrom.source, sourcePort: connectFrom.port, target: nid });
+		const res = await this.patch(ops);
+		const id = res?.created?.['0'];
+		if (id) {
+			this.selected = id;
+			if ((nt?.params?.length ?? 0) > 0) this.openNode = id;
+		}
+		return id;
+	}
+
+	updateNode(id: string, changes: Omit<PatchOp, 'op' | 'id'>) {
+		return this.patch([{ op: 'update_node', id, ...changes }]);
+	}
+
+	removeNodes(ids: string[]) {
+		if (!ids.length) return;
+		if (this.openNode && ids.includes(this.openNode)) this.openNode = null;
+		return this.patch(ids.map((id) => ({ op: 'remove_node', id })));
+	}
+
+	connect(source: string, sourcePort: string, target: string, targetPort: string) {
+		return this.patch([{ op: 'connect', source, sourcePort, target, targetPort }]);
+	}
+
+	disconnect(edges: { source: string; sourcePort: string; target: string; targetPort: string }[]) {
+		if (!edges.length) return;
+		return this.patch(edges.map((e) => ({ op: 'disconnect', ...e })));
+	}
+
+	async rename(name: string) {
+		if (!this.wf || !name.trim()) return;
+		this.wf.name = name.trim();
+		await api.patch(this.path(), { name: name.trim() });
+	}
+
+	// --- execution -------------------------------------------------------------
+
+	async run(startNode?: string) {
+		this.flushMoves();
+		await this.queue;
+		try {
+			this.running = true;
+			this.live = {};
+			const res = await api.post<{ executionId: string }>(this.path('/run'), startNode ? { startNode } : {});
+			this.trackExecution(res.executionId);
+		} catch (e) {
+			this.running = false;
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		}
+	}
+
+	private trackedExecution = '';
+	private trackExecution(id: string) {
+		this.trackedExecution = id;
+	}
+
+	async showExecution(id: string) {
+		const ex = await api.get<Execution>(wsPath(`/executions/${id}`));
+		this.execution = ex;
+		const runs: Record<string, NodeRun> = {};
+		for (const r of ex.nodeRuns ?? []) runs[r.nodeId] = r;
+		this.runs = runs;
+		this.live = {};
+		return ex;
+	}
+
+	async stopExecution() {
+		if (this.trackedExecution) await api.post(wsPath(`/executions/${this.trackedExecution}/stop`));
+	}
+
+	// --- publishing ------------------------------------------------------------
+
+	async publish() {
+		this.flushMoves();
+		await this.queue;
+		try {
+			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), {});
+			if (this.wf) {
+				this.wf.publishedVersionId = res.workflow.publishedVersionId;
+				this.wf.active = res.workflow.active;
+			}
+			this.publishedAt = new Date().toISOString();
+			toast.success(t('published.toast', { n: res.version.number }));
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		}
+	}
+
+	async setActive(active: boolean) {
+		if (!this.wf) return;
+		try {
+			await api.post(this.path('/activate'), { active });
+			this.wf.active = active;
+			toast.success(active ? t('activated.toast') : t('deactivated.toast'));
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		}
+	}
+
+	// --- assistant -------------------------------------------------------------
+
+	async loadConversation() {
+		const res = await api.get<{ messages: ChatMessage[]; busy: boolean; pending: Interaction[] }>(this.path('/conversation'));
+		this.messages = res.messages.map(normalize);
+		this.busy = res.busy;
+		this.pending = res.pending ?? [];
+	}
+
+	async send(text: string) {
+		this.agentError = '';
+		localStorage.setItem('llmflow.mode', this.mode);
+		try {
+			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
+				text, mode: this.mode, providerId: this.providerId, model: this.model
+			});
+			this.addMessage(normalize(msg));
+			this.busy = true;
+		} catch (e) {
+			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
+		}
+	}
+
+	stopAgent() {
+		return api.post(this.path('/conversation/stop'));
+	}
+
+	async clearConversation() {
+		await api.post(this.path('/conversation/clear'));
+		this.messages = [];
+	}
+
+	async resolve(it: Interaction, answer: { approved: boolean; answers?: Record<string, unknown>; message?: string }) {
+		this.pending = this.pending.filter((p) => p.id !== it.id);
+		await api.post(wsPath(`/interactions/${it.id}`), answer).catch((e) => {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		});
+	}
+
+	private addMessage(m: ChatMessage) {
+		if (this.messages.some((x) => x.id === m.id)) return;
+		this.messages = [...this.messages, m];
+	}
+
+	// --- live events -------------------------------------------------------------
+
+	private onEvent(ev: { type: string; data: any }) {
+		const d = ev.data ?? {};
+		switch (ev.type) {
+			case 'workflow.updated': {
+				if (d.revision <= this.revision) break;
+				this.revision = d.revision;
+				const before = new Set(this.graph.nodes.map((n) => n.id));
+				const beforeEdges = new Set(this.graph.edges.map((e) => e.id));
+				this.graph = d.graph;
+				this.graphVersion++;
+				if (d.by === 'agent') {
+					const now = Date.now();
+					const touched = { ...this.touched };
+					for (const n of d.graph.nodes as GraphNode[]) if (!before.has(n.id)) touched[n.id] = now;
+					for (const id of (d.changed ?? []) as string[]) touched[id] = now;
+					this.touched = touched;
+					const ae = { ...this.agentEdges };
+					for (const e of d.graph.edges) if (!beforeEdges.has(e.id)) ae[e.id] = now;
+					this.agentEdges = ae;
+					setTimeout(() => this.expireTouches(), 2600);
+				}
+				break;
+			}
+			case 'workflow.meta':
+				if (this.wf) Object.assign(this.wf, { name: d.name, description: d.description });
+				break;
+			case 'workflow.published':
+				if (this.wf) {
+					this.wf.publishedVersionId = d.version?.id ?? this.wf.publishedVersionId;
+					this.wf.active = d.active;
+				}
+				break;
+			case 'workflow.activated':
+				if (this.wf) this.wf.active = d.active;
+				break;
+			case 'execution.queued':
+			case 'execution.started':
+				if (d.mode === 'manual' || d.mode === 'agent') {
+					if (!this.trackedExecution || d.mode === 'agent') this.trackedExecution = d.executionId;
+					if (d.executionId === this.trackedExecution) {
+						this.running = true;
+						if (ev.type === 'execution.queued') this.live = {};
+					}
+				}
+				break;
+			case 'node.started':
+				if (d.executionId === this.trackedExecution) this.live = { ...this.live, [d.nodeId]: { status: 'running' } };
+				break;
+			case 'node.finished':
+				if (d.executionId === this.trackedExecution) {
+					const items = d.items && typeof d.items === 'object' ? Object.values(d.items as Record<string, number>).reduce((a, b) => a + b, 0) : d.items;
+					this.live = { ...this.live, [d.nodeId]: { status: d.status, items } };
+				}
+				break;
+			case 'execution.finished':
+				if (d.executionId === this.trackedExecution) {
+					this.running = false;
+					this.showExecution(d.executionId).then((ex) => {
+						if (ex.status === 'error' && ex.error && ex.mode === 'manual') toast.error(ex.error);
+					});
+				}
+				break;
+			case 'agent.started':
+				this.busy = true;
+				this.streamText = '';
+				this.thinking = '';
+				this.tools = [];
+				break;
+			case 'agent.delta':
+				this.streamText += d.text;
+				break;
+			case 'agent.thinking':
+				this.thinking += d.text;
+				break;
+			case 'agent.tool': {
+				const list = [...this.tools];
+				const i = list.findIndex((x) => (d.id && x.id === d.id) || (!x.id && x.name === d.name));
+				const item = { id: d.id ?? '', name: d.name, status: d.status };
+				if (i >= 0) list[i] = item;
+				else list.push(item);
+				this.tools = list;
+				break;
+			}
+			case 'agent.message':
+				this.addMessage(normalize(d));
+				if (d.role === 'assistant') {
+					this.streamText = '';
+					this.thinking = '';
+				}
+				break;
+			case 'agent.interaction':
+				if (!this.pending.some((p) => p.id === d.id)) this.pending = [...this.pending, d];
+				break;
+			case 'agent.interaction.resolved':
+				this.pending = this.pending.filter((p) => p.id !== d.id);
+				break;
+			case 'agent.execution':
+				this.trackedExecution = d.executionId;
+				this.running = true;
+				this.live = {};
+				break;
+			case 'agent.finished':
+				this.busy = false;
+				this.streamText = '';
+				this.thinking = '';
+				this.tools = [];
+				this.pending = [];
+				if (d.error) this.agentError = d.error;
+				else if (d.stopped) this.agentError = t('Agent stopped');
+				break;
+		}
+	}
+
+	private expireTouches() {
+		const cutoff = Date.now() - 2400;
+		this.touched = Object.fromEntries(Object.entries(this.touched).filter(([, v]) => v > cutoff));
+		this.agentEdges = Object.fromEntries(Object.entries(this.agentEdges).filter(([, v]) => v > cutoff));
+	}
+}
+
+function normalize(m: any): ChatMessage {
+	let parts: Part[] = m.parts;
+	if (typeof parts === 'string') parts = JSON.parse(parts);
+	return { ...m, parts: parts ?? [] };
+}

@@ -1,0 +1,92 @@
+<script lang="ts">
+	import { GitPullRequestArrow, ShieldAlert, KeyRound, MessageCircleQuestion } from '@lucide/svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import type { Interaction } from '#lib/types.js';
+	import { editorUI } from './context';
+	import CredentialForm from './CredentialForm.svelte';
+
+	let { it }: { it: Interaction } = $props();
+	const { ed } = editorUI();
+	let feedback = $state('');
+	let answers = $state<Record<string, string | string[]>>({});
+
+	const Icon = $derived({ patch: GitPullRequestArrow, run: ShieldAlert, credential: KeyRound, question: MessageCircleQuestion }[it.kind]);
+	const opsCount = $derived(Array.isArray(it.operations) ? it.operations.length : 0);
+
+	function toggle(q: string, opt: string, multi?: boolean) {
+		if (!multi) {
+			answers[q] = opt;
+			return;
+		}
+		const cur = new Set((answers[q] as string[]) ?? []);
+		cur.has(opt) ? cur.delete(opt) : cur.add(opt);
+		answers[q] = [...cur];
+	}
+	const complete = $derived((it.questions ?? []).every((q) => {
+		const a = answers[q.id];
+		return Array.isArray(a) ? a.length > 0 : !!a?.toString().trim();
+	}));
+</script>
+
+<div class="overflow-hidden rounded-xl border border-agent/50 bg-card shadow-[0_0_0_4px_var(--agent-soft)]">
+	<div class="flex items-start gap-2.5 px-3.5 pt-3">
+		<Icon class="mt-0.5 size-4 shrink-0 text-agent" />
+		<div class="min-w-0 text-[13px]">
+			<div class="font-medium">{t('ask.' + it.kind)}</div>
+			{#if it.kind === 'patch'}
+				<div class="mt-1 text-muted-foreground">{it.summary} <span class="text-xs">({opsCount} {t('changes')})</span></div>
+			{:else if it.kind === 'run'}
+				<div class="mt-1 text-muted-foreground">{(it.nodes ?? []).join(', ')}</div>
+			{:else if it.kind === 'credential'}
+				<div class="mt-1 text-muted-foreground">{it.reason}</div>
+			{/if}
+		</div>
+	</div>
+
+	<div class="px-3.5 pt-3 pb-3.5">
+		{#if it.kind === 'question'}
+			<div class="grid gap-4">
+				{#each it.questions ?? [] as q}
+					<div class="grid gap-2">
+						<div class="text-[13px]">{q.question}</div>
+						{#if q.options?.length}
+							<div class="flex flex-wrap gap-1.5">
+								{#each q.options as o}
+									{@const on = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).includes(o) : answers[q.id] === o}
+									<button
+										class="rounded-full border px-2.5 py-1 text-xs transition-colors {on ? 'border-agent bg-agent-soft text-agent-foreground' : 'hover:border-foreground/30'}"
+										onclick={() => toggle(q.id, o, q.multiSelect)}>{o}</button
+									>
+								{/each}
+							</div>
+						{/if}
+						<input
+							class="rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"
+							placeholder={q.placeholder ?? (q.options?.length ? '…' : '')}
+							value={typeof answers[q.id] === 'string' && !q.options?.includes(answers[q.id] as string) ? answers[q.id] : ''}
+							oninput={(e) => (answers[q.id] = e.currentTarget.value)}
+						/>
+					</div>
+				{/each}
+				<div class="flex justify-end gap-2">
+					<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false })}>{t('Skip')}</Button>
+					<Button size="sm" disabled={!complete} onclick={() => ed.resolve(it, { approved: true, answers: $state.snapshot(answers) })}>{t('Answer')}</Button>
+				</div>
+			</div>
+		{:else if it.kind === 'credential'}
+			<CredentialForm
+				type={it.credentialType}
+				name={it.name}
+				oncreated={(c) => ed.resolve(it, { approved: true, answers: { credentialId: c.id } })}
+				oncancel={() => ed.resolve(it, { approved: false })}
+			/>
+		{:else}
+			<input class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm" placeholder={t('Feedback (optional)')} bind:value={feedback} />
+			<div class="mt-2.5 flex justify-end gap-2">
+				<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false, message: feedback })}>{t('Reject')}</Button>
+				<Button size="sm" onclick={() => ed.resolve(it, { approved: true, message: feedback })}>{it.kind === 'run' ? t('Allow run') : t('Approve')}</Button>
+			</div>
+		{/if}
+	</div>
+</div>

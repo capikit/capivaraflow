@@ -1,0 +1,60 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { api, ApiError } from '#lib/api.js';
+	import { t, i18n } from '#lib/i18n/index.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import AuthShell from '../AuthShell.svelte';
+
+	let f = $state({ name: '', email: '', password: '', workspace: '' });
+	let error = $state('');
+	let field = $state('');
+	let busy = $state(false);
+
+	onMount(async () => {
+		const s = await api.get<{ needed: boolean }>('/setup');
+		if (!s.needed) goto('/login', { replaceState: true });
+	});
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		busy = true;
+		error = '';
+		try {
+			await api.post('/setup', { ...f, locale: i18n.locale });
+			goto('/', { replaceState: true });
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : t('error.generic');
+			field = err instanceof ApiError ? (err.field ?? '') : '';
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<svelte:head><title>{t('setup.title')} · llmflow</title></svelte:head>
+
+<AuthShell title={t('setup.title')} body={t('setup.body')}>
+	<form class="grid gap-5" onsubmit={submit}>
+		<div class="grid gap-2">
+			<Label for="name">{t('Name')}</Label>
+			<Input id="name" autocomplete="name" required bind:value={f.name} aria-invalid={field === 'name'} />
+		</div>
+		<div class="grid gap-2">
+			<Label for="email">{t('E-mail')}</Label>
+			<Input id="email" type="email" autocomplete="email" required bind:value={f.email} aria-invalid={field === 'email'} />
+		</div>
+		<div class="grid gap-2">
+			<Label for="password">{t('Password')}</Label>
+			<Input id="password" type="password" autocomplete="new-password" minlength={8} required bind:value={f.password} aria-invalid={field === 'password'} />
+		</div>
+		<div class="grid gap-2">
+			<Label for="ws">{t('Workspace name')}</Label>
+			<Input id="ws" placeholder="Ops" bind:value={f.workspace} />
+		</div>
+		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		<Button type="submit" size="lg" disabled={busy}>{t('Create account')}</Button>
+	</form>
+</AuthShell>

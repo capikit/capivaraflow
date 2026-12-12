@@ -1,0 +1,49 @@
+// Thin client for the llmflow REST API. Every mutation sends the
+// X-Requested-With header the server requires for cookie sessions.
+export class ApiError extends Error {
+	constructor(public status: number, public code: string, message: string, public field?: string, public body?: any) {
+		super(message);
+	}
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const res = await fetch('/api/v1' + path, {
+		method,
+		credentials: 'same-origin',
+		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'llmflow' },
+		body: body === undefined ? undefined : JSON.stringify(body)
+	});
+	if (res.status === 204) return undefined as T;
+	const data = await res.json().catch(() => ({}));
+	if (!res.ok) {
+		const e = data?.error ?? {};
+		if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
+			if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
+				location.href = '/login?next=' + encodeURIComponent(location.pathname);
+			}
+		}
+		throw new ApiError(res.status, e.code ?? 'error', e.message ?? res.statusText, e.field, data);
+	}
+	return data as T;
+}
+
+export const api = {
+	get: <T>(p: string) => request<T>('GET', p),
+	post: <T>(p: string, b: unknown = {}) => request<T>('POST', p, b),
+	put: <T>(p: string, b: unknown) => request<T>('PUT', p, b),
+	patch: <T>(p: string, b: unknown) => request<T>('PATCH', p, b),
+	del: <T>(p: string) => request<T>('DELETE', p)
+};
+
+/** Subscribe to a workflow's live events; reconnects automatically. */
+export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void) {
+	const es = new EventSource('/api/v1' + path);
+	es.onmessage = (m) => {
+		try {
+			onEvent(JSON.parse(m.data));
+		} catch {
+			/* ignore malformed */
+		}
+	};
+	return () => es.close();
+}
