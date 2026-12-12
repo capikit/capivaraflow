@@ -1,0 +1,329 @@
+package store
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"llmflow/internal/domain"
+)
+
+func (r *userRow) toDomain() domain.User {
+	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash,
+		IsAdmin: r.IsAdmin, Locale: r.Locale, CreatedAt: r.CreatedAt}
+}
+
+// CountUsers returns how many users exist (0 means setup is pending).
+func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	n, err := s.db.NewSelect().Model((*userRow)(nil)).Count(ctx)
+	return int(n), err
+}
+
+// CreateUser inserts a user.
+func (s *Store) CreateUser(ctx context.Context, u *domain.User) error {
+	return s.createUser(ctx, s.db, u)
+}
+
+func (s *Store) createUser(ctx context.Context, db bun.IDB, u *domain.User) error {
+	if u.ID == "" {
+		u.ID = domain.NewID()
+	}
+	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
+	if u.Locale == "" {
+		u.Locale = "en"
+	}
+	u.CreatedAt = now()
+	row := &userRow{ID: u.ID, Email: u.Email, Name: u.Name, PasswordHash: u.PasswordHash,
+		IsAdmin: u.IsAdmin, Locale: u.Locale, CreatedAt: u.CreatedAt}
+	if _, err := db.NewInsert().Model(row).Exec(ctx); err != nil {
+		if isUnique(err) {
+			return domain.Invalid("email", "already in use")
+		}
+		return err
+	}
+	return nil
+}
+
+// UserByEmail finds a user by e-mail.
+func (s *Store) UserByEmail(ctx context.Context, email string) (domain.User, error) {
+	var r userRow
+	err := s.db.NewSelect().Model(&r).Where("email = ?", strings.ToLower(strings.TrimSpace(email))).Scan(ctx)
+	return r.toDomain(), notFound(err)
+}
+
+// UserByID finds a user by id.
+func (s *Store) UserByID(ctx context.Context, id string) (domain.User, error) {
+	var r userRow
+	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
+	return r.toDomain(), notFound(err)
+}
+
+// ListUsers returns every user.
+func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
+	var rows []userRow
+	if err := s.db.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.User, len(rows))
+	for i := range rows {
+		out[i] = rows[i].toDomain()
+	}
+	return out, nil
+}
+
+// UpdateUser saves name, locale, admin flag and password hash.
+func (s *Store) UpdateUser(ctx context.Context, u domain.User) error {
+	_, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("name = ?", u.Name).Set("locale = ?", u.Locale).
+		Set("is_admin = ?", u.IsAdmin).Set("password_hash = ?", u.PasswordHash).
+		Where("id = ?", u.ID).Exec(ctx)
+	return err
+}
+
+// --- sessions -------------------------------------------------------------
+
+// CreateSession stores a session by token hash.
+func (s *Store) CreateSession(ctx context.Context, tokenHash, userID, ua string, expires time.Time) error {
+	if len(ua) > 250 {
+		ua = ua[:250]
+	}
+	_, err := s.db.NewInsert().Model(&sessionRow{ID: tokenHash, UserID: userID, UserAgent: ua,
+		ExpiresAt: expires.UTC(), CreatedAt: now()}).Exec(ctx)
+	return err
+}
+
+// SessionUser resolves a valid session to its user.
+func (s *Store) SessionUser(ctx context.Context, tokenHash string) (domain.User, error) {
+	var sess sessionRow
+	if err := s.db.NewSelect().Model(&sess).Where("id = ?", tokenHash).Scan(ctx); err != nil {
+		return domain.User{}, notFound(err)
+	}
+	if time.Now().After(sess.ExpiresAt) {
+		_ = s.DeleteSession(ctx, tokenHash)
+		return domain.User{}, domain.ErrNotFound
+	}
+	return s.UserByID(ctx, sess.UserID)
+}
+
+// DeleteSession removes a session.
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("id = ?", tokenHash).Exec(ctx)
+	return err
+}
+
+// PurgeExpiredSessions deletes expired sessions.
+func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
+	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("expires_at < ?", now()).Exec(ctx)
+	return err
+}
+
+// --- API keys -------------------------------------------------------------
+
+// APIKey is the public view of an API key.
+type APIKey struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Prefix     string     `json:"prefix"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+	CreatedAt  time.Time  `json:"createdAt"`
+}
+
+// CreateAPIKey stores a hashed API key.
+func (s *Store) CreateAPIKey(ctx context.Context, userID, name, prefix, hash string) (APIKey, error) {
+	r := &apiKeyRow{ID: domain.NewID(), UserID: userID, Name: name, Prefix: prefix, KeyHash: hash, CreatedAt: now()}
+	_, err := s.db.NewInsert().Model(r).Exec(ctx)
+	return APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, CreatedAt: r.CreatedAt}, err
+}
+
+// ListAPIKeys lists a user's keys.
+func (s *Store) ListAPIKeys(ctx context.Context, userID string) ([]APIKey, error) {
+	var rows []apiKeyRow
+	if err := s.db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at DESC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]APIKey, len(rows))
+	for i, r := range rows {
+		out[i] = APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, LastUsedAt: r.LastUsedAt, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
+}
+
+// DeleteAPIKey revokes a key owned by userID.
+func (s *Store) DeleteAPIKey(ctx context.Context, userID, id string) error {
+	_, err := s.db.NewDelete().Model((*apiKeyRow)(nil)).Where("id = ? AND user_id = ?", id, userID).Exec(ctx)
+	return err
+}
+
+// APIKeyUser resolves a key hash to its user and touches last_used_at.
+func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, error) {
+	var r apiKeyRow
+	if err := s.db.NewSelect().Model(&r).Where("key_hash = ?", hash).Scan(ctx); err != nil {
+		return domain.User{}, notFound(err)
+	}
+	t := now()
+	_, _ = s.db.NewUpdate().Model((*apiKeyRow)(nil)).Set("last_used_at = ?", t).Where("id = ?", r.ID).Exec(ctx)
+	return s.UserByID(ctx, r.UserID)
+}
+
+// --- workspaces -----------------------------------------------------------
+
+// Bootstrap creates the first admin user with a default workspace atomically.
+func (s *Store) Bootstrap(ctx context.Context, u *domain.User, wsName string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		n, err := tx.NewSelect().Model((*userRow)(nil)).Count(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return domain.ErrConflict
+		}
+		u.IsAdmin = true
+		if err := s.createUser(ctx, tx, u); err != nil {
+			return err
+		}
+		ws, err = s.createWorkspace(ctx, tx, wsName, u.ID)
+		return err
+	})
+	return ws, err
+}
+
+// CreateWorkspace creates a workspace owned by ownerID.
+func (s *Store) CreateWorkspace(ctx context.Context, name, ownerID string) (domain.Workspace, error) {
+	var ws domain.Workspace
+	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		var err error
+		ws, err = s.createWorkspace(ctx, tx, name, ownerID)
+		return err
+	})
+	return ws, err
+}
+
+func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID string) (domain.Workspace, error) {
+	ws := domain.Workspace{ID: domain.NewID(), Name: name, CreatedAt: now()}
+	if _, err := db.NewInsert().Model(&workspaceRow{ID: ws.ID, Name: ws.Name, CreatedAt: ws.CreatedAt}).Exec(ctx); err != nil {
+		return ws, err
+	}
+	_, err := db.NewInsert().Model(&memberRow{WorkspaceID: ws.ID, UserID: ownerID, Role: string(domain.RoleOwner), CreatedAt: now()}).Exec(ctx)
+	return ws, err
+}
+
+// UserWorkspaces lists workspaces a user belongs to with their role.
+func (s *Store) UserWorkspaces(ctx context.Context, userID string) ([]domain.WorkspaceWithRole, error) {
+	var rows []struct {
+		ID        string    `bun:"id"`
+		Name      string    `bun:"name"`
+		CreatedAt time.Time `bun:"created_at"`
+		Role      string    `bun:"role"`
+	}
+	err := s.db.NewSelect().TableExpr("workspaces AS w").
+		ColumnExpr("w.id, w.name, w.created_at, m.role").
+		Join("JOIN workspace_members AS m ON m.workspace_id = w.id").
+		Where("m.user_id = ?", userID).Order("w.created_at ASC").Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.WorkspaceWithRole, len(rows))
+	for i, r := range rows {
+		out[i] = domain.WorkspaceWithRole{Workspace: domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt}, Role: domain.Role(r.Role)}
+	}
+	return out, nil
+}
+
+// MemberRole returns the role of userID in workspaceID.
+func (s *Store) MemberRole(ctx context.Context, workspaceID, userID string) (domain.Role, error) {
+	var r memberRow
+	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
+	return domain.Role(r.Role), notFound(err)
+}
+
+// ListMembers lists members with their users.
+func (s *Store) ListMembers(ctx context.Context, workspaceID string) ([]domain.Member, error) {
+	var rows []memberRow
+	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Member, 0, len(rows))
+	for _, r := range rows {
+		m := domain.Member{WorkspaceID: r.WorkspaceID, UserID: r.UserID, Role: domain.Role(r.Role), CreatedAt: r.CreatedAt}
+		if u, err := s.UserByID(ctx, r.UserID); err == nil {
+			m.User = &u
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// UpsertMember adds a member or changes their role.
+func (s *Store) UpsertMember(ctx context.Context, workspaceID, userID string, role domain.Role) error {
+	res, err := s.db.NewUpdate().Model((*memberRow)(nil)).Set("role = ?", string(role)).
+		Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	_, err = s.db.NewInsert().Model(&memberRow{WorkspaceID: workspaceID, UserID: userID, Role: string(role), CreatedAt: now()}).Exec(ctx)
+	return err
+}
+
+// RemoveMember removes a member.
+func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) error {
+	_, err := s.db.NewDelete().Model((*memberRow)(nil)).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Exec(ctx)
+	return err
+}
+
+// --- audit & settings -----------------------------------------------------
+
+// Audit records an auditable action. Failures are returned but callers
+// usually just log them.
+func (s *Store) Audit(ctx context.Context, workspaceID, userID, actor, action, target string, details map[string]any) error {
+	_, err := s.db.NewInsert().Model(&auditRow{ID: domain.NewID(), WorkspaceID: workspaceID, UserID: userID,
+		Actor: actor, Action: action, Target: target, Details: details, CreatedAt: now()}).Exec(ctx)
+	return err
+}
+
+// AuditEntry is a row of the audit log.
+type AuditEntry struct {
+	ID        string         `json:"id"`
+	UserID    string         `json:"userId"`
+	Actor     string         `json:"actor"`
+	Action    string         `json:"action"`
+	Target    string         `json:"target"`
+	Details   map[string]any `json:"details"`
+	CreatedAt time.Time      `json:"createdAt"`
+}
+
+// ListAudit returns the latest audit entries of a workspace.
+func (s *Store) ListAudit(ctx context.Context, workspaceID string, limit int) ([]AuditEntry, error) {
+	var rows []auditRow
+	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Limit(int64(limit)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]AuditEntry, len(rows))
+	for i, r := range rows {
+		out[i] = AuditEntry{ID: r.ID, UserID: r.UserID, Actor: r.Actor, Action: r.Action, Target: r.Target, Details: r.Details, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
+}
+
+// Setting reads an instance setting.
+func (s *Store) Setting(ctx context.Context, key string) (string, error) {
+	var r settingRow
+	err := s.db.NewSelect().Model(&r).Where("? = ?", bun.Ident("key"), key).Scan(ctx)
+	return r.Value, notFound(err)
+}
+
+// SetSetting writes an instance setting.
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewDelete().Model((*settingRow)(nil)).Where("? = ?", bun.Ident("key"), key).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewInsert().Model(&settingRow{Key: key, Value: value}).Exec(ctx)
+		return err
+	})
+}

@@ -1,0 +1,221 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"llmflow/internal/domain"
+)
+
+func (r *workflowRow) toDomain() domain.Workflow {
+	g := r.Graph
+	if g.Nodes == nil {
+		g.Nodes = []domain.Node{}
+	}
+	if g.Edges == nil {
+		g.Edges = []domain.Edge{}
+	}
+	return domain.Workflow{ID: r.ID, WorkspaceID: r.WorkspaceID, Name: r.Name, Description: r.Description,
+		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID,
+		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+}
+
+// WorkflowSummary is the list view of a workflow.
+type WorkflowSummary struct {
+	ID                 string     `json:"id"`
+	Name               string     `json:"name"`
+	Description        string     `json:"description"`
+	Active             bool       `json:"active"`
+	PublishedVersionID *string    `json:"publishedVersionId"`
+	NodeCount          int        `json:"nodeCount"`
+	NodeTypes          []string   `json:"nodeTypes"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	LastStatus         string     `json:"lastStatus,omitempty"`
+	LastRunAt          *time.Time `json:"lastRunAt,omitempty"`
+}
+
+// CreateWorkflow inserts a workflow.
+func (s *Store) CreateWorkflow(ctx context.Context, w *domain.Workflow) error {
+	w.ID = domain.NewID()
+	w.CreatedAt, w.UpdatedAt = now(), now()
+	if w.Graph.Nodes == nil {
+		w.Graph = domain.Graph{Nodes: []domain.Node{}, Edges: []domain.Edge{}}
+	}
+	_, err := s.db.NewInsert().Model(&workflowRow{ID: w.ID, WorkspaceID: w.WorkspaceID, Name: w.Name,
+		Description: w.Description, Graph: w.Graph, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}).Exec(ctx)
+	return err
+}
+
+// Workflow loads a workflow of a workspace.
+func (s *Store) Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error) {
+	var r workflowRow
+	q := s.db.NewSelect().Model(&r).Where("id = ?", id)
+	if workspaceID != "" {
+		q = q.Where("workspace_id = ?", workspaceID)
+	}
+	err := q.Scan(ctx)
+	return r.toDomain(), notFound(err)
+}
+
+// ListWorkflows returns workflows of a workspace with their last run.
+func (s *Store) ListWorkflows(ctx context.Context, workspaceID string) ([]WorkflowSummary, error) {
+	var rows []workflowRow
+	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]WorkflowSummary, 0, len(rows))
+	for _, r := range rows {
+		sum := WorkflowSummary{ID: r.ID, Name: r.Name, Description: r.Description, Active: r.Active,
+			PublishedVersionID: r.PublishedVersionID, NodeCount: len(r.Graph.Nodes), UpdatedAt: r.UpdatedAt, NodeTypes: []string{}}
+		seen := map[string]bool{}
+		for _, n := range r.Graph.Nodes {
+			if !seen[n.Type] && len(sum.NodeTypes) < 6 {
+				seen[n.Type] = true
+				sum.NodeTypes = append(sum.NodeTypes, n.Type)
+			}
+		}
+		var last executionRow
+		if err := s.db.NewSelect().Model(&last).Column("status", "created_at").Where("workflow_id = ?", r.ID).
+			Order("created_at DESC").Limit(1).Scan(ctx); err == nil {
+			sum.LastStatus = last.Status
+			t := last.CreatedAt
+			sum.LastRunAt = &t
+		}
+		out = append(out, sum)
+	}
+	return out, nil
+}
+
+// SaveWorkflowGraph stores a new draft graph using optimistic locking on
+// revision. It returns the new revision.
+func (s *Store) SaveWorkflowGraph(ctx context.Context, id string, expectedRev int, g domain.Graph) (int, error) {
+	res, err := s.db.NewUpdate().Model((*workflowRow)(nil)).
+		Set("graph = ?", g).Set("revision = revision + 1").Set("updated_at = ?", now()).
+		Where("id = ? AND revision = ?", id, expectedRev).Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, domain.ErrConflict
+	}
+	return expectedRev + 1, nil
+}
+
+// UpdateWorkflowMeta updates name and description.
+func (s *Store) UpdateWorkflowMeta(ctx context.Context, id, name, desc string) error {
+	_, err := s.db.NewUpdate().Model((*workflowRow)(nil)).Set("name = ?", name).Set("description = ?", desc).
+		Set("updated_at = ?", now()).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// SetWorkflowActive toggles whether triggers fire for the published version.
+func (s *Store) SetWorkflowActive(ctx context.Context, id string, active bool) error {
+	_, err := s.db.NewUpdate().Model((*workflowRow)(nil)).Set("active = ?", active).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// DeleteWorkflow removes a workflow and everything attached to it.
+func (s *Store) DeleteWorkflow(ctx context.Context, workspaceID, id string) error {
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		var execIDs []string
+		if err := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("workflow_id = ?", id).Scan(ctx, &execIDs); err != nil {
+			return err
+		}
+		if len(execIDs) > 0 {
+			if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", bun.In(execIDs)).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var convIDs []string
+		if err := tx.NewSelect().Model((*conversationRow)(nil)).Column("id").Where("workflow_id = ?", id).Scan(ctx, &convIDs); err != nil {
+			return err
+		}
+		if len(convIDs) > 0 {
+			if _, err := tx.NewDelete().Model((*messageRow)(nil)).Where("conversation_id IN (?)", bun.In(convIDs)).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		for _, m := range []any{(*executionRow)(nil), (*conversationRow)(nil), (*versionRow)(nil)} {
+			if _, err := tx.NewDelete().Model(m).Where("workflow_id = ?", id).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		res, err := tx.NewDelete().Model((*workflowRow)(nil)).Where("id = ? AND workspace_id = ?", id, workspaceID).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return domain.ErrNotFound
+		}
+		return nil
+	})
+}
+
+// PublishWorkflow snapshots the current draft as a new version.
+func (s *Store) PublishWorkflow(ctx context.Context, wf domain.Workflow, message, userID string) (domain.WorkflowVersion, error) {
+	var v domain.WorkflowVersion
+	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		var maxNum int
+		if err := tx.NewSelect().Model((*versionRow)(nil)).ColumnExpr("COALESCE(MAX(number), 0)").
+			Where("workflow_id = ?", wf.ID).Scan(ctx, &maxNum); err != nil {
+			return err
+		}
+		v = domain.WorkflowVersion{ID: domain.NewID(), WorkflowID: wf.ID, Number: maxNum + 1, Graph: wf.Graph,
+			Message: message, CreatedBy: userID, CreatedAt: now()}
+		if _, err := tx.NewInsert().Model(&versionRow{ID: v.ID, WorkflowID: v.WorkflowID, Number: v.Number,
+			Graph: v.Graph, Message: v.Message, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt}).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewUpdate().Model((*workflowRow)(nil)).Set("published_version_id = ?", v.ID).
+			Where("id = ?", wf.ID).Exec(ctx)
+		return err
+	})
+	return v, err
+}
+
+// ListVersions lists published versions, newest first.
+func (s *Store) ListVersions(ctx context.Context, workflowID string) ([]domain.WorkflowVersion, error) {
+	var rows []versionRow
+	if err := s.db.NewSelect().Model(&rows).Where("workflow_id = ?", workflowID).Order("number DESC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.WorkflowVersion, len(rows))
+	for i, r := range rows {
+		out[i] = domain.WorkflowVersion{ID: r.ID, WorkflowID: r.WorkflowID, Number: r.Number, Graph: r.Graph,
+			Message: r.Message, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
+}
+
+// Version loads one version.
+func (s *Store) Version(ctx context.Context, id string) (domain.WorkflowVersion, error) {
+	var r versionRow
+	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
+	return domain.WorkflowVersion{ID: r.ID, WorkflowID: r.WorkflowID, Number: r.Number, Graph: r.Graph,
+		Message: r.Message, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}, notFound(err)
+}
+
+// ActiveWorkflow pairs an active workflow with its published graph.
+type ActiveWorkflow struct {
+	Workflow domain.Workflow
+	Version  domain.WorkflowVersion
+}
+
+// ActiveWorkflows returns every active workflow with a published version.
+func (s *Store) ActiveWorkflows(ctx context.Context) ([]ActiveWorkflow, error) {
+	var rows []workflowRow
+	if err := s.db.NewSelect().Model(&rows).Where("active = ?", true).Where("published_version_id IS NOT NULL").Scan(ctx); err != nil {
+		return nil, err
+	}
+	var out []ActiveWorkflow
+	for _, r := range rows {
+		v, err := s.Version(ctx, *r.PublishedVersionID)
+		if err != nil {
+			continue
+		}
+		out = append(out, ActiveWorkflow{Workflow: r.toDomain(), Version: v})
+	}
+	return out, nil
+}

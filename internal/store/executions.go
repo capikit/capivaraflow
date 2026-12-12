@@ -1,0 +1,178 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"llmflow/internal/domain"
+)
+
+const maxErrLen = 8000
+
+func trunc(s string) string {
+	if len(s) > maxErrLen {
+		return s[:maxErrLen]
+	}
+	return s
+}
+
+func (r *executionRow) toDomain() domain.Execution {
+	return domain.Execution{ID: r.ID, WorkspaceID: r.WorkspaceID, WorkflowID: r.WorkflowID, VersionID: r.VersionID,
+		Status: domain.ExecStatus(r.Status), Mode: domain.ExecMode(r.Mode), Graph: r.Graph, TriggerData: r.TriggerData,
+		StartNode: r.StartNode, Error: r.Error, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		StartedAt: r.StartedAt, FinishedAt: r.FinishedAt}
+}
+
+// CreateExecution inserts a queued execution.
+func (s *Store) CreateExecution(ctx context.Context, e *domain.Execution) error {
+	if e.ID == "" {
+		e.ID = domain.NewID()
+	}
+	e.CreatedAt = now()
+	if e.Status == "" {
+		e.Status = domain.StatusQueued
+	}
+	_, err := s.db.NewInsert().Model(&executionRow{ID: e.ID, WorkspaceID: e.WorkspaceID, WorkflowID: e.WorkflowID,
+		VersionID: e.VersionID, Status: string(e.Status), Mode: string(e.Mode), Graph: e.Graph, TriggerData: e.TriggerData,
+		StartNode: e.StartNode, CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt}).Exec(ctx)
+	return err
+}
+
+// MarkExecutionRunning flags an execution as started.
+func (s *Store) MarkExecutionRunning(ctx context.Context, id string, at time.Time) error {
+	_, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusRunning)).
+		Set("started_at = ?", at.UTC()).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// FinishExecution stores the final status.
+func (s *Store) FinishExecution(ctx context.Context, id string, status domain.ExecStatus, errMsg string, at time.Time) error {
+	_, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(status)).
+		Set("error = ?", trunc(errMsg)).Set("finished_at = ?", at.UTC()).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+// SaveNodeRuns writes node runs in one batch insert.
+func (s *Store) SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error {
+	if len(runs) == 0 {
+		return nil
+	}
+	rows := make([]nodeRunRow, len(runs))
+	for i, r := range runs {
+		if r.ID == "" {
+			r.ID = domain.NewID()
+		}
+		rows[i] = nodeRunRow{ID: r.ID, ExecutionID: r.ExecutionID, NodeID: r.NodeID, NodeName: r.NodeName,
+			Status: string(r.Status), Input: r.Input, Output: r.Output, Error: trunc(r.Error),
+			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt, DurationMs: r.DurationMs}
+	}
+	_, err := s.db.NewInsert().Model(&rows).Exec(ctx)
+	return err
+}
+
+// Execution loads an execution with its node runs.
+func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error) {
+	var r executionRow
+	q := s.db.NewSelect().Model(&r).Where("id = ?", id)
+	if workspaceID != "" {
+		q = q.Where("workspace_id = ?", workspaceID)
+	}
+	if err := q.Scan(ctx); err != nil {
+		return domain.Execution{}, notFound(err)
+	}
+	e := r.toDomain()
+	var runs []nodeRunRow
+	if err := s.db.NewSelect().Model(&runs).Where("execution_id = ?", id).Order("started_at ASC").Scan(ctx); err != nil {
+		return e, err
+	}
+	for _, nr := range runs {
+		e.NodeRuns = append(e.NodeRuns, domain.NodeRun{ID: nr.ID, ExecutionID: nr.ExecutionID, NodeID: nr.NodeID,
+			NodeName: nr.NodeName, Status: domain.ExecStatus(nr.Status), Input: nr.Input, Output: nr.Output,
+			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs})
+	}
+	return e, nil
+}
+
+// ExecutionFilter narrows ListExecutions.
+type ExecutionFilter struct {
+	WorkspaceID string
+	WorkflowID  string
+	Status      string
+	Limit       int
+	Before      *time.Time
+}
+
+// ExecutionSummary is the list view of an execution.
+type ExecutionSummary struct {
+	ID           string     `json:"id"`
+	WorkflowID   string     `json:"workflowId"`
+	WorkflowName string     `json:"workflowName"`
+	Status       string     `json:"status"`
+	Mode         string     `json:"mode"`
+	Error        string     `json:"error,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	StartedAt    *time.Time `json:"startedAt"`
+	FinishedAt   *time.Time `json:"finishedAt"`
+}
+
+// ListExecutions lists executions, newest first.
+func (s *Store) ListExecutions(ctx context.Context, f ExecutionFilter) ([]ExecutionSummary, error) {
+	if f.Limit <= 0 || f.Limit > 200 {
+		f.Limit = 50
+	}
+	var rows []ExecutionSummary
+	q := s.db.NewSelect().TableExpr("executions AS e").
+		ColumnExpr("e.id, e.workflow_id, e.status, e.mode, e.error, e.created_at, e.started_at, e.finished_at").
+		ColumnExpr("COALESCE(w.name, '') AS workflow_name").
+		Join("LEFT JOIN workflows AS w ON w.id = e.workflow_id").
+		Where("e.workspace_id = ?", f.WorkspaceID).Order("e.created_at DESC").Limit(int64(f.Limit))
+	if f.WorkflowID != "" {
+		q = q.Where("e.workflow_id = ?", f.WorkflowID)
+	}
+	if f.Status != "" {
+		q = q.Where("e.status = ?", f.Status)
+	}
+	if f.Before != nil {
+		q = q.Where("e.created_at < ?", f.Before.UTC())
+	}
+	if err := q.Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []ExecutionSummary{}
+	}
+	return rows, nil
+}
+
+// QueuedExecutionIDs returns executions waiting to run (oldest first).
+func (s *Store) QueuedExecutionIDs(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := s.db.NewSelect().Model((*executionRow)(nil)).Column("id").Where("status = ?", string(domain.StatusQueued)).
+		Order("created_at ASC").Scan(ctx, &ids)
+	return ids, err
+}
+
+// FailInterruptedExecutions marks executions left running by a crash.
+func (s *Store) FailInterruptedExecutions(ctx context.Context) (int64, error) {
+	res, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
+		Set("error = ?", "interrupted: the server stopped while this execution was running").
+		Set("finished_at = ?", now()).Where("status = ?", string(domain.StatusRunning)).Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// PurgeExecutions deletes executions older than the cutoff.
+func (s *Store) PurgeExecutions(ctx context.Context, before time.Time) error {
+	return s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		sub := tx.NewSelect().Model((*executionRow)(nil)).Column("id").Where("created_at < ?", before.UTC())
+		if _, err := tx.NewDelete().Model((*nodeRunRow)(nil)).Where("execution_id IN (?)", sub).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewDelete().Model((*executionRow)(nil)).Where("created_at < ?", before.UTC()).Exec(ctx)
+		return err
+	})
+}

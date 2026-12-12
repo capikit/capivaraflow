@@ -1,0 +1,42 @@
+// Package domain holds the core entities and pure business rules of llmflow.
+// It performs no I/O and depends on no other internal package.
+package domain
+
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
+
+// NewID returns a time-ordered UUIDv7 string, portable across all databases.
+func NewID() string {
+	return uuid.Must(uuid.NewV7()).String()
+}
+
+// Common errors shared by services and stores.
+var (
+	ErrNotFound     = errors.New("not found")
+	ErrConflict     = errors.New("conflict")
+	ErrForbidden    = errors.New("forbidden")
+	ErrUnauthorized = errors.New("unauthorized")
+	ErrInvalid      = errors.New("invalid input")
+)
+
+// ValidationError describes why an input was rejected.
+type ValidationError struct {
+	Field   string `json:"field,omitempty"`
+	Message string `json:"message"`
+}
+
+func (e *ValidationError) Error() string {
+	if e.Field != "" {
+		return e.Field + ": " + e.Message
+	}
+	return e.Message
+}
+
+// Unwrap lets errors.Is(err, ErrInvalid) match validation errors.
+func (e *ValidationError) Unwrap() error { return ErrInvalid }
+
+// Invalid builds a ValidationError.
+func Invalid(field, msg string) error { return &ValidationError{Field: field, Message: msg} }
