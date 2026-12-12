@@ -1,6 +1,6 @@
 # llmflow — Documento de Design
 
-> Status: **rascunho para aprovação** · Versão 0.1 · 2026-12-11
+> Status: **decisões fechadas** · Versão 0.2 · 2026-12-11
 
 ## 1. Visão
 
@@ -196,11 +196,42 @@ de blobs (disco local por padrão, S3 opcional) e referenciados nos itens.
 
 ### 5.2 Expressões
 
-Parâmetros aceitam expressões `{{ ... }}` avaliadas com **expr-lang/expr**: rápida, segura,
-nativa em Go e sem acesso a I/O. Variáveis disponíveis: `$json` (item atual),
-`$node["Nome"].json`, `$input`, `$env` (somente as variáveis permitidas), `$now`,
-`$execution`, `$vars` (variáveis do workspace). Lógica mais complexa vai para o bloco Code
-(JS via goja).
+Parâmetros aceitam expressões `{{ ... }}` em **JavaScript**, como no n8n, avaliadas com
+**goja** (interpretador JS em Go puro, licença MIT). O bloco Code usa o mesmo runtime.
+
+**Variáveis disponíveis:**
+- `$json`: item atual
+- `$input`: itens de entrada
+- `$node["Nome"].json`: saída de outro nó
+- `$env`: somente as variáveis permitidas pelo administrador
+- `$now` / `$today`: datas
+- `$execution`: dados da execução
+- `$vars`: variáveis do workspace
+
+Também há uma biblioteca de helpers (datas, strings, formatação, hashing) disponível nas
+expressões e no Code.
+
+**Desempenho:**
+- **Caminho rápido nativo:** expressões que são só acesso a campo (`{{ $json.cliente.nome }}`,
+  o caso mais comum) são resolvidas direto em Go, sem passar pelo interpretador.
+- **Compilação em cache:** cada expressão é compilada uma vez (`goja.Compile`) e reutilizada
+  em todos os itens.
+- **Pool de runtimes** (`sync.Pool`): evita criar um interpretador por avaliação. Cada
+  worker usa os seus, já que um runtime goja não é thread-safe.
+
+**Sandbox:**
+- Sem `require`, sistema de arquivos, rede ou processos: só os objetos que o motor injeta.
+- Timeout por avaliação, aplicado com `runtime.Interrupt`, mata loops infinitos.
+- Limite de tamanho de saída e de número de itens por nó. O goja não limita memória
+  diretamente, então esses limites e o timeout são a proteção.
+- Os segredos não são expostos ao JS. `$credential` só existe no runtime dos manifestos.
+
+**Validação:** quando a IA cria ou edita um nó, as expressões passam por uma checagem de
+sintaxe (compilação) antes de qualquer execução, e os erros voltam para o agente se
+corrigir.
+
+**Compatibilidade:** usar a mesma sintaxe do n8n deixa aberta uma funcionalidade futura de
+**importar workflows do n8n** (JSON). As expressões viriam quase sem conversão.
 
 ### 5.3 Execução do grafo e concorrência
 
@@ -494,7 +525,4 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 | Licença | Privado por enquanto, **com plano de abrir o código**. Só entram dependências com licença permissiva (MIT, BSD, Apache-2.0, MPL-2.0). Nada de AGPL, SSPL ou licenças "source-available" |
 | Endereço padrão | `127.0.0.1:7731` (configurável por `LLMFLOW_ADDRESS` / `LLMFLOW_PORT`) |
 | Arquivos binários | Disco local por padrão (`data/blobs`), com S3/MinIO opcional na fase 2 |
-
-### 16.2 Em aberto
-
-1. **Sintaxe de expressões:** expr-lang ou JavaScript (goja). Em discussão.
+| Expressões | JavaScript (goja), igual ao n8n, com caminho rápido nativo para acesso a campos (ver 5.2) |
