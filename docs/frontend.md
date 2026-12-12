@@ -23,7 +23,7 @@ src/
     login/, setup/
     (app)/+layout.svelte   top navigation bar; the editor route renders full screen
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
-    (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=)
+    (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
@@ -34,6 +34,7 @@ src/
     node-meta.ts           icon and category colour per node
     editor/                editor state and components
     workspace/             WorkflowCard, NameDialog, MoveDialog, WorkflowPicker, folder helpers
+    audit/                 ActivityLog: audit timeline of a project or workspace, filters, CSV export
 ```
 
 ## Editor

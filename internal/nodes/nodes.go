@@ -184,6 +184,9 @@ type Context interface {
 	// input and returns the items its last steps produced.
 	CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error)
 	Log(format string, args ...any)
+	// Audit records an action with an effect outside llmflow (a container
+	// created, an image removed…) in the project's audit trail.
+	Audit(action, target string, details map[string]any)
 	AllowLocalShell() bool
 }
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -109,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/folders", s.need(domain.ActEdit, s.createFolder))
 					r.Patch("/folders/{fid}", s.need(domain.ActEdit, s.updateFolder))
 					r.Delete("/folders/{fid}", s.need(domain.ActEdit, s.deleteFolder))
+					r.Get("/activity", s.need(domain.ActView, s.projectActivity))
 				})
 
 				r.Get("/workflows", s.need(domain.ActView, s.listWorkflows))
@@ -249,9 +251,39 @@ func userFrom(r *http.Request) domain.User {
 func wsID(r *http.Request) string { return chi.URLParam(r, "ws") }
 
 func (s *Server) audit(r *http.Request, action, target string, details map[string]any) {
-	if err := s.Store.Audit(r.Context(), wsID(r), userFrom(r).ID, "user", action, target, details); err != nil {
+	s.auditEvent(r, domain.AuditEvent{Action: action, Target: target, Details: details})
+}
+
+// auditWorkflow records an event about a workflow, so it shows in its project's activity.
+func (s *Server) auditWorkflow(r *http.Request, action string, wf domain.Workflow, details map[string]any) {
+	s.auditEvent(r, domain.AuditEvent{Action: action, Target: wf.ID, TargetName: wf.Name, WorkflowID: wf.ID,
+		ProjectID: wf.ProjectID, Details: details})
+}
+
+// auditEvent fills who, from where and through what, then stores the event.
+func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
+	if ev.WorkspaceID == "" {
+		ev.WorkspaceID = wsID(r)
+	}
+	if ev.UserID == "" {
+		ev.UserID = userFrom(r).ID
+	}
+	ev.IP = clientIP(r)
+	ev.Via = "ui"
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		ev.Via = "api-key"
+	}
+	if err := s.Store.Audit(r.Context(), ev); err != nil {
 		s.Log.Warn("audit failed", "error", err)
 	}
+}
+
+func clientIP(r *http.Request) string {
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return host
 }
 
 // --- JSON helpers -----------------------------------------------------------

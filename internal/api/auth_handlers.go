@@ -104,7 +104,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.startSession(w, r, u.ID)
-	_ = s.Store.Audit(r.Context(), "", u.ID, "user", "auth.login", u.Email, nil)
+	_ = s.Store.Audit(r.Context(), domain.AuditEvent{UserID: u.ID, Actor: domain.ActorUser, Action: "auth.login", Target: u.Email, IP: clientIP(r), Via: "ui"})
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }
 
@@ -350,10 +350,5 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
-	es, err := s.Store.ListAudit(r.Context(), wsID(r), 200)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, es)
+	s.writeAudit(w, r, domain.AuditQuery{WorkspaceID: wsID(r), ProjectID: r.URL.Query().Get("projectId")})
 }

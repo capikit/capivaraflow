@@ -68,7 +68,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "project.create", p.ID, map[string]any{"name": p.Name})
+	s.auditEvent(r, domain.AuditEvent{Action: "project.create", Target: p.ID, TargetName: p.Name, ProjectID: p.ID})
 	writeJSON(w, http.StatusCreated, p)
 }
 
@@ -131,6 +131,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "project.update", Target: p.ID, TargetName: p.Name, ProjectID: p.ID})
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -152,7 +153,7 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "project.delete", p.ID, map[string]any{"name": p.Name})
+	s.auditEvent(r, domain.AuditEvent{Action: "project.delete", Target: p.ID, TargetName: p.Name, ProjectID: p.ID})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -186,6 +187,7 @@ func (s *Server) createFolder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "folder.create", Target: f.ID, TargetName: f.Name, ProjectID: f.ProjectID})
 	writeJSON(w, http.StatusCreated, f)
 }
 
@@ -235,6 +237,7 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "folder.update", Target: f.ID, TargetName: f.Name, ProjectID: f.ProjectID})
 	writeJSON(w, http.StatusOK, f)
 }
 
@@ -247,6 +250,7 @@ func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "folder.delete", Target: chi.URLParam(r, "fid"), ProjectID: p.ID})
 	w.WriteHeader(http.StatusNoContent)
 }
 

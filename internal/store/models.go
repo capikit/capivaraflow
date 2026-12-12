@@ -117,6 +117,7 @@ type nodeRunRow struct {
 	StartedAt     time.Time                `bun:",notnull"`
 	FinishedAt    *time.Time               `bun:",nullzero"`
 	DurationMs    int64                    `bun:",notnull,default:0"`
+	Logs          []domain.LogLine         `bun:",type:json"`
 }
 
 type credentialRow struct {
@@ -170,8 +171,14 @@ type auditRow struct {
 	bun.BaseModel `bun:"table:audit_log"`
 	ID            string         `bun:",pk,type:varchar(64)"`
 	WorkspaceID   string         `bun:",notnull,type:varchar(64),default:''"`
+	ProjectID     string         `bun:",notnull,type:varchar(64),default:''"`
+	WorkflowID    string         `bun:",notnull,type:varchar(64),default:''"`
+	ExecutionID   string         `bun:",notnull,type:varchar(64),default:''"`
 	UserID        string         `bun:",notnull,type:varchar(64),default:''"`
 	Actor         string         `bun:",notnull,type:varchar(16)"`
+	TargetName    string         `bun:",notnull,type:varchar(200),default:''"`
+	IP            string         `bun:",notnull,type:varchar(64),default:''"`
+	Via           string         `bun:",notnull,type:varchar(16),default:''"`
 	Action        string         `bun:",notnull,type:varchar(64)"`
 	Target        string         `bun:",notnull,type:varchar(200),default:''"`
 	Details       map[string]any `bun:",type:json"`

@@ -57,7 +57,29 @@ Workspace roles and their actions (`domain/user.go`):
 | viewer | ✓ | | | | |
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
-Sensitive actions are written to the audit log.
+## Audit trail and logs
+
+Every action with an effect is written to the audit log (`audit_log`,
+`domain.AuditEvent`) with who (`actor`: user, agent, workflow, system; the user behind
+it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on what
+(`target`, `targetName`) and where (workspace, project, workflow, execution):
+- people: workflow create/edit/save/move/delete, publish, activate, restore, run, stop;
+  projects and folders; connections; members; sign-in;
+- the assistant: each change it applies to a workflow and each run it starts;
+- workflows: every infrastructure change a node makes (`infra.*`: containers created,
+  recreated, started, stopped, removed, commands executed, images pulled, networks and
+  volumes created or removed, SSH and local shell commands). Nodes call
+  `Context.Audit`; idempotent operations that change nothing record nothing.
+
+Events about a workflow carry its project, so each project has its own activity
+(`GET /projects/{id}/activity`, tab *Activity* on the project page). The workspace
+trail (`GET /audit`, Settings) needs the member-management permission. Both accept
+`workflowId`, `actor`, `action` (prefix), `before`, `limit`, and `format=csv` for an
+export (cells are guarded against spreadsheet formula injection).
+
+What a step logs (`console.log`, `print`, stderr of container code, node messages) is
+stored with its run (`NodeRun.Logs`, at most 1000 lines of 4000 characters) and shown in
+the step's *Logs* tab.
 
 ## Execution safety
 

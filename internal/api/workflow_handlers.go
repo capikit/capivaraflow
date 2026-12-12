@@ -78,7 +78,7 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "workflow.create", wf.ID, map[string]any{"name": wf.Name})
+	s.auditWorkflow(r, "workflow.create", *wf, nil)
 	writeJSON(w, http.StatusCreated, wf)
 }
 
@@ -133,17 +133,31 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	changes := map[string]any{}
+	if in.ProjectID != nil || in.FolderID != nil {
+		changes["projectId"], changes["folderId"] = wf.ProjectID, wf.FolderID
+	}
+	if in.Name != nil {
+		changes["name"] = wf.Name
+	}
+	if in.Description != nil {
+		changes["description"] = true
+	}
+	s.auditWorkflow(r, "workflow.update", wf, changes)
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.meta", map[string]any{"name": wf.Name, "description": wf.Description})
 	writeJSON(w, http.StatusOK, wf)
 }
 
 func (s *Server) deleteWorkflow(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := s.Store.DeleteWorkflow(r.Context(), wsID(r), id); err != nil {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Store.DeleteWorkflow(r.Context(), wsID(r), wf.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "workflow.delete", id, nil)
+	s.auditWorkflow(r, "workflow.delete", wf, nil)
 	s.reloadTriggers()
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -177,6 +191,7 @@ func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditWorkflow(r, "workflow.save", wf, map[string]any{"revision": rev, "nodes": len(g.Nodes)})
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": g, "revision": rev, "by": "user", "userId": userFrom(r).ID})
 	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": g})
 }
@@ -208,6 +223,11 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		ops := make([]string, 0, len(in.Operations))
+		for _, o := range in.Operations {
+			ops = append(ops, string(o.Op))
+		}
+		s.auditWorkflow(r, "workflow.patch", wf, map[string]any{"revision": rev, "ops": ops})
 		s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "user", "userId": userFrom(r).ID})
 		writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": next, "created": res.CreatedNodeIDs})
 		return
@@ -261,7 +281,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		}
 		wf.Active = true
 	}
-	s.audit(r, "workflow.publish", wf.ID, map[string]any{"version": v.Number})
+	s.auditWorkflow(r, "workflow.publish", wf, map[string]any{"version": v.Number, "message": in.Message})
 	s.reloadTriggers()
 	wf.PublishedVersionID = &v.ID
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active})
@@ -287,7 +307,7 @@ func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.audit(r, "workflow.activate", wf.ID, map[string]any{"active": in.Active})
+	s.auditWorkflow(r, "workflow.activate", wf, map[string]any{"active": in.Active})
 	s.reloadTriggers()
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.activated", map[string]any{"active": in.Active})
 	writeJSON(w, http.StatusOK, map[string]any{"active": in.Active})
@@ -320,6 +340,7 @@ func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditWorkflow(r, "workflow.restore", wf, map[string]any{"version": v.Number})
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": v.Graph, "revision": rev, "by": "user"})
 	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": v.Graph})
 }
@@ -344,6 +365,8 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "execution.start", Target: wf.ID, TargetName: wf.Name, WorkflowID: wf.ID,
+		ProjectID: wf.ProjectID, ExecutionID: ex.ID, Details: map[string]any{"startNode": in.StartNode}})
 	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
 }
 
@@ -481,7 +504,11 @@ func (s *Server) stopExecution(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stopped": s.Engine.Cancel(ex.ID)})
+	stopped := s.Engine.Cancel(ex.ID)
+	if stopped {
+		s.auditEvent(r, domain.AuditEvent{Action: "execution.stop", Target: ex.ID, WorkflowID: ex.WorkflowID, ExecutionID: ex.ID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stopped": stopped})
 }
 
 // --- events (SSE) -----------------------------------------------------------

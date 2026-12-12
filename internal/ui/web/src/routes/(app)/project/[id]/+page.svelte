@@ -17,12 +17,15 @@
 	import NameDialog from '#lib/workspace/NameDialog.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
 	import { folderPath, childrenOf } from '#lib/workspace/folders.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 
 	// A project is browsed like a repository: a folder tree on the left, the
 	// current folder's subfolders and workflows on the right. The open folder
 	// lives in the URL (?folder=) so it survives reloads and can be linked.
 	const id = $derived(page.params.id!);
 	const folderId = $derived(page.url.searchParams.get('folder') ?? '');
+	const tab = $derived(page.url.searchParams.get('tab') === 'activity' ? 'activity' : 'workflows');
 	let view = $state<ProjectView | null>(null);
 	let q = $state('');
 	let failed = $state('');
@@ -208,6 +211,18 @@
 					{/if}
 				</div>
 
+				{#if !current}
+					<Tabs.Root value={tab} onValueChange={(v) => goto(v === 'activity' ? '?tab=activity' : `/project/${id}`)} class="mt-4">
+						<Tabs.List variant="line">
+							<Tabs.Trigger value="workflows">{t('Workflows')}</Tabs.Trigger>
+							<Tabs.Trigger value="activity">{t('Activity')}</Tabs.Trigger>
+						</Tabs.List>
+					</Tabs.Root>
+				{/if}
+
+				{#if tab === 'activity' && !current}
+					<div class="mt-5"><ActivityLog projectId={id} /></div>
+				{:else}
 				<InputGroup.Root class="mt-5 max-w-xs">
 					<InputGroup.Input placeholder={t('Search this project')} bind:value={q} aria-label={t('Search')} />
 					<InputGroup.Addon><Search /></InputGroup.Addon>
@@ -258,6 +273,7 @@
 							<Empty.Content><Button size="sm" onclick={newWorkflow}><Plus data-icon="inline-start" />{t('New workflow')}</Button></Empty.Content>
 						{/if}
 					</Empty.Root>
+				{/if}
 				{/if}
 			{/if}
 		</div>

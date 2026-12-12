@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { X, Play, Pin, PinOff, BookOpen, Plus, ArrowDownToLine, ArrowUpFromLine } from '@lucide/svelte';
+	import { X, Play, Pin, PinOff, BookOpen, Plus, ArrowDownToLine, ArrowUpFromLine, ScrollText } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -13,7 +13,7 @@
 	import { api } from '#lib/api.js';
 	import { nodeType, wsPath, can } from '#lib/session.svelte.js';
 	import { iconFor, catColor } from '#lib/node-meta.js';
-	import { t, duration } from '#lib/i18n/index.svelte.js';
+	import { t, duration, i18n } from '#lib/i18n/index.svelte.js';
 	import type { Credential, Item } from '#lib/types.js';
 	import { editorUI } from './context';
 	import ParamField from './ParamField.svelte';
@@ -220,12 +220,15 @@
 				</Tabs.Root>
 			</Resizable.Pane>
 			<Resizable.Handle />
-			<Resizable.Pane defaultSize={42} minSize={15} class="flex flex-col bg-muted/30">
-				<Tabs.Root bind:value={dataTab} class="flex min-h-0 flex-1 flex-col gap-0">
-					<div class="flex items-center gap-2 border-b px-3">
+			<Resizable.Pane defaultSize={42} minSize={15} class="flex flex-col overflow-hidden bg-muted/30">
+				<Tabs.Root bind:value={dataTab} class="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
+					<div class="flex min-w-0 items-center gap-2 overflow-x-auto border-b px-3 [scrollbar-width:none]">
 						<Tabs.List variant="line">
 							<Tabs.Trigger value="input"><ArrowDownToLine />{t('Input')}</Tabs.Trigger>
 							<Tabs.Trigger value="output"><ArrowUpFromLine />{t('Output')}</Tabs.Trigger>
+							{#if run?.logs?.length}
+								<Tabs.Trigger value="logs"><ScrollText />{t('Logs')}<Badge variant="secondary" class="h-4 px-1 tabular-nums">{run.logs.length}</Badge></Tabs.Trigger>
+							{/if}
 						</Tabs.List>
 						<div class="flex-1"></div>
 						{#if dataTab === 'output'}
@@ -258,6 +261,20 @@
 								</Alert.Root>
 							{/if}
 							<DataView items={output} empty={t('no.output')} />
+						</Tabs.Content>
+						<Tabs.Content value="logs">
+							{#if run?.logs?.length}
+								<ol class="px-3 font-mono text-xs leading-relaxed">
+									{#each run.logs as l, i (i)}
+										<li class="border-b border-border/50 py-1.5 last:border-0">
+											<time class="block text-[10px] text-muted-foreground tabular-nums" datetime={l.time}>{new Date(l.time).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
+											<span class="block break-words whitespace-pre-wrap">{l.message}</span>
+										</li>
+									{/each}
+								</ol>
+							{:else}
+								<p class="px-3 text-sm text-muted-foreground">{t('no.logs')}</p>
+							{/if}
 						</Tabs.Content>
 					</div>
 				</Tabs.Root>

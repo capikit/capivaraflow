@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"llmflow/internal/docker"
 	"llmflow/internal/domain"
@@ -23,6 +24,7 @@ type nodeContext struct {
 	desc    nodes.Descriptor
 	in      map[string][]domain.Item
 	outputs map[string][]domain.Item
+	logs    *logBuffer
 }
 
 func (c *nodeContext) Ctx() context.Context             { return c.ctx }
@@ -178,7 +180,7 @@ func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
 		env.JSON = nil
 	}
 	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
-		c.Log("console: %s", s)
+		c.Log("%s", s)
 	})
 }
 
@@ -231,7 +233,27 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 }
 
 func (c *nodeContext) Log(format string, args ...any) {
-	c.eng.log.Debug(fmt.Sprintf(format, args...), slog.String("node", c.node.Name), slog.String("execution", c.ex.ID))
+	msg := fmt.Sprintf(format, args...)
+	c.logs.add(msg)
+	c.eng.log.Debug(msg, slog.String("node", c.node.Name), slog.String("execution", c.ex.ID))
+}
+
+// Audit records an action a node performed (an infrastructure change, …)
+// in the audit trail of the workflow's project.
+func (c *nodeContext) Audit(action, target string, details map[string]any) {
+	if details == nil {
+		details = map[string]any{}
+	}
+	details["node"] = c.node.Name
+	details["mode"] = string(c.ex.Mode)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.eng.store.Audit(ctx, domain.AuditEvent{WorkspaceID: c.ex.WorkspaceID, WorkflowID: c.ex.WorkflowID,
+		ExecutionID: c.ex.ID, UserID: c.ex.CreatedBy, Actor: domain.ActorWorkflow, Action: action, Target: target,
+		TargetName: target, Details: details}); err != nil {
+		c.eng.log.Warn("audit failed", "error", err)
+	}
+	c.logs.add(fmt.Sprintf("%s %s", action, target))
 }
 
 func (c *nodeContext) CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error) {

@@ -31,6 +31,7 @@ type Store interface {
 	FailInterruptedExecutions(ctx context.Context) (int64, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
+	Audit(ctx context.Context, ev domain.AuditEvent) error
 	Version(ctx context.Context, id string) (domain.WorkflowVersion, error)
 }
 
@@ -460,8 +461,10 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 		}
 	}
 
-	out, err := e.callNode(ctx, ex, node, in, outputs)
+	logs := &logBuffer{}
+	out, err := e.callNode(ctx, ex, node, in, outputs, logs)
 	end := time.Now()
+	run.Logs = logs.lines()
 	run.FinishedAt = &end
 	run.DurationMs = end.Sub(start).Milliseconds()
 	counts := map[string]int{}
@@ -483,7 +486,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	return nodeResult{nodeID: node.ID, out: out, run: run}
 }
 
-func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item) (nodes.Result, error) {
+func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item, logs *logBuffer) (nodes.Result, error) {
 	typ, ok := e.reg.Get(node.Type)
 	if !ok {
 		return nil, fmt.Errorf("unknown node type %q", node.Type)
@@ -496,7 +499,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	if node.Disabled {
 		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
 	}
-	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs}
+	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs}
 	attempts := node.RetryOnFail + 1
 	if attempts > 5 {
 		attempts = 5

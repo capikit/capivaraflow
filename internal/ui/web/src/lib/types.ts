@@ -22,7 +22,7 @@ export type ExecStatus = 'queued' | 'running' | 'success' | 'error' | 'canceled'
 export type Item = Record<string, unknown>;
 export interface NodeRun {
 	id: string; nodeId: string; nodeName: string; status: ExecStatus; input: Item[] | null;
-	output: Record<string, Item[]> | null; error?: string; startedAt: string; durationMs: number;
+	output: Record<string, Item[]> | null; error?: string; startedAt: string; durationMs: number; logs?: LogLine[];
 }
 export interface Execution {
 	id: string; workflowId: string; status: ExecStatus; mode: string; graph: Graph; error?: string;
@@ -74,3 +74,9 @@ export interface Project { id: string; workspaceId: string; name: string; descri
 export interface ProjectSummary extends Project { workflows: number; folders: number }
 export interface Folder { id: string; projectId: string; parentId: string; name: string; createdAt: string }
 export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[] }
+export interface LogLine { time: string; message: string }
+export interface AuditEvent {
+	id: string; workspaceId: string; projectId?: string; workflowId?: string; executionId?: string;
+	userId?: string; userName?: string; actor: 'user' | 'agent' | 'workflow' | 'system'; action: string;
+	target?: string; targetName?: string; ip?: string; via?: string; details?: Record<string, any>; createdAt: string;
+}

@@ -316,7 +316,8 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		}
 		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "agent",
 			"summary": summary, "changed": changed})
-		_ = r.a.store.Audit(r.ctx, r.wsID, r.user.ID, "agent", "workflow.patch", r.wfID, map[string]any{"summary": summary, "ops": len(ops)})
+		_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+			Action: "workflow.patch", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant", Details: map[string]any{"summary": summary, "ops": len(ops)}})
 		created := map[string]string{}
 		for idx, id := range res.CreatedNodeIDs {
 			created[fmt.Sprint(idx)] = id
@@ -423,6 +424,8 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 	if td, ok := in["triggerData"].(map[string]any); ok {
 		ex.TriggerData = td
 	}
+	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+		Action: "execution.start", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant"})
 	if err := r.a.eng.Submit(r.ctx, ex); err != nil {
 		return nil, err
 	}

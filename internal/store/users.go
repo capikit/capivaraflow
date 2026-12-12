@@ -281,33 +281,82 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) er
 // --- audit & settings -----------------------------------------------------
 
 // Audit records an auditable action. Failures are returned but callers
-// usually just log them.
-func (s *Store) Audit(ctx context.Context, workspaceID, userID, actor, action, target string, details map[string]any) error {
-	_, err := s.db.NewInsert().Model(&auditRow{ID: domain.NewID(), WorkspaceID: workspaceID, UserID: userID,
-		Actor: actor, Action: action, Target: target, Details: details, CreatedAt: now()}).Exec(ctx)
+// Audit records an event. When only the workflow is known, its project is
+// looked up so the event shows in the project's activity.
+func (s *Store) Audit(ctx context.Context, ev domain.AuditEvent) error {
+	if ev.WorkflowID != "" && (ev.ProjectID == "" || ev.Actor == domain.ActorWorkflow) {
+		var w workflowRow
+		if err := s.db.NewSelect().Model(&w).Column("project_id", "name").Where("id = ?", ev.WorkflowID).Scan(ctx); err == nil {
+			if ev.ProjectID == "" {
+				ev.ProjectID = w.ProjectID
+			}
+			if ev.TargetName == "" && (ev.Target == "" || ev.Target == ev.WorkflowID) {
+				ev.TargetName = w.Name
+			}
+			if ev.Actor == domain.ActorWorkflow {
+				if ev.Details == nil {
+					ev.Details = map[string]any{}
+				}
+				ev.Details["workflow"] = w.Name
+			}
+		}
+	}
+	if ev.Actor == "" {
+		ev.Actor = domain.ActorUser
+	}
+	_, err := s.db.NewInsert().Model(&auditRow{ID: domain.NewID(), WorkspaceID: ev.WorkspaceID, ProjectID: ev.ProjectID,
+		WorkflowID: ev.WorkflowID, ExecutionID: ev.ExecutionID, UserID: ev.UserID, Actor: ev.Actor, Action: ev.Action,
+		Target: ev.Target, TargetName: truncName(ev.TargetName), IP: ev.IP, Via: ev.Via, Details: ev.Details, CreatedAt: now()}).Exec(ctx)
 	return err
 }
 
-// AuditEntry is a row of the audit log.
-type AuditEntry struct {
-	ID        string         `json:"id"`
-	UserID    string         `json:"userId"`
-	Actor     string         `json:"actor"`
-	Action    string         `json:"action"`
-	Target    string         `json:"target"`
-	Details   map[string]any `json:"details"`
-	CreatedAt time.Time      `json:"createdAt"`
+func truncName(s string) string {
+	if len(s) > 200 {
+		return s[:200]
+	}
+	return s
 }
 
-// ListAudit returns the latest audit entries of a workspace.
-func (s *Store) ListAudit(ctx context.Context, workspaceID string, limit int) ([]AuditEntry, error) {
+// AuditEntry is kept as the list type for older callers.
+type AuditEntry = domain.AuditEvent
+
+// ListAudit returns events matching q, newest first, with user names.
+func (s *Store) ListAudit(ctx context.Context, q domain.AuditQuery) ([]domain.AuditEvent, error) {
+	if q.Limit <= 0 || q.Limit > 1000 {
+		q.Limit = 200
+	}
 	var rows []auditRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Limit(int64(limit)).Scan(ctx); err != nil {
+	sel := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", q.WorkspaceID)
+	if q.ProjectID != "" {
+		sel = sel.Where("project_id = ?", q.ProjectID)
+	}
+	if q.WorkflowID != "" {
+		sel = sel.Where("workflow_id = ?", q.WorkflowID)
+	}
+	if q.Actor != "" {
+		sel = sel.Where("actor = ?", q.Actor)
+	}
+	if q.ActionPrefix != "" {
+		sel = sel.Where("action LIKE ?", q.ActionPrefix+"%")
+	}
+	if !q.Before.IsZero() {
+		sel = sel.Where("created_at < ?", q.Before)
+	}
+	if err := sel.Order("created_at DESC").Limit(int64(q.Limit)).Scan(ctx); err != nil {
 		return nil, err
 	}
-	out := make([]AuditEntry, len(rows))
+	names := map[string]string{}
+	out := make([]domain.AuditEvent, len(rows))
 	for i, r := range rows {
-		out[i] = AuditEntry{ID: r.ID, UserID: r.UserID, Actor: r.Actor, Action: r.Action, Target: r.Target, Details: r.Details, CreatedAt: r.CreatedAt}
+		if _, ok := names[r.UserID]; !ok && r.UserID != "" {
+			var u userRow
+			if err := s.db.NewSelect().Model(&u).Column("name").Where("id = ?", r.UserID).Scan(ctx); err == nil {
+				names[r.UserID] = u.Name
+			}
+		}
+		out[i] = domain.AuditEvent{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, WorkflowID: r.WorkflowID,
+			ExecutionID: r.ExecutionID, UserID: r.UserID, UserName: names[r.UserID], Actor: r.Actor, Action: r.Action,
+			Target: r.Target, TargetName: r.TargetName, IP: r.IP, Via: r.Via, Details: r.Details, CreatedAt: r.CreatedAt}
 	}
 	return out, nil
 }

@@ -12,6 +12,8 @@ commits.
   - subagents (researcher, tester, reviewer);
   - providers: Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI.
 - Multi-user, workspaces, RBAC, API keys, audit log.
+- Per-project activity (audit of edits, runs and infrastructure changes, CSV export) and
+  stored step logs.
 - Envelope-encrypted vault with the master key from the environment.
 - Own visual identity with three themes; i18n en/pt-BR/es.
 - Editor undo/redo (including the assistant's changes); embedded code editor

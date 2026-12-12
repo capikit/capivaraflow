@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import { Plus, Trash2, Copy } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
@@ -285,6 +286,13 @@
 			{/if}
 		{/snippet}
 		{@render section(t('Members'), '', membersList)}
+
+		{#if can('members')}
+			{#snippet activity()}
+				<ActivityLog />
+			{/snippet}
+			{@render section(t('Activity'), t('activity.workspace.body'), activity)}
+		{/if}
 
 		{#if session.user?.isAdmin}
 			{#snippet usersList()}

@@ -57,6 +57,7 @@ func sshCommand() nodes.Node {
 			if err != nil {
 				return nil, err
 			}
+			c.Audit("infra.ssh.command", host, map[string]any{"command": truncate(cmd, 500), "exitCode": res["exitCode"]})
 			if failOnErr && res["exitCode"].(int) != 0 {
 				return nil, fmt.Errorf("command exited with %d on %s: %s", res["exitCode"], host, truncate(res["stderr"].(string), 400))
 			}
@@ -192,6 +193,7 @@ func shellCommand() nodes.Node {
 				}
 				code = ee.ExitCode()
 			}
+			c.Audit("infra.shell.command", "local", map[string]any{"command": truncate(cmdline, 500), "exitCode": code})
 			if failOnErr && code != 0 {
 				return nil, fmt.Errorf("command exited with %d: %s", code, truncate(se.String(), 400))
 			}

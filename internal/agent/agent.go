@@ -36,7 +36,7 @@ type Store interface {
 	ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]store.WorkflowSummary, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
-	Audit(ctx context.Context, workspaceID, userID, actor, action, target string, details map[string]any) error
+	Audit(ctx context.Context, ev domain.AuditEvent) error
 }
 
 // Options are chosen by the user per message.

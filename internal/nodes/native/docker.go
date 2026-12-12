@@ -141,6 +141,7 @@ func dockerContainer() nodes.Node {
 				if err != nil {
 					return nil, err
 				}
+				c.Audit("infra.container.removed", name, nil)
 				return []domain.Item{{"name": name, "changed": true, "action": "removed"}}, nil
 			case "start", "stop", "restart":
 				before, err := cli.InspectContainer(ctx, name)
@@ -163,6 +164,8 @@ func dockerContainer() nodes.Node {
 				}
 				if !changed {
 					action = "unchanged"
+				} else {
+					c.Audit("infra.container."+action, name, nil)
 				}
 				after, err := cli.InspectContainer(ctx, name)
 				if err != nil {
@@ -303,6 +306,9 @@ func runContainer(c nodes.Context, cli *docker.Client, i int, name string) ([]do
 			}
 			item := toItem(d)
 			item["changed"], item["action"] = action != "unchanged", action
+			if action == "started" {
+				c.Audit("infra.container.started", name, map[string]any{"image": spec.Image})
+			}
 			return []domain.Item{item}, nil
 		}
 		if existing.Labels[docker.LabelManaged] != "true" {
@@ -332,6 +338,14 @@ func runContainer(c nodes.Context, cli *docker.Client, i int, name string) ([]do
 	}
 	item := toItem(d)
 	item["changed"], item["action"] = true, action
+	details := map[string]any{"image": spec.Image}
+	if len(spec.Ports) > 0 {
+		details["ports"] = spec.Ports
+	}
+	if spec.Network != "" {
+		details["network"] = spec.Network
+	}
+	c.Audit("infra.container."+action, name, details)
 	return []domain.Item{item}, nil
 }
 
@@ -387,6 +401,7 @@ func dockerExec() nodes.Node {
 			if err != nil {
 				return nil, err
 			}
+			c.Audit("infra.container.exec", strings.TrimSpace(name), map[string]any{"command": truncate(cmd, 500), "exitCode": res.ExitCode})
 			if failOnErr && res.ExitCode != 0 {
 				return nil, fmt.Errorf("command exited with %d: %s", res.ExitCode, truncate(res.Stderr+res.Stdout, 400))
 			}
@@ -444,11 +459,15 @@ func dockerImage() nodes.Node {
 				if errors.Is(err, docker.ErrNotFound) {
 					return []domain.Item{{"image": ref, "changed": false}}, nil
 				}
+				if err == nil {
+					c.Audit("infra.image.removed", ref, nil)
+				}
 				return []domain.Item{{"image": ref, "changed": err == nil}}, err
 			}
 			if err := cli.PullImage(c.Ctx(), ref, auth); err != nil {
 				return nil, err
 			}
+			c.Audit("infra.image.pulled", ref, nil)
 			return []domain.Item{{"image": ref, "pulled": true}}, nil
 		})
 		if err != nil {
@@ -505,6 +524,9 @@ func dockerNetwork() nodes.Node {
 				if errors.Is(err, docker.ErrNotFound) {
 					return []domain.Item{{"name": name, "changed": false}}, nil
 				}
+				if err == nil {
+					c.Audit("infra.network.removed", name, nil)
+				}
 				return []domain.Item{{"name": name, "changed": err == nil}}, err
 			case "connect", "disconnect":
 				ct, err := c.String("container", i)
@@ -528,6 +550,9 @@ func dockerNetwork() nodes.Node {
 			default:
 				internal, _ := c.Bool("internal", i)
 				created, err := cli.EnsureNetwork(ctx, name, map[string]string{docker.LabelManaged: "true", docker.LabelWorkspace: c.WorkspaceID()}, internal)
+				if created {
+					c.Audit("infra.network.created", name, map[string]any{"internal": internal})
+				}
 				return []domain.Item{{"name": name, "changed": created}}, err
 			}
 		})
@@ -578,9 +603,15 @@ func dockerVolume() nodes.Node {
 				if errors.Is(err, docker.ErrNotFound) {
 					return []domain.Item{{"name": name, "changed": false}}, nil
 				}
+				if err == nil {
+					c.Audit("infra.volume.removed", name, nil)
+				}
 				return []domain.Item{{"name": name, "changed": err == nil}}, err
 			}
 			created, err := cli.EnsureVolume(c.Ctx(), name, map[string]string{docker.LabelManaged: "true", docker.LabelWorkspace: c.WorkspaceID()})
+			if created {
+				c.Audit("infra.volume.created", name, nil)
+			}
 			return []domain.Item{{"name": name, "changed": created}}, err
 		})
 		if err != nil {

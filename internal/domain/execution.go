@@ -69,4 +69,5 @@ type NodeRun struct {
 	StartedAt   time.Time         `json:"startedAt"`
 	FinishedAt  *time.Time        `json:"finishedAt"`
 	DurationMs  int64             `json:"durationMs"`
+	Logs        []LogLine         `json:"logs,omitempty"`
 }

@@ -66,7 +66,7 @@ func (s *Store) SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error {
 		}
 		rows[i] = nodeRunRow{ID: r.ID, ExecutionID: r.ExecutionID, NodeID: r.NodeID, NodeName: r.NodeName,
 			Status: string(r.Status), Input: r.Input, Output: r.Output, Error: trunc(r.Error),
-			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt, DurationMs: r.DurationMs}
+			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt, DurationMs: r.DurationMs, Logs: r.Logs}
 	}
 	_, err := s.db.NewInsert().Model(&rows).Exec(ctx)
 	return err
@@ -90,7 +90,7 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	for _, nr := range runs {
 		e.NodeRuns = append(e.NodeRuns, domain.NodeRun{ID: nr.ID, ExecutionID: nr.ExecutionID, NodeID: nr.NodeID,
 			NodeName: nr.NodeName, Status: domain.ExecStatus(nr.Status), Input: nr.Input, Output: nr.Output,
-			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs})
+			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs, Logs: nr.Logs})
 	}
 	return e, nil
 }
