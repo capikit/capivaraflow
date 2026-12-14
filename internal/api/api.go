@@ -241,6 +241,7 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/routes", s.need(domain.ActEdit, s.saveRoute))
 				r.Put("/routes/{rid}", s.need(domain.ActEdit, s.saveRoute))
 				r.Delete("/routes/{rid}", s.need(domain.ActEdit, s.deleteRoute))
+				r.Get("/routes/{rid}/check", s.need(domain.ActView, s.checkRoute))
 				r.Get("/jobs", s.need(domain.ActView, s.listJobs))
 				r.Post("/jobs", s.need(domain.ActEdit, s.saveJob))
 				r.Route("/jobs/{jid}", func(r chi.Router) {

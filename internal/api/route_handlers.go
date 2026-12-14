@@ -1,11 +1,13 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
 	"llmflow/internal/domain"
+	"llmflow/internal/infra"
 )
 
 func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
@@ -58,4 +60,24 @@ func (s *Server) deleteRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "route.delete", Target: rt.Name, TargetName: rt.Name, ProjectID: rt.ProjectID})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// checkRoute sends a test GET through a route, as a visitor would
+// (?path= below the route's prefix), and returns the answer.
+func (s *Server) checkRoute(w http.ResponseWriter, r *http.Request) {
+	rt, err := s.Store.Route(r.Context(), wsID(r), chi.URLParam(r, "rid"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	c, err := s.Infra.CheckRoute(r.Context(), rt.WorkspaceID, rt.Name, r.URL.Query().Get("path"))
+	if errors.Is(err, infra.ErrUnavailable) {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }

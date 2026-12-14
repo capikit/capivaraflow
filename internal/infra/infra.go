@@ -67,9 +67,19 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 			svc.ProjectID = cur.ProjectID
 		}
 		svc.CreatedBy, svc.WorkflowID = cur.CreatedBy, cur.WorkflowID
+		keepRestart(&svc, cur)
 	}
 	svc.ID, svc.ProjectID = "", m.defaultProject(ctx, svc.WorkspaceID, svc.ProjectID)
 	return m.Orch.Apply(ctx, svc)
+}
+
+// keepRestart carries the last restart over to a definition that does not
+// say (a file or form never does): it is part of the spec hash, so losing
+// it would replace every copy again and make an unchanged file "updated".
+func keepRestart(svc *domain.Service, cur domain.Service) {
+	if svc.RestartedAt == nil {
+		svc.RestartedAt = cur.RestartedAt
+	}
 }
 
 // SaveRoute creates or replaces a route (by name) after checking that its
@@ -174,6 +184,9 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		svc.WorkspaceID, svc.CreatedBy, res.Name = ws, userID, svc.Name
 		cur, getErr := m.Store.Service(ctx, ws, svc.Name)
 		exists := getErr == nil
+		if exists {
+			keepRestart(&svc, cur)
+		}
 		if exists && cur.SameDesired(svc) || dryRun {
 			return done(exists, exists && cur.SameDesired(svc))
 		}

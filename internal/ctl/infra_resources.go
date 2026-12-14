@@ -1,0 +1,1127 @@
+package ctl
+
+// The infrastructure resources of a workspace from the terminal:
+// applications, routes and jobs (and image definitions), with the same
+// REST calls the Infrastructure page makes, plus apply and export of their
+// YAML files. Nothing here changes state except through /api/v1.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/manifest"
+)
+
+// labelJob marks a job's containers (jobs.LabelJob, not imported so the
+// client does not pull in the job runner).
+const labelJob = "io.llmflow.job"
+
+// infraKinds are the kinds of file /infra/apply takes.
+var infraKinds = []string{"application", "route", "job", "image"}
+
+// resourceCommands are the subcommands of `llmflow infra` for applications,
+// routes, jobs, apply and export.
+func resourceCommands() []*cobra.Command {
+	return []*cobra.Command{appsCmd(), routesCmd(), jobsCmd(), infraApplyCmd(""), infraExportCmd()}
+}
+
+// --- apply and export -------------------------------------------------------
+
+// splitDocs cuts a YAML stream at its "---" lines, dropping empty documents,
+// so one file can hold several resources (as `infra export` writes them).
+func splitDocs(data []byte) [][]byte {
+	var docs [][]byte
+	var cur []string
+	flush := func() {
+		doc := strings.Join(cur, "\n")
+		if strings.TrimSpace(doc) != "" {
+			docs = append(docs, []byte(strings.TrimRight(doc, "\n")+"\n"))
+		}
+		cur = nil
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimRight(line, " \t\r") == "---" {
+			flush()
+			continue
+		}
+		cur = append(cur, line)
+	}
+	flush()
+	return docs
+}
+
+// infraApplyCmd applies infrastructure files; only names the one kind a
+// noun's `apply` takes ("" takes every infrastructure kind).
+func infraApplyCmd(only string) *cobra.Command {
+	var files []string
+	var dryRun bool
+	what := "applications, routes, jobs and image definitions"
+	example := `  llmflow infra apply -f web.yaml
+  llmflow infra apply -f web.yaml -f web-route.yaml --dry-run
+  llmflow infra export > all.yaml && llmflow infra apply -f all.yaml
+  cat job.yaml | llmflow infra apply -f -`
+	if only != "" {
+		what = only + "s"
+		example = fmt.Sprintf("  llmflow infra %s apply -f %s.yaml", nounOf(only), only)
+	}
+	cmd := &cobra.Command{
+		Use:   "apply -f FILE",
+		Short: "Create or update " + what + " from YAML files",
+		Long: `Creates the resource named in each file, or updates it in place when it
+exists (by name). Applying the same file again changes nothing. A file may
+hold several resources separated by "---" lines, as "llmflow infra export"
+writes them. The formats: llmflow ctl explain application`,
+		Example: example,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if len(files) == 0 {
+				return errors.New("name a file with -f (or -f - for standard input)")
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			bad := 0
+			for _, f := range files {
+				data, err := readInput(f)
+				if err != nil {
+					return err
+				}
+				for _, doc := range splitDocs(data) {
+					kind, err := manifest.Kind(doc)
+					switch {
+					case err != nil:
+					case only != "" && kind != only:
+						err = fmt.Errorf("not a %s file (it starts with %s:); use llmflow infra apply -f", only, kind)
+					case !isInfraKind(kind):
+						err = fmt.Errorf("%s files are not infrastructure; use llmflow ctl apply -f", kind)
+					}
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
+						bad++
+						continue
+					}
+					msg, err := applyResource(cmd.Context(), c, kind, doc, dryRun)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
+						bad++
+						continue
+					}
+					fmt.Printf("%s: %s\n", f, msg)
+				}
+			}
+			if bad > 0 {
+				return fmt.Errorf("%d resource(s) not applied", bad)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "YAML file (repeat for several; - for standard input)")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the files; change nothing")
+	return cmd
+}
+
+func isInfraKind(kind string) bool {
+	for _, k := range infraKinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// nounOf is the CLI noun of a kind.
+func nounOf(kind string) string {
+	if kind == "application" {
+		return "apps"
+	}
+	return kind + "s"
+}
+
+// kindOf accepts a kind or a CLI noun (apps, routes, ...).
+func kindOf(s string) (string, error) {
+	switch strings.TrimSuffix(strings.ToLower(s), "s") {
+	case "application", "app", "service":
+		return "application", nil
+	case "route":
+		return "route", nil
+	case "job":
+		return "job", nil
+	case "image":
+		return "image", nil
+	}
+	return "", fmt.Errorf("unknown kind %q: use application, route, job or image", s)
+}
+
+// names lists the names of a kind's resources in the workspace.
+func (c *Client) names(ctx context.Context, kind string) ([]string, error) {
+	path := map[string]string{"application": "/services", "route": "/routes", "job": "/jobs", "image": "/image-builds"}[kind]
+	var list []struct {
+		Name string `json:"name"`
+	}
+	if err := c.Do(ctx, "GET", c.ws(path), nil, &list); err != nil {
+		return nil, err
+	}
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = x.Name
+	}
+	return out, nil
+}
+
+func infraExportCmd() *cobra.Command {
+	var out, kind string
+	cmd := &cobra.Command{
+		Use:   "export [--kind KIND] [NAME]",
+		Short: "Print applications, routes, jobs and image definitions as YAML",
+		Long: `Prints a resource as its YAML file, the format "llmflow infra apply" takes.
+Without NAME it prints every resource of --kind (or of every kind), separated
+by "---" lines, so a workspace's infrastructure can be kept in git and applied
+again elsewhere. Kinds: application, route, job, image.`,
+		Example: `  llmflow infra export --kind application web
+  llmflow infra export --kind job -o jobs.yaml
+  llmflow infra export > infra.yaml`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kinds := infraKinds
+			if kind != "" {
+				k, err := kindOf(kind)
+				if err != nil {
+					return err
+				}
+				kinds = []string{k}
+			}
+			if len(args) == 1 && len(kinds) != 1 {
+				return errors.New("name the kind with --kind (application, route, job or image)")
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var docs []string
+			for _, k := range kinds {
+				names := args
+				if len(names) == 0 {
+					if names, err = c.names(cmd.Context(), k); err != nil {
+						return err
+					}
+				}
+				for _, n := range names {
+					data, err := exportInfra(cmd.Context(), c, k, n)
+					if err != nil {
+						return fmt.Errorf("%s %s: %w", k, n, err)
+					}
+					docs = append(docs, string(data))
+				}
+			}
+			data := []byte(strings.Join(docs, "---\n"))
+			if out == "" || out == "-" {
+				_, err = os.Stdout.Write(data)
+				return err
+			}
+			if err := os.WriteFile(out, data, 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintf(os.Stderr, "Wrote %s (%d resource(s))\n", out, len(docs))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&kind, "kind", "", "application, route, job or image (default: every kind)")
+	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
+	return cmd
+}
+
+// getCmd prints one resource as its file (the export), or with -o json the
+// record the API returns, for the `get` commands.
+func getCmd(kind, short string, view func(context.Context, *Client, string) (any, error)) *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "get NAME",
+		Short: short,
+		Long: `Prints the ` + kind + ` as its YAML file (the format apply takes), or with
+-o json the full record the API returns, with its live state.`,
+		Example: fmt.Sprintf("  llmflow infra %s get NAME > NAME.yaml\n  llmflow infra %s get NAME -o json", nounOf(kind), nounOf(kind)),
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if output == "json" {
+				v, err := view(cmd.Context(), c, args[0])
+				if err != nil {
+					return err
+				}
+				return render("json", v, nil)
+			}
+			if output != "yaml" && output != "" {
+				return fmt.Errorf("unknown output %q: use yaml or json", output)
+			}
+			data, err := exportInfra(cmd.Context(), c, kind, args[0])
+			if err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(data)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "yaml", "yaml (the file) or json (the API record)")
+	return cmd
+}
+
+// removeCmd removes a resource with DELETE path/NAME.
+func removeCmd(kind, path, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm NAME",
+		Aliases: []string{"remove", "delete"},
+		Short:   short,
+		Example: fmt.Sprintf("  llmflow infra %s rm NAME", nounOf(kind)),
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws(path+"/"+url.PathEscape(args[0])), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(kind, args[0], "removed")
+			return nil
+		},
+	}
+}
+
+// --- applications ------------------------------------------------------------
+
+type serviceView struct {
+	domain.Service
+	Status domain.ServiceStatus `json:"status"`
+}
+
+func (c *Client) service(ctx context.Context, name string) (serviceView, error) {
+	var s serviceView
+	err := c.Do(ctx, "GET", c.ws("/services/"+url.PathEscape(name)), nil, &s)
+	return s, err
+}
+
+func readiness(s serviceView) string {
+	if s.Stopped {
+		return "stopped"
+	}
+	r := fmt.Sprintf("%d/%d", s.Status.Ready, s.Status.Desired)
+	if s.Status.Updating {
+		r += " updating"
+	}
+	return r
+}
+
+func appsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "apps",
+		Aliases: []string{"app", "applications", "application"},
+		Short:   "List applications (kept running); inspect, scale, restart and remove them",
+		Long: `Applications are images llmflow keeps running: N copies, restarted when they
+fail, replaced one by one when they change, on stable ports. In YAML files
+they are "application:" (see: llmflow ctl explain application).`,
+		Example: `  llmflow infra apps
+  llmflow infra apps status web --wait
+  llmflow infra apps scale web 3
+  llmflow infra apps logs web --tail 50
+  llmflow infra apps get web > web.yaml`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []serviceView
+			if err := c.Do(cmd.Context(), "GET", c.ws("/services"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("NAME", "IMAGE", "READY", "RESTARTS", "PORTS", "UPDATED")
+				for _, s := range list {
+					ports := make([]string, 0, len(s.Ports))
+					for _, p := range s.Ports {
+						ports = append(ports, fmt.Sprintf("%d->%d", p.Port, p.Target))
+					}
+					t.row(s.Name, s.Image, readiness(s), fmt.Sprint(s.Status.Restarts), dash(strings.Join(ports, ",")), ago(s.UpdatedAt))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(
+		getCmd("application", "Print an application as YAML (or JSON with its state)", func(ctx context.Context, c *Client, n string) (any, error) {
+			return c.service(ctx, n)
+		}),
+		infraApplyCmd("application"),
+		removeCmd("application", "/services", "Remove an application and its containers"),
+		appStatusCmd(),
+		appLogsCmd(),
+		appActionCmd("restart", "Replace every copy of an application, one at a time", "restarting"),
+		appActionCmd("stop", "Stop an application (its containers go; the definition stays)", "stopping"),
+		appActionCmd("start", "Start a stopped application", "starting"),
+		appScaleCmd(),
+	)
+	return cmd
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// waitReady polls an application until every copy it wants runs the
+// latest definition and is ready (none when it is stopped).
+func waitReady(ctx context.Context, c *Client, name string, timeout time.Duration) (serviceView, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		s, err := c.service(ctx, name)
+		if err != nil {
+			return s, err
+		}
+		running := 0
+		for _, r := range s.Status.Replicas {
+			if r.State == "running" {
+				running++
+			}
+		}
+		if !s.Status.Updating && s.Status.Ready >= s.Status.Desired && (s.Status.Desired > 0 || running == 0) {
+			return s, nil
+		}
+		if time.Now().After(deadline) {
+			msg := fmt.Sprintf("%s is not ready after %s: %s", name, timeout, readiness(s))
+			if s.Status.LastError != "" {
+				msg += " (" + s.Status.LastError + ")"
+			}
+			return s, errors.New(msg)
+		}
+		select {
+		case <-ctx.Done():
+			return s, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func printStatus(s serviceView) {
+	fmt.Printf("%s: %s, image %s, restarts %d\n", s.Name, readiness(s), s.Image, s.Status.Restarts)
+	if s.Status.LastError != "" {
+		fmt.Println("error:", s.Status.LastError)
+	}
+	if len(s.Status.Replicas) > 0 {
+		fmt.Println()
+		t := newTable()
+		t.head("CONTAINER", "STATE", "READY", "CURRENT", "STARTED")
+		for _, r := range s.Status.Replicas {
+			started := time.Time{}
+			if r.StartedAt != nil {
+				started = *r.StartedAt
+			}
+			t.row(r.Name, r.State, yesNo(r.Ready), yesNo(r.Current), ago(started))
+		}
+		t.flush()
+	}
+	if len(s.Status.Endpoints) > 0 {
+		fmt.Println()
+		t := newTable()
+		t.head("ADDRESS", "TO PORT", "ERROR")
+		for _, e := range s.Status.Endpoints {
+			t.row(dash(e.Address), fmt.Sprint(e.Target), dash(e.Error))
+		}
+		t.flush()
+	}
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func appStatusCmd() *cobra.Command {
+	var output string
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "status NAME",
+		Short: "Show an application's copies, ports and last error; --wait until it is ready",
+		Long: `Shows how many copies of the application are ready, each container, the
+addresses its ports listen on and the last error. With --wait it waits until
+every copy runs the latest definition and passes its health check, and fails
+after --timeout (useful after apply in CI).`,
+		Example: `  llmflow infra apps status web
+  llmflow infra apply -f web.yaml && llmflow infra apps status web --wait --timeout 5m`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var s serviceView
+			if wait {
+				s, err = waitReady(cmd.Context(), c, args[0], timeout)
+				if err != nil && s.Name == "" {
+					return err
+				}
+			} else if s, err = c.service(cmd.Context(), args[0]); err != nil {
+				return err
+			}
+			if output != "table" {
+				if rerr := render(output, s, nil); rerr != nil {
+					return rerr
+				}
+			} else {
+				printStatus(s)
+			}
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.Flags().BoolVar(&wait, "wait", false, "wait until every copy is ready")
+	cmd.Flags().DurationVar(&timeout, "timeout", 2*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+func appLogsCmd() *cobra.Command {
+	var tail int
+	cmd := &cobra.Command{
+		Use:   "logs NAME",
+		Short: "Show what every copy of an application wrote, oldest first",
+		Long: `Shows the output of every container of the application, merged by time,
+each line prefixed with its container's name. Standard error goes to
+standard error.`,
+		Example: `  llmflow infra apps logs web
+  llmflow infra apps logs web --tail 50 2>&1 | grep -i error`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			return c.printLogs(cmd.Context(), fmt.Sprintf("/services/%s/logs?tail=%d", url.PathEscape(args[0]), tail))
+		},
+	}
+	cmd.Flags().IntVar(&tail, "tail", 300, "how many of the last lines (at most 5000)")
+	return cmd
+}
+
+// printLogs prints the log lines a /logs endpoint returns.
+func (c *Client) printLogs(ctx context.Context, path string) error {
+	var lines []struct {
+		Stream string `json:"stream"`
+		Text   string `json:"text"`
+	}
+	if err := c.Do(ctx, "GET", c.ws(path), nil, &lines); err != nil {
+		return err
+	}
+	for _, l := range lines {
+		out := os.Stdout
+		if l.Stream == "stderr" {
+			out = os.Stderr
+		}
+		fmt.Fprintln(out, l.Text)
+	}
+	return nil
+}
+
+func appActionCmd(action, short, doing string) *cobra.Command {
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:     action + " NAME",
+		Short:   short,
+		Example: fmt.Sprintf("  llmflow infra apps %s web\n  llmflow infra apps %s web --wait", action, action),
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/services/"+url.PathEscape(args[0])+"/"+action), nil, nil); err != nil {
+				return err
+			}
+			if !wait {
+				fmt.Println(args[0], doing)
+				return nil
+			}
+			s, err := waitReady(cmd.Context(), c, args[0], timeout)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: %s\n", args[0], readiness(s))
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&wait, "wait", false, "wait until the application is ready (or gone, for stop)")
+	cmd.Flags().DurationVar(&timeout, "timeout", 2*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+// putChanged reads a record as JSON, lets change edit it and sends it back
+// with PUT. Working on the raw JSON keeps every field the server knows, even
+// ones this client does not.
+func (c *Client) putChanged(ctx context.Context, path string, rec map[string]any, change func(map[string]any)) error {
+	for _, k := range []string{"status", "running", "nextRun", "lastRun"} {
+		delete(rec, k) // live state, not part of the definition
+	}
+	change(rec)
+	return c.Do(ctx, "PUT", c.ws(path), rec, nil)
+}
+
+func appScaleCmd() *cobra.Command {
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "scale NAME COPIES",
+		Short: "Set how many copies of an application run",
+		Long: `Sets the number of copies (replicas) of the application; llmflow starts or
+stops containers to match. The YAML file's "replicas:" is the same setting.`,
+		Example: `  llmflow infra apps scale web 3
+  llmflow infra apps scale web 1 --wait`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			n, err := strconv.Atoi(args[1])
+			if err != nil || n < 0 {
+				return fmt.Errorf("COPIES must be a number, 0 or more; got %q", args[1])
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			path := "/services/" + url.PathEscape(args[0])
+			var rec map[string]any
+			if err := c.Do(cmd.Context(), "GET", c.ws(path), nil, &rec); err != nil {
+				return err
+			}
+			if err := c.putChanged(cmd.Context(), path, rec, func(m map[string]any) { m["replicas"] = n }); err != nil {
+				return err
+			}
+			if !wait {
+				fmt.Printf("%s scaled to %d\n", args[0], n)
+				return nil
+			}
+			s, err := waitReady(cmd.Context(), c, args[0], timeout)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: %s\n", args[0], readiness(s))
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&wait, "wait", false, "wait until the copies are ready")
+	cmd.Flags().DurationVar(&timeout, "timeout", 2*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+// --- routes ------------------------------------------------------------------
+
+func (c *Client) route(ctx context.Context, name string) (domain.Route, error) {
+	var list []domain.Route
+	if err := c.Do(ctx, "GET", c.ws("/routes"), nil, &list); err != nil {
+		return domain.Route{}, err
+	}
+	for _, r := range list {
+		if r.Name == name || r.ID == name {
+			return r, nil
+		}
+	}
+	return domain.Route{}, fmt.Errorf("no route named %q", name)
+}
+
+func routesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "routes",
+		Aliases: []string{"route"},
+		Short:   "List routes (a domain or path to an application or app); inspect, check and remove them",
+		Long: `Routes send requests for a domain and path prefix to an application's port,
+or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`,
+		Example: `  llmflow infra routes
+  llmflow infra routes check shop /health
+  llmflow infra routes get shop > shop-route.yaml`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []domain.Route
+			if err := c.Do(cmd.Context(), "GET", c.ws("/routes"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("NAME", "ADDRESS", "TO", "UPDATED")
+				for _, r := range list {
+					to := fmt.Sprintf("application %s:%d", r.Service, r.Port)
+					if r.App != "" {
+						to = "app /apps/" + r.App
+					}
+					host := r.Host
+					if host == "" {
+						host = "*"
+					}
+					t.row(r.Name, host+r.Path, to, ago(r.UpdatedAt))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(
+		getCmd("route", "Print a route as YAML (or JSON)", func(ctx context.Context, c *Client, n string) (any, error) {
+			return c.route(ctx, n)
+		}),
+		infraApplyCmd("route"),
+		removeCmd("route", "/routes", "Remove a route"),
+		routeCheckCmd(),
+	)
+	return cmd
+}
+
+func routeCheckCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "check NAME [PATH]",
+		Short: "Send a test request through a route, as a visitor would, and show the answer",
+		Long: `Sends a GET for PATH (below the route's prefix; default "/") through the
+server's router, with the route's domain, and prints the status and the start
+of the body. It exits with an error when the answer is 400 or more.`,
+		Example: `  llmflow infra routes check shop
+  llmflow infra routes check shop /health`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			path := "/"
+			if len(args) == 2 {
+				path = args[1]
+			}
+			var res struct {
+				URL    string `json:"url"`
+				Status int    `json:"status"`
+				Body   string `json:"body"`
+				Note   string `json:"note"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws("/routes/"+url.PathEscape(args[0])+"/check?path="+url.QueryEscape(path)), nil, &res); err != nil {
+				return err
+			}
+			fmt.Printf("GET %s -> %d\n", res.URL, res.Status)
+			if res.Note != "" {
+				fmt.Println(res.Note)
+			}
+			if res.Body != "" {
+				fmt.Println()
+				fmt.Println(strings.TrimRight(res.Body, "\n"))
+			}
+			if res.Status >= 400 {
+				return fmt.Errorf("the route answered %d", res.Status)
+			}
+			return nil
+		},
+	}
+	return cmd
+}
+
+// --- jobs --------------------------------------------------------------------
+
+type jobView struct {
+	domain.Job
+	Running int            `json:"running"`
+	NextRun *time.Time     `json:"nextRun,omitempty"`
+	LastRun *domain.JobRun `json:"lastRun,omitempty"`
+}
+
+// job finds a job by name or id in the list (there is no GET /jobs/{id});
+// raw is its JSON record, for read-modify-write.
+func (c *Client) job(ctx context.Context, name string) (jobView, map[string]any, error) {
+	var raw []map[string]any
+	if err := c.Do(ctx, "GET", c.ws("/jobs"), nil, &raw); err != nil {
+		return jobView{}, nil, err
+	}
+	for _, rec := range raw {
+		if rec["name"] != name && rec["id"] != name {
+			continue
+		}
+		var j jobView
+		b, err := json.Marshal(rec)
+		if err == nil {
+			err = json.Unmarshal(b, &j)
+		}
+		return j, rec, err
+	}
+	return jobView{}, nil, fmt.Errorf("no job named %q", name)
+}
+
+func (c *Client) jobRuns(ctx context.Context, job string) ([]domain.JobRun, error) {
+	var runs []domain.JobRun
+	err := c.Do(ctx, "GET", c.ws("/jobs/"+url.PathEscape(job)+"/runs"), nil, &runs)
+	return runs, err
+}
+
+func jobsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "jobs",
+		Aliases: []string{"job"},
+		Short:   "List jobs (run to completion); run them, see their runs and output",
+		Long: `Jobs are containers that run until they finish: on demand, on a cron
+schedule or from a workflow. In YAML files they are "job:" (see: llmflow ctl
+explain job).`,
+		Example: `  llmflow infra jobs
+  llmflow infra jobs run backup --wait
+  llmflow infra jobs runs backup
+  llmflow infra jobs logs backup`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []jobView
+			if err := c.Do(cmd.Context(), "GET", c.ws("/jobs"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("NAME", "IMAGE", "SCHEDULE", "NEXT", "LAST RUN", "WHEN")
+				for _, j := range list {
+					last, when := "-", "-"
+					if j.Running > 0 {
+						last = "running"
+					} else if j.LastRun != nil {
+						last, when = j.LastRun.Status, ago(j.LastRun.StartedAt)
+					}
+					sched, next := dash(j.Schedule), "-"
+					if j.Paused && j.Schedule != "" {
+						sched += " (paused)"
+					}
+					if j.NextRun != nil && !j.Paused {
+						next = j.NextRun.Local().Format("2006-01-02 15:04")
+					}
+					t.row(j.Name, j.Image, sched, next, last, when)
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(
+		getCmd("job", "Print a job as YAML (or JSON with its last run)", func(ctx context.Context, c *Client, n string) (any, error) {
+			j, _, err := c.job(ctx, n)
+			return j, err
+		}),
+		infraApplyCmd("job"),
+		removeCmd("job", "/jobs", "Remove a job and its run history"),
+		jobRunCmd(),
+		jobRunsCmd(),
+		jobLogsCmd(),
+		jobStopCmd(),
+		jobPauseCmd(true),
+		jobPauseCmd(false),
+	)
+	return cmd
+}
+
+func jobRunCmd() *cobra.Command {
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "run NAME",
+		Short: "Start a run of a job now",
+		Long: `Starts a run of the job in the background and prints its id. With --wait it
+waits for the run to finish, prints its output and exits with an error when
+the run failed.`,
+		Example: `  llmflow infra jobs run backup
+  llmflow infra jobs run backup --wait --timeout 30m`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var run domain.JobRun
+			if err := c.Do(cmd.Context(), "POST", c.ws("/jobs/"+url.PathEscape(args[0])+"/run"), nil, &run); err != nil {
+				return err
+			}
+			if !wait {
+				fmt.Printf("%s: run %s started; see it with: llmflow infra jobs logs %s %s\n", args[0], run.ID, args[0], run.ID)
+				return nil
+			}
+			deadline := time.Now().Add(timeout)
+			for run.Status == "running" || run.Status == "" {
+				if time.Now().After(deadline) {
+					return fmt.Errorf("run %s still running after %s", run.ID, timeout)
+				}
+				select {
+				case <-cmd.Context().Done():
+					return cmd.Context().Err()
+				case <-time.After(500 * time.Millisecond):
+				}
+				runs, err := c.jobRuns(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				for _, r := range runs {
+					if r.ID == run.ID {
+						run = r
+					}
+				}
+			}
+			if run.Output != "" {
+				fmt.Print(run.Output)
+				if !strings.HasSuffix(run.Output, "\n") {
+					fmt.Println()
+				}
+			}
+			if run.Status != "success" {
+				msg := fmt.Sprintf("run %s: %s (exit code %d)", run.ID, run.Status, run.ExitCode)
+				if run.Error != "" {
+					msg += ": " + run.Error
+				}
+				return errors.New(msg)
+			}
+			fmt.Fprintf(os.Stderr, "run %s: success\n", run.ID)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&wait, "wait", false, "wait for the run to finish and print its output")
+	cmd.Flags().DurationVar(&timeout, "timeout", 10*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+func jobRunsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "runs NAME",
+		Short:   "List a job's latest runs (the last 50)",
+		Example: `  llmflow infra jobs runs backup`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			runs, err := c.jobRuns(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return render(output, runs, func(t *table) {
+				t.head("RUN", "STATUS", "EXIT", "TRIGGER", "STARTED", "TOOK", "ERROR")
+				for _, r := range runs {
+					start := r.StartedAt
+					t.row(r.ID, r.Status, fmt.Sprint(r.ExitCode), r.Trigger, ago(r.StartedAt), took(&start, r.FinishedAt), dash(r.Error))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	return cmd
+}
+
+// pickRun returns the run with this id, or the latest one.
+func pickRun(runs []domain.JobRun, id string) (domain.JobRun, error) {
+	if len(runs) == 0 {
+		return domain.JobRun{}, errors.New("the job has not run yet")
+	}
+	if id == "" {
+		return runs[0], nil
+	}
+	for _, r := range runs {
+		if r.ID == id || strings.HasPrefix(r.ID, id) {
+			return r, nil
+		}
+	}
+	return domain.JobRun{}, fmt.Errorf("no run %q (see: llmflow infra jobs runs)", id)
+}
+
+func jobLogsCmd() *cobra.Command {
+	var tail int
+	cmd := &cobra.Command{
+		Use:   "logs NAME [RUN]",
+		Short: "Show the output of a job's run (default: the latest)",
+		Long: `Shows what a run of the job wrote. A finished run shows the end of its
+output (the last 64 KiB are kept); a run in progress shows its container's
+output so far.`,
+		Example: `  llmflow infra jobs logs backup
+  llmflow infra jobs logs backup 01J9...`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			j, _, err := c.job(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			runs, err := c.jobRuns(cmd.Context(), j.ID)
+			if err != nil {
+				return err
+			}
+			id := ""
+			if len(args) == 2 {
+				id = args[1]
+			}
+			run, err := pickRun(runs, id)
+			if err != nil {
+				return err
+			}
+			if run.Status == "running" {
+				if ct, ok := c.jobContainer(cmd.Context(), j.ID); ok {
+					return c.printLogs(cmd.Context(), fmt.Sprintf("/containers/%s/logs?tail=%d", url.PathEscape(ct), tail))
+				}
+			}
+			fmt.Fprintf(os.Stderr, "run %s: %s", run.ID, run.Status)
+			if run.FinishedAt != nil {
+				fmt.Fprintf(os.Stderr, " (exit code %d)", run.ExitCode)
+			}
+			fmt.Fprintln(os.Stderr)
+			if run.Error != "" {
+				fmt.Fprintln(os.Stderr, "error:", run.Error)
+			}
+			fmt.Print(run.Output)
+			if run.Output != "" && !strings.HasSuffix(run.Output, "\n") {
+				fmt.Println()
+			}
+			return nil
+		},
+	}
+	cmd.Flags().IntVar(&tail, "tail", 300, "for a run in progress, how many of the last lines")
+	return cmd
+}
+
+// jobContainer finds the running container of a job.
+func (c *Client) jobContainer(ctx context.Context, jobID string) (string, bool) {
+	var list []containerInfo
+	if err := c.Do(ctx, "GET", c.ws("/containers"), nil, &list); err != nil {
+		return "", false
+	}
+	for _, ct := range list {
+		if ct.Labels[labelJob] == jobID && ct.State == "running" {
+			return ct.ID, true
+		}
+	}
+	return "", false
+}
+
+func jobStopCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "stop NAME [RUN]",
+		Short: "Stop a job's run in progress (default: every one)",
+		Example: `  llmflow infra jobs stop backup
+  llmflow infra jobs stop backup 01J9...`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			runs, err := c.jobRuns(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			stopped := 0
+			for _, r := range runs {
+				if r.Status != "running" || (len(args) == 2 && r.ID != args[1] && !strings.HasPrefix(r.ID, args[1])) {
+					continue
+				}
+				if err := c.Do(cmd.Context(), "POST", c.ws("/jobs/"+url.PathEscape(args[0])+"/runs/"+url.PathEscape(r.ID)+"/stop"), nil, nil); err != nil {
+					return err
+				}
+				fmt.Printf("%s: run %s stopped\n", args[0], r.ID)
+				stopped++
+			}
+			if stopped == 0 {
+				return errors.New("no run in progress")
+			}
+			return nil
+		},
+	}
+}
+
+func jobPauseCmd(pause bool) *cobra.Command {
+	use, short, done := "resume", "Let a job's schedule start runs again", "resumed"
+	if pause {
+		use, short, done = "pause", "Keep a job's schedule from starting runs (it can still be run by hand)", "paused"
+	}
+	return &cobra.Command{
+		Use:     use + " NAME",
+		Short:   short,
+		Example: fmt.Sprintf("  llmflow infra jobs %s backup", use),
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			j, raw, err := c.job(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.putChanged(cmd.Context(), "/jobs/"+url.PathEscape(j.ID), raw, func(m map[string]any) { m["paused"] = pause }); err != nil {
+				return err
+			}
+			fmt.Println(j.Name, done)
+			return nil
+		},
+	}
+}
+
+// --- image definitions ---------------------------------------------------------
+
+func imageStopBuildCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "stop-build NAME",
+		Short:   "Stop an image definition's build in progress",
+		Example: `  llmflow infra images stop-build video-tools`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			name := strings.TrimPrefix(args[0], "local/")
+			if err := c.Do(cmd.Context(), "POST", c.ws("/image-builds/"+url.PathEscape(name)+"/stop"), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("build of local/%s stopped\n", name)
+			return nil
+		},
+	}
+}
+
+func imageRemoveBuildCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "rm-build NAME",
+		Short: "Delete an image definition (the image itself stays until removed with images rm)",
+		Example: `  llmflow infra images rm-build video-tools
+  llmflow infra images rm local/video-tools   # then the image too`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			name := strings.TrimPrefix(args[0], "local/")
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/image-builds/"+url.PathEscape(name)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("image definition %s removed\n", name)
+			return nil
+		},
+	}
+}

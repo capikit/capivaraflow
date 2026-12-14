@@ -294,7 +294,8 @@ Builds reach the product two ways:
 
 Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
 API, `llmflow ctl apply` (kinds `application`, `route`, `job`, `image`), `llmflow infra`
-(containers, images, volumes from the terminal), the MCP tools or from
+(every action of the page from the terminal: applications, routes, jobs, containers,
+images, volumes, apply and export; `internal/ctl/infra*.go`), the MCP tools or from
 workflows. A workflow is never needed to keep it running. Every change goes through
 `internal/infra.Manager`, so each path gets the same checks and side effects (default
 project, route targets checked, router and schedules reloaded).
@@ -339,7 +340,9 @@ everything else goes on to llmflow. Rules:
   every other path to the app page;
 - HTTPS uses llmflow's certificate (`tls.*`), which must cover the route domains.
 
-The router reloads after each change through the API.
+The router reloads after each change through the API. `GET /routes/{id}/check?path=`
+(`llmflow infra routes check`, the assistant's route check) sends a test GET through the
+router as a visitor would and returns the status and the start of the body.
 
 ### Jobs (`internal/jobs`)
 

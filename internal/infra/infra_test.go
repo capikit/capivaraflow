@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/store"
@@ -21,6 +22,24 @@ func setup(t *testing.T) (*Manager, *store.Store) {
 		t.Fatal(err)
 	}
 	return &Manager{Store: st}, st
+}
+
+// A restart is not in the file, so applying the exported file after one
+// must not count as a change (nor restart every copy again).
+func TestApplyAfterRestartIsUnchanged(t *testing.T) {
+	m, st := setup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws", Name: "web", Image: "nginx", Replicas: 1, Restart: "always", Network: "private", RestartedAt: &now}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := m.Export(ctx, "ws", "application", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, err := m.Apply(ctx, "ws", "u", file, true); err != nil || res.Action != "unchanged" {
+		t.Fatalf("apply the export after a restart: %+v %v", res, err)
+	}
 }
 
 func TestApplyIsIdempotent(t *testing.T) {

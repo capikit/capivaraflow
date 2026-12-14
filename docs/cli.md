@@ -5,7 +5,7 @@ The `llmflow` binary has two kinds of commands:
 | Kind | Commands | Runs | Talks to |
 |---|---|---|---|
 | Server administration | `serve`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `update` | on the server | its config file and database |
-| Client | `llmflow ctl ...` | anywhere | a server's REST API, with an API key |
+| Client | `llmflow ctl ...`, `llmflow infra ...` | anywhere | a server's REST API, with an API key |
 
 `ctl` never reads the server's config file, so anyone can use it from a laptop or a CI
 job. It is a thin client: everything it does goes through `/api/v1`, with the same
@@ -60,14 +60,33 @@ changes nothing. `llmflow ctl explain application` prints the four formats. An `
 file is built in the background when its definition changed; `llmflow infra images
 builds NAME` shows the status and the build log.
 
-## Containers, images and volumes: `llmflow infra`
+## Infrastructure from the terminal: `llmflow infra`
 
-`llmflow infra` manages the server's containers, images, volumes and networks from the terminal,
-with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
-`--help` with examples.
+`llmflow infra` does from the terminal everything the Infrastructure page does:
+applications, routes, jobs, image definitions, containers, images, volumes and
+networks, with the login of `llmflow ctl` and only through the REST API
+(`internal/ctl/infra.go`, `internal/ctl/infra_resources.go`). Every subcommand has
+`--help` with examples. Resources are found by name (or id).
 
 | Command | Does |
 |---|---|
+| `infra apply -f FILE` | create or update applications, routes, jobs and image definitions from YAML (`POST /infra/apply`); a file may hold several separated by `---`; `--dry-run`, several `-f`, `-f -` |
+| `infra export [--kind KIND] [NAME]` | a resource as YAML, or without NAME every resource of the kind (or of every kind) separated by `---`, ready for `infra apply`; `-o FILE` |
+| `infra apps` | applications with ready copies, restarts and ports; `-o json\|yaml` |
+| `infra apps get NAME` | the application's YAML file (`-o json`: the API record with its live state) |
+| `infra apps status NAME` | copies, containers, port addresses and last error; `--wait` until every copy runs the latest definition and is ready (`--timeout`, fails after it) |
+| `infra apps scale NAME COPIES` | set the replicas (keeps every other field); `--wait` |
+| `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
+| `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
+| `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
+| `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json`; remove; apply a `route:` file |
+| `infra routes check NAME [PATH]` | a test GET through the route as a visitor would (`GET /routes/{id}/check`); fails on 400 or more |
+| `infra jobs`, `infra jobs get\|rm NAME`, `infra jobs apply -f FILE` | jobs with schedule, next and last run; YAML or `-o json`; remove (with its runs); apply a `job:` file |
+| `infra jobs run NAME` | start a run; `--wait` prints its output and fails when the run fails (`--timeout`) |
+| `infra jobs runs NAME` | the last 50 runs: status, exit code, trigger, duration, error |
+| `infra jobs logs NAME [RUN]` | a run's output (default the latest); a run in progress shows its container's output so far |
+| `infra jobs stop NAME [RUN]` | stop the runs in progress (or one) |
+| `infra jobs pause\|resume NAME` | keep the schedule from starting runs, or let it again |
 | `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
 | `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`; the built-in engine keeps the last 3 files of 10 MiB, older lines are dropped), stop (the image's `STOPSIGNAL`, else SIGTERM, then a kill after 10 seconds), start, remove |
 | `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on (no interactive terminal) |
@@ -76,6 +95,7 @@ with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
 | `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
 | `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
+| `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |
 | `infra images rm IMAGE` | remove an image (instance administrators) |
 | `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
 | `infra networks` | the workspace's networks, with each container's address |

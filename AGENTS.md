@@ -104,7 +104,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
-internal/ctl            `llmflow ctl` (workflows, executions, YAML apply) and `llmflow infra` (containers, images, volumes, networks): REST clients
+internal/ctl            `llmflow ctl` (workflows, executions, YAML apply) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_resources.go: apps, routes, jobs, apply, export): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap

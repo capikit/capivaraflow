@@ -25,14 +25,20 @@ import (
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
-		Short: "Manage the server's containers, images, volumes and networks from the terminal",
-		Long: `Manage the containers, images and volumes of an llmflow server, like a
-container tool would, through the server's API. It uses the login of
-"llmflow ctl login" (or LLMFLOW_SERVER and LLMFLOW_TOKEN).
+		Short: "Manage the server's applications, routes, jobs, containers, images, volumes and networks",
+		Long: `Manage the infrastructure of an llmflow workspace (applications, routes,
+jobs) and the server's containers, images and volumes, like a container tool
+would, through the server's API. It uses the login of "llmflow ctl login"
+(or LLMFLOW_SERVER and LLMFLOW_TOKEN).
 
 Applications, routes, jobs and images can also be kept as YAML files:
-"llmflow ctl apply -f FILE" and "llmflow ctl explain image".`,
-		Example: `  llmflow infra containers
+"llmflow infra apply -f FILE", "llmflow infra export" and
+"llmflow ctl explain application".`,
+		Example: `  llmflow infra apps
+  llmflow infra apps status web --wait
+  llmflow infra jobs run backup --wait
+  llmflow infra apply -f web.yaml
+  llmflow infra containers
   llmflow infra containers logs web-1a2b
   llmflow infra images build -t video-tools ./video
   llmflow infra images pull python:3.12-slim
@@ -42,6 +48,7 @@ Applications, routes, jobs and images can also be kept as YAML files:
 		SilenceUsage: true,
 	}
 	root.AddCommand(containersCmd(), imagesCmd(), volumesCmd(), networksCmd())
+	root.AddCommand(resourceCommands()...)
 	return root
 }
 
@@ -100,7 +107,7 @@ func containersCmd() *cobra.Command {
 					if ct.StartedAt != nil {
 						started = *ct.StartedAt
 					}
-					t.row(ct.Name, ct.Image, state, ownerOf(ct.Labels), ago(started))
+					t.row(ct.Name, ct.Image, state, ownerOf(ct), ago(started))
 				}
 			})
 		},
@@ -111,14 +118,19 @@ func containersCmd() *cobra.Command {
 	return cmd
 }
 
-// ownerOf says what a container belongs to, from its labels.
-func ownerOf(labels map[string]string) string {
-	for _, k := range []string{"llmflow.service", "llmflow.job"} {
-		if v := labels[k]; v != "" {
-			return strings.TrimPrefix(k, "llmflow.") + " " + v
-		}
+// ownerOf says what a container belongs to, from its labels. Application
+// and job containers are named NAME-SUFFIX after their owner.
+func ownerOf(ct containerInfo) string {
+	owner := ct.Name
+	if i := strings.LastIndex(owner, "-"); i > 0 {
+		owner = owner[:i]
 	}
-	if labels["llmflow.workflow"] != "" {
+	switch {
+	case ct.Labels["io.llmflow.service"] != "":
+		return "application " + owner
+	case ct.Labels[labelJob] != "":
+		return "job " + owner
+	case ct.Labels["io.llmflow.workflow"] != "":
 		return "workflow"
 	}
 	return "-"
@@ -325,7 +337,8 @@ Images llmflow builds are named local/NAME and can be kept as definitions
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd())
+	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd(),
+		imageStopBuildCmd(), imageRemoveBuildCmd())
 	return cmd
 }
 
