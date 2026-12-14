@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
@@ -63,7 +64,7 @@
 		} catch (e) { err(e); }
 	}
 	async function delProvider(id: string, name: string) {
-		if (!confirm(t('confirm.delete', { name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name }), action: t('Delete'), destructive: true }))) return;
 		await api.del(wsPath(`/providers/${id}`)).catch(err);
 		await loadProviders();
 	}
@@ -79,7 +80,7 @@
 		await api.patch(wsPath(`/members/${m.userId}`), { role }).catch(err);
 	}
 	async function removeMember(m: Member) {
-		if (!confirm(t('confirm.delete', { name: m.name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name: m.name }), action: t('Remove'), destructive: true }))) return;
 		await api.del(wsPath(`/members/${m.userId}`)).catch(err);
 		members = await loadMembers();
 	}

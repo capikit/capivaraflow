@@ -10,6 +10,10 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { cn } from '#lib/utils.js';
 	import { Maximize2 } from '@lucide/svelte';
 
 	let {
@@ -33,8 +37,6 @@
 
 	const str = $derived(value === undefined || value === null ? '' : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value));
 	const isExpr = $derived(typeof value === 'string' && value.includes('{{'));
-	const inputCls =
-		'w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-ring focus:ring-3 focus:ring-ring/30 disabled:opacity-60';
 	const exprCls = 'font-mono text-[12.5px] border-agent/50! bg-agent-soft!';
 
 	function rows(): any[] {
@@ -75,13 +77,13 @@
 	{#if spec.type === 'boolean'}
 		<Switch id="p-{spec.name}" checked={!!value} disabled={readonly} onCheckedChange={(v) => onchange(v)} />
 	{:else if spec.type === 'options'}
-		<select id="p-{spec.name}" class="{inputCls} pr-8" disabled={readonly} value={str || String(spec.default ?? '')} onchange={(e) => onchange(e.currentTarget.value)}>
-			{#each spec.options ?? [] as o}<option value={o.value}>{o.label}</option>{/each}
-		</select>
+		<NativeSelect.Root id="p-{spec.name}" class="w-full" disabled={readonly} value={str || String(spec.default ?? '')} onchange={(e) => onchange(e.currentTarget.value)}>
+			{#each spec.options ?? [] as o}<NativeSelect.Option value={o.value}>{o.label}</NativeSelect.Option>{/each}
+		</NativeSelect.Root>
 	{:else if spec.type === 'workflow'}
-		<WorkflowPicker id="p-{spec.name}" class={inputCls} value={str} {readonly} onchange={(v) => onchange(v)} />
+		<WorkflowPicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'table'}
-		<TablePicker id="p-{spec.name}" class={inputCls} value={str} {readonly} onchange={(v) => onchange(v)} />
+		<TablePicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
 		<div class="group/code relative">
 			<CodeEditor value={str} language={lang} {readonly} placeholder={spec.placeholder} class="max-h-80 [&_.cm-editor]:max-h-80 [&_.cm-scroller]:min-h-32" onchange={codeChange} />
@@ -110,24 +112,24 @@
 			</Dialog.Content>
 		</Dialog.Root>
 	{:else if spec.type === 'json' || spec.multiline}
-		<textarea
+		<Textarea
 			id="p-{spec.name}"
-			class="{inputCls} {spec.type !== 'string' || isExpr ? 'font-mono text-[12.5px]' : ''} {isExpr && spec.type === 'string' ? exprCls : ''} min-h-24 resize-y leading-relaxed"
+			class={cn('min-h-24 resize-y leading-relaxed', (spec.type !== 'string' || isExpr) && 'font-mono text-[12.5px]', isExpr && spec.type === 'string' && exprCls)}
 			rows={4}
 			spellcheck="false"
 			placeholder={spec.placeholder}
 			disabled={readonly}
 			value={str}
 			onchange={(e) => (spec.type === 'json' ? parseJSON(e.currentTarget.value) : onchange(e.currentTarget.value))}
-		></textarea>
+		/>
 	{:else if spec.type === 'keyvalue' || spec.type === 'collection'}
 		<div class="grid gap-2">
 			{#each rows() as row, i}
 				<div class="group/row flex items-start gap-2 rounded-lg border bg-muted/30 p-2">
 					<div class="grid min-w-0 flex-1 gap-2 {spec.type === 'keyvalue' ? 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}">
 						{#if spec.type === 'keyvalue'}
-							<input class={inputCls} placeholder={t('Name')} disabled={readonly} value={row.name ?? ''} onchange={(e) => setRow(i, 'name', e.currentTarget.value)} />
-							<input class="{inputCls} {String(row.value ?? '').includes('{{') ? exprCls : ''}" placeholder="value" disabled={readonly} value={row.value ?? ''} onchange={(e) => setRow(i, 'value', e.currentTarget.value)} />
+							<Input placeholder={t('Name')} disabled={readonly} value={row.name ?? ''} onchange={(e) => setRow(i, 'name', e.currentTarget.value)} />
+							<Input class={cn(String(row.value ?? '').includes('{{') && exprCls)} placeholder="value" disabled={readonly} value={row.value ?? ''} onchange={(e) => setRow(i, 'value', e.currentTarget.value)} />
 						{:else}
 							{#each spec.fields ?? [] as f}
 								<Self spec={f} value={row[f.name]} {readonly} onchange={(v) => setRow(i, f.name, v)} />
@@ -135,22 +137,20 @@
 						{/if}
 					</div>
 					{#if !readonly}
-						<button class="mt-1 grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onclick={() => delRow(i)} aria-label={t('Delete')}>
-							<Trash2 class="size-3.5" />
-						</button>
+						<Button variant="ghost" size="icon-sm" class="mt-0.5 text-muted-foreground" onclick={() => delRow(i)} aria-label={t('Delete')}><Trash2 /></Button>
 					{/if}
 				</div>
 			{/each}
 			{#if !readonly}
-				<button class="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs text-muted-foreground hover:border-foreground/30 hover:text-foreground" onclick={addRow}>
-					<Plus class="size-3.5" />{spec.type === 'keyvalue' ? t('Add field') : spec.name === 'rules' ? t('Add rule') : t('Add item')}
-				</button>
+				<Button variant="outline" size="sm" class="border-dashed text-muted-foreground" onclick={addRow}>
+					<Plus data-icon="inline-start" />{spec.type === 'keyvalue' ? t('Add field') : spec.name === 'rules' ? t('Add rule') : t('Add item')}
+				</Button>
 			{/if}
 		</div>
 	{:else}
-		<input
+		<Input
 			id="p-{spec.name}"
-			class="{inputCls} {isExpr ? exprCls : ''}"
+			class={cn(isExpr && exprCls)}
 			type={spec.secret ? 'password' : 'text'}
 			autocomplete={spec.secret ? 'new-password' : 'off'}
 			inputmode={spec.type === 'number' && !isExpr ? 'decimal' : undefined}

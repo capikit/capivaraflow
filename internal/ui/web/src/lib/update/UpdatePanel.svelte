@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { RefreshCw, ExternalLink, Download } from '@lucide/svelte';
@@ -18,7 +19,7 @@
 	const s = $derived(updates.status);
 
 	async function install(version: string) {
-		if (!confirm(t('update.confirm', { version }))) return;
+		if (!(await confirmAction({ title: t('update.confirm', { version }), action: t('Update') }))) return;
 		try {
 			await updates.install(version);
 		} catch (e) {

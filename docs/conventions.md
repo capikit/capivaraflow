@@ -50,6 +50,13 @@ rules:
   | Empty states | `Empty` |
   | Loading placeholders | `Skeleton` |
   | Toasts | `svelte-sonner` |
+  | Text, selects, long text | `Input`, `NativeSelect`, `Textarea` (no raw `<input>`/`<select>`) |
+  | Grids of records | `Table` on desktop, `Item` cards on phones |
+  | Right-click actions | `ContextMenu`, always mirrored by a visible control |
+  | Confirmations and short questions | `confirmAction` / `askText` from `lib/ask` (AlertDialog and Dialog); never the browser's `confirm()` or `prompt()` |
+
+  Write a custom component only when shadcn-svelte has none for the job (the canvas,
+  the code editor), and keep it built from the same tokens and primitives.
 
 - Put items inside their group (`DropdownMenu.Item` inside `DropdownMenu.Group`, and so
   on). Dialogs need a `Title`.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Plus, Folder as FolderIcon, FolderOpen, FolderPlus, FolderKanban, MoreHorizontal, Pencil, Trash2, Search, Workflow as WorkflowIcon } from '@lucide/svelte';
@@ -93,7 +94,7 @@
 		});
 	}
 	async function deleteFolder(f: Folder) {
-		if (!confirm(t('confirm.delete', { name: f.name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name: f.name }), action: t('Delete'), destructive: true }))) return;
 		await api.del(wsPath(`/projects/${id}/folders/${f.id}`)).catch(fail);
 		if (path.some((p) => p.id === f.id)) open(f.parentId);
 		await load();
@@ -106,7 +107,7 @@
 		}, view.project.description);
 	}
 	async function deleteProject() {
-		if (!view || !confirm(t('confirm.delete', { name: view.project.name }))) return;
+		if (!view || !(await confirmAction({ title: t('confirm.delete', { name: view.project.name }), action: t('Delete'), destructive: true }))) return;
 		await api.del(wsPath(`/projects/${id}`)).catch(fail);
 		goto('/');
 	}

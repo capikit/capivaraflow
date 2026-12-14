@@ -12,6 +12,14 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { cn } from '#lib/utils.js';
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import RowEditor from '#lib/data/RowEditor.svelte';
 	import { show } from '#lib/data/format.js';
 	import type { ColumnType, DataColumn, DataRow, DataTable } from '#lib/types.js';
@@ -128,7 +136,7 @@
 		}
 	}
 	async function dropColumn(name: string) {
-		if (!current || !confirm(t('data.dropColumn', { name }))) return;
+		if (!current || !(await confirmAction({ title: t('data.dropColumn', { name }), action: t('Delete column'), destructive: true }))) return;
 		try {
 			await api.patch(wsPath(`/tables/${current.name}`), { drop: [name] });
 			await reload();
@@ -138,7 +146,7 @@
 	}
 	async function renameColumn(name: string) {
 		if (!current) return;
-		const to = prompt(t('New name'), name);
+		const to = await askText({ title: t('Rename column'), label: t('Name'), value: name, action: t('Rename') });
 		if (!to || slug(to) === name) return;
 		try {
 			await api.patch(wsPath(`/tables/${current.name}`), { rename: { [name]: slug(to) } });
@@ -173,7 +181,7 @@
 		}
 	}
 	async function deleteRow(r: DataRow) {
-		if (!current || !confirm(t('data.deleteRow', { id: r.id }))) return;
+		if (!current || !(await confirmAction({ title: t('data.deleteRow', { id: r.id }), action: t('Delete row'), destructive: true }))) return;
 		await api.del(wsPath(`/tables/${current.name}/rows/${r.id}`));
 		await reload();
 	}
@@ -183,7 +191,7 @@
 	}
 
 	async function dropTable() {
-		if (!current || !confirm(t('data.dropTable', { name: current.name, n: current.rows }))) return;
+		if (!current || !(await confirmAction({ title: t('data.dropTable', { name: current.name, n: current.rows }), action: t('Delete table'), destructive: true }))) return;
 		await api.del(wsPath(`/tables/${current.name}`));
 		toast.success(t('Deleted'));
 		await loadTables();
@@ -209,23 +217,22 @@
 	}
 
 	const typeOf = (name: string): ColumnType | undefined => current?.columns.find((c) => c.name === name)?.type ?? (name === 'id' ? 'number' : name.endsWith('_at') ? 'date' : undefined);
-	const inputCls =
-		'w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs outline-none focus:border-ring focus:ring-3 focus:ring-ring/30';
 </script>
 
 <svelte:head><title>{t('Data')} · llmflow</title></svelte:head>
 
-{#snippet rowMenu(r: DataRow, v?: unknown)}
+{#snippet rowMenu(r: DataRow)}
 	<ContextMenu.Content class="w-52">
-		{#if v !== undefined}
-			<ContextMenu.Item onSelect={() => copyValue(v)}><Copy />{t('Copy value')}</ContextMenu.Item>
-			<ContextMenu.Separator />
-		{/if}
-		<ContextMenu.Item onSelect={() => openRow(r)}><Pencil />{editable ? t('Edit row') : t('Open')}</ContextMenu.Item>
+		<ContextMenu.Group>
+			<ContextMenu.Item onSelect={() => openRow(r)}><Pencil />{editable ? t('Edit row') : t('Open')}</ContextMenu.Item>
+			{#if editable}<ContextMenu.Item onSelect={() => duplicateRow(r)}><Copy />{t('Duplicate')}</ContextMenu.Item>{/if}
+			<ContextMenu.Item onSelect={() => copyValue(r)}><Copy />{t('Copy as JSON')}</ContextMenu.Item>
+		</ContextMenu.Group>
 		{#if editable}
-			<ContextMenu.Item onSelect={() => duplicateRow(r)}><Copy />{t('Duplicate')}</ContextMenu.Item>
 			<ContextMenu.Separator />
-			<ContextMenu.Item variant="destructive" onSelect={() => deleteRow(r)}><Trash2 />{t('Delete row')}</ContextMenu.Item>
+			<ContextMenu.Group>
+				<ContextMenu.Item variant="destructive" onSelect={() => deleteRow(r)}><Trash2 />{t('Delete row')}</ContextMenu.Item>
+			</ContextMenu.Group>
 		{/if}
 	</ContextMenu.Content>
 {/snippet}
@@ -242,15 +249,13 @@
 		{#if tables?.length}
 			<nav class="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible" aria-label={t('Tables')}>
 				{#each tables as x (x.name)}
-					<button
-						class="relative flex shrink-0 items-center gap-2 rounded-[var(--radius)] px-2.5 py-1.5 text-left text-sm hover:bg-accent md:w-full {x.name === current?.name ? 'bg-accent font-medium' : 'text-muted-foreground'}"
-						onclick={() => pick(x.name)}
-					>
-						{#if x.name === current?.name}<span class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"></span>{/if}
-						<Table2 class="size-4 shrink-0 text-layer-data" />
-						<span class="min-w-0 flex-1 truncate font-mono text-[13px]">{x.name}</span>
-						<span class="text-xs text-muted-foreground tabular-nums">{x.rows}</span>
-					</button>
+					{@const active = x.name === current?.name}
+					<Button variant={active ? 'secondary' : 'ghost'} size="sm" class={cn('relative shrink-0 justify-start md:w-full', !active && 'text-muted-foreground')} aria-current={active ? 'page' : undefined} onclick={() => pick(x.name)}>
+						{#if active}<span class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"></span>{/if}
+						<Table2 data-icon="inline-start" class="text-layer-data" />
+						<span class="min-w-0 flex-1 truncate text-left font-mono">{x.name}</span>
+						<Badge variant="outline" class="tabular-nums">{x.rows}</Badge>
+					</Button>
 				{/each}
 			</nav>
 		{/if}
@@ -286,14 +291,18 @@
 						{#snippet child({ props })}<Button {...props} size="icon-sm" variant="outline" aria-label={t('More')}><Ellipsis /></Button>{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-52">
-						{#if editable}
-							<DropdownMenu.Item onSelect={() => (colOpen = true)}><Columns3 />{t('Add column')}</DropdownMenu.Item>
-							<DropdownMenu.Item onSelect={() => fileInput?.click()}><Upload />{t('Import CSV')}</DropdownMenu.Item>
-						{/if}
-						<DropdownMenu.Item onSelect={() => (location.href = '/api/v1' + wsPath(`/tables/${current!.name}/export.csv`))}><Download />{t('Export CSV')}</DropdownMenu.Item>
+						<DropdownMenu.Group>
+							{#if editable}
+								<DropdownMenu.Item onSelect={() => (colOpen = true)}><Columns3 />{t('Add column')}</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => fileInput?.click()}><Upload />{t('Import CSV')}</DropdownMenu.Item>
+							{/if}
+							<DropdownMenu.Item onSelect={() => (location.href = '/api/v1' + wsPath(`/tables/${current!.name}/export.csv`))}><Download />{t('Export CSV')}</DropdownMenu.Item>
+						</DropdownMenu.Group>
 						{#if editable}
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item variant="destructive" onSelect={dropTable}><Trash2 />{t('Delete table')}</DropdownMenu.Item>
+							<DropdownMenu.Group>
+								<DropdownMenu.Item variant="destructive" onSelect={dropTable}><Trash2 />{t('Delete table')}</DropdownMenu.Item>
+							</DropdownMenu.Group>
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -301,78 +310,91 @@
 			</header>
 
 			{#if !rows.length && !loadingRows}
-				<div class="grid flex-1 place-items-center p-8 text-center text-sm text-muted-foreground">
-					<p class="max-w-sm text-pretty">{t('data.noRows')}</p>
-				</div>
+				<Empty.Root class="flex-1">
+					<Empty.Header>
+						<Empty.Media variant="icon"><Table2 /></Empty.Media>
+						<Empty.Description>{t('data.noRows')}</Empty.Description>
+					</Empty.Header>
+				</Empty.Root>
 			{:else}
 				<!-- Phones: one card per row -->
-				<ul class="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto p-3 md:hidden">
+				<Item.Group class="min-h-0 flex-1 gap-2 overflow-y-auto p-3 md:hidden">
 					{#each rows as r (r.id)}
-						<li>
-							<button class="w-full rounded-[var(--radius-panel)] border bg-card p-3 text-left" onclick={() => openRow(r)}>
-								<div class="mb-1.5 text-xs text-muted-foreground tabular-nums">#{r.id}</div>
-								<dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 text-sm">
-									{#each current.columns.slice(0, 6) as c (c.name)}
-										<dt class="truncate font-mono text-[12px] text-muted-foreground">{c.name}</dt>
-										<dd class="truncate">{show(c.type, r[c.name]) || '—'}</dd>
-									{/each}
-								</dl>
-							</button>
-						</li>
+						<Item.Root variant="outline" size="sm" class="bg-card">
+							{#snippet child({ props })}
+								<button {...props} onclick={() => openRow(r)}>
+									<Item.Content class="min-w-0">
+										<Item.Description class="tabular-nums">#{r.id}</Item.Description>
+										<dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 text-left">
+											{#each current!.columns.slice(0, 6) as c (c.name)}
+												<dt class="truncate font-mono text-xs text-muted-foreground">{c.name}</dt>
+												<dd class="truncate">{show(c.type, r[c.name]) || '—'}</dd>
+											{/each}
+										</dl>
+									</Item.Content>
+								</button>
+							{/snippet}
+						</Item.Root>
 					{/each}
-				</ul>
+				</Item.Group>
 
 				<!-- Larger screens: a grid -->
 				<div class="hidden min-h-0 flex-1 overflow-auto md:block">
-					<table class="w-max min-w-full border-separate border-spacing-0 text-sm">
-						<thead class="sticky top-0 z-10 bg-background">
-							<tr>
+					<Table.Root class="w-max min-w-full">
+						<Table.Header class="sticky top-0 bg-background">
+							<Table.Row>
 								{#each ['id', ...current.columns.map((c) => c.name), 'updated_at'] as name (name)}
 									{@const own = name !== 'id' && name !== 'updated_at'}
-									<th class="border-b px-3 py-2 text-left font-normal whitespace-nowrap">
+									<Table.Head class="px-3">
 										<ContextMenu.Root>
 											<ContextMenu.Trigger>
-												<button class="flex items-center gap-1.5 font-mono text-[12.5px] text-muted-foreground hover:text-foreground" onclick={() => sortBy(name)}>
-													{name}
-													{#if own}<span class="font-sans text-[11px] opacity-60">{t('coltype.' + typeOf(name))}</span>{/if}
-													{#if sort?.column === name}
-														{#if sort.desc}<ArrowDown class="size-3.5" />{:else}<ArrowUp class="size-3.5" />{/if}
-													{/if}
-												</button>
+												{#snippet child({ props })}
+													<Button {...props} variant="ghost" size="xs" class="-ml-2 font-mono font-normal text-muted-foreground" onclick={() => sortBy(name)}>
+														{name}
+														{#if own}<Badge variant="outline" class="font-sans">{t('coltype.' + typeOf(name))}</Badge>{/if}
+														{#if sort?.column === name}
+															{#if sort.desc}<ArrowDown data-icon="inline-end" />{:else}<ArrowUp data-icon="inline-end" />{/if}
+														{/if}
+													</Button>
+												{/snippet}
 											</ContextMenu.Trigger>
 											<ContextMenu.Content class="w-52">
-												<ContextMenu.Item onSelect={() => (sort = { column: name, desc: false })}><ArrowUp />{t('Sort ascending')}</ContextMenu.Item>
-												<ContextMenu.Item onSelect={() => (sort = { column: name, desc: true })}><ArrowDown />{t('Sort descending')}</ContextMenu.Item>
+												<ContextMenu.Group>
+													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: false })}><ArrowUp />{t('Sort ascending')}</ContextMenu.Item>
+													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: true })}><ArrowDown />{t('Sort descending')}</ContextMenu.Item>
+												</ContextMenu.Group>
 												{#if own && editable}
 													<ContextMenu.Separator />
-													<ContextMenu.Item onSelect={() => renameColumn(name)}><Pencil />{t('Rename column')}</ContextMenu.Item>
-													<ContextMenu.Item variant="destructive" onSelect={() => dropColumn(name)}><Trash2 />{t('Delete column')}</ContextMenu.Item>
+													<ContextMenu.Group>
+														<ContextMenu.Item onSelect={() => renameColumn(name)}><Pencil />{t('Rename column')}</ContextMenu.Item>
+														<ContextMenu.Item variant="destructive" onSelect={() => dropColumn(name)}><Trash2 />{t('Delete column')}</ContextMenu.Item>
+													</ContextMenu.Group>
 												{/if}
 											</ContextMenu.Content>
 										</ContextMenu.Root>
-									</th>
+									</Table.Head>
 								{/each}
-							</tr>
-						</thead>
-						<tbody>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
 							{#each rows as r (r.id)}
 								<ContextMenu.Root>
 									<ContextMenu.Trigger>
 										{#snippet child({ props })}
-											<tr {...props} class="cursor-default hover:bg-accent/50" ondblclick={() => openRow(r)}>
-												<td class="border-b px-3 py-1.5 font-mono text-[12px] text-muted-foreground tabular-nums">{r.id}</td>
+											<Table.Row {...props} class="cursor-default" ondblclick={() => openRow(r)}>
+												<Table.Cell class="px-3 font-mono text-xs text-muted-foreground tabular-nums">{r.id}</Table.Cell>
 												{#each current!.columns as c (c.name)}
-													<td class="max-w-80 truncate border-b px-3 py-1.5 {c.type === 'number' ? 'text-right tabular-nums' : ''} {c.type === 'json' ? 'font-mono text-[12px]' : ''}">{show(c.type, r[c.name])}</td>
+													<Table.Cell class={cn('max-w-80 truncate px-3', c.type === 'number' && 'text-right tabular-nums', c.type === 'json' && 'font-mono text-xs')}>{show(c.type, r[c.name])}</Table.Cell>
 												{/each}
-												<td class="border-b px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{relTime(r.updated_at)}</td>
-											</tr>
+												<Table.Cell class="px-3 text-xs text-muted-foreground">{relTime(r.updated_at)}</Table.Cell>
+											</Table.Row>
 										{/snippet}
 									</ContextMenu.Trigger>
 									{@render rowMenu(r)}
 								</ContextMenu.Root>
 							{/each}
-						</tbody>
-					</table>
+						</Table.Body>
+					</Table.Root>
 				</div>
 
 				{#if total > PAGE}
@@ -388,7 +410,7 @@
 </div>
 
 {#if current}
-	<RowEditor bind:open={rowOpen} table={current} row={editing} onsave={saveRow} />
+	<RowEditor bind:open={rowOpen} table={current} row={editing} readonly={!editable} onsave={saveRow} />
 {/if}
 
 <Dialog.Root bind:open={newOpen}>
@@ -397,30 +419,32 @@
 			<Dialog.Title>{t('New table')}</Dialog.Title>
 			<Dialog.Description>{t('data.new.body')}</Dialog.Description>
 		</Dialog.Header>
-		<form class="grid gap-4" onsubmit={createTable}>
-			<label class="grid gap-1.5 text-sm font-medium">
-				{t('Name')}
-				<input class={inputCls} bind:value={newName} placeholder="quotes" required />
-				{#if newName && slug(newName) !== newName}<span class="font-mono text-xs font-normal text-muted-foreground">{slug(newName)}</span>{/if}
-			</label>
-			<div class="grid gap-2">
-				<span class="text-sm font-medium">{t('Columns')}</span>
-				{#each newCols as c, i (i)}
-					<div class="flex gap-2">
-						<input class="{inputCls} min-w-0 flex-1" bind:value={c.name} placeholder={t('column name')} />
-						<select class="{inputCls} w-32 pr-8" bind:value={c.type}>
-							{#each types as ty}<option value={ty}>{t('coltype.' + ty)}</option>{/each}
-						</select>
-						<Button type="button" size="icon-sm" variant="ghost" onclick={() => newCols.splice(i, 1)} aria-label={t('Remove')}><Trash2 /></Button>
-					</div>
-				{/each}
-				<Button type="button" size="sm" variant="ghost" class="justify-self-start" onclick={() => newCols.push({ name: '', type: 'text' })}><Plus data-icon="inline-start" />{t('Add column')}</Button>
-			</div>
-			{#if newError}<p class="text-sm text-destructive">{newError}</p>{/if}
-			<Dialog.Footer>
-				<Button variant="outline" type="button" onclick={() => (newOpen = false)}>{t('Cancel')}</Button>
-				<Button type="submit">{t('Create table')}</Button>
-			</Dialog.Footer>
+		<form onsubmit={createTable}>
+			<Field.FieldGroup>
+				<Field.Field>
+					<Field.FieldLabel for="table-name">{t('Name')}</Field.FieldLabel>
+					<Input id="table-name" bind:value={newName} placeholder="quotes" required autocomplete="off" />
+					{#if newName && slug(newName) !== newName}<Field.FieldDescription class="font-mono">{slug(newName)}</Field.FieldDescription>{/if}
+				</Field.Field>
+				<Field.FieldSet>
+					<Field.FieldLegend variant="label">{t('Columns')}</Field.FieldLegend>
+					{#each newCols as c, i (i)}
+						<Field.Field orientation="horizontal">
+							<Input class="min-w-0 flex-1" bind:value={c.name} placeholder={t('column name')} aria-label={t('column name')} />
+							<NativeSelect.Root bind:value={c.type} aria-label={t('Type')}>
+								{#each types as ty}<NativeSelect.Option value={ty}>{t('coltype.' + ty)}</NativeSelect.Option>{/each}
+							</NativeSelect.Root>
+							<Button type="button" size="icon-sm" variant="ghost" onclick={() => newCols.splice(i, 1)} aria-label={t('Remove')}><Trash2 /></Button>
+						</Field.Field>
+					{/each}
+					<Button type="button" size="sm" variant="ghost" class="self-start" onclick={() => newCols.push({ name: '', type: 'text' })}><Plus data-icon="inline-start" />{t('Add column')}</Button>
+				</Field.FieldSet>
+				{#if newError}<Field.FieldError>{newError}</Field.FieldError>{/if}
+				<Dialog.Footer>
+					<Button variant="outline" type="button" onclick={() => (newOpen = false)}>{t('Cancel')}</Button>
+					<Button type="submit">{t('Create table')}</Button>
+				</Dialog.Footer>
+			</Field.FieldGroup>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
@@ -428,18 +452,20 @@
 <Dialog.Root bind:open={colOpen}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header><Dialog.Title>{t('Add column')}</Dialog.Title></Dialog.Header>
-		<form class="grid gap-4" onsubmit={addColumn}>
-			<div class="flex gap-2">
-				<input class="{inputCls} min-w-0 flex-1" bind:value={col.name} placeholder={t('column name')} required />
-				<select class="{inputCls} w-32 pr-8" bind:value={col.type}>
-					{#each types as ty}<option value={ty}>{t('coltype.' + ty)}</option>{/each}
-				</select>
-			</div>
-			{#if colError}<p class="text-sm text-destructive">{colError}</p>{/if}
-			<Dialog.Footer>
-				<Button variant="outline" type="button" onclick={() => (colOpen = false)}>{t('Cancel')}</Button>
-				<Button type="submit">{t('Add column')}</Button>
-			</Dialog.Footer>
+		<form onsubmit={addColumn}>
+			<Field.FieldGroup>
+				<Field.Field orientation="horizontal">
+					<Input class="min-w-0 flex-1" bind:value={col.name} placeholder={t('column name')} aria-label={t('column name')} required />
+					<NativeSelect.Root bind:value={col.type} aria-label={t('Type')}>
+						{#each types as ty}<NativeSelect.Option value={ty}>{t('coltype.' + ty)}</NativeSelect.Option>{/each}
+					</NativeSelect.Root>
+				</Field.Field>
+				{#if colError}<Field.FieldError>{colError}</Field.FieldError>{/if}
+				<Dialog.Footer>
+					<Button variant="outline" type="button" onclick={() => (colOpen = false)}>{t('Cancel')}</Button>
+					<Button type="submit">{t('Add column')}</Button>
+				</Dialog.Footer>
+			</Field.FieldGroup>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

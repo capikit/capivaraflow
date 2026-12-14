@@ -1,4 +1,7 @@
 <script lang="ts">
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { ShieldCheck } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
@@ -45,17 +48,17 @@
 
 <form class="grid gap-4" onsubmit={save}>
 	{#if !type && choices.length > 1}
-		<div class="grid gap-1.5">
-			<label class="text-[13px] font-medium" for="ct">{t('Type')}</label>
-			<select id="ct" class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm" bind:value={selType} onchange={() => (data = {})}>
-				{#each choices as c}<option value={c.name}>{c.displayName}</option>{/each}
-			</select>
-		</div>
+		<Field.Field>
+			<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
+			<NativeSelect.Root id="ct" class="w-full" bind:value={selType} onchange={() => (data = {})}>
+				{#each choices as c}<NativeSelect.Option value={c.name}>{c.displayName}</NativeSelect.Option>{/each}
+			</NativeSelect.Root>
+		</Field.Field>
 	{/if}
-	<div class="grid gap-1.5">
-		<label class="text-[13px] font-medium" for="cn">{t('Name')}</label>
-		<input id="cn" class="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm" placeholder={ct?.displayName} bind:value={credName} />
-	</div>
+	<Field.Field>
+		<Field.FieldLabel for="cn">{t('Name')}</Field.FieldLabel>
+		<Input id="cn" placeholder={ct?.displayName} bind:value={credName} />
+	</Field.Field>
 	{#each ct?.fields ?? [] as f (selType + f.name)}
 		<ParamField spec={f} value={data[f.name] ?? f.default} onchange={(v) => (data[f.name] = v)} />
 	{/each}

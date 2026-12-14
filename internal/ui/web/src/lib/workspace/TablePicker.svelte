@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ExternalLink } from '@lucide/svelte';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -8,7 +10,7 @@
 
 	// Chooses a table of the workspace's data. A new name is allowed: steps
 	// that write rows create the table on their first run.
-	let { id, value, readonly = false, class: cls = '', onchange }: { id?: string; value: string; readonly?: boolean; class?: string; onchange: (v: string) => void } = $props();
+	let { id, value, readonly = false, onchange }: { id?: string; value: string; readonly?: boolean; onchange: (v: string) => void } = $props();
 
 	let tables = $state<DataTable[]>([]);
 	onMount(async () => {
@@ -20,9 +22,9 @@
 
 <div class="grid gap-1.5">
 	<div class="flex items-center gap-1.5">
-		<input
+		<Input
 			{id}
-			class="{cls} min-w-0 flex-1 font-mono text-[13px]"
+			class="min-w-0 flex-1 font-mono"
 			list={listId}
 			disabled={readonly}
 			{value}
@@ -35,8 +37,8 @@
 			{#each tables as x (x.name)}<option value={x.name}>{t('{n} rows', { n: x.rows })}</option>{/each}
 		</datalist>
 		{#if known}
-			<a href="/data?table={encodeURIComponent(value)}" target="_blank" rel="noopener" class="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" title={t('Open')} aria-label="{t('Open')} {value}">
-				<ExternalLink class="size-4" />
+			<a href="/data?table={encodeURIComponent(value)}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} title={t('Open')} aria-label="{t('Open')} {value}">
+				<ExternalLink />
 			</a>
 		{/if}
 	</div>

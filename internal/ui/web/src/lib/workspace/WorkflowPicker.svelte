@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ExternalLink } from '@lucide/svelte';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ProjectSummary, WorkflowSummary } from '#lib/types.js';
 
 	// Chooses another workflow of the workspace, grouped by project.
-	let { id, value, readonly = false, class: cls = '', onchange }: { id?: string; value: string; readonly?: boolean; class?: string; onchange: (v: string) => void } = $props();
+	let { id, value, readonly = false, onchange }: { id?: string; value: string; readonly?: boolean; onchange: (v: string) => void } = $props();
 
 	let projects = $state<ProjectSummary[]>([]);
 	let workflows = $state<WorkflowSummary[]>([]);
@@ -28,18 +30,18 @@
 
 <div class="grid gap-1.5">
 	<div class="flex items-center gap-1.5">
-		<select {id} class="{cls} min-w-0 flex-1 pr-8" disabled={readonly} {value} onchange={(e) => onchange(e.currentTarget.value)}>
-			<option value="" disabled>{t('Choose a workflow')}</option>
-			{#if value && !chosen && workflows.length}<option value={value}>{t('Unknown workflow')}</option>{/if}
+		<NativeSelect.Root {id} class="min-w-0 flex-1" disabled={readonly} {value} onchange={(e) => onchange(e.currentTarget.value)}>
+			<NativeSelect.Option value="" disabled>{t('Choose a workflow')}</NativeSelect.Option>
+			{#if value && !chosen && workflows.length}<NativeSelect.Option value={value}>{t('Unknown workflow')}</NativeSelect.Option>{/if}
 			{#each groups as g (g.p.id)}
-				<optgroup label={g.p.name}>
-					{#each g.items as w (w.id)}<option value={w.id}>{w.name}{w.publishedVersionId ? '' : ` (${t('Draft').toLowerCase()})`}</option>{/each}
-				</optgroup>
+				<NativeSelect.OptGroup label={g.p.name}>
+					{#each g.items as w (w.id)}<NativeSelect.Option value={w.id}>{w.name}{w.publishedVersionId ? '' : ` (${t('Draft').toLowerCase()})`}</NativeSelect.Option>{/each}
+				</NativeSelect.OptGroup>
 			{/each}
-		</select>
+		</NativeSelect.Root>
 		{#if chosen}
-			<a href="/workflow/{chosen.id}" target="_blank" rel="noopener" class="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" title={t('Open')} aria-label="{t('Open')} {chosen.name}">
-				<ExternalLink class="size-4" />
+			<a href="/workflow/{chosen.id}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} title={t('Open')} aria-label="{t('Open')} {chosen.name}">
+				<ExternalLink />
 			</a>
 		{/if}
 	</div>

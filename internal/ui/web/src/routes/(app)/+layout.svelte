@@ -10,6 +10,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import Logo from '../Logo.svelte';
+	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import { updates } from '#lib/update/updates.svelte.js';
 
 	let { children } = $props();
@@ -226,3 +227,5 @@
 		</div>
 	</div>
 {/if}
+
+<AskDialogs />

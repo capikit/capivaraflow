@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import {
 		SvelteFlow, Background, BackgroundVariant, Controls, MiniMap, useSvelteFlow,
 		type Node, type Edge, type Connection
@@ -174,8 +175,10 @@
 
 	function renameStep(id: string) {
 		const n = ed.node(id);
-		const name = n && prompt(t('New name'), n.name);
-		if (n && name && name.trim() && name !== n.name) ed.updateNode(id, { name: name.trim() });
+		if (!n) return;
+		askText({ title: t('Rename step'), label: t('Name'), value: n.name, action: t('Rename') }).then((name) => {
+			if (name && name !== n.name) ed.updateNode(id, { name });
+		});
 	}
 	function duplicateStep(id: string) {
 		const n = ed.node(id);

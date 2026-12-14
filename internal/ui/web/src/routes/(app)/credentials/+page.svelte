@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import { Plus, Trash2, KeyRound } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -19,7 +20,7 @@
 	const ct = (name: string) => session.credentialTypes.find((c) => c.name === name);
 
 	async function remove(c: Credential) {
-		if (!confirm(t('confirm.delete', { name: c.name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name: c.name }), action: t('Delete'), destructive: true }))) return;
 		await api.del(wsPath(`/credentials/${c.id}`));
 		toast.success(t('Deleted'));
 		load();

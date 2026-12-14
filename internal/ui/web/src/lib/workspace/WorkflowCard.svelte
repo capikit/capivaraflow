@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { MoreHorizontal, Trash2, Copy, FolderInput, ExternalLink, Pencil, Power, SquareArrowOutUpRight } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
@@ -31,14 +32,14 @@
 	}
 
 	async function remove(w: WorkflowSummary) {
-		if (!confirm(t('confirm.delete', { name: w.name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name: w.name }), action: t('Delete'), destructive: true }))) return;
 		await api.del(wsPath(`/workflows/${w.id}`));
 		toast.success(t('Deleted'));
 		onchanged();
 	}
 
 	async function rename(w: WorkflowSummary) {
-		const name = prompt(t('New name'), w.name)?.trim();
+		const name = await askText({ title: t('Rename workflow'), label: t('Name'), value: w.name, action: t('Rename') });
 		if (!name || name === w.name) return;
 		try {
 			await api.patch(wsPath(`/workflows/${w.id}`), { name });

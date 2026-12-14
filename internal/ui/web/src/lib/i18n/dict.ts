@@ -541,4 +541,8 @@ export const dict: Record<string, [string, string, string]> = {
 	Deactivate: ['Deactivate', 'Desativar', 'Desactivar'],
 	'1 step': ['1 step', '1 passo', '1 paso'],
 	'{n} steps': ['{n} steps', '{n} passos', '{n} pasos'],
+	'Copy as JSON': ['Copy as JSON', 'Copiar como JSON', 'Copiar como JSON'],
+	'Rename step': ['Rename step', 'Renomear passo', 'Renombrar paso'],
+	'Rename workflow': ['Rename workflow', 'Renomear fluxo', 'Renombrar flujo'],
+	Update: ['Update', 'Atualizar', 'Actualizar'],
 };

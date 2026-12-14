@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -61,7 +62,7 @@
 		}
 	}
 	async function remove(path: string, name: string) {
-		if (!confirm(t('confirm.delete', { name }))) return;
+		if (!(await confirmAction({ title: t('confirm.delete', { name }), action: t('Delete'), destructive: true }))) return;
 		try {
 			await api.del(wsPath(path));
 			await load();
