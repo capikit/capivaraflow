@@ -13,7 +13,7 @@
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { ParamOption, ServiceView } from '#lib/types.js';
+	import type { ParamOption, ServiceReplica, ServiceView } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -54,6 +54,13 @@
 		if (form.editing) await api.put(wsPath(`/services/${form.editing.id}`), body);
 		else await api.post(wsPath('/services'), body);
 		await reload();
+	}
+
+	function replicaState(r: ServiceReplica): string {
+		if (r.ready) return t('Ready');
+		if (r.check === 'unready') return t('Not ready: failing its readiness check');
+		if (r.check === 'unhealthy') return t('Failed its checks; restarting');
+		return t('Starting');
 	}
 
 	function health(s: ServiceView): { label: string; tone: 'ok' | 'busy' | 'bad' | 'off' } {
@@ -197,9 +204,7 @@
 						<dt class="text-xs text-muted-foreground">{t('Copies')}</dt>
 						<dd class="flex flex-wrap gap-1">
 							{#each s.status.replicas as r (r.id)}
-								<Tip
-									text={r.current ? (r.ready ? t('Ready') : t('Starting')) : t('Previous version')}
-								>
+								<Tip text={r.current ? replicaState(r) : t('Previous version')}>
 									{#snippet trigger(tip)}
 										<Badge
 											{...tip}
@@ -217,7 +222,14 @@
 					</div>
 					<div>
 						<dt class="text-xs text-muted-foreground">{t('Restarts')}</dt>
-						<dd class="text-xs tabular-nums">{s.status.restarts}</dd>
+						<dd class="text-xs tabular-nums">
+							{s.status.restarts}
+							{#if s.status.healthRestarts}
+								<span class="text-muted-foreground">
+									({t('{n} by health checks', { n: s.status.healthRestarts })})
+								</span>
+							{/if}
+						</dd>
 					</div>
 				</dl>
 				{#if s.status.lastError}

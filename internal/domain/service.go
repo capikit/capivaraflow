@@ -46,6 +46,8 @@ type Service struct {
 	// config.go). Neither ever holds a secret value.
 	SecretEnv map[string]SecretRef `json:"secretEnv,omitempty"`
 	Files     []ConfigFile         `json:"files,omitempty"`
+	// Lifecycle: stop signal, grace period and log rotation of the replicas.
+	Lifecycle
 }
 
 // ServicePort publishes a container port on a stable server port.
@@ -55,11 +57,17 @@ type ServicePort struct {
 	Public bool `json:"public"` // listen on all interfaces, not only 127.0.0.1
 }
 
-// ServiceHealth is a readiness check: an HTTP GET to Path (any 2xx or 3xx
-// answer passes) or, without a path, a TCP connection, on a container port.
+// ServiceHealth holds an application's checks, like a Kubernetes pod's
+// probes: Startup gates the other two until it passes once, Readiness
+// decides which replicas take traffic, and Liveness restarts a replica that
+// stopped working. Path and Port are the older one-check form, a readiness
+// check: Normalize moves them into Readiness.
 type ServiceHealth struct {
-	Path string `json:"path,omitempty"`
-	Port int    `json:"port,omitempty"` // container port; default the first port's target
+	Path      string `json:"path,omitempty"`
+	Port      int    `json:"port,omitempty"`
+	Startup   *Probe `json:"startup,omitempty"`
+	Readiness *Probe `json:"readiness,omitempty"`
+	Liveness  *Probe `json:"liveness,omitempty"`
 }
 
 // ServiceVolume keeps data across replicas and updates.
@@ -78,6 +86,9 @@ type ServiceStatus struct {
 	LastError string            `json:"lastError,omitempty"`
 	Replicas  []ServiceReplica  `json:"replicas"`
 	Endpoints []ServiceEndpoint `json:"endpoints"`
+	// HealthRestarts counts the restarts failed liveness or startup checks
+	// caused (also counted in Restarts).
+	HealthRestarts int `json:"healthRestarts,omitempty"`
 }
 
 // ServiceReplica is one container of a service.
@@ -89,6 +100,10 @@ type ServiceReplica struct {
 	Ready     bool       `json:"ready"`   // running for a while and passing its health check
 	ExitCode  int        `json:"exitCode"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// Check is what the health checks say about a running replica:
+	// starting (its startup check has not passed yet), unready, unhealthy
+	// (failed its liveness or startup check, being restarted) or empty.
+	Check string `json:"check,omitempty"`
 }
 
 // ServiceEndpoint is where a service port listens.
@@ -141,15 +156,19 @@ func (s *Service) Normalize() error {
 		seen[p.Port] = true
 	}
 	if h := s.Health; h != nil {
-		if h.Path != "" && !strings.HasPrefix(h.Path, "/") {
-			return Invalid("health", "the health check path starts with /, like /health")
+		first := 0
+		if len(s.Ports) > 0 {
+			first = s.Ports[0].Target
 		}
-		if h.Port == 0 && len(s.Ports) > 0 {
-			h.Port = s.Ports[0].Target
+		if err := h.normalize(first); err != nil {
+			return err
 		}
-		if h.Port < 0 || h.Port > 65535 || (h.Port == 0 && h.Path != "") {
-			return Invalid("health", "say which container port the health check uses")
+		if h.Startup == nil && h.Readiness == nil && h.Liveness == nil {
+			s.Health = nil
 		}
+	}
+	if err := s.Lifecycle.normalize(); err != nil {
+		return err
 	}
 	for _, v := range s.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
@@ -177,7 +196,14 @@ func (s Service) SpecHash() string {
 		// NetGen 2: private became the workspace's network (internet,
 		// names), so containers made before move to it.
 		NetGen int
-	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt, 2})
+		// The stop and log settings are fixed when a container is made;
+		// omitted when empty so older replicas keep their hash.
+		StopSignal   string `json:",omitempty"`
+		StopTimeout  int    `json:",omitempty"`
+		LogMaxSizeMB int64  `json:",omitempty"`
+		LogMaxFiles  int    `json:",omitempty"`
+	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt, 2,
+		s.StopSignal, s.StopTimeoutSec, s.LogMaxSizeMB, s.LogMaxFiles})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }

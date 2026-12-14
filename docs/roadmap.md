@@ -53,8 +53,9 @@ Depth before breadth:
 - **Built-in container engine** (done): rootless namespaces + overlayfs + cgroups v2,
   own OCI registry client; Docker as an optional engine.
 - **Services** (done): desired state, replicas, restart policies with backoff, rolling
-  updates, load-balanced service ports, Infrastructure page. Next: health checks,
-  ingress (host/path routing and TLS through llmflow's own HTTP server), service
+  updates, load-balanced service ports, Infrastructure page, startup/readiness/liveness
+  checks (http, tcp, exec) and per-application stop signal, grace period and log
+  rotation (also on jobs). Next: ingress (host/path routing and TLS through llmflow's own HTTP server), service
   discovery between services, exec, seccomp, private-registry credentials for services.
 - **Docker nodes** over the Engine API: images, containers, networks, volumes, logs,
   exec. (done: idempotent run/ensure with `changed`/`action` results)

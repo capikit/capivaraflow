@@ -106,6 +106,10 @@ func main() {
 		}
 	case "exit":
 		os.Exit(7)
+	case "exists": // exists <file>: exit code 1 when it is missing (a health check)
+		if _, err := os.Stat(os.Args[2]); err != nil {
+			os.Exit(1)
+		}
 	case "get": // get <host:port>: the first line the server sends
 		var c net.Conn
 		var err error

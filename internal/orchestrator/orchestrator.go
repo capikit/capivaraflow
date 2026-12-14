@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/http"
 	"sort"
 	"strconv"
 	"sync"
@@ -30,6 +29,11 @@ const LabelService = "io.llmflow.service"
 // MinReady is how long a replica must keep running before it counts as
 // ready, so one that crashes right after starting is never reported ready.
 var MinReady = 5 * time.Second
+
+// StableAfter is how long after its last restart a service must be healthy
+// before the restart backoff starts over, so a replica that passes its
+// readiness check but keeps failing its liveness check still backs off.
+var StableAfter = time.Minute
 
 // Store is what the orchestrator needs from persistence.
 type Store interface {
@@ -68,6 +72,11 @@ type state struct {
 	ports     map[int]*listener
 	replicas  []domain.ServiceReplica
 	rr        atomic.Uint64
+
+	probes         map[string]*probeState // by container id
+	killed         map[string]string      // replicas stopped by a failed check, and why
+	healthRestarts int
+	lastRestart    time.Time
 }
 
 type listener struct {
@@ -158,6 +167,9 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 					l.l.Close()
 				}
 			}
+			for _, ps := range st.probes {
+				ps.cancel()
+			}
 			delete(o.svcs, id)
 		}
 	}
@@ -169,7 +181,7 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	defer o.mu.Unlock()
 	st, ok := o.svcs[svc.ID]
 	if !ok {
-		st = &state{ports: map[int]*listener{}}
+		st = &state{ports: map[int]*listener{}, probes: map[string]*probeState{}, killed: map[string]string{}}
 		o.svcs[svc.ID] = st
 	}
 	if st.svc.SpecHash() != svc.SpecHash() {
@@ -188,8 +200,9 @@ func backoff(failures int) time.Duration {
 }
 
 // retire ends replicas the way Kubernetes ends a pod: the stop signal
-// (the image's STOPSIGNAL, else SIGTERM), the container's grace period
-// (container.DefaultStopTimeout), a kill if it is still running, then
+// (the application's, else the image's STOPSIGNAL, else SIGTERM), the
+// container's grace period (the application's stopTimeoutSec, else
+// container.DefaultStopTimeout), a kill if it is still running, then
 // removal. Replicas retire together, so the wait is one grace period.
 func (o *Orchestrator) retire(ctx context.Context, ids ...string) error {
 	errs := make([]error, len(ids))
@@ -230,8 +243,11 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 	o.syncPorts(st)
+	o.syncProbes(ctx, st, ctrs)
+	o.killUnhealthy(st, ctrs)
 
-	// Restart current replicas that stopped, per policy and backoff.
+	// Restart current replicas that stopped, per policy and backoff. One
+	// stopped by a failed check counts as failed, whatever its exit code.
 	running := 0
 	for _, c := range current {
 		if c.Running() {
@@ -241,7 +257,10 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if desired == 0 {
 			continue
 		}
-		retry := svc.Restart == "always" || (svc.Restart == "on-failure" && c.ExitCode != 0)
+		o.mu.Lock()
+		reason, killed := st.killed[c.ID]
+		o.mu.Unlock()
+		retry := svc.Restart == "always" || (svc.Restart == "on-failure" && (c.ExitCode != 0 || killed))
 		if !retry || time.Now().Before(st.nextTry) {
 			continue
 		}
@@ -249,15 +268,28 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			return fmt.Errorf("restart %s: %w", c.Name, err)
 		}
 		o.mu.Lock()
+		delete(st.killed, c.ID)
 		st.restarts++
 		st.failures++
+		st.lastRestart = time.Now()
 		st.nextTry = time.Now().Add(backoff(st.failures))
 		st.lastError = fmt.Sprintf("replica %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
+		if killed {
+			st.healthRestarts++
+			st.lastError = fmt.Sprintf("replica %s was restarted: its %s", c.Name, reason)
+		}
 		if st.failures >= 3 {
 			st.lastError = fmt.Sprintf("replicas keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
+			if killed {
+				st.lastError = fmt.Sprintf("replicas keep failing their checks (%d restarts in a row; last: %s)", st.failures, reason)
+			}
 		}
 		o.mu.Unlock()
-		o.audit(svc, "infra.service.replica.restarted", c.Name, map[string]any{"exitCode": c.ExitCode})
+		details := map[string]any{"exitCode": c.ExitCode}
+		if killed {
+			details["reason"] = reason
+		}
+		o.audit(svc, "infra.service.replica.restarted", c.Name, details)
 		running++
 	}
 
@@ -311,8 +343,10 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	// Retire outdated replicas once enough current ones run.
 	readyCurrent := 0
 	for _, c := range current {
-		if info, err := o.eng.Inspect(ctx, c.ID); err == nil && o.ready(ctx, svc, info) {
-			readyCurrent++
+		if info, err := o.eng.Inspect(ctx, c.ID); err == nil {
+			if ok, _ := o.replicaHealth(st, info); ok {
+				readyCurrent++
+			}
 		}
 	}
 	for _, c := range outdated {
@@ -327,72 +361,44 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 
 	// Record the observed state.
 	list, _ := o.eng.List(ctx, map[string]string{LabelService: svc.ID}, true)
+	o.syncProbes(ctx, st, list)
 	reps := make([]domain.ServiceReplica, 0, len(list))
 	healthy := 0
+	why := ""
 	for _, c := range list {
 		cur := c.Labels[container.LabelSpec] == hash
-		ok := o.ready(ctx, svc, c)
-		reps = append(reps, domain.ServiceReplica{ID: c.ID, Name: c.Name, State: c.State, Current: cur, Ready: ok, ExitCode: c.ExitCode, StartedAt: c.StartedAt})
+		ok, check := o.replicaHealth(st, c)
+		reps = append(reps, domain.ServiceReplica{ID: c.ID, Name: c.Name, State: c.State, Current: cur, Ready: ok, ExitCode: c.ExitCode,
+			StartedAt: c.StartedAt, Check: check})
 		if cur && ok {
 			healthy++
 		}
+		o.mu.Lock()
+		if ps := st.probes[c.ID]; cur && ps != nil && ps.lastMsg != "" {
+			why = ps.lastMsg
+		}
+		o.mu.Unlock()
 	}
 	sort.Slice(reps, func(i, j int) bool { return reps[i].Name < reps[j].Name })
 	o.mu.Lock()
 	st.replicas = reps
 	switch {
 	case healthy >= desired && desired > 0:
-		st.failures, st.lastError = 0, ""
+		st.lastError = ""
+		if time.Since(st.lastRestart) >= StableAfter {
+			st.failures = 0
+		}
 	case desired > 0 && st.lastError == "" && len(current) >= desired && runningLongEnough(list, hash) >= desired:
-		st.lastError = "replicas run but do not pass the health check"
+		st.lastError = "replicas run but do not pass the readiness check"
+		if why != "" {
+			st.lastError += ": " + why
+		}
 	}
 	if desired == 0 {
 		st.lastError = ""
 	}
 	o.mu.Unlock()
 	return nil
-}
-
-// ready reports whether a replica can take traffic: running for MinReady
-// and passing the service's health check.
-func (o *Orchestrator) ready(ctx context.Context, svc domain.Service, c container.Info) bool {
-	if !c.Running() || c.StartedAt == nil || time.Since(*c.StartedAt) < MinReady {
-		return false
-	}
-	port, path := 0, ""
-	if h := svc.Health; h != nil {
-		port, path = h.Port, h.Path
-	} else if len(svc.Ports) > 0 {
-		port = svc.Ports[0].Target
-	}
-	if port == 0 {
-		return true
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	if path == "" {
-		conn, err := o.eng.Dial(ctx, c.ID, port)
-		if err != nil {
-			return false
-		}
-		conn.Close()
-		return true
-	}
-	client := &http.Client{Transport: &http.Transport{
-		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return o.eng.Dial(ctx, c.ID, port) },
-		DisableKeepAlives: true,
-	}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+svc.Name+path, nil)
-	if err != nil {
-		return false
-	}
-	req.Header.Set("User-Agent", "llmflow-health")
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode >= 200 && resp.StatusCode < 400
 }
 
 func runningLongEnough(list []container.Info, hash string) int {
@@ -411,7 +417,8 @@ func (o *Orchestrator) spec(svc domain.Service, hash string) container.Spec {
 	s := container.Spec{Name: svc.Name + "-" + suffix, Image: svc.Image, Cmd: svc.Command, Env: svc.Env, Hostname: svc.Name,
 		MemoryMB: svc.MemoryMB, CPUs: svc.CPUs, Network: container.NetworkFor(svc.Network, svc.WorkspaceID), Aliases: []string{svc.Name},
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: svc.WorkspaceID,
-			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"}}
+			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"},
+		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles}
 	for _, v := range svc.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}
@@ -600,7 +607,7 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 		s.Updating = desired > 0
 		return s
 	}
-	s.Restarts, s.LastError = st.restarts, st.lastError
+	s.Restarts, s.LastError, s.HealthRestarts = st.restarts, st.lastError, st.healthRestarts
 	s.Replicas = append(s.Replicas, st.replicas...)
 	hash := svc.SpecHash()
 	for _, r := range st.replicas {

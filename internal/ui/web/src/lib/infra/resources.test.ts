@@ -18,11 +18,51 @@ describe('application form', () => {
 			name: ' web ',
 			image: 'nginx',
 			ports: [{ target: 80 }, { target: 81, port: 8081 }, {}],
-			healthPath: '/health'
+			readinessType: 'http',
+			readinessPath: '/health'
 		});
 		expect(s.name).toBe('web');
 		expect(s.ports).toEqual([{ port: 8081, target: 81, public: false }]);
-		expect(s.health).toEqual({ path: '/health', port: 80 });
+		expect(s.health).toEqual({ readiness: { type: 'http', path: '/health', port: 80 } });
+	});
+	it('reads the older one-check form as a readiness check and keeps its port', () => {
+		const v = serviceToForm({
+			name: 'web',
+			image: 'nginx',
+			ports: [],
+			health: { path: '/health', port: 80 }
+		} as any);
+		expect(v.readinessType).toBe('http');
+		expect(v.readinessPath).toBe('/health');
+		expect(v.ports).toEqual([{ target: 80, port: undefined, public: false }]);
+		expect(serviceFromForm(v).health).toEqual({
+			readiness: { type: 'http', path: '/health', port: 80 }
+		});
+	});
+	it('builds liveness and startup checks and the stop settings', () => {
+		const s = serviceFromForm({
+			name: 'api',
+			image: 'x',
+			ports: [{ target: 8080 }],
+			livenessType: 'exec',
+			livenessCommand: 'cat /tmp/alive',
+			livenessPeriod: '10',
+			startupType: 'tcp',
+			startupFailures: 30,
+			stopSignal: ' SIGQUIT ',
+			stopTimeoutSec: 30
+		});
+		expect(s.health).toEqual({
+			readiness: { type: 'tcp', port: 8080 },
+			liveness: { type: 'exec', command: ['cat', '/tmp/alive'], periodSec: 10 },
+			startup: { type: 'tcp', port: 8080, failureThreshold: 30 }
+		});
+		expect(s.stopSignal).toBe('SIGQUIT');
+		expect(s.stopTimeoutSec).toBe(30);
+		const back = serviceToForm({ ...(s as any), ports: [] });
+		expect(back.readinessType).toBeUndefined();
+		expect(back.livenessCommand).toBe('cat /tmp/alive');
+		expect(back.startupFailures).toBe(30);
 	});
 	it('turns env pairs into an object and back', () => {
 		const s = serviceFromForm({

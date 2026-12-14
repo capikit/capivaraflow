@@ -192,7 +192,7 @@ func (r *Runner) Stop(ctx context.Context, runID string) error {
 	if !ok {
 		return domain.ErrNotFound
 	}
-	return r.eng.Stop(ctx, id, 5*time.Second)
+	return r.eng.Stop(ctx, id, -1) // the job's grace period
 }
 
 // execute runs the container to completion and records the outcome.
@@ -248,7 +248,7 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 	}
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		_ = r.eng.Stop(context.Background(), info.ID, time.Second)
+		_ = r.eng.Stop(context.Background(), info.ID, -1)
 		return finish("error", -1, fmt.Sprintf("stopped after the %s time limit", time.Duration(j.TimeoutSec)*time.Second), b.String())
 	case werr != nil:
 		return finish("error", -1, werr.Error(), b.String())
@@ -270,7 +270,8 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 	s := container.Spec{Name: j.Name + "-" + strconv.FormatInt(time.Now().UnixNano()%0xfffff, 16), Image: j.Image, Cmd: j.Command, Env: env,
 		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkFor(j.Network, j.WorkspaceID),
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: j.WorkspaceID,
-			container.LabelRole: "job", LabelJob: j.ID}}
+			container.LabelRole: "job", LabelJob: j.ID},
+		StopSignal: j.StopSignal, StopTimeout: j.StopTimeoutSec, LogMaxSizeMB: j.LogMaxSizeMB, LogMaxFiles: j.LogMaxFiles}
 	for _, v := range j.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

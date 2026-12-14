@@ -304,8 +304,8 @@ project, route targets checked, router and schedules reloaded).
 
 An **application** (`domain.Service`, table `services`) is a long-running workload
 declared by its desired state: image, command, environment, volumes, network, replicas,
-ports, health check, restart policy, limits. It is a simplified Kubernetes Deployment +
-Service. It is created from the page (`POST/PUT /services`), with the *Service* step
+ports, health checks, restart policy, limits, stop and log settings. It is a simplified
+Kubernetes Deployment + Service. It is created from the page (`POST/PUT /services`), with the *Service* step
 (`service.manage`, idempotent `apply`) or by `ctl apply`; from then on the
 orchestrator keeps it running:
 
@@ -313,16 +313,37 @@ orchestrator keeps it running:
   its containers (label `io.llmflow.service`, spec hash in `io.llmflow.spec`);
 - missing replicas are started; stopped ones restart per policy (`always`,
   `on-failure`, `never`) with exponential backoff, and the reason is reported;
-- a replica is **ready** only after running for `MinReady` (5 s) and passing its health
-  check: an HTTP GET on `health.path` (2xx/3xx) or a TCP connection to the first
-  container port. A crash-looping replica is never shown as ready;
+- health checks work like the kubelet's probes (`internal/orchestrator/probes.go`):
+  each running replica gets one worker per check (`domain.Probe`: `http` GET with a
+  2xx/3xx answer, `tcp` connection, or `exec`, a command run in the container through
+  `container.Execer` that passes with exit code 0), started `initialDelaySec` after the
+  replica started and repeated every `periodSec` (default 5) with a `timeoutSec`
+  (default 3); `failureThreshold` failures in a row (default 3) count. The **startup**
+  check runs first and holds the other two back until it passes once; the
+  **readiness** check decides which replicas take traffic (without one, the first
+  container port must accept connections); a failed **liveness** check, or a startup
+  check that runs out of tries, gets the replica stopped with its grace period and
+  started again by the loop, like a crash: it counts toward the backoff (which starts
+  over only after `StableAfter`, a minute, of health), is audited
+  (`infra.service.replica.unhealthy`, then `...restarted` with the reason) and shows in
+  the status (`healthRestarts`, each replica's `check`: `starting`, `unready`,
+  `unhealthy`). The older `health: {path, port}` is the short form of a readiness check;
+  `Normalize` (and migration `20261215000010`) store it as `health.readiness`;
+- a replica is **ready** only after running for `MinReady` (5 s), its startup check
+  passed and its readiness check passing. A crash-looping replica is never shown as
+  ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
   once the new ones are ready, so the application never goes down;
 - each published port is a listener owned by llmflow (127.0.0.1, or all interfaces when
   `public`) that spreads connections over the ready replicas
   (`container.Engine.Dial`), so replicas need no host ports of their own;
 - containers of deleted applications are removed; every action is audited (actor
-  `system`).
+  `system`);
+- `stopSignal`, `stopTimeoutSec` (Kubernetes' `terminationGracePeriodSeconds`),
+  `logMaxSizeMb` and `logMaxFiles` (`domain.Lifecycle`, shared with jobs) go into the
+  container spec; empty means the engine's defaults. They are part of the spec hash
+  only when set, so setting one rolls the replicas and older ones keep their hash.
+  Replicas retire and liveness kills use the replica's own grace period.
 
 ### Routes (`internal/routing`)
 
@@ -400,8 +421,9 @@ A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs 
 it finishes: by hand, on a cron `schedule` (skipped while a run is still going), or
 from the *Run job* step (`job.run`, waits by default and fails the step when the job
 fails). Each run records its trigger, exit code, error and the last 64 KB of its output;
-a run past `timeoutSec` is stopped; runs cut off by a restart are marked failed at
-start. The newest 50 runs of each job are kept. Containers get
+a run past `timeoutSec` (or stopped by hand) gets the job's stop signal and grace
+period (`stopSignal`, `stopTimeoutSec`), then a kill; `logMaxSizeMb`/`logMaxFiles` bound
+its log. Runs cut off by a restart are marked failed at start. The newest 50 runs of each job are kept. Containers get
 `LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label `io.llmflow.job`.
 
 ### Configuration and secrets (`internal/runconfig`)

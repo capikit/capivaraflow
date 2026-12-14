@@ -40,6 +40,8 @@ export interface ParamSpec {
 	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow' | 'table';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
 	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
+	/** Fields with the same group are drawn together in a section that opens on demand. */
+	group?: string;
 }
 export interface NodeType {
 	type: string; version: number; displayName: string; description: string; category: string; layer: string; product?: string; icon: string;
@@ -93,17 +95,35 @@ export interface AuditEvent {
 	target?: string; targetName?: string; ip?: string; via?: string; details?: Record<string, any>; createdAt: string;
 }
 export interface ServicePort { port: number; target: number; public: boolean }
-export interface ServiceReplica { id: string; name: string; state: string; current: boolean; ready: boolean; exitCode: number; startedAt?: string }
+export interface ServiceReplica {
+	id: string; name: string; state: string; current: boolean; ready: boolean; exitCode: number; startedAt?: string;
+	/** What the health checks say about a running copy. */
+	check?: 'starting' | 'unready' | 'unhealthy';
+}
 export interface ServiceStatus {
 	desired: number; ready: number; updating: boolean; restarts: number; lastError?: string;
 	replicas: ServiceReplica[]; endpoints: { address: string; target: number; error?: string }[];
+	healthRestarts?: number;
 }
+/** A health check of an application's copies (a Kubernetes probe, simplified). */
+export interface Probe {
+	type?: 'http' | 'tcp' | 'exec'; path?: string; port?: number; command?: string[];
+	initialDelaySec?: number; periodSec?: number; timeoutSec?: number; failureThreshold?: number;
+}
+export interface ServiceHealth {
+	/** The older one-check form: a readiness check. */
+	path?: string; port?: number;
+	startup?: Probe; readiness?: Probe; liveness?: Probe;
+}
+/** How containers stop and how much output they keep; empty means the engine's defaults. */
+export interface Lifecycle { stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number }
 export interface Volume { source: string; target: string; readOnly?: boolean }
 export interface Service {
 	id: string; projectId: string; workflowId?: string; name: string; image: string; command?: string[]; env?: Record<string, string>;
 	replicas: number; network: string; ports?: ServicePort[]; volumes?: Volume[]; restart: string; stopped: boolean;
-	memoryMb?: number; cpus?: number; health?: { path?: string; port?: number }; updatedAt: string;
+	memoryMb?: number; cpus?: number; health?: ServiceHealth; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
+	stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number;
 }
 /** A field of a connection, by the connection's name. */
 export interface SecretRef { secret: string; key: string }
@@ -124,6 +144,7 @@ export interface Job {
 	id: string; projectId: string; name: string; image: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];
 	network: string; memoryMb?: number; cpus?: number; schedule?: string; paused?: boolean; timeoutSec: number; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
+	stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number;
 }
 export interface JobRun {
 	id: string; jobId: string; trigger: string; status: 'running' | 'success' | 'error'; exitCode: number; error?: string;

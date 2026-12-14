@@ -272,7 +272,7 @@ func TestInfraFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Replicas != 2 || len(s.Ports) != 1 || s.Ports[0].Port != 8081 || s.Health.Port != 80 || s.Health.Path != "/health" {
+	if s.Replicas != 2 || len(s.Ports) != 1 || s.Ports[0].Port != 8081 || s.Health.Readiness.Port != 80 || s.Health.Readiness.Path != "/health" {
 		t.Fatalf("parsed %+v", s)
 	}
 	out, err := ExportApplication(s)

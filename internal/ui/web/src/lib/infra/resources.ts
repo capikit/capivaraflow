@@ -2,11 +2,14 @@ import type {
 	ConfigFile,
 	ImageBuild,
 	Job,
+	Lifecycle,
 	ParamOption,
 	ParamSpec,
+	Probe,
 	Route,
 	SecretRef,
 	Service,
+	ServiceHealth,
 	Volume
 } from '#lib/types.js';
 
@@ -89,6 +92,156 @@ const project = (projects: ParamOption[]): ParamSpec => ({
 	required: true
 });
 
+// --- health checks and stopping ----------------------------------------------
+
+type ProbeKind = 'startup' | 'readiness' | 'liveness';
+const probeKinds: ProbeKind[] = ['readiness', 'liveness', 'startup'];
+const probeGroups: Record<ProbeKind, string> = {
+	readiness: 'Readiness check',
+	liveness: 'Liveness check',
+	startup: 'Startup check'
+};
+
+// The fields of one check, named after its kind (readinessType, livenessPath…).
+function probeFields(k: ProbeKind): ParamSpec[] {
+	const group = probeGroups[k];
+	const any = { [`${k}Type`]: ['http', 'tcp', 'exec'] };
+	return [
+		{
+			name: `${k}Type`,
+			label: 'Check',
+			type: 'options',
+			default: '',
+			noExpr: true,
+			group,
+			description: `infra.${k}.help`,
+			options: [
+				{
+					value: '',
+					label: k === 'readiness' ? 'Automatic (the first port accepts connections)' : 'None'
+				},
+				{ value: 'http', label: 'HTTP request' },
+				{ value: 'tcp', label: 'TCP connection' },
+				{ value: 'exec', label: 'Command in the container' }
+			]
+		},
+		{ name: `${k}Path`, label: 'Path', type: 'string', placeholder: '/health', group, showIf: { [`${k}Type`]: ['http'] } },
+		{
+			name: `${k}Port`,
+			label: 'Container port',
+			type: 'number',
+			placeholder: '80',
+			group,
+			description: 'infra.probe.port.help',
+			showIf: { [`${k}Type`]: ['http', 'tcp'] }
+		},
+		{
+			name: `${k}Command`,
+			label: 'Command',
+			type: 'string',
+			placeholder: 'cat /tmp/ready',
+			group,
+			description: 'infra.probe.command.help',
+			showIf: { [`${k}Type`]: ['exec'] }
+		},
+		{ name: `${k}Delay`, label: 'Wait after start (seconds)', type: 'number', placeholder: '0', group, showIf: any },
+		{ name: `${k}Period`, label: 'Check every (seconds)', type: 'number', placeholder: '5', group, showIf: any },
+		{ name: `${k}Timeout`, label: 'Time limit per check (seconds)', type: 'number', placeholder: '3', group, showIf: any },
+		{
+			name: `${k}Failures`,
+			label: 'Failures in a row before acting',
+			type: 'number',
+			placeholder: '3',
+			group,
+			showIf: any
+		}
+	];
+}
+
+/** lifecycleFields: how containers stop and how much output they keep. */
+const lifecycleFields: ParamSpec[] = [
+	{
+		name: 'stopSignal',
+		label: 'Stop signal',
+		type: 'string',
+		placeholder: 'SIGTERM',
+		group: 'Stopping and logs',
+		description: 'infra.stopSignal.help'
+	},
+	{
+		name: 'stopTimeoutSec',
+		label: 'Grace period before a forced stop (seconds)',
+		type: 'number',
+		placeholder: '10',
+		group: 'Stopping and logs'
+	},
+	{
+		name: 'logMaxSizeMb',
+		label: 'Log size before rotating (MB)',
+		type: 'number',
+		placeholder: '10',
+		group: 'Stopping and logs'
+	},
+	{
+		name: 'logMaxFiles',
+		label: 'Log files kept',
+		type: 'number',
+		placeholder: '3',
+		group: 'Stopping and logs'
+	}
+];
+
+const lifecycleToForm = (l: Lifecycle): Values => ({
+	stopSignal: l.stopSignal ?? '',
+	stopTimeoutSec: l.stopTimeoutSec || undefined,
+	logMaxSizeMb: l.logMaxSizeMb || undefined,
+	logMaxFiles: l.logMaxFiles || undefined
+});
+const lifecycleFromForm = (v: Values): Lifecycle => ({
+	stopSignal: (v.stopSignal ?? '').trim() || undefined,
+	stopTimeoutSec: num(v.stopTimeoutSec),
+	logMaxSizeMb: num(v.logMaxSizeMb),
+	logMaxFiles: num(v.logMaxFiles)
+});
+
+const timed = (p: Probe) => !!(p.initialDelaySec || p.periodSec || p.timeoutSec || p.failureThreshold);
+
+function probeToForm(k: ProbeKind, p: Probe | undefined, firstTarget?: number): Values {
+	// A readiness TCP check on the first port with the default timings is
+	// what llmflow does anyway: show it as automatic.
+	if (!p || (k === 'readiness' && p.type === 'tcp' && p.port === firstTarget && !timed(p))) return {};
+	return {
+		[`${k}Type`]: p.type ?? (p.command?.length ? 'exec' : p.path ? 'http' : 'tcp'),
+		[`${k}Path`]: p.path ?? '',
+		[`${k}Port`]: p.port || undefined,
+		[`${k}Command`]: joinArgs(p.command),
+		[`${k}Delay`]: p.initialDelaySec || undefined,
+		[`${k}Period`]: p.periodSec || undefined,
+		[`${k}Timeout`]: p.timeoutSec || undefined,
+		[`${k}Failures`]: p.failureThreshold || undefined
+	};
+}
+
+function probeFromForm(k: ProbeKind, v: Values, firstTarget?: number): Probe | undefined {
+	const type = v[`${k}Type`] as Probe['type'] | '' | undefined;
+	if (!type) return undefined;
+	const p: Probe = { type };
+	if (type === 'http') p.path = (v[`${k}Path`] ?? '').trim() || '/';
+	if (type === 'exec') p.command = splitArgs(v[`${k}Command`] ?? '');
+	else p.port = num(v[`${k}Port`]) ?? firstTarget;
+	const timings: [keyof Probe, string][] = [
+		['initialDelaySec', 'Delay'],
+		['periodSec', 'Period'],
+		['timeoutSec', 'Timeout'],
+		['failureThreshold', 'Failures']
+	];
+	for (const [key, field] of timings) {
+		const n = num(v[`${k}${field}`]);
+		if (n) (p as Record<string, unknown>)[key] = n;
+	}
+	return p;
+}
+
 // --- applications ------------------------------------------------------------
 
 export function serviceSpecs(
@@ -142,13 +295,6 @@ export function serviceSpecs(
 				{ name: 'public', label: 'Reachable from other machines', type: 'boolean' }
 			]
 		},
-		{
-			name: 'healthPath',
-			label: 'Health check path',
-			type: 'string',
-			placeholder: '/health',
-			description: 'infra.health.help'
-		},
 		...configSpecs(connections),
 		{
 			name: 'volumes',
@@ -171,26 +317,40 @@ export function serviceSpecs(
 			]
 		},
 		{ name: 'memoryMb', label: 'Memory limit per copy (MB)', type: 'number' },
-		{ name: 'cpus', label: 'CPU limit per copy', type: 'number', placeholder: '0.5' }
+		{ name: 'cpus', label: 'CPU limit per copy', type: 'number', placeholder: '0.5' },
+		...probeKinds.flatMap(probeFields),
+		...lifecycleFields
 	];
 }
 
 export function serviceToForm(s?: Service, projectId = ''): Values {
 	if (!s) return { projectId, replicas: 1, network: 'private', restart: 'always' };
+	const h: ServiceHealth = s.health ?? {};
+	// The older one-check form is a readiness check.
+	const readiness = h.readiness ?? (h.path || h.port ? { path: h.path, port: h.port } : undefined);
+	// A port only the readiness check names is a container port reachable
+	// through routes only: list it first, as it was entered.
+	const ports = [...(s.ports ?? [])];
+	if (readiness?.port && !ports.some((p) => p.target === readiness.port))
+		ports.unshift({ target: readiness.port, port: 0, public: false });
+	const first = ports[0]?.target;
 	return {
 		name: s.name,
 		projectId: s.projectId,
 		image: s.image,
 		command: joinArgs(s.command),
 		replicas: s.replicas,
-		ports: s.ports ?? [],
-		healthPath: s.health?.path ?? '',
+		ports: ports.map((p) => ({ ...p, port: p.port || undefined })),
 		...configToForm(s),
 		volumes: s.volumes ?? [],
 		network: s.network,
 		restart: s.restart,
 		memoryMb: s.memoryMb || undefined,
-		cpus: s.cpus || undefined
+		cpus: s.cpus || undefined,
+		...probeToForm('readiness', readiness, first),
+		...probeToForm('liveness', h.liveness, first),
+		...probeToForm('startup', h.startup, first),
+		...lifecycleToForm(s)
 	};
 }
 
@@ -198,6 +358,15 @@ export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
 	const ports = (v.ports ?? [])
 		.map((p: any) => ({ port: num(p.port) ?? 0, target: num(p.target) ?? 0, public: !!p.public }))
 		.filter((p: any) => p.target > 0);
+	const first: number | undefined = ports[0]?.target;
+	const health: ServiceHealth = {};
+	for (const k of probeKinds) {
+		const p = probeFromForm(k, v, first);
+		if (p) health[k] = p;
+	}
+	// Without a readiness check: the first container port accepts
+	// connections (which also keeps a port reachable through routes only).
+	if (!health.readiness && first) health.readiness = { type: 'tcp', port: first };
 	return {
 		name: cur?.name ?? (v.name ?? '').trim(),
 		projectId: v.projectId,
@@ -206,17 +375,15 @@ export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
 		replicas: num(v.replicas) ?? 1,
 		// A port without a server port is reachable only through routes.
 		ports: ports.filter((p: any) => p.port > 0),
-		// Readiness: the first container port answers (HTTP on the path, if set).
-		health: ports.length
-			? { path: (v.healthPath ?? '').trim() || undefined, port: ports[0].target }
-			: undefined,
+		health: Object.keys(health).length ? health : undefined,
 		...configFromForm(v),
 		volumes: volumesOf(v.volumes),
 		network: v.network ?? 'private',
 		restart: v.restart ?? 'always',
 		memoryMb: num(v.memoryMb),
 		cpus: num(v.cpus),
-		stopped: cur?.stopped ?? false
+		stopped: cur?.stopped ?? false,
+		...lifecycleFromForm(v)
 	};
 }
 
@@ -392,7 +559,8 @@ export function jobSpecs(
 		},
 		network,
 		{ name: 'memoryMb', label: 'Memory limit (MB)', type: 'number' },
-		{ name: 'cpus', label: 'CPU limit', type: 'number', placeholder: '1' }
+		{ name: 'cpus', label: 'CPU limit', type: 'number', placeholder: '1' },
+		...lifecycleFields
 	];
 }
 
@@ -409,7 +577,8 @@ export function jobToForm(j?: Job, projectId = ''): Values {
 		volumes: j.volumes ?? [],
 		network: j.network,
 		memoryMb: j.memoryMb || undefined,
-		cpus: j.cpus || undefined
+		cpus: j.cpus || undefined,
+		...lifecycleToForm(j)
 	};
 }
 
@@ -426,7 +595,8 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 		volumes: volumesOf(v.volumes),
 		network: v.network ?? 'private',
 		memoryMb: num(v.memoryMb),
-		cpus: num(v.cpus)
+		cpus: num(v.cpus),
+		...lifecycleFromForm(v)
 	};
 }
 

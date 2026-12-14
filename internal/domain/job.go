@@ -36,6 +36,8 @@ type Job struct {
 	// SecretEnv and Files: configuration and secrets, as for applications.
 	SecretEnv map[string]SecretRef `json:"secretEnv,omitempty"`
 	Files     []ConfigFile         `json:"files,omitempty"`
+	// Lifecycle: stop signal, grace period and log rotation of its runs.
+	Lifecycle
 }
 
 // JobRun is one run of a job.
@@ -86,5 +88,5 @@ func (j *Job) Normalize() error {
 	if err := normalizeConfig(j.Env, j.SecretEnv, j.Files); err != nil {
 		return err
 	}
-	return nil
+	return j.Lifecycle.normalize()
 }

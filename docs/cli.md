@@ -171,6 +171,41 @@ when `acme.enabled` is off). An `image:`
 file is built in the background when its definition changed; `llmflow infra images
 builds NAME` shows the status and the build log.
 
+### Health checks, stopping and logs
+
+Applications take health checks like Kubernetes probes, and applications and jobs take
+stop and log settings (all optional; empty means the defaults):
+
+```yaml
+application: api
+image: ghcr.io/me/api:2
+ports:
+  - target: 8080
+    port: 9090
+health:
+  startup:                    # the other checks wait until it passes once;
+    type: exec                # after failure_threshold failures the copy restarts
+    command: [cat, /tmp/started]
+    period_seconds: 2
+    failure_threshold: 30
+  readiness:                  # failing copies get no traffic
+    type: http                # http (path, port) | tcp (port) | exec (command)
+    path: /ready              # 2xx/3xx passes; port defaults to the first one
+  liveness:                   # a failing copy is restarted
+    type: tcp
+    port: 8080
+    initial_delay_seconds: 10 # defaults: 0, period 5, timeout 3, failures 3
+stop_signal: SIGQUIT          # default: the image's STOPSIGNAL, else SIGTERM
+stop_timeout_seconds: 30      # grace period before the kill (default 10)
+log_max_size_mb: 20           # log rotation (default 10 MB x 3 files)
+log_max_files: 5
+```
+
+`health: {path: /health, port: 80}` is the short form of an HTTP readiness check (the
+only check before) and exports that way; without a readiness check the first port must
+accept connections. Jobs take the same four `stop_*`/`log_*` keys: the stop signal and
+grace period apply when a run hits `timeout_seconds` or is stopped.
+
 ### Configuration and secrets
 
 Applications and jobs take configuration the way Kubernetes pods take ConfigMaps and

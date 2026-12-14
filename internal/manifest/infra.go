@@ -42,6 +42,7 @@ type Application struct {
 	CPUs        float64             `yaml:"cpus,omitempty"`
 	Stopped     bool                `yaml:"stopped,omitempty"`
 	Files       []File              `yaml:"files,omitempty"`
+	Lifecycle   `yaml:",inline"`
 }
 
 // Port is a container port, published on the server when Port is set.
@@ -51,10 +52,65 @@ type Port struct {
 	Public bool `yaml:"public,omitempty"`
 }
 
-// Health is an application's readiness check.
+// Health is an application's checks. Path and port alone are the short
+// form of an HTTP (with a path) or TCP readiness check.
 type Health struct {
-	Path string `yaml:"path,omitempty"`
-	Port int    `yaml:"port,omitempty"`
+	Path      string     `yaml:"path,omitempty"`
+	Port      int        `yaml:"port,omitempty"`
+	Startup   *ProbeFile `yaml:"startup,omitempty"`
+	Readiness *ProbeFile `yaml:"readiness,omitempty"`
+	Liveness  *ProbeFile `yaml:"liveness,omitempty"`
+}
+
+// ProbeFile is one check: type http (path, port), tcp (port) or exec
+// (command), and its timings.
+type ProbeFile struct {
+	Type             string   `yaml:"type,omitempty"`
+	Path             string   `yaml:"path,omitempty"`
+	Port             int      `yaml:"port,omitempty"`
+	Command          []string `yaml:"command,omitempty"`
+	InitialDelay     int      `yaml:"initial_delay_seconds,omitempty"`
+	Period           int      `yaml:"period_seconds,omitempty"`
+	Timeout          int      `yaml:"timeout_seconds,omitempty"`
+	FailureThreshold int      `yaml:"failure_threshold,omitempty"`
+}
+
+// Lifecycle is how an application's or job's containers stop and how much
+// output they keep.
+type Lifecycle struct {
+	StopSignal   string `yaml:"stop_signal,omitempty"`
+	StopTimeout  int    `yaml:"stop_timeout_seconds,omitempty"`
+	LogMaxSizeMB int64  `yaml:"log_max_size_mb,omitempty"`
+	LogMaxFiles  int    `yaml:"log_max_files,omitempty"`
+}
+
+func (l Lifecycle) in() domain.Lifecycle {
+	return domain.Lifecycle{StopSignal: l.StopSignal, StopTimeoutSec: l.StopTimeout, LogMaxSizeMB: l.LogMaxSizeMB, LogMaxFiles: l.LogMaxFiles}
+}
+
+func lifecycleOut(l domain.Lifecycle) Lifecycle {
+	return Lifecycle{StopSignal: l.StopSignal, StopTimeout: l.StopTimeoutSec, LogMaxSizeMB: l.LogMaxSizeMB, LogMaxFiles: l.LogMaxFiles}
+}
+
+// probeIn reads a check; an http or tcp check without a port uses first.
+func probeIn(p *ProbeFile, first int) *domain.Probe {
+	if p == nil {
+		return nil
+	}
+	out := &domain.Probe{Type: p.Type, Path: p.Path, Port: p.Port, Command: p.Command, InitialDelaySec: p.InitialDelay,
+		PeriodSec: p.Period, TimeoutSec: p.Timeout, FailureThreshold: p.FailureThreshold}
+	if out.Port == 0 && out.Type != "exec" && len(out.Command) == 0 {
+		out.Port = first
+	}
+	return out
+}
+
+func probeOut(p *domain.Probe) *ProbeFile {
+	if p == nil {
+		return nil
+	}
+	return &ProbeFile{Type: p.Type, Path: p.Path, Port: p.Port, Command: p.Command, InitialDelay: p.InitialDelaySec,
+		Period: p.PeriodSec, Timeout: p.TimeoutSec, FailureThreshold: p.FailureThreshold}
 }
 
 // Volume mounts a named volume or a server path.
@@ -85,18 +141,19 @@ type RouteTarget struct {
 
 // JobFile is a job file.
 type JobFile struct {
-	Job      string              `yaml:"job"`
-	Image    string              `yaml:"image"`
-	Command  []string            `yaml:"command,omitempty"`
-	Env      map[string]EnvValue `yaml:"env,omitempty"`
-	Volumes  []Volume            `yaml:"volumes,omitempty"`
-	Network  string              `yaml:"network,omitempty"`
-	MemoryMB int64               `yaml:"memory_mb,omitempty"`
-	CPUs     float64             `yaml:"cpus,omitempty"`
-	Schedule string              `yaml:"schedule,omitempty"`
-	Paused   bool                `yaml:"paused,omitempty"`
-	Timeout  int                 `yaml:"timeout_seconds,omitempty"`
-	Files    []File              `yaml:"files,omitempty"`
+	Job       string              `yaml:"job"`
+	Image     string              `yaml:"image"`
+	Command   []string            `yaml:"command,omitempty"`
+	Env       map[string]EnvValue `yaml:"env,omitempty"`
+	Volumes   []Volume            `yaml:"volumes,omitempty"`
+	Network   string              `yaml:"network,omitempty"`
+	MemoryMB  int64               `yaml:"memory_mb,omitempty"`
+	CPUs      float64             `yaml:"cpus,omitempty"`
+	Schedule  string              `yaml:"schedule,omitempty"`
+	Paused    bool                `yaml:"paused,omitempty"`
+	Timeout   int                 `yaml:"timeout_seconds,omitempty"`
+	Files     []File              `yaml:"files,omitempty"`
+	Lifecycle `yaml:",inline"`
 }
 
 func decodeStrict(data []byte, what string, v any) error {
@@ -135,14 +192,16 @@ func volumesOut(vs []domain.ServiceVolume) []Volume {
 }
 
 // ParseApplication reads an application file. Ports without a server port
-// are reachable only through routes; the health check defaults to the first.
+// are reachable only through routes; http and tcp checks default to the
+// first port, and without a readiness check, so does a TCP readiness check
+// (which also keeps an unpublished first port in the stored application).
 func ParseApplication(data []byte) (domain.Service, error) {
 	var f Application
 	if err := decodeStrict(data, "application", &f); err != nil {
 		return domain.Service{}, err
 	}
 	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Volumes: volumesIn(f.Volumes),
-		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped}
+		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped, Lifecycle: f.Lifecycle.in()}
 	s.Env, s.SecretEnv = envIn(f.Env)
 	s.Files = filesIn(f.Files)
 	if f.Replicas != nil {
@@ -153,14 +212,22 @@ func ParseApplication(data []byte) (domain.Service, error) {
 			s.Ports = append(s.Ports, domain.ServicePort{Port: p.Port, Target: p.Target, Public: p.Public})
 		}
 	}
-	switch {
-	case f.Health != nil:
-		s.Health = &domain.ServiceHealth{Path: f.Health.Path, Port: f.Health.Port}
-		if s.Health.Port == 0 && len(f.Ports) > 0 {
-			s.Health.Port = f.Ports[0].Target
+	first := 0
+	if len(f.Ports) > 0 {
+		first = f.Ports[0].Target
+	}
+	if h := f.Health; h != nil {
+		s.Health = &domain.ServiceHealth{Path: h.Path, Port: h.Port, Startup: probeIn(h.Startup, first),
+			Readiness: probeIn(h.Readiness, first), Liveness: probeIn(h.Liveness, first)}
+		if s.Health.Path != "" && s.Health.Port == 0 {
+			s.Health.Port = first
 		}
-	case len(f.Ports) > 0:
-		s.Health = &domain.ServiceHealth{Port: f.Ports[0].Target}
+	}
+	if h := s.Health; first > 0 && (h == nil || (h.Readiness == nil && h.Path == "" && h.Port == 0)) {
+		if h == nil {
+			s.Health = &domain.ServiceHealth{}
+		}
+		s.Health.Readiness = &domain.Probe{Type: "tcp", Port: first}
 	}
 	if err := s.Normalize(); err != nil {
 		return domain.Service{}, err
@@ -172,7 +239,7 @@ func ParseApplication(data []byte) (domain.Service, error) {
 func ExportApplication(s domain.Service) ([]byte, error) {
 	r := s.Replicas
 	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: envOut(s.Env, s.SecretEnv), Volumes: volumesOut(s.Volumes),
-		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped}
+		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped, Lifecycle: lifecycleOut(s.Lifecycle)}
 	f.Files = filesOut(s.Files)
 	seen := map[int]bool{}
 	for _, p := range s.Ports {
@@ -180,11 +247,25 @@ func ExportApplication(s domain.Service) ([]byte, error) {
 		seen[p.Target] = true
 	}
 	if h := s.Health; h != nil {
-		if h.Port > 0 && !seen[h.Port] {
-			f.Ports = append(f.Ports, Port{Target: h.Port}) // reachable through routes only
+		// Ports only the checks name are reachable through routes only.
+		for _, p := range []*domain.Probe{h.Readiness, h.Startup, h.Liveness} {
+			if p != nil && p.Port > 0 && !seen[p.Port] {
+				f.Ports = append(f.Ports, Port{Target: p.Port})
+				seen[p.Port] = true
+			}
 		}
-		if h.Path != "" {
-			f.Health = &Health{Path: h.Path, Port: h.Port}
+		out := Health{Startup: probeOut(h.Startup), Liveness: probeOut(h.Liveness)}
+		if r := h.Readiness; r != nil {
+			switch {
+			case r.Type == "tcp" && !r.Timed() && r.Port == f.Ports[0].Target: // the default
+			case r.Type == "http" && !r.Timed(): // the short form
+				out.Path, out.Port = r.Path, r.Port
+			default:
+				out.Readiness = probeOut(r)
+			}
+		}
+		if out != (Health{}) {
+			f.Health = &out
 		}
 	}
 	return encode(f)
@@ -220,7 +301,7 @@ func ParseJob(data []byte) (domain.Job, error) {
 		return domain.Job{}, err
 	}
 	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Volumes: volumesIn(f.Volumes), Network: f.Network,
-		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout}
+		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout, Lifecycle: f.Lifecycle.in()}
 	j.Env, j.SecretEnv = envIn(f.Env)
 	j.Files = filesIn(f.Files)
 	if err := j.Normalize(); err != nil {
@@ -232,7 +313,7 @@ func ParseJob(data []byte) (domain.Job, error) {
 // ExportJob writes a job as a file.
 func ExportJob(j domain.Job) ([]byte, error) {
 	f := JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: envOut(j.Env, j.SecretEnv), Volumes: volumesOut(j.Volumes), Network: j.Network,
-		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec}
+		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec, Lifecycle: lifecycleOut(j.Lifecycle)}
 	f.Files = filesOut(j.Files)
 	return encode(f)
 }
@@ -330,6 +411,36 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
   cpus: 0.5                       # per copy, optional
   stopped: false
   files: [...]                    # optional; see CONFIGURATION AND SECRETS
+  stop_signal: SIGTERM            # optional: sent first to stop a copy (default: the
+                                  # image's STOPSIGNAL, else SIGTERM)
+  stop_timeout_seconds: 30        # optional: then killed after this (default 10)
+  log_max_size_mb: 10             # optional: each copy's log rotates at this size
+  log_max_files: 3                # optional: rotated files kept
+
+  Health checks, in full (each optional; like Kubernetes probes):
+
+  health:
+    startup:                      # until it passes once, the others wait; after
+                                  # failure_threshold failures the copy is restarted
+      type: exec                  # http (path, port) | tcp (port) | exec (command)
+      command: [cat, /tmp/started]   # runs in the container; exit code 0 passes
+      period_seconds: 2
+      failure_threshold: 30       # here: up to a minute to start
+    readiness:                    # copies that fail it get no traffic
+      type: http
+      path: /ready                # any 2xx or 3xx answer passes
+      port: 80                    # a container port; default the first one
+    liveness:                     # a copy that fails it is restarted
+      type: tcp
+      port: 80
+      initial_delay_seconds: 10   # wait after the copy starts (default 0)
+      period_seconds: 10          # how often (default 5)
+      timeout_seconds: 3          # per check (default 3)
+      failure_threshold: 3        # failures in a row before acting (default 3)
+
+  "health: { path: /health, port: 80 }" is the short form of an http readiness
+  check. Restarts caused by checks count toward the restart backoff and show
+  in the application's status.
 
 ROUTE: gives an application or an app an address
 
@@ -363,6 +474,10 @@ JOB: a container that runs until it finishes
   memory_mb: 1024
   cpus: 2
   files: [...]                    # optional; see CONFIGURATION AND SECRETS
+  stop_signal: SIGINT             # optional, like applications: how a run is
+  stop_timeout_seconds: 60        # stopped (time limit or Stop) and its grace period
+  log_max_size_mb: 10             # optional: log rotation of each run
+  log_max_files: 3
 
   A workflow runs a job with the "Run job" step (job.run): {"job": "render-video",
   "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on

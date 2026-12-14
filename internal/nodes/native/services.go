@@ -113,6 +113,7 @@ func serviceNode() nodes.Node {
 					// The block has no fields for these: keep what the
 					// application was given elsewhere (form, file, CLI).
 					s.Stopped, s.SecretEnv, s.Files = cur.Stopped, cur.SecretEnv, cur.Files
+					s.Health, s.Lifecycle = cur.Health, cur.Lifecycle
 				}
 				saved, changed, err := svcs.Apply(ctx, s)
 				if err != nil {
