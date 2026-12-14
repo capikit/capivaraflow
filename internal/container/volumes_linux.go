@@ -1,0 +1,69 @@
+//go:build linux
+
+package container
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+// Volumes lists the built-in engine's named volumes with their size.
+func (n *Native) Volumes(ctx context.Context) ([]VolumeInfo, error) {
+	dir := filepath.Join(n.root, "volumes")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return []VolumeInfo{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]VolumeInfo, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		v := VolumeInfo{Name: e.Name()}
+		if fi, err := e.Info(); err == nil {
+			v.Created = fi.ModTime()
+		}
+		var size int64
+		_ = filepath.WalkDir(filepath.Join(dir, e.Name()), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				if fi, err := d.Info(); err == nil {
+					size += fi.Size()
+				}
+			}
+			return ctx.Err()
+		})
+		v.SizeMB = float64(size) / (1 << 20)
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// RemoveVolume deletes a named volume and its files, unless a container mounts it.
+func (n *Native) RemoveVolume(ctx context.Context, name string) error {
+	if !nameRe.MatchString(name) {
+		return ErrNotFound
+	}
+	path := filepath.Join(n.root, "volumes", name)
+	if _, err := os.Stat(path); err != nil {
+		return ErrNotFound
+	}
+	n.mu.Lock()
+	for _, c := range n.ctrs {
+		for _, m := range c.Spec.Mounts {
+			if m.Source == path {
+				n.mu.Unlock()
+				return ErrVolumeInUse
+			}
+		}
+	}
+	n.mu.Unlock()
+	return os.RemoveAll(path)
+}

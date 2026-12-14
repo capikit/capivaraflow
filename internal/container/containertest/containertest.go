@@ -1,0 +1,81 @@
+// Package containertest gives tests a built-in container engine with a tiny
+// image, test/app:1, holding the static program in container/testdata/app.
+// Test packages that use it must forward the engine's init call:
+//
+//	func TestMain(m *testing.M) {
+//		if len(os.Args) == 3 && os.Args[1] == container.InitArg {
+//			container.InitMain(os.Args[2])
+//		}
+//		os.Exit(m.Run())
+//	}
+package containertest
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"llmflow/internal/container"
+)
+
+// Image is the test image's name.
+const Image = "test/app:1"
+
+// Engine starts a built-in engine in a temporary directory with Image
+// imported, or skips the test when the host cannot run containers. Every
+// container is removed when the test ends.
+func Engine(t *testing.T) *container.Native {
+	t.Helper()
+	dir := t.TempDir()
+	_, here, _, _ := runtime.Caller(0)
+	bin := filepath.Join(dir, "app")
+	build := exec.Command("go", "build", "-o", bin, filepath.Join(filepath.Dir(here), "..", "testdata", "app"))
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	eng, err := container.NewNative(filepath.Join(dir, "c"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Skipf("built-in engine unavailable: %v", err)
+	}
+	app, _ := os.ReadFile(bin)
+	var layer bytes.Buffer
+	tw := tar.NewWriter(&layer)
+	tw.WriteHeader(&tar.Header{Name: "bin/", Typeflag: tar.TypeDir, Mode: 0o755})
+	tw.WriteHeader(&tar.Header{Name: "bin/app", Mode: 0o755, Size: int64(len(app))})
+	tw.Write(app)
+	tw.Close()
+	cfg := []byte(`{"os":"linux","config":{"Cmd":["/bin/app","serve","8080"]}}`)
+	sum := sha256.Sum256(cfg)
+	cfgName := hex.EncodeToString(sum[:]) + ".json"
+	manifest, _ := json.Marshal([]map[string]any{{"Config": cfgName, "RepoTags": []string{Image}, "Layers": []string{"l.tar"}}})
+	archive := filepath.Join(dir, "img.tar")
+	f, _ := os.Create(archive)
+	aw := tar.NewWriter(f)
+	for name, body := range map[string][]byte{"manifest.json": manifest, cfgName: cfg, "l.tar": layer.Bytes()} {
+		aw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body))})
+		aw.Write(body)
+	}
+	aw.Close()
+	f.Close()
+	if _, err := eng.ImageStore().Import(archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		list, _ := eng.List(context.Background(), nil, true)
+		for _, c := range list {
+			eng.Remove(context.Background(), c.ID, true)
+		}
+	})
+	return eng
+}

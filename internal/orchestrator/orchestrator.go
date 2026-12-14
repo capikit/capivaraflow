@@ -626,6 +626,23 @@ func (o *Orchestrator) Logs(ctx context.Context, svc domain.Service, tail int) (
 	return out, nil
 }
 
+// DialService connects to a container port of one of a service's replicas,
+// preferring ready ones. Routes use it, so a service need not publish a
+// port on the server to be reachable through a route.
+func (o *Orchestrator) DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error) {
+	svc, err := o.store.Service(ctx, workspaceID, name)
+	if err != nil {
+		return nil, fmt.Errorf("application %s: %w", name, err)
+	}
+	o.mu.Lock()
+	st, ok := o.svcs[svc.ID]
+	o.mu.Unlock()
+	if !ok {
+		return nil, fmt.Errorf("application %s is starting", name)
+	}
+	return o.dialReplica(ctx, st, port)
+}
+
 // Get finds a service by id or name.
 func (o *Orchestrator) Get(ctx context.Context, workspaceID, idOrName string) (domain.Service, error) {
 	return o.store.Service(ctx, workspaceID, idOrName)

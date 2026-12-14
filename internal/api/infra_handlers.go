@@ -215,3 +215,37 @@ func nonNil[T any](v []T) []T {
 	}
 	return v
 }
+
+// saveService creates an application or replaces its desired state; the
+// orchestrator then moves it there (rolling update when the spec changes).
+func (s *Server) saveService(w http.ResponseWriter, r *http.Request) {
+	if s.Orchestrator == nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "containers are unavailable on this server")
+		return
+	}
+	var svc domain.Service
+	if !decode(w, r, &svc) {
+		return
+	}
+	if sid := chi.URLParam(r, "sid"); sid != "" {
+		cur, err := s.Orchestrator.Get(r.Context(), wsID(r), sid)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		svc.Name, svc.CreatedBy, svc.WorkflowID = cur.Name, cur.CreatedBy, cur.WorkflowID
+	} else {
+		svc.CreatedBy = userFrom(r).ID
+	}
+	svc.ID, svc.WorkspaceID = "", wsID(r)
+	out, changed, err := s.Orchestrator.Apply(r.Context(), svc)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if changed {
+		s.auditEvent(r, domain.AuditEvent{Action: "infra.service.applied", Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
+			Details: map[string]any{"image": out.Image, "replicas": out.Replicas}})
+	}
+	writeJSON(w, http.StatusOK, serviceView{out, s.Orchestrator.Status(out)})
+}

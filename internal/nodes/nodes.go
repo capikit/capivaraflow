@@ -196,6 +196,8 @@ type Context interface {
 	Tables() (*userdata.Store, error)
 	// Services returns the orchestrator that keeps services running.
 	Services() (Services, error)
+	// Jobs returns the runner of the workspace's jobs.
+	Jobs() (Jobs, error)
 	// ProjectID is the project of the running workflow.
 	ProjectID() string
 	WorkflowID() string
@@ -442,6 +444,13 @@ func RiskFor(d Descriptor, n domain.Node) Risk {
 }
 
 // Services keeps long-running services in their desired state.
+// Jobs runs the workspace's jobs.
+type Jobs interface {
+	Get(ctx context.Context, workspaceID, idOrName string) (domain.Job, error)
+	Run(ctx context.Context, j domain.Job, trigger string, env map[string]string) (domain.JobRun, error)
+	Launch(ctx context.Context, j domain.Job, trigger string, env map[string]string) (domain.JobRun, error)
+}
+
 type Services interface {
 	Apply(ctx context.Context, svc domain.Service) (domain.Service, bool, error)
 	Remove(ctx context.Context, workspaceID, idOrName string) (bool, error)

@@ -272,6 +272,13 @@ func (c *nodeContext) Services() (nodes.Services, error) {
 	return c.eng.opts.Services, nil
 }
 
+func (c *nodeContext) Jobs() (nodes.Jobs, error) {
+	if c.eng.opts.Jobs == nil {
+		return nil, errors.New("jobs need containers, which are unavailable on this server (see the server log)")
+	}
+	return c.eng.opts.Jobs, nil
+}
+
 // ProjectID is the project of the running workflow ("" when unknown).
 func (c *nodeContext) ProjectID() string {
 	if c.ex.WorkflowID == "" {

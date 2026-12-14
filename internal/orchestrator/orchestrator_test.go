@@ -1,24 +1,19 @@
 package orchestrator
 
 import (
-	"archive/tar"
 	"bufio"
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
 	"llmflow/internal/container"
+	"llmflow/internal/container/containertest"
 	"llmflow/internal/domain"
 	"llmflow/internal/store"
 )
@@ -30,46 +25,11 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// setup builds the container tests' static program into an image and starts
-// an orchestrator over the built-in engine and a SQLite store.
+// setup starts an orchestrator over the built-in engine and a SQLite store.
 func setup(t *testing.T) (*Orchestrator, *container.Native, *store.Store) {
 	t.Helper()
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "app")
-	build := exec.Command("go", "build", "-o", bin, "../container/testdata/app")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	eng, err := container.NewNative(filepath.Join(dir, "c"), log)
-	if err != nil {
-		t.Skipf("built-in engine unavailable: %v", err)
-	}
-	app, _ := os.ReadFile(bin)
-	var layer bytes.Buffer
-	tw := tar.NewWriter(&layer)
-	tw.WriteHeader(&tar.Header{Name: "bin/", Typeflag: tar.TypeDir, Mode: 0o755})
-	tw.WriteHeader(&tar.Header{Name: "bin/app", Mode: 0o755, Size: int64(len(app))})
-	tw.Write(app)
-	tw.Close()
-	cfg := []byte(`{"os":"linux","config":{"Cmd":["/bin/app","serve","8080"]}}`)
-	sum := sha256.Sum256(cfg)
-	cfgName := hex.EncodeToString(sum[:]) + ".json"
-	manifest, _ := json.Marshal([]map[string]any{{"Config": cfgName, "RepoTags": []string{"test/app:1"}, "Layers": []string{"l.tar"}}})
-	archive := filepath.Join(dir, "img.tar")
-	f, _ := os.Create(archive)
-	aw := tar.NewWriter(f)
-	for name, body := range map[string][]byte{"manifest.json": manifest, cfgName: cfg, "l.tar": layer.Bytes()} {
-		aw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body))})
-		aw.Write(body)
-	}
-	aw.Close()
-	f.Close()
-	if _, err := eng.ImageStore().Import(archive, ""); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open("sqlite", "file:"+filepath.Join(dir, "t.db"))
+	eng := containertest.Engine(t)
+	st, err := store.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,16 +37,10 @@ func setup(t *testing.T) (*Orchestrator, *container.Native, *store.Store) {
 	if _, err := st.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	o := New(st, eng, log)
+	o := New(st, eng, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	o.every = 200 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() {
-		cancel()
-		list, _ := eng.List(context.Background(), nil, true)
-		for _, c := range list {
-			eng.Remove(context.Background(), c.ID, true)
-		}
-	})
+	t.Cleanup(cancel)
 	o.Start(ctx)
 	return o, eng, st
 }
@@ -201,5 +155,30 @@ func TestServiceValidation(t *testing.T) {
 		if err := s.Normalize(); err == nil {
 			t.Errorf("%+v should be invalid", s)
 		}
+	}
+}
+
+// A replica that keeps crashing is never reported ready, even though it is
+// "running" for a moment after each restart.
+func TestCrashLoopIsNotReady(t *testing.T) {
+	MinReady = time.Second
+	t.Cleanup(func() { MinReady = 5 * time.Second })
+	o, _, _ := setup(t)
+	ctx := context.Background()
+	applied, _, err := o.Apply(ctx, domain.Service{WorkspaceID: "ws", ProjectID: "p", Name: "crash", Image: "test/app:1", Replicas: 1,
+		Command: []string{"/bin/app", "exit"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		if s := o.Status(applied); s.Ready > 0 {
+			t.Fatalf("a crashing service was reported ready: %+v", s)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	s := o.Status(applied)
+	if s.Restarts == 0 || s.LastError == "" {
+		t.Fatalf("expected restarts and an error, got %+v", s)
 	}
 }

@@ -170,3 +170,19 @@ func matchLabels(have, want map[string]string) bool {
 	}
 	return true
 }
+
+// VolumeInfo describes a named volume: a directory kept across containers.
+type VolumeInfo struct {
+	Name    string    `json:"name"`
+	SizeMB  float64   `json:"sizeMb"` // -1 when the engine cannot tell
+	Created time.Time `json:"created"`
+}
+
+// ErrVolumeInUse means a container still mounts the volume.
+var ErrVolumeInUse = errors.New("a container still uses this volume")
+
+// VolumeStore is implemented by engines that keep named volumes.
+type VolumeStore interface {
+	Volumes(ctx context.Context) ([]VolumeInfo, error)
+	RemoveVolume(ctx context.Context, name string) error
+}

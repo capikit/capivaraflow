@@ -1,0 +1,142 @@
+// Package routing sends web requests for a route's host and path to an
+// application or to a public app, through llmflow's own HTTP server. Every
+// other request goes on to llmflow.
+package routing
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"llmflow/internal/domain"
+)
+
+// Source lists every route on the server.
+type Source interface {
+	Routes(ctx context.Context, workspaceID string) ([]domain.Route, error)
+}
+
+// Dialer connects to a port inside one of a service's ready replicas.
+type Dialer interface {
+	DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error)
+}
+
+// NoServices is the Dialer when containers are unavailable.
+type NoServices struct{}
+
+// DialService always fails.
+func (NoServices) DialService(context.Context, string, string, int) (net.Conn, error) {
+	return nil, errors.New("applications need containers, which are unavailable on this server")
+}
+
+// Router matches requests against the routes. Its zero routes match nothing.
+type Router struct {
+	src  Source
+	dial Dialer
+	log  *slog.Logger
+
+	mu     sync.RWMutex
+	routes []domain.Route
+}
+
+// New builds a router; call Reload to load the routes.
+func New(src Source, dial Dialer, log *slog.Logger) *Router {
+	return &Router{src: src, dial: dial, log: log}
+}
+
+// Reload reads the routes again; call it after a route changes.
+func (r *Router) Reload(ctx context.Context) error {
+	list, err := r.src.Routes(ctx, "")
+	if err != nil {
+		return err
+	}
+	// Routes for a host come before host-less ones, longer paths first.
+	sort.SliceStable(list, func(i, j int) bool {
+		if (list[i].Host != "") != (list[j].Host != "") {
+			return list[i].Host != ""
+		}
+		return len(list[i].Path) > len(list[j].Path)
+	})
+	r.mu.Lock()
+	r.routes = list
+	r.mu.Unlock()
+	return nil
+}
+
+// Match finds the route for a request host and path.
+func (r *Router) Match(host, path string) (domain.Route, bool) {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, rt := range r.routes {
+		if (rt.Host == "" || rt.Host == host) && rt.Matches(path) {
+			return rt, true
+		}
+	}
+	return domain.Route{}, false
+}
+
+// Wrap serves matched requests and passes the rest to next.
+func (r *Router) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		rt, ok := r.Match(req.Host, req.URL.Path)
+		if !ok {
+			next.ServeHTTP(w, req)
+			return
+		}
+		if rt.App != "" {
+			r.serveApp(w, req, rt, next)
+			return
+		}
+		r.proxy(rt).ServeHTTP(w, req)
+	})
+}
+
+// serveApp lets llmflow serve the app's page, its assets and its data, and
+// sends every other path of the route to the app's page.
+func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
+	p := req.URL.Path
+	page := "/apps/" + rt.App
+	if p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+rt.App+"/") || p == "/api/v1/apps/"+rt.App ||
+		strings.HasPrefix(p, "/_app/") || p == "/favicon.svg" {
+		next.ServeHTTP(w, req)
+		return
+	}
+	http.Redirect(w, req, page, http.StatusFound)
+}
+
+func (r *Router) proxy(rt domain.Route) http.Handler {
+	return &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", rt.Service
+			if rt.StripPath && rt.Path != "/" {
+				pr.Out.URL.Path = "/" + strings.TrimPrefix(strings.TrimPrefix(pr.In.URL.Path, rt.Path), "/")
+				pr.Out.URL.RawPath = ""
+			}
+			pr.Out.Host = pr.In.Host
+			pr.SetXForwarded()
+		},
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return r.dial.DialService(ctx, rt.WorkspaceID, rt.Service, rt.Port)
+			},
+			MaxIdleConnsPerHost:   16,
+			IdleConnTimeout:       60 * time.Second,
+			ResponseHeaderTimeout: 2 * time.Minute,
+		},
+		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
+			r.log.Warn("route", "route", rt.Name, "error", err)
+			http.Error(w, "The application behind this address is not answering. Its owner can check it on llmflow's Infrastructure page.", http.StatusBadGateway)
+		},
+	}
+}

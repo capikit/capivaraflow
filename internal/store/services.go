@@ -62,6 +62,9 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 				return nil
 			}
 		}
+		if err := claimVolumes(ctx, tx, svc.WorkspaceID, svc.Volumes); err != nil {
+			return err
+		}
 		svc.UpdatedAt = t
 		row := serviceRow{ID: svc.ID, WorkspaceID: svc.WorkspaceID, ProjectID: svc.ProjectID, WorkflowID: svc.WorkflowID,
 			Name: svc.Name, Spec: svc, CreatedAt: svc.CreatedAt, UpdatedAt: t}

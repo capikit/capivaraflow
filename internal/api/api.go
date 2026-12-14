@@ -26,7 +26,9 @@ import (
 	"llmflow/internal/domain"
 	"llmflow/internal/engine"
 	"llmflow/internal/eventbus"
+	"llmflow/internal/jobs"
 	"llmflow/internal/llm"
+	"llmflow/internal/routing"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/store"
 	"llmflow/internal/update"
@@ -48,6 +50,10 @@ type Deps struct {
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
+	// Jobs runs jobs (nil when containers are unavailable); Routes sends
+	// requests for a route's host and path to its target.
+	Jobs   *jobs.Runner
+	Routes *routing.Router
 	// UserData keeps the workspaces' tables (nil: no tables).
 	UserData *userdata.Store
 	// ContainerNote explains limits that are not enforced.
@@ -220,9 +226,26 @@ func (s *Server) Handler() http.Handler {
 				r.Route("/services/{sid}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getService))
 					r.Get("/logs", s.need(domain.ActView, s.serviceLogs))
+					r.Put("/", s.need(domain.ActEdit, s.saveService))
 					r.Post("/{action:restart|stop|start}", s.need(domain.ActEdit, s.serviceAction))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteService))
 				})
+				r.Post("/services", s.need(domain.ActEdit, s.saveService))
+				r.Get("/routes", s.need(domain.ActView, s.listRoutes))
+				r.Post("/routes", s.need(domain.ActEdit, s.saveRoute))
+				r.Put("/routes/{rid}", s.need(domain.ActEdit, s.saveRoute))
+				r.Delete("/routes/{rid}", s.need(domain.ActEdit, s.deleteRoute))
+				r.Get("/jobs", s.need(domain.ActView, s.listJobs))
+				r.Post("/jobs", s.need(domain.ActEdit, s.saveJob))
+				r.Route("/jobs/{jid}", func(r chi.Router) {
+					r.Put("/", s.need(domain.ActEdit, s.saveJob))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteJob))
+					r.Post("/run", s.need(domain.ActEdit, s.runJob))
+					r.Get("/runs", s.need(domain.ActView, s.jobRuns))
+					r.Post("/runs/{run}/stop", s.need(domain.ActEdit, s.stopJobRun))
+				})
+				r.Get("/volumes", s.need(domain.ActView, s.listVolumes))
+				r.Delete("/volumes/{vol}", s.need(domain.ActEdit, s.deleteVolume))
 				r.Get("/containers", s.need(domain.ActView, s.listContainers))
 				r.Route("/containers/{cid}", func(r chi.Router) {
 					r.Get("/logs", s.need(domain.ActView, s.containerLogs))

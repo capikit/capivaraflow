@@ -47,6 +47,8 @@ type Options struct {
 	UserData *userdata.Store
 	// Services is the orchestrator; nil when containers are unavailable.
 	Services nodes.Services
+	// Jobs runs jobs; nil when containers are unavailable.
+	Jobs nodes.Jobs
 	// Runtimes are the container languages of the Code block, by id.
 	Runtimes map[string]script.Runtime
 	// CodeTimeout bounds one container Code run (default 5 minutes).

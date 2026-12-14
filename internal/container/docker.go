@@ -184,3 +184,25 @@ func (d Docker) Dial(ctx context.Context, id string, port int) (net.Conn, error)
 	var dl net.Dialer
 	return dl.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 }
+
+// Volumes lists the daemon's volumes; Docker does not report their size here.
+func (d Docker) Volumes(ctx context.Context) ([]VolumeInfo, error) {
+	list, err := d.C.ListVolumes(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]VolumeInfo, len(list))
+	for i, v := range list {
+		out[i] = VolumeInfo{Name: v.Name, SizeMB: -1}
+	}
+	return out, nil
+}
+
+// RemoveVolume deletes a volume; the daemon refuses while a container uses it.
+func (d Docker) RemoveVolume(ctx context.Context, name string) error {
+	err := d.C.RemoveVolume(ctx, name, false)
+	if errors.Is(err, docker.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
