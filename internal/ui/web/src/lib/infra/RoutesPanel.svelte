@@ -1,16 +1,20 @@
 <script lang="ts">
 	import {
 		ExternalLink,
+		Lock,
+		LockOpen,
 		MoreHorizontal,
 		Pencil,
 		Plus,
 		Route as RouteIcon,
-		Trash2
+		Trash2,
+		TriangleAlert
 	} from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
-	import { t } from '#lib/i18n/index.svelte.js';
-	import type { ParamOption, Route } from '#lib/types.js';
+	import { i18n, relTime, t } from '#lib/i18n/index.svelte.js';
+	import type { CertStatus, ParamOption, Route } from '#lib/types.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
@@ -50,8 +54,30 @@
 		await reload();
 	}
 	const address = (r: Route) =>
-		(r.host ? `${location.protocol}//${r.host}` : location.origin) +
+		(r.host
+			? `${r.tlsStatus?.state === 'issued' || r.tlsStatus?.state === 'manual' ? 'https:' : location.protocol}//${r.host}`
+			: location.origin) +
 		(r.path === '/' ? '/' : r.path);
+	// The route's HTTPS certificate: a short label and the detail for the tooltip.
+	const tlsLabel: Record<CertStatus['state'], string> = {
+		off: 'HTTP only',
+		manual: "llmflow's certificate",
+		disabled: 'Automatic HTTPS is off',
+		pending: 'Certificate pending',
+		issued: 'Certificate issued',
+		error: 'Certificate error'
+	};
+	function tlsDetail(s: CertStatus): string {
+		if (s.error) {
+			const retry = s.nextTry ? ' ' + t('Next try {when}.', { when: relTime(s.nextTry) }) : '';
+			return s.error + retry;
+		}
+		if (s.notAfter) {
+			const by = s.issuer ? t('Issued by {issuer}.', { issuer: s.issuer }) + ' ' : '';
+			return by + t('Expires {when}.', { when: new Date(s.notAfter).toLocaleDateString(i18n.locale) });
+		}
+		return t(`route.tls.${s.state}`);
+	}
 	const target = (r: Route) =>
 		r.app
 			? t('App {name}', { name: apps.find((a) => a.value === r.app)?.label ?? r.app })
@@ -94,6 +120,31 @@
 						<span class="truncate">{r.host || t('any domain')}{r.path === '/' ? '' : r.path}</span>
 						<span aria-hidden="true">→</span>
 						<span class="truncate">{target(r)}</span>
+						{#if r.tlsStatus}
+							{@const s = r.tlsStatus}
+							<Tip text={tlsDetail(s)}>
+								{#snippet trigger(tip)}
+									<Badge
+										{...tip}
+										variant={s.state === 'error'
+											? 'destructive'
+											: s.state === 'issued' || s.state === 'manual'
+												? 'secondary'
+												: 'outline'}
+										class="font-sans text-[10px]"
+									>
+										{#if s.state === 'issued' || s.state === 'manual'}
+											<Lock data-icon="inline-start" />
+										{:else if s.state === 'error'}
+											<TriangleAlert data-icon="inline-start" />
+										{:else if s.state === 'off' || s.state === 'disabled'}
+											<LockOpen data-icon="inline-start" />
+										{/if}
+										{t(tlsLabel[s.state])}
+									</Badge>
+								{/snippet}
+							</Tip>
+						{/if}
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions>

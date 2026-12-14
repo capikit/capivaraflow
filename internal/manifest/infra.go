@@ -70,6 +70,8 @@ type RouteFile struct {
 	Path      string      `yaml:"path,omitempty"`
 	To        RouteTarget `yaml:"to"`
 	StripPath bool        `yaml:"strip_path,omitempty"`
+	// TLS is auto (the default with a host), manual or off.
+	TLS string `yaml:"tls,omitempty"`
 }
 
 // RouteTarget is where a route sends requests: an application and one of
@@ -189,7 +191,7 @@ func ParseRoute(data []byte) (domain.Route, error) {
 	if err := decodeStrict(data, "route", &f); err != nil {
 		return domain.Route{}, err
 	}
-	r := domain.Route{Name: f.Route, Host: f.Host, Path: f.Path, Service: f.To.Application, Port: f.To.Port, App: f.To.App, StripPath: f.StripPath}
+	r := domain.Route{Name: f.Route, Host: f.Host, Path: f.Path, Service: f.To.Application, Port: f.To.Port, App: f.To.App, StripPath: f.StripPath, TLS: f.TLS}
 	if err := r.Normalize(); err != nil {
 		return domain.Route{}, err
 	}
@@ -198,7 +200,11 @@ func ParseRoute(data []byte) (domain.Route, error) {
 
 // ExportRoute writes a route as a file.
 func ExportRoute(r domain.Route) ([]byte, error) {
-	return encode(RouteFile{Route: r.Name, Host: r.Host, Path: r.Path, StripPath: r.StripPath,
+	tls := r.TLSMode()
+	if tls == domain.TLSAuto || r.Host == "" {
+		tls = "" // the default is left out
+	}
+	return encode(RouteFile{Route: r.Name, Host: r.Host, Path: r.Path, StripPath: r.StripPath, TLS: tls,
 		To: RouteTarget{Application: r.Service, Port: r.Port, App: r.App}})
 }
 
@@ -323,9 +329,15 @@ ROUTE: gives an application or an app an address
   path: /                         # prefix: /shop also takes /shop/cart
   to: { application: web, port: 80 }   # or: to: { app: landing }  (an app slug)
   strip_path: false               # true: /shop/cart reaches the app as /cart
+  tls: auto                       # with a host: auto (default) | manual | off
 
-  HTTPS uses llmflow's certificate, which must cover the domain. Point the
-  domain's DNS to this server.
+  Point the domain's DNS to this server. tls applies to the public listeners
+  (http_addr, https_addr): auto gets a certificate from the ACME CA when
+  acme.enabled is set (llmflow's own certificate is used instead when it
+  covers the domain), manual always uses llmflow's certificate (tls.cert_file),
+  off serves plain HTTP without a redirect. HTTP requests to auto and manual
+  routes are redirected to HTTPS. A route without a host has no tls: it is
+  served only beside llmflow (address and port, or public_host).
 
 JOB: a container that runs until it finishes
 

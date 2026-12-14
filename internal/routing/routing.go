@@ -45,6 +45,7 @@ type Router struct {
 	mu      sync.RWMutex
 	routes  []domain.Route
 	proxies map[domain.Route]*httputil.ReverseProxy // kept while the route is unchanged
+	tls     TLSOptions                              // public listeners and certificates
 }
 
 // New builds a router; call Reload to load the routes.
@@ -78,7 +79,11 @@ func (r *Router) Reload(ctx context.Context) error {
 		}
 	}
 	r.routes, r.proxies = list, keep
+	certs, hosts := r.tls.ACME, r.autoHosts()
 	r.mu.Unlock()
+	if certs != nil {
+		certs.SetHosts(hosts)
+	}
 	return nil
 }
 
@@ -138,14 +143,11 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 // serveApp lets llmflow serve the app's page, its assets and its data, and
 // sends every other path of the route to the app's page.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
-	p := req.URL.Path
-	page := "/apps/" + rt.App
-	if p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+rt.App+"/") || p == "/api/v1/apps/"+rt.App ||
-		strings.HasPrefix(p, "/_app/") || p == "/favicon.svg" {
+	if appPath(rt.App, req.URL.Path) {
 		next.ServeHTTP(w, req)
 		return
 	}
-	http.Redirect(w, req, page, http.StatusFound)
+	http.Redirect(w, req, "/apps/"+rt.App, http.StatusFound)
 }
 
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {

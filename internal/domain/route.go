@@ -25,10 +25,56 @@ type Route struct {
 	Port    int    `json:"port,omitempty"`
 	App     string `json:"app,omitempty"` // app slug
 	// StripPath removes Path before passing the request to the service.
-	StripPath bool      `json:"stripPath,omitempty"`
+	StripPath bool `json:"stripPath,omitempty"`
+	// TLS says how the route is served on the public listeners (http_addr,
+	// https_addr): auto (a certificate from the ACME CA, the default for a
+	// route with a host), manual (llmflow's own certificate, tls.cert_file) or
+	// off (plain HTTP, no redirect). Routes without a host leave it empty:
+	// they are served only beside llmflow itself.
+	TLS       string    `json:"tls,omitempty"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Route TLS modes.
+const (
+	TLSAuto   = "auto"
+	TLSManual = "manual"
+	TLSOff    = "off"
+)
+
+// TLSMode is the route's effective TLS mode; routes saved before the field
+// existed count as auto when they have a host.
+func (r Route) TLSMode() string {
+	switch {
+	case r.Host == "":
+		return TLSOff
+	case r.TLS == "":
+		return TLSAuto
+	}
+	return r.TLS
+}
+
+// CertStatus is the state of a route's HTTPS certificate, computed by the
+// server (never stored with the route).
+type CertStatus struct {
+	// State: off (plain HTTP), manual (llmflow's own certificate), disabled
+	// (auto, but automatic HTTPS is not configured), pending (not issued yet),
+	// issued or error.
+	State     string     `json:"state"`
+	Issuer    string     `json:"issuer,omitempty"`
+	NotBefore *time.Time `json:"notBefore,omitempty"`
+	NotAfter  *time.Time `json:"notAfter,omitempty"`
+	Error     string     `json:"error,omitempty"`
+	// NextTry is when a failed request is tried again.
+	NextTry *time.Time `json:"nextTry,omitempty"`
+}
+
+// RouteView is a route with its certificate status, as the API lists it.
+type RouteView struct {
+	Route
+	TLSStatus *CertStatus `json:"tlsStatus,omitempty"`
 }
 
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -68,6 +114,15 @@ func (r *Route) Normalize() error {
 				return Invalid("path", fmt.Sprintf("/%s is used by llmflow; pick another path or set a domain", p))
 			}
 		}
+	}
+	r.TLS = strings.ToLower(strings.TrimSpace(r.TLS))
+	switch {
+	case r.Host == "":
+		r.TLS = "" // no domain, no certificate: served only beside llmflow
+	case r.TLS == "":
+		r.TLS = TLSAuto
+	case r.TLS != TLSAuto && r.TLS != TLSManual && r.TLS != TLSOff:
+		return Invalid("tls", "use auto (a certificate is requested for the domain), manual (llmflow's own certificate) or off")
 	}
 	r.Service = strings.TrimSpace(r.Service)
 	r.App = strings.TrimSpace(r.App)

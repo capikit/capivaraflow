@@ -69,6 +69,16 @@ type Config struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
+	// HTTPAddr and HTTPSAddr are the public listeners for routes (:80, :443).
+	HTTPAddr  string
+	HTTPSAddr string
+	// PublicHost is llmflow's own domain on the public listeners.
+	PublicHost string
+	// ACMEEnabled requests certificates for routes with tls auto.
+	ACMEEnabled   bool
+	ACMEEmail     string
+	ACMEDirectory string
+
 	// MCPEnabled serves the control MCP endpoint (/mcp) for external agents.
 	MCPEnabled bool
 	// MCPAllowedOrigins lists browser origins allowed to call /mcp.
@@ -146,6 +156,8 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
 	fs.String("container-engine", "auto", "engine for llmflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
+	fs.String("http-addr", "", "public HTTP listener for routes, e.g. :80")
+	fs.String("https-addr", "", "public HTTPS listener for routes, e.g. :443")
 	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
@@ -153,6 +165,8 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
 	_ = v.BindPFlag("container_engine", fs.Lookup("container-engine"))
+	_ = v.BindPFlag("http_addr", fs.Lookup("http-addr"))
+	_ = v.BindPFlag("https_addr", fs.Lookup("https-addr"))
 }
 
 // BindDBFlags registers database flags shared by every command.
@@ -203,6 +217,12 @@ func Load(v *viper.Viper) *Config {
 		File:              v.ConfigFileUsed(),
 		TLSCertFile:       v.GetString("tls.cert_file"),
 		TLSKeyFile:        v.GetString("tls.key_file"),
+		HTTPAddr:          strings.TrimSpace(v.GetString("http_addr")),
+		HTTPSAddr:         strings.TrimSpace(v.GetString("https_addr")),
+		PublicHost:        strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v.GetString("public_host"))), "."),
+		ACMEEnabled:       v.GetBool("acme.enabled"),
+		ACMEEmail:         strings.TrimSpace(v.GetString("acme.email")),
+		ACMEDirectory:     strings.TrimSpace(v.GetString("acme.directory")),
 		MCPEnabled:        v.GetBool("mcp.enabled"),
 		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
 	}
@@ -212,6 +232,10 @@ func Load(v *viper.Viper) *Config {
 	cfg.AllowedEnvVars = list(v.GetStringSlice("allowed_env"))
 	if cfg.TLSCertFile != "" {
 		cfg.SecureCookies = true
+	}
+	// Automatic HTTPS needs public listeners: the standard ports unless set.
+	if cfg.ACMEEnabled && cfg.HTTPAddr == "" && cfg.HTTPSAddr == "" {
+		cfg.HTTPAddr, cfg.HTTPSAddr = ":80", ":443"
 	}
 	if cfg.Workers <= 0 {
 		cfg.Workers = 8

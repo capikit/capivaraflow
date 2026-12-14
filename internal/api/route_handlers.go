@@ -16,7 +16,7 @@ func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nonNil(list))
+	writeJSON(w, http.StatusOK, s.Infra.RouteViews(list))
 }
 
 // saveRoute creates a route (POST) or replaces one (PUT /routes/{rid}).
@@ -44,8 +44,8 @@ func (s *Server) saveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: action, Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
-		Details: map[string]any{"host": out.Host, "path": out.Path, "service": out.Service, "app": out.App}})
-	writeJSON(w, http.StatusOK, out)
+		Details: map[string]any{"host": out.Host, "path": out.Path, "service": out.Service, "app": out.App, "tls": out.TLS}})
+	writeJSON(w, http.StatusOK, s.Infra.RouteViews([]domain.Route{out})[0])
 }
 
 func (s *Server) deleteRoute(w http.ResponseWriter, r *http.Request) {

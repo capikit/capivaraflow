@@ -202,6 +202,15 @@ func (a *App) Run(ctx context.Context) error {
 	if a.Jobs != nil {
 		a.Jobs.Start(ctx)
 	}
+	var certs *certReloader
+	if a.Cfg.TLSCertFile != "" || a.Cfg.TLSKeyFile != "" {
+		var err error
+		if certs, err = newCertReloader(a.Cfg.TLSCertFile, a.Cfg.TLSKeyFile); err != nil {
+			stopEngine()
+			return err
+		}
+	}
+	acmeCerts := a.setupRouteTLS(certs)
 	if err := a.Routes.Reload(ctx); err != nil {
 		a.Log.Warn("routes: load", "error", err)
 	}
@@ -211,23 +220,24 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	go a.maintenance(ctx)
 
-	var certs *certReloader
-	if a.Cfg.TLSCertFile != "" || a.Cfg.TLSKeyFile != "" {
-		var err error
-		if certs, err = newCertReloader(a.Cfg.TLSCertFile, a.Cfg.TLSKeyFile); err != nil {
-			stopEngine()
-			return err
-		}
-	}
 	closing := make(chan struct{})
+	handler := a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
+		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
+		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
+		Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler())
 	srv := &http.Server{
-		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
-		Handler: a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
-			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
-			Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
-			Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler()),
+		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
+	}
+	public, err := a.publicServers(handler)
+	if err != nil {
+		stopEngine()
+		return err
+	}
+	if acmeCerts != nil {
+		go acmeCerts.Run(ctx)
 	}
 	scheme := "http://"
 	if certs != nil {
@@ -257,6 +267,9 @@ func (a *App) Run(ctx context.Context) error {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	close(closing)
+	for _, p := range public {
+		_ = p.Shutdown(shutCtx)
+	}
 	_ = srv.Shutdown(shutCtx)
 	stopEngine()
 	a.Engine.Stop()

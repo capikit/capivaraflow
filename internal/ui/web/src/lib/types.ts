@@ -105,9 +105,15 @@ export interface Service {
 	memoryMb?: number; cpus?: number; health?: { path?: string; port?: number }; updatedAt: string;
 }
 export interface ServiceView extends Service { status: ServiceStatus }
+export type RouteTLS = 'auto' | 'manual' | 'off';
+// A route's HTTPS certificate, computed by the server.
+export interface CertStatus {
+	state: 'off' | 'manual' | 'disabled' | 'pending' | 'issued' | 'error';
+	issuer?: string; notBefore?: string; notAfter?: string; error?: string; nextTry?: string;
+}
 export interface Route {
 	id: string; projectId: string; name: string; host?: string; path: string; service?: string; port?: number; app?: string;
-	stripPath?: boolean; updatedAt: string;
+	stripPath?: boolean; tls?: RouteTLS; tlsStatus?: CertStatus; updatedAt: string;
 }
 export interface Job {
 	id: string; projectId: string; name: string; image: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];

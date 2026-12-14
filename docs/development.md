@@ -51,6 +51,27 @@ HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and llmflow serves HTTPS its
 (TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
 without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`.
 
+Automatic HTTPS for routes (certificates from Let's Encrypt or another ACME CA for each
+route domain; see [architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)):
+
+```yaml
+http_addr: ":80"          # ACME HTTP-01, redirects to HTTPS, routes with tls: off
+https_addr: ":443"        # routes over HTTPS (both are the default once acme.enabled is set)
+public_host: flow.example.com   # optional: llmflow's own pages on the public listeners
+acme:
+  enabled: true           # accepts the CA's subscriber agreement
+  email: ops@example.com  # optional contact
+  # try the staging CA first (untrusted certificates, high rate limits):
+  directory: https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. Ports
+below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
+ports behind a port forward. `--http-addr` and `--https-addr` (or `LLMFLOW_HTTP_ADDR`,
+`LLMFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
+behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is on the
+*Routes* tab, in `GET /routes` (`tlsStatus`) and in `llmflow ctl list routes`.
+
 | Setting | Default |
 |---|---|
 | Address and port | `127.0.0.1:7731` |
@@ -164,6 +185,11 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
   call filter, since containers need user namespaces and mounts, and no
   `NoNewPrivileges`, since the setuid helpers `newuidmap`/`newgidmap` give containers
   their users (as with rootless Podman).
+- `--public-ports` adds `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the unit, so the
+  service (still the `llmflow` user) can listen on :80 and :443 for routes with
+  automatic HTTPS (`http_addr`, `https_addr`). Without it the line stays commented; once
+  granted it is kept on later runs. The capability is inherited by processes llmflow
+  starts, so a container with `network: host` could also bind low ports.
 - It installs those helpers (package `uidmap`, or `shadow-utils`/`shadow` elsewhere)
   and gives the `llmflow` user 65536 ids in `/etc/subuid` and `/etc/subgid`, the first
   free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's

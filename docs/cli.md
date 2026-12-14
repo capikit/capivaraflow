@@ -56,7 +56,11 @@ Files that start with `application:`, `route:`, `job:` or `image:` describe infr
 (`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
 `internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
 resource with that name is created or updated in place, and applying the same file again
-changes nothing. `llmflow ctl explain application` prints the four formats. An `image:`
+changes nothing. `llmflow ctl explain application` prints the four formats. A route with a
+host takes `tls: auto | manual | off` (default `auto`, left out of exports); `ctl list
+routes` shows each route's certificate state (the `tlsStatus` of `GET /routes`: `issued`
+with its expiry, `pending`, `error` with the CA's message, `manual`, `off`, or `disabled`
+when `acme.enabled` is off). An `image:`
 file is built in the background when its definition changed; `llmflow infra images
 builds NAME` shows the status and the build log.
 

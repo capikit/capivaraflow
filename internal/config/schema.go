@@ -27,6 +27,7 @@ type Key struct {
 var sections = []struct{ prefix, title string }{
 	{"", "Server"},
 	{"tls", "HTTPS. With a certificate and key llmflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
+	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
 	{"exec", "Workflow executions"},
@@ -39,6 +40,9 @@ var sections = []struct{ prefix, title string }{
 var Keys = []Key{
 	{Name: "address", Default: "127.0.0.1", Help: "address to listen on (0.0.0.0 for every interface)"},
 	{Name: "port", Default: "7731", Help: "port to listen on", Kind: "port"},
+	{Name: "http_addr", Default: "", Help: "public HTTP listener for routes, e.g. :80: ACME challenges, redirects to HTTPS and routes with tls off (empty: none; :80 when acme.enabled)"},
+	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE"},
+	{Name: "public_host", Default: "", Help: "llmflow's own domain on the public listeners (gets a certificate like a route); empty keeps llmflow's pages off them"},
 	{Name: "data_dir", Default: "data", Help: "database (SQLite), files, images and containers"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set LLMFLOW_MASTER_KEY)"},
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
@@ -50,6 +54,10 @@ var Keys = []Key{
 
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
+
+	{Name: "acme.enabled", Default: false, Help: "request certificates automatically; turning it on accepts the CA's subscriber agreement"},
+	{Name: "acme.email", Default: "", Help: "contact for the CA account (expiry and policy notices), optional"},
+	{Name: "acme.directory", Default: "https://acme-v02.api.letsencrypt.org/directory", Help: "ACME directory; try https://acme-staging-v02.api.letsencrypt.org/directory first (untrusted certificates, high rate limits)"},
 
 	{Name: "db.driver", Default: "sqlite", Help: "database engine", Values: []string{"sqlite", "postgres", "mysql"}},
 	{Name: "db.dsn", Default: "", Help: "connection string; empty uses data_dir/llmflow.db. postgres://user:pass@host:5432/llmflow or user:pass@tcp(host:3306)/llmflow?parseTime=true", Secret: true},

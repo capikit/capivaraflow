@@ -294,6 +294,24 @@ func TestInfraFiles(t *testing.T) {
 	if _, err := ParseRoute([]byte("route: shop\npath: /api\nto: { app: x }\n")); err == nil {
 		t.Fatal("a route on llmflow's own path should fail")
 	}
+	if r.TLS != "auto" {
+		t.Fatalf("a route with a host defaults to tls auto: %q", r.TLS)
+	}
+	if out, _ := ExportRoute(r); bytes.Contains(out, []byte("tls:")) {
+		t.Fatalf("the default tls is left out:\n%s", out)
+	}
+	off, err := ParseRoute([]byte("route: shop\nhost: shop.example.com\ntls: off\nto: { application: web, port: 80 }\n"))
+	if err != nil || off.TLS != "off" {
+		t.Fatalf("tls off: %+v %v", off, err)
+	}
+	if out, _ := ExportRoute(off); !bytes.Contains(out, []byte("tls: \"off\"")) && !bytes.Contains(out, []byte("tls: off")) {
+		t.Fatalf("tls off must round-trip:\n%s", out)
+	} else if again, err := ParseRoute(out); err != nil || again.TLS != "off" {
+		t.Fatalf("round trip: %+v %v\n%s", again, err, out)
+	}
+	if _, err := ParseRoute([]byte("route: shop\nhost: shop.example.com\ntls: maybe\nto: { application: web, port: 80 }\n")); err == nil {
+		t.Fatal("an unknown tls mode should fail")
+	}
 
 	j, err := ParseJob([]byte("job: render\nimage: alpine\nschedule: \"*/5 * * * *\"\n"))
 	if err != nil || j.TimeoutSec != 3600 || j.Network != "private" {

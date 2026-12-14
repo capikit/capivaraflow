@@ -333,12 +333,12 @@ func listCmd() *cobra.Command {
 					}
 				})
 			case "route":
-				var list []domain.Route
+				var list []domain.RouteView
 				if err := c.Do(ctx, "GET", c.ws("/routes"), nil, &list); err != nil {
 					return err
 				}
 				return render(output, list, func(t *table) {
-					t.head("NAME", "ADDRESS", "TO")
+					t.head("NAME", "ADDRESS", "TO", "HTTPS")
 					for _, r := range list {
 						to := fmt.Sprintf("%s:%d", r.Service, r.Port)
 						if r.App != "" {
@@ -348,7 +348,7 @@ func listCmd() *cobra.Command {
 						if host == "" {
 							host = "*"
 						}
-						t.row(r.Name, host+r.Path, to)
+						t.row(r.Name, host+r.Path, to, httpsState(r.TLSStatus))
 					}
 				})
 			case "job":

@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestACMEConfig(t *testing.T) {
+	v := New()
+	if c := Load(v); c.ACMEEnabled || c.HTTPAddr != "" || c.HTTPSAddr != "" || c.ACMEDirectory == "" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	t.Setenv("LLMFLOW_ACME_ENABLED", "true")
+	t.Setenv("LLMFLOW_PUBLIC_HOST", "Flow.Example.com.")
+	c := Load(New())
+	if !c.ACMEEnabled || c.HTTPAddr != ":80" || c.HTTPSAddr != ":443" || c.PublicHost != "flow.example.com" {
+		t.Fatalf("acme on: %+v", c)
+	}
+	t.Setenv("LLMFLOW_HTTPS_ADDR", ":8443")
+	if c := Load(New()); c.HTTPSAddr != ":8443" || c.HTTPAddr != "" {
+		t.Fatalf("an explicit listener keeps the other off: %+v", c)
+	}
+}
+
 // Running ./llmflow from its own folder must not read the binary as config.
 func TestReadFileIgnoresBinaryNamedLlmflow(t *testing.T) {
 	dir := t.TempDir()

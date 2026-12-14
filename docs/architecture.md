@@ -338,11 +338,61 @@ everything else goes on to llmflow. Rules:
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
 - an app route lets llmflow serve `/apps/<slug>`, its data API and assets, and redirects
   every other path to the app page;
-- HTTPS uses llmflow's certificate (`tls.*`), which must cover the route domains.
+- each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
 
 The router reloads after each change through the API. `GET /routes/{id}/check?path=`
 (`llmflow infra routes check`, the assistant's route check) sends a test GET through the
 router as a visitor would and returns the status and the start of the body.
+
+#### Public listeners and automatic HTTPS (`routing/public.go`, `routing/acme.go`)
+
+llmflow itself listens on `address:port` (127.0.0.1:7731 by default), which serves
+everything, routes included, with llmflow's own certificate when `tls.*` is set. For
+routes on the internet there are two more listeners, the way k3s puts Traefik on :80
+and :443 in front of its Ingress rules:
+
+- `https_addr` (e.g. `:443`): the certificate is chosen per handshake by SNI
+  (`Router.GetCertificate`): llmflow's own certificate when it covers the name (it is
+  preferred, so nothing is requested), else the ACME certificate of a route with
+  `tls: auto`, else llmflow's certificate for `manual`. A name that no route claims gets
+  no certificate. Requests are served only for route hosts (paths of their routes, plus
+  the app page and assets of app routes) and for `public_host`, llmflow's own domain;
+  anything else is a 404, so llmflow's login page is not reachable under a route's
+  domain. The protocol list includes `acme-tls/1`, so TLS-ALPN-01 validation works with
+  port 443 alone.
+- `http_addr` (e.g. `:80`): answers HTTP-01 challenges
+  (`/.well-known/acme-challenge/`), redirects requests for `auto` and `manual` hosts to
+  HTTPS with 308 (method and body kept) when the HTTPS listener can present a
+  certificate for them, and serves `tls: off` routes in plain HTTP.
+
+`acme.enabled` turns on `routing.Certs`, a thin layer over
+`golang.org/x/crypto/acme/autocert` (BSD):
+
+- **HostPolicy** allows exactly the hosts of routes with `tls: auto` and `public_host`
+  (minus those llmflow's own certificate covers). It is rebuilt on every router reload
+  and checked before autocert even for cached certificates, so a deleted route stops
+  getting its certificate. Arbitrary SNI never reaches the CA (Caddy's on-demand TLS
+  without an `ask` endpoint is the anti-pattern avoided here).
+- **Issuance ahead of time**: a background loop requests certificates for new hosts
+  right away (like Caddy), instead of on the first visitor's handshake.
+- **Renewal**: autocert renews 30 days before expiry by itself; the loop re-checks each
+  host every 12 h.
+- **Rate limits**: a failure is remembered and retried after 5 min, doubling up to
+  12 h; handshakes in between fail fast without contacting the CA. Let's Encrypt allows
+  only a few failed validations per domain per hour; try a new setup with
+  `acme.directory` set to the staging CA first.
+- **Storage**: `data_dir/acme` (`autocert.DirCache`: folder 0700, files 0600), each file
+  sealed by the vault under its own data key (scope `system:acme`). The account key and
+  every certificate's private key are thus as safe as the other secrets: a copy of the
+  data directory is useless without the master key, and `rotate-master-key` re-wraps
+  that key like any other. An entry that no longer opens counts as missing and is
+  requested again.
+- **Status**: `GET /routes` returns each route with `tlsStatus` (`off`, `manual`,
+  `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
+  the CA's message and the next try). The Routes panel shows it as a badge, `llmflow ctl
+  list routes` in an HTTPS column, and the MCP `list_infra` tool passes it on.
+- **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
+  max-age. An application that wants it sends the header itself (the proxy passes it on).
 
 ### Jobs (`internal/jobs`)
 

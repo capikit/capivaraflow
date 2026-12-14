@@ -243,6 +243,19 @@ export function routeSpecs(
 			description: 'route.path.help'
 		},
 		{
+			name: 'tls',
+			label: 'HTTPS',
+			type: 'options',
+			default: 'auto',
+			noExpr: true,
+			options: [
+				{ value: 'auto', label: 'Automatic certificate' },
+				{ value: 'manual', label: "llmflow's certificate" },
+				{ value: 'off', label: 'Off (plain HTTP)' }
+			],
+			description: 'route.tls.help'
+		},
+		{
 			name: 'kind',
 			label: 'Send to',
 			type: 'options',
@@ -288,12 +301,13 @@ export function routeSpecs(
 }
 
 export function routeToForm(r?: Route, projectId = ''): Values {
-	if (!r) return { projectId, path: '/', kind: 'service' };
+	if (!r) return { projectId, path: '/', kind: 'service', tls: 'auto' };
 	return {
 		name: r.name,
 		projectId: r.projectId,
 		host: r.host ?? '',
 		path: r.path,
+		tls: r.tls || 'auto',
 		kind: r.app ? 'app' : 'service',
 		service: r.service ?? '',
 		port: r.port || undefined,
@@ -309,6 +323,7 @@ export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
 		projectId: v.projectId,
 		host: (v.host ?? '').trim(),
 		path: (v.path ?? '/').trim() || '/',
+		tls: (v.tls as Route['tls']) || 'auto',
 		service: toApp ? undefined : v.service,
 		port: toApp ? undefined : num(v.port),
 		stripPath: toApp ? false : !!v.stripPath,

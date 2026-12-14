@@ -525,7 +525,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		}
 		return jsonText(map[string]any{
 			"applications": pick(apps, []string{"name", "image", "replicas", "stopped", "ready", "restarts", "lastError"}),
-			"routes":       pick(routes, []string{"name", "host", "path", "service", "port", "app", "stripPath"}),
+			"routes":       pick(routes, []string{"name", "host", "path", "service", "port", "app", "stripPath", "tls", "tlsStatus"}),
 			"jobs":         pick(jobs, []string{"name", "image", "schedule", "paused", "running", "nextRun", "lastRun"}),
 		}), nil
 	case "get_infra":

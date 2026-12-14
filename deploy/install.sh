@@ -43,8 +43,8 @@ APPARMOR=/etc/apparmor.d/opt.llmflow.bin.llmflow
 KEY_ENC=/etc/credstore.encrypted/llmflow.master_key
 KEY_PLAIN=/etc/credstore/llmflow.master_key
 
-BINARY="" VERSION=latest ADDRESS=127.0.0.1 PORT=7731 DOCKER=0 START=1 UNINSTALL=0 PURGE=0 YES=0
-CHANGED=0 UNITS_CHANGED=0 TMP="" KEY_MODE="" KEY_LINE=""
+BINARY="" VERSION=latest ADDRESS=127.0.0.1 PORT=7731 DOCKER=0 PUBLIC_PORTS=0 START=1 UNINSTALL=0 PURGE=0 YES=0
+CHANGED=0 UNITS_CHANGED=0 TMP="" KEY_MODE="" KEY_LINE="" CAP_LINE=""
 
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -64,6 +64,8 @@ Install or upgrade llmflow as a systemd service under /opt/llmflow.
   --address ADDR      listen address on first install (default 127.0.0.1)
   --port PORT         port on first install (default 7731)
   --docker            run llmflow's containers on Docker (adds the service user to the docker group)
+  --public-ports      let the service listen on ports 80 and 443 (http_addr, https_addr) for
+                      routes with automatic HTTPS; kept on later upgrades
   --no-start          install without starting the service
   --uninstall         remove the service; keeps data, config and the master key
   --purge             with --uninstall, also delete data, config, key and user
@@ -315,6 +317,14 @@ userranges() {
 }
 
 units() {
+	# Ports below 1024 (http_addr :80, https_addr :443 for routes) need
+	# CAP_NET_BIND_SERVICE. Granted only when asked (--public-ports) and kept
+	# when an earlier install granted it, so upgrades never change it silently.
+	if [ "$PUBLIC_PORTS" -eq 1 ] || { [ -f "$UNIT" ] && grep -q '^AmbientCapabilities=CAP_NET_BIND_SERVICE$' "$UNIT"; }; then
+		CAP_LINE="AmbientCapabilities=CAP_NET_BIND_SERVICE"
+	else
+		CAP_LINE="# AmbientCapabilities=CAP_NET_BIND_SERVICE   (install with --public-ports to listen on :80/:443)"
+	fi
 	if write_if_changed "$UNIT" 0644 <<EOF; then
 [Unit]
 Description=llmflow automation platform
@@ -344,6 +354,9 @@ TimeoutStopSec=30
 # Lets llmflow enforce container memory, CPU and process limits (cgroup v2).
 Delegate=yes
 LimitNOFILE=65536
+# Only this capability, and only to bind the public ports for routes; the
+# service still runs as $USER_NAME.
+$CAP_LINE
 # Hardening that leaves rootless containers working: they need user namespaces and
 # mounts (so no RestrictNamespaces or SystemCallFilter), and the setuid helpers
 # newuidmap/newgidmap to give containers their range of users (so no
@@ -449,6 +462,7 @@ main() {
 		--address) ADDRESS="${2:?}"; shift ;;
 		--port) PORT="${2:?}"; shift ;;
 		--docker) DOCKER=1 ;;
+		--public-ports) PUBLIC_PORTS=1 ;;
 		--no-start) START=0 ;;
 		--uninstall) UNINSTALL=1 ;;
 		--purge) PURGE=1 ;;

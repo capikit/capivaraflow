@@ -63,6 +63,36 @@ Authentication is in [`internal/auth`](../internal/auth):
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `llmflow user create`.
 
+## Automatic HTTPS for routes (ACME)
+
+`acme.enabled` makes llmflow request certificates for route domains
+([architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)).
+The choices that matter for safety:
+
+- **Only configured names.** The host policy allows exactly the hosts of routes with
+  `tls: auto` and `public_host`. A TLS handshake or an HTTP-01 request for any other
+  name is refused before the CA is contacted, so nobody can make the server request
+  certificates (and burn its rate limits) by sending arbitrary SNI. A route's host is
+  set by workspace editors; host + path is unique on the server.
+- **Keys at rest.** The CA account key and certificate private keys live in
+  `data_dir/acme` (0700/0600), each file sealed by the vault with its own data key
+  (scope `system:acme`), so backups of the data directory leak no private key without
+  the master key. The master key itself is untouched by this feature.
+- **Turning it on accepts the CA's subscriber agreement** (Let's Encrypt by default);
+  `acme.email` is an optional contact. Try a new setup on the staging CA
+  (`acme.directory`) first: failed validations are retried with a growing delay (5 min
+  up to 12 h) to stay within the production limits.
+- **Public listeners serve only routes.** On `https_addr`/`http_addr` llmflow's own
+  pages and API answer only under `public_host`; requests for other names are a 404.
+  `address:port` keeps serving everything as before.
+- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by llmflow, since a
+  wrong one locks browsers out for its whole max-age; applications can send their own.
+- **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
+  to the unit only with `--public-ports`. It is the only capability granted, and the
+  service still runs as the `llmflow` user. Processes llmflow starts inherit it.
+- With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
+  for `tls.*`, because the local `address:port` may still be plain HTTP).
+
 ## Authorization
 
 Workspace roles and their actions (`domain/user.go`):
