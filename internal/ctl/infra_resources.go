@@ -661,12 +661,12 @@ or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`
 			if err != nil {
 				return err
 			}
-			var list []domain.Route
+			var list []domain.RouteView
 			if err := c.Do(cmd.Context(), "GET", c.ws("/routes"), nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("NAME", "ADDRESS", "TO", "UPDATED")
+				t.head("NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
 				for _, r := range list {
 					to := fmt.Sprintf("application %s:%d", r.Service, r.Port)
 					if r.App != "" {
@@ -676,7 +676,7 @@ or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`
 					if host == "" {
 						host = "*"
 					}
-					t.row(r.Name, host+r.Path, to, ago(r.UpdatedAt))
+					t.row(r.Name, host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
 				}
 			})
 		},
