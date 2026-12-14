@@ -50,6 +50,8 @@ export class Editor {
 	effort = $state<AgentEffort>((localStorage.getItem('llmflow.effort') as AgentEffort) || '');
 	/** How full the selected model's context window is. */
 	context = $state<ContextInfo | null>(null);
+	/** The provider failed and the assistant waits to try again (until is a Date.now() time). */
+	retry = $state<{ reason: string; attempt: number; max: number; until: number } | null>(null);
 	/** The assistant is summarising the conversation. */
 	compacting = $state(false);
 	/** Provider per subagent role; a missing role uses the assistant's. */
@@ -581,10 +583,15 @@ export class Editor {
 			case 'agent.compacting':
 				this.compacting = true;
 				break;
+			case 'agent.retry':
+				this.retry = { reason: d.reason, attempt: d.attempt, max: d.max, until: Date.now() + (d.seconds ?? 0) * 1000 };
+				break;
 			case 'agent.delta':
+				this.retry = null;
 				this.streamText += d.text;
 				break;
 			case 'agent.thinking':
+				this.retry = null;
 				this.thinking += d.text;
 				break;
 			case 'agent.tool': {
@@ -599,6 +606,7 @@ export class Editor {
 			case 'agent.message':
 				if (d.role === 'assistant' && d.id) this.fresh.set(d.id, this.streamShown);
 			{
+				this.retry = null;
 				const m = normalize(d);
 				this.addMessage(m);
 				if (m.parts.some((p) => p.type === 'summary')) this.compacting = false;
@@ -621,6 +629,7 @@ export class Editor {
 				this.live = {};
 				break;
 			case 'agent.finished':
+				this.retry = null;
 				this.busy = false;
 				this.compacting = false;
 				this.streamText = '';

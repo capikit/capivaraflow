@@ -365,6 +365,7 @@ func (r *run) loop() error {
 		maxOut = min(2048, window/4)
 	}
 	ctxWindow := r.contextWindow(provider, info.Kind, model)
+	overflowed := false
 	for it := 0; it < maxIts; it++ {
 		// Summarise older turns when the conversation nears the window.
 		if r.sub == nil {
@@ -384,8 +385,9 @@ func (r *run) loop() error {
 		// Models send a few characters at a time; batch them so the event bus,
 		// which drops events for slow listeners, never loses text.
 		text, thinking := newCoalescer(r, "agent.delta"), newCoalescer(r, "agent.thinking")
-		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
-			MaxTokens: maxOut, Effort: r.effort(), Reasoning: r.opts.Effort}, func(ev llm.Event) {
+		req := llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
+			MaxTokens: maxOut, Effort: r.effort(), Reasoning: r.opts.Effort}
+		resp, err := r.stream(provider, req, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
 				thinking.flush()
@@ -400,6 +402,22 @@ func (r *run) loop() error {
 		})
 		thinking.flush()
 		text.flush()
+		// Longer than the model takes (our estimate was off, or the server's
+		// window is smaller than it said): summarise everything once and
+		// send again.
+		if err != nil && llm.ContextOverflow(err) && !overflowed && r.sub == nil {
+			overflowed = true
+			r.emit("agent.retry", map[string]any{"reason": "context", "attempt": 1, "max": 1, "seconds": 0})
+			msgs, merr := r.a.store.Messages(r.ctx, r.conv.ID)
+			if merr != nil {
+				return merr
+			}
+			if cerr := r.compact(provider, info, model, ctxWindow, buildHistory(msgs), true, true, ""); cerr != nil {
+				return fmt.Errorf("%w (and summarising the conversation failed: %v)", err, cerr)
+			}
+			it--
+			continue
+		}
 		if err != nil {
 			return err
 		}

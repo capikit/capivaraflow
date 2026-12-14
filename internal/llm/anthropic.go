@@ -19,7 +19,9 @@ type Anthropic struct {
 
 // NewAnthropic creates a Claude provider.
 func NewAnthropic(apiKey, baseURL, defaultModel string) *Anthropic {
-	opts := []option.RequestOption{}
+	// The assistant retries with its own waits and tells the user, so the
+	// SDK's silent retries are off.
+	opts := []option.RequestOption{option.WithMaxRetries(0)}
 	if apiKey != "" {
 		opts = append(opts, option.WithAPIKey(apiKey))
 	}

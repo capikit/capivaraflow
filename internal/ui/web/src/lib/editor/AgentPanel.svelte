@@ -20,7 +20,8 @@
 		MessageCircleQuestion,
 		Zap,
 		Layers,
-		ChevronDown
+		ChevronDown,
+		RotateCw
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -179,6 +180,14 @@
 			models[id] = 'error';
 		}
 	}
+	// Ticks while a retry waits, for its countdown.
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!ed.retry) return;
+		now = Date.now();
+		const id = setInterval(() => (now = Date.now()), 500);
+		return () => clearInterval(id);
+	});
 	// The context meter follows the chosen model and every new message.
 	$effect(() => {
 		ed.providerId;
@@ -460,7 +469,20 @@
 					{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
 						{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
 					{/each}
-					{#if !ed.pending.length}
+					{#if ed.retry}
+						{@const left = Math.max(0, Math.ceil((ed.retry.until - now) / 1000))}
+						<div class="flex items-start gap-2 text-[12.5px] text-warning" role="status">
+							<RotateCw class="mt-0.5 size-3.5 shrink-0 {left ? '' : 'animate-spin'}" />
+							<span>
+								{t('retry.' + ed.retry.reason)}
+								{#if ed.retry.reason !== 'context'}
+									{left
+										? t('retry.wait', { s: left, n: ed.retry.attempt, max: ed.retry.max })
+										: t('retry.now', { n: ed.retry.attempt, max: ed.retry.max })}
+								{/if}
+							</span>
+						</div>
+					{:else if !ed.pending.length}
 						<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
 							<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.compacting
 								? t('chat.compacting')

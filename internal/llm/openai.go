@@ -208,8 +208,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4000))
-		return nil, fmt.Errorf("%s: HTTP %d: %s", o.kind, resp.StatusCode, b)
+		return nil, httpError(o.kind, resp)
 	}
 	var text strings.Builder
 	calls := map[int]*oaToolCall{}

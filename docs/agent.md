@@ -131,6 +131,28 @@ On request: the "Summarize conversation" menu item, `llmflow ctl assistant compa
 summarises whatever the size, with an optional focus on what to keep in detail. External
 agents (Codex, OpenCode) keep their own conversation and are not summarised.
 
+## When the provider fails (retries)
+
+`llm.Retry` (`internal/llm/retry.go`) sends a model call again when the provider answers
+408, 425, 429, 500, 502, 503, 504 or 529, says it is overloaded, or cannot be reached (a
+local server restarting).
+
+- **Waits**: what the provider asked for (`Retry-After`, up to two minutes); otherwise
+  2, 4, 8 and 16 seconds, plus up to a fifth more at random.
+- **Attempts**: the assistant tries up to 5 times. Workflow AI steps try up to 4.
+- **No duplicates**: a call that already streamed text is never repeated, so nothing
+  reaches the user twice.
+- **The Anthropic SDK's own silent retries are off**, so every wait is visible.
+- **What the user sees**: each wait is an `agent.retry` event (`reason` is `rate_limit`,
+  `overloaded`, `server` or `network`, plus `attempt`, `max` and `seconds`). The panel
+  turns it into "The provider hit its rate limit. Trying again in 8 s (2/4)", with a
+  countdown.
+
+When the provider refuses the call for being longer than the model's window
+(`llm.ContextOverflow`: HTTP 400/413 with a context-length message from llama.cpp,
+OpenAI, Anthropic and others), the assistant summarises the whole conversation once and
+sends it again (`reason: "context"`).
+
 ## Model, reasoning level and context meter
 
 Below the message box sit the model menu (with the reasoning level), the mode menu and

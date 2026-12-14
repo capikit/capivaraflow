@@ -15,12 +15,21 @@ import (
 // servers, reasoning models), sends it once more without them. Workflow AI
 // steps validate the answer themselves, so the plain request still works.
 func streamWithFallback(ctx context.Context, p Provider, r Request) (*Response, error) {
-	resp, err := p.Stream(ctx, r, func(Event) {})
+	resp, err := streamRetrying(ctx, p, r)
 	if err == nil || (r.Schema == nil && r.Temperature == nil) || !rejectedRequest(err) {
 		return resp, err
 	}
 	r.Schema, r.Temperature = nil, nil
-	return p.Stream(ctx, r, func(Event) {})
+	return streamRetrying(ctx, p, r)
+}
+
+// streamRetrying sends a request, trying again up to three times when the
+// provider is busy or briefly unreachable.
+func streamRetrying(ctx context.Context, p Provider, r Request) (*Response, error) {
+	return Retry(ctx, 4, func() (*Response, bool, error) {
+		resp, err := p.Stream(ctx, r, func(Event) {})
+		return resp, false, err
+	}, nil)
 }
 
 // rejectedRequest tells whether an error is the server refusing the

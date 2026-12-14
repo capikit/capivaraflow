@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/llm"
@@ -144,7 +146,7 @@ func (r *run) autoCompact(p llm.Provider, info llm.Info, model string, window, f
 	if tokens(fixed+size(v.models())) < int(pol.trigger*float64(window)) {
 		return nil
 	}
-	if err := r.compact(p, info, model, window, v, true, ""); err != nil {
+	if err := r.compact(p, info, model, window, v, true, false, ""); err != nil {
 		if r.ctx.Err() != nil {
 			return r.ctx.Err()
 		}
@@ -166,11 +168,13 @@ func (r *run) compactNow(focus string) error {
 	if err != nil {
 		return err
 	}
-	return r.compact(p, info, model, r.contextWindow(p, info.Kind, model), buildHistory(msgs), false, focus)
+	return r.compact(p, info, model, r.contextWindow(p, info.Kind, model), buildHistory(msgs), false, true, focus)
 }
 
-// compact writes a summary of the view's older turns and stores it.
-func (r *run) compact(p llm.Provider, info llm.Info, model string, window int, v view, auto bool, focus string) error {
+// compact writes a summary of the view's older turns and stores it. auto
+// marks it as the assistant's own; force summarises even when no turn is old
+// enough to leave out (on request, or when the model refused the length).
+func (r *run) compact(p llm.Provider, info llm.Info, model string, window int, v view, auto, force bool, focus string) error {
 	pol := policyFor(window)
 	// Keep the latest turns that fit pol.keep, starting at a user message
 	// so tool calls keep their results. A turn too big to keep (a long run
@@ -184,10 +188,12 @@ func (r *run) compact(p llm.Provider, info llm.Info, model string, window int, v
 			keep = i
 		}
 	}
-	if keep == 0 {
-		if auto {
-			return nil // nothing old enough to summarise
-		}
+	switch {
+	case force && auto:
+		keep = len(v.msgs) // the model refused the length: summarise it all
+	case keep == 0 && !force:
+		return nil // nothing old enough to summarise
+	case keep == 0:
 		keep = len(v.msgs)
 	}
 	if keep == 0 && v.summary == "" {
@@ -197,7 +203,7 @@ func (r *run) compact(p llm.Provider, info llm.Info, model string, window int, v
 	// Room for the transcript: the window minus the answer and the prompt.
 	budget := max(4000, (window-pol.maxOut-600)*7/2)
 	text := transcript(v.summary, v.msgs[:keep], v.parts[:keep], budget, window < compactBelow)
-	resp, err := p.Stream(r.ctx, llm.Request{Model: model, System: summarySystem,
+	resp, err := r.stream(p, llm.Request{Model: model, System: summarySystem,
 		Messages:  []llm.Message{{Role: "user", Parts: []llm.Part{{Type: "text", Text: summaryAsk(text, pol, window < compactBelow, focus)}}}},
 		MaxTokens: pol.maxOut, Effort: "low", Reasoning: offFor(r.opts.Effort)}, func(llm.Event) {})
 	if err != nil {
@@ -346,4 +352,45 @@ func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Wo
 	used := tokens(len(system) + toolsSize(tools) + size(buildHistory(msgs).models()))
 	return ContextInfo{Model: model, Used: used, Window: window,
 		CompactAt: int(policyFor(window).trigger * float64(window)), Small: small}, nil
+}
+
+// retries is how many times a model call is sent at most.
+const retries = 5
+
+// stream calls the model, trying again with growing waits when the
+// provider is rate limited, overloaded or briefly unreachable, and tells
+// the user about each wait (agent.retry). A call that already produced
+// output is never repeated.
+func (r *run) stream(p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
+	return llm.Retry(r.ctx, retries, func() (*llm.Response, bool, error) {
+		started := false
+		resp, err := p.Stream(r.ctx, req, func(ev llm.Event) {
+			started = true
+			onEvent(ev)
+		})
+		return resp, started, err
+	}, func(n int, wait time.Duration, err error) {
+		r.a.log.Warn("model call failed; trying again", "conversation", r.conv.ID, "attempt", n, "wait", wait, "error", err)
+		r.emit("agent.retry", map[string]any{"reason": retryReason(err), "attempt": n, "max": retries - 1,
+			"seconds": int(wait.Round(time.Second) / time.Second)})
+	})
+}
+
+// retryReason names why a call is sent again, for the user.
+func retryReason(err error) string {
+	var he *llm.HTTPError
+	status := 0
+	if errors.As(err, &he) {
+		status = he.Status
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case status == 429 || strings.Contains(msg, "rate limit") || strings.Contains(msg, "429"):
+		return "rate_limit"
+	case status == 529 || status == 503 || strings.Contains(msg, "overloaded") || strings.Contains(msg, "529"):
+		return "overloaded"
+	case status >= 500 || strings.Contains(msg, "http 5") || strings.Contains(msg, "500 internal"):
+		return "server"
+	}
+	return "network"
 }
