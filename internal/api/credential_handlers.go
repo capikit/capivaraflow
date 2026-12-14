@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -106,8 +107,13 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if strings.TrimSpace(in.Name) != "" {
-		c.Name = strings.TrimSpace(in.Name)
+	if name := strings.TrimSpace(in.Name); name != "" && name != c.Name {
+		// Applications and jobs read connections by name.
+		if err := s.refuseInUse(r, c.Name, "renamed"); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		c.Name = name
 	}
 	if in.Data != nil {
 		cur := map[string]any{}
@@ -132,6 +138,9 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "credential.update", Target: c.ID, TargetName: c.Name})
+	if s.Orchestrator != nil {
+		s.Orchestrator.Kick() // applications reading it roll to the new value
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -140,6 +149,10 @@ func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	if c, err := s.Store.Credential(r.Context(), wsID(r), id); err == nil {
 		name = c.Name
+		if err := s.refuseInUse(r, name, "deleted"); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.Store.DeleteCredential(r.Context(), wsID(r), id); err != nil {
 		s.fail(w, r, err)
@@ -147,6 +160,20 @@ func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "credential.delete", Target: id, TargetName: name})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// refuseInUse keeps a connection that applications or jobs read from being
+// deleted or renamed from under them.
+func (s *Server) refuseInUse(r *http.Request, name, what string) error {
+	uses, err := s.Store.CredentialUses(r.Context(), wsID(r), name)
+	if err != nil || len(uses) == 0 {
+		return err
+	}
+	list := make([]string, len(uses))
+	for i, u := range uses {
+		list[i] = u.Kind + " " + u.Name
+	}
+	return fmt.Errorf("%w: %s reads this connection, so it cannot be %s; change that first", domain.ErrConflict, strings.Join(list, ", "), what)
 }
 
 // --- AI providers -----------------------------------------------------------

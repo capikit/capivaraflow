@@ -835,4 +835,28 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.volumes.empty.body": ["A volume appears here when an application or a job mounts one by name. It keeps files across updates and lets them share files.", "Um volume aparece aqui quando uma aplicação ou tarefa monta um pelo nome. Ele guarda arquivos entre atualizações e permite compartilhá-los.", "Un volumen aparece aquí cuando una aplicación o tarea monta uno por nombre. Guarda archivos entre actualizaciones y permite compartirlos."],
 	"infra.volume.inUse": ["Remove it from the applications and jobs that use it first", "Remova-o antes das aplicações e tarefas que o usam", "Quítalo primero de las aplicaciones y tareas que lo usan"],
 	"infra.volume.delete.body": ["Its files are erased for good.", "Os arquivos dele são apagados para sempre.", "Sus archivos se borran para siempre."],
+	// Configuration and secrets of applications and jobs
+	'Value from': ['Value from', 'Valor vem de', 'Valor desde'],
+	'Typed here': ['Typed here', 'Digitado aqui', 'Escrito aquí'],
+	'A connection': ['A connection', 'Uma conexão', 'Una conexión'],
+	'Field of the connection': ['Field of the connection', 'Campo da conexão', 'Campo de la conexión'],
+	'Files': ['Files', 'Arquivos', 'Archivos'],
+	'Content from': ['Content from', 'Conteúdo vem de', 'Contenido desde'],
+	'Content': ['Content', 'Conteúdo', 'Contenido'],
+	'Permissions': ['Permissions', 'Permissões', 'Permisos'],
+	'infra.env.help': [
+		'A value from a connection is read when the container starts and never shown here. Only owners and admins can add one; changing the connection restarts the copies.',
+		'Um valor de uma conexão é lido quando o contêiner inicia e nunca aparece aqui. Só donos e administradores podem adicioná-lo; mudar a conexão reinicia as cópias.',
+		'Un valor de una conexión se lee cuando arranca el contenedor y nunca se muestra aquí. Solo propietarios y administradores pueden añadirlo; cambiar la conexión reinicia las copias.'
+	],
+	'infra.files.help': [
+		'Small files written into each container before it starts. A file from a connection without a folder, like db-password, goes to /run/secrets.',
+		'Arquivos pequenos gravados em cada contêiner antes de ele iniciar. Um arquivo de uma conexão sem pasta, como db-password, vai para /run/secrets.',
+		'Archivos pequeños escritos en cada contenedor antes de arrancar. Un archivo de una conexión sin carpeta, como db-password, va a /run/secrets.'
+	],
+	'infra.files.mode.help': [
+		'Octal, like 0644. Empty: 0644 for text, 0400 (only the owner reads) for a connection.',
+		'Octal, como 0644. Vazio: 0644 para texto, 0400 (só o dono lê) para uma conexão.',
+		'Octal, como 0644. Vacío: 0644 para texto, 0400 (solo el dueño lee) para una conexión.'
+	],
 };

@@ -103,7 +103,12 @@ export interface Service {
 	id: string; projectId: string; workflowId?: string; name: string; image: string; command?: string[]; env?: Record<string, string>;
 	replicas: number; network: string; ports?: ServicePort[]; volumes?: Volume[]; restart: string; stopped: boolean;
 	memoryMb?: number; cpus?: number; health?: { path?: string; port?: number }; updatedAt: string;
+	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
 }
+/** A field of a connection, by the connection's name. */
+export interface SecretRef { secret: string; key: string }
+/** A file written into containers: text, or a connection's field. */
+export interface ConfigFile { path: string; content?: string; secret?: string; key?: string; mode?: string }
 export interface ServiceView extends Service { status: ServiceStatus }
 export type RouteTLS = 'auto' | 'manual' | 'off';
 // A route's HTTPS certificate, computed by the server.
@@ -118,6 +123,7 @@ export interface Route {
 export interface Job {
 	id: string; projectId: string; name: string; image: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];
 	network: string; memoryMb?: number; cpus?: number; schedule?: string; paused?: boolean; timeoutSec: number; updatedAt: string;
+	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
 }
 export interface JobRun {
 	id: string; jobId: string; trigger: string; status: 'running' | 'success' | 'error'; exitCode: number; error?: string;

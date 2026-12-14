@@ -21,6 +21,7 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/runconfig"
 )
 
 // LabelService marks a service's containers.
@@ -49,7 +50,13 @@ type Orchestrator struct {
 	kick chan struct{}
 	mu   sync.Mutex
 	svcs map[string]*state // by service id
+
+	// config reads the connections applications take values from.
+	config *runconfig.Resolver
 }
+
+// UseConfig lets applications take variables and files from connections.
+func (o *Orchestrator) UseConfig(r *runconfig.Resolver) { o.config = r }
 
 // state is what the orchestrator remembers about a service between passes.
 type state struct {
@@ -202,7 +209,13 @@ func (o *Orchestrator) retire(ctx context.Context, ids ...string) error {
 // reconcileOne moves one service toward its desired state.
 func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []container.Info) error {
 	svc := st.svc
-	hash := svc.SpecHash()
+	// The hash covers the versions of the connections the application
+	// reads, so editing one rolls it (values never enter the hash).
+	digest, err := o.config.Digest(ctx, svc.WorkspaceID, runconfig.Of(svc))
+	if err != nil {
+		return fmt.Errorf("configuration: %w", err)
+	}
+	hash := domain.WithConfig(svc.SpecHash(), digest)
 	desired := svc.Replicas
 	if svc.Stopped {
 		desired = 0
@@ -257,13 +270,21 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			return fmt.Errorf("image %s: %w", svc.Image, err)
 		}
 		for i := len(current); i < desired; i++ {
-			info, err := o.eng.Run(ctx, o.spec(svc, hash))
+			spec := o.spec(svc, hash)
+			if err := runconfig.Apply(ctx, o.config, svc.WorkspaceID, runconfig.Of(svc), &spec); err != nil {
+				return fmt.Errorf("configuration: %w", err)
+			}
+			info, err := o.eng.Run(ctx, spec)
 			if err != nil {
 				return fmt.Errorf("start replica: %w", err)
 			}
 			current = append(current, info)
 			running++
-			o.audit(svc, "infra.service.replica.created", info.Name, map[string]any{"image": svc.Image})
+			details := map[string]any{"image": svc.Image}
+			if names := svc.Secrets(); len(names) > 0 {
+				details["secrets"] = names // names only, never values
+			}
+			o.audit(svc, "infra.service.replica.created", info.Name, details)
 			if len(outdated) > 0 {
 				break // rolling update: one new replica per pass
 			}

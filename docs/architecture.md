@@ -404,6 +404,31 @@ a run past `timeoutSec` is stopped; runs cut off by a restart are marked failed 
 start. The newest 50 runs of each job are kept. Containers get
 `LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label `io.llmflow.job`.
 
+### Configuration and secrets (`internal/runconfig`)
+
+Applications and jobs carry `secretEnv` (variable → `{secret, key}`: a connection's name
+and one of its fields) and `files` (`{path, content | secret+key, mode}`), defined in
+`domain/config.go`. Only names are stored, so the rows, the API, `export` and the audit
+log never hold a value. The design follows Kubernetes `secretKeyRef` and
+ConfigMap/Secret volumes and Docker's `/run/secrets`, reduced:
+
+- `runconfig.Apply` reads the referenced connections from the vault right before a
+  container starts (orchestrator replica start, job run) and adds the values to a copy
+  of the container spec: variables, and files (`container.Spec.Files` and
+  `FileModes`, written by the built-in engine into the container's upper layer before
+  it starts, or copied by the Docker engine). A secret file without a folder goes to
+  `/run/secrets`, mode 0400 by default; text files default to 0644.
+- The replica hash (`io.llmflow.spec`) folds in `runconfig.Digest`: the env and file
+  definitions plus each connection's id and change time (never its value). Editing a
+  connection changes the digest and rolls the application, as a changed pod template
+  would; applications without configuration keep their old hash.
+- `infra.Manager` checks every reference when saving (the connection exists, is
+  unique by name, has the field) and refuses new references unless the caller may
+  manage connections (`infra.AllowSecrets`, set by the API for owners and admins).
+- Table `credential_refs` records which application or job reads which connection
+  (kept by `store.SaveService`/`SaveJob` and the deletes), so a connection in use
+  cannot be deleted or renamed.
+
 ### Volumes
 
 A volume source that is a name (not an absolute path) is a named volume. The first

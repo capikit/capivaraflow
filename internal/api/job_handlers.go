@@ -67,13 +67,13 @@ func (s *Server) saveJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j.WorkspaceID, j.CreatedBy = wsID(r), userFrom(r).ID
-	out, err := s.Infra.SaveJob(r.Context(), j)
+	out, err := s.Infra.SaveJob(secretsCtx(r), j)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: action, Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
-		Details: map[string]any{"image": out.Image, "schedule": out.Schedule}})
+		Details: withSecrets(map[string]any{"image": out.Image, "schedule": out.Schedule}, out.Secrets())})
 	writeJSON(w, http.StatusOK, s.jobView(r, out))
 }
 

@@ -438,6 +438,11 @@ func (c *Client) RunOnce(ctx context.Context, s ContainerSpec, files map[string]
 
 // CopyFiles writes files (paths relative to dir) into a container.
 func (c *Client) CopyFiles(ctx context.Context, id, dir string, files map[string][]byte) error {
+	return c.CopyFilesMode(ctx, id, dir, files, nil)
+}
+
+// CopyFilesMode is CopyFiles with permissions per file (default 0644).
+func (c *Client) CopyFilesMode(ctx context.Context, id, dir string, files map[string][]byte, modes map[string]uint32) error {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	names := make([]string, 0, len(files))
@@ -446,7 +451,11 @@ func (c *Client) CopyFiles(ctx context.Context, id, dir string, files map[string
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		if err := tw.WriteHeader(&tar.Header{Name: strings.TrimPrefix(n, "/"), Mode: 0o644, Size: int64(len(files[n])), ModTime: time.Now()}); err != nil {
+		mode := int64(0o644)
+		if m, ok := modes[n]; ok {
+			mode = int64(m)
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: strings.TrimPrefix(n, "/"), Mode: mode, Size: int64(len(files[n])), ModTime: time.Now()}); err != nil {
 			return err
 		}
 		if _, err := tw.Write(files[n]); err != nil {

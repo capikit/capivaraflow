@@ -77,6 +77,9 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 		if err2 != nil {
 			return err2
 		}
+		if err := setCredentialRefs(ctx, tx, svc.WorkspaceID, "application", svc.ID, svc.Name, svc.Secrets()); err != nil {
+			return err
+		}
 		out = row.toDomain()
 		return nil
 	})
@@ -122,5 +125,5 @@ func (s *Store) DeleteService(ctx context.Context, workspaceID, id string) error
 	if n, _ := res.RowsAffected(); n == 0 {
 		return domain.ErrNotFound
 	}
-	return nil
+	return clearCredentialRefs(ctx, s.db, id)
 }

@@ -28,19 +28,20 @@ import (
 
 // Application is an application file.
 type Application struct {
-	Application string            `yaml:"application"`
-	Image       string            `yaml:"image"`
-	Command     []string          `yaml:"command,omitempty"`
-	Replicas    *int              `yaml:"replicas,omitempty"`
-	Ports       []Port            `yaml:"ports,omitempty"`
-	Health      *Health           `yaml:"health,omitempty"`
-	Env         map[string]string `yaml:"env,omitempty"`
-	Volumes     []Volume          `yaml:"volumes,omitempty"`
-	Network     string            `yaml:"network,omitempty"`
-	Restart     string            `yaml:"restart,omitempty"`
-	MemoryMB    int64             `yaml:"memory_mb,omitempty"`
-	CPUs        float64           `yaml:"cpus,omitempty"`
-	Stopped     bool              `yaml:"stopped,omitempty"`
+	Application string              `yaml:"application"`
+	Image       string              `yaml:"image"`
+	Command     []string            `yaml:"command,omitempty"`
+	Replicas    *int                `yaml:"replicas,omitempty"`
+	Ports       []Port              `yaml:"ports,omitempty"`
+	Health      *Health             `yaml:"health,omitempty"`
+	Env         map[string]EnvValue `yaml:"env,omitempty"`
+	Volumes     []Volume            `yaml:"volumes,omitempty"`
+	Network     string              `yaml:"network,omitempty"`
+	Restart     string              `yaml:"restart,omitempty"`
+	MemoryMB    int64               `yaml:"memory_mb,omitempty"`
+	CPUs        float64             `yaml:"cpus,omitempty"`
+	Stopped     bool                `yaml:"stopped,omitempty"`
+	Files       []File              `yaml:"files,omitempty"`
 }
 
 // Port is a container port, published on the server when Port is set.
@@ -84,17 +85,18 @@ type RouteTarget struct {
 
 // JobFile is a job file.
 type JobFile struct {
-	Job      string            `yaml:"job"`
-	Image    string            `yaml:"image"`
-	Command  []string          `yaml:"command,omitempty"`
-	Env      map[string]string `yaml:"env,omitempty"`
-	Volumes  []Volume          `yaml:"volumes,omitempty"`
-	Network  string            `yaml:"network,omitempty"`
-	MemoryMB int64             `yaml:"memory_mb,omitempty"`
-	CPUs     float64           `yaml:"cpus,omitempty"`
-	Schedule string            `yaml:"schedule,omitempty"`
-	Paused   bool              `yaml:"paused,omitempty"`
-	Timeout  int               `yaml:"timeout_seconds,omitempty"`
+	Job      string              `yaml:"job"`
+	Image    string              `yaml:"image"`
+	Command  []string            `yaml:"command,omitempty"`
+	Env      map[string]EnvValue `yaml:"env,omitempty"`
+	Volumes  []Volume            `yaml:"volumes,omitempty"`
+	Network  string              `yaml:"network,omitempty"`
+	MemoryMB int64               `yaml:"memory_mb,omitempty"`
+	CPUs     float64             `yaml:"cpus,omitempty"`
+	Schedule string              `yaml:"schedule,omitempty"`
+	Paused   bool                `yaml:"paused,omitempty"`
+	Timeout  int                 `yaml:"timeout_seconds,omitempty"`
+	Files    []File              `yaml:"files,omitempty"`
 }
 
 func decodeStrict(data []byte, what string, v any) error {
@@ -139,8 +141,10 @@ func ParseApplication(data []byte) (domain.Service, error) {
 	if err := decodeStrict(data, "application", &f); err != nil {
 		return domain.Service{}, err
 	}
-	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Env: f.Env, Volumes: volumesIn(f.Volumes),
+	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Volumes: volumesIn(f.Volumes),
 		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped}
+	s.Env, s.SecretEnv = envIn(f.Env)
+	s.Files = filesIn(f.Files)
 	if f.Replicas != nil {
 		s.Replicas = *f.Replicas
 	}
@@ -167,8 +171,9 @@ func ParseApplication(data []byte) (domain.Service, error) {
 // ExportApplication writes an application as a file.
 func ExportApplication(s domain.Service) ([]byte, error) {
 	r := s.Replicas
-	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: s.Env, Volumes: volumesOut(s.Volumes),
+	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: envOut(s.Env, s.SecretEnv), Volumes: volumesOut(s.Volumes),
 		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped}
+	f.Files = filesOut(s.Files)
 	seen := map[int]bool{}
 	for _, p := range s.Ports {
 		f.Ports = append(f.Ports, Port{Target: p.Target, Port: p.Port, Public: p.Public})
@@ -214,8 +219,10 @@ func ParseJob(data []byte) (domain.Job, error) {
 	if err := decodeStrict(data, "job", &f); err != nil {
 		return domain.Job{}, err
 	}
-	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Env: f.Env, Volumes: volumesIn(f.Volumes), Network: f.Network,
+	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Volumes: volumesIn(f.Volumes), Network: f.Network,
 		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout}
+	j.Env, j.SecretEnv = envIn(f.Env)
+	j.Files = filesIn(f.Files)
 	if err := j.Normalize(); err != nil {
 		return domain.Job{}, err
 	}
@@ -224,8 +231,10 @@ func ParseJob(data []byte) (domain.Job, error) {
 
 // ExportJob writes a job as a file.
 func ExportJob(j domain.Job) ([]byte, error) {
-	return encode(JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: j.Env, Volumes: volumesOut(j.Volumes), Network: j.Network,
-		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec})
+	f := JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: envOut(j.Env, j.SecretEnv), Volumes: volumesOut(j.Volumes), Network: j.Network,
+		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec}
+	f.Files = filesOut(j.Files)
+	return encode(f)
 }
 
 // ImageFile is an image llmflow builds.
@@ -320,6 +329,7 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
   memory_mb: 256                  # per copy, optional
   cpus: 0.5                       # per copy, optional
   stopped: false
+  files: [...]                    # optional; see CONFIGURATION AND SECRETS
 
 ROUTE: gives an application or an app an address
 
@@ -352,10 +362,35 @@ JOB: a container that runs until it finishes
   timeout_seconds: 3600           # stopped after this (default one hour)
   memory_mb: 1024
   cpus: 2
+  files: [...]                    # optional; see CONFIGURATION AND SECRETS
 
   A workflow runs a job with the "Run job" step (job.run): {"job": "render-video",
   "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on
   {status, exitCode, output}. Jobs and applications share files through volumes.
+
+CONFIGURATION AND SECRETS (applications and jobs)
+
+  An env value can come from a field of a connection (Settings > Connections),
+  and files can be written into every container before it starts:
+
+  env:
+    MODE: production
+    DB_PASSWORD: { secret: main-db, key: password }   # connection name, field
+  files:
+    - path: /etc/app/config.yaml  # text kept in the definition
+      content: |
+        level: info
+      mode: "0644"                # optional, octal (default 0644)
+    - path: db-password           # a bare name goes to /run/secrets/db-password
+      secret: main-db
+      key: password               # mode defaults to 0400
+
+  Values are read from the vault when a container starts: the definition, the
+  export and the audit log only hold connection and field names. Editing a
+  referenced connection, or the env and files, replaces the application's
+  copies one by one. Only workspace owners and admins (who manage
+  connections) can add a reference; a connection in use cannot be deleted or
+  renamed. Files hold at most 1 MB of text together; use a volume for more.
 
 IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
 

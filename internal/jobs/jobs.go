@@ -17,6 +17,7 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/runconfig"
 )
 
 // LabelJob marks a job's containers.
@@ -49,7 +50,13 @@ type Runner struct {
 	entries map[string]scheduled // by job id
 	running map[string]string    // run id → container id
 	active  map[string]int       // job id → runs in progress
+
+	// config reads the connections jobs take values from.
+	config *runconfig.Resolver
 }
+
+// UseConfig lets jobs take variables and files from connections.
+func (r *Runner) UseConfig(c *runconfig.Resolver) { r.config = c }
 
 type scheduled struct {
 	expr  string
@@ -210,13 +217,21 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 			saved = run
 		}
 		_ = r.store.PruneJobRuns(context.Background(), j.ID, keepRuns)
-		r.audit(j, "infra.job.run."+status, map[string]any{"trigger": run.Trigger, "exitCode": code})
+		details := map[string]any{"trigger": run.Trigger, "exitCode": code}
+		if names := j.Secrets(); len(names) > 0 {
+			details["secrets"] = names // names only, never values
+		}
+		r.audit(j, "infra.job.run."+status, details)
 		return saved
 	}
 	if err := r.eng.EnsureImage(ctx, j.Image, container.Auth{}, false, nil); err != nil {
 		return finish("error", -1, fmt.Sprintf("image %s: %v", j.Image, err), "")
 	}
-	info, err := r.eng.Run(ctx, r.spec(j, run, extra))
+	spec := r.spec(j, run, extra)
+	if err := runconfig.Apply(ctx, r.config, j.WorkspaceID, runconfig.OfJob(j), &spec); err != nil {
+		return finish("error", -1, "configuration: "+err.Error(), "")
+	}
+	info, err := r.eng.Run(ctx, spec)
 	if err != nil {
 		return finish("error", -1, "start: "+err.Error(), "")
 	}

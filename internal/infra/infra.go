@@ -18,6 +18,7 @@ import (
 	"llmflow/internal/manifest"
 	"llmflow/internal/orchestrator"
 	"llmflow/internal/routing"
+	"llmflow/internal/runconfig"
 	"llmflow/internal/store"
 )
 
@@ -33,6 +34,9 @@ type Manager struct {
 	Routes *routing.Router
 	// Builder builds images; nil when the server cannot build them.
 	Builder ImageBuilder
+	// Config checks the connections applications and jobs read; nil
+	// refuses every reference to a connection.
+	Config *runconfig.Resolver
 
 	builds builds
 }
@@ -44,6 +48,8 @@ type Result struct {
 	Action  string `json:"action"` // created | updated | unchanged
 	DryRun  bool   `json:"dryRun,omitempty"`
 	Message string `json:"message"`
+	// Secrets names the connections the resource reads (never values).
+	Secrets []string `json:"secrets,omitempty"`
 }
 
 func (m *Manager) defaultProject(ctx context.Context, ws, projectID string) string {
@@ -62,12 +68,20 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 	if m.Orch == nil {
 		return svc, false, ErrUnavailable
 	}
+	var before []string
 	if cur, err := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
 		if svc.ProjectID == "" {
 			svc.ProjectID = cur.ProjectID
 		}
 		svc.CreatedBy, svc.WorkflowID = cur.CreatedBy, cur.WorkflowID
 		keepRestart(&svc, cur)
+		before = cur.Secrets()
+	}
+	if err := svc.Normalize(); err != nil {
+		return svc, false, err
+	}
+	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
+		return svc, false, err
 	}
 	svc.ID, svc.ProjectID = "", m.defaultProject(ctx, svc.WorkspaceID, svc.ProjectID)
 	return m.Orch.Apply(ctx, svc)
@@ -124,8 +138,16 @@ func (m *Manager) ReloadRoutes(ctx context.Context) error {
 
 // SaveJob creates or replaces a job (by name) and updates the schedules.
 func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
+	var before []string
 	if cur, err := m.Store.Job(ctx, j.WorkspaceID, j.Name); err == nil {
 		j.CreatedBy = cur.CreatedBy
+		before = cur.Secrets()
+	}
+	if err := j.Normalize(); err != nil {
+		return j, err
+	}
+	if err := m.checkSecrets(ctx, j.WorkspaceID, before, j.Secrets(), runconfig.OfJob(j)); err != nil {
+		return j, err
 	}
 	j.ID, j.ProjectID = "", m.defaultProject(ctx, j.WorkspaceID, j.ProjectID)
 	out, err := m.Store.SaveJob(ctx, j)
@@ -181,11 +203,16 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		if err != nil {
 			return res, err
 		}
-		svc.WorkspaceID, svc.CreatedBy, res.Name = ws, userID, svc.Name
+		svc.WorkspaceID, svc.CreatedBy, res.Name, res.Secrets = ws, userID, svc.Name, svc.Secrets()
 		cur, getErr := m.Store.Service(ctx, ws, svc.Name)
 		exists := getErr == nil
 		if exists {
 			keepRestart(&svc, cur)
+		}
+		if dryRun && !(exists && cur.SameDesired(svc)) {
+			if err := m.checkSecrets(ctx, ws, cur.Secrets(), svc.Secrets(), runconfig.Of(svc)); err != nil {
+				return res, err
+			}
 		}
 		if exists && cur.SameDesired(svc) || dryRun {
 			return done(exists, exists && cur.SameDesired(svc))
@@ -215,10 +242,15 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		if err != nil {
 			return res, err
 		}
-		j.WorkspaceID, j.CreatedBy, res.Name = ws, userID, j.Name
+		j.WorkspaceID, j.CreatedBy, res.Name, res.Secrets = ws, userID, j.Name, j.Secrets()
 		cur, getErr := m.Store.Job(ctx, ws, j.Name)
 		exists := getErr == nil
 		same := exists && sameExport(manifest.ExportJob, cur, j)
+		if dryRun && !same {
+			if err := m.checkSecrets(ctx, ws, cur.Secrets(), j.Secrets(), runconfig.OfJob(j)); err != nil {
+				return res, err
+			}
+		}
 		if same || dryRun {
 			return done(exists, same)
 		}

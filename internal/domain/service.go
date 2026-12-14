@@ -41,6 +41,11 @@ type Service struct {
 	CreatedBy   string     `json:"createdBy,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`
+	// SecretEnv are variables whose values come from connections, read
+	// when a replica starts; Files are written into each replica (see
+	// config.go). Neither ever holds a secret value.
+	SecretEnv map[string]SecretRef `json:"secretEnv,omitempty"`
+	Files     []ConfigFile         `json:"files,omitempty"`
 }
 
 // ServicePort publishes a container port on a stable server port.
@@ -151,6 +156,9 @@ func (s *Service) Normalize() error {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
 		}
 	}
+	if err := normalizeConfig(s.Env, s.SecretEnv, s.Files); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -186,7 +194,7 @@ func targets(ps []ServicePort) []int {
 func (s Service) SameDesired(b Service) bool {
 	ja, _ := json.Marshal(desiredView(s))
 	jb, _ := json.Marshal(desiredView(b))
-	return string(ja) == string(jb)
+	return string(ja) == string(jb) && configKey(s.SecretEnv, s.Files) == configKey(b.SecretEnv, b.Files)
 }
 
 func desiredView(s Service) any {

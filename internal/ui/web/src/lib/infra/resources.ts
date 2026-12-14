@@ -1,4 +1,14 @@
-import type { ImageBuild, Job, ParamOption, ParamSpec, Route, Service, Volume } from '#lib/types.js';
+import type {
+	ConfigFile,
+	ImageBuild,
+	Job,
+	ParamOption,
+	ParamSpec,
+	Route,
+	SecretRef,
+	Service,
+	Volume
+} from '#lib/types.js';
 
 // Forms for the infrastructure resources: the fields (drawn by SpecForm)
 // and the conversion between a resource and the form's flat values.
@@ -81,7 +91,11 @@ const project = (projects: ParamOption[]): ParamSpec => ({
 
 // --- applications ------------------------------------------------------------
 
-export function serviceSpecs(projects: ParamOption[], editing: boolean): ParamSpec[] {
+export function serviceSpecs(
+	projects: ParamOption[],
+	editing: boolean,
+	connections: ParamOption[] = []
+): ParamSpec[] {
 	return [
 		...(editing
 			? []
@@ -135,7 +149,7 @@ export function serviceSpecs(projects: ParamOption[], editing: boolean): ParamSp
 			placeholder: '/health',
 			description: 'infra.health.help'
 		},
-		{ name: 'env', label: 'Environment variables', type: 'keyvalue' },
+		...configSpecs(connections),
 		{
 			name: 'volumes',
 			label: 'Volumes',
@@ -171,7 +185,7 @@ export function serviceToForm(s?: Service, projectId = ''): Values {
 		replicas: s.replicas,
 		ports: s.ports ?? [],
 		healthPath: s.health?.path ?? '',
-		env: pairs(s.env),
+		...configToForm(s),
 		volumes: s.volumes ?? [],
 		network: s.network,
 		restart: s.restart,
@@ -196,7 +210,7 @@ export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
 		health: ports.length
 			? { path: (v.healthPath ?? '').trim() || undefined, port: ports[0].target }
 			: undefined,
-		env: envOf(v.env),
+		...configFromForm(v),
 		volumes: volumesOf(v.volumes),
 		network: v.network ?? 'private',
 		restart: v.restart ?? 'always',
@@ -333,7 +347,11 @@ export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
 
 // --- jobs --------------------------------------------------------------------
 
-export function jobSpecs(projects: ParamOption[], editing: boolean): ParamSpec[] {
+export function jobSpecs(
+	projects: ParamOption[],
+	editing: boolean,
+	connections: ParamOption[] = []
+): ParamSpec[] {
 	return [
 		...(editing
 			? []
@@ -364,7 +382,7 @@ export function jobSpecs(projects: ParamOption[], editing: boolean): ParamSpec[]
 			description: 'job.schedule.help'
 		},
 		{ name: 'timeoutSec', label: 'Time limit (seconds)', type: 'number', default: 3600 },
-		{ name: 'env', label: 'Environment variables', type: 'keyvalue' },
+		...configSpecs(connections),
 		{
 			name: 'volumes',
 			label: 'Volumes',
@@ -387,7 +405,7 @@ export function jobToForm(j?: Job, projectId = ''): Values {
 		command: joinArgs(j.command),
 		schedule: j.schedule ?? '',
 		timeoutSec: j.timeoutSec,
-		env: pairs(j.env),
+		...configToForm(j),
 		volumes: j.volumes ?? [],
 		network: j.network,
 		memoryMb: j.memoryMb || undefined,
@@ -404,7 +422,7 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 		schedule: (v.schedule ?? '').trim(),
 		paused: cur?.paused ?? false,
 		timeoutSec: num(v.timeoutSec) ?? 3600,
-		env: envOf(v.env),
+		...configFromForm(v),
 		volumes: volumesOf(v.volumes),
 		network: v.network ?? 'private',
 		memoryMb: num(v.memoryMb),
@@ -509,5 +527,174 @@ export function imageFromForm(v: Values, cur?: ImageBuild): Partial<ImageBuild> 
 		dockerfile: dockerfile ? v.dockerfile : undefined,
 		context: v.contextVolume ? { volume: v.contextVolume, path: (v.contextPath ?? '').trim() } : undefined,
 		args: dockerfile ? envOf(v.args) : undefined
+	};
+}
+
+// --- configuration and secrets (applications and jobs) ----------------------
+
+// Variables take a value or a field of a connection (read when a container
+// starts, never shown); files hold text or a connection's field.
+type EnvRow = { name?: string; source?: string; value?: string; secret?: string; key?: string };
+type FileRow = {
+	path?: string;
+	source?: string;
+	content?: string;
+	secret?: string;
+	key?: string;
+	mode?: string;
+};
+
+function configSpecs(connections: ParamOption[]): ParamSpec[] {
+	const fromConnection = { source: ['connection'] };
+	return [
+		{
+			name: 'env',
+			label: 'Environment variables',
+			type: 'collection',
+			description: 'infra.env.help',
+			fields: [
+				{ name: 'name', label: 'Name', type: 'string', placeholder: 'DB_PASSWORD' },
+				{
+					name: 'source',
+					label: 'Value from',
+					type: 'options',
+					default: 'value',
+					noExpr: true,
+					options: [
+						{ value: 'value', label: 'Typed here' },
+						{ value: 'connection', label: 'A connection' }
+					]
+				},
+				{ name: 'value', label: 'Value', type: 'string', showIf: { source: ['value'] } },
+				{
+					name: 'secret',
+					label: 'Connection',
+					type: 'options',
+					noExpr: true,
+					options: connections,
+					showIf: fromConnection
+				},
+				{
+					name: 'key',
+					label: 'Field of the connection',
+					type: 'string',
+					placeholder: 'password',
+					showIf: fromConnection
+				}
+			]
+		},
+		{
+			name: 'files',
+			label: 'Files',
+			type: 'collection',
+			description: 'infra.files.help',
+			fields: [
+				{
+					name: 'path',
+					label: 'Path in the container',
+					type: 'string',
+					placeholder: '/etc/app/config.yaml'
+				},
+				{
+					name: 'source',
+					label: 'Content from',
+					type: 'options',
+					default: 'text',
+					noExpr: true,
+					options: [
+						{ value: 'text', label: 'Typed here' },
+						{ value: 'connection', label: 'A connection' }
+					]
+				},
+				{
+					name: 'content',
+					label: 'Content',
+					type: 'string',
+					multiline: true,
+					showIf: { source: ['text'] }
+				},
+				{
+					name: 'secret',
+					label: 'Connection',
+					type: 'options',
+					noExpr: true,
+					options: connections,
+					showIf: fromConnection
+				},
+				{
+					name: 'key',
+					label: 'Field of the connection',
+					type: 'string',
+					placeholder: 'password',
+					showIf: fromConnection
+				},
+				{
+					name: 'mode',
+					label: 'Permissions',
+					type: 'string',
+					placeholder: '0644',
+					description: 'infra.files.mode.help'
+				}
+			]
+		}
+	];
+}
+
+/** configToForm turns an application's or job's env and files into rows. */
+export function configToForm(x: {
+	env?: Record<string, string>;
+	secretEnv?: Record<string, SecretRef>;
+	files?: ConfigFile[];
+}): Values {
+	const env: EnvRow[] = [
+		...Object.entries(x.env ?? {}).map(([name, value]) => ({ name, source: 'value', value })),
+		...Object.entries(x.secretEnv ?? {}).map(([name, r]) => ({
+			name,
+			source: 'connection',
+			secret: r.secret,
+			key: r.key
+		}))
+	].sort((a, b) => a.name.localeCompare(b.name));
+	const files: FileRow[] = (x.files ?? []).map((f) => ({
+		path: f.path,
+		source: f.secret ? 'connection' : 'text',
+		content: f.content ?? '',
+		secret: f.secret,
+		key: f.key,
+		mode: f.mode ?? ''
+	}));
+	return { env, files };
+}
+
+/** configFromForm is configToForm's inverse; empty rows are dropped. */
+export function configFromForm(v: Values): {
+	env?: Record<string, string>;
+	secretEnv?: Record<string, SecretRef>;
+	files?: ConfigFile[];
+} {
+	const env: Record<string, string> = {};
+	const secretEnv: Record<string, SecretRef> = {};
+	for (const r of (v.env ?? []) as EnvRow[]) {
+		const name = r.name?.trim();
+		if (!name) continue;
+		if (r.source === 'connection')
+			secretEnv[name] = { secret: r.secret ?? '', key: (r.key ?? '').trim() };
+		else env[name] = r.value ?? '';
+	}
+	const files: ConfigFile[] = [];
+	for (const r of (v.files ?? []) as FileRow[]) {
+		const path = r.path?.trim();
+		if (!path) continue;
+		const mode = r.mode?.trim() || undefined;
+		files.push(
+			r.source === 'connection'
+				? { path, secret: r.secret ?? '', key: (r.key ?? '').trim(), mode }
+				: { path, content: r.content ?? '', mode }
+		);
+	}
+	return {
+		env: Object.keys(env).length ? env : undefined,
+		secretEnv: Object.keys(secretEnv).length ? secretEnv : undefined,
+		files: files.length ? files : undefined
 	};
 }

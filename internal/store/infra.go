@@ -161,6 +161,9 @@ func (s *Store) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
 		} else {
 			_, err = tx.NewUpdate().Model(&row).WherePK().Exec(ctx)
 		}
+		if err == nil {
+			err = setCredentialRefs(ctx, tx, j.WorkspaceID, "job", j.ID, j.Name, j.Secrets())
+		}
 		out = row.toDomain()
 		return err
 	})
@@ -199,8 +202,10 @@ func (s *Store) DeleteJob(ctx context.Context, workspaceID, id string) error {
 	if err := deleteOne(ctx, s.db.NewDelete().Model((*jobRow)(nil)).Where("workspace_id = ? AND id = ?", workspaceID, id)); err != nil {
 		return err
 	}
-	_, err := s.db.NewDelete().Model((*jobRunRow)(nil)).Where("job_id = ?", id).Exec(ctx)
-	return err
+	if _, err := s.db.NewDelete().Model((*jobRunRow)(nil)).Where("job_id = ?", id).Exec(ctx); err != nil {
+		return err
+	}
+	return clearCredentialRefs(ctx, s.db, id)
 }
 
 type jobRunRow struct {

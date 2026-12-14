@@ -248,7 +248,14 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fail(err)
 		}
-		if err := os.WriteFile(target, body, 0o644); err != nil {
+		mode := os.FileMode(0o644)
+		if m, ok := s.FileModes[p]; ok {
+			mode = os.FileMode(m) & os.ModePerm
+		}
+		if err := os.WriteFile(target, body, mode); err != nil {
+			return fail(err)
+		}
+		if err := os.Chmod(target, mode); err != nil { // not narrowed by the umask
 			return fail(err)
 		}
 	}

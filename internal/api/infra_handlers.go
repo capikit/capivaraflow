@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -8,6 +9,7 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/infra"
 )
 
 // infraStatus tells the UI what this server can run.
@@ -231,14 +233,14 @@ func (s *Server) saveService(w http.ResponseWriter, r *http.Request) {
 		svc.Name = cur.Name
 	}
 	svc.WorkspaceID, svc.CreatedBy = wsID(r), userFrom(r).ID
-	out, changed, err := s.Infra.SaveService(r.Context(), svc)
+	out, changed, err := s.Infra.SaveService(secretsCtx(r), svc)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	if changed {
 		s.auditEvent(r, domain.AuditEvent{Action: "infra.service.applied", Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
-			Details: map[string]any{"image": out.Image, "replicas": out.Replicas}})
+			Details: withSecrets(map[string]any{"image": out.Image, "replicas": out.Replicas}, out.Secrets())})
 	}
 	writeJSON(w, http.StatusOK, serviceView{out, s.Orchestrator.Status(out)})
 }
@@ -252,14 +254,14 @@ func (s *Server) applyInfra(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	res, err := s.Infra.Apply(r.Context(), wsID(r), userFrom(r).ID, []byte(body.YAML), body.DryRun)
+	res, err := s.Infra.Apply(secretsCtx(r), wsID(r), userFrom(r).ID, []byte(body.YAML), body.DryRun)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	if !body.DryRun && res.Action != "unchanged" {
 		s.auditEvent(r, domain.AuditEvent{Action: "infra." + res.Kind + "." + res.Action, Target: res.Name, TargetName: res.Name,
-			Details: map[string]any{"via": "file"}})
+			Details: withSecrets(map[string]any{"via": "file"}, res.Secrets)})
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -273,4 +275,22 @@ func (s *Server) exportInfra(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.Write(data)
+}
+
+// secretsCtx lets the request make applications and jobs read connections
+// when the caller's role may manage them (see infra.AllowSecrets).
+func secretsCtx(r *http.Request) context.Context {
+	if role, _ := r.Context().Value(ctxRole).(domain.Role); role.Can(domain.ActManageCreds) {
+		return infra.AllowSecrets(r.Context())
+	}
+	return r.Context()
+}
+
+// withSecrets adds the names of the connections a resource reads to audit
+// details; values never reach the audit log.
+func withSecrets(details map[string]any, names []string) map[string]any {
+	if len(names) > 0 {
+		details["secrets"] = names
+	}
+	return details
 }

@@ -64,6 +64,37 @@ when `acme.enabled` is off). An `image:`
 file is built in the background when its definition changed; `llmflow infra images
 builds NAME` shows the status and the build log.
 
+### Configuration and secrets
+
+Applications and jobs take configuration the way Kubernetes pods take ConfigMaps and
+Secrets, in a smaller form:
+
+```yaml
+application: api
+image: ghcr.io/me/api:1
+env:
+  MODE: production                                  # a plain value
+  DB_PASSWORD: { secret: main-db, key: password }   # a field of the connection "main-db"
+files:
+  - path: /etc/api/config.yaml                      # text kept in the definition
+    content: |
+      level: info
+    mode: "0644"                                    # optional, octal; default 0644
+  - path: db-password                               # a bare name: /run/secrets/db-password
+    secret: main-db
+    key: password                                   # default mode 0400
+```
+
+- `secret` is a connection's name (Settings > Connections) and `key` one of its fields.
+  The value is read from the vault when a container starts; the definition, `export`,
+  the API and the audit log hold only names.
+- Editing the connection, or the env and files, replaces the application's copies one
+  by one (jobs use the new value on their next run).
+- Only owners and admins (who manage connections) can add a reference; editors and the
+  assistant can change an application that keeps its references. A connection in use
+  cannot be deleted or renamed.
+- At most 64 files and 1 MB of text together; use a volume for more.
+
 ## Infrastructure from the terminal: `llmflow infra`
 
 `llmflow infra` does from the terminal everything the Infrastructure page does:

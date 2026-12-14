@@ -33,6 +33,9 @@ type Job struct {
 	CreatedBy  string    `json:"createdBy,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
+	// SecretEnv and Files: configuration and secrets, as for applications.
+	SecretEnv map[string]SecretRef `json:"secretEnv,omitempty"`
+	Files     []ConfigFile         `json:"files,omitempty"`
 }
 
 // JobRun is one run of a job.
@@ -79,6 +82,9 @@ func (j *Job) Normalize() error {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
 		}
+	}
+	if err := normalizeConfig(j.Env, j.SecretEnv, j.Files); err != nil {
+		return err
 	}
 	return nil
 }

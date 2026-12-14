@@ -78,6 +78,16 @@
 		for (const f of spec.fields ?? []) if (f.default !== undefined) blank[f.name] = f.default;
 		onchange([...rows(), blank]);
 	}
+	// A field of a collection row with showIf appears only when the row's
+	// values it depends on match (like SpecForm does for whole fields).
+	function rowShows(row: Record<string, unknown>, f: ParamSpec): boolean {
+		return (
+			!f.showIf ||
+			Object.entries(f.showIf).every(([k, vals]) =>
+				vals.includes(String(row[k] ?? spec.fields?.find((x) => x.name === k)?.default ?? ''))
+			)
+		);
+	}
 	function delRow(i: number) {
 		onchange(rows().filter((_, j) => j !== i));
 	}
@@ -211,7 +221,7 @@
 								onchange={(e) => setRow(i, 'value', e.currentTarget.value)}
 							/>
 						{:else}
-							{#each spec.fields ?? [] as f}
+							{#each (spec.fields ?? []).filter((f) => rowShows(row, f)) as f}
 								<Self
 									spec={f}
 									value={row[f.name]}

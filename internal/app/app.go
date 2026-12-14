@@ -31,6 +31,7 @@ import (
 	"llmflow/internal/nodes/native"
 	"llmflow/internal/orchestrator"
 	"llmflow/internal/routing"
+	"llmflow/internal/runconfig"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/script"
 	"llmflow/internal/store"
@@ -162,9 +163,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	var orch *orchestrator.Orchestrator
 	var runner *jobs.Runner
 	var dialer routing.Dialer = routing.NoServices{}
+	runCfg := runconfig.New(st, vault)
 	if ctrs != nil {
 		orch = orchestrator.New(st, ctrs, log)
 		runner = jobs.New(st, ctrs, log)
+		orch.UseConfig(runCfg)
+		runner.UseConfig(runCfg)
 		opts.Services, opts.Jobs, dialer = orch, runner, orch
 	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, opts, log)
@@ -177,7 +181,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	routes := routing.New(st, dialer, log)
-	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st)}
+	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st), Config: runCfg}
 	if err := st.FailBuildingImages(context.Background()); err != nil {
 		log.Warn("image builds", "err", err)
 	}

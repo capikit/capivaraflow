@@ -35,7 +35,31 @@ describe('application form', () => {
 		});
 		expect(s.env).toEqual({ A: '1' });
 		expect(serviceToForm({ ...(s as any), status: undefined }).env).toEqual([
-			{ name: 'A', value: '1' }
+			{ name: 'A', source: 'value', value: '1' }
 		]);
+	});
+	it('keeps values from connections and files apart from plain values', () => {
+		const s = serviceFromForm({
+			name: 'a',
+			image: 'x',
+			env: [
+				{ name: 'MODE', value: 'prod' },
+				{ name: 'DB_PASSWORD', source: 'connection', secret: 'main-db', key: ' password ' }
+			],
+			files: [
+				{ path: '/etc/a.conf', content: 'x=1', mode: '' },
+				{ path: 'db', source: 'connection', secret: 'main-db', key: 'password' },
+				{ path: ' ' }
+			]
+		});
+		expect(s.env).toEqual({ MODE: 'prod' });
+		expect(s.secretEnv).toEqual({ DB_PASSWORD: { secret: 'main-db', key: 'password' } });
+		expect(s.files).toEqual([
+			{ path: '/etc/a.conf', content: 'x=1', mode: undefined },
+			{ path: 'db', secret: 'main-db', key: 'password', mode: undefined }
+		]);
+		const back = serviceToForm({ ...(s as any), status: undefined });
+		expect(back.env.map((r: any) => r.source)).toEqual(['connection', 'value']);
+		expect(back.files[1].source).toEqual('connection');
 	});
 });

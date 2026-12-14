@@ -140,6 +140,8 @@ type Spec struct {
 	Pids     int64    `json:"pids,omitempty"`
 	// Files are written into the container before it starts (absolute paths).
 	Files map[string][]byte `json:"-"`
+	// FileModes are the permissions of Files (default 0644).
+	FileModes map[string]uint32 `json:"-"`
 	// AutoRemove deletes the container when it exits.
 	AutoRemove bool `json:"autoRemove,omitempty"`
 	// LogMaxSizeMB and LogMaxFiles bound the output the built-in engine

@@ -81,7 +81,7 @@ func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
 		return Info{}, err
 	}
 	if len(s.Files) > 0 {
-		if err := d.C.CopyFiles(ctx, id, "/", s.Files); err != nil {
+		if err := d.C.CopyFilesMode(ctx, id, "/", s.Files, s.FileModes); err != nil {
 			_ = d.C.RemoveContainer(ctx, id, true, true)
 			return Info{}, err
 		}

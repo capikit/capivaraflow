@@ -121,6 +121,7 @@ internal/build          image build plans from a Dockerfile or llmflow's YAML re
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
+internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents

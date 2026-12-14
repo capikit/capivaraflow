@@ -21,6 +21,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import { connectionOptions } from './connections.js';
 	import JobRunsSheet from './JobRunsSheet.svelte';
 	import { act, fail, remove } from './actions.js';
 	import { runState } from './jobs.js';
@@ -33,6 +34,8 @@
 		reload
 	}: { jobs: JobView[] | null; projects: ParamOption[]; reload: () => unknown } = $props();
 
+	// The connections env values and files can come from (names only).
+	let connections = $state<ParamOption[]>([]);
 	let form = $state<{ open: boolean; editing?: JobView; values: Values }>({
 		open: false,
 		values: {}
@@ -41,6 +44,7 @@
 
 	function edit(j?: JobView) {
 		form = { open: true, editing: j, values: jobToForm(j, projects[0]?.value) };
+		connectionOptions().then((c) => (connections = c));
 	}
 	async function save(v: Values) {
 		const body = jobFromForm(v, form.editing);
@@ -166,7 +170,7 @@
 	bind:values={form.values}
 	title={form.editing ? t('Edit {name}', { name: form.editing.name }) : t('New job')}
 	description={t('infra.job.form.body')}
-	specs={jobSpecs(projects, !!form.editing)}
+	specs={jobSpecs(projects, !!form.editing, connections)}
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />

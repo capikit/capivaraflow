@@ -22,6 +22,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import { connectionOptions } from './connections.js';
 	import { act, remove } from './actions.js';
 	import { serviceFromForm, serviceSpecs, serviceToForm, type Values } from './resources.js';
 
@@ -38,12 +39,15 @@
 		onlogs: (title: string, path: string) => void;
 	} = $props();
 
+	// The connections env values and files can come from (names only).
+	let connections = $state<ParamOption[]>([]);
 	let form = $state<{ open: boolean; editing?: ServiceView; values: Values }>({
 		open: false,
 		values: {}
 	});
 	function edit(s?: ServiceView) {
 		form = { open: true, editing: s, values: serviceToForm(s, projects[0]?.value) };
+		connectionOptions().then((c) => (connections = c));
 	}
 	async function save(v: Values) {
 		const body = serviceFromForm(v, form.editing);
@@ -231,7 +235,7 @@
 	bind:values={form.values}
 	title={form.editing ? t('Edit {name}', { name: form.editing.name }) : t('New application')}
 	description={t('infra.service.form.body')}
-	specs={serviceSpecs(projects, !!form.editing)}
+	specs={serviceSpecs(projects, !!form.editing, connections)}
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />

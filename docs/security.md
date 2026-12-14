@@ -48,6 +48,28 @@ first start, and the file is deleted afterwards.
 - Never return secret fields from the API, put them in logs or show them to the agent.
 - Encrypt with the owning workspace id; decrypt with the id of the row being read.
 
+### Secrets in applications and jobs
+
+Applications and jobs can take a variable or a file from a connection field
+(`internal/runconfig`, see [architecture.md](architecture.md#configuration-and-secrets-internalrunconfig)):
+- only the connection name and field are stored; the value is decrypted when a
+  container starts and never returned by the API, `export` or MCP, nor written to the
+  audit log (which records the connection names under `secrets`);
+- error messages name the connection and field, never the value;
+- the spec hash that triggers rolling updates uses the connection's id and change time,
+  not a hash of the value (a short hash of a weak password could be brute-forced);
+- adding a reference needs the permission to manage connections (owner, admin): a
+  container its author controls can print any value it is given, so this is as
+  sensitive as seeing the connection. Editors and the assistant can keep existing
+  references but not add new ones. A connection in use cannot be deleted or renamed;
+- container views (`container.Info`) carry no environment. Limitations: like Docker
+  and Kubernetes, the resolved values live in the running container's state under the
+  data directory (built-in engine: `config.json`/`state.json` mode 0600 in a 0700
+  directory, files in its upper layer) until the container is removed, and with the
+  Docker engine `docker inspect` on that host shows the environment. Prefer secret
+  files over variables when the program allows it; a job's output may echo what the
+  program prints.
+
 ## Authentication
 
 Authentication is in [`internal/auth`](../internal/auth):
