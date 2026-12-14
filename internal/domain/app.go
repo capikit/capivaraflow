@@ -100,10 +100,16 @@ func (a *App) Normalize() error {
 		if p.Path != "" && !slugRE.MatchString(p.Path) {
 			return Invalid("pages", fmt.Sprintf("page %q: the path uses lowercase letters, digits and dashes", p.Title))
 		}
+		if p.Path == "edit" {
+			return Invalid("pages", "the page path edit is reserved")
+		}
 		if paths[p.Path] {
 			return Invalid("pages", fmt.Sprintf("two pages have the path %q", "/"+p.Path))
 		}
 		paths[p.Path] = true
+		if p.Blocks == nil {
+			p.Blocks = []AppBlock{}
+		}
 		ids := map[string]bool{}
 		for j := range p.Blocks {
 			b := &p.Blocks[j]

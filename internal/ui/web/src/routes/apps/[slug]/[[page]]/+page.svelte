@@ -1,0 +1,79 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { Pencil, RefreshCw } from '@lucide/svelte';
+	import { api, ApiError } from '#lib/api.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { cn } from '#lib/utils.js';
+	import AppGrid from '#lib/apps/AppGrid.svelte';
+	import AskDialogs from '#lib/ask/AskDialogs.svelte';
+	import type { PublicApp } from '#lib/types.js';
+
+	// An app as its visitors see it, outside the llmflow panel. Internal apps
+	// need a signed-in member (the API sends others to the sign-in page).
+	let app = $state<PublicApp | null>(null);
+	let missing = $state('');
+	let version = $state(0);
+
+	$effect(() => {
+		const slug = page.params.slug!;
+		api
+			.get<PublicApp>(`/apps/${encodeURIComponent(slug)}`)
+			.then((a) => (app = a))
+			.catch((e) => (missing = e instanceof ApiError ? e.message : t('error.generic')));
+	});
+	const current = $derived(app ? (app.pages.find((p) => p.path === (page.params.page ?? '')) ?? null) : null);
+
+	// Data blocks refresh every minute while the page is open.
+	$effect(() => {
+		const id = setInterval(() => document.visibilityState === 'visible' && version++, 60_000);
+		return () => clearInterval(id);
+	});
+</script>
+
+<svelte:head>
+	<title>{current && app && current.title !== app.name ? `${current.title} · ${app.name}` : (app?.name ?? 'llmflow')}</title>
+	{#if app?.description}<meta name="description" content={app.description} />{/if}
+</svelte:head>
+
+<div class="min-h-dvh bg-background" style={app?.theme.accent ? `--primary: ${app.theme.accent}; --ring: ${app.theme.accent}` : undefined}>
+	{#if missing}
+		<Empty.Root class="min-h-dvh">
+			<Empty.Header>
+				<Empty.Title>{t('App not found')}</Empty.Title>
+				<Empty.Description>{missing}</Empty.Description>
+			</Empty.Header>
+		</Empty.Root>
+	{:else if !app}
+		<div class="mx-auto flex max-w-6xl flex-col gap-4 p-6"><Skeleton class="h-10 w-64" /><Skeleton class="h-64 w-full" /></div>
+	{:else}
+		<header class="border-b">
+			<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+				<a href="/apps/{app.slug}" class="font-display text-lg font-semibold tracking-tight">{app.name}</a>
+				{#if app.pages.length > 1}
+					<nav class="-mx-2 flex flex-1 gap-1 overflow-x-auto" aria-label={t('Pages')}>
+						{#each app.pages as p (p.id)}
+							{@const active = p.id === current?.id}
+							<a href="/apps/{app.slug}{p.path ? '/' + p.path : ''}" aria-current={active ? 'page' : undefined} class={cn(buttonVariants({ variant: active ? 'secondary' : 'ghost', size: 'sm' }), !active && 'text-muted-foreground')}>{p.title}</a>
+						{/each}
+					</nav>
+				{/if}
+				<div class="ml-auto flex items-center gap-1">
+					<Button variant="ghost" size="icon-sm" onclick={() => version++} aria-label={t('Refresh')} title={t('Refresh')}><RefreshCw /></Button>
+					{#if app.canEdit}<a href="/apps/{app.slug}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}><Pencil data-icon="inline-start" />{t('Edit')}</a>{/if}
+				</div>
+			</div>
+		</header>
+		<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+			{#if current}
+				<AppGrid slug={app.slug} blocks={current.blocks} {version} />
+			{:else}
+				<Empty.Root><Empty.Header><Empty.Title>{t('Page not found')}</Empty.Title></Empty.Header></Empty.Root>
+			{/if}
+		</main>
+	{/if}
+</div>
+
+<AskDialogs />

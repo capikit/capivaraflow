@@ -1,0 +1,146 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock } from '@lucide/svelte';
+	import { api, ApiError } from '#lib/api.js';
+	import { wsPath, can } from '#lib/session.svelte.js';
+	import { t, relTime } from '#lib/i18n/index.svelte.js';
+	import { confirmAction } from '#lib/ask/ask.svelte.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import type { App, AppAccess } from '#lib/types.js';
+
+	let list = $state<App[] | null>(null);
+	const load = async () => (list = await api.get<App[]>(wsPath('/apps')));
+	onMount(load);
+
+	let open = $state(false);
+	let name = $state('');
+	let access = $state<AppAccess>('internal');
+	let error = $state('');
+	async function create(e: Event) {
+		e.preventDefault();
+		error = '';
+		try {
+			const a = await api.post<App>(wsPath('/apps'), { name, access });
+			open = false;
+			goto(`/apps/${a.slug}/edit`);
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : t('error.generic');
+		}
+	}
+	async function remove(a: App) {
+		if (!(await confirmAction({ title: t('confirm.delete', { name: a.name }), body: t('app.delete.body'), action: t('Delete'), destructive: true }))) return;
+		try {
+			await api.del(wsPath(`/apps/${a.id}`));
+			toast.success(t('Deleted'));
+			load();
+		} catch (err) {
+			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+		}
+	}
+	const blocks = (a: App) => a.pages.reduce((n, p) => n + p.blocks.length, 0);
+</script>
+
+<svelte:head><title>{t('Apps')} · llmflow</title></svelte:head>
+
+<div class="h-full overflow-y-auto">
+	<div class="mx-auto max-w-3xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+		<header class="flex items-end justify-between gap-4">
+			<div>
+				<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Apps')}</h1>
+				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('apps.lead')}</p>
+			</div>
+			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New app')}</Button>{/if}
+		</header>
+
+		{#if !list}
+			<div class="mt-6 flex flex-col gap-2"><Skeleton class="h-16" /><Skeleton class="h-16" /></div>
+		{:else if !list.length}
+			<Empty.Root class="mt-8 border border-dashed">
+				<Empty.Header>
+					<Empty.Media variant="icon"><LayoutDashboard /></Empty.Media>
+					<Empty.Title>{t('No apps yet')}</Empty.Title>
+					<Empty.Description>{t('apps.empty')}</Empty.Description>
+				</Empty.Header>
+				{#if can('edit')}<Empty.Content><Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New app')}</Button></Empty.Content>{/if}
+			</Empty.Root>
+		{:else}
+			<Item.Group class="mt-6 gap-2">
+				{#each list as a (a.id)}
+					<ContextMenu.Root>
+						<ContextMenu.Trigger>
+							{#snippet child({ props })}
+								<Item.Root {...props} variant="outline" class="bg-card">
+									<Item.Media variant="icon" class="text-layer-apps"><LayoutDashboard /></Item.Media>
+									<Item.Content class="min-w-0">
+										<Item.Title class="truncate">{a.name}</Item.Title>
+										<Item.Description class="truncate">/apps/{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}</Item.Description>
+									</Item.Content>
+									<Item.Actions>
+										<Badge variant={a.access === 'public' ? 'default' : 'secondary'}>
+											{#if a.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t('Members only')}{/if}
+										</Badge>
+										<a class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} href="/apps/{a.slug}" target="_blank" rel="noopener" aria-label={t('Open app')} title={t('Open app')}><ExternalLink /></a>
+										{#if can('edit')}<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href="/apps/{a.slug}/edit"><Pencil data-icon="inline-start" />{t('Edit')}</a>{/if}
+									</Item.Actions>
+								</Item.Root>
+							{/snippet}
+						</ContextMenu.Trigger>
+						<ContextMenu.Content class="w-52">
+							<ContextMenu.Group>
+								<ContextMenu.Item onSelect={() => window.open(`/apps/${a.slug}`, '_blank', 'noopener')}><ExternalLink />{t('Open app')}</ContextMenu.Item>
+								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.slug}/edit`)}><Pencil />{t('Edit')}</ContextMenu.Item>{/if}
+							</ContextMenu.Group>
+							{#if can('edit')}
+								<ContextMenu.Separator />
+								<ContextMenu.Group>
+									<ContextMenu.Item variant="destructive" onSelect={() => remove(a)}><Trash2 />{t('Delete')}</ContextMenu.Item>
+								</ContextMenu.Group>
+							{/if}
+						</ContextMenu.Content>
+					</ContextMenu.Root>
+				{/each}
+			</Item.Group>
+		{/if}
+	</div>
+</div>
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{t('New app')}</Dialog.Title>
+			<Dialog.Description>{t('apps.new.help')}</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={create}>
+			<Field.FieldGroup>
+				<Field.Field>
+					<Field.FieldLabel for="app-name">{t('Name')}</Field.FieldLabel>
+					<Input id="app-name" bind:value={name} placeholder={t('Sales dashboard')} required autocomplete="off" />
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
+					<ToggleGroup.Root type="single" variant="outline" bind:value={access} class="w-full">
+						<ToggleGroup.Item value="internal" class="flex-1"><Lock />{t('Members only')}</ToggleGroup.Item>
+						<ToggleGroup.Item value="public" class="flex-1"><Globe />{t('Anyone with the link')}</ToggleGroup.Item>
+					</ToggleGroup.Root>
+					<Field.FieldDescription>{access === 'public' ? t('app.access.public') : t('app.access.internal')}</Field.FieldDescription>
+				</Field.Field>
+				{#if error}<Field.FieldError>{error}</Field.FieldError>{/if}
+				<Dialog.Footer>
+					<Button variant="outline" type="button" onclick={() => (open = false)}>{t('Cancel')}</Button>
+					<Button type="submit" disabled={!name.trim()}>{t('Create app')}</Button>
+				</Dialog.Footer>
+			</Field.FieldGroup>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

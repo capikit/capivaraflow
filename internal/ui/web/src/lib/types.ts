@@ -114,3 +114,14 @@ export type ColumnType = 'text' | 'number' | 'boolean' | 'date' | 'json';
 export type DataColumn = { name: string; type: ColumnType };
 export type DataTable = { name: string; columns: DataColumn[]; rows: number; createdAt: string; updatedAt: string };
 export type DataRow = Record<string, unknown> & { id: number; created_at: string; updated_at: string };
+
+/** A low-code app: pages of blocks bound to tables and workflows. */
+export type AppAccess = 'internal' | 'public';
+export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any> }
+export interface AppPage { id: string; title: string; path: string; blocks: AppBlock[] }
+export interface App {
+	id: string; workspaceId: string; projectId?: string; name: string; slug: string; description?: string;
+	access: AppAccess; theme: { accent?: string; dark?: boolean }; pages: AppPage[]; createdAt: string; updatedAt: string;
+}
+/** An app as its visitors receive it. */
+export interface PublicApp { id?: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean }

@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { LogOut, X, Moon, Sun, Languages, Check, ChevronsUpDown, Workflow, History, Server, Plug, Settings, Ellipsis, Database } from '@lucide/svelte';
+	import { LogOut, X, Moon, Sun, Languages, Check, ChevronsUpDown, Workflow, History, Server, Plug, Settings, Ellipsis, Database, LayoutDashboard } from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
 	import { session, loadSession, switchWorkspace } from '#lib/session.svelte.js';
@@ -34,6 +34,7 @@
 	const nav: NavItem[] = [
 		{ href: '/', label: 'Automations', icon: Workflow, layer: 'flow', match: (p) => p === '/' || p.startsWith('/project/') },
 		{ href: '/data', label: 'Data', icon: Database, layer: 'data', match: (p) => p.startsWith('/data') },
+		{ href: '/apps', label: 'Apps', icon: LayoutDashboard, layer: 'apps', match: (p) => p.startsWith('/apps') },
 		{ href: '/infra', label: 'Infrastructure', short: 'Infra', icon: Server, layer: 'infra', match: (p) => p.startsWith('/infra') },
 		{ href: '/executions', label: 'Executions', icon: History, match: (p) => p.startsWith('/executions') },
 		{ href: '/credentials', label: 'Connections', icon: Plug, match: (p) => p.startsWith('/credentials') },
@@ -45,7 +46,7 @@
 	const phoneMore = nav.slice(4);
 	const moreActive = $derived(phoneMore.some((i) => i.match(page.url.pathname)));
 	// The editor is a full-screen workspace with its own header.
-	const inEditor = $derived(page.url.pathname.startsWith('/workflow/'));
+	const inEditor = $derived(page.url.pathname.startsWith('/workflow/') || /^\/apps\/[^/]+\/edit$/.test(page.url.pathname));
 	const workspace = $derived(session.workspaces.find((w) => w.id === session.wsId));
 
 	async function logout() {

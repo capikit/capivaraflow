@@ -66,11 +66,12 @@ type Deps struct {
 // Server holds the HTTP handlers.
 type Server struct {
 	Deps
-	router http.Handler // set by Handler; the MCP endpoint calls the API through it
+	router     http.Handler // set by Handler; the MCP endpoint calls the API through it
+	appLimiter *rateLimiter // public app forms and buttons
 }
 
 // New creates the API server.
-func New(d Deps) *Server { return &Server{Deps: d} }
+func New(d Deps) *Server { return &Server{Deps: d, appLimiter: newRateLimiter(20)} }
 
 const sessionCookie = "llmflow_session"
 
@@ -107,6 +108,12 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/setup", s.setupStatus)
 		r.Post("/setup", s.setup)
 		r.Post("/auth/login", s.login)
+
+		// Apps as their visitors see them; each handler checks access itself.
+		r.Get("/apps/{slug}", s.serveApp)
+		r.Get("/apps/{slug}/blocks/{block}/data", s.blockData)
+		r.Post("/apps/{slug}/blocks/{block}/submit", s.submitForm)
+		r.Post("/apps/{slug}/blocks/{block}/press", s.pressButton)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.authenticate)
@@ -200,6 +207,12 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/export.csv", s.need(domain.ActView, s.exportCSV))
 					r.Post("/import", s.need(domain.ActEdit, s.importCSV))
 				})
+
+				r.Get("/apps", s.need(domain.ActView, s.listApps))
+				r.Post("/apps", s.need(domain.ActEdit, s.createApp))
+				r.Get("/apps/{app}", s.need(domain.ActView, s.getApp))
+				r.Put("/apps/{app}", s.need(domain.ActEdit, s.saveApp))
+				r.Delete("/apps/{app}", s.need(domain.ActEdit, s.deleteApp))
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))

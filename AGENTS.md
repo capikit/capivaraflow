@@ -14,7 +14,9 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
 3. **Infrastructure**: containers, servers, networks, deployments.
 
-Pillar 1 is implemented. Pillar 3 (infrastructure) has started: a built-in container
+Pillar 1 is implemented. Pillar 2 has started with low-code Apps: pages of blocks
+(numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
+served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) has started: a built-in container
 engine (no Docker needed), idempotent Container and Docker nodes, a Code block that
 runs many languages in containers, plus SSH, AWX and Jenkins nodes. Nothing is switched on by
 server flags: code always runs in containers, commands on a host go through SSH, and Docker

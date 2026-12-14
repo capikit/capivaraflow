@@ -256,6 +256,26 @@ The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connect
 by the `postgres.query` and `mysql.query` steps; they have nothing to do with
 llmflow's database either.
 
+## Apps
+
+An app (`domain.App`, table `apps`) is a set of pages, each a 12-column grid of
+blocks: heading, text, stat, chart, table, list, form, button, image, divider. Blocks
+are bound to the workspace's tables and to workflows; nobody writes HTML. The panel
+manages apps under `/workspaces/{ws}/apps`; visitors open them at `/apps/<slug>`
+(the slug is unique in the instance), served by the embedded UI.
+
+- Access is the author's choice: `internal` (signed-in members of the workspace) or
+  `public` (anyone).
+- The page reads data through `/api/v1/apps/{slug}/blocks/{block}/data`. The server
+  answers from the block's saved settings only, so a block shows just the table and
+  columns its author chose (`api/app_handlers.go`).
+- A form (`…/submit`) keeps only the fields it declares, writes them as a row (the
+  table and columns are created when missing) and/or runs its workflow. A button
+  (`…/press`) runs its workflow. Both call `Engine.CallFromApp`, which runs the
+  published version from its `trigger.called` step; a `message` field in the
+  output is shown to the visitor.
+- Forms and buttons are limited to 20 requests a minute per app and address.
+
 ## Frontend
 
 The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.

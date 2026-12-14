@@ -165,3 +165,17 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - Workflow rows (`WorkflowCard.svelte`): open, open in a new tab, activate, rename,
   duplicate, move, delete.
 - Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).
+
+## Apps
+
+- `routes/(app)/apps` lists apps; `routes/(app)/apps/[slug]/edit` is the full-screen
+  editor; `routes/apps/[slug]/[[page]]` is what visitors see, outside the panel.
+- `lib/apps/blocks.ts` is the block catalog: icon, default size and props, and the
+  settings as `ParamSpec`s, so `BlockSettings` draws them with `ParamField` like a
+  step's parameters.
+- `lib/apps/AppGrid.svelte` lays blocks on the grid (drag to move, corner to resize,
+  arrows to nudge; `settle` pushes overlapping blocks down). On phones it renders
+  one column in reading order instead.
+- `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
+  and Field. The editor saves half a second after each change and bumps a version,
+  which makes blocks reload their data.

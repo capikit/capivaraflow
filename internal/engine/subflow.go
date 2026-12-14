@@ -92,3 +92,15 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	}
 	return out, nil
 }
+
+// appVersion marks a call made by an app: like a production run, it only
+// runs the callee's published version.
+var appVersion = "app"
+
+// CallFromApp runs a published workflow of the workspace on behalf of an app
+// block (a form being sent, a button being pressed) and returns the items
+// its last steps produced. The workflow starts at its trigger.called step.
+func (e *Engine) CallFromApp(ctx context.Context, workspaceID, workflowID, userID string, items []domain.Item) ([]domain.Item, error) {
+	parent := &domain.Execution{WorkspaceID: workspaceID, CreatedBy: userID, VersionID: &appVersion}
+	return e.callWorkflow(ctx, parent, workflowID, items)
+}
