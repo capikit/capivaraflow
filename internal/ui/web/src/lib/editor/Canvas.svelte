@@ -71,7 +71,7 @@
 	setTimeout(() => (initialized = true), 500);
 	$effect(() => {
 		const c = ed.graph.nodes.length + (ed.graph.notes?.length ?? 0);
-		if (lastCount === 0 && c > 0 && initialized) setTimeout(() => flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 300 }), 200);
+		if (lastCount === 0 && c > 0 && initialized) setTimeout(() => openView(300), 200);
 		lastCount = c;
 	});
 
@@ -191,6 +191,34 @@
 		return nodes.filter((n) => n.selected && !isNote(n.id)).map((n) => n.id);
 	}
 
+	// The first view of a workflow: the whole flow when it fits at a size
+	// that can be read, otherwise the start of the flow at a readable zoom
+	// (its first step at the left, centred vertically), so a long flow does
+	// not open as a row of tiny boxes.
+	const readable = 0.8;
+	let placed = $state(false);
+	function openView(duration = 0, tries = 0) {
+		const el = document.querySelector('.svelte-flow');
+		const steps = nodes.filter((n) => !isNote(n.id));
+		// Steps are measured a moment after they render; wait for them.
+		if (el && (ed.graph.nodes.length && (!steps.length || !steps.every((n) => n.measured?.width))) && tries < 20) {
+			setTimeout(() => openView(duration, tries + 1), 50);
+			return;
+		}
+		placed = true;
+		if (!el || !steps.length) return flow.fitView({ padding: '64px', maxZoom: 1, duration });
+		const { width: W, height: H } = el.getBoundingClientRect();
+		const b = flow.getNodesBounds(steps);
+		const fit = Math.min((W - 128) / Math.max(b.width, 1), (H - 128) / Math.max(b.height, 1));
+		if (fit >= readable) return flow.fitView({ padding: '64px', maxZoom: 1, duration });
+		// The first step: one nothing leads into (a trigger), leftmost.
+		const fed = new Set(ed.graph.edges.map((e) => e.target));
+		const first = [...steps].sort((a, z) => a.position.x - z.position.x).find((n) => !fed.has(n.id)) ?? steps[0];
+		const zoom = Math.max(readable, Math.min(1, fit));
+		const h = first.measured?.height ?? 120;
+		flow.setViewport({ x: 64 - first.position.x * zoom, y: H / 2 - (first.position.y + h / 2) * zoom, zoom }, { duration });
+	}
+
 	export function center() {
 		flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 250 });
 	}
@@ -202,9 +230,8 @@
 	bind:nodes
 	bind:edges
 	{nodeTypes}
-	fitView
-	fitViewOptions={{ padding: '64px', maxZoom: 1 }}
-	oninit={() => setTimeout(() => flow.fitView({ padding: '64px', maxZoom: 1 }), 120)}
+	class={placed ? '' : 'opacity-0'}
+	oninit={() => openView()}
 	minZoom={0.2}
 	maxZoom={2}
 	snapGrid={[20, 20]}
