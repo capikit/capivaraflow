@@ -29,7 +29,9 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_projects`, `list_connections` | yes | connections by name and type only |
 | `list_tables`, `query_table` | yes | the workspace's data tables, and their rows (filters, sort, limit) |
 | `add_rows` | no | adds rows to a data table |
-| `explain` | yes | the YAML format, the step types, one type's settings |
+| `list_apps`, `get_app` | yes | the workspace's apps; one app's pages and blocks |
+| `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
+| `explain` | yes | the workflow, app and table formats, the step types, one type's settings |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
 | `stop_execution` | no | stops a run |

@@ -207,3 +207,57 @@ func (c Catalog) list() []nodes.Descriptor {
 	}
 	return out
 }
+
+func TestAppFileRoundTrip(t *testing.T) {
+	src := []byte(`app: Quotes
+access: public
+pages:
+  - title: Home
+    blocks:
+      - type: stat
+        x: 0
+        y: 0
+        w: 4
+        h: 3
+        with:
+          table: quotes
+          op: latest
+          column: price
+          where: [{column: coin, op: eq, value: USD}]
+`)
+	if k, err := Kind(src); err != nil || k != "app" {
+		t.Fatalf("kind = %q, %v", k, err)
+	}
+	a, err := ParseApp(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Slug != "quotes" || a.Access != "public" || a.Pages[0].Blocks[0].Props["column"] != "price" {
+		t.Fatalf("parsed %+v", a)
+	}
+	out, err := ExportApp(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseApp(out)
+	if err != nil {
+		t.Fatalf("re-parse: %v\n%s", err, out)
+	}
+	if len(b.Pages[0].Blocks) != 1 || b.Pages[0].Blocks[0].W != 4 {
+		t.Fatalf("round trip lost data:\n%s", out)
+	}
+	if _, err := ParseApp([]byte("app: X\npages: [{title: A, blocks: [{type: html}]}]")); err == nil {
+		t.Fatal("unknown block type accepted")
+	}
+}
+
+func TestTableFile(t *testing.T) {
+	src := []byte("table: quotes\ncolumns:\n  - {name: coin, type: text}\n")
+	if k, _ := Kind(src); k != "table" {
+		t.Fatal("not a table file")
+	}
+	tb, err := ParseTable(src)
+	if err != nil || tb.Table != "quotes" || len(tb.Columns) != 1 {
+		t.Fatalf("%+v %v", tb, err)
+	}
+}

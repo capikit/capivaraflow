@@ -14,7 +14,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"llmflow/internal/agent"
 	"llmflow/internal/auth"
+	"llmflow/internal/domain"
 	"llmflow/internal/manifest"
 	"llmflow/internal/nodes"
 )
@@ -117,9 +119,18 @@ func mcpTools() []mcpTool {
 				"table": str("Table name"),
 				"rows":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 			}), "table", "rows")},
+		{Name: "list_apps", Title: "List apps", Annotations: read,
+			Description: "Lists the low-code apps of the workspace: name, slug, address, who can open them.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "get_app", Title: "Get an app", Annotations: read,
+			Description: "Returns an app in full (pages and blocks with their settings).",
+			InputSchema: obj(withWorkspace(map[string]any{"app": str("App slug or id")}), "app")},
+		{Name: "save_app", Title: "Create or replace an app", Annotations: write, write: true,
+			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
+			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
-			Description: `Reference: topic "workflow" for the YAML format, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
-			InputSchema: obj(map[string]any{"topic": str(`"workflow", "types" or a step type`)}, "topic")},
+			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
+			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "types" or a step type`)}, "topic")},
 		{Name: "apply_workflow", Title: "Create or update a workflow from YAML", Annotations: write, write: true,
 			Description: "Creates the workflow named in the YAML, or updates its draft (matched by name in its project). Use dry_run to check it first; problems come back with line numbers. publish also turns its triggers on.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -477,6 +488,39 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(map[string]any{"added": len(out), "rows": out}), nil
+	case "list_apps":
+		var list []map[string]any
+		if err := c.call("GET", c.wsPath("/apps"), nil, &list); err != nil {
+			return "", err
+		}
+		for _, x := range list {
+			x["address"] = "/apps/" + fmt.Sprint(x["slug"])
+		}
+		return jsonText(pick(list, []string{"id", "name", "slug", "address", "access", "updatedAt"})), nil
+	case "get_app":
+		var app map[string]any
+		if err := c.call("GET", c.wsPath("/apps/"+url.PathEscape(argString(a, "app"))), nil, &app); err != nil {
+			return "", err
+		}
+		return jsonText(app), nil
+	case "save_app":
+		app, _ := a["app"].(map[string]any)
+		if app == nil {
+			return "", fmt.Errorf("app is required")
+		}
+		key := fmt.Sprint(app["slug"])
+		if app["slug"] == nil {
+			key = domain.SlugOf(fmt.Sprint(app["name"]))
+		}
+		var cur, out map[string]any
+		if err := c.call("GET", c.wsPath("/apps/"+url.PathEscape(key)), nil, &cur); err == nil {
+			if err := c.call("PUT", c.wsPath("/apps/"+url.PathEscape(fmt.Sprint(cur["id"]))), app, &out); err != nil {
+				return "", err
+			}
+		} else if err := c.call("POST", c.wsPath("/apps"), app, &out); err != nil {
+			return "", err
+		}
+		return jsonText(map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["slug"]), "access": out["access"]}), nil
 	case "list_connections":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/credentials"), nil, &list); err != nil {
@@ -646,6 +690,10 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 	switch topic {
 	case "workflow", "workflows", "format", "":
 		return manifest.Reference, nil
+	case "app", "apps":
+		return manifest.AppReference, nil
+	case "table", "tables":
+		return manifest.TableReference, nil
 	}
 	var ds []nodes.Descriptor
 	if err := c.call("GET", "/node-types", nil, &ds); err != nil {

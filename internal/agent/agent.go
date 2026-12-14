@@ -38,6 +38,9 @@ type Store interface {
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
 	Audit(ctx context.Context, ev domain.AuditEvent) error
+	ListApps(ctx context.Context, workspaceID string) ([]domain.App, error)
+	App(ctx context.Context, workspaceID, idOrSlug string) (domain.App, error)
+	SaveApp(ctx context.Context, a domain.App) (domain.App, error)
 }
 
 // Options are chosen by the user per message.

@@ -31,17 +31,24 @@ remote host. The client never follows a redirect to another host with the token.
 | Command | Does |
 |---|---|
 | `login`, `logout` | connect, forget the saved login |
-| `list workflows\|executions\|projects\|connections\|tables\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
+| `list workflows\|executions\|projects\|connections\|tables\|apps\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
 | `show workflow NAME`, `show execution ID`, `show table NAME` | details, or a data table's rows; `-o json\|yaml` |
 | `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout` |
 | `logs EXECUTION` | each step; `--step NAME` for its full input and output, `-f` to follow |
-| `export WORKFLOW` | the workflow as a YAML file (`-o file`) |
-| `apply -f FILE` | create or update from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
+| `export WORKFLOW`, `export --app SLUG` | the workflow or app as a YAML file (`-o file`) |
+| `apply -f FILE` | create or update workflows, apps (`app:`) and tables (`table:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
 | `delete workflow NAME` | asks to type the name, or `--yes` |
-| `explain workflow\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `explain workflow\|app\|table\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids.
+
+## App and table files
+
+A file that starts with `app:` describes an app; applying it replaces the app with
+the same slug. One that starts with `table:` creates the table or adds the columns it
+lacks, never removing anything. `llmflow ctl explain app` and `explain table` print
+the formats and every block (`internal/manifest/resources.go`).
 
 ## Workflow files
 

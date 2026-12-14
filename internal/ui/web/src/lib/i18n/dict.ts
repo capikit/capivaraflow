@@ -527,6 +527,9 @@ export const dict: Record<string, [string, string, string]> = {
 	'audit.table.create': ['created table', 'criou a tabela', 'creó la tabla'],
 	'audit.table.alter': ['changed the columns of', 'alterou as colunas de', 'cambió las columnas de'],
 	'audit.table.delete': ['deleted table', 'excluiu a tabela', 'eliminó la tabla'],
+	'audit.app.create': ['created app', 'criou o app', 'creó la app'],
+	'audit.app.update': ['changed app', 'alterou o app', 'cambió la app'],
+	'audit.app.delete': ['deleted app', 'excluiu o app', 'eliminó la app'],
 	'audit.table.import': ['imported rows into', 'importou linhas em', 'importó filas en'],
 	'audit.table.rows.delete': ['removed rows from', 'removeu linhas de', 'quitó filas de'],
 	'Run from here': ['Run from here', 'Executar a partir daqui', 'Ejecutar desde aquí'],
@@ -663,4 +666,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'block.table': ['Rows and columns of a table.', 'Linhas e colunas de uma tabela.', 'Filas y columnas de una tabla.'],
 	'block.text': ['Paragraphs with simple formatting.', 'Parágrafos com formatação simples.', 'Párrafos con formato simple.'],
 	'block.text.help': ['**bold**, *italic*, [links](https://…) and lists with -', '**negrito**, *itálico*, [links](https://…) e listas com -', '**negrita**, *cursiva*, [enlaces](https://…) y listas con -'],
+	'tool.list_apps': ['Looked at the apps', 'Consultou os apps', 'Consultó las apps'],
+	'tool.get_app': ['Read an app', 'Leu um app', 'Leyó una app'],
+	'tool.save_app': ['Saved an app', 'Salvou um app', 'Guardó una app'],
 };

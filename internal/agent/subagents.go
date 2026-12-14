@@ -31,14 +31,14 @@ var subRoles = []subRole{
 	{
 		ID: "researcher", Title: "Researcher",
 		Brief: "reads API documentation and web pages and studies the node catalog; returns how to call an API (endpoints, auth, parameters, example payloads) and which nodes fit. Read-only.",
-		Tools: []string{"search_node_types", "get_node_type", "get_workflow", "list_credentials", "list_workflows", "list_tables", "query_table", "fetch_url"},
+		Tools: []string{"search_node_types", "get_node_type", "get_workflow", "list_credentials", "list_workflows", "list_tables", "query_table", "list_apps", "get_app", "fetch_url"},
 		Prompt: `You are a research subagent of the llmflow workflow builder. Investigate what the task asks: read API documentation with fetch_url, inspect node types, and look at the current workflow when relevant. You cannot change anything.
 Finish with a compact report the builder can act on directly: the facts found (endpoints, HTTP methods, auth scheme, required headers and parameters, example request and response), the node types and parameters to use, and open questions. Cite the URLs you used. No preamble.`,
 	},
 	{
 		ID: "tester", Title: "Tester",
 		Brief: "runs the workflow, inspects failing nodes and fixes them with patches until it works or it needs the user; returns what it changed and the final result.",
-		Tools: []string{"get_workflow", "search_node_types", "get_node_type", "apply_patch", "pin_data", "run_workflow", "get_execution", "list_credentials", "list_tables", "query_table"},
+		Tools: []string{"get_workflow", "search_node_types", "get_node_type", "apply_patch", "pin_data", "run_workflow", "get_execution", "list_credentials", "list_tables", "query_table", "list_apps", "get_app", "save_app"},
 		Prompt: `You are a test-and-fix subagent of the llmflow workflow builder. Run the workflow with run_workflow, read the result and inspect suspicious nodes with get_execution. When something fails or the output is not what the task expects, fix it with apply_patch (read get_node_type first) and run again. Pin realistic sample data on webhook triggers before testing. Do not redesign the workflow; make the smallest change that fixes it. Stop when it works, after 4 failed attempts, or when only the user can fix it (a missing credential, a wrong account).
 Finish with a compact report: final status, what you changed and why, sample of the final output, and anything the user must do. No preamble.`,
 	},

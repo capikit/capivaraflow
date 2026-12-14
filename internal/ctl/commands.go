@@ -19,6 +19,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 
+	"llmflow/internal/domain"
 	"llmflow/internal/manifest"
 	"llmflow/internal/nodes"
 )
@@ -246,14 +247,14 @@ func listCmd() *cobra.Command {
 	var failed bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list workflows|executions|projects|connections|tables|types",
-		Short: "List workflows, executions, projects, connections, data tables or step types",
+		Use:   "list workflows|executions|projects|connections|tables|apps|types",
+		Short: "List workflows, executions, projects, connections, data tables, apps or step types",
 		Example: `  llmflow ctl list workflows
   llmflow ctl list workflows --project Billing
   llmflow ctl list executions --failed
   llmflow ctl list executions --workflow "Daily report" -o json`,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "types"},
+		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -311,6 +312,17 @@ func listCmd() *cobra.Command {
 					t.head("ID", "WORKFLOW", "STATUS", "STARTED BY", "WHEN", "TOOK")
 					for _, e := range list {
 						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
+					}
+				})
+			case "app":
+				var list []domain.App
+				if err := c.Do(ctx, "GET", c.ws("/apps"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
+					for _, a := range list {
+						t.row(a.Name, "/apps/"+a.Slug, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
 					}
 				})
 			case "table":
@@ -875,9 +887,10 @@ func printJSON(v any, indent string) {
 
 func exportCmd() *cobra.Command {
 	var out string
+	var asApp bool
 	cmd := &cobra.Command{
-		Use:   "export WORKFLOW",
-		Short: "Print a workflow as a YAML file",
+		Use:   "export WORKFLOW | export --app APP",
+		Short: "Print a workflow or an app as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
 See the format with: llmflow ctl explain workflow`,
@@ -889,13 +902,23 @@ See the format with: llmflow ctl explain workflow`,
 			if err != nil {
 				return err
 			}
-			wf, err := c.findWorkflow(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
 			var data []byte
-			if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
-				return err
+			if asApp {
+				var a domain.App
+				if err := c.Do(cmd.Context(), "GET", c.ws("/apps/"+url.PathEscape(args[0])), nil, &a); err != nil {
+					return err
+				}
+				if data, err = manifest.ExportApp(a); err != nil {
+					return err
+				}
+			} else {
+				wf, err := c.findWorkflow(cmd.Context(), args[0])
+				if err != nil {
+					return err
+				}
+				if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/export"), nil, &data); err != nil {
+					return err
+				}
 			}
 			if out == "" || out == "-" {
 				_, err = os.Stdout.Write(data)
@@ -909,7 +932,74 @@ See the format with: llmflow ctl explain workflow`,
 		},
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
+	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow")
 	return cmd
+}
+
+// applyResource applies an app or table file and says what happened.
+func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
+	switch kind {
+	case "app":
+		a, err := manifest.ParseApp(data)
+		if err != nil {
+			return "", err
+		}
+		var cur domain.App
+		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
+		if dryRun {
+			if exists {
+				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, a.Slug), nil
+			}
+			return fmt.Sprintf("app %q would be created (/apps/%s)", a.Name, a.Slug), nil
+		}
+		var out domain.App
+		if exists {
+			if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.Slug), nil
+		}
+		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.Slug), nil
+	case "table":
+		t, err := manifest.ParseTable(data)
+		if err != nil {
+			return "", err
+		}
+		var cur manifest.Table
+		if err := c.Do(ctx, "GET", c.ws("/tables/"+url.PathEscape(t.Table)), nil, &cur); err != nil {
+			if dryRun {
+				return fmt.Sprintf("table %q would be created", t.Table), nil
+			}
+			if err := c.Do(ctx, "POST", c.ws("/tables"), t, nil); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("table %q created", t.Table), nil
+		}
+		have := map[string]bool{}
+		for _, col := range cur.Columns {
+			have[col.Name] = true
+		}
+		var add []manifest.TableColumn
+		for _, col := range t.Columns {
+			if !have[col.Name] {
+				add = append(add, col)
+			}
+		}
+		if len(add) == 0 {
+			return fmt.Sprintf("table %q unchanged", t.Table), nil
+		}
+		if dryRun {
+			return fmt.Sprintf("table %q would get %d column(s)", t.Table, len(add)), nil
+		}
+		if err := c.Do(ctx, "PATCH", c.ws("/tables/"+url.PathEscape(t.Table)), map[string]any{"add": add}, nil); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("table %q: %d column(s) added", t.Table, len(add)), nil
+	}
+	return "", fmt.Errorf("unknown kind %q", kind)
 }
 
 type applyResult struct {
@@ -929,10 +1019,14 @@ func applyCmd() *cobra.Command {
 	var publish, dryRun bool
 	cmd := &cobra.Command{
 		Use:   "apply -f FILE",
-		Short: "Create or update workflows from YAML files",
+		Short: "Create or update workflows, apps and tables from YAML files",
 		Long: `Creates the workflow named in the file, or updates its draft when it exists
 (matched by name inside its project). Applying the same file again changes
-nothing. --publish also publishes it and turns its triggers on.`,
+nothing. --publish also publishes it and turns its triggers on.
+
+A file that starts with app: creates or replaces the app with that slug; one
+that starts with table: creates the table or adds the columns it lacks (it
+never removes columns or rows). See: llmflow ctl explain app|table`,
 		Example: `  llmflow ctl apply -f daily-report.yaml
   llmflow ctl apply -f workflows/*.yaml --publish
   llmflow ctl apply -f daily-report.yaml --dry-run      # only check it
@@ -958,6 +1052,20 @@ nothing. --publish also publishes it and turns its triggers on.`,
 				data, err := readInput(f)
 				if err != nil {
 					return err
+				}
+				kind, err := manifest.Kind(data)
+				if err != nil {
+					return fmt.Errorf("%s: %w", f, err)
+				}
+				if kind != "workflow" {
+					msg, err := applyResource(cmd.Context(), c, kind, data, dryRun)
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
+						bad++
+						continue
+					}
+					fmt.Printf("%s: %s\n", f, msg)
+					continue
 				}
 				var res applyResult
 				err = c.Do(cmd.Context(), "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
@@ -1051,17 +1159,27 @@ func deleteCmd() *cobra.Command {
 
 func explainCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "explain workflow | types | TYPE",
-		Short: "Explain the workflow file format and the step types",
+		Use:   "explain workflow | app | table | types | TYPE",
+		Short: "Explain the file formats and the step types",
 		Long: `Quick reference without leaving the terminal:
 
   llmflow ctl explain workflow       the YAML format, field by field
+  llmflow ctl explain app            app files and every block
+  llmflow ctl explain table          table files
   llmflow ctl explain types          every step type, by category
   llmflow ctl explain http.request   one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
 				fmt.Print(manifest.Reference)
+				return nil
+			}
+			switch args[0] {
+			case "app", "apps":
+				fmt.Print(manifest.AppReference)
+				return nil
+			case "table", "tables":
+				fmt.Print(manifest.TableReference)
 				return nil
 			}
 			c, err := connect()

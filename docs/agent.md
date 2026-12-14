@@ -30,6 +30,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call` |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table (blocked in plan mode); `table.insert`/`table.upsert` can also create it |
+| `list_apps`, `get_app`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
 | `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
 | `ask_user` | structured questions with options |
 | `fetch_url` | read documentation pages |
