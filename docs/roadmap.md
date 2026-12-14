@@ -3,6 +3,19 @@
 Decisions behind this order are in [vision.md](vision.md#decisions-owner-2026-12-12). Each phase ships working software in small
 commits.
 
+## Order now (owner, 2026-12-14)
+
+Depth before breadth:
+
+1. **Container engine maturity**: what runc, Podman and Moby do by default, studied
+   from their source and written our own way (hardening done; next: UDP between
+   containers, log rotation, signals and stop, layer edge cases, multi-user ranges).
+2. **Infrastructure at k3s maturity**: applications that stay up the way they would on
+   Kubernetes (probes, rollouts and rollbacks, resource limits, restarts with backoff,
+   secrets and config, volumes that survive, routes with TLS).
+3. **Workflows, the main product**: many ready, specialist nodes with rich options, so
+   the assistant assembles pieces instead of writing code.
+
 ## Done
 
 - Process core: workflows, versions, publish/activate, executions, cron and webhooks.

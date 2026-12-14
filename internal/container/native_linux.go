@@ -575,7 +575,7 @@ func (n *Native) Images(ctx context.Context) ([]ImageInfo, error) {
 	}
 	out := make([]ImageInfo, 0, len(list))
 	for _, img := range list {
-		out = append(out, ImageInfo{ID: "sha256:" + img.ID, Tags: img.Refs, SizeMB: float64(img.Size) / (1 << 20), Created: img.Created})
+		out = append(out, ImageInfo{ID: "sha256:" + img.ID, Tags: img.Refs, SizeMB: float64(n.images.DiskSize(img)) / (1 << 20), Created: img.Created})
 	}
 	return out, nil
 }

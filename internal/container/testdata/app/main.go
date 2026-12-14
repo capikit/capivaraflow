@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -14,6 +16,28 @@ func main() {
 	case "echo":
 		fmt.Println("out:", strings.Join(os.Args[2:], " "))
 		fmt.Fprintln(os.Stderr, "err line")
+	case "limits": // what the container may do, one fact per line
+		status, _ := os.ReadFile("/proc/self/status")
+		for _, l := range strings.Split(string(status), "\n") {
+			if strings.HasPrefix(l, "CapBnd:") || strings.HasPrefix(l, "Seccomp:") {
+				fmt.Println(strings.Join(strings.Fields(l), " "))
+			}
+		}
+		errno := func(err error) string {
+			if err == nil {
+				return "ok"
+			}
+			return err.Error()
+		}
+		fmt.Println("unshare:", errno(syscall.Unshare(syscall.CLONE_NEWUSER)))
+		fmt.Println("mount:", errno(syscall.Mount("tmpfs", "/tmp", "tmpfs", 0, "")))
+		_, _, e := syscall.RawSyscall(435, 0, 0, 0) // clone3
+		fmt.Println("clone3:", errno(e))
+		kcore, err := os.ReadFile("/proc/kcore")
+		fmt.Println("kcore:", len(kcore), errno(err))
+		fmt.Println("sysctl:", errno(os.WriteFile("/proc/sys/kernel/hostname", []byte("x"), 0)))
+		out, err := exec.Command("/proc/self/exe", "echo", "child").Output()
+		fmt.Println("fork:", strings.TrimSpace(string(out)), errno(err))
 	case "facts":
 		h, _ := os.Hostname()
 		_, statErr := os.Stat("/tmp/llmflow-test-host-only")

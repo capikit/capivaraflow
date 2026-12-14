@@ -51,6 +51,11 @@ is an integration reached through a Docker host connection. The vision and how e
   names, layout or code. This is a legal concern. Node names, screens and terms must be
   our own. Existing exception kept by the owner's choice: the `{{ $json }}` expression
   syntax.
+- **Learn from mature projects, write our own.** For the container engine and the
+  infrastructure layer, read how Podman, Moby, runc, Buildah or Kubernetes/k3s solve a
+  problem (their public source) before building it, then write our own version with only
+  what llmflow needs, the way k3s is Kubernetes with just the essentials. Understand the
+  logic; never copy code.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. The project will be open-sourced.
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or

@@ -383,3 +383,30 @@ func TestExec(t *testing.T) {
 		t.Fatal("exec in a stopped container")
 	}
 }
+
+// TestHardening checks what a container's root may not do: the capabilities
+// left are the usual set, namespaces and mounts are refused by the seccomp
+// filter, kernel files are hidden or read-only, and ordinary forks still work.
+func TestHardening(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "limits"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"CapBnd: 00000000a80425fb", // chown, dac_override, fowner, fsetid, kill, setgid, setuid, setpcap, net_bind_service, net_raw, sys_chroot, mknod, audit_write, setfcap
+		"Seccomp: 2",
+		"unshare: operation not permitted",
+		"mount: operation not permitted",
+		"clone3: function not implemented",
+		"kcore: 0 ok",
+		"sysctl: open /proc/sys/kernel/hostname: read-only file system",
+		"fork: out: child ok",
+	} {
+		if !strings.Contains(res.Stdout, want+"\n") {
+			t.Errorf("missing %q in:\n%s%s", want, res.Stdout, res.Stderr)
+		}
+	}
+}

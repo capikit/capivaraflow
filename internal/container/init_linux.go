@@ -156,6 +156,13 @@ func runInit(dir string) (int, error) {
 		_, _ = gate.Read(b)
 		gate.Close()
 	}
+	scErr, err := harden()
+	if err != nil {
+		return 125, fmt.Errorf("harden: %w", err)
+	}
+	if scErr != nil {
+		writeLog(logf, &sync.Mutex{}, "stderr", "llmflow: running without a system call filter: "+scErr.Error())
+	}
 	return supervise(cfg, logf, exitf)
 }
 
@@ -199,10 +206,12 @@ func setupRoot(cfg initConfig) error {
 	}
 	if cfg.Network != NetworkHost {
 		if err := syscall.Mount("sysfs", filepath.Join(m, "sys"), "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
-			_ = syscall.Mount("/sys", filepath.Join(m, "sys"), "", syscall.MS_BIND|syscall.MS_REC, "")
+			_ = bindAtReadonly("/sys", filepath.Join(m, "sys"))
 		}
 	} else {
-		_ = syscall.Mount("/sys", filepath.Join(m, "sys"), "", syscall.MS_BIND|syscall.MS_REC, "")
+		// A new sysfs needs a network namespace of our own: the host's,
+		// read-only, is shown instead.
+		_ = bindAtReadonly("/sys", filepath.Join(m, "sys"))
 	}
 	if err := setupDev(filepath.Join(m, "dev")); err != nil {
 		return err

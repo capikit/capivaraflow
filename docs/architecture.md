@@ -134,7 +134,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
   image of a layer frees it. Images stored before layers were shared keep their flattened
   `rootfs`. `docker save` archives can be imported offline. Each container is:
   - the llmflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
-    new user, mount, PID, UTS, IPC and (for the `none` network) network namespaces;
+    new user, mount, PID, UTS, IPC and (except with the `host` network) network namespaces;
   - an overlay of the image's layers (read-only lowers, given relative to the layer
     store to keep mount options short) and a per-container upper directory,
     then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
@@ -148,6 +148,9 @@ services) through `container.Engine`. Two implementations, picked by `container_
     namespace so files keep their owners, and trees other users wrote are removed from
     inside it too. Without the range, only root exists inside and a container's `USER` is
     noted and ignored;
+  - hardened before the workload starts, like runc's defaults: the usual capability
+    set, a seccomp filter refusing mounts, namespaces and kernel interfaces, and kernel
+    files in `/proc` and `/sys` hidden or read-only (see security.md);
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`.
   Networks:
   - `none` (isolated, loopback only);

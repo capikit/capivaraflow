@@ -814,6 +814,25 @@ func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, er
 
 func runtimeArch() string { return runtime.GOARCH }
 
+// DiskSize is how much an image's layers take unpacked, the size shown for
+// it (layers shared with other images count in each). Images stored before
+// layers were shared report their download size.
+func (s *Store) DiskSize(img Image) int64 {
+	var n int64
+	for _, l := range img.Layers {
+		var m layerMeta
+		raw, err := os.ReadFile(filepath.Join(s.layerDir(l), "layer.json"))
+		if err != nil || json.Unmarshal(raw, &m) != nil || m.Size == 0 {
+			return img.Size
+		}
+		n += m.Size
+	}
+	if n == 0 {
+		return img.Size
+	}
+	return n
+}
+
 // treeSize adds up the sizes of the regular files under dir.
 func treeSize(dir string) int64 {
 	var n int64
