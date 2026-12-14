@@ -104,7 +104,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
-internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_resources.go: apps, routes, jobs, apply, export): REST clients
+internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -122,6 +122,7 @@ internal/orchestrator   keeps applications (services) in their desired state (re
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
 internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start
+internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents

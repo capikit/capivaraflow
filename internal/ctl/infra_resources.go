@@ -32,7 +32,7 @@ var infraKinds = []string{"application", "route", "job", "image"}
 // resourceCommands are the subcommands of `llmflow infra` for applications,
 // routes, jobs, apply and export.
 func resourceCommands() []*cobra.Command {
-	return []*cobra.Command{appsCmd(), routesCmd(), jobsCmd(), infraApplyCmd(""), infraExportCmd()}
+	return eventCommands([]*cobra.Command{appsCmd(), routesCmd(), jobsCmd(), infraApplyCmd(""), infraExportCmd()})
 }
 
 // --- apply and export -------------------------------------------------------

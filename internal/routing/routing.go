@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"llmflow/internal/domain"
+	"llmflow/internal/events"
 )
 
 // Source lists every route on the server.
@@ -46,6 +47,8 @@ type Router struct {
 	routes  []domain.Route
 	proxies map[domain.Route]*httputil.ReverseProxy // kept while the route is unchanged
 	tls     TLSOptions                              // public listeners and certificates
+
+	events *events.Recorder // certificate events (nil records nothing)
 }
 
 // New builds a router; call Reload to load the routes.

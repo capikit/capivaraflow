@@ -18,6 +18,10 @@ Depth before breadth:
 
 ## Done
 
+- Per-object event history for applications, jobs and routes (Kubernetes-style
+  events with merged repeats, bounded and expiring), in the API, `llmflow infra
+  events`/`describe` and the Infrastructure page.
+
 - Process core: workflows, versions, publish/activate, executions, cron and webhooks.
 - Engine: queue, worker goroutines, parallel branches, JS expressions.
 - Assistant:

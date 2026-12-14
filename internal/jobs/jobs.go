@@ -17,6 +17,7 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/events"
 	"llmflow/internal/runconfig"
 )
 
@@ -53,6 +54,11 @@ type Runner struct {
 
 	// config reads the connections jobs take values from.
 	config *runconfig.Resolver
+
+	// events records what runs do (nil records nothing); stopped holds the
+	// ids of runs stopped by hand.
+	events  *events.Recorder
+	stopped sync.Map
 }
 
 // UseConfig lets jobs take variables and files from connections.
@@ -192,6 +198,7 @@ func (r *Runner) Stop(ctx context.Context, runID string) error {
 	if !ok {
 		return domain.ErrNotFound
 	}
+	r.stopped.Store(runID, true)
 	return r.eng.Stop(ctx, id, -1) // the job's grace period
 }
 
@@ -205,10 +212,13 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 		}
 		delete(r.running, run.ID)
 		r.mu.Unlock()
+		r.stopped.Delete(run.ID)
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(j.TimeoutSec)*time.Second)
 	defer cancel()
+	timedOut := false
 	finish := func(status string, code int, msg, output string) domain.JobRun {
+		r.noteFinished(j, run, status, msg, timedOut)
 		t := time.Now().UTC()
 		run.Status, run.ExitCode, run.Error, run.Output, run.FinishedAt = status, code, msg, tailString(output, maxOutput), &t
 		saved, err := r.store.SaveJobRun(context.Background(), run)
@@ -224,8 +234,8 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 		r.audit(j, "infra.job.run."+status, details)
 		return saved
 	}
-	if err := r.eng.EnsureImage(ctx, j.Image, container.Auth{}, false, nil); err != nil {
-		return finish("error", -1, fmt.Sprintf("image %s: %v", j.Image, err), "")
+	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image); err != nil {
+		return finish("error", -1, err.Error(), "")
 	}
 	spec := r.spec(j, run, extra)
 	if err := runconfig.Apply(ctx, r.config, j.WorkspaceID, runconfig.OfJob(j), &spec); err != nil {
@@ -238,6 +248,7 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 	r.mu.Lock()
 	r.running[run.ID] = info.ID
 	r.mu.Unlock()
+	r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started a run (%s)", run.Trigger)
 	defer r.eng.Remove(context.Background(), info.ID, true)
 	code, werr := r.eng.Wait(ctx, info.ID)
 	lines, _ := r.eng.Logs(context.Background(), info.ID, 2000)
@@ -249,6 +260,7 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		_ = r.eng.Stop(context.Background(), info.ID, -1)
+		timedOut = true
 		return finish("error", -1, fmt.Sprintf("stopped after the %s time limit", time.Duration(j.TimeoutSec)*time.Second), b.String())
 	case werr != nil:
 		return finish("error", -1, werr.Error(), b.String())

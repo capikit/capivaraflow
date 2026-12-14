@@ -255,6 +255,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra apps scale NAME COPIES` | set the replicas (keeps every other field); `--wait` |
 | `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
 | `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
+| `infra apps describe NAME` | like `kubectl describe`: the definition (image, copies, ports, volumes, checks, limits), the live state (each copy, ports, last error) and the last 30 events, oldest first (`GET /services/{id}`, `GET /services/{id}/events`) |
 | `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
 | `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json` (`GET /routes/{id}`); remove; apply a `route:` file |
 | `infra routes check NAME [PATH]` | a test GET through the route as a visitor would (`GET /routes/{id}/check`); fails on 400 or more |
@@ -264,6 +265,8 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra jobs logs NAME [RUN]` | a run's output (default the latest); a run in progress shows its container's output so far |
 | `infra jobs stop NAME [RUN]` | stop the runs in progress (or one) |
 | `infra jobs pause\|resume NAME` | keep the schedule from starting runs, or let it again |
+| `infra jobs describe NAME` | the definition, the last 5 runs and the last 30 events (`GET /jobs/{id}/events`) |
+| `infra events` | the workspace's events (`GET /infra/events`): last seen, type, reason, object, count, message, oldest first; `--warnings`, `--kind application\|job\|route`, `--limit`, `-o json\|yaml`; `-w`/`--watch` keeps printing new and updated events (polls with `?since=`) |
 | `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
 | `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`; the built-in engine keeps the last 3 files of 10 MiB, older lines are dropped), stop (the image's `STOPSIGNAL`, else SIGTERM, then a kill after 10 seconds), start, remove |
 | `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on (no interactive terminal) |

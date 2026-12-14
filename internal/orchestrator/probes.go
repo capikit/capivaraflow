@@ -306,6 +306,7 @@ func (o *Orchestrator) killUnhealthy(st *state, ctrs []container.Info) {
 		o.mu.Unlock()
 		o.log.Info("orchestrator: restarting unhealthy replica", "service", svc.Name, "replica", c.Name, "reason", reason)
 		o.audit(svc, "infra.service.replica.unhealthy", c.Name, map[string]any{"reason": reason})
+		o.noteKilled(st, c, reason)
 		grace := time.Duration(svc.StopTimeoutSec) * time.Second
 		if grace <= 0 {
 			grace = container.DefaultStopTimeout

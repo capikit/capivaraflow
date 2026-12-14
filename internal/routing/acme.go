@@ -58,6 +58,9 @@ type Certs struct {
 	hosts  map[string]bool
 	status map[string]*hostState
 	wake   chan struct{}
+
+	// onResult hears of issued certificates and failures (see OnResult).
+	onResult func(host string, err error)
 }
 
 type hostState struct {
@@ -179,6 +182,7 @@ func (c *Certs) record(host string, cert *tls.Certificate, err error) {
 		st.CertStatus = domain.CertStatus{State: "error", Error: shortError(err), NextTry: &next}
 		if st.failures == 1 || st.failures%5 == 0 {
 			c.log.Warn("acme: certificate", "host", host, "error", err, "retry", delay)
+			c.notify(host, errors.New(st.Error))
 		}
 		return
 	}
@@ -195,6 +199,7 @@ func (c *Certs) record(host string, cert *tls.Certificate, err error) {
 	}
 	if first {
 		c.log.Info("acme: certificate ready", "host", host, "expires", st.NotAfter)
+		c.notify(host, nil)
 	}
 }
 

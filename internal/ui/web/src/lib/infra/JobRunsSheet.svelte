@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
+	import EventList from './EventList.svelte';
 	import { act, fail } from './actions.js';
 	import { runState, duration } from './jobs.js';
 
@@ -41,6 +42,11 @@
 			<Sheet.Description>{t('infra.runs.body')}</Sheet.Description>
 		</Sheet.Header>
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
+			{#if job}
+				<h3 class="mb-2 text-sm font-medium">{t('Events')}</h3>
+				<div class="mb-4"><EventList path={`/jobs/${job.id}/events`} limit={20} /></div>
+				<h3 class="mb-2 text-sm font-medium">{t('Runs')}</h3>
+			{/if}
 			{#if runs === null}
 				<Skeleton class="h-24" />
 			{:else if !runs.length}

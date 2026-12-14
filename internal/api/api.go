@@ -228,10 +228,12 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))
 				r.Post("/infra/apply", s.need(domain.ActEdit, s.applyInfra))
 				r.Get("/infra/export", s.need(domain.ActView, s.exportInfra))
+				r.Get("/infra/events", s.need(domain.ActView, s.listInfraEvents))
 				r.Get("/services", s.need(domain.ActView, s.listServices))
 				r.Route("/services/{sid}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getService))
 					r.Get("/logs", s.need(domain.ActView, s.serviceLogs))
+					r.Get("/events", s.need(domain.ActView, s.objectEvents(domain.EventKindApplication, "sid")))
 					r.Put("/", s.need(domain.ActEdit, s.saveService))
 					r.Post("/{action:restart|stop|start}", s.need(domain.ActEdit, s.serviceAction))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteService))
@@ -243,6 +245,7 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/routes/{rid}", s.need(domain.ActEdit, s.saveRoute))
 				r.Delete("/routes/{rid}", s.need(domain.ActEdit, s.deleteRoute))
 				r.Get("/routes/{rid}/check", s.need(domain.ActView, s.checkRoute))
+				r.Get("/routes/{rid}/events", s.need(domain.ActView, s.objectEvents(domain.EventKindRoute, "rid")))
 				r.Get("/jobs", s.need(domain.ActView, s.listJobs))
 				r.Post("/jobs", s.need(domain.ActEdit, s.saveJob))
 				r.Route("/jobs/{jid}", func(r chi.Router) {
@@ -251,6 +254,7 @@ func (s *Server) Handler() http.Handler {
 					r.Delete("/", s.need(domain.ActEdit, s.deleteJob))
 					r.Post("/run", s.need(domain.ActEdit, s.runJob))
 					r.Get("/runs", s.need(domain.ActView, s.jobRuns))
+					r.Get("/events", s.need(domain.ActView, s.objectEvents(domain.EventKindJob, "jid")))
 					r.Post("/runs/{run}/stop", s.need(domain.ActEdit, s.stopJobRun))
 				})
 				r.Get("/volumes", s.need(domain.ActView, s.listVolumes))

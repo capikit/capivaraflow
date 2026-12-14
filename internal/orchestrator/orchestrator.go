@@ -20,6 +20,7 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/events"
 	"llmflow/internal/runconfig"
 )
 
@@ -57,6 +58,9 @@ type Orchestrator struct {
 
 	// config reads the connections applications take values from.
 	config *runconfig.Resolver
+
+	// events records what the loop does (nil records nothing).
+	events *events.Recorder
 }
 
 // UseConfig lets applications take variables and files from connections.
@@ -77,6 +81,8 @@ type state struct {
 	killed         map[string]string      // replicas stopped by a failed check, and why
 	healthRestarts int
 	lastRestart    time.Time
+
+	ev eventState // for the event history; only the control loop uses it
 }
 
 type listener struct {
@@ -146,6 +152,7 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 			st.nextTry = time.Now().Add(backoff(st.failures))
 			o.mu.Unlock()
 			o.log.Warn("orchestrator", "service", svc.Name, "error", err)
+			o.noteError(st, err)
 		}
 	}
 	// Containers of deleted services go away, and so do their ports.
@@ -242,6 +249,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			outdated = append(outdated, c)
 		}
 	}
+	o.noteDesired(st, desired)
 	o.syncPorts(st)
 	o.syncProbes(ctx, st, ctrs)
 	o.killUnhealthy(st, ctrs)
@@ -290,6 +298,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			details["reason"] = reason
 		}
 		o.audit(svc, "infra.service.replica.restarted", c.Name, details)
+		o.noteRestart(st, c, killed, reason, st.failures)
 		running++
 	}
 
@@ -298,8 +307,8 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if time.Now().Before(st.nextTry) {
 			return nil
 		}
-		if err := o.eng.EnsureImage(ctx, svc.Image, container.Auth{}, false, nil); err != nil {
-			return fmt.Errorf("image %s: %w", svc.Image, err)
+		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image); err != nil {
+			return err
 		}
 		for i := len(current); i < desired; i++ {
 			spec := o.spec(svc, hash)
@@ -317,6 +326,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 				details["secrets"] = names // names only, never values
 			}
 			o.audit(svc, "infra.service.replica.created", info.Name, details)
+			o.noteCreated(st, info, len(outdated), hash)
 			if len(outdated) > 0 {
 				break // rolling update: one new replica per pass
 			}
@@ -380,6 +390,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		o.mu.Unlock()
 	}
 	sort.Slice(reps, func(i, j int) bool { return reps[i].Name < reps[j].Name })
+	o.noteObserved(st, reps, desired)
 	o.mu.Lock()
 	st.replicas = reps
 	switch {

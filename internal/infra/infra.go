@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"llmflow/internal/domain"
+	"llmflow/internal/events"
 	"llmflow/internal/jobs"
 	"llmflow/internal/manifest"
 	"llmflow/internal/orchestrator"
@@ -39,6 +40,10 @@ type Manager struct {
 	Config *runconfig.Resolver
 
 	builds builds
+
+	// Recorder keeps the event history of applications, jobs and routes;
+	// nil lists none.
+	Recorder *events.Recorder
 }
 
 // Result says what an apply did.

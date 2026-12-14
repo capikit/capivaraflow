@@ -345,6 +345,36 @@ orchestrator keeps it running:
   only when set, so setting one rolls the replicas and older ones keep their hash.
   Replicas retire and liveness kills use the replica's own grace period.
 
+### Events (`internal/events`)
+
+Events are each object's history of what the system did or noticed, like Kubernetes
+Events (`kubectl describe`, `kubectl get events`): the audit log says *who changed
+what*; events say *what happened next*. A `domain.InfraEvent` (table `infra_events`)
+belongs to an application, job or route and has a type (`normal` or `warning`), a
+short CamelCase reason, a message, a count and first/last seen times.
+
+- **Who records**: the orchestrator (`orchestrator/events.go`: `Pulling`/`Pulled`
+  when an image had to be downloaded, `Started` replica, `Ready`, `Unhealthy` for a
+  failed readiness check (only once a new replica is past its check's allowance, or
+  when a ready one stops passing) or a liveness/startup kill, `Restarted`, `BackOff`
+  from the third restart in a row, `ScaledUp`/`ScaledDown`, `RolloutStarted`/
+  `RolloutDone`, `Stopped`, `Failed` for a reconcile error); the job runner
+  (`jobs/events.go`: `Started`, `Succeeded`, `Failed`, `TimedOut`, `Killed` when stopped
+  by hand); the router for certificates (`routing/events.go`: `CertIssued` the first
+  time, `CertFailed` on the first and every fifth failure, on every route of the host
+  with `tls: auto`). Messages leave run ids and counters out, so a repeat merges.
+- **No flooding**: `events.Recorder.Record` never touches the database; it merges
+  identical events in memory (at most `MaxPending` distinct ones, the rest dropped
+  and logged) and `Start` writes them every 2 s in one transaction. The store merges
+  an event into an identical one last seen within `MergeWithin` (1 h): count added,
+  last seen moved. Each object keeps its 100 most recent events, and events not seen
+  for 72 h are deleted every 10 minutes. Reads flush first, so they see everything.
+- **Reading**: `GET /services/{id}/events`, `/jobs/{id}/events`, `/routes/{id}/events`
+  and `GET /infra/events?kind=&type=&since=&limit=` (view role, through
+  `infra.Manager.Events`/`ObjectEvents`), `llmflow infra events [-w]`,
+  `infra apps|jobs describe`, and the *Events* section of each application card and
+  of a job's runs sheet.
+
 ### Routes (`internal/routing`)
 
 A **route** (`domain.Route`, table `routes`) sends requests for a host and a path

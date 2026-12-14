@@ -21,6 +21,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
+	import EventsSection from './EventsSection.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
 	import { connectionOptions } from './connections.js';
 	import { act, remove } from './actions.js';
@@ -237,6 +238,7 @@
 						{s.status.lastError}
 					</p>
 				{/if}
+				<EventsSection path={`/services/${s.id}/events`} />
 			</li>
 		{/each}
 	</ul>

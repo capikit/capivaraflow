@@ -33,6 +33,9 @@ type TLSOptions struct {
 // Reload so the allowed hosts are known from the start.
 func (r *Router) SetTLS(o TLSOptions) {
 	o.UIHost = normHost(o.UIHost)
+	if o.ACME != nil {
+		o.ACME.OnResult(r.certResult)
+	}
 	r.mu.Lock()
 	r.tls = o
 	r.mu.Unlock()
