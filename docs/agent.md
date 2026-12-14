@@ -82,6 +82,23 @@ needs a key or a base URL, a model hint, and its **access**:
 settings screen and the model picker show the two groups apart, and provider creation
 validates against the catalog. A new kind is added there first.
 
+## Small local models (compact mode)
+
+Before each run the assistant asks self-hosted servers how large the model's context
+window is: llama.cpp answers `/props` (also through its model router), Ollama answers
+`/api/show` (`num_ctx`, 4096 when the model sets none). Cloud APIs are not asked. Below
+24,576 tokens the run is compact (`internal/agent/compact.go`):
+
+- a short prompt instead of the full builder prompt;
+- 11 tools (search and read node types, read and patch the workflow, name it, run it,
+  read an execution, ask the user, list connections and tables, create a table); no
+  infrastructure, apps or subagents;
+- answers capped at 2048 tokens (a quarter of the window when smaller);
+- tool results cut (old ones hard) and the oldest turns dropped so the conversation fits,
+  always restarting at a plain user message. The stored conversation is not changed.
+
+Prompt and tools take about 2,200 tokens instead of about 7,900.
+
 ## External agents (Codex CLI, OpenCode)
 
 Providers implementing `llm.ExternalAgent` run their own loop. llmflow uses this to work

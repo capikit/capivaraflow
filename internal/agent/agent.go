@@ -332,16 +332,27 @@ func (r *run) loop() error {
 	if r.sub != nil {
 		system, maxIts = r.sub.role.system(), 25
 	}
+	maxOut := 64000
+	window := r.compactFor(provider, model)
+	if window > 0 {
+		tools, system = compactToolList(tools), compactPrompt
+		maxOut = min(2048, window/4)
+	}
 	for it := 0; it < maxIts; it++ {
 		hist, err := r.history()
 		if err != nil {
 			return err
 		}
+		if window > 0 {
+			// Prompt and tools take about a third of a small window; the
+			// answer gets maxOut; the rest (≈3.5 characters a token) is history.
+			hist = fitHistory(hist, max(2000, (window-maxOut)*3/5*7/2-len(system)))
+		}
 		// Models send a few characters at a time; batch them so the event bus,
 		// which drops events for slow listeners, never loses text.
 		text, thinking := newCoalescer(r, "agent.delta"), newCoalescer(r, "agent.thinking")
 		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
-			MaxTokens: 64000, Effort: "high"}, func(ev llm.Event) {
+			MaxTokens: maxOut, Effort: "high"}, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
 				thinking.flush()
