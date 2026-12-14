@@ -110,7 +110,7 @@
 										variant="outline"
 										pressed={on}
 										onPressedChange={() => toggle(q.id, o, q.multiSelect)}
-										class="h-7 rounded-full px-2.5 text-xs data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground"
+										class="h-auto min-h-7 max-w-full rounded-full px-2.5 py-1 text-left text-xs whitespace-normal data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground"
 									>
 										{o}
 									</Toggle>
@@ -125,6 +125,12 @@
 								? answers[q.id]
 								: ''}
 							oninput={(e) => (answers[q.id] = e.currentTarget.value)}
+							onkeydown={(e) => {
+								if (e.key === 'Enter' && !e.isComposing && complete) {
+									e.preventDefault();
+									ed.resolve(it, { approved: true, answers: $state.snapshot(answers) });
+								}
+							}}
 						/>
 					</div>
 				{/each}
