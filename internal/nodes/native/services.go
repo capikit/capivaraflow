@@ -87,7 +87,8 @@ func serviceNode() nodes.Node {
 			if name = strings.ToLower(strings.TrimSpace(name)); name == "" {
 				return nil, errors.New("set the service name")
 			}
-			ctx := c.Ctx()
+			// Revisions this step makes say they came from its workflow.
+			ctx := domain.WithRevisionInfo(c.Ctx(), domain.RevisionInfo{Source: domain.RevisionWorkflow, Actor: c.WorkflowID()})
 			wait, _ := c.Bool("wait", i)
 			ready := func(s domain.Service, action string, changed bool) ([]domain.Item, error) {
 				st := svcs.Status(s)
@@ -113,7 +114,7 @@ func serviceNode() nodes.Node {
 					// The block has no fields for these: keep what the
 					// application was given elsewhere (form, file, CLI).
 					s.Stopped, s.SecretEnv, s.Files = cur.Stopped, cur.SecretEnv, cur.Files
-					s.Health, s.Lifecycle = cur.Health, cur.Lifecycle
+					s.Health, s.Lifecycle, s.RolloutPolicy = cur.Health, cur.Lifecycle, cur.RolloutPolicy
 				}
 				saved, changed, err := svcs.Apply(ctx, s)
 				if err != nil {

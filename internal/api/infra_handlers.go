@@ -86,10 +86,10 @@ func (s *Server) serviceAction(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch action {
 	case "restart":
-		svc, err = s.Orchestrator.Restart(r.Context(), svc.WorkspaceID, svc.ID)
+		svc, err = s.Orchestrator.Restart(revisionCtx(r.Context(), r, domain.RevisionRestart), svc.WorkspaceID, svc.ID)
 	case "stop", "start":
 		svc.Stopped = action == "stop"
-		svc, _, err = s.Orchestrator.Apply(r.Context(), svc)
+		svc, _, err = s.Orchestrator.Apply(revisionCtx(r.Context(), r, ""), svc)
 	}
 	if err != nil {
 		s.fail(w, r, err)
@@ -233,7 +233,7 @@ func (s *Server) saveService(w http.ResponseWriter, r *http.Request) {
 		svc.Name = cur.Name
 	}
 	svc.WorkspaceID, svc.CreatedBy = wsID(r), userFrom(r).ID
-	out, changed, err := s.Infra.SaveService(secretsCtx(r), svc)
+	out, changed, err := s.Infra.SaveService(revisionCtx(secretsCtx(r), r, ""), svc)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -254,7 +254,7 @@ func (s *Server) applyInfra(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	res, err := s.Infra.Apply(secretsCtx(r), wsID(r), userFrom(r).ID, []byte(body.YAML), body.DryRun)
+	res, err := s.Infra.Apply(revisionCtx(secretsCtx(r), r, domain.RevisionYAML), wsID(r), userFrom(r).ID, []byte(body.YAML), body.DryRun)
 	if err != nil {
 		s.fail(w, r, err)
 		return

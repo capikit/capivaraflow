@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		History,
 		MoreHorizontal,
 		Pencil,
 		Play,
@@ -23,6 +24,8 @@
 	import StateDot from './StateDot.svelte';
 	import EventsSection from './EventsSection.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import RevisionsSheet from './RevisionsSheet.svelte';
+	import RolloutNote from './RolloutNote.svelte';
 	import { connectionOptions } from './connections.js';
 	import { act, remove } from './actions.js';
 	import { serviceFromForm, serviceSpecs, serviceToForm, type Values } from './resources.js';
@@ -56,6 +59,12 @@
 		else await api.post(wsPath('/services'), body);
 		await reload();
 	}
+
+	// The revision history sheet (RevisionsSheet.svelte).
+	let history = $state<{ open: boolean; service: ServiceView | null }>({
+		open: false,
+		service: null
+	});
 
 	function replicaState(r: ServiceReplica): string {
 		if (r.ready) return t('Ready');
@@ -124,6 +133,13 @@
 						onclick={() => onlogs(s.name, `/services/${s.id}/logs`)}
 					>
 						<ScrollText data-icon="inline-start" />{t('Logs')}
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => (history = { open: true, service: s })}
+					>
+						<History data-icon="inline-start" /><span class="max-sm:sr-only">{t('History')}</span>
 					</Button>
 					{#if can('edit')}
 						<DropdownMenu.Root>
@@ -238,11 +254,18 @@
 						{s.status.lastError}
 					</p>
 				{/if}
+				<RolloutNote rollout={s.status.rollout} />
 				<EventsSection path={`/services/${s.id}/events`} />
 			</li>
 		{/each}
 	</ul>
 {/if}
+
+<RevisionsSheet
+	bind:open={history.open}
+	service={services?.find((s) => s.id === history.service?.id) ?? history.service}
+	{reload}
+/>
 
 <ResourceSheet
 	bind:open={form.open}

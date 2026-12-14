@@ -43,6 +43,11 @@ type Application struct {
 	Stopped     bool                `yaml:"stopped,omitempty"`
 	Files       []File              `yaml:"files,omitempty"`
 	Lifecycle   `yaml:",inline"`
+	// ProgressDeadline: a rolling update fails when no new copy becomes
+	// ready for this long (default 600); AutoRollback false keeps a failed
+	// update instead of going back to the last revision that worked.
+	ProgressDeadline int   `yaml:"progress_deadline_seconds,omitempty"`
+	AutoRollback     *bool `yaml:"auto_rollback,omitempty"`
 }
 
 // Port is a container port, published on the server when Port is set.
@@ -201,7 +206,8 @@ func ParseApplication(data []byte) (domain.Service, error) {
 		return domain.Service{}, err
 	}
 	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Volumes: volumesIn(f.Volumes),
-		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped, Lifecycle: f.Lifecycle.in()}
+		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped, Lifecycle: f.Lifecycle.in(),
+		RolloutPolicy: domain.RolloutPolicy{ProgressDeadlineSec: f.ProgressDeadline, AutoRollback: f.AutoRollback}}
 	s.Env, s.SecretEnv = envIn(f.Env)
 	s.Files = filesIn(f.Files)
 	if f.Replicas != nil {
@@ -239,7 +245,8 @@ func ParseApplication(data []byte) (domain.Service, error) {
 func ExportApplication(s domain.Service) ([]byte, error) {
 	r := s.Replicas
 	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: envOut(s.Env, s.SecretEnv), Volumes: volumesOut(s.Volumes),
-		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped, Lifecycle: lifecycleOut(s.Lifecycle)}
+		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped, Lifecycle: lifecycleOut(s.Lifecycle),
+		ProgressDeadline: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback}
 	f.Files = filesOut(s.Files)
 	seen := map[int]bool{}
 	for _, p := range s.Ports {
@@ -416,6 +423,14 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
   stop_timeout_seconds: 30        # optional: then killed after this (default 10)
   log_max_size_mb: 10             # optional: each copy's log rotates at this size
   log_max_files: 3                # optional: rotated files kept
+  progress_deadline_seconds: 600  # optional: an update fails when no new copy gets
+                                  # ready for this long (default 600), or when its
+                                  # copies keep crashing
+  auto_rollback: true             # default: a failed update goes back to the last
+                                  # revision that worked; false keeps it (failed)
+
+  Every change to what the copies run is a numbered revision (the last 10 are
+  kept): "llmflow infra apps history web", "llmflow infra apps rollback web".
 
   Health checks, in full (each optional; like Kubernetes probes):
 

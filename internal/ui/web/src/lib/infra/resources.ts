@@ -242,6 +242,25 @@ function probeFromForm(k: ProbeKind, v: Values, firstTarget?: number): Probe | u
 	return p;
 }
 
+/** rolloutFields: when a rolling update has failed and whether it goes back. */
+const rolloutFields: ParamSpec[] = [
+	{
+		name: 'progressDeadlineSec',
+		label: 'Time for an update to get ready (seconds)',
+		type: 'number',
+		placeholder: '600',
+		group: 'Updates',
+		description: 'infra.progressDeadline.help'
+	},
+	{
+		name: 'autoRollback',
+		label: 'Go back to the last working version when an update fails',
+		type: 'boolean',
+		default: true,
+		group: 'Updates'
+	}
+];
+
 // --- applications ------------------------------------------------------------
 
 export function serviceSpecs(
@@ -319,12 +338,13 @@ export function serviceSpecs(
 		{ name: 'memoryMb', label: 'Memory limit per copy (MB)', type: 'number' },
 		{ name: 'cpus', label: 'CPU limit per copy', type: 'number', placeholder: '0.5' },
 		...probeKinds.flatMap(probeFields),
-		...lifecycleFields
+		...lifecycleFields,
+		...rolloutFields
 	];
 }
 
 export function serviceToForm(s?: Service, projectId = ''): Values {
-	if (!s) return { projectId, replicas: 1, network: 'private', restart: 'always' };
+	if (!s) return { projectId, replicas: 1, network: 'private', restart: 'always', autoRollback: true };
 	const h: ServiceHealth = s.health ?? {};
 	// The older one-check form is a readiness check.
 	const readiness = h.readiness ?? (h.path || h.port ? { path: h.path, port: h.port } : undefined);
@@ -350,7 +370,9 @@ export function serviceToForm(s?: Service, projectId = ''): Values {
 		...probeToForm('readiness', readiness, first),
 		...probeToForm('liveness', h.liveness, first),
 		...probeToForm('startup', h.startup, first),
-		...lifecycleToForm(s)
+		...lifecycleToForm(s),
+		progressDeadlineSec: s.progressDeadlineSec || undefined,
+		autoRollback: s.autoRollback !== false
 	};
 }
 
@@ -383,7 +405,9 @@ export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
 		memoryMb: num(v.memoryMb),
 		cpus: num(v.cpus),
 		stopped: cur?.stopped ?? false,
-		...lifecycleFromForm(v)
+		...lifecycleFromForm(v),
+		progressDeadlineSec: num(v.progressDeadlineSec),
+		autoRollback: v.autoRollback === false ? false : undefined
 	};
 }
 

@@ -108,7 +108,8 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	if err := r.approveInfra(check.Message, lineDiff(string(before), string(after))); err != nil {
 		return nil, err
 	}
-	res, err := i.Apply(r.ctx, r.wsID, r.user.ID, data, false)
+	actx := domain.WithRevisionInfo(r.ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
+	res, err := i.Apply(actx, r.wsID, r.user.ID, data, false)
 	if err != nil {
 		return nil, err
 	}

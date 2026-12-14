@@ -236,6 +236,8 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/events", s.need(domain.ActView, s.objectEvents(domain.EventKindApplication, "sid")))
 					r.Put("/", s.need(domain.ActEdit, s.saveService))
 					r.Post("/{action:restart|stop|start}", s.need(domain.ActEdit, s.serviceAction))
+					r.Get("/revisions", s.need(domain.ActView, s.serviceRevisions))
+					r.Post("/rollback", s.need(domain.ActEdit, s.rollbackService))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteService))
 				})
 				r.Post("/services", s.need(domain.ActEdit, s.saveService))

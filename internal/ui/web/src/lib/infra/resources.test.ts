@@ -102,4 +102,17 @@ describe('application form', () => {
 		expect(back.env.map((r: any) => r.source)).toEqual(['connection', 'value']);
 		expect(back.files[1].source).toEqual('connection');
 	});
+	it('keeps the rollout settings, leaving the defaults out', () => {
+		const fresh = serviceToForm();
+		expect(fresh.autoRollback).toBe(true);
+		const s = serviceFromForm({ ...fresh, name: 'a', image: 'x' });
+		expect(s.progressDeadlineSec).toBeUndefined();
+		expect(s.autoRollback).toBeUndefined();
+		const off = serviceFromForm({ name: 'a', image: 'x', progressDeadlineSec: '120', autoRollback: false });
+		expect(off.progressDeadlineSec).toBe(120);
+		expect(off.autoRollback).toBe(false);
+		const back = serviceToForm({ ...(off as any), status: undefined });
+		expect(back.progressDeadlineSec).toBe(120);
+		expect(back.autoRollback).toBe(false);
+	});
 });

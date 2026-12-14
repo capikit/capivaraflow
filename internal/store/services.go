@@ -40,6 +40,7 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 	changed := true
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var cur serviceRow
+		var prevSpec *domain.Service
 		isNew := false
 		err := tx.NewSelect().Model(&cur).Where("workspace_id = ? AND name = ?", svc.WorkspaceID, svc.Name).Scan(ctx)
 		t := now()
@@ -54,13 +55,29 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 			if svc.ProjectID == "" {
 				svc.ProjectID = prev.ProjectID
 			}
-			if svc.RestartedAt == nil {
+			if svc.RestartedAt == nil && !domain.IsRollback(ctx) {
 				svc.RestartedAt = prev.RestartedAt
 			}
 			if prev.SameDesired(svc) {
 				out, changed = prev, false
 				return nil
 			}
+			prevSpec = &prev
+		}
+		// A change to what the replicas run is a new revision.
+		newRevision := prevSpec == nil || prevSpec.TemplateHash() != svc.TemplateHash() || prevSpec.Revision == 0
+		if newRevision {
+			cur := 0
+			if prevSpec != nil {
+				cur = prevSpec.Revision
+			}
+			n, err := nextRevision(ctx, tx, svc.ID, cur)
+			if err != nil {
+				return err
+			}
+			svc.Revision = n
+		} else {
+			svc.Revision = prevSpec.Revision
 		}
 		if err := claimVolumes(ctx, tx, svc.WorkspaceID, svc.Volumes); err != nil {
 			return err
@@ -79,6 +96,12 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 		}
 		if err := setCredentialRefs(ctx, tx, svc.WorkspaceID, "application", svc.ID, svc.Name, svc.Secrets()); err != nil {
 			return err
+		}
+		if newRevision {
+			info, _ := domain.RevisionInfoFrom(ctx)
+			if err := recordRevision(ctx, tx, prevSpec, svc, info, t); err != nil {
+				return err
+			}
 		}
 		out = row.toDomain()
 		return nil
@@ -124,6 +147,9 @@ func (s *Store) DeleteService(ctx context.Context, workspaceID, id string) error
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return domain.ErrNotFound
+	}
+	if _, err := s.db.NewDelete().Model((*serviceRevisionRow)(nil)).Where("service_id = ?", id).Exec(ctx); err != nil {
+		return err
 	}
 	return clearCredentialRefs(ctx, s.db, id)
 }

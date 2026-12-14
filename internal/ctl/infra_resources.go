@@ -374,6 +374,8 @@ they are "application:" (see: llmflow ctl explain application).`,
 		appActionCmd("stop", "Stop an application (its containers go; the definition stays)", "stopping"),
 		appActionCmd("start", "Start a stopped application", "starting"),
 		appScaleCmd(),
+		appHistoryCmd(),
+		appRollbackCmd(),
 	)
 	return cmd
 }
@@ -389,10 +391,17 @@ func dash(s string) string {
 // latest definition and is ready (none when it is stopped).
 func waitReady(ctx context.Context, c *Client, name string, timeout time.Duration) (serviceView, error) {
 	deadline := time.Now().Add(timeout)
+	started := 0
 	for {
 		s, err := c.service(ctx, name)
 		if err != nil {
 			return s, err
+		}
+		if started == 0 {
+			started = s.Revision
+		}
+		if msg := rolloutProblem(s, started); msg != "" { // infra_revisions.go
+			return s, fmt.Errorf("%s: %s", name, msg)
 		}
 		running := 0
 		for _, r := range s.Status.Replicas {
@@ -420,6 +429,13 @@ func waitReady(ctx context.Context, c *Client, name string, timeout time.Duratio
 
 func printStatus(s serviceView) {
 	fmt.Printf("%s: %s, image %s, restarts %d\n", s.Name, readiness(s), s.Image, s.Status.Restarts)
+	if ro := s.Status.Rollout; ro != nil {
+		fmt.Printf("revision %d: %s", ro.Revision, ro.State)
+		if ro.Reason != "" {
+			fmt.Printf(" (%s)", ro.Reason)
+		}
+		fmt.Println()
+	}
 	if s.Status.LastError != "" {
 		fmt.Println("error:", s.Status.LastError)
 	}

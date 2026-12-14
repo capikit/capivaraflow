@@ -118,7 +118,7 @@ internal/userdata       the users' own data: tables in an SQLite file per worksp
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit)
 internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
-internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)
+internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
 internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start

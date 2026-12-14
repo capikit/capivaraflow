@@ -199,6 +199,9 @@ stop_signal: SIGQUIT          # default: the image's STOPSIGNAL, else SIGTERM
 stop_timeout_seconds: 30      # grace period before the kill (default 10)
 log_max_size_mb: 20           # log rotation (default 10 MB x 3 files)
 log_max_files: 5
+progress_deadline_seconds: 600 # an update fails when no new copy gets ready for this long
+auto_rollback: false          # default true: a failed update goes back to the last
+                              # revision that completed
 ```
 
 `health: {path: /health, port: 80}` is the short form of an HTTP readiness check (the
@@ -254,6 +257,8 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra apps status NAME` | copies, containers, port addresses and last error; `--wait` until every copy runs the latest definition and is ready (`--timeout`, fails after it) |
 | `infra apps scale NAME COPIES` | set the replicas (keeps every other field); `--wait` |
 | `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
+| `infra apps history NAME` | the application's revisions (`GET /services/{id}/revisions`): number (`*` current), when, who, source (form, cli, yaml, workflow, assistant, restart, rollback, auto-rollback), rollout state, image, what changed; `-o json\|yaml` with each full definition |
+| `infra apps rollback NAME [--to N]` | bring back an earlier revision (default the one before) as a new revision (`POST /services/{id}/rollback {"revision": N}`); copies and stopped state stay; `--wait` |
 | `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
 | `infra apps describe NAME` | like `kubectl describe`: the definition (image, copies, ports, volumes, checks, limits), the live state (each copy, ports, last error) and the last 30 events, oldest first (`GET /services/{id}`, `GET /services/{id}/events`) |
 | `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |

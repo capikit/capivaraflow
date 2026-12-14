@@ -48,6 +48,11 @@ type Service struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of the replicas.
 	Lifecycle
+	// RolloutPolicy: when a rolling update has failed and whether it goes
+	// back (see revision.go).
+	RolloutPolicy
+	// Revision is the number of the current revision (set by the store).
+	Revision int `json:"revision,omitempty"`
 }
 
 // ServicePort publishes a container port on a stable server port.
@@ -89,6 +94,8 @@ type ServiceStatus struct {
 	// HealthRestarts counts the restarts failed liveness or startup checks
 	// caused (also counted in Restarts).
 	HealthRestarts int `json:"healthRestarts,omitempty"`
+	// Rollout is the state of the current revision's rollout.
+	Rollout *RolloutStatus `json:"rollout,omitempty"`
 }
 
 // ServiceReplica is one container of a service.
@@ -170,6 +177,9 @@ func (s *Service) Normalize() error {
 	if err := s.Lifecycle.normalize(); err != nil {
 		return err
 	}
+	if err := s.RolloutPolicy.normalize(); err != nil {
+		return err
+	}
 	for _, v := range s.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
@@ -231,5 +241,6 @@ func desiredView(s Service) any {
 		Restart  string
 		Stopped  bool
 		Health   *ServiceHealth
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health}
+		Rollout  RolloutPolicy
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy}
 }

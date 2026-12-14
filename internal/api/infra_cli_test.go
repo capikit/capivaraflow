@@ -57,6 +57,8 @@ func infraCLIServer(t *testing.T) {
 			r.Get("/logs", s.serviceLogs)
 			r.Put("/", s.saveService)
 			r.Post("/{action:restart|stop|start}", s.serviceAction)
+			r.Get("/revisions", s.serviceRevisions)
+			r.Post("/rollback", s.rollbackService)
 			r.Delete("/", s.deleteService)
 		})
 		r.Get("/routes", s.listRoutes)

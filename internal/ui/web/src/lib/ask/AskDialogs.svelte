@@ -22,7 +22,8 @@
 </script>
 
 <AlertDialog.Root open={!!c} onOpenChange={(o) => !o && c && done(false)}>
-	<AlertDialog.Content>
+	<!-- Above sheets: a confirmation can be asked from inside one. -->
+	<AlertDialog.Content class="z-[60]">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{c?.title}</AlertDialog.Title>
 			{#if c?.body}<AlertDialog.Description>{c.body}</AlertDialog.Description>{/if}

@@ -82,7 +82,8 @@ type state struct {
 	healthRestarts int
 	lastRestart    time.Time
 
-	ev eventState // for the event history; only the control loop uses it
+	ev      eventState // for the event history; only the control loop uses it
+	rollout rollout    // the current revision's (rollout.go)
 }
 
 type listener struct {
@@ -145,7 +146,8 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 	for _, svc := range svcs {
 		wanted[svc.ID] = true
 		st := o.stateOf(svc)
-		if err := o.reconcileOne(ctx, st, bySvc[svc.ID]); err != nil {
+		err := o.reconcileOne(ctx, st, bySvc[svc.ID])
+		if err != nil {
 			o.mu.Lock()
 			st.lastError = err.Error()
 			st.failures++
@@ -154,6 +156,7 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 			o.log.Warn("orchestrator", "service", svc.Name, "error", err)
 			o.noteError(st, err)
 		}
+		o.checkRollout(ctx, st, err == nil) // rollout.go
 	}
 	// Containers of deleted services go away, and so do their ports.
 	for id, list := range bySvc {
@@ -619,6 +622,7 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 		return s
 	}
 	s.Restarts, s.LastError, s.HealthRestarts = st.restarts, st.lastError, st.healthRestarts
+	s.Rollout = rolloutStatus(st, svc)
 	s.Replicas = append(s.Replicas, st.replicas...)
 	hash := svc.SpecHash()
 	for _, r := range st.replicas {

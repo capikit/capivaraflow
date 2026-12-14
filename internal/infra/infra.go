@@ -79,7 +79,9 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 			svc.ProjectID = cur.ProjectID
 		}
 		svc.CreatedBy, svc.WorkflowID = cur.CreatedBy, cur.WorkflowID
-		keepRestart(&svc, cur)
+		if !domain.IsRollback(ctx) { // a rollback brings back the revision's restart as it was
+			keepRestart(&svc, cur)
+		}
 		before = cur.Secrets()
 	}
 	if err := svc.Normalize(); err != nil {
@@ -196,6 +198,7 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		return Result{}, err
 	}
 	res := Result{Kind: kind, DryRun: dryRun}
+	ctx = withSource(ctx, domain.RevisionYAML, userID) // revisions.go
 	done := func(exists, same bool) (Result, error) {
 		switch {
 		case same:

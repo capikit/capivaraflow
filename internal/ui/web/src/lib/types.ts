@@ -104,6 +104,16 @@ export interface ServiceStatus {
 	desired: number; ready: number; updating: boolean; restarts: number; lastError?: string;
 	replicas: ServiceReplica[]; endpoints: { address: string; target: number; error?: string }[];
 	healthRestarts?: number;
+	/** The current revision's rollout. */
+	rollout?: RolloutStatus;
+}
+export type RolloutState = 'progressing' | 'complete' | 'failed' | 'rolled-back';
+export interface RolloutStatus { revision: number; state: RolloutState; reason?: string; restoredFrom?: number }
+/** One numbered definition of an application (the last 10 are kept). */
+export interface ServiceRevision {
+	id: string; serviceId: string; number: number; spec: Service; template: string;
+	source: string; actor?: string; actorName?: string; changes: string[]; restoredFrom?: number;
+	state: Exclude<RolloutState, 'rolled-back'>; reason?: string; createdAt: string;
 }
 /** A health check of an application's copies (a Kubernetes probe, simplified). */
 export interface Probe {
@@ -124,6 +134,11 @@ export interface Service {
 	memoryMb?: number; cpus?: number; health?: ServiceHealth; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
 	stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number;
+	/** A rolling update fails when no new copy gets ready for this long (default 600). */
+	progressDeadlineSec?: number;
+	/** false: a failed update stays; absent: it goes back to the last complete revision. */
+	autoRollback?: boolean;
+	revision?: number;
 }
 /** A field of a connection, by the connection's name. */
 export interface SecretRef { secret: string; key: string }

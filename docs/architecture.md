@@ -334,6 +334,30 @@ orchestrator keeps it running:
   ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
   once the new ones are ready, so the application never goes down;
+- **revisions and rollbacks**, like a Deployment's ReplicaSet history (`kubectl rollout
+  history/undo`): every change to what the replicas run (`Service.TemplateHash`: the
+  spec hash plus ports, checks, restart policy and configuration references; not
+  replicas, stopped or the rollout policy) is recorded by `store.SaveService`, in the
+  same transaction, as a numbered revision in `service_revisions` (whole definition,
+  secret references only; source and actor from `domain.WithRevisionInfo` on the
+  context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
+  what changed; rollout state). The last 10 are kept; a definition that comes back
+  replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet, and
+  migration `20261216000110` gave existing applications revision 1.
+  `infra.Manager.Rollback` (`POST /services/{id}/rollback`, `llmflow infra apps
+  rollback`) applies an older revision's definition, keeping replicas, stopped and the
+  rollout policy, and its restart time as it was, so the replicas it had match again;
+- **rollout tracking and automatic rollback** (`internal/orchestrator/rollout.go`):
+  after each pass the current revision's rollout is `progressing` until every desired
+  replica runs it and is ready (`complete`); it `failed` when no new replica became
+  ready for `progressDeadlineSec` (default 600, Kubernetes' progressDeadlineSeconds) or
+  its replicas restarted `CrashLoopRestarts` (3) times. The state is kept on the
+  revision row. A failed rollout is audited and, unless `autoRollback: false`, goes back
+  to the newest earlier revision that completed (never to an unproven one): that
+  makes a new revision (source `auto-rollback`, with the reason), the old replicas match
+  it again and the failed new ones are retired as outdated. The status shows `rollout`
+  (`progressing`, `complete`, `failed`, or `rolled-back` with the reason and the
+  revision brought back);
 - each published port is a listener owned by llmflow (127.0.0.1, or all interfaces when
   `public`) that spreads connections over the ready replicas
   (`container.Engine.Dial`), so replicas need no host ports of their own;
