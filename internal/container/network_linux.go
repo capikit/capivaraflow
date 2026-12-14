@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -39,13 +40,17 @@ import (
 //     no root, bridge, veth or iptables is needed (like slirp4netns or
 //     pasta, but inside the binary).
 //
-// Connections are terminated and opened again by the stack, so a container
-// sees peers on its network as the gateway address.
+// TCP connections are terminated and opened again by the stack, so a
+// container sees TCP peers on its network as the gateway address. UDP between
+// containers keeps the sender's address: the stack relays each flow through
+// a pair of endpoints, one facing the sender as the receiver's address and
+// one facing the receiver as the sender's address (the NICs spoof).
 
 const (
 	netMTU      = 1500
-	netBase     = "10.89.0.0/16" // one /24 per network
-	udpIdle     = 60 * time.Second
+	netBase     = "10.89.0.0/16"   // one /24 per network
+	udpIdle     = 60 * time.Second // a UDP flow with no datagram either way expires
+	maxUDPFlows = 512              // concurrent UDP flows per network (each holds two 64 KiB buffers)
 	dnsTimeout  = 4 * time.Second
 	dialTimeout = 10 * time.Second
 )
@@ -72,6 +77,8 @@ type vnet struct {
 	gw     netip.Addr
 	st     *stack.Stack
 	log    *slog.Logger
+
+	udpFlows atomic.Int32 // relayed UDP flows open now
 
 	mu      sync.Mutex
 	nextNIC tcpip.NICID
@@ -242,14 +249,28 @@ func (v *vnet) lookup(name string) []netip.Addr {
 }
 
 func (v *vnet) isMember(ip netip.Addr) bool {
+	_, ok := v.memberNIC(ip)
+	return ok
+}
+
+// memberNIC returns the NIC of the container holding an address.
+func (v *vnet) memberNIC(ip netip.Addr) (tcpip.NICID, bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for _, m := range v.members {
 		if m.ip == ip {
-			return true
+			return m.nic, true
 		}
 	}
-	return false
+	return 0, false
+}
+
+var allNets = netip.MustParsePrefix(netBase)
+
+// elsewhere reports whether an address belongs to another llmflow network:
+// networks are isolated from each other, so it is never relayed.
+func (v *vnet) elsewhere(ip netip.Addr) bool {
+	return allNets.Contains(ip) && !v.prefix.Contains(ip)
 }
 
 // blocked are destinations a container may not reach through the server:
@@ -266,7 +287,7 @@ func (v *vnet) handleTCP(r *tcp.ForwarderRequest) {
 	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
 	defer cancel()
 	switch {
-	case dst.Addr() == v.gw || blocked(dst.Addr()):
+	case dst.Addr() == v.gw || blocked(dst.Addr()) || v.elsewhere(dst.Addr()):
 		err = errors.New("refused")
 	case v.prefix.Contains(dst.Addr()):
 		if !v.isMember(dst.Addr()) {
@@ -298,53 +319,143 @@ func (v *vnet) handleTCP(r *tcp.ForwarderRequest) {
 	}()
 }
 
+// handleUDP takes the first datagram of a new flow (a source and
+// destination address and port pair the stack has no endpoint for yet).
+// Returning true without creating an endpoint drops it.
 func (v *vnet) handleUDP(r *udp.ForwarderRequest) bool {
 	id := r.ID()
 	dst := id.Local
-	if blocked(dst.Addr()) || (v.prefix.Contains(dst.Addr()) && !(dst.Addr() == v.gw && dst.Port() == 53)) {
-		return true // dropped: no UDP between containers yet
+	toDNS := dst.Addr() == v.gw && dst.Port() == 53
+	var peer tcpip.NICID
+	switch {
+	case blocked(dst.Addr()) || v.elsewhere(dst.Addr()) || (dst.Addr() == v.gw && !toDNS):
+		return true
+	case v.prefix.Contains(dst.Addr()) && !toDNS:
+		nic, ok := v.memberNIC(dst.Addr())
+		if !ok || dst.Addr() == id.Remote.Addr() {
+			return true
+		}
+		peer = nic
+	}
+	if v.udpFlows.Add(1) > maxUDPFlows {
+		v.udpFlows.Add(-1)
+		return true // full: dropped, the sender retries or gives up
+	}
+	started := false
+	defer func() {
+		if !started {
+			v.udpFlows.Add(-1)
+		}
+	}()
+	var out net.Conn
+	if peer != 0 {
+		c, err := v.dialPeerUDP(peer, id.Remote, dst)
+		if err != nil {
+			return true
+		}
+		out = c
 	}
 	var wq waiter.Queue
 	ep, terr := r.CreateEndpoint(&wq)
 	if terr != nil {
+		if out != nil {
+			out.Close()
+		}
 		return true
 	}
 	in := gonet.NewUDPConn(&wq, ep)
-	if dst.Addr() == v.gw {
-		go v.serveDNS(in)
+	if toDNS {
+		started = true
+		go func() {
+			defer v.udpFlows.Add(-1)
+			v.serveDNS(in)
+		}()
 		return true
 	}
-	out, err := net.Dial("udp4", dst.String())
-	if err != nil {
-		in.Close()
-		return true
+	if out == nil {
+		c, err := net.Dial("udp4", dst.String())
+		if err != nil {
+			in.Close()
+			return true
+		}
+		out = c
 	}
-	go relayUDP(in, out)
+	started = true
+	go func() {
+		defer v.udpFlows.Add(-1)
+		relayUDP(in, out)
+	}()
 	return true
 }
 
-// relayUDP copies datagrams both ways until the flow is idle.
-func relayUDP(in *gonet.UDPConn, out net.Conn) {
+// dialPeerUDP opens the endpoint that faces the receiving container (on its
+// NIC) as the sender, so the receiver sees the sender's own address and
+// port, and its replies to them come back here. Address and port reuse let
+// one sender port talk to many peers, one endpoint per pair.
+func (v *vnet) dialPeerUDP(nic tcpip.NICID, from, to netip.AddrPort) (*gonet.UDPConn, error) {
+	var wq waiter.Queue
+	ep, terr := v.st.NewEndpoint(udp.ProtocolNumber, ipv4.ProtocolNumber, &wq)
+	if terr != nil {
+		return nil, errors.New(terr.String())
+	}
+	so := ep.SocketOptions()
+	so.SetReuseAddress(true)
+	so.SetReusePort(true)
+	if terr = so.SetBindToDevice(int32(nic)); terr == nil {
+		terr = ep.Bind(tcpip.FullAddress{NIC: nic, Addr: from.Addr(), Port: from.Port()})
+	}
+	if terr == nil {
+		terr = ep.Connect(tcpip.FullAddress{NIC: nic, Addr: to.Addr(), Port: to.Port()})
+	}
+	if terr != nil {
+		ep.Close()
+		return nil, errors.New(terr.String())
+	}
+	return gonet.NewUDPConn(&wq, ep), nil
+}
+
+// relayUDP copies datagrams both ways until the flow has been idle (no
+// datagram in either direction) for udpIdle, so a one-way flow such as logs
+// or metrics lives as long as it sends. A refused datagram (nothing
+// listening yet) does not end the flow.
+func relayUDP(in, out net.Conn) {
 	defer in.Close()
 	defer out.Close()
+	var last atomic.Int64
+	last.Store(time.Now().UnixNano())
 	done := make(chan struct{}, 2)
 	cp := func(dst, src net.Conn) {
+		defer func() { done <- struct{}{} }()
 		buf := make([]byte, 65535)
 		for {
 			_ = src.SetReadDeadline(time.Now().Add(udpIdle))
 			n, err := src.Read(buf)
 			if err != nil {
-				break
+				var ne net.Error
+				switch {
+				case errors.As(err, &ne) && ne.Timeout():
+					if time.Since(time.Unix(0, last.Load())) < udpIdle {
+						continue
+					}
+					return
+				case refused(err):
+					continue
+				}
+				return
 			}
-			if _, err := dst.Write(buf[:n]); err != nil {
-				break
-			}
+			last.Store(time.Now().UnixNano())
+			_, _ = dst.Write(buf[:n]) // a datagram that cannot be sent is lost, as UDP allows
 		}
-		done <- struct{}{}
 	}
 	go cp(out, in)
 	go cp(in, out)
 	<-done
+}
+
+// refused reports an ICMP port unreachable answer to an earlier datagram,
+// from the host's sockets or from the stack's.
+func refused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "refused")
 }
 
 // serveDNS answers the queries of one container flow to the gateway.

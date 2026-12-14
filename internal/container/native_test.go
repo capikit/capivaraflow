@@ -335,6 +335,25 @@ func TestPrivateNetwork(t *testing.T) {
 	if line != "hello from web\n" {
 		t.Fatalf("published port answered %q", line)
 	}
+	// UDP between containers, by name and by address, with the sender's
+	// address kept and a reply; another network cannot reach it.
+	if _, err := n.Run(ctx, Spec{Name: "dns-1", Image: "test/app:1", Cmd: []string{"/bin/app", "udp-serve", "5353"},
+		Network: "team", Hostname: "dns-1"}); err != nil {
+		t.Fatal(err)
+	}
+	udpInfo, _ := n.Inspect(ctx, "dns-1")
+	for _, target := range []string{"dns-1:5353", udpInfo.IP + ":5353"} {
+		res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "udp-send", target, "ping"}, Network: "team"})
+		me, _, _ := strings.Cut(strings.TrimPrefix(res.Stdout, "me="), " ")
+		if !strings.HasPrefix(me, "10.89.") ||
+			!strings.Contains(res.Stdout, "reply=dns-1 saw "+me+": ping") {
+			t.Fatalf("udp to %s: %+v", target, res)
+		}
+	}
+	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "udp-send", udpInfo.IP + ":5353", "ping"}, Network: "other"})
+	if res.ExitCode == 0 {
+		t.Fatalf("another network reached a container over UDP: %+v", res)
+	}
 	// A stopped container leaves the network.
 	if err := n.Stop(ctx, "api-1", 5*time.Second); err != nil {
 		t.Fatal(err)

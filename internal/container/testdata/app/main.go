@@ -63,6 +63,39 @@ func main() {
 			fmt.Fprintf(c, "hello from %s\n", os.Getenv("HOSTNAME"))
 			c.Close()
 		}
+	case "udp-serve": // udp-serve <port>: answers each datagram with who sent it
+		pc, err := net.ListenPacket("udp4", ":"+os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		buf := make([]byte, 2048)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			ip, _, _ := net.SplitHostPort(from.String())
+			pc.WriteTo([]byte(fmt.Sprintf("%s saw %s: %s", os.Getenv("HOSTNAME"), ip, buf[:n])), from)
+		}
+	case "udp-send": // udp-send <host:port> <text>: sends until answered
+		c, err := net.Dial("udp4", os.Args[2])
+		if err != nil {
+			fmt.Println("error:", err)
+			os.Exit(1)
+		}
+		me, _, _ := net.SplitHostPort(c.LocalAddr().String())
+		buf := make([]byte, 2048)
+		for range 20 {
+			c.Write([]byte(os.Args[3]))
+			c.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+			if n, err := c.Read(buf); err == nil {
+				fmt.Printf("me=%s reply=%s\n", me, buf[:n])
+				return
+			}
+		}
+		fmt.Println("error: no answer")
+		os.Exit(1)
 	case "exit":
 		os.Exit(7)
 	case "get": // get <host:port>: the first line the server sends

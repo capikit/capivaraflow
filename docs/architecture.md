@@ -160,8 +160,16 @@ services) through `container.Engine`. Two implementations, picked by `container_
     root of the container's user namespace. Init passes the descriptor to the engine over
     `ctl.sock`, and the engine runs a user-space TCP/IP stack (gVisor's netstack,
     `network_linux.go`) per network, one subnet of `10.89.0.0/16` each. That stack:
-    - routes between the network's containers (it terminates each connection and opens
-      it again, so peers see the gateway address);
+    - routes between the network's containers. TCP is terminated and opened again, so
+      peers see the gateway address. UDP keeps the sender's address and port: each
+      flow (sender and receiver address and port) is relayed through two stack
+      endpoints, one facing the sender as the receiver and one facing the receiver as
+      the sender, so replies find their way back. A flow expires after 60 seconds
+      with no datagram either way (one-way flows such as logs live while they send),
+      and a network holds at most 512 UDP flows at once (peers, DNS and internet);
+      new flows past that are dropped;
+    - keeps networks apart: an address of another llmflow network (`10.89.0.0/16`
+      outside its own subnet) is refused, for TCP and UDP;
     - answers DNS on the gateway: container names, hostnames and aliases, and anything
       else from the server's resolvers;
     - carries outbound traffic through ordinary sockets of the llmflow process, with no

@@ -135,6 +135,11 @@ the step's *Logs* tab.
     host-network containers is read-only.
   Treat container code as code run by the llmflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
+- On a private network a container reaches the network's own containers (TCP and
+  UDP) and the internet through the llmflow process, but never the server's loopback
+  or link-local addresses (cloud metadata), multicast, non-IPv4 destinations, or
+  another llmflow network's subnet. Relayed UDP flows expire after 60 idle seconds and
+  are capped per network, so one container cannot hold unbounded flows.
 - Service ports listen on 127.0.0.1 unless marked public (all interfaces). Publishing
   one is a `write` action of the Service node and is audited.
 - Code in container languages runs without network (unless the runtime
