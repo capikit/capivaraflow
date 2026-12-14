@@ -111,7 +111,7 @@ internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling)
-internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
+internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files), native/ (integrations)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database

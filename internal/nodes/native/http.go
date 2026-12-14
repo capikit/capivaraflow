@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
+	"llmflow/internal/nodes/core"
 )
 
 func httpRequest() nodes.Node {
@@ -34,12 +37,14 @@ func httpRequest() nodes.Node {
 			{Name: "raw", Label: "Raw body", Type: nodes.TString, Multiline: true, ShowIf: map[string][]string{"bodyType": {"raw"}}},
 			{Name: "contentType", Label: "Content-Type", Type: nodes.TString, ShowIf: map[string][]string{"bodyType": {"raw"}}, Placeholder: "text/plain"},
 			{Name: "splitArray", Label: "Split JSON arrays into items", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "asFile", Label: "Save the response as a file", Type: nodes.TBoolean, Default: false, NoExpr: true,
+				Description: "For downloads (PDF, images, spreadsheets): the body goes to a file field instead of being read as JSON or text."},
 			{Name: "fullResponse", Label: "Include status and headers", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			{Name: "neverError", Label: "Do not fail on 4xx/5xx", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 60, NoExpr: true},
 			concurrencyParam(),
 		},
-		AgentHints: `Runs once per input item. JSON responses: an object becomes one item; an array becomes one item per element when splitArray=true. Text responses become {"data": "..."}. Example: {"method":"POST","url":"https://api.example.com/x","bodyType":"json","json":"{\"id\": {{ $json.id }}}"}. For auth, set the node "credential" to a credential id of type httpBearer/httpHeader/httpBasic/httpQuery (ask the user to create it with request_credential). Never put secrets in params.`,
+		AgentHints: `Runs once per input item. JSON responses: an object becomes one item; an array becomes one item per element when splitArray=true. Text responses become {"data": "..."}. asFile=true puts the body in a file object at "file" ({fileName, mimeType, size, data Base64}; see Read a file) for downloads. Example: {"method":"POST","url":"https://api.example.com/x","bodyType":"json","json":"{\"id\": {{ $json.id }}}"}. For auth, set the node "credential" to a credential id of type httpBearer/httpHeader/httpBasic/httpQuery (ask the user to create it with request_credential). Never put secrets in params.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		credType, cred, err := c.Credential()
 		if err != nil {
@@ -50,6 +55,7 @@ func httpRequest() nodes.Node {
 		split, _ := c.Bool("splitArray", 0)
 		full, _ := c.Bool("fullResponse", 0)
 		never, _ := c.Bool("neverError", 0)
+		asFile, _ := c.Bool("asFile", 0)
 		out, err := perItem(c, intParam(c, "concurrency", 1), func(i int, _ domain.Item) ([]domain.Item, error) {
 			method, _ := c.String("method", i)
 			rawURL, err := c.String("url", i)
@@ -126,6 +132,16 @@ func httpRequest() nodes.Node {
 			raw, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
 			if err != nil {
 				return nil, err
+			}
+			if asFile && (resp.StatusCode < 400 || never) {
+				if len(raw) > core.FileMaxBytes {
+					return nil, fmt.Errorf("the download is larger than %d MB", core.FileMaxBytes>>20)
+				}
+				it := domain.Item{"file": core.NewFile(downloadName(resp, u), resp.Header.Get("Content-Type"), raw)}
+				if full {
+					it["statusCode"] = resp.StatusCode
+				}
+				return []domain.Item{it}, nil
 			}
 			var parsed any
 			isJSON := strings.Contains(resp.Header.Get("Content-Type"), "json") || json.Valid(bytes.TrimSpace(raw))
@@ -216,4 +232,15 @@ func truncate(s string, n int) string {
 		return s[:n] + "…"
 	}
 	return s
+}
+
+// downloadName is the file name a server suggests, else the URL's last part.
+func downloadName(resp *http.Response, u *url.URL) string {
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil && params["filename"] != "" {
+		return path.Base(params["filename"])
+	}
+	if b := path.Base(u.Path); b != "." && b != "/" && b != "" {
+		return b
+	}
+	return "download"
 }

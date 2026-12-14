@@ -8,6 +8,7 @@
 	import { editorUI } from './context';
 	import { LAYOUT } from './editor.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { dict } from '#lib/i18n/dict.js';
 	import type { GraphNode, ExecStatus } from '#lib/types.js';
 
 	let { id, data, selected }: { id: string; data: { node: GraphNode }; selected?: boolean } =
@@ -41,6 +42,8 @@
 	);
 	const lines = $derived(summary(nt, n, t));
 	const pct = (i: number, total: number) => ((i + 1) / (total + 1)) * 100;
+	// Port names with a translation (port.onlyA…) read as words on the canvas.
+	const portText = (p: string) => (dict['port.' + p] ? t('port.' + p) : p);
 </script>
 
 <!-- Steps read left to right: inputs enter at the left edge, outputs leave at
@@ -160,7 +163,7 @@
 					class="pointer-events-none absolute right-[calc(100%+9px)] -translate-y-full text-[10px] text-muted-foreground"
 					style="top:{pct(i, inputs.length)}%"
 				>
-					{port.replace('input', '')}
+					{portText(port.replace('input', ''))}
 				</span>
 			{/if}
 		{/each}
@@ -193,7 +196,7 @@
 									: 'text-muted-foreground'
 						)}
 					>
-						{label}
+						{portText(label)}
 					</span>
 				{/if}
 				{#if !connected.has(port)}

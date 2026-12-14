@@ -100,6 +100,51 @@ and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 30
 characters each. `TestAILocalModel` runs the steps against a real server when
 `LLMFLOW_TEST_LLM_URL` and `LLMFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
 
+## Built-in data nodes
+
+The data nodes in [`internal/nodes/core/transform*.go`](../internal/nodes/core/) are the
+building blocks the assistant combines instead of writing Code. Each runs per item unless
+noted, keeps the item's other fields, and writes its result to a field it names by default
+(changeable with "Result field").
+
+| Type | Name | What it does |
+|---|---|---|
+| `core.splitOut` | Expand list | One item per element of a list field: the element alone, the original fields plus the element, or the element under a name; optional position field; keep items with empty lists |
+| `core.summarize` | Group and summarize | Groups by one or more fields; per group: count, count distinct, sum, average, min, max, first, last, join as text, list, distinct list |
+| `core.dedupe` | Remove duplicates | Compares all fields, chosen fields or all but some; keeps first or last; optional case-insensitive; removed items go to the `duplicates` output |
+| `core.rename` | Rename fields | From → to with dot paths (moves fields in and out of objects), plus an optional regular-expression rename, top level or nested |
+| `core.compare` | Compare lists | Inputs `a` and `b` matched by key fields; outputs `onlyA`, `onlyB`, `same`, `different` (with the changed dot paths) |
+| `core.datetime` | Date and time | Now, read, format (presets or `DD/MM/YYYY`-style patterns), add/subtract, difference in a unit, start/end of minute…year, change time zone, extract a part. Time zones are embedded (`time/tzdata`) |
+| `core.crypto` | Encode and hash | MD5/SHA-1/SHA-256/384/512 hashes and HMAC (hex or Base64), random strings, UUIDs, Base64, URL and hex encode/decode |
+| `core.jwt` | Signed token (JWT) | Create, check or read HS256/384/512 tokens; failed checks go to the `invalid` output |
+| `core.html` | Read HTML | CSS selectors (text, attribute, inner or outer HTML, first or all matches) to fields, or a page to plain text |
+| `core.xml` | XML | XML text ↔ object (`@attr` attributes, `#text` text, repeated elements as lists) |
+| `core.markdown` | Markdown | Markdown → HTML (GitHub-style tables, task lists; raw HTML dropped unless allowed) and HTML → Markdown |
+| `core.csv` | CSV | CSV text → one item per row (separator, header row, numbers, loose quotes) and items → CSV text |
+| `core.json` | JSON text | JSON text → object (into a field, onto the item, or one item per list element) and back |
+| `core.fileMake` | Make a file | Text, JSON, CSV, HTML, XML or Markdown into a file object, per item or one for all items |
+| `core.fileRead` | Read a file | A file object as text, JSON, or CSV rows |
+
+HMAC and JWT read their secret from a **Secret key** connection (`secretKey`, field
+`secret`) or, less safely, from the Secret parameter. Selectors use
+`github.com/andybalholm/cascadia` (BSD-2) and Markdown uses `github.com/yuin/goldmark` (MIT).
+
+### Files in items
+
+Items carry JSON only, so a file is a field holding a **file object**:
+
+```json
+{"fileName": "orders.csv", "mimeType": "text/csv; charset=utf-8", "size": 1234, "data": "<Base64>"}
+```
+
+`data` is standard Base64 (a `data:` URL is accepted when reading). Use `core.NewFile` and
+`core.ReadFile` in Go so every node agrees on the shape. A node that sends files (e-mail
+attachments, HTTP uploads) should accept the path of such a field, and a node that receives
+files (downloads, incoming attachments) should output one. Files are kept in memory and in
+execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The HTTP call
+node already produces one with "Save the response as a file" (`asFile`: the name comes from
+`Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
+
 ## Connections (credential types)
 
 A `CredentialType` describes a secret form (fields, and which fields are secret). Values

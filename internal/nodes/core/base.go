@@ -47,6 +47,7 @@ func All() []nodes.Node {
 	out = append(out, triggers()...)
 	out = append(out, logic()...)
 	out = append(out, data()...)
+	out = append(out, transform()...)
 	return out
 }
 

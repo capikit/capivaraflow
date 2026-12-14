@@ -2,7 +2,9 @@ import {
 	ArrowUpDown, CircleDashed, Clock, Code, Filter, GitBranch, Globe, Group, Hammer, KeyRound, ListEnd, Mail,
 	Merge, MessageSquare, PenLine, Play, Send, Server, Sparkles, Split, Terminal, Timer, Ungroup, Webhook,
 	Workflow, Box, ListFilter, Layers, CornerDownRight, Network, HardDrive,
-	Banknote, Puzzle, Database, Cloud, Calendar, FileText, Bell, ShoppingCart, Users, ChartLine, GitPullRequest
+	Banknote, Puzzle, Database, Cloud, Calendar, FileText, Bell, ShoppingCart, Users, ChartLine, GitPullRequest,
+	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
+	Sheet, Braces, FilePlus, FileInput
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
@@ -13,6 +15,10 @@ const icons: Record<string, Component<any>> = {
 	mail: Mail, merge: Merge, 'message-square': MessageSquare, 'pen-line': PenLine, play: Play, send: Send,
 	server: Server, sparkles: Sparkles, split: Split, terminal: Terminal, timer: Timer, ungroup: Ungroup,
 	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers, 'corner-down-right': CornerDownRight, network: Network, 'hard-drive': HardDrive,
+	// Data shaping and formats.
+	sigma: Sigma, 'copy-minus': CopyMinus, replace: Replace, 'git-compare': GitCompare, 'calendar-clock': CalendarClock,
+	'shield-check': ShieldCheck, 'badge-check': BadgeCheck, 'code-xml': CodeXml, 'file-code': FileCode, 'file-type': FileType,
+	sheet: Sheet, braces: Braces, 'file-plus': FilePlus, 'file-input': FileInput,
 	// For modules (docs/modules.md lists them).
 	banknote: Banknote, puzzle: Puzzle, database: Database, cloud: Cloud, calendar: Calendar, 'file-text': FileText,
 	bell: Bell, 'shopping-cart': ShoppingCart, users: Users, 'chart-line': ChartLine, 'git-pull-request': GitPullRequest

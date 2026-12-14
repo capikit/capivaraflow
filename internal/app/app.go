@@ -135,6 +135,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reg.Register(core.All()...)
 	reg.Register(native.All()...)
 	reg.RegisterCredential(native.Credentials()...)
+	reg.RegisterCredential(core.Credentials()...)
 	builtin := map[string]bool{}
 	for _, d := range reg.List() {
 		builtin[strings.SplitN(d.Type, ".", 2)[0]] = true

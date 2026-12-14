@@ -162,39 +162,6 @@ Container languages have no network access and only the language's standard libr
 			return nodes.Main(out), nil
 		}),
 		define(nodes.Descriptor{
-			Type: "core.splitOut", DisplayName: "Expand list", Category: "data", Icon: "ungroup", Kind: nodes.KindAction,
-			Description: "Turns a list inside an item into separate items.",
-			Params: []nodes.ParamSpec{
-				{Name: "field", Label: "List field", Type: nodes.TString, Required: true, NoExpr: true, Placeholder: "body.orders"},
-				{Name: "include", Label: "Keep parent fields under", Type: nodes.TString, NoExpr: true, Placeholder: "parent",
-					Description: "Optional: copy the original item into this field of each new item."},
-			},
-			AgentHints: `Typical after HTTP Request returns {"data":[...]}: {"field":"data"}. Each array element becomes an item (non-object elements become {"value": x}).`,
-		}, func(c nodes.Context) (nodes.Result, error) {
-			field, _ := c.String("field", 0)
-			include, _ := c.String("include", 0)
-			var out []domain.Item
-			for _, it := range c.Input() {
-				list, ok := GetPath(it, field).([]any)
-				if !ok {
-					continue
-				}
-				for _, e := range list {
-					m, ok := e.(map[string]any)
-					if !ok {
-						m = domain.Item{"value": e}
-					} else {
-						m = copyItem(m)
-					}
-					if include != "" {
-						m[include] = it
-					}
-					out = append(out, m)
-				}
-			}
-			return nodes.Main(out), nil
-		}),
-		define(nodes.Descriptor{
 			Type: "core.aggregate", DisplayName: "Group into one", Category: "data", Icon: "group", Kind: nodes.KindAction,
 			Description: "Combines all items into a single item with a list.",
 			Params: []nodes.ParamSpec{
