@@ -127,14 +127,25 @@ services) through `container.Engine`. Two implementations, picked by `container_
 
 - **Built-in** (`container.Native`, Linux): needs no Docker, root or other software,
   the way k3s embeds its runtime. `internal/oci` pulls images from any OCI/Docker
-  registry (token or basic auth, digests verified, layers unpacked with whiteouts, paths
-  confined to the image root) and keeps one flattened root filesystem per image; `docker
-  save` archives can be imported offline. Each container is:
+  registry (token or basic auth, digests verified, paths confined to the layer). Each
+  layer is stored once, by diff ID, in its own directory (`layers/<id>/fs`, deletions as
+  overlay whiteouts, opaque directories by `user.overlay.opaque`) and shared by every
+  image that uses it; a pull only fetches layers it does not have, and removing the last
+  image of a layer frees it. Images stored before layers were shared keep their flattened
+  `rootfs`. `docker save` archives can be imported offline. Each container is:
   - the llmflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
     new user, mount, PID, UTS, IPC and (for the `none` network) network namespaces;
-  - an overlay of the image (read-only lower) and a per-container upper directory,
+  - an overlay of the image's layers (read-only lowers, given relative to the layer
+    store to keep mount options short) and a per-container upper directory,
     then `pivot_root`, fresh `/proc`, a minimal `/dev`, hostname, hosts and DNS files;
-  - the llmflow user mapped to root inside, so it runs without privileges on the host;
+  - users mapped like rootless Podman: the llmflow user is root inside, and, when the
+    user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
+    (package `uidmap`) are installed, container users 1..N are that range. Init starts
+    paused, the engine maps the range, then lets it go. Images that switch users
+    (`USER postgres`, apt's `_apt`) then run as those users, layers are unpacked inside the
+    namespace so files keep their owners, and trees other users wrote are removed from
+    inside it too. Without the range, only root exists inside and a container's `USER` is
+    noted and ignored;
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`.
   Networks: `none` (isolated, loopback only; published ports are forwarded by llmflow:
   init dials the port inside the container and passes the socket back over

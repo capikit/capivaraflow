@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"llmflow/internal/oci"
 )
 
 // InitArg is the hidden first argument that turns the llmflow binary into a
@@ -24,18 +26,24 @@ const InitArg = "__container-init"
 
 // initConfig is what the engine tells init (config.json in the container dir).
 type initConfig struct {
-	Lower    string   `json:"lower"`
-	Upper    string   `json:"upper"`
-	Work     string   `json:"work"`
-	Merged   string   `json:"merged"`
-	Args     []string `json:"args"`
-	Env      []string `json:"env"`
-	WorkDir  string   `json:"workDir"`
-	Hostname string   `json:"hostname"`
-	Network  string   `json:"network"`
-	Mounts   []Mount  `json:"mounts"`
-	UID      int      `json:"uid"`
-	GID      int      `json:"gid"`
+	Lower string `json:"lower"` // overlay lowerdir: top first, ":"-separated
+	// LowerBase, when set, is the directory relative Lower paths start from
+	// (keeps the mount options short for images with many layers).
+	LowerBase string   `json:"lowerBase,omitempty"`
+	Upper     string   `json:"upper"`
+	Work      string   `json:"work"`
+	Merged    string   `json:"merged"`
+	Args      []string `json:"args"`
+	Env       []string `json:"env"`
+	WorkDir   string   `json:"workDir"`
+	Hostname  string   `json:"hostname"`
+	Network   string   `json:"network"`
+	Mounts    []Mount  `json:"mounts"`
+	UID       int      `json:"uid"`
+	GID       int      `json:"gid"`
+	// MappedIDs: the engine maps a range of users after start (fd 4 tells
+	// when), and the workload may set its groups.
+	MappedIDs bool `json:"mappedIds,omitempty"`
 }
 
 // logRecord is one line of log.jsonl.
@@ -45,14 +53,27 @@ type logRecord struct {
 	M string    `json:"m"`
 }
 
-// probeDir, given to init instead of a container directory, makes it only
-// check that mounts work in the new namespaces, then exit.
-const probeDir = "probe:mounts" // never an absolute container path
-
-// InitMain runs inside the new namespaces. It never returns.
+// InitMain runs inside the new namespaces. It never returns. Besides a
+// container directory, dir may name a helper mode (helperProbe...), which
+// waits for the engine to map users, does one thing and exits.
 func InitMain(dir string) {
-	if dir == probeDir {
-		if err := probeMounts(); err != nil {
+	if !filepath.IsAbs(dir) {
+		waitGate()
+		var err error
+		switch {
+		case dir == helperProbe:
+			err = probeMounts()
+		case dir == helperIDs:
+			err = probeIDs()
+		case strings.HasPrefix(dir, helperRemove):
+			err = removeAll(strings.TrimPrefix(dir, helperRemove))
+		case strings.HasPrefix(dir, helperUnpack):
+			// Root of the namespace keeps every file's owner.
+			err = oci.ApplyDiff(strings.TrimPrefix(dir, helperUnpack), os.Stdin, "", true, nil)
+		default:
+			err = fmt.Errorf("unknown helper %q", dir)
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -76,6 +97,15 @@ func runInit(dir string) (int, error) {
 	var cfg initConfig
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return 125, err
+	}
+	if cfg.MappedIDs {
+		if gate := os.NewFile(4, "ids"); gate != nil {
+			b := make([]byte, 1)
+			if n, _ := gate.Read(b); n == 0 {
+				return 125, fmt.Errorf("users were not mapped")
+			}
+			gate.Close()
+		}
 	}
 	// Everything that lives on the host side is opened before pivot_root.
 	logf, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -137,6 +167,11 @@ func setupRoot(cfg initConfig) error {
 		return fmt.Errorf("make / private: %w", err)
 	}
 	m := cfg.Merged
+	if cfg.LowerBase != "" {
+		if err := os.Chdir(cfg.LowerBase); err != nil {
+			return fmt.Errorf("layers: %w", err)
+		}
+	}
 	opts := fmt.Sprintf("lowerdir=%s,upperdir=%s,workdir=%s", cfg.Lower, cfg.Upper, cfg.Work)
 	if err := syscall.Mount("overlay", m, "overlay", 0, opts+",userxattr"); err != nil {
 		if err2 := syscall.Mount("overlay", m, "overlay", 0, opts); err2 != nil {
@@ -293,7 +328,9 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 	_ = os.MkdirAll(wd, 0o755)
 	attr := &syscall.SysProcAttr{Setpgid: true}
 	if cfg.UID != 0 || cfg.GID != 0 {
-		attr.Credential = &syscall.Credential{Uid: uint32(cfg.UID), Gid: uint32(cfg.GID), NoSetGroups: true}
+		// With a range of users the workload drops root's groups; with a
+		// single user setgroups is denied and groups stay as they are.
+		attr.Credential = &syscall.Credential{Uid: uint32(cfg.UID), Gid: uint32(cfg.GID), Groups: []uint32{}, NoSetGroups: !cfg.MappedIDs}
 	}
 	proc, err := os.StartProcess(prog, cfg.Args, &os.ProcAttr{Dir: wd, Env: cfg.Env, Files: []*os.File{devnull, outW, errW}, Sys: attr})
 	outW.Close()

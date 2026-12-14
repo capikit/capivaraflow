@@ -37,6 +37,9 @@ type Native struct {
 	log    *slog.Logger
 	cg     *cgroups
 
+	ids    *idMap
+	idNote string // why containers have a single user, when they do
+
 	mu   sync.Mutex
 	ctrs map[string]*native
 }
@@ -64,8 +67,18 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if os.Geteuid() == 0 {
 		return nil, fmt.Errorf("%w: run llmflow as a regular user (for example a dedicated \"llmflow\" system user); the built-in engine maps that user to root inside containers", ErrUnsupported)
 	}
-	if err := probeUserNS(); err != nil {
+	ids, note := detectIDMap()
+	if ids.Multi() {
+		if err := ids.helper(helperIDs, "", 0, 10*time.Second); err != nil {
+			note = "mapping a range of users failed: " + err.Error()
+			ids = &idMap{uid: ids.uid, gid: ids.gid}
+		}
+	}
+	if err := ids.helper(helperProbe, "", syscall.CLONE_NEWNS, 10*time.Second); err != nil {
 		return nil, fmt.Errorf("%w: user namespaces are not available (%v)", ErrUnsupported, err)
+	}
+	if note != "" && log != nil {
+		log.Info("containers run with a single user (root) inside", "reason", note)
 	}
 	images, err := oci.NewStore(filepath.Join(root, "images"))
 	if err != nil {
@@ -74,7 +87,18 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if err := os.MkdirAll(filepath.Join(root, "run"), 0o700); err != nil {
 		return nil, err
 	}
-	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}}
+	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}, ids: ids, idNote: note}
+	if ids.Multi() {
+		// Layers keep their files' owners (unpacked as root of the
+		// containers' namespace), and only that namespace can remove them.
+		images.Unpack = func(dir string, r io.Reader, lower func(string) (string, bool)) error {
+			if !filepath.IsAbs(dir) {
+				return fmt.Errorf("layer dir %s is not absolute", dir)
+			}
+			return ids.helperIn(helperUnpack, dir, 0, time.Hour, r)
+		}
+		images.RemoveTree = n.removeTree
+	}
 	n.cg = newCgroups(log)
 	n.adopt()
 	return n, nil
@@ -225,8 +249,19 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if user == "" {
 		user = img.Config.Config.User
 	}
+	uid, gid := 0, 0
 	if user != "" && user != "0" && user != "root" && user != "0:0" {
-		c.Note = fmt.Sprintf("runs as root inside the container instead of user %q (the built-in engine maps only the llmflow user)", user)
+		if n.ids.Multi() {
+			var err error
+			if uid, gid, err = resolveUser(img.Lowers, user); err != nil {
+				return fail(err)
+			}
+			if uid >= n.ids.Size() || gid >= n.ids.Size() {
+				return fail(fmt.Errorf("user %q (%d:%d) is outside the %d users containers have", user, uid, gid, n.ids.Size()))
+			}
+		} else {
+			c.Note = fmt.Sprintf("runs as root inside the container instead of user %q (%s)", user, n.idNote)
+		}
 	}
 	for i, m := range s.Mounts {
 		if filepath.IsAbs(m.Source) {
@@ -243,8 +278,10 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		s.Mounts[i].Source = vol
 	}
 	c.Spec.Mounts = s.Mounts
-	cfg := initConfig{Lower: img.Rootfs, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
-		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts}
+	lower, base := lowerDirs(img.Lowers)
+	cfg := initConfig{Lower: lower, LowerBase: base, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
+		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts,
+		UID: uid, GID: gid, MappedIDs: n.ids.Multi()}
 	raw, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(filepath.Join(c.dir, "config.json"), raw, 0o600); err != nil {
 		return fail(err)
@@ -273,22 +310,34 @@ func (n *Native) start(c *native) error {
 	_ = os.Remove(filepath.Join(c.dir, "exit"))
 	cmd := exec.Command(self, InitArg, c.dir)
 	cmd.Stdout, cmd.Stderr = initLog, initLog
-	cmd.ExtraFiles = []*os.File{gateR}
-	flags := syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWUTS | syscall.CLONE_NEWIPC
+	idsR, idsW, err := os.Pipe()
+	if err != nil {
+		gateW.Close()
+		return err
+	}
+	defer idsR.Close()
+	defer idsW.Close()
+	cmd.ExtraFiles = []*os.File{gateR, idsR}
+	flags := syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWUTS | syscall.CLONE_NEWIPC
 	if c.Spec.Network == NetworkNone {
 		flags |= syscall.CLONE_NEWNET
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags:                 uintptr(flags),
-		UidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
-		GidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
-		GidMappingsEnableSetgroups: false,
-		Setsid:                     true,
-	}
+	cmd.SysProcAttr = n.ids.sysProcAttr(uintptr(flags))
+	cmd.SysProcAttr.Setsid = true
 	if err := cmd.Start(); err != nil {
 		gateW.Close()
 		return fmt.Errorf("start container: %w", err)
 	}
+	if n.ids.Multi() {
+		if err := n.ids.apply(cmd.Process.Pid); err != nil {
+			gateW.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return fmt.Errorf("start container: %w", err)
+		}
+	}
+	_, _ = idsW.Write([]byte{1})
+	idsW.Close()
 	limited := n.cg.place(c.ID, cmd.Process.Pid, c.Spec)
 	_, _ = gateW.Write([]byte{1})
 	gateW.Close()
@@ -410,7 +459,19 @@ func (n *Native) cleanup(c *native) {
 	delete(n.ctrs, c.ID)
 	n.mu.Unlock()
 	n.cg.remove(c.ID)
-	_ = removeTree(c.dir)
+	_ = n.removeTree(c.dir)
+}
+
+// removeTree deletes a directory that containers wrote to. Files of other
+// container users can only be removed inside the user namespace.
+func (n *Native) removeTree(p string) error {
+	err := removeTree(p)
+	if err != nil && n.ids.Multi() {
+		if err2 := n.ids.helper(helperRemove, p, 0, 5*time.Minute); err2 == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 func (n *Native) Inspect(ctx context.Context, idOrName string) (Info, error) {
@@ -545,7 +606,7 @@ func (n *Native) adopt() {
 		dir := filepath.Join(n.root, "run", e.Name())
 		raw, err := os.ReadFile(filepath.Join(dir, "state.json"))
 		if err != nil {
-			_ = removeTree(dir)
+			_ = n.removeTree(dir)
 			continue
 		}
 		var st nativeState
@@ -719,39 +780,6 @@ func readLogs(path string, tail int) ([]LogLine, error) {
 	return out, sc.Err()
 }
 
-// probeUserNS checks that unprivileged user and mount namespaces work, and
-// that mounts are allowed in them, by running init in probe mode.
-func probeUserNS() error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(self, InitArg, probeDir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
-		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
-		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}}
-	var stderr strings.Builder
-	cmd.Stdout, cmd.Stderr = io.Discard, &stderr
-	done := make(chan error, 1)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		if err != nil {
-			if msg := strings.TrimSpace(stderr.String()); msg != "" {
-				return fmt.Errorf("mounts are not allowed in user namespaces here (%s)", msg)
-			}
-			return err
-		}
-		return nil
-	case <-time.After(10 * time.Second):
-		_ = cmd.Process.Kill()
-		return errors.New("user namespace probe timed out")
-	}
-}
-
 func newID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
@@ -768,4 +796,22 @@ func removeTree(p string) error {
 		return nil
 	})
 	return os.RemoveAll(p)
+}
+
+// lowerDirs builds overlay's lowerdir. Layers of the store share a parent,
+// so they are given relative to it.
+func lowerDirs(dirs []string) (lower, base string) {
+	if len(dirs) == 0 {
+		return "", ""
+	}
+	base = filepath.Dir(filepath.Dir(dirs[0]))
+	rel := make([]string, len(dirs))
+	for i, d := range dirs {
+		r, err := filepath.Rel(base, d)
+		if err != nil || strings.HasPrefix(r, "..") || filepath.Dir(filepath.Dir(d)) != base {
+			return strings.Join(dirs, ":"), ""
+		}
+		rel[i] = r
+	}
+	return strings.Join(rel, ":"), base
 }

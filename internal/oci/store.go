@@ -30,26 +30,40 @@ type Image struct {
 	Config  ImageConfig `json:"config"`
 	Size    int64       `json:"size"` // compressed layers, as downloaded
 	Created time.Time   `json:"created"`
-	Rootfs  string      `json:"-"`
+	// Layers are the image's layers by diff ID, bottom first. Images stored
+	// before layers were shared have none and a flattened rootfs instead.
+	Layers []string `json:"layers,omitempty"`
+	// Lowers are the directories overlayfs stacks, top first.
+	Lowers []string `json:"-"`
 }
 
 // Store keeps images under one directory:
 //
-//	images/<id>/rootfs      the flattened root filesystem (read-only lower layer)
-//	images/<id>/image.json  metadata
-//	refs.json               name -> id
-//	tmp/                    downloads in progress
+//	layers/<diff id[:16]>/fs          one unpacked layer, shared by every image using it
+//	layers/<diff id[:16]>/layer.json  its full diff ID and size
+//	images/<id>/image.json            metadata and the image's layers
+//	images/<id>/rootfs                older images: one flattened root filesystem
+//	refs.json                         name -> id
+//	tmp/                              downloads in progress
 type Store struct {
 	root  string
 	chown bool
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+
+	// Unpack writes a plain layer tar into an empty directory. The default
+	// unpacks in this process; the container engine replaces it to unpack
+	// inside its user namespace, where file owners can be kept.
+	Unpack func(dir string, r io.Reader, lower func(p string) (string, bool)) error
+	// RemoveTree deletes a directory (files of other container users need
+	// the engine's namespace).
+	RemoveTree func(dir string) error
 }
 
 // NewStore opens (creating) a store. chown restores file owners, which only
 // root can do; rootless stores leave everything owned by the llmflow user.
 func NewStore(root string) (*Store, error) {
-	for _, d := range []string{"images", "tmp"} {
+	for _, d := range []string{"images", "layers", "tmp"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
 			return nil, err
 		}
@@ -60,7 +74,12 @@ func NewStore(root string) (*Store, error) {
 			_ = removeAll(filepath.Join(root, "tmp", e.Name()))
 		}
 	}
-	return &Store{root: root, chown: os.Geteuid() == 0, locks: map[string]*sync.Mutex{}}, nil
+	s := &Store{root: root, chown: os.Geteuid() == 0, locks: map[string]*sync.Mutex{}}
+	s.Unpack = func(dir string, r io.Reader, lower func(string) (string, bool)) error {
+		return ApplyDiff(dir, r, "", s.chown, lower)
+	}
+	s.RemoveTree = removeAll
+	return s, nil
 }
 
 // Progress reports pull steps to a node log.
@@ -151,7 +170,8 @@ func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progr
 	})
 }
 
-// unpack builds images/<id>/rootfs from layers fetched by open, atomically.
+// unpack stores an image: each layer it does not have yet is fetched by
+// open, verified (compressed digest and diff ID) and unpacked on its own.
 func (s *Store) unpack(ref Reference, cfgRaw []byte, layers []Descriptor, open func(int, Descriptor) (io.ReadCloser, error)) (Image, error) {
 	var cfg ImageConfig
 	if err := json.Unmarshal(cfgRaw, &cfg); err != nil {
@@ -160,49 +180,157 @@ func (s *Store) unpack(ref Reference, cfgRaw []byte, layers []Descriptor, open f
 	if cfg.OS != "" && cfg.OS != "linux" {
 		return Image{}, fmt.Errorf("image %s is for %s, not linux", ref.Short(), cfg.OS)
 	}
+	// Configs list each layer's diff ID; hand-made ones may not, and then
+	// it is computed from the layer itself.
+	known := len(cfg.RootFS.DiffIDs) == len(layers)
+	if !known && len(cfg.RootFS.DiffIDs) > 0 {
+		return Image{}, fmt.Errorf("image %s: its config lists %d layers, its manifest %d", ref.Short(), len(cfg.RootFS.DiffIDs), len(layers))
+	}
 	sum := sha256.Sum256(cfgRaw)
 	id := hex.EncodeToString(sum[:])
-	tmp, err := os.MkdirTemp(filepath.Join(s.root, "tmp"), id[:12]+"-")
-	if err != nil {
-		return Image{}, err
-	}
-	defer removeAll(tmp)
-	rootfs := filepath.Join(tmp, "rootfs")
-	if err := os.Mkdir(rootfs, 0o755); err != nil {
-		return Image{}, err
-	}
 	var size int64
+	var chain []string
 	for i, d := range layers {
-		rc, err := open(i, d)
-		if err != nil {
-			return Image{}, err
+		want := ""
+		if known {
+			want = cfg.RootFS.DiffIDs[i]
 		}
-		vr := newVerifier(rc, d.Digest)
-		err = applyLayer(rootfs, vr, d.MediaType, s.chown)
-		if err == nil {
-			err = vr.check()
-		}
-		rc.Close()
+		diffID, n, err := s.ensureLayer(chain, want, d, func() (io.ReadCloser, error) { return open(i, d) })
 		if err != nil {
 			return Image{}, fmt.Errorf("layer %d of %s: %w", i+1, ref.Short(), err)
 		}
-		size += vr.n
+		chain = append(chain, diffID)
+		size += n
 	}
-	img := Image{ID: id, Config: cfg, Size: size, Created: time.Now().UTC()}
-	meta, _ := json.MarshalIndent(img, "", "  ")
-	if err := os.WriteFile(filepath.Join(tmp, "image.json"), meta, 0o600); err != nil {
+	cfg.RootFS.Type, cfg.RootFS.DiffIDs = "layers", chain
+	img := Image{ID: id, Config: cfg, Size: size, Created: time.Now().UTC(), Layers: chain}
+	if err := s.writeImage(img); err != nil {
 		return Image{}, err
-	}
-	dst := filepath.Join(s.root, "images", id)
-	if err := os.Rename(tmp, dst); err != nil {
-		if _, statErr := os.Stat(dst); statErr != nil {
-			return Image{}, err
-		}
 	}
 	if err := s.tag(ref, id); err != nil {
 		return Image{}, err
 	}
 	return s.load(id)
+}
+
+// ensureLayer makes sure a layer is unpacked, fetching it only when
+// missing. below are the diff IDs under it (bottom first); diffID is its
+// own, or empty when unknown (then computed). It returns the diff ID and
+// the bytes read.
+func (s *Store) ensureLayer(below []string, diffID string, d Descriptor, open func() (io.ReadCloser, error)) (string, int64, error) {
+	if diffID != "" {
+		if !strings.HasPrefix(diffID, "sha256:") || len(diffID) != 71 {
+			return "", 0, fmt.Errorf("bad diff id %q", diffID)
+		}
+		l := s.refLock("layer:" + diffID)
+		l.Lock()
+		defer l.Unlock()
+		if s.HasLayer(diffID) {
+			return diffID, 0, nil
+		}
+	}
+	rc, err := open()
+	if err != nil {
+		return "", 0, err
+	}
+	defer rc.Close()
+	vr := newVerifier(rc, d.Digest)
+	plain, err := decompress(vr, d.MediaType)
+	if err != nil {
+		return "", 0, err
+	}
+	diff := newVerifier(plain, diffID)
+	tmp, err := os.MkdirTemp(filepath.Join(s.root, "tmp"), "layer-")
+	if err != nil {
+		return "", 0, err
+	}
+	defer s.RemoveTree(tmp)
+	fsDir := filepath.Join(tmp, "fs")
+	if err := os.Mkdir(fsDir, 0o755); err != nil {
+		return "", 0, err
+	}
+	lowers := s.lowersOf(below)
+	lower := func(p string) (string, bool) {
+		for _, dir := range lowers {
+			if q, err := secureJoin(dir, p); err == nil {
+				if fi, err := os.Lstat(q); err == nil && fi.Mode().IsRegular() {
+					return q, true
+				}
+			}
+		}
+		return "", false
+	}
+	if err := s.Unpack(fsDir, diff, lower); err != nil {
+		return "", 0, err
+	}
+	if err := diff.check(); err != nil {
+		return "", 0, fmt.Errorf("diff id: %w", err)
+	}
+	if err := vr.check(); err != nil {
+		return "", 0, err
+	}
+	if diffID == "" {
+		diffID = "sha256:" + hex.EncodeToString(diff.h.Sum(nil))
+		l := s.refLock("layer:" + diffID)
+		l.Lock()
+		defer l.Unlock()
+		if s.HasLayer(diffID) {
+			return diffID, vr.n, nil
+		}
+	}
+	meta, _ := json.Marshal(layerMeta{DiffID: diffID, Size: diff.n, Created: time.Now().UTC()})
+	if err := os.WriteFile(filepath.Join(tmp, "layer.json"), meta, 0o600); err != nil {
+		return "", 0, err
+	}
+	if err := os.Rename(tmp, s.layerDir(diffID)); err != nil && !s.HasLayer(diffID) {
+		return "", 0, err
+	}
+	return diffID, vr.n, nil
+}
+
+type layerMeta struct {
+	DiffID  string    `json:"diffId"`
+	Size    int64     `json:"size"` // unpacked tar bytes
+	Created time.Time `json:"created"`
+}
+
+func (s *Store) layerDir(diffID string) string {
+	return filepath.Join(s.root, "layers", strings.TrimPrefix(diffID, "sha256:")[:16])
+}
+
+// HasLayer reports whether a layer is unpacked.
+func (s *Store) HasLayer(diffID string) bool {
+	if len(diffID) != 71 {
+		return false
+	}
+	raw, err := os.ReadFile(filepath.Join(s.layerDir(diffID), "layer.json"))
+	if err != nil {
+		return false
+	}
+	var m layerMeta
+	return json.Unmarshal(raw, &m) == nil && m.DiffID == diffID
+}
+
+// lowersOf returns the layer directories of chain for overlayfs, top first.
+func (s *Store) lowersOf(chain []string) []string {
+	out := make([]string, len(chain))
+	for i, d := range chain {
+		out[len(chain)-1-i] = filepath.Join(s.layerDir(d), "fs")
+	}
+	return out
+}
+
+func (s *Store) writeImage(img Image) error {
+	dir := filepath.Join(s.root, "images", img.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	meta, _ := json.MarshalIndent(img, "", "  ")
+	tmp := filepath.Join(dir, "image.json.tmp")
+	if err := os.WriteFile(tmp, meta, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "image.json"))
 }
 
 // Import loads an image saved with "docker save" (or any OCI image layout in
@@ -353,20 +481,59 @@ func (s *Store) Remove(name string, inUse func(id string) bool) (bool, error) {
 	if inUse != nil && inUse(img.ID) {
 		return false, fmt.Errorf("image %s is used by a container", shortID(img.ID))
 	}
-	return true, removeAll(filepath.Join(s.root, "images", img.ID))
+	if err := s.RemoveTree(filepath.Join(s.root, "images", img.ID)); err != nil {
+		return true, err
+	}
+	return true, s.pruneLayers()
 }
 
-// DiskUsage sums the unpacked images.
-func (s *Store) DiskUsage() int64 {
-	var n int64
-	_ = filepath.WalkDir(filepath.Join(s.root, "images"), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			if fi, err := d.Info(); err == nil {
-				n += fi.Size()
+// pruneLayers removes layers no image uses any more.
+func (s *Store) pruneLayers() error {
+	// Reads image.json directly: callers may hold s.mu, which load needs.
+	used := map[string]bool{}
+	dirs, err := os.ReadDir(filepath.Join(s.root, "images"))
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		raw, err := os.ReadFile(filepath.Join(s.root, "images", d.Name(), "image.json"))
+		if err != nil {
+			continue
+		}
+		var img Image
+		if json.Unmarshal(raw, &img) == nil {
+			for _, l := range img.Layers {
+				used[filepath.Base(s.layerDir(l))] = true
 			}
 		}
-		return nil
-	})
+	}
+	entries, err := os.ReadDir(filepath.Join(s.root, "layers"))
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !used[e.Name()] {
+			if err := s.RemoveTree(filepath.Join(s.root, "layers", e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// DiskUsage sums the unpacked images and layers.
+func (s *Store) DiskUsage() int64 {
+	var n int64
+	for _, d := range []string{"images", "layers"} {
+		_ = filepath.WalkDir(filepath.Join(s.root, d), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				if fi, err := d.Info(); err == nil {
+					n += fi.Size()
+				}
+			}
+			return nil
+		})
+	}
 	return n
 }
 
@@ -383,7 +550,11 @@ func (s *Store) load(id string) (Image, error) {
 	if err := json.Unmarshal(raw, &img); err != nil {
 		return Image{}, err
 	}
-	img.Rootfs = filepath.Join(dir, "rootfs")
+	if len(img.Layers) > 0 {
+		img.Lowers = s.lowersOf(img.Layers)
+	} else {
+		img.Lowers = []string{filepath.Join(dir, "rootfs")}
+	}
 	refs, _ := s.refs()
 	for k, v := range refs {
 		if v == id {

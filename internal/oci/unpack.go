@@ -24,6 +24,25 @@ const (
 // (rootless), ownership is not restored: the runtime maps the llmflow user to
 // root inside the container, so files appear as root's.
 func applyLayer(root string, r io.Reader, mediaType string, chown bool) error {
+	return apply(root, r, mediaType, applyOpts{chown: chown})
+}
+
+// ApplyDiff unpacks a layer into its own empty directory for overlayfs:
+// deletions become whiteouts and opaque directories are marked, instead of
+// changing a flattened tree. lower finds a file in the layers below, for
+// hard links to them.
+func ApplyDiff(dir string, r io.Reader, mediaType string, chown bool, lower func(p string) (string, bool)) error {
+	return apply(dir, r, mediaType, applyOpts{chown: chown, diff: true, lower: lower})
+}
+
+type applyOpts struct {
+	chown bool
+	diff  bool
+	lower func(p string) (string, bool)
+}
+
+func apply(root string, r io.Reader, mediaType string, o applyOpts) error {
+	chown := o.chown
 	br, err := decompress(r, mediaType)
 	if err != nil {
 		return err
@@ -60,6 +79,14 @@ func applyLayer(root string, r io.Reader, mediaType string, chown bool) error {
 			}
 			if err := os.RemoveAll(target); err != nil {
 				return err
+			}
+			if o.diff {
+				if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+					return err
+				}
+				if err := mkWhiteout(target); err != nil {
+					return fmt.Errorf("whiteout %s: %w", name, err)
+				}
 			}
 			continue
 		}
@@ -112,11 +139,22 @@ func applyLayer(root string, r io.Reader, mediaType string, chown bool) error {
 			}
 			continue
 		case tar.TypeLink:
-			src, err := secureJoin(root, path.Clean("/"+hdr.Linkname))
+			linked := path.Clean("/" + hdr.Linkname)
+			src, err := secureJoin(root, linked)
 			if err != nil {
 				return err
 			}
 			_ = os.RemoveAll(target)
+			if _, statErr := os.Lstat(src); statErr != nil && o.diff && o.lower != nil {
+				// A link to a file of a lower layer: overlay cannot link
+				// across layers, so this layer gets its own copy.
+				if low, ok := o.lower(linked); ok {
+					if err := copyFile(low, target); err != nil {
+						return fmt.Errorf("hard link %s: %w", name, err)
+					}
+					continue
+				}
+			}
 			if err := os.Link(src, target); err != nil {
 				return fmt.Errorf("hard link %s: %w", name, err)
 			}
@@ -145,6 +183,19 @@ func applyLayer(root string, r io.Reader, mediaType string, chown bool) error {
 	// An opaque directory hides what lower layers put there, but keeps what
 	// this layer wrote, whatever the order of the entries.
 	for _, d := range opaque {
+		if o.diff {
+			dir, err := secureJoin(root, d)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
+			}
+			if err := markOpaque(dir); err != nil {
+				return fmt.Errorf("opaque %s: %w", d, err)
+			}
+			continue
+		}
 		dir, err := secureJoin(root, d)
 		if err != nil {
 			return err
@@ -264,3 +315,24 @@ func (p *peekReader) Read(b []byte) (int, error) {
 
 // SecureJoin resolves p inside root without leaving it (see secureJoin).
 func SecureJoin(root, p string) (string, error) { return secureJoin(root, p) }
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	fi, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fi.Mode().Perm())
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}

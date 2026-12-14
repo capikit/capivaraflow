@@ -157,8 +157,14 @@ func TestImportDockerSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(img.Rootfs, "bin/sh")); err != nil {
-		t.Fatalf("no /bin/sh in %s: %v", img.Rootfs, err)
+	found := false
+	for _, d := range img.Lowers {
+		if _, err := os.Lstat(filepath.Join(d, "bin/sh")); err == nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no /bin/sh in %v", img.Lowers)
 	}
 	got, err := s.Get(image)
 	if err != nil || got.ID != img.ID {

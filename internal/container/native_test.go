@@ -53,8 +53,13 @@ func engine(t *testing.T) *Native {
 	}
 	tw.WriteHeader(&tar.Header{Name: "bin/app", Mode: 0o755, Size: int64(len(appBytes))})
 	tw.Write(appBytes)
+	passwd := []byte("root:x:0:0::/root:/bin/sh\napp:x:1000:1000::/home/app:/bin/sh\n")
+	tw.WriteHeader(&tar.Header{Name: "etc/passwd", Mode: 0o644, Size: int64(len(passwd))})
+	tw.Write(passwd)
 	tw.Close()
-	cfg := []byte(`{"os":"linux","architecture":"amd64","config":{"Env":["GREETING=hi"],"Cmd":["/bin/app","echo","default"]}}`)
+	diffID := sha256.Sum256(layer.Bytes())
+	cfg := []byte(`{"os":"linux","architecture":"amd64","config":{"Env":["GREETING=hi"],"Cmd":["/bin/app","echo","default"]},` +
+		`"rootfs":{"type":"layers","diff_ids":["sha256:` + hex.EncodeToString(diffID[:]) + `"]}}`)
 	sum := sha256.Sum256(cfg)
 	cfgName := hex.EncodeToString(sum[:]) + ".json"
 	manifest, _ := json.Marshal([]map[string]any{{"Config": cfgName, "RepoTags": []string{"test/app:1"}, "Layers": []string{"layer.tar"}}})
@@ -172,5 +177,25 @@ func TestServicePortsAndStop(t *testing.T) {
 	}
 	if _, err := n.Inspect(ctx, "web"); err != ErrNotFound {
 		t.Fatalf("still there: %v", err)
+	}
+}
+
+// With a range of users (newuidmap and /etc/subuid), an image user runs as
+// itself, and what it leaves behind is still removed.
+func TestImageUser(t *testing.T) {
+	n := engine(t)
+	if !n.ids.Multi() {
+		t.Skipf("containers have a single user here: %s", n.idNote)
+	}
+	ctx := context.Background()
+	res, err := n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "facts"}, User: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Stdout, "uid=1000 ") {
+		t.Fatalf("facts = %q (stderr %q), want uid=1000", res.Stdout, res.Stderr)
+	}
+	if _, err := n.RunOnce(ctx, Spec{Image: "test/app:1", User: "nobody-here"}); err == nil {
+		t.Fatal("unknown user accepted")
 	}
 }
