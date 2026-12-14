@@ -158,7 +158,10 @@ func (r Recipe) Plan() (Plan, error) {
 func installScript(pkgs []string) string {
 	p := quoteAll(pkgs)
 	return "set -e; " +
-		"if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; apt-get update; apt-get install -y --no-install-recommends " + p + "; rm -rf /var/lib/apt/lists/*; " +
+		"if command -v apt-get >/dev/null; then export DEBIAN_FRONTEND=noninteractive; " +
+		// apt downloads as _apt; a server without user ranges has only root
+		// in containers, and the container is the sandbox anyway.
+		"apt-get -o APT::Sandbox::User=root update && apt-get -o APT::Sandbox::User=root install -y --no-install-recommends " + p + " && rm -rf /var/lib/apt/lists/*; " +
 		"elif command -v apk >/dev/null; then apk add --no-cache " + p + "; " +
 		"elif command -v dnf >/dev/null; then dnf install -y " + p + " && dnf clean all; " +
 		"elif command -v microdnf >/dev/null; then microdnf install -y " + p + " && microdnf clean all; " +

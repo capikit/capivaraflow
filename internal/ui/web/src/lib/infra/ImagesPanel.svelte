@@ -1,14 +1,29 @@
 <script lang="ts">
 	import { Layers } from '@lucide/svelte';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import type { ImageInfo } from '#lib/types.js';
+	import type { ImageBuild, ImageInfo, ParamOption } from '#lib/types.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import ImageBuildsPanel from './ImageBuildsPanel.svelte';
 
-	// Images on this server, downloaded for containers, applications and jobs.
-	let { images }: { images: ImageInfo[] | null } = $props();
+	// Images on this server, downloaded or built for containers, applications
+	// and jobs; the ones this workspace builds come first.
+	let {
+		images,
+		builds,
+		volumes,
+		reload
+	}: {
+		images: ImageInfo[] | null;
+		builds: ImageBuild[] | null;
+		volumes: ParamOption[];
+		reload: () => unknown;
+	} = $props();
 </script>
+
+{#if builds}<ImageBuildsPanel {builds} {volumes} {reload} />{/if}
+<h2 class="mb-3 text-sm font-semibold">{t('On this server')}</h2>
 
 {#if images === null}
 	<Skeleton class="h-40 rounded-xl" />

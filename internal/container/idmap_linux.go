@@ -53,8 +53,25 @@ func detectIDMap() (*idMap, string) {
 	if err1 != nil || err2 != nil {
 		return m, "newuidmap/newgidmap are not installed (package uidmap)"
 	}
+	if noNewPrivs() {
+		return m, "llmflow runs with no_new_privs (systemd NoNewPrivileges=yes), which keeps newuidmap from working"
+	}
 	m.newuidmap, m.newgidm = uidmap, gidmap
 	return m, ""
+}
+
+// noNewPrivs reports whether setuid programs are powerless for llmflow.
+func noNewPrivs() bool {
+	raw, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(l, "NoNewPrivs:"); ok {
+			return strings.TrimSpace(v) == "1"
+		}
+	}
+	return false
 }
 
 // subRange reads the first range of a user in /etc/subuid or /etc/subgid.

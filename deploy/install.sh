@@ -278,6 +278,42 @@ EOF
 	fi
 }
 
+# userranges: rootless containers get many users (like rootless Podman) when
+# the service user has a range in /etc/subuid and /etc/subgid and the setuid
+# helpers newuidmap/newgidmap exist. Without them containers still run, with
+# a single user (images that switch users, like apt's, then fail).
+userranges() {
+	if ! command -v newuidmap >/dev/null || ! command -v newgidmap >/dev/null; then
+		say "Installing newuidmap/newgidmap (user ranges for containers)"
+		if command -v apt-get >/dev/null; then
+			DEBIAN_FRONTEND=noninteractive apt-get install -y -qq uidmap >/dev/null || warn "could not install uidmap."
+		elif command -v dnf >/dev/null; then
+			dnf install -y -q shadow-utils >/dev/null || warn "could not install shadow-utils."
+		elif command -v zypper >/dev/null; then
+			zypper --non-interactive install shadow >/dev/null || warn "could not install shadow."
+		elif command -v apk >/dev/null; then
+			apk add -q shadow-uidmap || warn "could not install shadow-uidmap."
+		else
+			warn "install newuidmap and newgidmap (package uidmap or shadow) for containers with many users."
+		fi
+		CHANGED=1
+	fi
+	local f start end
+	touch /etc/subuid /etc/subgid
+	# The first free 65536 ids from 100000, after every range in use; the
+	# same range for users and groups.
+	start=$(awk -F: 'BEGIN { m = 100000 } NF >= 3 { e = $2 + $3; if (e > m) m = e } END { print m }' /etc/subuid /etc/subgid)
+	end=$((start + 65535))
+	for f in /etc/subuid /etc/subgid; do
+		if grep -q "^$USER_NAME:" "$f"; then
+			continue
+		fi
+		say "Giving $USER_NAME the ids $start-$end in $f"
+		echo "$USER_NAME:$start:65536" >>"$f"
+		CHANGED=1
+	done
+}
+
 units() {
 	if write_if_changed "$UNIT" 0644 <<EOF; then
 [Unit]
@@ -308,9 +344,10 @@ TimeoutStopSec=30
 # Lets llmflow enforce container memory, CPU and process limits (cgroup v2).
 Delegate=yes
 LimitNOFILE=65536
-# Hardening that leaves rootless containers working (they need user namespaces and
-# mounts, so no RestrictNamespaces or SystemCallFilter).
-NoNewPrivileges=yes
+# Hardening that leaves rootless containers working: they need user namespaces and
+# mounts (so no RestrictNamespaces or SystemCallFilter), and the setuid helpers
+# newuidmap/newgidmap to give containers their range of users (so no
+# NoNewPrivileges, as with rootless Podman).
 PrivateTmp=yes
 ProtectSystem=full
 ProtectHome=yes
@@ -466,6 +503,7 @@ main() {
 	write_config
 	master_key
 	apparmor
+	userranges
 	units
 
 	systemctl enable --now llmflow-update.path >/dev/null 2>&1 ||

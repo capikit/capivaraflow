@@ -119,7 +119,7 @@ cmd: [python3, main.py]
 	if got := strings.Join(ops, " "); got != "ENV WORKDIR RUN RUN RUN COPY COPY RUN USER EXPOSE CMD" {
 		t.Fatalf("ops = %s", got)
 	}
-	if !strings.Contains(p.Last().Steps[2].Args[0], "apt-get install -y --no-install-recommends 'ffmpeg' 'fonts-dejavu-core'") {
+	if !strings.Contains(p.Last().Steps[2].Args[0], "install -y --no-install-recommends 'ffmpeg' 'fonts-dejavu-core'") {
 		t.Fatalf("install = %s", p.Last().Steps[2].Args[0])
 	}
 	for name, src := range map[string]string{

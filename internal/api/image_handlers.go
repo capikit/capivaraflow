@@ -315,3 +315,37 @@ func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	b, _ := json.Marshal(end)
 	_, _ = w.Write(append(b, '\n'))
 }
+
+// saveImageBuild creates (POST) or replaces (PUT /image-builds/{name}) an
+// image definition; a new or changed definition builds in the background.
+func (s *Server) saveImageBuild(w http.ResponseWriter, r *http.Request) {
+	var in domain.ImageBuild
+	if !decode(w, r, &in) {
+		return
+	}
+	if name := chi.URLParam(r, "name"); name != "" {
+		in.Name = name
+	}
+	def := domain.ImageBuild{Name: in.Name, ProjectID: in.ProjectID, Recipe: in.Recipe, Dockerfile: in.Dockerfile,
+		Context: in.Context, Args: in.Args, WorkspaceID: wsID(r), CreatedBy: userFrom(r).ID}
+	if err := def.Normalize(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if def.Recipe != "" {
+		if _, _, err := build.ParseRecipe([]byte(def.Recipe)); err != nil {
+			s.fail(w, r, domain.Invalid("recipe", err.Error()))
+			return
+		}
+	} else if _, err := build.ParseDockerfile([]byte(def.Dockerfile)); err != nil {
+		s.fail(w, r, domain.Invalid("dockerfile", err.Error()))
+		return
+	}
+	saved, err := s.Infra.SaveImage(r.Context(), def)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.save", Target: saved.ID, TargetName: saved.Name})
+	writeJSON(w, http.StatusOK, saved)
+}

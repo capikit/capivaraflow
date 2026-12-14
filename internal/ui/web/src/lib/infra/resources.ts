@@ -1,4 +1,4 @@
-import type { Job, ParamOption, ParamSpec, Route, Service, Volume } from '#lib/types.js';
+import type { ImageBuild, Job, ParamOption, ParamSpec, Route, Service, Volume } from '#lib/types.js';
 
 // Forms for the infrastructure resources: the fields (drawn by SpecForm)
 // and the conversion between a resource and the form's flat values.
@@ -394,5 +394,105 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 		network: v.network ?? 'private',
 		memoryMb: num(v.memoryMb),
 		cpus: num(v.cpus)
+	};
+}
+
+// --- images llmflow builds ---------------------------------------------------
+
+const recipeTemplate = `from: python:3.12-slim
+packages: [ffmpeg]
+pip: []
+workdir: /app
+cmd: [python3, app.py]
+`;
+
+export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[] {
+	const specs: ParamSpec[] = [
+		{
+			name: 'kind',
+			label: 'Defined by',
+			type: 'options',
+			default: 'recipe',
+			noExpr: true,
+			options: [
+				{ value: 'recipe', label: 'Recipe' },
+				{ value: 'dockerfile', label: 'Dockerfile' }
+			]
+		},
+		{
+			name: 'recipe',
+			label: 'Recipe',
+			type: 'code',
+			language: 'plain',
+			noExpr: true,
+			showIf: { kind: ['recipe'] },
+			description: 'image.recipe.help'
+		},
+		{
+			name: 'dockerfile',
+			label: 'Dockerfile',
+			type: 'code',
+			language: 'shell',
+			noExpr: true,
+			showIf: { kind: ['dockerfile'] },
+			description: 'image.dockerfile.help'
+		},
+		{ name: 'args', label: 'Build arguments', type: 'keyvalue', showIf: { kind: ['dockerfile'] } }
+	];
+	// The build context: a folder of one of the workspace's volumes.
+	if (volumes.length)
+		specs.splice(
+			3,
+			0,
+			{
+				name: 'contextVolume',
+				label: 'Files from volume',
+				type: 'options',
+				noExpr: true,
+				options: [{ value: '', label: 'None' }, ...volumes],
+				description: 'image.context.help'
+			},
+			{
+				name: 'contextPath',
+				label: 'Folder in the volume',
+				type: 'string',
+				placeholder: 'video',
+				showIf: { contextVolume: volumes.map((v) => v.value) }
+			}
+		);
+	if (!editing)
+		specs.unshift({
+			name: 'name',
+			label: 'Name',
+			type: 'string',
+			placeholder: 'video-tools',
+			required: true,
+			description: 'image.name.help'
+		});
+	return specs;
+}
+
+export function imageToForm(b?: ImageBuild): Values {
+	if (!b) return { kind: 'recipe', recipe: recipeTemplate, contextVolume: '' };
+	return {
+		name: b.name,
+		kind: b.dockerfile ? 'dockerfile' : 'recipe',
+		recipe: b.recipe ?? recipeTemplate,
+		dockerfile: b.dockerfile ?? '',
+		contextVolume: b.context?.volume ?? '',
+		contextPath: b.context?.path ?? '',
+		args: pairs(b.args)
+	};
+}
+
+export function imageFromForm(v: Values, cur?: ImageBuild): Partial<ImageBuild> {
+	const dockerfile = v.kind === 'dockerfile';
+	return {
+		name: cur?.name ?? (v.name ?? '').trim(),
+		projectId: cur?.projectId,
+		recipe: dockerfile ? undefined : v.recipe,
+		dockerfile: dockerfile ? v.dockerfile : undefined,
+		context: v.contextVolume ? { volume: v.contextVolume, path: (v.contextPath ?? '').trim() } : undefined,
+		args: dockerfile ? envOf(v.args) : undefined
 	};
 }

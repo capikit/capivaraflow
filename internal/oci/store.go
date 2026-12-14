@@ -29,7 +29,7 @@ type Image struct {
 	ID      string      `json:"id"` // sha256 of the config
 	Refs    []string    `json:"refs"`
 	Config  ImageConfig `json:"config"`
-	Size    int64       `json:"size"` // compressed layers, as downloaded
+	Size    int64       `json:"size"` // compressed layers as downloaded; built images: their files
 	Created time.Time   `json:"created"`
 	// Layers are the image's layers by diff ID, bottom first. Images stored
 	// before layers were shared have none and a flattened rootfs instead.
@@ -149,7 +149,9 @@ func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progr
 		return Image{}, err
 	}
 	id := strings.TrimPrefix(m.Config.Digest, "sha256:")
-	if img, err := s.load(id); err == nil {
+	// Images stored flattened, before layers were shared, are stored again
+	// in layers (builds and new containers need them).
+	if img, err := s.load(id); err == nil && len(img.Layers) > 0 {
 		return img, s.tag(ref, id)
 	}
 	cfgBody, err := c.blob(ctx, m.Config.Digest)
@@ -762,7 +764,7 @@ func (s *Store) AdoptLayer(diffID, fsDir string) error {
 		_ = s.RemoveTree(tmp)
 		return err
 	}
-	meta, _ := json.Marshal(layerMeta{DiffID: diffID, Created: time.Now().UTC(), Built: true})
+	meta, _ := json.Marshal(layerMeta{DiffID: diffID, Size: treeSize(filepath.Join(tmp, "fs")), Created: time.Now().UTC(), Built: true})
 	if err := os.WriteFile(filepath.Join(tmp, "layer.json"), meta, 0o600); err != nil {
 		_ = s.RemoveTree(tmp)
 		return err
@@ -789,6 +791,12 @@ func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, er
 	}
 	sum := sha256.Sum256(raw)
 	img := Image{ID: hex.EncodeToString(sum[:]), Config: cfg, Created: time.Now().UTC(), Layers: layers}
+	for _, l := range layers {
+		var m layerMeta
+		if raw, err := os.ReadFile(filepath.Join(s.layerDir(l), "layer.json")); err == nil && json.Unmarshal(raw, &m) == nil {
+			img.Size += m.Size
+		}
+	}
 	if err := s.writeImage(img); err != nil {
 		return Image{}, err
 	}
@@ -805,3 +813,17 @@ func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, er
 }
 
 func runtimeArch() string { return runtime.GOARCH }
+
+// treeSize adds up the sizes of the regular files under dir.
+func treeSize(dir string) int64 {
+	var n int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}

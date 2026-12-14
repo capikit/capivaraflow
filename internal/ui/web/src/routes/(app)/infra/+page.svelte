@@ -17,6 +17,7 @@
 	import type {
 		App,
 		ContainerInfo,
+		ImageBuild,
 		ImageInfo,
 		JobView,
 		ParamOption,
@@ -56,22 +57,25 @@
 	let volumes = $state<VolumeView[] | null>(null);
 	let containers = $state<ContainerInfo[] | null>(null);
 	let images = $state<ImageInfo[] | null>(null);
+	let builds = $state<ImageBuild[] | null>(null);
 	let projects = $state<ParamOption[]>([]);
 	let apps = $state<ParamOption[]>([]);
 	let logs = $state({ open: false, title: '', path: '' });
 
 	const serviceOptions = $derived((services ?? []).map((s) => ({ value: s.name, label: s.name })));
+	const volumeOptions = $derived((volumes ?? []).map((v) => ({ value: v.name, label: v.name })));
 
 	async function load() {
 		try {
-			[status, services, routes, jobs, volumes, containers, images] = await Promise.all([
+			[status, services, routes, jobs, volumes, containers, images, builds] = await Promise.all([
 				api.get<{ engine: string; limitsNote: string }>(wsPath('/infra')),
 				api.get<ServiceView[]>(wsPath('/services')),
 				api.get<Route[]>(wsPath('/routes')),
 				api.get<JobView[]>(wsPath('/jobs')),
 				api.get<VolumeView[]>(wsPath('/volumes')),
 				api.get<ContainerInfo[]>(wsPath('/containers')),
-				api.get<ImageInfo[]>(wsPath('/images'))
+				api.get<ImageInfo[]>(wsPath('/images')),
+				api.get<ImageBuild[]>(wsPath('/image-builds'))
 			]);
 		} catch (e) {
 			fail(e);
@@ -145,7 +149,9 @@
 			<Tabs.Content value="containers" class="mt-5">
 				<ContainersPanel {containers} reload={load} onlogs={showLogs} />
 			</Tabs.Content>
-			<Tabs.Content value="images" class="mt-5"><ImagesPanel {images} /></Tabs.Content>
+			<Tabs.Content value="images" class="mt-5">
+				<ImagesPanel {images} {builds} volumes={volumeOptions} reload={load} />
+			</Tabs.Content>
 		</Tabs.Root>
 	</div>
 </div>

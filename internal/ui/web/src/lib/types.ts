@@ -121,11 +121,18 @@ export interface JobView extends Job { running: number; nextRun?: string; lastRu
 export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }
 export interface ContainerInfo {
 	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;
-	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string;
+	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string; ip?: string;
 	engine: string; limited: boolean; note?: string;
 }
 export interface ContainerLog { time: string; stream: string; text: string }
 export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string }
+/** An image llmflow builds, used as local/<name>. */
+export interface ImageBuild {
+	id: string; projectId: string; name: string; recipe?: string; dockerfile?: string;
+	context?: { volume: string; path?: string }; args?: Record<string, string>;
+	status: 'new' | 'building' | 'ready' | 'failed'; imageId?: string; builtAt?: string; error?: string; log?: string;
+	steps?: number; cached?: number; updatedAt: string;
+}
 
 export type ColumnType = 'text' | 'number' | 'boolean' | 'date' | 'json';
 export type DataColumn = { name: string; type: ColumnType };

@@ -204,13 +204,17 @@ and both become the same `build.Plan`. `Native.Build` runs it:
 - `COPY`/`ADD` write a layer from the build context (globs confined to it), heredocs or
   another stage, read through the stacked layers with whiteouts honoured; `ADD`
   extracts local archives and refuses URLs;
+- recipe installs tell apt to download as root (`APT::Sandbox::User=root`), so they
+  work on servers where containers have a single user; base images stored flattened by
+  older versions are downloaded again in layers;
 - each layer is named by its step's cache key (the previous key, the instruction, its
   inputs and, for `COPY`, the files' contents), so unchanged steps are skipped;
 - cache mounts persist in `build-cache/`.
 
 Builds reach the product two ways:
 
-- **Image definitions** (`domain.ImageBuild`, table `image_builds`, YAML kind `image:`):
+- **Image definitions** (`domain.ImageBuild`, table `image_builds`, YAML kind `image:`,
+  the *Built here* list on the Images tab, `POST/PUT /image-builds`):
   a recipe or Dockerfile, an optional build context (a folder of one of the workspace's
   volumes) and args. `infra.Manager.SaveImage` builds in the background when the
   definition's hash changed, one build at a time, keeping a live log; the outcome

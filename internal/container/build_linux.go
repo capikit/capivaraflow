@@ -104,13 +104,15 @@ func (n *Native) from(ctx context.Context, r BuildRequest, stage build.Stage, ea
 	if r.Auth != nil {
 		auth = r.Auth(ref)
 	}
-	img, err := n.images.Ensure(ctx, ref, auth, false, func(f string, a ...any) { r.Log("  " + fmt.Sprintf(f, a...)) })
+	progress := func(f string, a ...any) { r.Log("  " + fmt.Sprintf(f, a...)) }
+	img, err := n.images.Ensure(ctx, ref, auth, false, progress)
 	if err != nil {
 		return st, err
 	}
 	if len(img.Layers) == 0 {
 		// Stored before layers were shared: pull it again in layers.
-		if img, err = n.images.Pull(ctx, ref, auth, nil); err != nil {
+		r.Log("  " + ref + " was stored flattened; downloading it again in layers")
+		if img, err = n.images.Pull(ctx, ref, auth, progress); err != nil {
 			return st, err
 		}
 		if len(img.Layers) == 0 {
@@ -238,7 +240,11 @@ func (n *Native) run(ctx context.Context, r BuildRequest, st *stageState, s buil
 	keys = append(keys, sortedEnv(env)...)
 	key := hashKey(keys...)
 	diffID := "sha256:" + key
-	r.Log("RUN " + short(strings.Join(s.Args, " "), 200))
+	if strings.HasPrefix(s.Text, "RUN # ") {
+		r.Log(s.Text) // a recipe step: its summary, not the generated script
+	} else {
+		r.Log("RUN " + short(strings.Join(s.Args, " "), 200))
+	}
 	if !r.NoCache && n.images.HasLayer(diffID) {
 		r.Log("  cached")
 		st.layers, st.key = append(st.layers, diffID), key

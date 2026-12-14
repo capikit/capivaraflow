@@ -159,10 +159,15 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
   container engine enforces memory, CPU and process limits. `KillMode=process` keeps
   containers running across restarts and upgrades (they are adopted again);
   `--uninstall` ends them.
-- Hardening keeps rootless containers working: `NoNewPrivileges`, `PrivateTmp`,
-  `ProtectSystem=full`, `ProtectHome`, writes only to `data/` and `home/`. No
-  `RestrictNamespaces` or system call filter, since containers need user namespaces
-  and mounts.
+- Hardening keeps rootless containers working: `PrivateTmp`, `ProtectSystem=full`,
+  `ProtectHome`, writes only to `data/` and `home/`. No `RestrictNamespaces` or system
+  call filter, since containers need user namespaces and mounts, and no
+  `NoNewPrivileges`, since the setuid helpers `newuidmap`/`newgidmap` give containers
+  their users (as with rootless Podman).
+- It installs those helpers (package `uidmap`, or `shadow-utils`/`shadow` elsewhere)
+  and gives the `llmflow` user 65536 ids in `/etc/subuid` and `/etc/subgid`, the first
+  free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's
+  `_apt` work); without them they still run, with root as their only user.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
   AppArmor profile that allows user namespaces for the binary.
 - The service runs `/opt/llmflow/bin/llmflow serve --config /opt/llmflow/config.yaml`.
