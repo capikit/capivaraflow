@@ -15,7 +15,10 @@
 		Brain,
 		BookOpenText,
 		FlaskConical,
-		ShieldCheck
+		ShieldCheck,
+		ListChecks,
+		MessageCircleQuestion,
+		Zap
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -36,6 +39,7 @@
 	let stick = true;
 
 	const modes: AgentMode[] = ['plan', 'ask', 'auto'];
+	const modeIcons = { plan: ListChecks, ask: MessageCircleQuestion, auto: Zap };
 	const provider = $derived(
 		session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]
 	);
@@ -464,32 +468,38 @@
 					class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] placeholder:text-muted-foreground focus:ring-0"
 					placeholder={t('chat.placeholder')}
 					aria-label={t('chat.placeholder')}></textarea>
-				<div class="flex items-center gap-2 px-2 pb-2">
+				<div class="@container flex flex-wrap items-center justify-end gap-2 px-2 pb-2">
 					<ToggleGroup.Root
 						type="single"
 						size="sm"
 						value={ed.mode}
 						onValueChange={(v) => v && setMode(v as AgentMode)}
 						aria-label={t('Mode')}
-						class="rounded-lg bg-muted p-0.5"
+						class="mr-auto flex max-w-full min-w-0 rounded-lg bg-muted p-0.5"
 					>
 						{#each modes as m}
 							<ToggleGroup.Item
 								value={m}
-								class="h-6 rounded-md px-2 text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs"
+								class="h-6 min-w-0 shrink rounded-md px-1.5 text-[11px] @[15rem]:px-2 @[15rem]:text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs"
 							>
-								<Tip text={t('mode.' + m + '.d')}>
-									{#snippet trigger(tip)}<span {...tip}>{t('mode.' + m)}</span>{/snippet}
+								<Tip text={t('mode.' + m) + ': ' + t('mode.' + m + '.d')}>
+									{#snippet trigger(tip)}{@const Icon = modeIcons[m]}<span
+											class="flex items-center"
+											aria-label={t('mode.' + m)}
+											{...tip}
+											><Icon class="size-3.5 @[15rem]:hidden" /><span
+												class="hidden truncate @[15rem]:inline">{t('mode.' + m)}</span
+											></span
+										>{/snippet}
 								</Tip>
 							</ToggleGroup.Item>
 						{/each}
 					</ToggleGroup.Root>
-					<div class="flex-1"></div>
 					{#if ed.busy}
 						<Button
 							size="icon-sm"
 							variant="secondary"
-							class="rounded-full"
+							class="shrink-0 rounded-full"
 							onclick={() => ed.stopAgent()}
 							aria-label={t('Stop')}
 						>
@@ -498,7 +508,7 @@
 					{:else}
 						<Button
 							size="icon-sm"
-							class="rounded-full"
+							class="shrink-0 rounded-full"
 							disabled={!text.trim() || !session.providers.length}
 							onclick={() => submit()}
 							aria-label={t('Send')}
