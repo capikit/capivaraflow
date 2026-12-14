@@ -44,11 +44,7 @@ var Keys = []Key{
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
 	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy"},
 	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
-	{Name: "allow_local_shell", Default: false, Help: "enable the Shell command step, which runs commands on this host as the llmflow user"},
-	{Name: "allow_python", Default: false, Help: "let Code steps run Python with the local interpreter (not sandboxed)"},
-	{Name: "python_bin", Default: "python3", Help: "interpreter for allow_python"},
-	{Name: "allow_docker", Default: false, Help: "let workflows use the Docker daemon (root-equivalent access)"},
-	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address"},
+	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address, used when container_engine is docker (or auto without the built-in engine)"},
 	{Name: "container_engine", Default: "auto", Help: "engine for llmflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
 

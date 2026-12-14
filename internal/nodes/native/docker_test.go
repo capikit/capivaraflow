@@ -37,7 +37,8 @@ func TestRiskByOperation(t *testing.T) {
 }
 
 // TestDockerContainerIdempotent needs a daemon and an image already present
-// locally (LLMFLOW_TEST_DOCKER_IMAGE); nothing is downloaded.
+// locally (LLMFLOW_TEST_DOCKER_IMAGE); nothing is downloaded. The steps have
+// no Docker host connection, so they use the local socket.
 func TestDockerContainerIdempotent(t *testing.T) {
 	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
@@ -59,7 +60,7 @@ func TestDockerContainerIdempotent(t *testing.T) {
 	reg.Register(core.All()...)
 	reg.Register(native.All()...)
 	eng := engine.New(reg, script.New(time.Second), st, eventbus.New(), crypto.TestVault(), nil,
-		engine.Options{Workers: 1, Docker: cli}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		engine.Options{Workers: 1}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() { cancel(); eng.Stop() }()
 	eng.Start(ctx)

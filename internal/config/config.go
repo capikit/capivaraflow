@@ -7,6 +7,7 @@ import (
 	"llmflow/internal/script"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -33,10 +34,6 @@ type Config struct {
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
-	AllowLocalShell   bool
-	AllowPython       bool   // Code node may run Python (local interpreter, not sandboxed)
-	PythonBin         string // interpreter used by the Code node
-	AllowDocker       bool   // infrastructure nodes may use the Docker daemon
 	DockerHost        string // unix:///var/run/docker.sock or tcp://host:2375
 	// ContainerEngine runs llmflow's own containers (Code languages,
 	// container nodes, services): auto | builtin | docker | off.
@@ -44,6 +41,9 @@ type Config struct {
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
+	// Removed lists settings that are still present but no longer exist;
+	// the server logs a warning and starts normally.
+	Removed         []string
 	AllowedEnvVars  []string
 	AutoMigrate     bool
 	DefaultLLMModel string
@@ -145,8 +145,6 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("port", "7731", "port to listen on")
 	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
-	fs.Bool("allow-python", false, "let Code nodes run Python with the local interpreter (not sandboxed)")
-	fs.Bool("allow-docker", false, "let workflows manage containers through the Docker daemon (root-equivalent access)")
 	fs.String("container-engine", "auto", "engine for llmflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
@@ -154,8 +152,6 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
 	_ = v.BindPFlag("workers", fs.Lookup("workers"))
 	_ = v.BindPFlag("master_key_file", fs.Lookup("master-key-file"))
-	_ = v.BindPFlag("allow_python", fs.Lookup("allow-python"))
-	_ = v.BindPFlag("allow_docker", fs.Lookup("allow-docker"))
 	_ = v.BindPFlag("container_engine", fs.Lookup("container-engine"))
 }
 
@@ -165,6 +161,14 @@ func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("db-dsn", "", "database connection string (default: SQLite file in the data dir)")
 	_ = v.BindPFlag("db.driver", fs.Lookup("db-driver"))
 	_ = v.BindPFlag("db.dsn", fs.Lookup("db-dsn"))
+}
+
+// removedKeys are settings llmflow no longer has, with what replaced them.
+var removedKeys = map[string]string{
+	"allow_local_shell": "removed: use the SSH step (it also reaches localhost)",
+	"allow_python":      "removed: Python runs in a container, like every Code language",
+	"python_bin":        "removed: Python runs in a container, like every Code language",
+	"allow_docker":      "removed: Docker steps use a Docker host connection",
 }
 
 // Load builds the Config from a viper instance.
@@ -187,10 +191,6 @@ func Load(v *viper.Viper) *Config {
 		LogLevel:          v.GetString("log.level"),
 		ExecTimeout:       v.GetDuration("exec.timeout"),
 		ExecRetentionDays: v.GetInt("exec.retention_days"),
-		AllowLocalShell:   v.GetBool("allow_local_shell"),
-		AllowPython:       v.GetBool("allow_python"),
-		PythonBin:         v.GetString("python_bin"),
-		AllowDocker:       v.GetBool("allow_docker"),
 		DockerHost:        v.GetString("docker_host"),
 		ContainerEngine:   v.GetString("container_engine"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
@@ -226,6 +226,12 @@ func Load(v *viper.Viper) *Config {
 		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "llmflow.db") +
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
 	}
+	for k, why := range removedKeys {
+		if v.InConfig(k) || os.Getenv("LLMFLOW_"+strings.ToUpper(k)) != "" {
+			cfg.Removed = append(cfg.Removed, k+": "+why)
+		}
+	}
+	sort.Strings(cfg.Removed)
 	return cfg
 }
 

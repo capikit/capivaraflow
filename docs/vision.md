@@ -43,7 +43,7 @@ the "Today" section exists yet. The owner's decisions are listed at the end.
   - complete core: workflows, triggers (manual, cron, webhook), executions;
   - logic and data nodes, HTTP, messaging, e-mail, AI node;
   - the assistant with subagents, multi-provider.
-- **Infrastructure:** SSH command, local shell (opt-in), Jenkins build, AWX job
+- **Infrastructure:** SSH command (also for the llmflow host itself), Jenkins build, AWX job
   template.
 - **Development:** nothing yet.
 

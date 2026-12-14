@@ -24,15 +24,7 @@ workers: 8
 secure_cookies: false
 # apply database migrations on start
 auto_migrate: true
-# enable the Shell command step, which runs commands on this host as the llmflow user
-allow_local_shell: false
-# let Code steps run Python with the local interpreter (not sandboxed)
-allow_python: false
-# interpreter for allow_python
-python_bin: python3
-# let workflows use the Docker daemon (root-equivalent access)
-allow_docker: false
-# Docker daemon address
+# Docker daemon address, used when container_engine is docker (or auto without the built-in engine)
 docker_host: unix:///var/run/docker.sock
 # engine for llmflow's own containers; auto uses the built-in one when the kernel allows it: auto | builtin | docker | off
 container_engine: auto

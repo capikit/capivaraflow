@@ -31,7 +31,7 @@ func showOps(ops ...string) map[string][]string { return map[string][]string{"op
 
 func dockerContainer() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.container", DisplayName: "Docker container", Product: "Docker", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive,
+		Type: "docker.container", DisplayName: "Docker container", Product: "Docker", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
 		Description: "Runs and manages containers on a Docker daemon: run (create or update), start, stop, restart, remove, logs, list.",
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "get": nodes.RiskRead, "logs": nodes.RiskRead,
@@ -72,7 +72,7 @@ func dockerContainer() nodes.Node {
 				{Value: "llmflow", Label: "Containers created by llmflow"}, {Value: "all", Label: "All containers on the server"}}},
 			{Name: "includeStopped", Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
-		AgentHints: `Needs LLMFLOW_ALLOW_DOCKER=true. "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it is running. ` +
+		AgentHints: `Uses the step's Docker host connection (credential type dockerHost), or the local socket without one. "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it is running. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
 			`list: one item per container {"name","id","image","state","status","ports","labels"}. logs: {"name","stdout","stderr"}. ` +
 			`Example run params: {"operation":"run","name":"web","image":"nginx:1.27","ports":[{"host":8080,"container":80}],"network":"app-net"}. ` +
@@ -370,7 +370,7 @@ func imageID(ctx context.Context, cli *docker.Client, ref string) string {
 
 func dockerExec() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.exec", DisplayName: "Docker command", Product: "Docker", Category: "infra", Icon: "terminal", Risk: nodes.RiskDestructive,
+		Type: "docker.exec", DisplayName: "Docker command", Product: "Docker", Category: "infra", Icon: "terminal", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
 		Description: "Runs a command inside a running container and returns its output.",
 		Params: []nodes.ParamSpec{
 			{Name: "container", Label: "Container name", Type: nodes.TString, Required: true, Placeholder: "db"},
@@ -418,7 +418,7 @@ func dockerImage() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "docker.image", DisplayName: "Docker image", Product: "Docker", Category: "infra", Icon: "layers", Risk: nodes.RiskDestructive,
 		Description: "Downloads, lists or removes container images on this server.",
-		Credentials: []string{"dockerRegistry"},
+		Credentials: []string{"dockerHost", "dockerRegistry"},
 		RiskBy:      &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "pull": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
 		Params: []nodes.ParamSpec{
 			dockerOps("operation", nodes.Option{Value: "pull", Label: "Download"}, nodes.Option{Value: "list", Label: "List"}, nodes.Option{Value: "remove", Label: "Remove"}),
@@ -479,7 +479,7 @@ func dockerImage() nodes.Node {
 
 func dockerNetwork() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.network", DisplayName: "Docker network", Product: "Docker", Category: "infra", Icon: "network", Risk: nodes.RiskDestructive,
+		Type: "docker.network", DisplayName: "Docker network", Product: "Docker", Category: "infra", Icon: "network", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
 		Description: "Creates, lists or removes networks that connect containers, and attaches containers to them.",
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "ensure": nodes.RiskWrite,
 			"connect": nodes.RiskWrite, "disconnect": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
@@ -565,7 +565,7 @@ func dockerNetwork() nodes.Node {
 
 func dockerVolume() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "docker.volume", DisplayName: "Docker volume", Product: "Docker", Category: "infra", Icon: "hard-drive", Risk: nodes.RiskDestructive,
+		Type: "docker.volume", DisplayName: "Docker volume", Product: "Docker", Category: "infra", Icon: "hard-drive", Risk: nodes.RiskDestructive, Credentials: []string{"dockerHost"},
 		Description: "Creates, lists or removes volumes: storage that survives when containers are recreated.",
 		RiskBy:      &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{"list": nodes.RiskRead, "ensure": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
 		Params: []nodes.ParamSpec{

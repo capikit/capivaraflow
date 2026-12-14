@@ -474,4 +474,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'tool.remove_note': ['Removed a note', 'Removeu uma nota', 'Quitó una nota'],
 	'tool.other': ['Used a tool', 'Usou uma ferramenta', 'Usó una herramienta'],
 	'Infra': ['Infra', 'Infra', 'Infra'],
+	Code: ['Code', 'Código', 'Código'],
+	'code.lang.description': ['Runs your {lang} code in its own container and passes the result on', 'Roda seu código {lang} num container próprio e passa o resultado adiante', 'Ejecuta tu código {lang} en su propio contenedor y pasa el resultado'],
+	'code.lang.name': ['{lang} code', 'Código {lang}', 'Código {lang}'],
+	'code.js.description': ['Runs JavaScript inside llmflow, fast, without a container', 'Roda JavaScript dentro do llmflow, rápido, sem container', 'Ejecuta JavaScript dentro de llmflow, rápido, sin contenedor'],
 };

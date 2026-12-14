@@ -16,7 +16,9 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 
 Pillar 1 is implemented. Pillar 3 (infrastructure) has started: a built-in container
 engine (no Docker needed), idempotent Container and Docker nodes, a Code block that
-runs many languages in containers, plus SSH, AWX, Jenkins and local shell nodes. The vision and how each pillar will be built are in
+runs many languages in containers, plus SSH, AWX and Jenkins nodes. Nothing is switched on by
+server flags: code always runs in containers, commands on a host go through SSH, and Docker
+is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
 
 ## Working with the owner

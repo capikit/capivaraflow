@@ -270,13 +270,25 @@ export class Editor {
 		this.queue = p;
 	}
 
-	async addNode(type: string, position?: { x: number; y: number }, connectFrom?: { source: string; port: string }) {
+	async addNode(
+		type: string,
+		position?: { x: number; y: number },
+		connectFrom?: { source: string; port: string },
+		preset?: { params?: Record<string, unknown>; name?: string }
+	) {
 		const nt = session.nodeTypes.find((n) => n.type === type);
 		const params: Record<string, unknown> = {};
 		for (const p of nt?.params ?? []) if (p.default !== undefined) params[p.name] = p.default;
+		Object.assign(params, preset?.params ?? {});
+		// A preset that picks a language also takes that language's starter code.
+		for (const p of nt?.params ?? []) {
+			const lang = p.languageFrom ? params[p.languageFrom] : undefined;
+			if (lang !== undefined && p.languageDefaults?.[String(lang)] !== undefined && !preset?.params?.[p.name])
+				params[p.name] = p.languageDefaults[String(lang)];
+		}
 		if (type === 'trigger.webhook' && !params.path) params.path = crypto.randomUUID().slice(0, 8);
 		const nid = Math.random().toString(36).slice(2, 10);
-		const ops: PatchOp[] = [{ op: 'add_node', id: nid, type, name: nt?.displayName ?? type, params, position }];
+		const ops: PatchOp[] = [{ op: 'add_node', id: nid, type, name: preset?.name ?? nt?.displayName ?? type, params, position }];
 		if (connectFrom) ops.push({ op: 'connect', source: connectFrom.source, sourcePort: connectFrom.port, target: nid });
 		const res = await this.patch(ops);
 		const id = res?.created?.['0'];

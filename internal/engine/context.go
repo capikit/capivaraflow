@@ -35,7 +35,6 @@ func (c *nodeContext) ExecutionID() string              { return c.ex.ID }
 func (c *nodeContext) TriggerData() map[string]any      { return c.ex.TriggerData }
 func (c *nodeContext) Inputs() map[string][]domain.Item { return c.in }
 func (c *nodeContext) LLM() nodes.LLM                   { return c.eng.llm }
-func (c *nodeContext) AllowLocalShell() bool            { return c.eng.opts.AllowLocalShell }
 
 func (c *nodeContext) Input() []domain.Item {
 	if items, ok := c.in["main"]; ok {
@@ -192,9 +191,6 @@ func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, e
 	if !all {
 		req.Item = env.JSON
 	}
-	if lang == "python" && c.eng.opts.Python != nil {
-		return c.eng.opts.Python.Run(c.ctx, req, func(s string) { c.Log("print: %s", s) })
-	}
 	rt, ok := c.eng.opts.Runtimes[lang]
 	if !ok {
 		return nil, fmt.Errorf("unknown code language %q (available: javascript, %s)", lang, strings.Join(script.RuntimeIDs(c.eng.opts.Runtimes), ", "))
@@ -287,11 +283,22 @@ func (c *nodeContext) ProjectID() string {
 	return wf.ProjectID
 }
 
+// Docker connects to the daemon named by the step's Docker connection (type
+// dockerHost). Without one it uses the local socket, which works only when
+// the operating system lets the llmflow user reach it: access is granted by
+// the connection or by the host, not by an llmflow switch.
 func (c *nodeContext) Docker() (*docker.Client, error) {
-	if c.eng.opts.Docker == nil {
-		return nil, errors.New("Docker is disabled on this server (an administrator can enable it with LLMFLOW_ALLOW_DOCKER=true)")
+	host := ""
+	if typ, data, err := c.Credential(); err != nil {
+		return nil, err
+	} else if typ == "dockerHost" {
+		host, _ = data["host"].(string)
 	}
-	return c.eng.opts.Docker, nil
+	cli, err := docker.New(host)
+	if err != nil {
+		return nil, fmt.Errorf("docker connection: %w", err)
+	}
+	return cli, nil
 }
 
 func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }

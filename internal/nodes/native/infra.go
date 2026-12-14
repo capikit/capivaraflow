@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +17,6 @@ import (
 
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
-	"llmflow/internal/script"
 )
 
 func sshCommand() nodes.Node {
@@ -155,55 +153,6 @@ func (w *limitWriter) Write(p []byte) (int, error) {
 		w.b.Write(p)
 	}
 	return len(p), nil
-}
-
-func shellCommand() nodes.Node {
-	return define(nodes.Descriptor{
-		Type: "shell.command", DisplayName: "Run local command", Category: "infra", Icon: "terminal", Risk: nodes.RiskDestructive,
-		Description: "Runs a shell command on the llmflow server. Disabled unless the administrator enables it.",
-		Params: []nodes.ParamSpec{
-			{Name: "command", Label: "Command", Type: nodes.TCode, Language: "shell", Required: true},
-			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 60, NoExpr: true},
-			{Name: "failOnError", Label: "Fail on non-zero exit code", Type: nodes.TBoolean, Default: true, NoExpr: true},
-		},
-		AgentHints: `Only works when LLMFLOW_ALLOW_LOCAL_SHELL=true. Prefer ssh.command for remote hosts. Output: {"stdout","stderr","exitCode"}.`,
-	}, func(c nodes.Context) (nodes.Result, error) {
-		if !c.AllowLocalShell() {
-			return nil, errors.New("local commands are disabled on this server (set LLMFLOW_ALLOW_LOCAL_SHELL=true to enable)")
-		}
-		timeout := time.Duration(intParam(c, "timeout", 60)) * time.Second
-		failOnErr, _ := c.Bool("failOnError", 0)
-		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
-			cmdline, err := c.String("command", i)
-			if err != nil {
-				return nil, err
-			}
-			ctx, cancel := context.WithTimeout(c.Ctx(), timeout)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, "/bin/sh", "-c", cmdline)
-			cmd.Env = script.SafeEnv()
-			var so, se bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &limitWriter{b: &so}, &limitWriter{b: &se}
-			err = cmd.Run()
-			code := 0
-			if err != nil {
-				var ee *exec.ExitError
-				if !errors.As(err, &ee) {
-					return nil, err
-				}
-				code = ee.ExitCode()
-			}
-			c.Audit("infra.shell.command", "local", map[string]any{"command": truncate(cmdline, 500), "exitCode": code})
-			if failOnErr && code != 0 {
-				return nil, fmt.Errorf("command exited with %d: %s", code, truncate(se.String(), 400))
-			}
-			return []domain.Item{{"stdout": so.String(), "stderr": se.String(), "exitCode": code}}, nil
-		})
-		if err != nil {
-			return nil, err
-		}
-		return nodes.Main(out), nil
-	})
 }
 
 func jenkinsBuild() nodes.Node {

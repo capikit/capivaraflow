@@ -94,6 +94,9 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 // New wires the application.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	log := NewLogger(cfg)
+	for _, r := range cfg.Removed {
+		log.Warn("ignoring a setting that no longer exists", "setting", r)
+	}
 	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)
 	if err != nil {
 		return nil, err
@@ -125,35 +128,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	for _, k := range cfg.AllowedEnvVars {
 		envVars[k] = os.Getenv(k)
 	}
-	var python *script.Python
-	if cfg.AllowPython {
-		python = &script.Python{Bin: cfg.PythonBin, Timeout: 5 * time.Minute}
-		for _, k := range cfg.AllowedEnvVars {
-			if v, ok := os.LookupEnv(k); ok {
-				python.Env = append(python.Env, k+"="+v)
-			}
-		}
-	}
-	var dock *docker.Client
-	if cfg.AllowDocker {
-		if dock, err = docker.New(cfg.DockerHost); err != nil {
-			return nil, err
-		}
-		vctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		if v, err := dock.Version(vctx); err != nil {
-			log.Warn("docker is enabled but the daemon is not reachable", "host", cfg.DockerHost, "error", err)
-		} else {
-			log.Info("docker connected", "host", cfg.DockerHost, "version", v.Version)
-		}
-		cancel()
-	}
-	ctrs, err := containerEngine(cfg, dock, log)
+	ctrs, err := containerEngine(cfg, log)
 	if err != nil {
 		return nil, err
 	}
 	opts := engine.Options{
-		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, AllowLocalShell: cfg.AllowLocalShell, EnvVars: envVars, Python: python,
-		Docker: dock, Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}
+		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, EnvVars: envVars,
+		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}
 	var orch *orchestrator.Orchestrator
 	if ctrs != nil {
 		orch = orchestrator.New(st, ctrs, log)
@@ -287,16 +268,18 @@ func (a *App) maintenance(ctx context.Context) {
 }
 
 // containerEngine picks what runs llmflow's own containers. "auto" prefers
-// the built-in engine (no extra software), then Docker when it is enabled.
-func containerEngine(cfg *config.Config, dock *docker.Client, log *slog.Logger) (container.Engine, error) {
+// the built-in engine (no extra software); "docker" uses the daemon at
+// docker_host.
+func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, error) {
 	mode := strings.ToLower(strings.TrimSpace(cfg.ContainerEngine))
 	switch mode {
 	case "off", "none", "disabled":
 		log.Info("containers are disabled")
 		return nil, nil
 	case "docker":
-		if dock == nil {
-			return nil, fmt.Errorf("container_engine is docker, but Docker is not enabled (set allow_docker)")
+		dock, err := docker.New(cfg.DockerHost)
+		if err != nil {
+			return nil, err
 		}
 		log.Info("containers run on Docker", "host", cfg.DockerHost)
 		return container.Docker{C: dock}, nil
@@ -316,9 +299,15 @@ func containerEngine(cfg *config.Config, dock *docker.Client, log *slog.Logger) 
 	if mode == "builtin" || mode == "built-in" {
 		return nil, err
 	}
-	if dock != nil {
-		log.Info("built-in container engine unavailable; using Docker", "reason", err)
-		return container.Docker{C: dock}, nil
+	// Fall back to a Docker daemon the llmflow user can already reach.
+	if dock, derr := docker.New(cfg.DockerHost); derr == nil {
+		vctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_, verr := dock.Version(vctx)
+		cancel()
+		if verr == nil {
+			log.Info("built-in container engine unavailable; using Docker", "reason", err, "host", cfg.DockerHost)
+			return container.Docker{C: dock}, nil
+		}
 	}
 	log.Warn("containers are unavailable", "reason", err)
 	return nil, nil

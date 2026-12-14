@@ -57,9 +57,8 @@ without a restart. Behind a reverse proxy, leave them empty and set `secure_cook
 | Data directory | `data/` |
 | Database | SQLite at `data/llmflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
 | Master key | `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file` |
-| Python in the Code node | off; `--allow-python` (needs `python3`, or set `python_bin`) |
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
-| Docker (Docker nodes, or the Docker engine) | off; `--allow-docker`, `docker_host` (default the local socket) |
+| Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Extra Code languages | `code_runtimes` list in `llmflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 
 ## Frontend loop

@@ -63,7 +63,7 @@ Install or upgrade llmflow as a systemd service under /opt/llmflow.
   --binary PATH       install this binary instead of downloading a release
   --address ADDR      listen address on first install (default 127.0.0.1)
   --port PORT         port on first install (default 7731)
-  --docker            let llmflow use Docker
+  --docker            run llmflow's containers on Docker (adds the service user to the docker group)
   --no-start          install without starting the service
   --uninstall         remove the service; keeps data, config and the master key
   --purge             with --uninstall, also delete data, config, key and user
@@ -180,10 +180,10 @@ write_config() {
 	# it, so every key is there with its explanation.
 	if [ ! -f "$CONFIG" ]; then
 		say "Writing $CONFIG"
-		local engine=auto docker=false
-		if [ "$DOCKER" -eq 1 ]; then engine=docker docker=true; fi
+		local engine=auto
+		if [ "$DOCKER" -eq 1 ]; then engine=docker; fi
 		env -i PATH="$PATH" LLMFLOW_ADDRESS="$ADDRESS" LLMFLOW_PORT="$PORT" LLMFLOW_DATA_DIR="$PREFIX/data" \
-			LLMFLOW_CONTAINER_ENGINE="$engine" LLMFLOW_ALLOW_DOCKER="$docker" \
+			LLMFLOW_CONTAINER_ENGINE="$engine" \
 			"$PREFIX/bin/llmflow" config init -o "$CONFIG" 2>/dev/null
 		chown root:"$USER_NAME" "$CONFIG"
 		chmod 0640 "$CONFIG"

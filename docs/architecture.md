@@ -108,16 +108,6 @@ The Code node is one block with an open-ended language list:
   - Code and input are copied in through the API (works with a remote daemon). The
     container runs as `nobody`, with no network unless the runtime asks for it,
     512 MB and 1 CPU, a timeout, and is removed afterwards.
-- **Python** prefers the local interpreter when the administrator enabled
-  `--allow-python`; otherwise it runs in its container.
-
-`script.Python` (local Python) starts one isolated `python3 -I` process per run with:
-- the code wrapped in a function, so top-level `return` works;
-- inputs as globals (`items`, `item`, `nodes`, `vars`, …);
-- `print()` captured into the execution log;
-- a timeout;
-- an empty temporary working directory;
-- a scrubbed environment (`script.SafeEnv`: no llmflow secrets).
 
 Expressions use JavaScript in `{{ … }}`, evaluated with
 [goja](https://github.com/dop251/goja) in `internal/script`. Available helpers:
@@ -154,7 +144,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
   running across llmflow restarts and are adopted again on start.
 - **Docker** (`container.Docker`): the same operations on a Docker daemon, used when
   `container_engine: docker`, or by `auto` when the built-in engine is unavailable and
-  `allow_docker` is on.
+  the daemon at `docker_host` answers.
 
 Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name>/`).
 
@@ -185,8 +175,9 @@ start/stop/restart/delete.
 
 `internal/docker` is a small Docker Engine API client over the daemon socket (standard
 library only). It backs the Docker engine above and the *Docker* nodes, which manage an
-existing Docker host (local or remote) directly. The engine gets it when `allow_docker` is on, and nodes reach it via
-`Context.Docker()`. Infrastructure nodes (`docker.container`, `docker.exec`,
+existing Docker host (local or remote) directly. Nodes reach it via `Context.Docker()`,
+which dials the host of the step's *Docker host* connection (`dockerHost`), or the local
+socket without one. Infrastructure nodes (`docker.container`, `docker.exec`,
 `docker.image`, `docker.network`, `docker.volume`) are **idempotent**:
 - `run` creates a container, or recreates it only when its spec changed (a hash of the
   spec is kept in the `io.llmflow.spec` label), otherwise just makes sure it runs;

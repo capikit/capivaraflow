@@ -9,7 +9,11 @@
 		open = $bindable(false),
 		onpick,
 		triggersOnly = false
-	}: { open?: boolean; onpick: (type: string) => void; triggersOnly?: boolean } = $props();
+	}: { open?: boolean; onpick: (type: string, preset?: Preset) => void; triggersOnly?: boolean } = $props();
+
+	type Preset = { params?: Record<string, unknown>; name?: string };
+	// One palette entry: a step type, or the Code step with a language picked.
+	type Entry = { key: string; n: NodeType; title: string; description: string; preset?: Preset };
 
 	$effect(() => {
 		if (open) setTimeout(() => (document.querySelector('[data-slot=command-input]') as HTMLInputElement | null)?.focus(), 60);
@@ -28,20 +32,54 @@
 	const sectionOf = (n: NodeType) => (n.product ? 'integrations' : n.layer === 'infra' ? 'infra' : 'flow');
 	const groups = $derived.by(() => {
 		const pool = session.nodeTypes.filter((n) => (!triggersOnly || n.category === 'trigger') && (query.trim() || triggersOnly || sectionOf(n) === section));
+		const entry = (n: NodeType): Entry => ({ key: n.type, n, title: n.displayName, description: n.description });
 		if (!query.trim() && section === 'integrations' && !triggersOnly) {
 			const products = [...new Set(pool.map((n) => n.product!))].sort();
-			return products.map((p) => ({ heading: p, items: pool.filter((n) => n.product === p) }));
+			return products.map((p) => ({ heading: p, items: pool.filter((n) => n.product === p).map(entry) }));
 		}
-		return categories
-			.map((c) => ({ heading: t('cat.' + c), items: pool.filter((n) => n.category === c) }))
-			.filter((g) => g.items.length);
+		// The Code step appears once per language, so "add Go" is one pick.
+		const code = pool.find((n) => n.type === 'core.code');
+		const langs = code?.params.find((p) => p.name === 'language')?.options ?? [];
+		const codeGroup = code
+			? [{
+					heading: t('Code'),
+					items: langs.map((o) => ({
+						key: 'core.code:' + o.value,
+						n: code,
+						title: o.label,
+						description: o.value === 'javascript' ? t('code.js.description') : t('code.lang.description', { lang: o.label }),
+						preset: { params: { language: o.value }, name: t('code.lang.name', { lang: o.label }) }
+					}))
+				}]
+			: [];
+		return [
+			...categories
+				.map((c) => ({ heading: t('cat.' + c), items: pool.filter((n) => n.category === c && n.type !== 'core.code').map(entry) }))
+				.filter((g) => g.items.length),
+			...codeGroup
+		];
 	});
 	$effect(() => {
 		if (!open) query = '';
 	});
+
+	// Word-prefix search, best match first: the step's name, then its type and
+	// product, then its description. ("go" finds Go, not every word holding g, o.)
+	function filter(value: string, search: string, keywords?: string[]): number {
+		const q = search.trim().toLowerCase();
+		if (!q) return 1;
+		const title = value.toLowerCase();
+		const words = (x: string) => x.split(/[^\p{L}\p{N}]+/u);
+		if (title.startsWith(q)) return 1;
+		if (words(title).some((w) => w.startsWith(q))) return 0.8;
+		const [key = '', product = '', description = ''] = (keywords ?? []).map((k) => k.toLowerCase());
+		if (words(key + ' ' + product).some((w) => w.startsWith(q))) return 0.6;
+		if (q.length >= 3 && description.includes(q)) return 0.3;
+		return 0;
+	}
 </script>
 
-<Command.Dialog bind:open title={t('Add node')} description={t('Search nodes')} class="sm:max-w-lg">
+<Command.Dialog bind:open title={t('Add node')} description={t('Search nodes')} class="sm:max-w-lg" {filter}>
 	<Command.Input placeholder={t('Search nodes')} bind:value={query} />
 	{#if !triggersOnly && !query.trim()}
 		<div class="flex gap-1 border-b px-2 py-1.5" role="tablist" aria-label={t('Layers')}>
@@ -62,13 +100,15 @@
 		<Command.Empty>—</Command.Empty>
 		{#each groups as g}
 			<Command.Group heading={g.heading}>
-				{#each g.items as n (n.type)}
+				{#each g.items as e (e.key)}
+					{@const n = e.n}
 					{@const Icon = iconFor(n.icon)}
 					<Command.Item
-						value={`${n.displayName} ${n.type} ${n.product ?? ''} ${n.description}`}
+						value={e.title}
+						keywords={[e.key, n.product ?? '', e.description]}
 						onSelect={() => {
 							open = false;
-							onpick(n.type);
+							onpick(n.type, e.preset);
 						}}
 						class="gap-3 py-2"
 					>
@@ -79,8 +119,8 @@
 							<Icon class="size-4" />
 						</span>
 						<span class="min-w-0 flex-1">
-							<span class="block text-sm font-medium">{n.displayName}</span>
-							<span class="block truncate text-xs text-muted-foreground">{n.description}</span>
+							<span class="block text-sm font-medium">{e.title}</span>
+							<span class="block truncate text-xs text-muted-foreground">{e.description}</span>
 						</span>
 						{#if n.risk !== 'read'}
 							<span class="size-1.5 shrink-0 rounded-full {n.risk === 'destructive' ? 'bg-destructive' : 'bg-warning'}" title={t('risk.' + n.risk)}></span>

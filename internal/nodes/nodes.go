@@ -202,7 +202,6 @@ type Context interface {
 	// Audit records an action with an effect outside llmflow (a container
 	// created, an image removed…) in the project's audit trail.
 	Audit(action, target string, details map[string]any)
-	AllowLocalShell() bool
 }
 
 // Node is a block type.

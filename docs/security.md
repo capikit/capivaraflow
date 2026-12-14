@@ -103,12 +103,13 @@ the step's *Logs* tab.
 
 - Node `Risk` levels gate what the assistant may run without approval
   (see [agent.md](agent.md)).
-- The local shell node is disabled unless `allow_local_shell` is set. Python in the Code
-  node is disabled unless `allow_python` is set; unlike JavaScript it is not sandboxed
-  (it has the server's filesystem and network), so enable it only where editors are
-  trusted.
-- Docker is disabled unless `allow_docker` is set. Access to the Docker daemon is
-  root-equivalent on that host, so only enable it where workflow editors are trusted.
+- There is no step that runs commands on the llmflow host: commands go through the SSH
+  step, with a connection the user creates (also for `localhost`). Code in any language
+  other than JavaScript runs in a container, never on the host.
+- Docker steps use a *Docker host* connection, or the local socket when the operating
+  system lets the llmflow user reach it (the installer's `--docker` adds it to the
+  `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it
+  only where workflow editors are trusted.
   Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
   write, remove destructive, which drives the assistant's approvals.
 - The built-in container engine refuses to run as root: run llmflow as a regular

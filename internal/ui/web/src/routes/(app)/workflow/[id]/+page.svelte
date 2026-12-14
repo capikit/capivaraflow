@@ -80,8 +80,8 @@
 	});
 	onDestroy(() => ed.destroy());
 
-	function pick(type: string) {
-		ed.addNode(type, paletteCtx.position, paletteCtx.connectFrom);
+	function pick(type: string, preset?: { params?: Record<string, unknown>; name?: string }) {
+		ed.addNode(type, paletteCtx.position, paletteCtx.connectFrom, preset);
 	}
 
 	const empty = $derived(ready && ed.graph.nodes.length === 0);

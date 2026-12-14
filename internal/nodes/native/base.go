@@ -45,7 +45,7 @@ func define(d nodes.Descriptor, exec func(c nodes.Context) (nodes.Result, error)
 // All returns every native node.
 func All() []nodes.Node {
 	return []nodes.Node{
-		httpRequest(), llmNode(), sshCommand(), shellCommand(),
+		httpRequest(), llmNode(), sshCommand(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(),
@@ -74,6 +74,8 @@ func Credentials() []nodes.CredentialType {
 			{Name: "hostKey", Label: "Host key fingerprint (SHA256:...)", Type: nodes.TString,
 				Description: "Recommended. When empty the host key is not verified."},
 		}, Secret: []string{"password", "privateKey", "passphrase"}},
+		{Name: "dockerHost", DisplayName: "Docker host", Icon: "box", Fields: []nodes.ParamSpec{
+			{Name: "host", Label: "Address", Type: nodes.TString, Placeholder: "unix:///var/run/docker.sock", Description: "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host."}}},
 		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{
 			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub."},
 			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},

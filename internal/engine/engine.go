@@ -14,7 +14,6 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/crypto"
-	"llmflow/internal/docker"
 	"llmflow/internal/domain"
 	"llmflow/internal/eventbus"
 	"llmflow/internal/nodes"
@@ -41,11 +40,6 @@ type Options struct {
 	Workers         int
 	Timeout         time.Duration
 	NodeParallelism int
-	AllowLocalShell bool
-	// Python runs Python Code nodes; nil means Python is disabled.
-	Python *script.Python
-	// Docker is the daemon infrastructure nodes use; nil means disabled.
-	Docker *docker.Client
 	// Containers runs llmflow's own containers; nil means unavailable.
 	Containers container.Engine
 	// Services is the orchestrator; nil when containers are unavailable.
