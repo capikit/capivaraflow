@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { GitPullRequestArrow, ShieldAlert, KeyRound, MessageCircleQuestion } from '@lucide/svelte';
+	import {
+		GitPullRequestArrow,
+		ShieldAlert,
+		KeyRound,
+		MessageCircleQuestion,
+		Server
+	} from '@lucide/svelte';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -13,7 +19,15 @@
 	let feedback = $state('');
 	let answers = $state<Record<string, string | string[]>>({});
 
-	const Icon = $derived({ patch: GitPullRequestArrow, run: ShieldAlert, credential: KeyRound, question: MessageCircleQuestion }[it.kind]);
+	const Icon = $derived(
+		{
+			patch: GitPullRequestArrow,
+			run: ShieldAlert,
+			credential: KeyRound,
+			question: MessageCircleQuestion,
+			infra: Server
+		}[it.kind]
+	);
 	const opsCount = $derived(Array.isArray(it.operations) ? it.operations.length : 0);
 
 	function toggle(q: string, opt: string, multi?: boolean) {
@@ -25,26 +39,38 @@
 		cur.has(opt) ? cur.delete(opt) : cur.add(opt);
 		answers[q] = [...cur];
 	}
-	const complete = $derived((it.questions ?? []).every((q) => {
-		const a = answers[q.id];
-		return Array.isArray(a) ? a.length > 0 : !!a?.toString().trim();
-	}));
+	const complete = $derived(
+		(it.questions ?? []).every((q) => {
+			const a = answers[q.id];
+			return Array.isArray(a) ? a.length > 0 : !!a?.toString().trim();
+		})
+	);
 </script>
 
-<div class="overflow-hidden rounded-xl border border-agent/50 bg-card shadow-[0_0_0_4px_var(--agent-soft)]">
+<div
+	class="overflow-hidden rounded-xl border border-agent/50 bg-card shadow-[0_0_0_4px_var(--agent-soft)]"
+>
 	<div class="flex items-start gap-2.5 px-3.5 pt-3">
 		<Icon class="mt-0.5 size-4 shrink-0 text-agent" />
 		<div class="min-w-0 text-[13px]">
 			<div class="font-medium">{t('ask.' + it.kind)}</div>
 			{#if it.kind === 'patch'}
-				<div class="mt-1 text-muted-foreground">{it.summary} <span class="text-xs">({opsCount} {t('changes')})</span></div>
+				<div class="mt-1 text-muted-foreground">
+					{it.summary} <span class="text-xs">({opsCount} {t('changes')})</span>
+				</div>
 			{:else if it.kind === 'run'}
 				<div class="mt-1 text-muted-foreground">{(it.nodes ?? []).join(', ')}</div>
 			{:else if it.kind === 'credential'}
 				<div class="mt-1 text-muted-foreground">{it.reason}</div>
+			{:else if it.kind === 'infra'}
+				<div class="mt-1 text-muted-foreground">{it.summary}</div>
 			{/if}
 		</div>
 	</div>
+	{#if it.kind === 'infra' && it.yaml}
+		<pre
+			class="mx-3.5 mt-2.5 max-h-56 overflow-auto rounded-md bg-muted px-2.5 py-2 font-mono text-[11px] leading-relaxed">{it.yaml}</pre>
+	{/if}
 
 	<div class="px-3.5 pt-3 pb-3.5">
 		{#if it.kind === 'question'}
@@ -55,22 +81,43 @@
 						{#if q.options?.length}
 							<div class="flex flex-wrap gap-1.5" role="group" aria-label={q.question}>
 								{#each q.options as o}
-									{@const on = Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).includes(o) : answers[q.id] === o}
-									<Toggle size="sm" variant="outline" pressed={on} onPressedChange={() => toggle(q.id, o, q.multiSelect)} class="h-7 rounded-full px-2.5 text-xs data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground">{o}</Toggle>
+									{@const on = Array.isArray(answers[q.id])
+										? (answers[q.id] as string[]).includes(o)
+										: answers[q.id] === o}
+									<Toggle
+										size="sm"
+										variant="outline"
+										pressed={on}
+										onPressedChange={() => toggle(q.id, o, q.multiSelect)}
+										class="h-7 rounded-full px-2.5 text-xs data-[state=on]:border-agent data-[state=on]:bg-agent-soft data-[state=on]:text-agent-foreground"
+									>
+										{o}
+									</Toggle>
 								{/each}
 							</div>
 						{/if}
 						<Input
 							aria-label={q.question}
 							placeholder={q.placeholder ?? (q.options?.length ? '…' : '')}
-							value={typeof answers[q.id] === 'string' && !q.options?.includes(answers[q.id] as string) ? answers[q.id] : ''}
+							value={typeof answers[q.id] === 'string' &&
+							!q.options?.includes(answers[q.id] as string)
+								? answers[q.id]
+								: ''}
 							oninput={(e) => (answers[q.id] = e.currentTarget.value)}
 						/>
 					</div>
 				{/each}
 				<div class="flex justify-end gap-2">
-					<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false })}>{t('Skip')}</Button>
-					<Button size="sm" disabled={!complete} onclick={() => ed.resolve(it, { approved: true, answers: $state.snapshot(answers) })}>{t('Answer')}</Button>
+					<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false })}>
+						{t('Skip')}
+					</Button>
+					<Button
+						size="sm"
+						disabled={!complete}
+						onclick={() => ed.resolve(it, { approved: true, answers: $state.snapshot(answers) })}
+					>
+						{t('Answer')}
+					</Button>
 				</div>
 			</div>
 		{:else if it.kind === 'credential'}
@@ -81,10 +128,22 @@
 				oncancel={() => ed.resolve(it, { approved: false })}
 			/>
 		{:else}
-			<Input placeholder={t('Feedback (optional)')} aria-label={t('Feedback (optional)')} bind:value={feedback} />
+			<Input
+				placeholder={t('Feedback (optional)')}
+				aria-label={t('Feedback (optional)')}
+				bind:value={feedback}
+			/>
 			<div class="mt-2.5 flex justify-end gap-2">
-				<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false, message: feedback })}>{t('Reject')}</Button>
-				<Button size="sm" onclick={() => ed.resolve(it, { approved: true, message: feedback })}>{it.kind === 'run' ? t('Allow run') : t('Approve')}</Button>
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => ed.resolve(it, { approved: false, message: feedback })}
+				>
+					{t('Reject')}
+				</Button>
+				<Button size="sm" onclick={() => ed.resolve(it, { approved: true, message: feedback })}>
+					{it.kind === 'run' ? t('Allow run') : t('Approve')}
+				</Button>
 			</div>
 		{/if}
 	</div>

@@ -88,6 +88,7 @@ type Agent struct {
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
 	data   *userdata.Store // the workspaces' tables; nil: none
+	infra  Infra           // applications, routes and jobs; nil: none
 }
 
 // SetUserData gives the assistant the workspaces' tables.

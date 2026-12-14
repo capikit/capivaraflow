@@ -239,3 +239,77 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 	}
 	return nil, fmt.Errorf("unknown kind %q: use application, route or job", kind)
 }
+
+// Item is one resource in an inventory, summed up.
+type Item struct {
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Image  string `json:"image,omitempty"`
+	State  string `json:"state"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Inventory sums up a workspace's applications, routes and jobs.
+func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
+	var out []Item
+	svcs, err := m.Store.Services(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range svcs {
+		it := Item{Kind: "application", Name: s.Name, Image: s.Image, State: "stopped"}
+		if !s.Stopped && m.Orch != nil {
+			st := m.Orch.Status(s)
+			it.State, it.Detail = fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), st.LastError
+		}
+		out = append(out, it)
+	}
+	routes, err := m.Store.Routes(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range routes {
+		to := fmt.Sprintf("application %s port %d", r.Service, r.Port)
+		if r.App != "" {
+			to = "app /apps/" + r.App
+		}
+		host := r.Host
+		if host == "" {
+			host = "any domain"
+		}
+		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: host + " " + r.Path + " → " + to})
+	}
+	jobs, err := m.Store.Jobs(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range jobs {
+		it := Item{Kind: "job", Name: j.Name, Image: j.Image, State: "idle", Detail: j.Schedule}
+		if runs, err := m.Store.JobRuns(ctx, j.ID, 1); err == nil && len(runs) > 0 {
+			it.State = "last run " + runs[0].Status
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// RunJob starts a run of a job, found by name.
+func (m *Manager) RunJob(ctx context.Context, ws, name string) (domain.JobRun, error) {
+	if m.Jobs == nil {
+		return domain.JobRun{}, ErrUnavailable
+	}
+	j, err := m.Store.Job(ctx, ws, name)
+	if err != nil {
+		return domain.JobRun{}, fmt.Errorf("no job named %q", name)
+	}
+	return m.Jobs.Launch(ctx, j, "manual", nil)
+}
+
+// Runs returns a job's latest runs, found by name.
+func (m *Manager) Runs(ctx context.Context, ws, name string, limit int) ([]domain.JobRun, error) {
+	j, err := m.Store.Job(ctx, ws, name)
+	if err != nil {
+		return nil, fmt.Errorf("no job named %q", name)
+	}
+	return m.Store.JobRuns(ctx, j.ID, limit)
+}

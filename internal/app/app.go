@@ -163,9 +163,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	routes := routing.New(st, dialer, log)
+	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes}
+	ag.SetInfra(im)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata,
-		Infra: &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes}}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
