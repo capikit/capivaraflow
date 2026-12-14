@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"llmflow/internal/oci"
@@ -31,7 +32,34 @@ const (
 	// NetworkHost shares the host's network: outbound access works and the
 	// container listens directly on host ports.
 	NetworkHost = "host"
+	// BuildNetwork is the private network image builds run on.
+	BuildNetwork = "llmflow-build"
+	// Any other value names a private network: containers on it reach each
+	// other by name, and the internet through the server, without sharing
+	// the server's own ports.
 )
+
+// WorkspaceNetwork is the private network of a workspace's applications
+// and jobs.
+func WorkspaceNetwork(workspaceID string) string {
+	id := strings.ReplaceAll(workspaceID, "-", "")
+	if len(id) > 20 {
+		id = id[len(id)-20:] // ids start with a timestamp; the end is unique
+	}
+	return "ws-" + id
+}
+
+// NetworkFor maps an application's or job's network setting to the
+// container's: private is the workspace's network, isolated none.
+func NetworkFor(setting, workspaceID string) string {
+	switch setting {
+	case "host":
+		return NetworkHost
+	case "isolated", "none":
+		return NetworkNone
+	}
+	return WorkspaceNetwork(workspaceID)
+}
 
 // ErrNotFound means no such container.
 var ErrNotFound = errors.New("container not found")
@@ -68,11 +96,14 @@ type Spec struct {
 	Hostname   string            `json:"hostname,omitempty"`
 	Labels     map[string]string `json:"labels,omitempty"`
 	Network    string            `json:"network,omitempty"`
-	Ports      []Port            `json:"ports,omitempty"`
-	Mounts     []Mount           `json:"mounts,omitempty"`
-	MemoryMB   int64             `json:"memoryMb,omitempty"`
-	CPUs       float64           `json:"cpus,omitempty"`
-	Pids       int64             `json:"pids,omitempty"`
+	// Aliases are more names other containers of the network find it by
+	// (an application's name for each of its copies).
+	Aliases  []string `json:"aliases,omitempty"`
+	Ports    []Port   `json:"ports,omitempty"`
+	Mounts   []Mount  `json:"mounts,omitempty"`
+	MemoryMB int64    `json:"memoryMb,omitempty"`
+	CPUs     float64  `json:"cpus,omitempty"`
+	Pids     int64    `json:"pids,omitempty"`
 	// Files are written into the container before it starts (absolute paths).
 	Files map[string][]byte `json:"-"`
 	// AutoRemove deletes the container when it exits.
@@ -98,6 +129,7 @@ type Info struct {
 	Labels     map[string]string `json:"labels,omitempty"`
 	Ports      []Port            `json:"ports,omitempty"`
 	Network    string            `json:"network,omitempty"`
+	IP         string            `json:"ip,omitempty"` // on a named network
 	Engine     string            `json:"engine"`
 	// Limited says whether memory/CPU limits are enforced (cgroups).
 	Limited bool   `json:"limited"`

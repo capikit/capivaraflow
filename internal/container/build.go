@@ -12,7 +12,9 @@ type BuildRequest struct {
 	Tag     string            // name of the image
 	Args    map[string]string // build arguments (ARG)
 	NoCache bool
-	Network string // network of RUN steps; default host (they usually download)
+	// Network of RUN steps: by default a private network of their own, with
+	// internet but no access to the server's own ports.
+	Network string
 	// Auth gives the login for a base image's registry.
 	Auth func(image string) Auth
 	Log  func(line string)

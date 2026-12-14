@@ -25,12 +25,14 @@ type Service struct {
 	Env         map[string]string `json:"env,omitempty"`
 	Ports       []ServicePort     `json:"ports,omitempty"`
 	Volumes     []ServiceVolume   `json:"volumes,omitempty"`
-	Network     string            `json:"network"` // private | host
-	Replicas    int               `json:"replicas"`
-	MemoryMB    int64             `json:"memoryMb,omitempty"`
-	CPUs        float64           `json:"cpus,omitempty"`
-	Restart     string            `json:"restart"` // always | on-failure | never
-	Stopped     bool              `json:"stopped"`
+	// Network: "private" is the workspace's network (internet, other
+	// applications and jobs by name); "isolated" none; "host" the server's.
+	Network  string  `json:"network"`
+	Replicas int     `json:"replicas"`
+	MemoryMB int64   `json:"memoryMb,omitempty"`
+	CPUs     float64 `json:"cpus,omitempty"`
+	Restart  string  `json:"restart"` // always | on-failure | never
+	Stopped  bool    `json:"stopped"`
 	// Health says how to tell that a replica works; nil checks that its first
 	// port accepts connections (or only that it keeps running, without ports).
 	Health *ServiceHealth `json:"health,omitempty"`
@@ -105,8 +107,8 @@ func (s *Service) Normalize() error {
 	if s.Network == "" {
 		s.Network = "private"
 	}
-	if s.Network != "private" && s.Network != "host" {
-		return Invalid("network", "use private or host")
+	if s.Network != "private" && s.Network != "isolated" && s.Network != "host" {
+		return Invalid("network", "use private, isolated or host")
 	}
 	if s.Restart == "" {
 		s.Restart = "always"
@@ -164,7 +166,10 @@ func (s Service) SpecHash() string {
 		MemoryMB    int64
 		CPUs        float64
 		RestartedAt *time.Time
-	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt})
+		// NetGen 2: private became the workspace's network (internet,
+		// names), so containers made before move to it.
+		NetGen int
+	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt, 2})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }

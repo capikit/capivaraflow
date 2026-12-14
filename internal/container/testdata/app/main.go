@@ -20,8 +20,12 @@ func main() {
 		in, _ := os.ReadFile("/data/in.txt")
 		_, dialErr := net.DialTimeout("tcp", "1.1.1.1:53", time.Second)
 		fmt.Printf("pid=%d uid=%d host=%s hostfs=%v in=%s net=%v env=%s\n", os.Getpid(), os.Getuid(), h, statErr == nil, in, dialErr == nil, os.Getenv("GREETING"))
-	case "serve":
-		l, err := net.Listen("tcp", "127.0.0.1:"+os.Args[2])
+	case "serve", "serve-all": // serve-all listens on every address
+		host := "127.0.0.1"
+		if os.Args[1] == "serve-all" {
+			host = ""
+		}
+		l, err := net.Listen("tcp", host+":"+os.Args[2])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
@@ -37,6 +41,29 @@ func main() {
 		}
 	case "exit":
 		os.Exit(7)
+	case "get": // get <host:port>: the first line the server sends
+		var c net.Conn
+		var err error
+		for range 50 {
+			if c, err = net.DialTimeout("tcp", os.Args[2], 2*time.Second); err == nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if err != nil {
+			fmt.Println("error:", err)
+			os.Exit(1)
+		}
+		buf := make([]byte, 256)
+		n, _ := c.Read(buf)
+		fmt.Print(string(buf[:n]))
+	case "resolve": // resolve <name>
+		ips, err := net.LookupHost(os.Args[2])
+		if err != nil {
+			fmt.Println("error:", err)
+			os.Exit(1)
+		}
+		fmt.Println(strings.Join(ips, " "))
 	case "write": // write <file> <text>
 		if err := os.WriteFile(os.Args[2], []byte(os.Args[3]), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)

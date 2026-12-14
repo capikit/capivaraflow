@@ -25,7 +25,7 @@ import (
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
-		Short: "Manage the server's containers, images and volumes from the terminal",
+		Short: "Manage the server's containers, images, volumes and networks from the terminal",
 		Long: `Manage the containers, images and volumes of an llmflow server, like a
 container tool would, through the server's API. It uses the login of
 "llmflow ctl login" (or LLMFLOW_SERVER and LLMFLOW_TOKEN).
@@ -36,11 +36,12 @@ Applications, routes, jobs and images can also be kept as YAML files:
   llmflow infra containers logs web-1a2b
   llmflow infra images build -t video-tools ./video
   llmflow infra images pull python:3.12-slim
-  llmflow infra volumes`,
+  llmflow infra volumes
+  llmflow infra networks`,
 		Annotations:  annotations,
 		SilenceUsage: true,
 	}
-	root.AddCommand(containersCmd(), imagesCmd(), volumesCmd())
+	root.AddCommand(containersCmd(), imagesCmd(), volumesCmd(), networksCmd())
 	return root
 }
 
@@ -656,5 +657,59 @@ func volumesCmd() *cobra.Command {
 			return nil
 		},
 	})
+	return cmd
+}
+
+// --- networks ---------------------------------------------------------------
+
+func networksCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "networks",
+		Aliases: []string{"network"},
+		Short:   "Show this workspace's networks and the addresses of its containers",
+		Long: `Show the networks of this workspace. Applications and jobs on the
+"private" network share the workspace's network: they reach the internet, and
+each other by name (an application by its name, any copy of it).`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []struct {
+				Name       string `json:"name"`
+				Subnet     string `json:"subnet"`
+				Containers []struct {
+					Name  string `json:"name"`
+					IP    string `json:"ip"`
+					State string `json:"state"`
+				} `json:"containers"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws("/networks"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("NETWORK", "SUBNET", "CONTAINER", "ADDRESS", "STATE")
+				for _, nw := range list {
+					sub := nw.Subnet
+					if sub == "" {
+						sub = "-"
+					}
+					if len(nw.Containers) == 0 {
+						t.row(nw.Name, sub, "-", "-", "-")
+					}
+					for _, ct := range nw.Containers {
+						ip := ct.IP
+						if ip == "" || ct.State != "running" {
+							ip = "-"
+						}
+						t.row(nw.Name, sub, ct.Name, ip, ct.State)
+					}
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	return cmd
 }

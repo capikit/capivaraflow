@@ -182,7 +182,12 @@ func (r *ContainerRunner) Run(ctx context.Context, rt Runtime, code string, req 
 	}
 	network := container.NetworkNone
 	if rt.Network {
-		network = container.NetworkHost
+		// Internet, but not the server's own ports. The workspace's network
+		// also lets code call its applications by name.
+		network = container.NetworkFor("private", labels[container.LabelWorkspace])
+		if labels[container.LabelWorkspace] == "" || r.Engine.Name() == "docker" {
+			network = container.NetworkHost
+		}
 	}
 	user := "65534:65534"
 	if r.Engine.Name() != "docker" {

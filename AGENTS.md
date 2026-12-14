@@ -21,7 +21,9 @@ binary does not grow with every product. Pillar 2 has started with low-code Apps
 served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
 applications kept running with health checks and rolling updates, routes (domain or path
 to an application or app), jobs (run to completion, on a schedule or from a workflow) and
-volumes, on a built-in container engine (no Docker needed), plus idempotent Container and Docker nodes, a Code block that
+volumes, on a built-in container engine (no Docker or root needed: private networks with
+names and internet run on an embedded network stack, and images are built from a
+Dockerfile or a YAML recipe), plus idempotent Container and Docker nodes, a Code block that
 runs many languages in containers, plus SSH, AWX and Jenkins nodes. Nothing is switched on by
 server flags: code always runs in containers, commands on a host go through SSH, and Docker
 is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
@@ -90,7 +92,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
-internal/ctl            `llmflow ctl` (workflows, executions, YAML apply) and `llmflow infra` (containers, images, volumes): REST clients
+internal/ctl            `llmflow ctl` (workflows, executions, YAML apply) and `llmflow infra` (containers, images, volumes, networks): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -101,7 +103,7 @@ internal/nodes          Node interface, registry; core/ (logic, data, triggers),
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
-internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit)
 internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)

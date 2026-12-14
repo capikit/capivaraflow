@@ -273,3 +273,74 @@ CMD ["/bin/app", "cat", "/data/a.txt", "/data/sub/b.txt", "/data/made.txt", "/da
 		t.Fatalf("after a change: %d cached (want only the first stage's RUN)", third.Cached)
 	}
 }
+
+// Containers of a named network reach each other by name, and the internet
+// through the engine's network stack, with no root and no host ports.
+func TestPrivateNetwork(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := n.Run(ctx, Spec{Name: "api-1", Image: "test/app:1", Cmd: []string{"/bin/app", "serve-all", "8080"},
+		Network: "team", Aliases: []string{"api"}, Hostname: "api-1"}); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := n.Inspect(ctx, "api-1")
+	if !strings.HasPrefix(info.IP, "10.89.") {
+		t.Fatalf("address = %q", info.IP)
+	}
+	res, err := n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "get", "api:8080"}, Network: "team"})
+	if err != nil || res.Stdout != "hello from api-1\n" {
+		t.Fatalf("by alias: %+v %v", res, err)
+	}
+	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "resolve", "api-1"}, Network: "team"})
+	if strings.TrimSpace(res.Stdout) != info.IP {
+		t.Fatalf("resolve api-1 = %q, want %s", res.Stdout, info.IP)
+	}
+	// Another network does not see it.
+	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "resolve", "api"}, Network: "other"})
+	if res.ExitCode == 0 {
+		t.Fatalf("another network resolved api: %+v", res)
+	}
+	// The internet, when this machine has it.
+	if c, err := net.DialTimeout("tcp", "1.1.1.1:53", 2*time.Second); err == nil {
+		c.Close()
+		res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "facts"}, Network: "team"})
+		if !strings.Contains(res.Stdout, "net=true") {
+			t.Fatalf("no internet on the network: %+v", res)
+		}
+		res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "resolve", "one.one.one.one"}, Network: "team"})
+		if !strings.Contains(res.Stdout, "1.1.1.1") {
+			t.Fatalf("outside names: %+v", res)
+		}
+	}
+	// Published ports still work.
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	if _, err := n.Run(ctx, Spec{Name: "web", Image: "test/app:1", Cmd: []string{"/bin/app", "serve", "8080"}, Hostname: "web",
+		Network: "team", Ports: []Port{{Host: port, Container: 8080}}}); err != nil {
+		t.Fatal(err)
+	}
+	var line string
+	for range 50 {
+		if c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)); err == nil {
+			line, _ = bufio.NewReader(c).ReadString('\n')
+			c.Close()
+			if line != "" {
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if line != "hello from web\n" {
+		t.Fatalf("published port answered %q", line)
+	}
+	// A stopped container leaves the network.
+	if err := n.Stop(ctx, "api-1", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "resolve", "api"}, Network: "team"})
+	if res.ExitCode == 0 {
+		t.Fatalf("a stopped container still resolves: %+v", res)
+	}
+}

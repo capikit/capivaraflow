@@ -42,7 +42,7 @@ func (d Docker) spec(s Spec) docker.ContainerSpec {
 	case NetworkHost:
 		ds.Network = "host"
 	default:
-		ds.Network = s.Network
+		ds.Network, ds.Aliases = s.Network, append([]string{s.Hostname}, s.Aliases...)
 	}
 	for _, p := range s.Ports {
 		ip := p.HostIP
@@ -57,8 +57,20 @@ func (d Docker) spec(s Spec) docker.ContainerSpec {
 	return ds
 }
 
+// ensureNetwork creates a named network on the daemon the first time.
+func (d Docker) ensureNetwork(ctx context.Context, s Spec) error {
+	if s.Network == "" || s.Network == NetworkNone || s.Network == NetworkHost {
+		return nil
+	}
+	_, err := d.C.EnsureNetwork(ctx, s.Network, map[string]string{LabelManaged: "true"}, false)
+	return err
+}
+
 func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
 	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
+		return Info{}, err
+	}
+	if err := d.ensureNetwork(ctx, s); err != nil {
 		return Info{}, err
 	}
 	id, err := d.C.CreateContainer(ctx, d.spec(s))
@@ -80,6 +92,9 @@ func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
 
 func (d Docker) RunOnce(ctx context.Context, s Spec) (Result, error) {
 	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
+		return Result{}, err
+	}
+	if err := d.ensureNetwork(ctx, s); err != nil {
 		return Result{}, err
 	}
 	res, err := d.C.RunOnce(ctx, d.spec(s), s.Files)

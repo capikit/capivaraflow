@@ -196,3 +196,52 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	write(fmt.Sprintf("result: ok %s %s", res.Image.ID, def.Tag()))
 }
+
+type networkView struct {
+	Name       string           `json:"name"`
+	Subnet     string           `json:"subnet,omitempty"`
+	Containers []networkMemberV `json:"containers"`
+}
+
+type networkMemberV struct {
+	Name  string `json:"name"`
+	IP    string `json:"ip,omitempty"`
+	State string `json:"state"`
+}
+
+// listNetworks shows the networks the workspace's containers are on.
+func (s *Server) listNetworks(w http.ResponseWriter, r *http.Request) {
+	out := []networkView{}
+	if s.Containers == nil {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	list, err := s.Containers.List(r.Context(), map[string]string{container.LabelManaged: "true", container.LabelWorkspace: wsID(r)}, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	idx := map[string]int{}
+	own := container.WorkspaceNetwork(wsID(r))
+	add := func(name string) int {
+		if i, ok := idx[name]; ok {
+			return i
+		}
+		v := networkView{Name: name, Containers: []networkMemberV{}}
+		if n, ok := s.Containers.(*container.Native); ok {
+			v.Subnet = n.NetworkSubnet(name)
+		}
+		idx[name] = len(out)
+		out = append(out, v)
+		return idx[name]
+	}
+	add(own)
+	for _, c := range list {
+		if c.Network == "" || c.Network == container.NetworkNone || c.Network == container.NetworkHost {
+			continue
+		}
+		i := add(c.Network)
+		out[i].Containers = append(out[i].Containers, networkMemberV{Name: c.Name, IP: c.IP, State: c.State})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

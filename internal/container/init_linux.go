@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -44,6 +45,8 @@ type initConfig struct {
 	// MappedIDs: the engine maps a range of users after start (fd 4 tells
 	// when), and the workload may set its groups.
 	MappedIDs bool `json:"mappedIds,omitempty"`
+	// Net configures eth0 on a named network.
+	Net *netAddrs `json:"net,omitempty"`
 }
 
 // logRecord is one line of log.jsonl.
@@ -128,24 +131,31 @@ func runInit(dir string) (int, error) {
 	if err != nil {
 		return 125, fmt.Errorf("control socket: %w", err)
 	}
+	// The network first: /dev/net/tun is the host's, gone after pivot_root.
+	if cfg.Network != NetworkHost {
+		if err := loopbackUp(); err != nil {
+			return 125, fmt.Errorf("loopback: %w", err)
+		}
+	}
+	if cfg.Net != nil {
+		if err := setupEth0(*cfg.Net); err != nil {
+			return 125, fmt.Errorf("network: %w", err)
+		}
+	}
 	if err := setupRoot(cfg); err != nil {
 		return 125, err
 	}
 	if cfg.Hostname != "" {
 		_ = syscall.Sethostname([]byte(cfg.Hostname))
 	}
-	if cfg.Network == NetworkNone {
-		if err := loopbackUp(); err != nil {
-			return 125, fmt.Errorf("loopback: %w", err)
-		}
-	}
-	// Wait for the engine (cgroup placement) before starting the workload.
+	// The engine takes eth0 through ctl.sock before letting the workload go.
+	go serveControl(ctl)
+	// Wait for the engine (network, cgroup placement) before starting the workload.
 	if gate := os.NewFile(3, "gate"); gate != nil {
 		b := make([]byte, 1)
 		_, _ = gate.Read(b)
 		gate.Close()
 	}
-	go serveControl(ctl)
 	return supervise(cfg, logf, exitf)
 }
 
@@ -187,7 +197,7 @@ func setupRoot(cfg initConfig) error {
 	if err := syscall.Mount("proc", filepath.Join(m, "proc"), "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
 		return fmt.Errorf("mount /proc: %w", err)
 	}
-	if cfg.Network == NetworkNone {
+	if cfg.Network != NetworkHost {
 		if err := syscall.Mount("sysfs", filepath.Join(m, "sys"), "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
 			_ = syscall.Mount("/sys", filepath.Join(m, "sys"), "", syscall.MS_BIND|syscall.MS_REC, "")
 		}
@@ -288,6 +298,14 @@ func writeEtc(root string, cfg initConfig) {
 	}
 	if b, err := os.ReadFile(resolv); err == nil {
 		files["resolv.conf"] = b
+	}
+	if cfg.Net != nil {
+		// The network's gateway answers for its containers' names and asks
+		// the server's resolvers for the rest.
+		files["resolv.conf"] = []byte("nameserver " + cfg.Net.Gateway + "\noptions ndots:0\n")
+		if p, err := netip.ParsePrefix(cfg.Net.Address); err == nil {
+			files["hosts"] = append(files["hosts"], []byte(p.Addr().String()+"\t"+host+"\n")...)
+		}
 	}
 	src := filepath.Join(filepath.Dir(cfg.Merged), "etc")
 	_ = os.MkdirAll(src, 0o755)
@@ -451,6 +469,11 @@ func serveControl(l net.Listener) {
 				return
 			}
 			f := strings.Fields(line)
+			if len(f) == 1 && f[0] == "tun" && tunFile != nil {
+				uc := c.(*net.UnixConn)
+				_, _, _ = uc.WriteMsgUnix([]byte("k"), syscall.UnixRights(int(tunFile.Fd())), nil)
+				return
+			}
 			if len(f) != 3 || f[0] != "dial" || f[1] != "tcp" {
 				fmt.Fprintf(c, "error bad request\n")
 				return

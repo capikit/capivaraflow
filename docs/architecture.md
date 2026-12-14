@@ -149,18 +149,41 @@ services) through `container.Engine`. Two implementations, picked by `container_
     inside it too. Without the range, only root exists inside and a container's `USER` is
     noted and ignored;
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`.
-  Networks: `none` (isolated, loopback only; published ports are forwarded by llmflow:
-  init dials the port inside the container and passes the socket back over
-  `ctl.sock`) and `host` (shares the host network, outbound access). Memory, CPU and
-  process limits use cgroup v2 when llmflow owns a delegated cgroup (a systemd service
-  with `Delegate=yes`); otherwise they are reported as not enforced. Containers keep
-  running across llmflow restarts and are adopted again on start.
-- **Docker** (`container.Docker`): the same operations on a Docker daemon, used when
+  Networks:
+  - `none` (isolated, loopback only);
+  - `host` (shares the host network);
+  - a **named network** (private, like rootless Podman's but built in). Each container on
+    one gets a TUN device, `eth0`, in its own network namespace, which init creates as
+    root of the container's user namespace. Init passes the descriptor to the engine over
+    `ctl.sock`, and the engine runs a user-space TCP/IP stack (gVisor's netstack,
+    `network_linux.go`) per network, one subnet of `10.89.0.0/16` each. That stack:
+    - routes between the network's containers (it terminates each connection and opens
+      it again, so peers see the gateway address);
+    - answers DNS on the gateway: container names, hostnames and aliases, and anything
+      else from the server's resolvers;
+    - carries outbound traffic through ordinary sockets of the llmflow process, with no
+      bridge, veth or iptables; the server's loopback and link-local addresses (cloud
+      metadata) are refused.
+    Containers keep their address across llmflow restarts; init keeps `eth0` open and
+    hands it over again when the container is adopted.
+  Published ports work on every network: init dials the port inside the container and
+  passes the socket back over `ctl.sock`. Memory, CPU and process limits use cgroup v2
+  when llmflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
+  they are reported as not enforced. Containers keep running across llmflow restarts
+  and are adopted again on start.
+- **Docker** (`container.Docker`): the same operations on a Docker daemon (named networks
+  become Docker networks, created on first use), used when
   `container_engine: docker`, or by `auto` when the built-in engine is unavailable and
   the daemon at `docker_host` answers.
 
 Data lives under `<data_dir>/containers` (`images/`, `layers/`, `run/<id>/`,
-`volumes/<name>/`, `build-cache/`).
+`volumes/<name>/`, `build-cache/`, `networks.json`).
+
+Applications and jobs choose `private` (the default: the workspace's network,
+`container.WorkspaceNetwork`, so they reach the internet and each other by name, an
+application by its own name for any of its copies), `isolated` or `host`. Code steps
+that ask for network access use the workspace's network too, and image builds run on
+`llmflow-build`.
 
 ### Building images (`internal/build`, `container/build_linux.go`)
 

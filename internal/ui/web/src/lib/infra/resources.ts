@@ -60,12 +60,14 @@ const volumeFields: ParamSpec[] = [
 const network: ParamSpec = {
 	name: 'network',
 	label: 'Network',
+	description: 'infra.network.help',
 	type: 'options',
 	default: 'private',
 	noExpr: true,
 	options: [
-		{ value: 'private', label: 'Private (no internet)' },
-		{ value: 'host', label: 'Server network (internet access)' }
+		{ value: 'private', label: 'Private (with internet)' },
+		{ value: 'isolated', label: 'Isolated (no network)' },
+		{ value: 'host', label: 'Server network (shares its ports)' }
 	]
 };
 const project = (projects: ParamOption[]): ParamSpec => ({

@@ -307,7 +307,9 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
   env: { MODE: production }
   volumes:
     - { source: web-data, target: /data }   # a name is a volume; /a/path is a server folder
-  network: private                # private: no internet; host: the server's network
+  network: private                # private: internet, and the workspace's applications
+                                  # and jobs by name (http://web:80); isolated: no
+                                  # network; host: the server's own network
   restart: always                 # always | on-failure | never
   memory_mb: 256                  # per copy, optional
   cpus: 0.5                       # per copy, optional
@@ -332,7 +334,7 @@ JOB: a container that runs until it finishes
   command: [python, render.py]
   env: { QUALITY: high }
   volumes: [{ source: videos, target: /work }]
-  network: host                   # jobs that download or call APIs need host
+  network: private                # default; it reaches the internet and the applications
   schedule: "0 * * * *"           # optional cron: here every hour
   paused: false                   # true keeps the schedule from starting runs
   timeout_seconds: 3600           # stopped after this (default one hour)

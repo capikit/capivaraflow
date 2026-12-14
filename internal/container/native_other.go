@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+
+	"llmflow/internal/oci"
 )
 
 // InitArg is the hidden argument of the container init (Linux only).
@@ -32,3 +34,9 @@ func (*Native) Build(context.Context, BuildRequest) (BuildResult, error) {
 
 // VolumeDir needs the built-in engine.
 func (*Native) VolumeDir(string) (string, error) { return "", ErrNotFound }
+
+// NetworkSubnet needs the built-in engine.
+func (*Native) NetworkSubnet(string) string { return "" }
+
+// ImageStore is nil outside Linux.
+func (*Native) ImageStore() *oci.Store { return nil }

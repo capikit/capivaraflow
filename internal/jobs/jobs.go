@@ -253,12 +253,9 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 	}
 	env["LLMFLOW_JOB"], env["LLMFLOW_JOB_RUN"] = j.Name, run.ID
 	s := container.Spec{Name: j.Name + "-" + strconv.FormatInt(time.Now().UnixNano()%0xfffff, 16), Image: j.Image, Cmd: j.Command, Env: env,
-		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkNone,
+		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkFor(j.Network, j.WorkspaceID),
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: j.WorkspaceID,
 			container.LabelRole: "job", LabelJob: j.ID}}
-	if j.Network == "host" {
-		s.Network = container.NetworkHost
-	}
 	for _, v := range j.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

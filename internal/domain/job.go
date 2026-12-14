@@ -19,8 +19,9 @@ type Job struct {
 	Command     []string          `json:"command,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
 	Volumes     []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: "private" has no network at all; "host" shares the server's
-	// network, for jobs that download or call APIs.
+	// Network: "private" is the workspace's network (internet, and the
+	// workspace's applications by name); "isolated" has no network at all;
+	// "host" shares the server's network.
 	Network  string  `json:"network"`
 	MemoryMB int64   `json:"memoryMb,omitempty"`
 	CPUs     float64 `json:"cpus,omitempty"`
@@ -60,8 +61,8 @@ func (j *Job) Normalize() error {
 	if j.Network == "" {
 		j.Network = "private"
 	}
-	if j.Network != "private" && j.Network != "host" {
-		return Invalid("network", "use private or host")
+	if j.Network != "private" && j.Network != "isolated" && j.Network != "host" {
+		return Invalid("network", "use private, isolated or host")
 	}
 	if j.TimeoutSec == 0 {
 		j.TimeoutSec = 3600

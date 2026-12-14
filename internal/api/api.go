@@ -258,6 +258,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/{action:stop|start}", s.need(domain.ActEdit, s.containerAction))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteContainer))
 				})
+				r.Get("/networks", s.need(domain.ActView, s.listNetworks))
 				r.Get("/images", s.need(domain.ActView, s.listImages))
 				r.Post("/images/pull", s.need(domain.ActEdit, s.pullImage))
 				r.Delete("/images", s.need(domain.ActEdit, s.removeImage))

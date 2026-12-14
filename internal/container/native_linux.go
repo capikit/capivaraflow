@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,6 +40,7 @@ type Native struct {
 
 	ids    *idMap
 	idNote string // why containers have a single user, when they do
+	nets   *networks
 
 	mu   sync.Mutex
 	ctrs map[string]*native
@@ -46,17 +48,19 @@ type Native struct {
 
 type native struct {
 	Info
-	Spec    Spec `json:"spec"`
-	dir     string
-	done    chan struct{}
-	proc    *os.Process
-	closers []io.Closer
+	Spec     Spec `json:"spec"`
+	netAddrs netAddrs
+	dir      string
+	done     chan struct{}
+	proc     *os.Process
+	closers  []io.Closer
 }
 
 // state.json
 type nativeState struct {
-	Info Info `json:"info"`
-	Spec Spec `json:"spec"`
+	Info Info      `json:"info"`
+	Spec Spec      `json:"spec"`
+	Net  *netAddrs `json:"net,omitempty"`
 }
 
 var nameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -87,7 +91,7 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if err := os.MkdirAll(filepath.Join(root, "run"), 0o700); err != nil {
 		return nil, err
 	}
-	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}, ids: ids, idNote: note}
+	n := &Native{root: root, images: images, log: log, ctrs: map[string]*native{}, ids: ids, idNote: note, nets: newNetworks(root, log)}
 	if ids.Multi() {
 		// Layers keep their files' owners (unpacked as root of the
 		// containers' namespace), and only that namespace can remove them.
@@ -165,8 +169,8 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if s.Network == "" {
 		s.Network = NetworkNone
 	}
-	if s.Network != NetworkNone && s.Network != NetworkHost {
-		return nil, fmt.Errorf("network %q is not available in the built-in engine (use %q or %q)", s.Network, NetworkNone, NetworkHost)
+	if isNamed(s.Network) && !nameRe.MatchString(s.Network) {
+		return nil, fmt.Errorf("invalid network name %q", s.Network)
 	}
 	var img oci.Image
 	var err error
@@ -198,6 +202,19 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		Labels: s.Labels, Ports: s.Ports, Network: s.Network, Engine: n.Name()}, Spec: s, dir: filepath.Join(n.root, "run", id)}
 	n.ctrs[id] = c
 	n.mu.Unlock()
+	if isNamed(s.Network) {
+		addrs, err := n.nets.allocate(s.Network, n.takenAddrs(s.Network))
+		if err != nil {
+			n.mu.Lock()
+			delete(n.ctrs, id)
+			n.mu.Unlock()
+			return nil, err
+		}
+		p, _ := netip.ParsePrefix(addrs.Address)
+		n.mu.Lock()
+		c.netAddrs, c.IP = addrs, p.Addr().String()
+		n.mu.Unlock()
+	}
 
 	fail := func(err error) (*native, error) {
 		n.cleanup(c)
@@ -288,6 +305,10 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	cfg := initConfig{Lower: lower, LowerBase: base, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
 		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts,
 		UID: uid, GID: gid, MappedIDs: n.ids.Multi()}
+	if c.netAddrs.Address != "" {
+		a := c.netAddrs
+		cfg.Net = &a
+	}
 	raw, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(filepath.Join(c.dir, "config.json"), raw, 0o600); err != nil {
 		return fail(err)
@@ -325,7 +346,7 @@ func (n *Native) start(c *native) error {
 	defer idsW.Close()
 	cmd.ExtraFiles = []*os.File{gateR, idsR}
 	flags := syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWUTS | syscall.CLONE_NEWIPC
-	if c.Spec.Network == NetworkNone {
+	if c.Spec.Network != NetworkHost {
 		flags |= syscall.CLONE_NEWNET
 	}
 	cmd.SysProcAttr = n.ids.sysProcAttr(uintptr(flags))
@@ -344,6 +365,18 @@ func (n *Native) start(c *native) error {
 	}
 	_, _ = idsW.Write([]byte{1})
 	idsW.Close()
+	if isNamed(c.Spec.Network) {
+		if err := n.attachNetwork(c); err != nil {
+			gateW.Close()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			n.runClosers(c)
+			if b, _ := os.ReadFile(filepath.Join(c.dir, "init.log")); len(b) > 0 {
+				err = fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(b)))
+			}
+			return fmt.Errorf("start container: %w", err)
+		}
+	}
 	limited := n.cg.place(c.ID, cmd.Process.Pid, c.Spec)
 	_, _ = gateW.Write([]byte{1})
 	gateW.Close()
@@ -361,6 +394,18 @@ func (n *Native) start(c *native) error {
 		n.exited(c, cmd.ProcessState)
 	}()
 	return nil
+}
+
+// runClosers releases what a running container held (port listeners, its
+// place on a network).
+func (n *Native) runClosers(c *native) {
+	n.mu.Lock()
+	closers := c.closers
+	c.closers = nil
+	n.mu.Unlock()
+	for _, cl := range closers {
+		cl.Close()
+	}
 }
 
 // exited records the end of a container and removes it when asked.
@@ -381,13 +426,9 @@ func (n *Native) exited(c *native, ps *os.ProcessState) {
 	now := time.Now().UTC()
 	n.mu.Lock()
 	c.State, c.ExitCode, c.FinishedAt, c.Pid = "exited", code, &now, 0
-	closers := c.closers
-	c.closers = nil
 	done := c.done
 	n.mu.Unlock()
-	for _, cl := range closers {
-		cl.Close()
-	}
+	n.runClosers(c)
 	n.cg.remove(c.ID)
 	n.save(c)
 	if done != nil {
@@ -596,7 +637,12 @@ func (n *Native) snapshot(c *native) Info {
 
 func (n *Native) save(c *native) {
 	n.mu.Lock()
-	raw, _ := json.MarshalIndent(nativeState{Info: c.Info, Spec: c.Spec}, "", "  ")
+	st := nativeState{Info: c.Info, Spec: c.Spec}
+	if c.netAddrs.Address != "" {
+		a := c.netAddrs
+		st.Net = &a
+	}
+	raw, _ := json.MarshalIndent(st, "", "  ")
 	n.mu.Unlock()
 	tmp := filepath.Join(c.dir, "state.json.tmp")
 	if os.WriteFile(tmp, raw, 0o600) == nil {
@@ -620,12 +666,20 @@ func (n *Native) adopt() {
 			continue
 		}
 		c := &native{Info: st.Info, Spec: st.Spec, dir: dir}
+		if st.Net != nil {
+			c.netAddrs = *st.Net
+		}
 		n.ctrs[c.ID] = c
 		if c.State != "running" {
 			continue
 		}
 		if c.Pid > 0 && isInit(c.Pid, dir) {
 			c.done = make(chan struct{})
+			if isNamed(c.Spec.Network) {
+				if err := n.attachNetwork(c); err != nil {
+					n.log.Warn("container network not restored", "container", c.Name, "err", err)
+				}
+			}
 			n.publish(c)
 			go n.watch(c)
 			continue
@@ -707,39 +761,11 @@ func (n *Native) forward(c *native, l net.Listener, port int) {
 
 // dialInside asks init for a connection to a port inside the container.
 func dialInside(dir string, port int) (net.Conn, error) {
-	d, err := os.Open(dir)
+	fd, err := askFD(dir, fmt.Sprintf("dial tcp %d\n", port))
 	if err != nil {
 		return nil, err
 	}
-	defer d.Close()
-	conn, err := net.Dial("unix", fmt.Sprintf("/proc/self/fd/%d/ctl.sock", d.Fd()))
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	uc := conn.(*net.UnixConn)
-	_ = uc.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := fmt.Fprintf(uc, "dial tcp %d\n", port); err != nil {
-		return nil, err
-	}
-	buf := make([]byte, 512)
-	oob := make([]byte, syscall.CmsgSpace(4))
-	nb, noob, _, _, err := uc.ReadMsgUnix(buf, oob)
-	if err != nil {
-		return nil, err
-	}
-	if noob == 0 {
-		return nil, errors.New(strings.TrimSpace(strings.TrimPrefix(string(buf[:nb]), "error ")))
-	}
-	msgs, err := syscall.ParseSocketControlMessage(oob[:noob])
-	if err != nil || len(msgs) == 0 {
-		return nil, fmt.Errorf("bad answer from container")
-	}
-	fds, err := syscall.ParseUnixRights(&msgs[0])
-	if err != nil || len(fds) == 0 {
-		return nil, fmt.Errorf("bad answer from container")
-	}
-	f := os.NewFile(uintptr(fds[0]), "conn")
+	f := os.NewFile(uintptr(fd), "conn")
 	defer f.Close()
 	return net.FileConn(f)
 }

@@ -45,7 +45,7 @@ func serviceNode() nodes.Node {
 				{Name: "target", Label: "Path in the container", Type: nodes.TString, Placeholder: "/data"},
 				{Name: "readOnly", Label: "Read only", Type: nodes.TBoolean}}},
 			{Name: "network", Label: "Network", Type: nodes.TOptions, Default: "private", NoExpr: true, ShowIf: showOps("apply"), Options: []nodes.Option{
-				{Value: "private", Label: "Private (no internet)"}, {Value: "host", Label: "Server network (internet access, one copy)"}}},
+				{Value: "private", Label: "Private (with internet)"}, {Value: "isolated", Label: "Isolated (no network)"}, {Value: "host", Label: "Server network (shares its ports)"}}},
 			{Name: "restart", Label: "When a copy stops", Type: nodes.TOptions, Default: "always", NoExpr: true, ShowIf: showOps("apply"), Options: []nodes.Option{
 				{Value: "always", Label: "Always start it again"}, {Value: "on-failure", Label: "Start it again only if it failed"}, {Value: "never", Label: "Leave it stopped"}}},
 			{Name: "memoryMb", Label: "Memory limit per copy (MB)", Type: nodes.TNumber, ShowIf: showOps("apply")},
@@ -56,7 +56,7 @@ func serviceNode() nodes.Node {
 		AgentHints: `Declares a long-running service that llmflow keeps alive by itself (restarts failed copies, rolling updates with no downtime, balances connections on the service ports). ` +
 			`Use it for anything that must stay up (web apps, APIs, databases); use container.manage for one-off containers. ` +
 			`"apply" is idempotent: same params = {"changed":false}. Output: {"name","image","replicas","ready","updating","endpoints":[{"address","target"}],"changed","action"}. ` +
-			`Ports: {"port": server port, "target": container port, "public": false = only this server (127.0.0.1)}. network "private" has no internet access; "host" has, but runs one copy. ` +
+			`Ports: {"port": server port, "target": container port, "public": false = only this server (127.0.0.1)}. network "private" (default) is the workspace's network: internet access, and other applications reach it by its name; "isolated" has no network; "host" shares the server's network and runs one copy when it publishes ports. ` +
 			`Example: {"operation":"apply","name":"web","image":"nginx:1.27-alpine","replicas":2,"ports":[{"port":8080,"target":80}]}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		svcs, err := c.Services()

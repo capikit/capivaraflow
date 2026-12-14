@@ -45,7 +45,7 @@ func (n *Native) Build(ctx context.Context, r BuildRequest) (BuildResult, error)
 		r.Log = func(string) {}
 	}
 	if r.Network == "" {
-		r.Network = NetworkHost
+		r.Network = BuildNetwork
 	}
 	start := time.Now()
 	res := BuildResult{}

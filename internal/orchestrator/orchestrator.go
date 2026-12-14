@@ -360,12 +360,9 @@ func runningLongEnough(list []container.Info, hash string) int {
 func (o *Orchestrator) spec(svc domain.Service, hash string) container.Spec {
 	suffix := strconv.FormatInt(time.Now().UnixNano()%0xfffff, 16)
 	s := container.Spec{Name: svc.Name + "-" + suffix, Image: svc.Image, Cmd: svc.Command, Env: svc.Env, Hostname: svc.Name,
-		MemoryMB: svc.MemoryMB, CPUs: svc.CPUs, Network: container.NetworkNone,
+		MemoryMB: svc.MemoryMB, CPUs: svc.CPUs, Network: container.NetworkFor(svc.Network, svc.WorkspaceID), Aliases: []string{svc.Name},
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: svc.WorkspaceID,
 			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"}}
-	if svc.Network == "host" {
-		s.Network = container.NetworkHost
-	}
 	for _, v := range svc.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

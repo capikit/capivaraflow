@@ -39,7 +39,7 @@ func ctrContainer() nodes.Node {
 			{Name: "command", Label: "Command", Type: nodes.TString, Placeholder: "npm start", ShowIf: showOps("run"),
 				Description: "Optional. Overrides the image's command; quotes group arguments."},
 			{Name: "network", Label: "Network", Type: nodes.TOptions, Default: "private", NoExpr: true, ShowIf: showOps("run"), Options: []nodes.Option{
-				{Value: "private", Label: "Private (no internet, ports published by llmflow)"}, {Value: "host", Label: "Server network (internet access)"}}},
+				{Value: "private", Label: "Private (with internet)"}, {Value: "isolated", Label: "Isolated (no network)"}, {Value: "host", Label: "Server network (shares its ports)"}}},
 			{Name: "ports", Label: "Published ports", Type: nodes.TCollection, ShowIf: showOps("run"), Fields: []nodes.ParamSpec{
 				{Name: "host", Label: "Server port", Type: nodes.TNumber}, {Name: "container", Label: "Container port", Type: nodes.TNumber},
 				{Name: "bind", Label: "Listen on", Type: nodes.TString, Placeholder: "127.0.0.1", Description: "0.0.0.0 makes it reachable from other machines."}}},
@@ -58,7 +58,7 @@ func ctrContainer() nodes.Node {
 		},
 		Credentials: []string{"dockerRegistry"},
 		AgentHints: `llmflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
-			`network "private" (default): isolated, no internet, published ports forwarded by llmflow; "host": shares the server network (internet access, listens on server ports directly). ` +
+			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by llmflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
 			`Volumes: a plain name is a persistent volume kept by llmflow; an absolute path binds a server directory. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
 			`list: one item per container. logs: {"name","stdout","stderr","lines"}. ` +
@@ -187,8 +187,10 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	if s.Cmd, err = splitArgs(cmd); err != nil {
 		return nil, err
 	}
-	if net, _ := c.Raw("network").(string); net == "host" {
-		s.Network = container.NetworkHost
+	if net, _ := c.Raw("network").(string); net != "" {
+		s.Network = container.NetworkFor(net, c.WorkspaceID())
+	} else {
+		s.Network = container.NetworkFor("private", c.WorkspaceID())
 	}
 	if s.Env, err = keyValues(c, "env", i); err != nil {
 		return nil, err

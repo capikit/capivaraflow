@@ -62,7 +62,7 @@ builds NAME` shows the status and the build log.
 
 ## Containers, images and volumes: `llmflow infra`
 
-`llmflow infra` manages the server's containers, images and volumes from the terminal,
+`llmflow infra` manages the server's containers, images, volumes and networks from the terminal,
 with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
 `--help` with examples.
 
@@ -77,6 +77,7 @@ with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
 | `infra images rm IMAGE` | remove an image (instance administrators) |
 | `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
+| `infra networks` | the workspace's networks, with each container's address |
 
 ## Workflow files
 
