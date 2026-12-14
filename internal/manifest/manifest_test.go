@@ -303,3 +303,41 @@ func TestInfraFiles(t *testing.T) {
 		t.Fatalf("export: %s", out)
 	}
 }
+
+func TestImageFile(t *testing.T) {
+	src := []byte(`image: video-tools
+recipe:
+  from: python:3.12-slim
+  packages: [ffmpeg]
+  pip: [soundfile]
+  cmd: [python3, app.py]
+context: { volume: sources, path: video }
+`)
+	if k, _ := Kind(src); k != "image" {
+		t.Fatalf("kind %q", k)
+	}
+	if k, _ := Kind([]byte("job: x\nimage: alpine\n")); k != "job" {
+		t.Fatalf("a job file is a %q", k)
+	}
+	b, err := ParseImage(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Tag() != "local/video-tools:latest" || b.Context.Volume != "sources" || !strings.Contains(b.Recipe, "ffmpeg") {
+		t.Fatalf("%+v", b)
+	}
+	out, err := ExportImage(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := ParseImage(out)
+	if err != nil || again.DefinitionHash() != b.DefinitionHash() {
+		t.Fatalf("round trip:\n%s\n%v", out, err)
+	}
+	if _, err := ParseImage([]byte("image: x\nrecipe:\n  from: alpine\n  packages: [\"curl; rm -rf /\"]\n")); err == nil {
+		t.Fatal("a package name with a shell command was accepted")
+	}
+	if _, err := ParseImage([]byte("image: x\n")); err == nil {
+		t.Fatal("an image without recipe or Dockerfile was accepted")
+	}
+}

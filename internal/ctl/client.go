@@ -206,3 +206,39 @@ var errUnprocessable = errors.New("the server could not use the file")
 func (c *Client) ws(path string) string {
 	return "/workspaces/" + url.PathEscape(c.Workspace) + path
 }
+
+// Stream sends a request whose answer may take long (a build) and returns
+// the open answer. The caller closes it.
+func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader, ctype string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.Server+"/api/v1"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("User-Agent", "llmflow-ctl")
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	hc := *c.http
+	hc.Timeout = 0
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach %s: %w", c.Server, err)
+	}
+	if resp.StatusCode >= 400 {
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		ae := &APIError{Status: resp.StatusCode, Body: data}
+		var e struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(data, &e) == nil {
+			ae.Code, ae.Message = e.Error.Code, e.Error.Message
+		}
+		return nil, ae
+	}
+	return resp, nil
+}

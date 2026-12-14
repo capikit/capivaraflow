@@ -31,6 +31,10 @@ type Manager struct {
 	Orch   *orchestrator.Orchestrator
 	Jobs   *jobs.Runner
 	Routes *routing.Router
+	// Builder builds images; nil when the server cannot build them.
+	Builder ImageBuilder
+
+	builds builds
 }
 
 // Result says what an apply did.
@@ -209,6 +213,31 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 			return res, err
 		}
 		return done(exists, false)
+	case "image":
+		b, err := manifest.ParseImage(data)
+		if err != nil {
+			return res, err
+		}
+		b.WorkspaceID, b.CreatedBy, res.Name = ws, userID, b.Name
+		cur, getErr := m.Store.ImageBuild(ctx, ws, b.Name)
+		exists := getErr == nil
+		same := exists && sameExport(manifest.ExportImage, cur, b)
+		if same || dryRun {
+			r, err := done(exists, same)
+			if same && cur.Status != "ready" {
+				r.Message += fmt.Sprintf(" (last build: %s; rebuild it to try again)", cur.Status)
+			}
+			return r, err
+		}
+		saved, err := m.SaveImage(ctx, b)
+		if err != nil {
+			return res, err
+		}
+		r, err := done(exists, false)
+		if saved.Status == "building" {
+			r.Message += "; building " + saved.Tag() + " in the background"
+		}
+		return r, err
 	}
 	return res, fmt.Errorf("%s files are not infrastructure; use the workflow, app or table tools", kind)
 }
@@ -240,8 +269,14 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 			return nil, err
 		}
 		return manifest.ExportJob(j)
+	case "image":
+		b, err := m.Store.ImageBuild(ctx, ws, name)
+		if err != nil {
+			return nil, err
+		}
+		return manifest.ExportImage(b)
 	}
-	return nil, fmt.Errorf("unknown kind %q: use application, route or job", kind)
+	return nil, fmt.Errorf("unknown kind %q: use application, route, job or image", kind)
 }
 
 // Item is one resource in an inventory, summed up.
@@ -293,6 +328,13 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 			it.State = "last run " + runs[0].Status
 		}
 		out = append(out, it)
+	}
+	images, err := m.Images(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range images {
+		out = append(out, Item{Kind: "image", Name: b.Name, Image: b.Tag(), State: b.Status, Detail: b.Error})
 	}
 	return out, nil
 }

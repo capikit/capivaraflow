@@ -1,0 +1,79 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"llmflow/internal/container"
+	"llmflow/internal/container/containertest"
+	"llmflow/internal/ctl"
+	"llmflow/internal/store"
+)
+
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == container.InitArg {
+		container.InitMain(os.Args[2])
+	}
+	os.Exit(m.Run())
+}
+
+// The terminal sends a folder and a Dockerfile; the server builds it on
+// the built-in engine and streams the output back.
+func TestBuildUploadFromTerminal(t *testing.T) {
+	eng := containertest.Engine(t)
+	st, err := store.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Deps{Store: st, Containers: eng, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	r := chi.NewRouter()
+	r.Post("/api/v1/workspaces/{ws}/images/build", s.buildUpload)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("hi from the context"), 0o644)
+	os.WriteFile(filepath.Join(dir, "secret.env"), []byte("nope"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".dockerignore"), []byte("*.env\n"), 0o644)
+	c, err := ctl.NewClient(ctl.Settings{Server: srv.URL, Token: "t", Workspace: "ws"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dockerfile := "FROM " + containertest.Image + "\nCOPY . /ctx/\nRUN [\"/bin/app\", \"cat\", \"/ctx/hello.txt\"]\n"
+	var out bytes.Buffer
+	if err := c.Build(context.Background(), dir, true, map[string]string{"name": "from-cli", "dockerfile": dockerfile}, &out); err != nil {
+		t.Fatalf("build: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "hi from the context") || !strings.Contains(out.String(), "built local/from-cli:latest") || strings.Count(out.String(), "built ") != 1 {
+		t.Fatalf("output:\n%s", out.String())
+	}
+	imgs, _ := eng.Images(context.Background())
+	found := false
+	for _, im := range imgs {
+		for _, tag := range im.Tags {
+			found = found || tag == "local/from-cli:latest"
+		}
+	}
+	if !found {
+		t.Fatalf("image not tagged: %+v", imgs)
+	}
+	// .dockerignore kept the secret out.
+	bad := "FROM " + containertest.Image + "\nCOPY . /ctx/\nRUN [\"/bin/app\", \"cat\", \"/ctx/secret.env\"]\n"
+	out.Reset()
+	if err := c.Build(context.Background(), dir, true, map[string]string{"name": "from-cli", "dockerfile": bad}, &out); err != nil || !strings.Contains(out.String(), "secret.env: missing") {
+		t.Fatalf("an ignored file reached the build (%v):\n%s", err, out.String())
+	}
+}

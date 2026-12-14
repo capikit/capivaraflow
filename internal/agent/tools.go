@@ -122,7 +122,7 @@ func (r *run) baseTools() []llm.Tool {
 		{Name: "list_infra", Description: "List this workspace's infrastructure: applications (kept running, with ready copies), routes (address → target) and jobs (schedule, last run).",
 			Schema: obj(map[string]any{})},
 		{Name: "get_infra", Description: "Read an application, route or job as its YAML file, before changing it with apply_infra.",
-			Schema: obj(map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"application", "route", "job"}}, "name": str("its name")}, "kind", "name")},
+			Schema: obj(map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"application", "route", "job", "image"}}, "name": str("its name")}, "kind", "name")},
 		{Name: "apply_infra", Description: "Create or update (by name) an application, route or job from its YAML file. The user approves the change. " + manifest.InfraReference,
 			Schema: obj(map[string]any{"yaml": str("the application, route or job file")}, "yaml")},
 		{Name: "run_job", Description: "Run a job now (the user approves). Check the result with get_job_runs.",

@@ -81,3 +81,15 @@ func (n *Native) OpenVolumeFile(name, path string) (*os.File, error) {
 	}
 	return f, err
 }
+
+// VolumeDir is the directory of a named volume on the server.
+func (n *Native) VolumeDir(name string) (string, error) {
+	if !nameRe.MatchString(name) {
+		return "", ErrNotFound
+	}
+	dir := filepath.Join(n.root, "volumes", name)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return "", ErrNotFound
+	}
+	return dir, nil
+}

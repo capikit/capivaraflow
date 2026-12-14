@@ -3,6 +3,7 @@
 package container
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 )
@@ -23,3 +24,11 @@ func (*Native) LimitsNote() string { return "" }
 func NewNative(string, *slog.Logger) (*Native, error) {
 	return nil, fmt.Errorf("%w: the built-in engine needs Linux", ErrUnsupported)
 }
+
+// Build needs the built-in engine.
+func (*Native) Build(context.Context, BuildRequest) (BuildResult, error) {
+	return BuildResult{}, fmt.Errorf("%w: building images needs Linux", ErrUnsupported)
+}
+
+// VolumeDir needs the built-in engine.
+func (*Native) VolumeDir(string) (string, error) { return "", ErrNotFound }

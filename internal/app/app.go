@@ -177,7 +177,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	routes := routing.New(st, dialer, log)
-	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes}
+	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st)}
+	if err := st.FailBuildingImages(context.Background()); err != nil {
+		log.Warn("image builds", "err", err)
+	}
 	ag.SetInfra(im)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods}, nil

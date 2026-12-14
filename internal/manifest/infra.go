@@ -3,6 +3,7 @@ package manifest
 import (
 	"bytes"
 	"fmt"
+	"llmflow/internal/build"
 
 	"go.yaml.in/yaml/v3"
 
@@ -221,6 +222,68 @@ func ExportJob(j domain.Job) ([]byte, error) {
 		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec})
 }
 
+// ImageFile is an image llmflow builds.
+type ImageFile struct {
+	Image      string            `yaml:"image"`
+	Recipe     *build.Recipe     `yaml:"recipe,omitempty"`
+	Dockerfile string            `yaml:"dockerfile,omitempty"`
+	Context    *ContextFile      `yaml:"context,omitempty"`
+	Args       map[string]string `yaml:"args,omitempty"`
+}
+
+// ContextFile is the folder of a volume COPY reads from.
+type ContextFile struct {
+	Volume string `yaml:"volume"`
+	Path   string `yaml:"path,omitempty"`
+}
+
+// ParseImage reads an image file and checks its recipe or Dockerfile.
+func ParseImage(data []byte) (domain.ImageBuild, error) {
+	var f ImageFile
+	if err := decodeStrict(data, "image", &f); err != nil {
+		return domain.ImageBuild{}, err
+	}
+	b := domain.ImageBuild{Name: f.Image, Dockerfile: f.Dockerfile, Args: f.Args}
+	if f.Recipe != nil {
+		if _, err := f.Recipe.Plan(); err != nil {
+			return b, err
+		}
+		raw, err := yaml.Marshal(f.Recipe)
+		if err != nil {
+			return b, err
+		}
+		b.Recipe = string(raw)
+	}
+	if f.Dockerfile != "" {
+		if _, err := build.ParseDockerfile([]byte(f.Dockerfile)); err != nil {
+			return b, fmt.Errorf("dockerfile: %w", err)
+		}
+	}
+	if f.Context != nil {
+		b.Context = &domain.BuildContext{Volume: f.Context.Volume, Path: f.Context.Path}
+	}
+	if err := b.Normalize(); err != nil {
+		return b, err
+	}
+	return b, nil
+}
+
+// ExportImage writes an image definition as a file.
+func ExportImage(b domain.ImageBuild) ([]byte, error) {
+	f := ImageFile{Image: b.Name, Dockerfile: b.Dockerfile, Args: b.Args}
+	if b.Recipe != "" {
+		_, r, err := build.ParseRecipe([]byte(b.Recipe))
+		if err != nil {
+			return nil, err
+		}
+		f.Recipe = &r
+	}
+	if b.Context != nil {
+		f.Context = &ContextFile{Volume: b.Context.Volume, Path: b.Context.Path}
+	}
+	return encode(f)
+}
+
 // InfraReference explains the infrastructure files.
 const InfraReference = `INFRASTRUCTURE FILES
 
@@ -279,6 +342,30 @@ JOB: a container that runs until it finishes
   A workflow runs a job with the "Run job" step (job.run): {"job": "render-video",
   "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on
   {status, exitCode, output}. Jobs and applications share files through volumes.
+
+IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
+
+  image: video-tools              # used as image: local/video-tools
+  recipe:                         # what the image needs (or dockerfile: | ...)
+    from: python:3.12-slim        # the image to start from
+    packages: [ffmpeg]            # system packages (apt-get, apk or dnf)
+    pip: [kokoro, soundfile]      # Python packages
+    npm: ["@remotion/cli"]        # Node packages, installed globally
+    env: { PYTHONUNBUFFERED: "1" }
+    workdir: /app
+    copy: [{ from: voice, to: /app }]   # from the build context
+    files: { /app/settings.json: '{"voice": "pf_dora"}' }
+    run: ["python3 -c 'import kokoro'"]  # shell commands, after the installs
+    user: app                     # optional; installs run as root
+    expose: [8080]
+    cmd: [python3, server.py]
+  context: { volume: sources, path: video }  # optional: files COPY reads
+  args: { VERSION: "1.2" }        # Dockerfile ARG values
+
+  Applying builds the image when its definition changed (unchanged steps come
+  from the cache); the build runs in the background, see its status and log.
+  Download what the image needs at build time: applications and jobs then
+  start at once and need no network to install anything.
 `
 
 // NormalizeInfra parses an application, route or job file and writes it
@@ -307,6 +394,12 @@ func NormalizeInfra(data []byte) ([]byte, error) {
 			return nil, err
 		}
 		return ExportJob(j)
+	case "image":
+		b, err := ParseImage(data)
+		if err != nil {
+			return nil, err
+		}
+		return ExportImage(b)
 	}
 	return nil, fmt.Errorf("%s is not an infrastructure file", kind)
 }

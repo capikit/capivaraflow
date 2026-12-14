@@ -147,8 +147,8 @@ func mcpTools() []mcpTool {
 			Description: "Returns a job's latest runs: status, exit code, error and the end of the output.",
 			InputSchema: obj(withWorkspace(map[string]any{"job": str("Job name")}), "job")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
-			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "application", "route" and "job" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
-			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "application", "route", "job", "types" or a step type`)}, "topic")},
+			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "application", "route", "job" and "image" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
+			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "application", "route", "job", "image", "types" or a step type`)}, "topic")},
 		{Name: "apply_workflow", Title: "Create or update a workflow from YAML", Annotations: write, write: true,
 			Description: "Creates the workflow named in the YAML, or updates its draft (matched by name in its project). Use dry_run to check it first; problems come back with line numbers. publish also turns its triggers on.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -773,7 +773,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 		return manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
-	case "application", "applications", "route", "routes", "job", "jobs", "infra", "infrastructure":
+	case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
 		return manifest.InfraReference, nil
 	}
 	var ds []nodes.Descriptor

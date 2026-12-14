@@ -1,0 +1,198 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"llmflow/internal/build"
+	"llmflow/internal/container"
+	"llmflow/internal/domain"
+	"llmflow/internal/oci"
+)
+
+// Images llmflow builds (image definitions) and the server's image list.
+
+func (s *Server) listImageBuilds(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Infra.Images(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(list))
+}
+
+func (s *Server) getImageBuild(w http.ResponseWriter, r *http.Request) {
+	b, err := s.Infra.Image(r.Context(), wsID(r), chi.URLParam(r, "name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+// buildImage builds a definition again (?nocache=1 runs every step).
+func (s *Server) buildImage(w http.ResponseWriter, r *http.Request) {
+	b, err := s.Infra.StartBuild(r.Context(), wsID(r), chi.URLParam(r, "name"), r.URL.Query().Get("nocache") == "1")
+	if err != nil {
+		s.fail(w, r, domain.Invalid("name", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.build", Target: b.ID, TargetName: b.Name})
+	writeJSON(w, http.StatusAccepted, b)
+}
+
+func (s *Server) stopImageBuild(w http.ResponseWriter, r *http.Request) {
+	if err := s.Infra.StopBuild(r.Context(), wsID(r), chi.URLParam(r, "name")); err != nil {
+		s.fail(w, r, domain.Invalid("name", err.Error()))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) deleteImageBuild(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	if err := s.Infra.DeleteImage(r.Context(), wsID(r), name); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.delete", Target: name, TargetName: name})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// nativeEngine returns the built-in engine, which pulls, builds and
+// removes images.
+func (s *Server) nativeEngine(w http.ResponseWriter, r *http.Request) (*container.Native, bool) {
+	n, ok := s.Containers.(*container.Native)
+	if !ok || n == nil {
+		writeError(w, http.StatusConflict, "unavailable", "this needs llmflow's built-in container engine")
+		return nil, false
+	}
+	return n, true
+}
+
+// pullImage downloads an image ({"image": "nginx:1.27"}).
+func (s *Server) pullImage(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Image string `json:"image"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if s.Containers == nil {
+		writeError(w, http.StatusConflict, "unavailable", "containers are unavailable on this server")
+		return
+	}
+	if err := s.Containers.EnsureImage(r.Context(), strings.TrimSpace(in.Image), container.Auth{}, true, nil); err != nil {
+		s.fail(w, r, domain.Invalid("image", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.pull", Target: in.Image, TargetName: in.Image})
+	writeJSON(w, http.StatusOK, map[string]string{"image": in.Image})
+}
+
+// removeImage deletes an image from the server. Images are shared by every
+// workspace, so only instance administrators remove them.
+func (s *Server) removeImage(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators remove images: every workspace shares them")
+		return
+	}
+	if s.Containers == nil {
+		s.fail(w, r, domain.ErrNotFound)
+		return
+	}
+	ref := r.URL.Query().Get("image")
+	if err := s.Containers.RemoveImage(r.Context(), ref); err != nil {
+		s.fail(w, r, domain.Invalid("image", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.remove", Target: ref, TargetName: ref})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// buildUpload builds an image from an uploaded context, like "docker
+// build": the body is a multipart form with "context" (a tar, optionally
+// gzip) and "dockerfile" or "recipe", plus "name" and "args" (JSON). The
+// build's output streams back as text lines; the last line is
+// "result: ok <image id>" or "result: error <message>".
+func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
+	n, ok := s.nativeEngine(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		s.fail(w, r, domain.Invalid("context", "send a multipart form: "+err.Error()))
+		return
+	}
+	def := domain.ImageBuild{Name: r.FormValue("name"), Dockerfile: r.FormValue("dockerfile"), Recipe: r.FormValue("recipe"), WorkspaceID: wsID(r)}
+	if a := r.FormValue("args"); a != "" {
+		if err := json.Unmarshal([]byte(a), &def.Args); err != nil {
+			s.fail(w, r, domain.Invalid("args", "args must be a JSON object"))
+			return
+		}
+	}
+	if err := def.Normalize(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// The name may not be another workspace's image.
+	if owner, err := s.Store.ImageBuildOwner(r.Context(), def.Name); err == nil && owner != def.WorkspaceID {
+		s.fail(w, r, domain.Invalid("name", fmt.Sprintf("another workspace already builds an image named %s", def.Name)))
+		return
+	}
+	var plan build.Plan
+	var err error
+	if def.Recipe != "" {
+		plan, _, err = build.ParseRecipe([]byte(def.Recipe))
+	} else {
+		plan, err = build.ParseDockerfile([]byte(def.Dockerfile))
+	}
+	if err != nil {
+		s.fail(w, r, domain.Invalid("dockerfile", err.Error()))
+		return
+	}
+	dir := ""
+	if f, _, err := r.FormFile("context"); err == nil {
+		defer f.Close()
+		tmp, err := n.ImageStore().ScratchDir("context-")
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer os.RemoveAll(tmp)
+		if err := oci.ApplyDiff(tmp, f, "", false, nil); err != nil {
+			s.fail(w, r, domain.Invalid("context", "the context is not a tar archive: "+err.Error()))
+			return
+		}
+		dir = tmp
+	} else if !errors.Is(err, http.ErrMissingFile) {
+		s.fail(w, r, domain.Invalid("context", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.build", Target: def.Name, TargetName: def.Tag(), Details: map[string]any{"upload": true}})
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	fl, _ := w.(http.Flusher)
+	write := func(line string) {
+		_, _ = io.WriteString(w, line+"\n")
+		if fl != nil {
+			fl.Flush()
+		}
+	}
+	res, err := n.Build(r.Context(), container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args,
+		NoCache: r.FormValue("nocache") == "1", Log: write})
+	if err != nil {
+		write("result: error " + strings.ReplaceAll(err.Error(), "\n", " "))
+		return
+	}
+	write(fmt.Sprintf("result: ok %s %s", res.Image.ID, def.Tag()))
+}

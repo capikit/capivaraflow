@@ -31,18 +31,19 @@ import (
 //	  - { name: price, type: number }
 
 // Kind tells what a file describes: "workflow", "app", "table",
-// "application", "route" or "job".
+// "application", "route", "job" or "image". Image comes last: application
+// and job files have an image: key too.
 func Kind(data []byte) (string, error) {
 	var top map[string]any
 	if err := yaml.Unmarshal(data, &top); err != nil {
 		return "", fmt.Errorf("not valid YAML: %w", err)
 	}
-	for _, k := range []string{"workflow", "app", "table", "application", "route", "job"} {
+	for _, k := range []string{"workflow", "app", "table", "application", "route", "job", "image"} {
 		if _, ok := top[k]; ok {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("the file must start with workflow:, app:, table:, application:, route: or job:")
+	return "", fmt.Errorf("the file must start with workflow:, app:, table:, application:, route:, job: or image:")
 }
 
 // App is an app file.

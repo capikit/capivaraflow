@@ -1079,7 +1079,7 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 			return "", err
 		}
 		return fmt.Sprintf("table %q: %d column(s) added", t.Table, len(add)), nil
-	case "application", "route", "job":
+	case "application", "route", "job", "image":
 		var res struct {
 			Message string `json:"message"`
 		}
@@ -1271,7 +1271,7 @@ func explainCmd() *cobra.Command {
 			case "table", "tables":
 				fmt.Print(manifest.TableReference)
 				return nil
-			case "application", "applications", "route", "routes", "job", "jobs", "infra", "infrastructure":
+			case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
 				fmt.Print(manifest.InfraReference)
 				return nil
 			}

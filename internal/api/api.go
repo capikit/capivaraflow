@@ -259,6 +259,16 @@ func (s *Server) Handler() http.Handler {
 					r.Delete("/", s.need(domain.ActEdit, s.deleteContainer))
 				})
 				r.Get("/images", s.need(domain.ActView, s.listImages))
+				r.Post("/images/pull", s.need(domain.ActEdit, s.pullImage))
+				r.Delete("/images", s.need(domain.ActEdit, s.removeImage))
+				r.Post("/images/build", s.need(domain.ActEdit, s.buildUpload))
+				r.Get("/image-builds", s.need(domain.ActView, s.listImageBuilds))
+				r.Route("/image-builds/{name}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getImageBuild))
+					r.Post("/build", s.need(domain.ActEdit, s.buildImage))
+					r.Post("/stop", s.need(domain.ActEdit, s.stopImageBuild))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteImageBuild))
+				})
 			})
 		})
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {

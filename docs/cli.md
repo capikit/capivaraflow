@@ -36,9 +36,9 @@ remote host. The client never follows a redirect to another host with the token.
 | `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout` |
 | `logs EXECUTION` | each step; `--step NAME` for its full input and output, `-f` to follow |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind application\|route\|job NAME` | the workflow, app or infrastructure resource as a YAML file (`-o file`) |
-| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`) and jobs (`job:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`) and jobs (`job:`) images (`image:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
 | `delete workflow NAME` | asks to type the name, or `--yes` |
-| `explain workflow\|app\|table\|application\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `explain workflow\|app\|table\|application\|image\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids.
@@ -52,11 +52,31 @@ the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files
 
-Files that start with `application:`, `route:` or `job:` describe infrastructure
+Files that start with `application:`, `route:`, `job:` or `image:` describe infrastructure
 (`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
 `internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
 resource with that name is created or updated in place, and applying the same file again
-changes nothing. `llmflow ctl explain application` prints the three formats.
+changes nothing. `llmflow ctl explain application` prints the four formats. An `image:`
+file is built in the background when its definition changed; `llmflow infra images
+builds NAME` shows the status and the build log.
+
+## Containers, images and volumes: `llmflow infra`
+
+`llmflow infra` manages the server's containers, images and volumes from the terminal,
+with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
+`--help` with examples.
+
+| Command | Does |
+|---|---|
+| `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
+| `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`), stop, start, remove |
+| `infra images` | the server's images (shared by every workspace) |
+| `infra images pull IMAGE` | download an image |
+| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
+| `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
+| `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
+| `infra images rm IMAGE` | remove an image (instance administrators) |
+| `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
 
 ## Workflow files
 

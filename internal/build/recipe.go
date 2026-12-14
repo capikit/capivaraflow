@@ -17,27 +17,27 @@ import (
 // install it. It is simpler for people and models to write and check than
 // a Dockerfile, and becomes the same Plan.
 type Recipe struct {
-	From       string            `json:"from"`
-	Packages   []string          `json:"packages,omitempty"` // system packages: apt-get, apk or dnf, whichever the image has
-	Pip        []string          `json:"pip,omitempty"`
-	Npm        []string          `json:"npm,omitempty"` // installed globally
-	Env        map[string]string `json:"env,omitempty"`
-	Workdir    string            `json:"workdir,omitempty"`
-	Copy       []CopySpec        `json:"copy,omitempty"`  // from the build context
-	Files      map[string]string `json:"files,omitempty"` // path -> content
-	Run        []string          `json:"run,omitempty"`   // shell commands, in order, after the installs
-	User       string            `json:"user,omitempty"`
-	Expose     []int             `json:"expose,omitempty"`
-	Labels     map[string]string `json:"labels,omitempty"`
-	Entrypoint []string          `json:"entrypoint,omitempty"`
-	Cmd        []string          `json:"cmd,omitempty"`
+	From       string            `json:"from" yaml:"from"`
+	Packages   []string          `json:"packages,omitempty" yaml:"packages,omitempty"` // system packages: apt-get, apk or dnf, whichever the image has
+	Pip        []string          `json:"pip,omitempty" yaml:"pip,omitempty"`
+	Npm        []string          `json:"npm,omitempty" yaml:"npm,omitempty"` // installed globally
+	Env        map[string]string `json:"env,omitempty" yaml:"env,omitempty"`
+	Workdir    string            `json:"workdir,omitempty" yaml:"workdir,omitempty"`
+	Copy       []CopySpec        `json:"copy,omitempty" yaml:"copy,omitempty"`   // from the build context
+	Files      map[string]string `json:"files,omitempty" yaml:"files,omitempty"` // path -> content
+	Run        []string          `json:"run,omitempty" yaml:"run,omitempty"`     // shell commands, in order, after the installs
+	User       string            `json:"user,omitempty" yaml:"user,omitempty"`
+	Expose     []int             `json:"expose,omitempty" yaml:"expose,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Entrypoint []string          `json:"entrypoint,omitempty" yaml:"entrypoint,omitempty"`
+	Cmd        []string          `json:"cmd,omitempty" yaml:"cmd,omitempty"`
 }
 
 // CopySpec copies a file or folder of the build context.
 type CopySpec struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	Owner string `json:"owner,omitempty"` // user[:group] inside the image
+	From  string `json:"from" yaml:"from"`
+	To    string `json:"to" yaml:"to"`
+	Owner string `json:"owner,omitempty" yaml:"owner,omitempty"` // user[:group] inside the image
 }
 
 var (

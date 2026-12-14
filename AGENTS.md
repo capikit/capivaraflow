@@ -89,8 +89,8 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl
-internal/ctl            `llmflow ctl`: REST client for workflows and executions (login, list, run, logs, export, apply)
+internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
+internal/ctl            `llmflow ctl` (workflows, executions, YAML apply) and `llmflow infra` (containers, images, volumes): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -102,11 +102,12 @@ internal/modules        node modules: module.yaml (declarative HTTP or sandboxed
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
-internal/oci            OCI image registry client and image store (pull, import, unpack)
+internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit)
+internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)
 internal/routing        routes: proxies a host and path to an application, or sends it to an app
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
-internal/infra          the one place that changes applications, routes and jobs (API, YAML files, MCP)
+internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)

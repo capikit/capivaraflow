@@ -137,7 +137,9 @@ services) through `container.Engine`. Two implementations, picked by `container_
     new user, mount, PID, UTS, IPC and (for the `none` network) network namespaces;
   - an overlay of the image's layers (read-only lowers, given relative to the layer
     store to keep mount options short) and a per-container upper directory,
-    then `pivot_root`, fresh `/proc`, a minimal `/dev`, hostname, hosts and DNS files;
+    then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
+    `resolv.conf` are bind-mounted from the container's directory, so they never land
+    in a layer;
   - users mapped like rootless Podman: the llmflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
@@ -157,12 +159,44 @@ services) through `container.Engine`. Two implementations, picked by `container_
   `container_engine: docker`, or by `auto` when the built-in engine is unavailable and
   the daemon at `docker_host` answers.
 
-Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name>/`).
+Data lives under `<data_dir>/containers` (`images/`, `layers/`, `run/<id>/`,
+`volumes/<name>/`, `build-cache/`).
+
+### Building images (`internal/build`, `container/build_linux.go`)
+
+The built-in engine builds images without root or a daemon. `internal/build` reads a
+Dockerfile (stages, `ARG`, heredocs, `COPY --from/--chown/--chmod`,
+`RUN --mount=type=cache`) or llmflow's YAML recipe (`from`, `packages`, `pip`, `npm`,
+`copy`, `files`, `run`, `user`…; entries are validated so they cannot inject shell),
+and both become the same `build.Plan`. `Native.Build` runs it:
+
+- `RUN` runs in a container on the stage's layers; the overlay's upper directory,
+  tidied of runtime files, becomes the next layer as it is (renamed, not copied);
+- `COPY`/`ADD` write a layer from the build context (globs confined to it), heredocs or
+  another stage, read through the stacked layers with whiteouts honoured; `ADD`
+  extracts local archives and refuses URLs;
+- each layer is named by its step's cache key (the previous key, the instruction, its
+  inputs and, for `COPY`, the files' contents), so unchanged steps are skipped;
+- cache mounts persist in `build-cache/`.
+
+Builds reach the product two ways:
+
+- **Image definitions** (`domain.ImageBuild`, table `image_builds`, YAML kind `image:`):
+  a recipe or Dockerfile, an optional build context (a folder of one of the workspace's
+  volumes) and args. `infra.Manager.SaveImage` builds in the background when the
+  definition's hash changed, one build at a time, keeping a live log; the outcome
+  (status, image ID, the log's end, steps and cached steps) is stored on the definition.
+  The image is `local/<name>:latest`; names are unique on the server since images are
+  shared. Builds cut short by a restart are marked failed on start.
+- **Uploads** (`POST /images/build`, `llmflow infra images build`): the terminal sends
+  a folder as a gzip tar (honouring `.dockerignore`) with the Dockerfile or recipe; the
+  build output streams back as text and ends with a `result:` line.
 
 ## Infrastructure: applications, routes, jobs, volumes
 
 Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
-API, `llmflow ctl apply` (kinds `application`, `route`, `job`), the MCP tools or from
+API, `llmflow ctl apply` (kinds `application`, `route`, `job`, `image`), `llmflow infra`
+(containers, images, volumes from the terminal), the MCP tools or from
 workflows. A workflow is never needed to keep it running. Every change goes through
 `internal/infra.Manager`, so each path gets the same checks and side effects (default
 project, route targets checked, router and schedules reloaded).

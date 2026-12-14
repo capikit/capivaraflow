@@ -1,0 +1,660 @@
+package ctl
+
+import (
+	"archive/tar"
+	"bufio"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime/multipart"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+// InfraCommand builds `llmflow infra`: the containers, images and volumes
+// of the server, from the terminal. It uses the login of `llmflow ctl`.
+func InfraCommand(annotations map[string]string) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "infra",
+		Short: "Manage the server's containers, images and volumes from the terminal",
+		Long: `Manage the containers, images and volumes of an llmflow server, like a
+container tool would, through the server's API. It uses the login of
+"llmflow ctl login" (or LLMFLOW_SERVER and LLMFLOW_TOKEN).
+
+Applications, routes, jobs and images can also be kept as YAML files:
+"llmflow ctl apply -f FILE" and "llmflow ctl explain image".`,
+		Example: `  llmflow infra containers
+  llmflow infra containers logs web-1a2b
+  llmflow infra images build -t video-tools ./video
+  llmflow infra images pull python:3.12-slim
+  llmflow infra volumes`,
+		Annotations:  annotations,
+		SilenceUsage: true,
+	}
+	root.AddCommand(containersCmd(), imagesCmd(), volumesCmd())
+	return root
+}
+
+// --- containers ---------------------------------------------------------------
+
+type containerInfo struct {
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	Image      string            `json:"image"`
+	State      string            `json:"state"`
+	ExitCode   int               `json:"exitCode"`
+	CreatedAt  time.Time         `json:"createdAt"`
+	StartedAt  *time.Time        `json:"startedAt"`
+	Labels     map[string]string `json:"labels"`
+	Network    string            `json:"network"`
+	Note       string            `json:"note"`
+	FinishedAt *time.Time        `json:"finishedAt"`
+}
+
+func containersCmd() *cobra.Command {
+	var output string
+	var all bool
+	cmd := &cobra.Command{
+		Use:     "containers",
+		Aliases: []string{"container", "ps"},
+		Short:   "List containers (applications, jobs, code steps)",
+		Example: `  llmflow infra containers
+  llmflow infra containers --all -o json`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []containerInfo
+			if err := c.Do(cmd.Context(), "GET", c.ws("/containers"), nil, &list); err != nil {
+				return err
+			}
+			if !all {
+				kept := list[:0]
+				for _, ct := range list {
+					if ct.State == "running" {
+						kept = append(kept, ct)
+					}
+				}
+				list = kept
+			}
+			return render(output, list, func(t *table) {
+				t.head("NAME", "IMAGE", "STATE", "FOR", "STARTED")
+				for _, ct := range list {
+					state := ct.State
+					if state == "exited" {
+						state = fmt.Sprintf("exited (%d)", ct.ExitCode)
+					}
+					started := time.Time{}
+					if ct.StartedAt != nil {
+						started = *ct.StartedAt
+					}
+					t.row(ct.Name, ct.Image, state, ownerOf(ct.Labels), ago(started))
+				}
+			})
+		},
+	}
+	cmd.Flags().BoolVarP(&all, "all", "a", false, "also stopped containers")
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(containerLogsCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd())
+	return cmd
+}
+
+// ownerOf says what a container belongs to, from its labels.
+func ownerOf(labels map[string]string) string {
+	for _, k := range []string{"llmflow.service", "llmflow.job"} {
+		if v := labels[k]; v != "" {
+			return strings.TrimPrefix(k, "llmflow.") + " " + v
+		}
+	}
+	if labels["llmflow.workflow"] != "" {
+		return "workflow"
+	}
+	return "-"
+}
+
+func containerLogsCmd() *cobra.Command {
+	var tail int
+	cmd := &cobra.Command{
+		Use:     "logs CONTAINER",
+		Short:   "Show what a container wrote",
+		Example: `  llmflow infra containers logs web-1a2b --tail 50`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var lines []struct {
+				Stream string `json:"stream"`
+				Text   string `json:"text"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws(fmt.Sprintf("/containers/%s/logs?tail=%d", url.PathEscape(args[0]), tail)), nil, &lines); err != nil {
+				return err
+			}
+			for _, l := range lines {
+				out := os.Stdout
+				if l.Stream == "stderr" {
+					out = os.Stderr
+				}
+				fmt.Fprintln(out, l.Text)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().IntVar(&tail, "tail", 300, "how many of the last lines")
+	return cmd
+}
+
+func containerActionCmd(action string) *cobra.Command {
+	return &cobra.Command{
+		Use:   action + " CONTAINER",
+		Short: map[string]string{"stop": "Stop a container", "start": "Start a stopped container"}[action],
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/containers/"+url.PathEscape(args[0])+"/"+action), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(args[0], map[string]string{"stop": "stopped", "start": "started"}[action])
+			return nil
+		},
+	}
+}
+
+func containerRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm CONTAINER",
+		Aliases: []string{"remove"},
+		Short:   "Remove a container (applications start a new one)",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/containers/"+url.PathEscape(args[0])), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(args[0], "removed")
+			return nil
+		},
+	}
+}
+
+// --- images ---------------------------------------------------------------
+
+type imageInfo struct {
+	ID      string    `json:"id"`
+	Tags    []string  `json:"tags"`
+	SizeMB  float64   `json:"sizeMb"`
+	Created time.Time `json:"created"`
+}
+
+type imageBuild struct {
+	Name    string     `json:"name"`
+	Status  string     `json:"status"`
+	ImageID string     `json:"imageId"`
+	BuiltAt *time.Time `json:"builtAt"`
+	Error   string     `json:"error"`
+	Log     string     `json:"log"`
+	Steps   int        `json:"steps"`
+	Cached  int        `json:"cached"`
+}
+
+func imagesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "images",
+		Aliases: []string{"image"},
+		Short:   "List the server's images; pull, build and remove them",
+		Long: `List the images on the server. Images are shared by every workspace.
+
+Images llmflow builds are named local/NAME and can be kept as definitions
+(see "llmflow ctl explain image"); "images builds" lists those.`,
+		Example: `  llmflow infra images
+  llmflow infra images build -t video-tools ./video
+  llmflow infra images builds`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []imageInfo
+			if err := c.Do(cmd.Context(), "GET", c.ws("/images"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("IMAGE", "ID", "SIZE", "CREATED")
+				for _, im := range list {
+					tag := "<none>"
+					if len(im.Tags) > 0 {
+						tag = strings.Join(im.Tags, ", ")
+					}
+					t.row(tag, shortID(im.ID), fmt.Sprintf("%.0f MB", im.SizeMB), ago(im.Created))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd())
+	return cmd
+}
+
+func shortID(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+func imagePullCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "pull IMAGE",
+		Short:   "Download an image from its registry",
+		Example: `  llmflow infra images pull python:3.12-slim`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			resp, err := c.Stream(cmd.Context(), "POST", c.ws("/images/pull"), strings.NewReader(fmt.Sprintf(`{"image":%q}`, args[0])), "application/json")
+			if err != nil {
+				return err
+			}
+			resp.Body.Close()
+			fmt.Println(args[0], "pulled")
+			return nil
+		},
+	}
+}
+
+func imageRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm IMAGE",
+		Aliases: []string{"remove"},
+		Short:   "Remove an image from the server (instance administrators)",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/images?image="+url.QueryEscape(args[0])), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(args[0], "removed")
+			return nil
+		},
+	}
+}
+
+func imageBuildCmd() *cobra.Command {
+	var tag, file, recipe string
+	var buildArgs []string
+	var noCache bool
+	cmd := &cobra.Command{
+		Use:   "build -t NAME [FOLDER]",
+		Short: "Build an image from a folder with a Dockerfile or a recipe",
+		Long: `Build an image on the server from a folder of this machine (the build
+context, sent as an archive). The folder needs a Dockerfile, or pass one with
+-f; --recipe takes llmflow's YAML recipe instead (see "llmflow ctl explain
+image"). The image is named local/NAME; applications and jobs use it so.
+
+A .dockerignore in the folder leaves out the files it lists.`,
+		Example: `  llmflow infra images build -t video-tools ./video
+  llmflow infra images build -t api -f deploy/Dockerfile --build-arg VERSION=1.2 .
+  llmflow infra images build -t tools --recipe tools.yaml`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if tag == "" {
+				return errors.New("name the image with -t NAME")
+			}
+			tag = strings.TrimSuffix(strings.TrimPrefix(tag, "local/"), ":latest")
+			dir := "."
+			if len(args) == 1 {
+				dir = args[0]
+			}
+			fields := map[string]string{"name": tag}
+			switch {
+			case recipe != "":
+				data, err := os.ReadFile(recipe)
+				if err != nil {
+					return err
+				}
+				fields["recipe"] = string(data)
+			default:
+				if file == "" {
+					file = filepath.Join(dir, "Dockerfile")
+				}
+				data, err := os.ReadFile(file)
+				if err != nil {
+					return fmt.Errorf("no Dockerfile: %w (pass -f FILE or --recipe FILE)", err)
+				}
+				fields["dockerfile"] = string(data)
+			}
+			if len(buildArgs) > 0 {
+				m := map[string]string{}
+				for _, a := range buildArgs {
+					k, v, ok := strings.Cut(a, "=")
+					if !ok {
+						v = os.Getenv(k)
+					}
+					m[k] = v
+				}
+				raw, _ := json.Marshal(m)
+				fields["args"] = string(raw)
+			}
+			if noCache {
+				fields["nocache"] = "1"
+			}
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			return c.Build(cmd.Context(), dir, recipe == "" || len(args) == 1, fields, os.Stdout)
+		},
+	}
+	cmd.Flags().StringVarP(&tag, "tag", "t", "", "image name (becomes local/NAME)")
+	cmd.Flags().StringVarP(&file, "file", "f", "", "Dockerfile (default: FOLDER/Dockerfile)")
+	cmd.Flags().StringVar(&recipe, "recipe", "", "llmflow YAML recipe instead of a Dockerfile")
+	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, KEY=VALUE (repeatable)")
+	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
+	return cmd
+}
+
+// Build sends a folder as build context with the form fields of
+// POST /images/build (name, dockerfile or recipe, args, nocache) and writes
+// the build's output to out as it goes.
+func (c *Client) Build(ctx context.Context, dir string, withContext bool, fields map[string]string, out io.Writer) error {
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	go func() {
+		err := func() error {
+			for k, v := range fields {
+				if err := mw.WriteField(k, v); err != nil {
+					return err
+				}
+			}
+			if withContext {
+				part, err := mw.CreateFormFile("context", "context.tar.gz")
+				if err != nil {
+					return err
+				}
+				if err := tarDir(dir, part); err != nil {
+					return err
+				}
+			}
+			return mw.Close()
+		}()
+		pw.CloseWithError(err)
+	}()
+	resp, err := c.Stream(ctx, "POST", c.ws("/images/build"), pr, mw.FormDataContentType())
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if rest, ok := strings.CutPrefix(line, "result: "); ok {
+			if msg, failed := strings.CutPrefix(rest, "error "); failed {
+				return errors.New(msg)
+			}
+			return nil // the build's last line already said what was built
+		}
+		fmt.Fprintln(out, line)
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	return errors.New("the build ended without a result (see the server log)")
+}
+
+// tarDir writes a folder as a gzip tar, leaving out what .dockerignore lists
+// and .git.
+func tarDir(dir string, w io.Writer) error {
+	ignore := readIgnore(filepath.Join(dir, ".dockerignore"))
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == ".git" || ignored(ignore, rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		link := ""
+		if info.Mode()&fs.ModeSymlink != 0 {
+			if link, err = os.Readlink(p); err != nil {
+				return err
+			}
+		}
+		hdr, err := tar.FileInfoHeader(info, link)
+		if err != nil {
+			return nil // sockets and the like are left out
+		}
+		hdr.Name, hdr.Uid, hdr.Gid, hdr.Uname, hdr.Gname = rel, 0, 0, "", ""
+		if d.IsDir() {
+			hdr.Name += "/"
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(tw, f)
+			f.Close()
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+func readIgnore(file string) []string {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.Split(string(data), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "#") || strings.HasPrefix(l, "!") {
+			continue
+		}
+		out = append(out, strings.Trim(filepath.ToSlash(l), "/"))
+	}
+	return out
+}
+
+// ignored matches a path, or any folder above it, against the patterns.
+func ignored(patterns []string, rel string) bool {
+	for _, pat := range patterns {
+		for p := rel; p != "." && p != ""; p = filepath.ToSlash(filepath.Dir(p)) {
+			if ok, _ := filepath.Match(pat, p); ok {
+				return true
+			}
+			if pat == "**" || strings.HasPrefix(pat, "**/") && func() bool { ok, _ := filepath.Match(strings.TrimPrefix(pat, "**/"), filepath.Base(p)); return ok }() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func imageBuildsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "builds [NAME]",
+		Short: "Show the image definitions of this workspace, or one with its last build log",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				var b imageBuild
+				if err := c.Do(cmd.Context(), "GET", c.ws("/image-builds/"+url.PathEscape(args[0])), nil, &b); err != nil {
+					return err
+				}
+				if output != "table" {
+					return render(output, b, nil)
+				}
+				fmt.Printf("local/%s: %s", b.Name, b.Status)
+				if b.Steps > 0 {
+					fmt.Printf(" (%d steps, %d from cache)", b.Steps, b.Cached)
+				}
+				fmt.Println()
+				if b.Error != "" {
+					fmt.Println("error:", b.Error)
+				}
+				if b.Log != "" {
+					fmt.Println()
+					fmt.Print(b.Log)
+				}
+				return nil
+			}
+			var list []imageBuild
+			if err := c.Do(cmd.Context(), "GET", c.ws("/image-builds"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("IMAGE", "STATUS", "BUILT", "ID")
+				for _, b := range list {
+					built := time.Time{}
+					if b.BuiltAt != nil {
+						built = *b.BuiltAt
+					}
+					t.row("local/"+b.Name, b.Status, ago(built), shortID(b.ImageID))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	return cmd
+}
+
+func imageRebuildCmd() *cobra.Command {
+	var noCache bool
+	cmd := &cobra.Command{
+		Use:   "rebuild NAME",
+		Short: "Build an image definition again, in the background",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			q := ""
+			if noCache {
+				q = "?nocache=1"
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/image-builds/"+url.PathEscape(args[0])+"/build"+q), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("building local/%s; follow it with: llmflow infra images builds %s\n", args[0], args[0])
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
+	return cmd
+}
+
+// --- volumes ---------------------------------------------------------------
+
+func volumesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "volumes",
+		Aliases: []string{"volume"},
+		Short:   "List this workspace's volumes and what uses them",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []struct {
+				Name   string   `json:"name"`
+				SizeMB float64  `json:"sizeMb"`
+				UsedBy []string `json:"usedBy"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws("/volumes"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("VOLUME", "SIZE", "USED BY")
+				for _, v := range list {
+					size := "-"
+					if v.SizeMB >= 0 {
+						size = fmt.Sprintf("%.1f MB", v.SizeMB)
+					}
+					used := strings.Join(v.UsedBy, ", ")
+					if used == "" {
+						used = "-"
+					}
+					t.row(v.Name, size, used)
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(&cobra.Command{
+		Use:     "rm VOLUME",
+		Aliases: []string{"remove"},
+		Short:   "Delete a volume's files (nothing may use it)",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/volumes/"+url.PathEscape(args[0])), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(args[0], "removed")
+			return nil
+		},
+	})
+	return cmd
+}

@@ -87,8 +87,8 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	data := []byte(s(in, "yaml"))
 	if kind, err := manifest.Kind(data); err != nil {
 		return nil, err
-	} else if kind != "application" && kind != "route" && kind != "job" {
-		return nil, fmt.Errorf("apply_infra takes application, route or job files, not %s", kind)
+	} else if kind != "application" && kind != "route" && kind != "job" && kind != "image" {
+		return nil, fmt.Errorf("apply_infra takes application, route, job or image files, not %s", kind)
 	}
 	check, err := i.Apply(r.ctx, r.wsID, r.user.ID, data, true)
 	if err != nil {
