@@ -15,6 +15,8 @@ export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNo
 export interface Workflow {
 	id: string; workspaceId: string; projectId: string; folderId: string; name: string; description: string; graph: Graph; revision: number;
 	active: boolean; publishedVersionId: string | null; createdAt: string; updatedAt: string;
+	/** Workflow called (at its "When a workflow fails" step) when a run fails; "" for none. */
+	errorWorkflowId?: string;
 }
 export interface WorkflowSummary {
 	id: string; projectId: string; folderId: string; name: string; description: string; active: boolean; publishedVersionId: string | null;

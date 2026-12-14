@@ -20,6 +20,8 @@ import (
 // Store is what the scheduler reads.
 type Store interface {
 	ActiveWorkflows(ctx context.Context) ([]store.ActiveWorkflow, error)
+	TriggerState(ctx context.Context, workflowID, nodeID string) (map[string]any, error)
+	SaveTriggerState(ctx context.Context, workflowID, nodeID string, state map[string]any) error
 }
 
 // Submitter queues executions.
@@ -47,12 +49,14 @@ type Scheduler struct {
 	mu    sync.RWMutex
 	cron  *cron.Cron
 	hooks map[string]Webhook // path -> route
+	forms map[string]Form    // path -> hosted form
 	jobs  int
+	polls sync.Map // workflow/node -> polling now
 }
 
 // New creates a scheduler.
 func New(st Store, sub Submitter, log *slog.Logger) *Scheduler {
-	return &Scheduler{store: st, sub: sub, log: log, hooks: map[string]Webhook{}}
+	return &Scheduler{store: st, sub: sub, log: log, hooks: map[string]Webhook{}, forms: map[string]Form{}}
 }
 
 // Start loads triggers.
@@ -82,6 +86,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	}
 	c := cron.New()
 	hooks := map[string]Webhook{}
+	forms := map[string]Form{}
 	jobs := 0
 	for _, aw := range active {
 		for _, n := range aw.Version.Graph.Nodes {
@@ -113,18 +118,40 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
 					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: param(n.Params, "respond", "immediately"),
 					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
+			case "trigger.form":
+				path := NormalizePath(fmt.Sprint(n.Params["path"]))
+				if path == "" || path == "<nil>" {
+					continue
+				}
+				if _, dup := forms[path]; dup {
+					s.log.Warn("duplicate form path ignored", "path", path, "workflow", aw.Workflow.ID)
+					continue
+				}
+				forms[path] = Form{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
+					NodeID: n.ID, Params: n.Params, Graph: aw.Version.Graph}
+			case "trigger.feed":
+				minutes := numParam(n.Params, "minutes", 15)
+				if minutes < 1 {
+					minutes = 1
+				}
+				aw, n := aw, n
+				if _, err := c.AddFunc(fmt.Sprintf("@every %dm", int(minutes)), func() { s.pollFeed(aw, n) }); err != nil {
+					s.log.Warn("invalid feed interval", "workflow", aw.Workflow.ID, "error", err)
+					continue
+				}
+				jobs++
 			}
 		}
 	}
 	c.Start()
 	s.mu.Lock()
 	old := s.cron
-	s.cron, s.hooks, s.jobs = c, hooks, jobs
+	s.cron, s.hooks, s.forms, s.jobs = c, hooks, forms, jobs
 	s.mu.Unlock()
 	if old != nil {
 		old.Stop()
 	}
-	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks))
+	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks), "forms", len(forms))
 	return nil
 }
 

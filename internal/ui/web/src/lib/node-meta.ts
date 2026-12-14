@@ -4,7 +4,8 @@ import {
 	Workflow, Box, ListFilter, Layers, CornerDownRight, Network, HardDrive,
 	Banknote, Puzzle, Database, Cloud, Calendar, FileText, Bell, ShoppingCart, Users, ChartLine, GitPullRequest,
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
-	Sheet, Braces, FilePlus, FileInput
+	Sheet, Braces, FilePlus, FileInput,
+	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
@@ -19,6 +20,7 @@ const icons: Record<string, Component<any>> = {
 	sigma: Sigma, 'copy-minus': CopyMinus, replace: Replace, 'git-compare': GitCompare, 'calendar-clock': CalendarClock,
 	'shield-check': ShieldCheck, 'badge-check': BadgeCheck, 'code-xml': CodeXml, 'file-code': FileCode, 'file-type': FileType,
 	sheet: Sheet, braces: Braces, 'file-plus': FilePlus, 'file-input': FileInput,
+	repeat: Repeat, 'octagon-x': OctagonX, reply: Reply, 'user-check': UserCheck, siren: Siren, 'clipboard-list': ClipboardList, rss: Rss,
 	// For modules (docs/modules.md lists them).
 	banknote: Banknote, puzzle: Puzzle, database: Database, cloud: Cloud, calendar: Calendar, 'file-text': FileText,
 	bell: Bell, 'shopping-cart': ShoppingCart, users: Users, 'chart-line': ChartLine, 'git-pull-request': GitPullRequest
@@ -116,7 +118,24 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 		case 'core.switch':
 			return [tr('summary.rules', { n: Array.isArray(p.rules) ? p.rules.length : 0 })];
 		case 'core.wait':
-			return [tr('summary.wait', { n: String(p.seconds ?? p.amount ?? '') })];
+			if (p.mode === 'until') return [tr('summary.until', { at: isExpr(p.until) ? '{{…}}' : short(p.until, 30) })];
+			if (p.mode === 'webhook') return [tr('summary.waitCall')];
+			return [tr('summary.wait', { n: `${p.amount ?? p.seconds ?? 5} ${tr('unit.' + String(p.amount === undefined && p.seconds !== undefined ? 'seconds' : (p.unit ?? 'seconds')))}` })];
+		case 'core.loop':
+			return [tr('summary.loop', { n: String(p.batchSize ?? 10) })];
+		case 'core.approval':
+		case 'core.stop':
+			return [short(p.message, 90)];
+		case 'core.respond':
+			return [tr('summary.respond', { status: String(p.status ?? (p.respondWith === 'redirect' ? 302 : 200)) })];
+		case 'trigger.form':
+			return [`/form/${p.path ?? ''}`];
+		case 'trigger.feed':
+			return [host(p.url), tr('summary.every', { n: String(p.minutes ?? 15) })];
+		case 'core.feed':
+			return [host(p.url)];
+		case 'trigger.error':
+			return [tr('summary.onError')];
 		case 'flow.call':
 			return [tr('summary.call')];
 	}

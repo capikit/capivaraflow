@@ -36,8 +36,17 @@ type Workflow struct {
 	Workflow    string `yaml:"workflow"`
 	Project     string `yaml:"project,omitempty"`
 	Description string `yaml:"description,omitempty"`
-	Steps       []Step `yaml:"steps"`
-	Notes       []Note `yaml:"notes,omitempty"`
+	// Settings are the workflow's options apart from its steps.
+	Settings *Settings `yaml:"settings,omitempty"`
+	Steps    []Step    `yaml:"steps"`
+	Notes    []Note    `yaml:"notes,omitempty"`
+}
+
+// Settings are a workflow's options.
+type Settings struct {
+	// ErrorWorkflow names (or gives the id of) the workflow called when a
+	// run fails; it starts at its "When a workflow fails" step.
+	ErrorWorkflow string `yaml:"error_workflow,omitempty"`
 }
 
 // Step is one step of the workflow.
@@ -263,6 +272,8 @@ type Catalog struct {
 	ConnectionID func(name string) (string, bool)
 	// ConnectionName gives the name of a connection id.
 	ConnectionName func(id string) string
+	// WorkflowName gives the name of a workflow id of the workspace.
+	WorkflowName func(id string) string
 }
 
 // NewCatalog indexes descriptors by type.
@@ -273,6 +284,7 @@ func NewCatalog(ds []nodes.Descriptor) Catalog {
 	}
 	c.ConnectionID = func(string) (string, bool) { return "", false }
 	c.ConnectionName = func(id string) string { return id }
+	c.WorkflowName = func(id string) string { return id }
 	return c
 }
 
@@ -557,6 +569,9 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 		pos[id] = i
 	}
 	m := Workflow{Workflow: wf.Name, Project: project, Description: wf.Description}
+	if wf.ErrorWorkflowID != "" {
+		m.Settings = &Settings{ErrorWorkflow: cat.WorkflowName(wf.ErrorWorkflowID)}
+	}
 	for i, id := range order {
 		n := g.Node(id)
 		d := cat.Types[n.Type]

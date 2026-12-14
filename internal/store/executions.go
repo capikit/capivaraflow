@@ -158,7 +158,7 @@ func (s *Store) QueuedExecutionIDs(ctx context.Context) ([]string, error) {
 func (s *Store) FailInterruptedExecutions(ctx context.Context) (int64, error) {
 	res, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(domain.StatusError)).
 		Set("error = ?", "interrupted: the server stopped while this execution was running").
-		Set("finished_at = ?", now()).Where("status = ?", string(domain.StatusRunning)).Exec(ctx)
+		Set("finished_at = ?", now()).Where("status IN (?)", bun.In([]string{string(domain.StatusRunning), string(domain.StatusWaiting)})).Exec(ctx)
 	if err != nil {
 		return 0, err
 	}

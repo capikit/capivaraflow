@@ -29,7 +29,7 @@ import (
 // resourceGroups are the noun groups added to `llmflow ctl`.
 func resourceGroups() []*cobra.Command {
 	return []*cobra.Command{
-		workflowsCmd(), executionsCmd(), interactionsCmd(), assistantCmd(),
+		workflowsCmd(), executionsCmd(), interactionsCmd(), waitsCmd(), assistantCmd(),
 		tablesCmd(), lowCodeAppsCmd(),
 		projectsCmd(), foldersCmd(),
 		connectionsCmd(), providersCmd(),
@@ -232,12 +232,14 @@ func workflowCreateCmd() *cobra.Command {
 }
 
 func workflowEditCmd() *cobra.Command {
-	var name, description string
+	var name, description, errorWorkflow string
 	cmd := &cobra.Command{
-		Use:     "edit NAME",
-		Short:   "Change a workflow's name or description",
-		Example: `  llmflow ctl workflows edit "Daily report" --description "Sends the dollar rate at 8:00"`,
-		Args:    cobra.ExactArgs(1),
+		Use:   "edit NAME",
+		Short: "Change a workflow's name, description or error workflow",
+		Example: `  llmflow ctl workflows edit "Daily report" --description "Sends the dollar rate at 8:00"
+  llmflow ctl workflows edit "Daily report" --error-workflow "Alert on failures"
+  llmflow ctl workflows edit "Daily report" --error-workflow ""`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body := map[string]any{}
 			if cmd.Flags().Changed("name") {
@@ -246,14 +248,29 @@ func workflowEditCmd() *cobra.Command {
 			if cmd.Flags().Changed("description") {
 				body["description"] = description
 			}
+			if cmd.Flags().Changed("error-workflow") {
+				body["errorWorkflowId"] = ""
+				if errorWorkflow != "" {
+					c, err := connect()
+					if err != nil {
+						return err
+					}
+					target, err := c.findWorkflow(cmd.Context(), errorWorkflow)
+					if err != nil {
+						return err
+					}
+					body["errorWorkflowId"] = target.ID
+				}
+			}
 			if len(body) == 0 {
-				return errors.New("nothing to change: use --name or --description")
+				return errors.New("nothing to change: use --name, --description or --error-workflow")
 			}
 			return patchWorkflow(cmd, args[0], body, "Updated")
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "new name")
 	cmd.Flags().StringVar(&description, "description", "", "new description")
+	cmd.Flags().StringVar(&errorWorkflow, "error-workflow", "", `workflow called when a run fails (it starts at "When a workflow fails"); "" clears it`)
 	return cmd
 }
 

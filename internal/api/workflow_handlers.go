@@ -100,9 +100,29 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 		Description *string `json:"description"`
 		ProjectID   *string `json:"projectId"`
 		FolderID    *string `json:"folderId"`
+		// ErrorWorkflowID names the workflow called when a run fails ("" clears).
+		ErrorWorkflowID *string `json:"errorWorkflowId"`
 	}
 	if !decode(w, r, &in) {
 		return
+	}
+	if in.ErrorWorkflowID != nil {
+		id := strings.TrimSpace(*in.ErrorWorkflowID)
+		if id == wf.ID {
+			s.fail(w, r, domain.Invalid("errorWorkflowId", "a workflow cannot be its own error workflow"))
+			return
+		}
+		if id != "" {
+			if _, err := s.Store.Workflow(r.Context(), wsID(r), id); err != nil {
+				s.fail(w, r, domain.Invalid("errorWorkflowId", "the error workflow is not a workflow of this workspace"))
+				return
+			}
+		}
+		if err := s.Store.SetErrorWorkflow(r.Context(), wf.ID, id); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		wf.ErrorWorkflowID = id
 	}
 	if in.ProjectID != nil || in.FolderID != nil {
 		pid, fid := wf.ProjectID, wf.FolderID
@@ -143,8 +163,11 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	if in.Description != nil {
 		changes["description"] = true
 	}
+	if in.ErrorWorkflowID != nil {
+		changes["errorWorkflowId"] = wf.ErrorWorkflowID
+	}
 	s.auditWorkflow(r, "workflow.update", wf, changes)
-	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.meta", map[string]any{"name": wf.Name, "description": wf.Description})
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.meta", map[string]any{"name": wf.Name, "description": wf.Description, "errorWorkflowId": wf.ErrorWorkflowID})
 	writeJSON(w, http.StatusOK, wf)
 }
 

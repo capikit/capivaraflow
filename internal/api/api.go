@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 
 	r.HandleFunc("/webhook/*", s.webhook(false))
 	r.HandleFunc("/webhook-test/*", s.webhook(true))
+	r.HandleFunc("/webhook-resume/{exec}/{token}", s.resumeWebhook)
 	// Tools for external agents (Codex); authenticated by a per-turn token.
 	r.HandleFunc("/api/mcp/agent", s.Agent.ServeMCP)
 	// Control of llmflow for external agents (Claude Code, Codex, ...),
@@ -121,6 +122,11 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/apps/{slug}/blocks/{block}/file", s.blockFile)
 		r.Post("/apps/{slug}/blocks/{block}/submit", s.submitForm)
 		r.Post("/apps/{slug}/blocks/{block}/press", s.pressButton)
+		// Hosted forms and approval pages; public, checked by the handlers.
+		r.Get("/forms/*", s.getForm)
+		r.Post("/forms/*", s.sendForm)
+		r.Get("/approvals/{exec}/{token}", s.getApproval)
+		r.Post("/approvals/{exec}/{token}", s.answerApproval)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.authenticate)
@@ -186,6 +192,8 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation))
 				})
 				r.Post("/interactions/{iid}", s.need(domain.ActEdit, s.resolveInteraction))
+				r.Get("/waits", s.need(domain.ActView, s.listWaits))
+				r.Post("/waits/{wid}", s.need(domain.ActEdit, s.answerWait))
 
 				r.Get("/executions", s.need(domain.ActView, s.listExecutions))
 				r.Get("/executions/{id}", s.need(domain.ActView, s.getExecution))

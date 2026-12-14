@@ -125,7 +125,10 @@ type Descriptor struct {
 	Inputs         []string        `json:"inputs"`
 	Outputs        []string        `json:"outputs"`
 	DynamicOutputs *DynamicOutputs `json:"dynamicOutputs,omitempty"`
-	Credentials    []string        `json:"credentials,omitempty"`
+	// BranchOutputs are output ports whose steps run inside the step, once
+	// per call of Flow.RunBranch (a loop's body), not after it.
+	BranchOutputs []string `json:"branchOutputs,omitempty"`
+	Credentials   []string `json:"credentials,omitempty"`
 	// AgentHints are usage notes and examples shown to the agent only.
 	AgentHints string `json:"agentHints,omitempty"`
 	Source     string `json:"source"` // core | native | manifest | script | mcp

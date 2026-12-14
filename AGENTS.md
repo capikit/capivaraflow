@@ -110,8 +110,8 @@ internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); 
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
-internal/engine         workflow executor (queue, workers, readiness scheduling)
-internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files), native/ (integrations)
+internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows)
+internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
@@ -128,7 +128,7 @@ internal/docker         Docker Engine API client (containers, images, networks, 
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
-internal/scheduler      cron and webhook trigger activation
+internal/scheduler      trigger activation: cron, webhooks, hosted forms, feed polling (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)

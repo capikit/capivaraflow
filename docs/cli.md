@@ -55,7 +55,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 |---|---|---|
 | `workflows` | list (`--project`) | `GET /workflows` |
 | `workflows create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
-| `workflows edit NAME`, `workflows rename NAME NEW` | name and description | `PATCH /workflows/{id}` |
+| `workflows edit NAME`, `workflows rename NAME NEW` | name, description, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
 | `workflows move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
 | `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
@@ -64,6 +64,8 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
 | `interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
 | `interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
+| `waits` (alias `approvals`) | paused runs: approvals, waits for a call or a date (`--execution`) | `GET /waits` |
+| `waits approve\|reject ID`, `waits resume ID` | answer an approval (`-m` written answer); resume a wait (`--data KEY=VALUE`) or end a timed one now | `POST /waits/{id}` |
 | `assistant WORKFLOW` | the conversation (`--last`) | `GET /workflows/{id}/conversation` |
 | `assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--no-wait`, `--timeout` | `POST /conversation/messages` |
 | `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
@@ -134,6 +136,8 @@ command that does the same. Infrastructure is in the `llmflow infra` table below
 | folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `ctl folders [create\|rename\|move\|rm]` |
 | workflows: list, create, duplicate | `GET`/`POST /workflows` | `ctl workflows [create]`; duplicate: `ctl export` + edit + `ctl apply` |
 | workflow: rename, move | `PATCH /workflows/{id}` | `ctl workflows edit\|rename\|move` |
+| workflow settings: description, error workflow | `PATCH /workflows/{id}` (`errorWorkflowId`) | `ctl workflows edit --error-workflow`, `ctl apply` (`settings:`) |
+| approval page, resume address (public) | `GET`/`POST /approvals/{execution}/{token}`, `/webhook-resume/{execution}/{token}` | `ctl waits [approve\|reject\|resume]` |
 | workflow: delete | `DELETE /workflows/{id}` | `ctl workflows rm`, `ctl delete workflow` |
 | editor: save the canvas, patch | `PUT /graph`, `POST /patch` | `ctl apply -f` (the YAML file) |
 | editor: publish, activate | `POST /publish`, `/activate` | `ctl workflows publish\|activate\|deactivate` |
@@ -293,6 +297,8 @@ explained in full by `llmflow ctl explain workflow` (the text is `manifest.Refer
 ```yaml
 workflow: Daily dollar rate
 project: General
+settings:
+  error_workflow: Alert on failures   # optional; by name or id
 steps:
   - name: Every morning
     type: trigger.schedule
@@ -322,6 +328,12 @@ Rules:
 - Connections are referred to by name. Secret settings are never exported and keep
   their saved value on apply. Settings left at their default are not exported.
 - `notes:` adds canvas notes; `around:` frames steps.
+- `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
+  project of the workspace; a name must be unique, else use the id) that runs when a
+  published run fails, starting at its `trigger.error` step. Leaving it out clears it.
+- A loop's body hangs from its `batch` output:
+  `next: { batch: Enrich, done: Report }`; the body's last step ends with `next: end`
+  (never back to the loop: graphs have no cycles).
 - Errors carry the line: unknown fields, unknown types and missing steps get a
   suggestion ("did you mean http.request?"). Unknown settings are warnings.
 

@@ -20,6 +20,8 @@ one passes its result to the step below it.
   workflow: Daily dollar rate          # name (required)
   project: General                     # project it belongs to (default: the first)
   description: Sends the rate to the team every morning
+  settings:
+    error_workflow: Alert on failures  # workflow called when a run fails (optional)
 
   steps:
     - name: Every morning              # unique name (required)

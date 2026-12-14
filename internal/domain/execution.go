@@ -29,6 +29,8 @@ const (
 	ModeWebhook  ExecMode = "webhook"
 	ModeAgent    ExecMode = "agent"
 	ModeSubflow  ExecMode = "subworkflow" // called by another workflow
+	ModeForm     ExecMode = "form"        // a hosted form was sent
+	ModeError    ExecMode = "error"       // another workflow failed
 )
 
 // Execution is one run of a workflow.

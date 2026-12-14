@@ -27,6 +27,7 @@ type nodeContext struct {
 	in      map[string][]domain.Item
 	outputs map[string][]domain.Item
 	logs    *logBuffer
+	branch  *[]domain.NodeRun // runs of the loop body this step ran
 }
 
 func (c *nodeContext) Ctx() context.Context             { return c.ctx }
@@ -60,7 +61,7 @@ func (c *nodeContext) env(item int) *script.Env {
 	}
 	return &script.Env{
 		JSON: cur, Items: in, ItemIndex: item, Nodes: nodesOut, EnvVars: c.eng.opts.EnvVars,
-		Execution: map[string]any{"id": c.ex.ID, "mode": string(c.ex.Mode)},
+		Execution: c.executionVars(),
 		Workflow:  map[string]any{"id": c.ex.WorkflowID},
 	}
 }

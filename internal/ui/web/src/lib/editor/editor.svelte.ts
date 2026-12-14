@@ -486,7 +486,7 @@ export class Editor {
 				break;
 			}
 			case 'workflow.meta':
-				if (this.wf) Object.assign(this.wf, { name: d.name, description: d.description });
+				if (this.wf) Object.assign(this.wf, { name: d.name, description: d.description, errorWorkflowId: d.errorWorkflowId ?? '' });
 				break;
 			case 'workflow.published':
 				if (this.wf) {

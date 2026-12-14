@@ -164,6 +164,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	opts := engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, EnvVars: envVars,
 		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes), UserData: udata}
+	if cfg.PublicHost != "" {
+		opts.PublicURL = "https://" + cfg.PublicHost
+	} else {
+		host := cfg.Address
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			host = "localhost"
+		}
+		opts.PublicURL = "http://" + net.JoinHostPort(host, cfg.Port)
+	}
 	var orch *orchestrator.Orchestrator
 	var runner *jobs.Runner
 	var dialer routing.Dialer = routing.NoServices{}

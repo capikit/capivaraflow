@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
 	"llmflow/internal/scheduler"
 )
 
@@ -107,46 +108,101 @@ func (s *Server) webhook(test bool) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, "invalid_body", err.Error())
 			return
 		}
-		ex := &domain.Execution{WorkspaceID: hook.WorkspaceID, WorkflowID: hook.WorkflowID, Mode: domain.ModeWebhook,
+		ex := &domain.Execution{ID: domain.NewID(), WorkspaceID: hook.WorkspaceID, WorkflowID: hook.WorkflowID, Mode: domain.ModeWebhook,
 			Graph: hook.Graph, StartNode: hook.NodeID, TriggerData: data}
 		if hook.VersionID != "" {
 			vid := hook.VersionID
 			ex.VersionID = &vid
 		}
-		if err := s.Engine.Submit(context.Background(), ex); err != nil {
-			s.fail(w, r, err)
+		s.startAndAnswer(w, r, ex, hook.Respond)
+	}
+}
+
+// webhookWait bounds how long a webhook request waits for its run's answer.
+const webhookWait = 2 * time.Minute
+
+// startAndAnswer queues a run started by an HTTP request and answers the
+// request as the trigger asks: at once (202), with the last step's items, or
+// with what an "Answer the request" step (core.respond) chose.
+func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *domain.Execution, respond string) {
+	var answer <-chan nodes.HTTPResponse
+	if respond == "respondNode" {
+		ch, forget := s.Engine.ExpectResponse(ex.ID)
+		defer forget()
+		answer = ch
+	}
+	if err := s.Engine.Submit(context.Background(), ex); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if respond != "lastNode" && respond != "respondNode" {
+		writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), webhookWait)
+	defer cancel()
+	finished := make(chan domain.Execution, 1)
+	go func() {
+		res, err := s.Engine.Wait(ctx, ex.WorkspaceID, ex.ID)
+		if err == nil {
+			finished <- res
+		}
+	}()
+	var res domain.Execution
+	select {
+	case a := <-answer:
+		writeAnswer(w, a)
+		return
+	case res = <-finished:
+		select { // the answer may have come just before the end
+		case a := <-answer:
+			writeAnswer(w, a)
 			return
-		}
-		if hook.Respond != "lastNode" {
-			writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
-		defer cancel()
-		res, err := s.Engine.Wait(ctx, hook.WorkspaceID, ex.ID)
-		if err != nil {
-			writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID, "status": "running"})
-			return
-		}
-		if res.Status != domain.StatusSuccess {
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"executionId": ex.ID, "status": res.Status, "error": res.Error})
-			return
-		}
-		var last []domain.Item
-		if len(res.NodeRuns) > 0 {
-			lr := res.NodeRuns[len(res.NodeRuns)-1]
-			for _, items := range lr.Output {
-				last = append(last, items...)
-			}
-		}
-		switch len(last) {
-		case 0:
-			writeJSON(w, http.StatusOK, map[string]any{"executionId": ex.ID, "status": "success"})
-		case 1:
-			writeJSON(w, http.StatusOK, last[0])
 		default:
-			writeJSON(w, http.StatusOK, last)
 		}
+	case <-ctx.Done():
+		writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID, "status": "running"})
+		return
+	}
+	if res.Status != domain.StatusSuccess {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"executionId": ex.ID, "status": res.Status, "error": res.Error})
+		return
+	}
+	var last []domain.Item
+	if len(res.NodeRuns) > 0 {
+		lr := res.NodeRuns[len(res.NodeRuns)-1]
+		for _, items := range lr.Output {
+			last = append(last, items...)
+		}
+	}
+	switch len(last) {
+	case 0:
+		writeJSON(w, http.StatusOK, map[string]any{"executionId": ex.ID, "status": "success"})
+	case 1:
+		writeJSON(w, http.StatusOK, last[0])
+	default:
+		writeJSON(w, http.StatusOK, last)
+	}
+}
+
+// writeAnswer sends the response a workflow chose.
+func writeAnswer(w http.ResponseWriter, a nodes.HTTPResponse) {
+	for k, v := range a.Headers {
+		if strings.ContainsAny(k+v, "\r\n") {
+			continue
+		}
+		w.Header().Set(k, v)
+	}
+	// A workflow's page is served from llmflow's own origin; the sandbox
+	// gives it an origin of its own, so its scripts cannot act as the
+	// signed-in member who opens it.
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
+	if a.Status == 0 {
+		a.Status = http.StatusOK
+	}
+	w.WriteHeader(a.Status)
+	if len(a.Body) > 0 && a.Status != http.StatusNoContent && a.Status != http.StatusNotModified {
+		_, _ = w.Write(a.Body)
 	}
 }
 

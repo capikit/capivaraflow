@@ -34,6 +34,7 @@ type Store interface {
 	Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error)
 	Audit(ctx context.Context, ev domain.AuditEvent) error
 	Version(ctx context.Context, id string) (domain.WorkflowVersion, error)
+	SetExecutionStatus(ctx context.Context, id string, status domain.ExecStatus) error
 }
 
 // Options tune the engine.
@@ -54,6 +55,9 @@ type Options struct {
 	// CodeTimeout bounds one container Code run (default 5 minutes).
 	CodeTimeout time.Duration
 	EnvVars     map[string]any
+	// PublicURL is where people reach llmflow (https://flows.example.com),
+	// used for the links of paused runs; empty gives paths.
+	PublicURL string
 }
 
 // Engine runs executions.
@@ -70,6 +74,7 @@ type Engine struct {
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
 	wait   map[string][]chan struct{}
+	flow   flowState
 	wg     sync.WaitGroup
 }
 
@@ -197,8 +202,14 @@ func (e *Engine) execute(parent context.Context, id string) {
 	if err != nil || ex.Status != domain.StatusQueued {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), e.opts.Timeout)
+	// The time limit is a budget that stops counting while a step waits
+	// (for a date, a call or a person), so a run may pause for days.
+	ctx, cancelCause := context.WithCancelCause(context.Background())
+	cancel := func() { cancelCause(context.Canceled) }
 	defer cancel()
+	b := newBudget(e.opts.Timeout, cancelCause)
+	defer b.stop()
+	ctx = context.WithValue(ctx, budgetKey{}, b)
 	e.mu.Lock()
 	e.cancel[id] = cancel
 	e.mu.Unlock()
@@ -221,12 +232,13 @@ func (e *Engine) execute(parent context.Context, id string) {
 	msg := ""
 	if runErr != nil {
 		status, msg = domain.StatusError, runErr.Error()
-		if errors.Is(ctx.Err(), context.Canceled) {
-			status, msg = domain.StatusCanceled, "canceled"
-		} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if errors.Is(context.Cause(ctx), errTimedOut) {
 			msg = "execution timed out"
+		} else if errors.Is(ctx.Err(), context.Canceled) {
+			status, msg = domain.StatusCanceled, "canceled"
 		}
 	}
+	e.dropResponder(id)
 	saveCtx, cancelSave := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelSave()
 	if err := e.store.SaveNodeRuns(saveCtx, runs); err != nil {
@@ -238,6 +250,11 @@ func (e *Engine) execute(parent context.Context, id string) {
 	e.bus.Publish(topic, "execution.finished", map[string]any{"executionId": id, "status": status, "error": msg,
 		"durationMs": time.Since(started).Milliseconds()})
 	e.log.Info("execution finished", "id", id, "workflow", ex.WorkflowID, "status", status, "duration", time.Since(started).Round(time.Millisecond))
+	if status == domain.StatusError {
+		ex.Status, ex.Error = status, msg
+		ex.StartedAt = &started
+		e.callErrorWorkflow(&ex, runs, runErr)
+	}
 }
 
 // nodeResult is sent from a node goroutine back to the scheduler.
@@ -245,13 +262,13 @@ type nodeResult struct {
 	nodeID string
 	out    nodes.Result
 	run    domain.NodeRun
+	branch []domain.NodeRun // runs of a loop's body, run inside the step
 	err    error
 }
 
-// runGraph schedules nodes by readiness. Only this goroutine mutates the
-// scheduling state; node goroutines report back on a channel.
-// It also returns the main output of the steps that ran last (those with no
-// outgoing connection), which is what a called workflow gives back.
+// runGraph runs an execution's graph from its start steps. It also returns
+// the main output of the steps that ran last (those with no outgoing
+// connection), which is what a called workflow gives back.
 func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.NodeRun, []domain.Item, error) {
 	g := ex.Graph
 	if err := g.Validate(); err != nil {
@@ -261,30 +278,6 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 	if len(starts) == 0 {
 		return nil, nil, errors.New("the workflow has no nodes to run")
 	}
-	reach := map[string]bool{}
-	stack := append([]string{}, starts...)
-	for len(stack) > 0 {
-		id := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if reach[id] {
-			continue
-		}
-		reach[id] = true
-		for _, ed := range g.Outgoing(id) {
-			stack = append(stack, ed.Target)
-		}
-	}
-	pending := map[string]int{}
-	for _, ed := range g.Edges {
-		if reach[ed.Source] && reach[ed.Target] {
-			pending[ed.Target]++
-		}
-	}
-	inputs := map[string]map[string][]domain.Item{}
-	outputs := map[string][]domain.Item{} // node name -> main output, for $node
-	var outMu sync.RWMutex
-	var runs []domain.NodeRun
-
 	trigger := []domain.Item{{}}
 	if ex.TriggerData != nil {
 		trigger = []domain.Item{ex.TriggerData}
@@ -292,11 +285,39 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 	if ex.Input != nil {
 		trigger = ex.Input
 	}
+	inputs := map[string]map[string][]domain.Item{}
+	for _, s := range starts {
+		inputs[s] = map[string][]domain.Item{"main": trigger}
+	}
+	return e.runScope(ctx, ex, starts, inputs, nil, nil)
+}
+
+// runScope schedules nodes by readiness, from starts (which run even with no
+// items) to every step reachable from them, except steps in exclude and the
+// bodies of loops (steps after a branch output, which the loop step runs
+// itself through Flow.RunBranch). seed gives $node the outputs of steps that
+// ran outside the scope. Only this goroutine mutates the scheduling state;
+// node goroutines report back on a channel.
+func (e *Engine) runScope(ctx context.Context, ex *domain.Execution, starts []string, inputs map[string]map[string][]domain.Item,
+	seed map[string][]domain.Item, exclude map[string]bool) ([]domain.NodeRun, []domain.Item, error) {
+	g := ex.Graph
+	reach := e.reachable(g, starts, exclude)
+	pending := map[string]int{}
+	for _, ed := range g.Edges {
+		if reach[ed.Source] && reach[ed.Target] && !e.isBranchEdge(g, ed) {
+			pending[ed.Target]++
+		}
+	}
+	outputs := map[string][]domain.Item{} // node name -> main output, for $node
+	for k, v := range seed {
+		outputs[k] = v
+	}
+	var outMu sync.RWMutex
+	var runs []domain.NodeRun
 	var leaf []domain.Item
 	isStart := map[string]bool{}
 	for _, s := range starts {
 		isStart[s] = true
-		inputs[s] = map[string][]domain.Item{"main": trigger}
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
@@ -352,10 +373,9 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 		}
 		res := <-results
 		running--
-		if res.run.Status != domain.StatusSkipped || res.run.NodeID != "" {
-			if res.run.NodeID != "" {
-				runs = append(runs, res.run)
-			}
+		runs = append(runs, res.branch...)
+		if res.run.NodeID != "" {
+			runs = append(runs, res.run)
 		}
 		if res.err != nil {
 			if firstErr == nil {
@@ -365,18 +385,21 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 			continue
 		}
 		node := g.Node(res.nodeID)
+		var main []domain.Item
+		if node != nil {
+			main = firstPort(res.out, e.afterPorts(*node))
+		}
 		outMu.Lock()
 		if node != nil {
-			outputs[node.Name] = firstPort(res.out, e.outputsOf(*node))
+			outputs[node.Name] = main
 		}
 		outMu.Unlock()
-		if len(g.Outgoing(res.nodeID)) == 0 && node != nil {
-			leaf = append(leaf, firstPort(res.out, e.outputsOf(*node))...)
-		}
+		last := true
 		for _, ed := range g.Outgoing(res.nodeID) {
-			if !reach[ed.Target] {
+			if !reach[ed.Target] || e.isBranchEdge(g, ed) {
 				continue
 			}
+			last = false
 			if inputs[ed.Target] == nil {
 				inputs[ed.Target] = map[string][]domain.Item{}
 			}
@@ -385,6 +408,9 @@ func (e *Engine) runGraph(ctx context.Context, ex *domain.Execution) ([]domain.N
 			if pending[ed.Target] == 0 {
 				ready = append(ready, ed.Target)
 			}
+		}
+		if last && node != nil {
+			leaf = append(leaf, main...)
 		}
 	}
 	return runs, leaf, firstErr
@@ -466,7 +492,8 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	}
 
 	logs := &logBuffer{}
-	out, err := e.callNode(ctx, ex, node, in, outputs, logs)
+	var branch []domain.NodeRun
+	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch)
 	end := time.Now()
 	run.Logs = logs.lines()
 	run.FinishedAt = &end
@@ -485,12 +512,12 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 	e.bus.Publish(topic, "node.finished", map[string]any{"executionId": ex.ID, "nodeId": node.ID, "status": run.Status,
 		"error": run.Error, "durationMs": run.DurationMs, "items": counts})
 	if err != nil {
-		return nodeResult{nodeID: node.ID, run: run, err: fmt.Errorf("node %q: %w", node.Name, err)}
+		return nodeResult{nodeID: node.ID, run: run, branch: branch, err: fmt.Errorf("node %q: %w", node.Name, err)}
 	}
-	return nodeResult{nodeID: node.ID, out: out, run: run}
+	return nodeResult{nodeID: node.ID, out: out, run: run, branch: branch}
 }
 
-func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item, logs *logBuffer) (nodes.Result, error) {
+func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item, logs *logBuffer, branch *[]domain.NodeRun) (nodes.Result, error) {
 	typ, ok := e.reg.Get(node.Type)
 	if !ok {
 		return nil, fmt.Errorf("unknown node type %q", node.Type)
@@ -503,7 +530,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	if node.Disabled {
 		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
 	}
-	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs}
+	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs, branch: branch}
 	attempts := node.RetryOnFail + 1
 	if attempts > 5 {
 		attempts = 5

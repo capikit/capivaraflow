@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/nodes"
@@ -101,24 +100,6 @@ Container languages have no network access and only the language's standard libr
 				return nil, err
 			}
 			return nodes.Main(items), nil
-		}),
-		define(nodes.Descriptor{
-			Type: "core.wait", DisplayName: "Wait", Category: "data", Icon: "timer", Kind: nodes.KindLogic,
-			Description: "Pauses before continuing.",
-			Params: []nodes.ParamSpec{
-				{Name: "seconds", Label: "Seconds", Type: nodes.TNumber, Default: 5},
-			},
-		}, func(c nodes.Context) (nodes.Result, error) {
-			s, _ := c.Number("seconds", 0)
-			if s > 3600 {
-				s = 3600
-			}
-			select {
-			case <-time.After(time.Duration(s * float64(time.Second))):
-			case <-c.Ctx().Done():
-				return nil, c.Ctx().Err()
-			}
-			return nodes.Main(c.Input()), nil
 		}),
 		define(nodes.Descriptor{
 			Type: "core.limit", DisplayName: "Limit", Category: "data", Icon: "list-end", Kind: nodes.KindAction,

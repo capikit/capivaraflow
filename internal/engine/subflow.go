@@ -70,7 +70,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 	status, msg := domain.StatusSuccess, ""
 	if runErr != nil {
 		status, msg = domain.StatusError, runErr.Error()
-		if errors.Is(ctx.Err(), context.Canceled) {
+		if errors.Is(ctx.Err(), context.Canceled) && !errors.Is(context.Cause(ctx), errTimedOut) {
 			status, msg = domain.StatusCanceled, "canceled"
 		}
 	}

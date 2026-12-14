@@ -9,19 +9,22 @@ import (
 // Workflow is an automation graph. Graph is the editable draft; the published
 // version (if any) is the one that triggers run.
 type Workflow struct {
-	ID                 string    `json:"id"`
-	WorkspaceID        string    `json:"workspaceId"`
-	ProjectID          string    `json:"projectId"`
-	FolderID           string    `json:"folderId"`
-	Name               string    `json:"name"`
-	Description        string    `json:"description"`
-	Graph              Graph     `json:"graph"`
-	Revision           int       `json:"revision"`
-	Active             bool      `json:"active"`
-	PublishedVersionID *string   `json:"publishedVersionId"`
-	CreatedBy          string    `json:"createdBy"`
-	CreatedAt          time.Time `json:"createdAt"`
-	UpdatedAt          time.Time `json:"updatedAt"`
+	ID                 string  `json:"id"`
+	WorkspaceID        string  `json:"workspaceId"`
+	ProjectID          string  `json:"projectId"`
+	FolderID           string  `json:"folderId"`
+	Name               string  `json:"name"`
+	Description        string  `json:"description"`
+	Graph              Graph   `json:"graph"`
+	Revision           int     `json:"revision"`
+	Active             bool    `json:"active"`
+	PublishedVersionID *string `json:"publishedVersionId"`
+	// ErrorWorkflowID names the workflow called (at its trigger.error step)
+	// when a run of this one fails; empty: none.
+	ErrorWorkflowID string    `json:"errorWorkflowId"`
+	CreatedBy       string    `json:"createdBy"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // WorkflowVersion is an immutable published snapshot of a graph.

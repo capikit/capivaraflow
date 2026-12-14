@@ -18,7 +18,7 @@ func (r *workflowRow) toDomain() domain.Workflow {
 		g.Edges = []domain.Edge{}
 	}
 	return domain.Workflow{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, FolderID: r.FolderID, Name: r.Name, Description: r.Description,
-		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID,
+		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID, ErrorWorkflowID: r.ErrorWorkflowID,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
@@ -46,7 +46,7 @@ func (s *Store) CreateWorkflow(ctx context.Context, w *domain.Workflow) error {
 		w.Graph = domain.Graph{Nodes: []domain.Node{}, Edges: []domain.Edge{}}
 	}
 	_, err := s.db.NewInsert().Model(&workflowRow{ID: w.ID, WorkspaceID: w.WorkspaceID, ProjectID: w.ProjectID, FolderID: w.FolderID, Name: w.Name,
-		Description: w.Description, Graph: w.Graph, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}).Exec(ctx)
+		Description: w.Description, Graph: w.Graph, ErrorWorkflowID: w.ErrorWorkflowID, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}).Exec(ctx)
 	return err
 }
 

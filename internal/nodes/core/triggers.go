@@ -41,11 +41,14 @@ func triggers() []nodes.Node {
 				{Name: "method", Label: "HTTP method", Type: nodes.TOptions, Default: "POST", NoExpr: true, Options: []nodes.Option{
 					{Value: "POST", Label: "POST"}, {Value: "GET", Label: "GET"}, {Value: "PUT", Label: "PUT"}, {Value: "ANY", Label: "Any"}}},
 				{Name: "respond", Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
-					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "With the last node's output"}}},
+					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "When the last step finishes, with its output"},
+					{Value: "respondNode", Label: "With an \"Answer the request\" step"}}},
 				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true,
 					Description: "When set, requests must send it in the X-Webhook-Secret header."},
 			},
-			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}.`,
+			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}. ` +
+				`respond: "immediately" answers 202 {"executionId"}; "lastNode" waits (up to 2 minutes) and answers with the last step's items; ` +
+				`"respondNode" waits for a core.respond step (status, headers, JSON/text/HTML body or redirect) and falls back to "lastNode" when the run ends without one.`,
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.called", DisplayName: "When called by another workflow", Category: "trigger", Icon: "corner-down-right", Kind: nodes.KindTrigger,

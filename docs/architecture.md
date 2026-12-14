@@ -91,6 +91,44 @@ Nothing runs as a separate service.
 Live progress is published on the event bus and streamed to the editor by SSE. If the
 process stops while executions are running, they are marked failed on the next start.
 
+### Steering a run (`engine/flow.go`, `nodes.Flow`)
+
+Steps that steer the run itself reach the engine through the optional interface
+`nodes.Flow` (`c.(nodes.Flow)`), so `nodes.Context` stays unchanged for other steps:
+
+- **Loops without cycles.** Graphs stay acyclic (`Graph.Validate`). A step lists
+  *branch outputs* in `Descriptor.BranchOutputs` (`core.loop`: `batch`). The scheduler
+  does not follow those edges; the steps after them are the loop's **body**, and the
+  loop step runs it itself, once per batch, with `Flow.RunBranch(port, items)`. That
+  runs a nested scheduling scope (`runScope`) over the same graph, starting at the
+  branch's targets, leaving out steps that also come after the loop's other outputs
+  (a step both inside and after the loop is an error). The body's node runs are added
+  to the execution (a body step has one run per batch), and its last steps' items are
+  returned to the loop, which sends everything on `done`. Loops nest. This was chosen
+  over cycles in the graph (no change to validation, readiness or the canvas model) and
+  over "batch to a sub-workflow" (the body stays on the same canvas).
+- **Pauses.** `Flow.Suspend` (Wait, Ask for approval) registers a wait in memory and
+  blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
+  limit is a *budget* that stops counting while any of its steps is paused, so a run may
+  wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
+  Waits are answered through the API (`/waits`), the run's resume address
+  (`/webhook-resume/<execution>/<token>`) or its approval page
+  (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
+  per-process key: links and waits both end with the process, and a restart fails
+  waiting runs like running ones. `$execution.resumeUrl` and `$execution.approvalUrl`
+  give the links (absolute with `public_host`, else the listen address).
+- **Answering the request.** A webhook whose `respond` is `respondNode` registers its
+  execution (`Engine.ExpectResponse`) before queuing it; the first `core.respond` step
+  hands the status, headers and body back (`Flow.Respond`). If the run ends without one,
+  the request gets the last step's output, like `lastNode`. Answers carry
+  `Content-Security-Policy: sandbox`, so an HTML page a workflow serves cannot act on
+  llmflow's origin.
+- **Error workflows.** When a run of a published version fails, the engine queues the
+  workflow named in the failed workflow's `errorWorkflowId` (its published version, else
+  its draft) at its `trigger.error` step, mode `error`, with the workflow, the execution,
+  the failing step, the message and the `core.stop` code. A failing error run does not
+  call another one.
+
 Workflows are **deterministic once built**: the engine runs the published graph
 exactly as configured, with no AI involved unless a step is an explicit AI node. The
 assistant only builds and edits workflows; humans can review and change every step.
@@ -545,7 +583,15 @@ and `io.llmflow.workflow`. `run` refuses to replace a container llmflow did not 
 **published and active** workflow:
 - **cron** schedules, through robfig/cron;
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
-  runs the draft while the editor listens.
+  runs the draft while the editor listens;
+- **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
+  the draft) reads `GET /api/v1/forms/<path>` and posts the answers to it; the server
+  checks them (`core.Form.Check`: required, e-mail, number, date, choices) and starts
+  the run with one item of answers (mode `form`). Submissions are rate limited per
+  address;
+- **feeds** (`trigger.feed`): checked every N minutes (`scheduler/poll.go`); the ids
+  seen are kept per workflow and step in `trigger_states`, so each new entry starts at
+  most one run, also across restarts.
 
 **Workflows calling workflows**:
 - A workflow that starts with `trigger.called` is a reusable unit.
@@ -646,6 +692,8 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 | `/api/v1/...` | REST API (session cookie or `Authorization: Bearer <api key>`) |
 | `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
 | `/webhook/*`, `/webhook-test/*` | workflow webhooks |
+| `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
+| `/api/v1/forms/*`, `/api/v1/approvals/{execution}/{token}` | public: hosted forms and approval pages (SPA pages `/form/*`, `/form-test/*`, `/approval/*`) |
 | `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
 | everything else | the SPA |
 

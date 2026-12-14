@@ -24,6 +24,7 @@ type Node interface {
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
 | `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` renders a password field |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
+| `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
 
@@ -144,6 +145,28 @@ files (downloads, incoming attachments) should output one. Files are kept in mem
 execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The HTTP call
 node already produces one with "Save the response as a file" (`asFile`: the name comes from
 `Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
+
+## Steps that steer the run
+
+Some core steps need the engine itself. They type-assert the context to `nodes.Flow`
+(see [architecture.md](architecture.md#steering-a-run-engineflowgo-nodesflow)):
+`RunBranch` (loop bodies), `Respond` (the webhook's answer), `Suspend` (pauses answered
+later) and `Links` (the run's resume and approval addresses).
+
+| Type | What it does |
+|---|---|
+| `core.loop` | Loop in batches: runs the steps after `batch` once per N items, then continues from `done` with what they returned (or the input). Pause between batches, stop or go on after a failing batch |
+| `core.stop` | Stop with error: fails the run with a message and an optional code (expressions allowed); the error workflow receives both |
+| `core.respond` | Answer the request: status, headers and a JSON, text or HTML body, the incoming items, a redirect or no body, for webhooks with `respond: respondNode` |
+| `core.wait` | Wait for an amount of time (seconds to days), until a date and time (timezone), or until `$execution.resumeUrl` is called (timeout, then continue or fail) |
+| `core.approval` | Ask for approval: title, message, button labels, written answer (none, optional, required), show the item's data, timeout; outputs `approved`, `rejected`, `timeout` |
+| `trigger.error` | When a workflow fails: starts error workflows (the setting `errorWorkflowId` of the failing workflow) |
+| `trigger.form` | On form sent: a public form at `/form/<path>` with text, e-mail, number, long text, choice, checkbox and date fields, required marks, title, description and a message or redirect after sending |
+| `core.feed` | Read a news feed: RSS 2.0, RSS 1.0 and Atom (`encoding/xml`), limit, only entries after a date |
+| `trigger.feed` | On new feed entries: checks a feed every N minutes and starts a run with the entries not seen before (kept in `trigger_states`) |
+
+Waits live in memory: a restart ends them (the run fails as interrupted), and one pause
+lasts at most 30 days.
 
 ## Connections (credential types)
 

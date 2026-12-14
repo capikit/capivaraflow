@@ -18,7 +18,8 @@
 		Redo2,
 		Workflow as WorkflowIcon,
 		ListOrdered,
-		CircleAlert
+		CircleAlert,
+		Settings2
 	} from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -40,6 +41,7 @@
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
+	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
@@ -58,6 +60,7 @@
 	let ready = $state(false);
 	let failed = $state('');
 	let paletteOpen = $state(false);
+	let settingsOpen = $state(false);
 	let paletteCtx: {
 		connectFrom?: { source: string; port: string };
 		position?: { x: number; y: number };
@@ -343,6 +346,17 @@
 			</Badge>
 			<div class="hidden flex-1 sm:block"></div>
 			<ExecutionsMenu />
+			<Tip text={t('wf.settings')}>
+				{#snippet trigger(tip)}<Button
+						{...tip}
+						variant="ghost"
+						size="icon-sm"
+						onclick={() => (settingsOpen = true)}
+						aria-label={t('wf.settings')}
+					>
+						<Settings2 />
+					</Button>{/snippet}
+			</Tip>
 			{#if editable}
 				<div class="hidden items-center sm:flex">
 					<Tip text={`${t('Undo')} (Ctrl+Z)`}>
@@ -514,4 +528,5 @@
 	</div>
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
+	{#if ed.wf}<WorkflowSettings bind:open={settingsOpen} wf={ed.wf} readonly={!editable} />{/if}
 {/if}
