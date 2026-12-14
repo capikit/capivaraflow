@@ -1,0 +1,70 @@
+<script lang="ts">
+	import { api } from '#lib/api.js';
+	import { wsPath } from '#lib/session.svelte.js';
+	import { t, i18n } from '#lib/i18n/index.svelte.js';
+	import type { ContainerLog } from '#lib/types.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { fail } from './actions.js';
+
+	// The recent output of a container or an application, refreshed while open.
+	let {
+		open = $bindable(false),
+		title,
+		path
+	}: { open?: boolean; title: string; path: string } = $props();
+	let lines = $state<ContainerLog[] | null>(null);
+
+	async function load() {
+		try {
+			lines = await api.get<ContainerLog[]>(wsPath(path + '?tail=500'));
+		} catch (e) {
+			fail(e);
+		}
+	}
+	$effect(() => {
+		if (!open || !path) return;
+		lines = null;
+		load();
+		const timer = setInterval(load, 4000);
+		return () => clearInterval(timer);
+	});
+	const time = (iso: string) =>
+		new Date(iso).toLocaleTimeString(i18n.locale, {
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit'
+		});
+</script>
+
+<Sheet.Root bind:open>
+	<Sheet.Content side="right" class="flex w-full flex-col gap-0 sm:max-w-2xl">
+		<Sheet.Header class="border-b">
+			<Sheet.Title>{t('Logs')}: {title}</Sheet.Title>
+			<Sheet.Description>{t('infra.logs.body')}</Sheet.Description>
+		</Sheet.Header>
+		<div class="min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
+			{#if lines === null}
+				<Skeleton class="h-24" />
+			{:else if !lines.length}
+				<p class="text-sm text-muted-foreground">{t('infra.logs.empty')}</p>
+			{:else}
+				<ol class="font-mono text-xs leading-relaxed">
+					{#each lines as l, i (i)}
+						<li class="flex gap-3">
+							{#if l.time}<time class="shrink-0 text-muted-foreground tabular-nums">
+									{time(l.time)}
+								</time>{/if}
+							<span
+								class="min-w-0 break-words whitespace-pre-wrap data-[s=stderr]:text-amber-700 dark:data-[s=stderr]:text-amber-300"
+								data-s={l.stream}
+							>
+								{l.text}
+							</span>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+		</div>
+	</Sheet.Content>
+</Sheet.Root>

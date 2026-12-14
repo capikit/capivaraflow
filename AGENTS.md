@@ -16,8 +16,10 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 
 Pillar 1 is implemented. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) has started: a built-in container
-engine (no Docker needed), idempotent Container and Docker nodes, a Code block that
+served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
+applications kept running with health checks and rolling updates, routes (domain or path
+to an application or app), jobs (run to completion, on a schedule or from a workflow) and
+volumes, on a built-in container engine (no Docker needed), plus idempotent Container and Docker nodes, a Code block that
 runs many languages in containers, plus SSH, AWX and Jenkins nodes. Nothing is switched on by
 server flags: code always runs in containers, commands on a host go through SSH, and Docker
 is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
@@ -98,7 +100,9 @@ internal/script         goja JavaScript for expressions and the Code node; Code 
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
 internal/oci            OCI image registry client and image store (pull, import, unpack)
-internal/orchestrator   keeps services in their desired state (replicas, restarts, rolling updates, ports)
+internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)
+internal/routing        routes: proxies a host and path to an application, or sends it to an app
+internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)

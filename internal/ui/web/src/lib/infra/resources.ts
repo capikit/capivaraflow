@@ -1,0 +1,396 @@
+import type { Job, ParamOption, ParamSpec, Route, Service, Volume } from '#lib/types.js';
+
+// Forms for the infrastructure resources: the fields (drawn by SpecForm)
+// and the conversion between a resource and the form's flat values.
+
+export type Values = Record<string, any>;
+type Pair = { name: string; value: string };
+
+/** splitArgs turns a command line into its words; quotes group words. */
+export function splitArgs(line: string): string[] {
+	const out: string[] = [];
+	let cur = '';
+	let quote = '';
+	let has = false;
+	for (const ch of line) {
+		if (quote) {
+			if (ch === quote) quote = '';
+			else cur += ch;
+		} else if (ch === '"' || ch === "'") {
+			quote = ch;
+			has = true;
+		} else if (/\s/.test(ch)) {
+			if (has || cur) out.push(cur);
+			cur = '';
+			has = false;
+		} else cur += ch;
+	}
+	if (has || cur) out.push(cur);
+	return out;
+}
+
+/** joinArgs is splitArgs' inverse, quoting words with spaces. */
+export function joinArgs(args?: string[]): string {
+	return (args ?? [])
+		.map((a) => (a !== '' && !/[\s"']/.test(a) ? a : a.includes("'") ? `"${a}"` : `'${a}'`))
+		.join(' ');
+}
+
+const pairs = (env?: Record<string, string>): Pair[] =>
+	Object.entries(env ?? {}).map(([name, value]) => ({ name, value }));
+function envOf(list: Pair[] | undefined): Record<string, string> | undefined {
+	const env: Record<string, string> = {};
+	for (const p of list ?? []) if (p.name?.trim()) env[p.name.trim()] = p.value ?? '';
+	return Object.keys(env).length ? env : undefined;
+}
+const num = (v: unknown): number | undefined => {
+	const n = Number(v);
+	return v === undefined || v === '' || Number.isNaN(n) ? undefined : n;
+};
+const volumesOf = (list: Volume[] | undefined): Volume[] | undefined =>
+	(list ?? [])
+		.filter((v) => v.source?.trim() && v.target?.trim())
+		.map((v) => ({ source: v.source.trim(), target: v.target.trim(), readOnly: !!v.readOnly }));
+
+const volumeFields: ParamSpec[] = [
+	{ name: 'source', label: 'Volume name or server path', type: 'string', placeholder: 'app-data' },
+	{ name: 'target', label: 'Path in the container', type: 'string', placeholder: '/data' },
+	{ name: 'readOnly', label: 'Read only', type: 'boolean' }
+];
+const network: ParamSpec = {
+	name: 'network',
+	label: 'Network',
+	type: 'options',
+	default: 'private',
+	noExpr: true,
+	options: [
+		{ value: 'private', label: 'Private (no internet)' },
+		{ value: 'host', label: 'Server network (internet access)' }
+	]
+};
+const project = (projects: ParamOption[]): ParamSpec => ({
+	name: 'projectId',
+	label: 'Project',
+	type: 'options',
+	noExpr: true,
+	options: projects,
+	required: true
+});
+
+// --- applications ------------------------------------------------------------
+
+export function serviceSpecs(projects: ParamOption[], editing: boolean): ParamSpec[] {
+	return [
+		...(editing
+			? []
+			: [
+					{
+						name: 'name',
+						label: 'Name',
+						type: 'string',
+						required: true,
+						placeholder: 'web',
+						description: 'infra.name.help'
+					} as ParamSpec
+				]),
+		project(projects),
+		{
+			name: 'image',
+			label: 'Image',
+			type: 'string',
+			required: true,
+			placeholder: 'nginx:1.27-alpine'
+		},
+		{
+			name: 'command',
+			label: 'Command',
+			type: 'string',
+			placeholder: 'npm start',
+			description: 'infra.command.help'
+		},
+		{
+			name: 'replicas',
+			label: 'Copies (replicas)',
+			type: 'number',
+			default: 1,
+			description: 'infra.replicas.help'
+		},
+		{
+			name: 'ports',
+			label: 'Ports',
+			type: 'collection',
+			description: 'infra.ports.help',
+			fields: [
+				{ name: 'target', label: 'Container port', type: 'number', placeholder: '80' },
+				{ name: 'port', label: 'Server port', type: 'number', placeholder: '8080' },
+				{ name: 'public', label: 'Reachable from other machines', type: 'boolean' }
+			]
+		},
+		{
+			name: 'healthPath',
+			label: 'Health check path',
+			type: 'string',
+			placeholder: '/health',
+			description: 'infra.health.help'
+		},
+		{ name: 'env', label: 'Environment variables', type: 'keyvalue' },
+		{
+			name: 'volumes',
+			label: 'Volumes',
+			type: 'collection',
+			fields: volumeFields,
+			description: 'infra.volumes.help'
+		},
+		network,
+		{
+			name: 'restart',
+			label: 'When a copy stops',
+			type: 'options',
+			default: 'always',
+			noExpr: true,
+			options: [
+				{ value: 'always', label: 'Always start it again' },
+				{ value: 'on-failure', label: 'Start it again only if it failed' },
+				{ value: 'never', label: 'Leave it stopped' }
+			]
+		},
+		{ name: 'memoryMb', label: 'Memory limit per copy (MB)', type: 'number' },
+		{ name: 'cpus', label: 'CPU limit per copy', type: 'number', placeholder: '0.5' }
+	];
+}
+
+export function serviceToForm(s?: Service, projectId = ''): Values {
+	if (!s) return { projectId, replicas: 1, network: 'private', restart: 'always' };
+	return {
+		name: s.name,
+		projectId: s.projectId,
+		image: s.image,
+		command: joinArgs(s.command),
+		replicas: s.replicas,
+		ports: s.ports ?? [],
+		healthPath: s.health?.path ?? '',
+		env: pairs(s.env),
+		volumes: s.volumes ?? [],
+		network: s.network,
+		restart: s.restart,
+		memoryMb: s.memoryMb || undefined,
+		cpus: s.cpus || undefined
+	};
+}
+
+export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
+	const ports = (v.ports ?? [])
+		.map((p: any) => ({ port: num(p.port) ?? 0, target: num(p.target) ?? 0, public: !!p.public }))
+		.filter((p: any) => p.target > 0);
+	return {
+		name: cur?.name ?? (v.name ?? '').trim(),
+		projectId: v.projectId,
+		image: (v.image ?? '').trim(),
+		command: v.command ? splitArgs(v.command) : undefined,
+		replicas: num(v.replicas) ?? 1,
+		// A port without a server port is reachable only through routes.
+		ports: ports.filter((p: any) => p.port > 0),
+		// Readiness: the first container port answers (HTTP on the path, if set).
+		health: ports.length
+			? { path: (v.healthPath ?? '').trim() || undefined, port: ports[0].target }
+			: undefined,
+		env: envOf(v.env),
+		volumes: volumesOf(v.volumes),
+		network: v.network ?? 'private',
+		restart: v.restart ?? 'always',
+		memoryMb: num(v.memoryMb),
+		cpus: num(v.cpus),
+		stopped: cur?.stopped ?? false
+	};
+}
+
+// --- routes ------------------------------------------------------------------
+
+export function routeSpecs(
+	projects: ParamOption[],
+	services: ParamOption[],
+	apps: ParamOption[],
+	editing: boolean
+): ParamSpec[] {
+	return [
+		...(editing
+			? []
+			: [
+					{
+						name: 'name',
+						label: 'Name',
+						type: 'string',
+						required: true,
+						placeholder: 'shop',
+						description: 'infra.name.help'
+					} as ParamSpec
+				]),
+		project(projects),
+		{
+			name: 'host',
+			label: 'Domain',
+			type: 'string',
+			placeholder: 'shop.example.com',
+			description: 'route.host.help'
+		},
+		{
+			name: 'path',
+			label: 'Path',
+			type: 'string',
+			placeholder: '/',
+			description: 'route.path.help'
+		},
+		{
+			name: 'kind',
+			label: 'Send to',
+			type: 'options',
+			default: 'service',
+			noExpr: true,
+			options: [
+				{ value: 'service', label: 'An application' },
+				{ value: 'app', label: 'An app' }
+			]
+		},
+		{
+			name: 'service',
+			label: 'Application',
+			type: 'options',
+			noExpr: true,
+			options: services,
+			showIf: { kind: ['service'] }
+		},
+		{
+			name: 'port',
+			label: 'Container port',
+			type: 'number',
+			placeholder: '80',
+			showIf: { kind: ['service'] },
+			description: 'route.port.help'
+		},
+		{
+			name: 'stripPath',
+			label: 'Remove the path before passing the request on',
+			type: 'boolean',
+			showIf: { kind: ['service'] }
+		},
+		{
+			name: 'app',
+			label: 'App',
+			type: 'options',
+			noExpr: true,
+			options: apps,
+			showIf: { kind: ['app'] },
+			description: 'route.app.help'
+		}
+	];
+}
+
+export function routeToForm(r?: Route, projectId = ''): Values {
+	if (!r) return { projectId, path: '/', kind: 'service' };
+	return {
+		name: r.name,
+		projectId: r.projectId,
+		host: r.host ?? '',
+		path: r.path,
+		kind: r.app ? 'app' : 'service',
+		service: r.service ?? '',
+		port: r.port || undefined,
+		stripPath: !!r.stripPath,
+		app: r.app ?? ''
+	};
+}
+
+export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
+	const toApp = v.kind === 'app';
+	return {
+		name: cur?.name ?? (v.name ?? '').trim(),
+		projectId: v.projectId,
+		host: (v.host ?? '').trim(),
+		path: (v.path ?? '/').trim() || '/',
+		service: toApp ? undefined : v.service,
+		port: toApp ? undefined : num(v.port),
+		stripPath: toApp ? false : !!v.stripPath,
+		app: toApp ? v.app : undefined
+	};
+}
+
+// --- jobs --------------------------------------------------------------------
+
+export function jobSpecs(projects: ParamOption[], editing: boolean): ParamSpec[] {
+	return [
+		...(editing
+			? []
+			: [
+					{
+						name: 'name',
+						label: 'Name',
+						type: 'string',
+						required: true,
+						placeholder: 'render-video',
+						description: 'infra.name.help'
+					} as ParamSpec
+				]),
+		project(projects),
+		{ name: 'image', label: 'Image', type: 'string', required: true, placeholder: 'alpine:3.20' },
+		{
+			name: 'command',
+			label: 'Command',
+			type: 'string',
+			placeholder: 'sh -c "echo hello"',
+			description: 'infra.command.help'
+		},
+		{
+			name: 'schedule',
+			label: 'Schedule',
+			type: 'string',
+			placeholder: '0 * * * *',
+			description: 'job.schedule.help'
+		},
+		{ name: 'timeoutSec', label: 'Time limit (seconds)', type: 'number', default: 3600 },
+		{ name: 'env', label: 'Environment variables', type: 'keyvalue' },
+		{
+			name: 'volumes',
+			label: 'Volumes',
+			type: 'collection',
+			fields: volumeFields,
+			description: 'infra.volumes.help'
+		},
+		network,
+		{ name: 'memoryMb', label: 'Memory limit (MB)', type: 'number' },
+		{ name: 'cpus', label: 'CPU limit', type: 'number', placeholder: '1' }
+	];
+}
+
+export function jobToForm(j?: Job, projectId = ''): Values {
+	if (!j) return { projectId, network: 'private', timeoutSec: 3600 };
+	return {
+		name: j.name,
+		projectId: j.projectId,
+		image: j.image,
+		command: joinArgs(j.command),
+		schedule: j.schedule ?? '',
+		timeoutSec: j.timeoutSec,
+		env: pairs(j.env),
+		volumes: j.volumes ?? [],
+		network: j.network,
+		memoryMb: j.memoryMb || undefined,
+		cpus: j.cpus || undefined
+	};
+}
+
+export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
+	return {
+		name: cur?.name ?? (v.name ?? '').trim(),
+		projectId: v.projectId,
+		image: (v.image ?? '').trim(),
+		command: v.command ? splitArgs(v.command) : undefined,
+		schedule: (v.schedule ?? '').trim(),
+		paused: cur?.paused ?? false,
+		timeoutSec: num(v.timeoutSec) ?? 3600,
+		env: envOf(v.env),
+		volumes: volumesOf(v.volumes),
+		network: v.network ?? 'private',
+		memoryMb: num(v.memoryMb),
+		cpus: num(v.cpus)
+	};
+}

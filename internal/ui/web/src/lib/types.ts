@@ -93,15 +93,32 @@ export interface AuditEvent {
 	target?: string; targetName?: string; ip?: string; via?: string; details?: Record<string, any>; createdAt: string;
 }
 export interface ServicePort { port: number; target: number; public: boolean }
-export interface ServiceReplica { id: string; name: string; state: string; current: boolean; exitCode: number; startedAt?: string }
+export interface ServiceReplica { id: string; name: string; state: string; current: boolean; ready: boolean; exitCode: number; startedAt?: string }
 export interface ServiceStatus {
 	desired: number; ready: number; updating: boolean; restarts: number; lastError?: string;
 	replicas: ServiceReplica[]; endpoints: { address: string; target: number; error?: string }[];
 }
-export interface ServiceView {
-	id: string; projectId: string; workflowId?: string; name: string; image: string; replicas: number; network: string;
-	ports?: ServicePort[]; restart: string; stopped: boolean; updatedAt: string; status: ServiceStatus;
+export interface Volume { source: string; target: string; readOnly?: boolean }
+export interface Service {
+	id: string; projectId: string; workflowId?: string; name: string; image: string; command?: string[]; env?: Record<string, string>;
+	replicas: number; network: string; ports?: ServicePort[]; volumes?: Volume[]; restart: string; stopped: boolean;
+	memoryMb?: number; cpus?: number; health?: { path?: string; port?: number }; updatedAt: string;
 }
+export interface ServiceView extends Service { status: ServiceStatus }
+export interface Route {
+	id: string; projectId: string; name: string; host?: string; path: string; service?: string; port?: number; app?: string;
+	stripPath?: boolean; updatedAt: string;
+}
+export interface Job {
+	id: string; projectId: string; name: string; image: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];
+	network: string; memoryMb?: number; cpus?: number; schedule?: string; paused?: boolean; timeoutSec: number; updatedAt: string;
+}
+export interface JobRun {
+	id: string; jobId: string; trigger: string; status: 'running' | 'success' | 'error'; exitCode: number; error?: string;
+	output?: string; startedAt: string; finishedAt?: string;
+}
+export interface JobView extends Job { running: number; nextRun?: string; lastRun?: JobRun }
+export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }
 export interface ContainerInfo {
 	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;
 	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string;

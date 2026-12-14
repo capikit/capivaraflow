@@ -25,7 +25,7 @@ src/
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
-    (app)/infra/           Infrastructure: services, containers, images, logs (?tab=)
+    (app)/infra/           Infrastructure: tabs composed from lib/infra panels (?tab=)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
@@ -179,3 +179,14 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
   and Field. The editor saves half a second after each change and bumps a version,
   which makes blocks reload their data.
+
+## Infrastructure page
+
+`routes/(app)/infra/+page.svelte` only loads data and lays out tabs; each tab is a panel
+in `lib/infra/` (`ServicesPanel`, `RoutesPanel`, `JobsPanel`, `VolumesPanel`,
+`ContainersPanel`, `ImagesPanel`). Create and edit forms are `ResourceSheet` (a side
+sheet) drawing `SpecForm`, the same field specs and `ParamField` controls that steps and
+app blocks use. `lib/infra/resources.ts` holds each resource's fields and the
+conversion between the resource and the form values (tested with `bun test`).
+Shared actions with toasts and confirmations are in `lib/infra/actions.ts`.
+

@@ -148,28 +148,71 @@ services) through `container.Engine`. Two implementations, picked by `container_
 
 Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name>/`).
 
-## Services (orchestrator)
+## Infrastructure: applications, routes, jobs, volumes
 
-A **service** (`domain.Service`, table `services`) is a long-running workload declared
-by its desired state: image, command, environment, volumes, network, replicas, ports,
-restart policy, limits. It is a simplified Kubernetes Deployment + Service. Workflows
-declare services with the *Service* node (`service.manage`, idempotent `apply`); from
-then on `internal/orchestrator` keeps them running with no workflow involved:
+Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
+API, `llmflow ctl apply` (kinds `application`, `route`, `job`) or from workflows. A
+workflow is never needed to keep it running.
 
-- a control loop (every 5 s, or at once after a change) compares each service with its
-  containers (label `io.llmflow.service`, spec hash in `io.llmflow.spec`);
+### Applications (`internal/orchestrator`)
+
+An **application** (`domain.Service`, table `services`) is a long-running workload
+declared by its desired state: image, command, environment, volumes, network, replicas,
+ports, health check, restart policy, limits. It is a simplified Kubernetes Deployment +
+Service. It is created from the page (`POST/PUT /services`), with the *Service* step
+(`service.manage`, idempotent `apply`) or by `ctl apply`; from then on the
+orchestrator keeps it running:
+
+- a control loop (every 5 s, or at once after a change) compares each application with
+  its containers (label `io.llmflow.service`, spec hash in `io.llmflow.spec`);
 - missing replicas are started; stopped ones restart per policy (`always`,
-  `on-failure`, `never`) with exponential backoff;
+  `on-failure`, `never`) with exponential backoff, and the reason is reported;
+- a replica is **ready** only after running for `MinReady` (5 s) and passing its health
+  check: an HTTP GET on `health.path` (2xx/3xx) or a TCP connection to the first
+  container port. A crash-looping replica is never shown as ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
-  once the new ones run, so the service never goes down;
-- each service port is a listener owned by llmflow (127.0.0.1, or all interfaces when
-  `public`) that spreads connections over the running replicas
+  once the new ones are ready, so the application never goes down;
+- each published port is a listener owned by llmflow (127.0.0.1, or all interfaces when
+  `public`) that spreads connections over the ready replicas
   (`container.Engine.Dial`), so replicas need no host ports of their own;
-- containers of deleted services are removed; every action is audited (actor
+- containers of deleted applications are removed; every action is audited (actor
   `system`).
 
-The *Infrastructure* page shows services, containers and images, with logs and
-start/stop/restart/delete.
+### Routes (`internal/routing`)
+
+A **route** (`domain.Route`, table `routes`) sends requests for a host and a path
+prefix to an application's container port, or to a public app. `routing.Router` wraps
+the whole HTTP handler: a matching request is proxied (`httputil.ReverseProxy` whose
+dialer is `Orchestrator.DialService`, so the application needs no published port),
+everything else goes on to llmflow. Rules:
+
+- routes with a host come first, then longer paths; host + path is unique on the server;
+- a route without a host cannot take `/` or llmflow's own first segments
+  (`domain.ReservedPaths`);
+- `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
+- an app route lets llmflow serve `/apps/<slug>`, its data API and assets, and redirects
+  every other path to the app page;
+- HTTPS uses llmflow's certificate (`tls.*`), which must cover the route domains.
+
+The router reloads after each change through the API.
+
+### Jobs (`internal/jobs`)
+
+A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
+it finishes: by hand, on a cron `schedule` (skipped while a run is still going), or
+from the *Run job* step (`job.run`, waits by default and fails the step when the job
+fails). Each run records its trigger, exit code, error and the last 64 KB of its output;
+a run past `timeoutSec` is stopped; runs cut off by a restart are marked failed at
+start. The newest 50 runs of each job are kept. Containers get
+`LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label `io.llmflow.job`.
+
+### Volumes
+
+A volume source that is a name (not an absolute path) is a named volume. The first
+workspace to mount a name owns it (table `volumes`), so another workspace cannot mount
+its files. Engines that keep volumes implement `container.VolumeStore` (sizes for the
+built-in engine). The page lists a workspace's volumes with who mounts them; a volume
+can be deleted only when nothing mounts it.
 
 ## Docker integration
 

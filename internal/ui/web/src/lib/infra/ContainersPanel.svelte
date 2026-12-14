@@ -1,0 +1,184 @@
+<script lang="ts">
+	import { Box, Play, ScrollText, Square, Trash2 } from '@lucide/svelte';
+	import { can } from '#lib/session.svelte.js';
+	import { t, relTime } from '#lib/i18n/index.svelte.js';
+	import type { ContainerInfo } from '#lib/types.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as Item from '#lib/components/ui/item/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import Tip from '#lib/components/Tip.svelte';
+	import StateDot from './StateDot.svelte';
+	import { act, remove } from './actions.js';
+
+	// Every container of this workspace: application copies, job runs,
+	// containers made by workflows and short code runs.
+	let {
+		containers,
+		reload,
+		onlogs
+	}: {
+		containers: ContainerInfo[] | null;
+		reload: () => unknown;
+		onlogs: (title: string, path: string) => void;
+	} = $props();
+
+	const roles: Record<string, string> = { service: 'Application', job: 'Job', code: 'Code run' };
+	const role = (c: ContainerInfo) => t(roles[c.labels?.['io.llmflow.role'] ?? ''] ?? 'Workflow');
+	const state = (c: ContainerInfo) =>
+		c.state === 'running'
+			? { tone: 'ok' as const, label: t('Running') }
+			: {
+					tone: c.exitCode ? ('bad' as const) : ('off' as const),
+					label: t('Exited ({code})', { code: c.exitCode })
+				};
+	const managed = (c: ContainerInfo) =>
+		['service', 'job'].includes(c.labels?.['io.llmflow.role'] ?? '');
+</script>
+
+{#snippet actions(c: ContainerInfo)}
+	<Tip text={t('Logs')}>
+		{#snippet trigger(tip)}
+			<Button
+				{...tip}
+				size="icon-sm"
+				variant="ghost"
+				aria-label={t('Logs')}
+				onclick={() => onlogs(c.name, `/containers/${c.id}/logs`)}
+			>
+				<ScrollText />
+			</Button>
+		{/snippet}
+	</Tip>
+	{#if can('edit') && !managed(c)}
+		{#if c.state === 'running'}
+			<Tip text={t('Stop')}>
+				{#snippet trigger(tip)}
+					<Button
+						{...tip}
+						size="icon-sm"
+						variant="ghost"
+						aria-label={t('Stop')}
+						onclick={() =>
+							act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }), reload)}
+					>
+						<Square />
+					</Button>
+				{/snippet}
+			</Tip>
+		{:else}
+			<Tip text={t('Start')}>
+				{#snippet trigger(tip)}
+					<Button
+						{...tip}
+						size="icon-sm"
+						variant="ghost"
+						aria-label={t('Start')}
+						onclick={() =>
+							act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }), reload)}
+					>
+						<Play />
+					</Button>
+				{/snippet}
+			</Tip>
+		{/if}
+		<Tip text={t('Delete')}>
+			{#snippet trigger(tip)}
+				<Button
+					{...tip}
+					size="icon-sm"
+					variant="ghost"
+					aria-label={t('Delete')}
+					onclick={() => remove(`/containers/${c.id}`, c.name, reload)}
+				>
+					<Trash2 />
+				</Button>
+			{/snippet}
+		</Tip>
+	{/if}
+{/snippet}
+
+{#if containers === null}
+	<Skeleton class="h-40 rounded-xl" />
+{:else if !containers.length}
+	<Empty.Root class="border border-dashed">
+		<Empty.Header>
+			<Empty.Media variant="icon"><Box /></Empty.Media>
+			<Empty.Title>{t('infra.containers.empty')}</Empty.Title>
+		</Empty.Header>
+	</Empty.Root>
+{:else}
+	<Item.Group class="rounded-xl border bg-card sm:hidden">
+		{#each containers as c, i (c.id)}
+			{@const st = state(c)}
+			{#if i > 0}<Item.Separator />{/if}
+			<Item.Root size="sm">
+				<Item.Content class="min-w-0">
+					<Item.Title class="flex-wrap">
+						<span class="truncate">{c.name}</span><StateDot tone={st.tone} label={st.label} />
+					</Item.Title>
+					<Item.Description class="flex gap-3 text-xs">
+						<span>{role(c)}</span><span>{relTime(c.startedAt ?? c.createdAt)}</span>
+					</Item.Description>
+				</Item.Content>
+				<Item.Actions class="gap-0">{@render actions(c)}</Item.Actions>
+			</Item.Root>
+		{/each}
+	</Item.Group>
+	<div class="hidden overflow-x-auto rounded-xl border bg-card sm:block">
+		<Table.Root class="text-[13px]">
+			<Table.Header>
+				<Table.Row>
+					<Table.Head class="px-4">{t('Name')}</Table.Head>
+					<Table.Head>{t('State')}</Table.Head>
+					<Table.Head class="hidden md:table-cell">{t('Image')}</Table.Head>
+					<Table.Head>{t('Created by')}</Table.Head>
+					<Table.Head>{t('Started')}</Table.Head>
+					<Table.Head class="pr-4 text-right">
+						<span class="sr-only">{t('Actions')}</span>
+					</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each containers as c (c.id)}
+					{@const st = state(c)}
+					<Table.Row>
+						<Table.Cell class="px-4 font-medium">
+							{c.name}
+							{#if c.ports?.length}
+								<span class="block font-mono text-[11px] font-normal text-muted-foreground">
+									{c.ports
+										.map((p) => `${p.hostIp || '127.0.0.1'}:${p.host} → ${p.container}`)
+										.join(', ')}
+								</span>
+							{/if}
+						</Table.Cell>
+						<Table.Cell><StateDot tone={st.tone} label={st.label} /></Table.Cell>
+						<Table.Cell
+							class="hidden max-w-56 truncate font-mono text-xs text-muted-foreground md:table-cell"
+						>
+							{c.image}
+						</Table.Cell>
+						<Table.Cell class="text-muted-foreground">
+							{#if c.labels?.['io.llmflow.workflow'] && !managed(c)}
+								<a class="hover:underline" href="/workflow/{c.labels['io.llmflow.workflow']}">
+									{role(c)}
+								</a>
+							{:else}
+								{role(c)}
+							{/if}
+						</Table.Cell>
+						<Table.Cell class="text-muted-foreground">
+							{relTime(c.startedAt ?? c.createdAt)}
+						</Table.Cell>
+						<Table.Cell class="pr-4 text-right whitespace-nowrap">{@render actions(c)}</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	</div>
+	{#if containers.some(managed)}
+		<p class="mt-3 text-xs text-muted-foreground">{t('infra.containers.serviceNote')}</p>
+	{/if}
+{/if}
