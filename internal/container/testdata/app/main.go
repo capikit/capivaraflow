@@ -96,6 +96,12 @@ func main() {
 		}
 		fmt.Println("error: no answer")
 		os.Exit(1)
+	case "spam": // spam <n>: n numbered lines, to fill the log
+		var n int
+		fmt.Sscan(os.Args[2], &n)
+		for i := 1; i <= n; i++ {
+			fmt.Printf("line %d\n", i)
+		}
 	case "exit":
 		os.Exit(7)
 	case "get": // get <host:port>: the first line the server sends

@@ -1,7 +1,6 @@
 package container
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -150,7 +149,7 @@ func (n *Native) RunOnce(ctx context.Context, s Spec) (Result, error) {
 		<-c.done
 		return Result{}, ctx.Err()
 	}
-	lines, err := readLogs(filepath.Join(c.dir, "log.jsonl"), 0)
+	lines, err := readLogs(c.dir, 0)
 	if err != nil {
 		return Result{}, err
 	}
@@ -304,7 +303,7 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	lower, base := lowerDirs(img.Lowers)
 	cfg := initConfig{Lower: lower, LowerBase: base, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
 		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts,
-		UID: uid, GID: gid, MappedIDs: n.ids.Multi()}
+		UID: uid, GID: gid, MappedIDs: n.ids.Multi(), LogMaxSize: s.LogMaxSizeMB << 20, LogMaxFiles: s.LogMaxFiles}
 	if c.netAddrs.Address != "" {
 		a := c.netAddrs
 		cfg.Net = &a
@@ -547,7 +546,7 @@ func (n *Native) Logs(ctx context.Context, id string, tail int) ([]LogLine, erro
 	if err != nil {
 		return nil, err
 	}
-	return readLogs(filepath.Join(c.dir, "log.jsonl"), tail)
+	return readLogs(c.dir, tail)
 }
 
 func (n *Native) Wait(ctx context.Context, id string) (int, error) {
@@ -783,33 +782,6 @@ func pipe(a, b net.Conn) {
 	go cp(b, a)
 	<-done
 	<-done
-}
-
-func readLogs(path string, tail int) ([]LogLine, error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []LogLine{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var out []LogLine
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		var r logRecord
-		if json.Unmarshal(sc.Bytes(), &r) == nil {
-			out = append(out, LogLine{Time: r.T, Stream: r.S, Text: r.M})
-			if tail > 0 && len(out) > 2*tail {
-				out = append([]LogLine(nil), out[len(out)-tail:]...)
-			}
-		}
-	}
-	if tail > 0 && len(out) > tail {
-		out = out[len(out)-tail:]
-	}
-	return out, sc.Err()
 }
 
 func newID() string {

@@ -126,6 +126,12 @@ type Spec struct {
 	Files map[string][]byte `json:"-"`
 	// AutoRemove deletes the container when it exits.
 	AutoRemove bool `json:"autoRemove,omitempty"`
+	// LogMaxSizeMB and LogMaxFiles bound the output the built-in engine
+	// keeps: the log is rotated at LogMaxSizeMB and at most LogMaxFiles
+	// files are kept (zero: 10 MB and 3 files). Docker uses its daemon's
+	// log settings.
+	LogMaxSizeMB int64 `json:"logMaxSizeMb,omitempty"`
+	LogMaxFiles  int   `json:"logMaxFiles,omitempty"`
 
 	// rootfs runs the container on these layers and configuration instead
 	// of a named image (image builds).

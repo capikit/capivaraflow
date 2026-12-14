@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -297,27 +296,11 @@ func (n *Native) tailLogs(c *native, log func(string)) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var off int64
+		lf := &logFollower{dir: c.dir}
+		defer lf.Close()
 		read := func() {
-			f, err := os.Open(filepath.Join(c.dir, "log.jsonl"))
-			if err != nil {
-				return
-			}
-			defer f.Close()
-			if _, err := f.Seek(off, io.SeekStart); err != nil {
-				return
-			}
-			b, _ := io.ReadAll(f)
-			end := strings.LastIndexByte(string(b), '\n')
-			if end < 0 {
-				return
-			}
-			off += int64(end + 1)
-			for _, line := range strings.Split(string(b[:end]), "\n") {
-				var rec logRecord
-				if json.Unmarshal([]byte(line), &rec) == nil {
-					log("  " + rec.M)
-				}
+			for _, l := range lf.next() {
+				log("  " + l.Text)
 			}
 		}
 		t := time.NewTicker(300 * time.Millisecond)

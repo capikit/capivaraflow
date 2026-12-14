@@ -151,7 +151,16 @@ services) through `container.Engine`. Two implementations, picked by `container_
   - hardened before the workload starts, like runc's defaults: the usual capability
     set, a seccomp filter refusing mounts, namespaces and kernel interfaces, and kernel
     files in `/proc` and `/sys` hidden or read-only (see security.md);
-  - its output kept as JSON lines (`log.jsonl`), its state in `state.json`.
+  - its output kept as JSON lines (`log.jsonl`), its state in `state.json`. Init
+    rotates the log as it writes, like Docker's json-file driver: past 10 MiB the file
+    becomes `log.jsonl.1` (older ones shift to `.2`, the oldest beyond 3 files is
+    removed) and a new one starts, so a long-running application never fills the disk
+    (`Spec.LogMaxSizeMB` and `LogMaxFiles` change the limits per container). Init
+    renames and reopens through a descriptor of the container directory opened before
+    `pivot_root` (`renameat`/`openat`). Reading the logs (`--tail`, run output) goes
+    through every kept file, newest first until enough lines are found; following
+    (image builds) keeps the old file open, finishes it after a rotation, then moves to
+    the new one (`log_linux.go`).
   Networks:
   - `none` (isolated, loopback only);
   - `host` (shares the host network);

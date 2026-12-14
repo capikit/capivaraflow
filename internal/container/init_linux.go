@@ -47,6 +47,10 @@ type initConfig struct {
 	MappedIDs bool `json:"mappedIds,omitempty"`
 	// Net configures eth0 on a named network.
 	Net *netAddrs `json:"net,omitempty"`
+	// LogMaxSize (bytes) and LogMaxFiles bound log.jsonl; zero means the
+	// defaults.
+	LogMaxSize  int64 `json:"logMaxSize,omitempty"`
+	LogMaxFiles int   `json:"logMaxFiles,omitempty"`
 }
 
 // logRecord is one line of log.jsonl.
@@ -113,15 +117,16 @@ func runInit(dir string) (int, error) {
 		}
 	}
 	// Everything that lives on the host side is opened before pivot_root.
-	logf, err := os.OpenFile(filepath.Join(dir, "log.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return 125, err
-	}
+	// The log is rotated through dirf, which stays valid after it.
 	exitf, err := os.OpenFile(filepath.Join(dir, "exit"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return 125, err
 	}
 	dirf, err := os.Open(dir)
+	if err != nil {
+		return 125, err
+	}
+	logf, err := openLogWriter(dirf, cfg.LogMaxSize, cfg.LogMaxFiles)
 	if err != nil {
 		return 125, err
 	}
@@ -161,7 +166,7 @@ func runInit(dir string) (int, error) {
 		return 125, fmt.Errorf("harden: %w", err)
 	}
 	if scErr != nil {
-		writeLog(logf, &sync.Mutex{}, "stderr", "llmflow: running without a system call filter: "+scErr.Error())
+		logf.write("stderr", "llmflow: running without a system call filter: "+scErr.Error())
 	}
 	return supervise(cfg, logf, exitf)
 }
@@ -336,7 +341,7 @@ func writeEtc(root string, cfg initConfig) {
 
 // supervise starts the workload as PID 2, forwards signals, reaps orphans,
 // copies output to the log and exits with the workload's status.
-func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
+func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 	if len(cfg.Args) == 0 {
 		return 125, fmt.Errorf("no command to run (the image has no CMD; give one)")
 	}
@@ -349,7 +354,7 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 	if !strings.Contains(prog, "/") {
 		p, err := exec.LookPath(prog)
 		if err != nil {
-			writeLog(logf, &sync.Mutex{}, "stderr", fmt.Sprintf("llmflow: %s: command not found", prog))
+			logf.write("stderr", fmt.Sprintf("llmflow: %s: command not found", prog))
 			fmt.Fprintf(exitf, "127")
 			return 127, nil
 		}
@@ -379,17 +384,16 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 	outW.Close()
 	errW.Close()
 	if err != nil {
-		writeLog(logf, &sync.Mutex{}, "stderr", "llmflow: start "+cfg.Args[0]+": "+err.Error())
+		logf.write("stderr", "llmflow: start "+cfg.Args[0]+": "+err.Error())
 		fmt.Fprintf(exitf, "126")
 		return 126, nil
 	}
-	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for stream, r := range map[string]*os.File{"stdout": outR, "stderr": errR} {
 		wg.Add(1)
 		go func(stream string, r *os.File) {
 			defer wg.Done()
-			copyLines(logf, &mu, stream, r)
+			copyLines(logf, stream, r)
 		}(stream, r)
 	}
 
@@ -439,15 +443,13 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 	return code, nil
 }
 
-const maxLogBytes = 64 << 20
-
-func copyLines(w *os.File, mu *sync.Mutex, stream string, r io.Reader) {
+func copyLines(w *logWriter, stream string, r io.Reader) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
 		line, err := br.ReadSlice('\n')
 		if len(line) > 0 {
 			text := strings.TrimRight(string(line), "\r\n")
-			writeLog(w, mu, stream, text)
+			w.write(stream, text)
 		}
 		if err == bufio.ErrBufferFull {
 			continue
@@ -456,16 +458,6 @@ func copyLines(w *os.File, mu *sync.Mutex, stream string, r io.Reader) {
 			return
 		}
 	}
-}
-
-func writeLog(w *os.File, mu *sync.Mutex, stream, text string) {
-	mu.Lock()
-	defer mu.Unlock()
-	if fi, err := w.Stat(); err == nil && fi.Size() > maxLogBytes {
-		return // keep the head; the engine reports the log is full
-	}
-	b, _ := json.Marshal(logRecord{T: time.Now().UTC(), S: stream, M: text})
-	_, _ = w.Write(append(b, '\n'))
 }
 
 // serveControl answers the engine's requests through ctl.sock. Today it
