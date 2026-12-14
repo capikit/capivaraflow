@@ -83,6 +83,22 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			return [`$ ${short(p.command)}`];
 		case 'ai.llm':
 			return [short(p.prompt, 90)];
+		case 'ai.classify':
+		case 'ai.sentiment': {
+			const list = (p[n.type === 'ai.classify' ? 'categories' : 'sentiments'] ?? []) as { name?: string }[];
+			const names = Array.isArray(list) ? list.map((c) => c?.name).filter(Boolean) : [];
+			return [tr('summary.aiSort', { n: names.length }), short(names.join(', '), 60)];
+		}
+		case 'ai.extract': {
+			const fields = Array.isArray(p.fields) ? (p.fields as { name?: string }[]) : [];
+			return [tr('summary.aiFields', { n: fields.length }), short(fields.map((f) => f?.name).filter(Boolean).join(', '), 60)];
+		}
+		case 'ai.summarize':
+			return [p.scope === 'all' ? tr('summary.aiSummaryAll') : tr('summary.aiSummaryEach')];
+		case 'ai.translate':
+			return [tr('summary.aiTranslate', { lang: isExpr(p.target) ? '{{…}}' : String(p.target ?? '') })];
+		case 'ai.agent':
+			return [short(p.prompt, 60), tr('summary.aiTools', { n: Array.isArray(p.tools) ? p.tools.length : 0 })];
 		case 'core.code': {
 			const lines = String(p.code ?? '').split('\n').filter((l) => l.trim()).length;
 			const lang = String(p.language ?? 'javascript');

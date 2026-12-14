@@ -46,6 +46,7 @@ func define(d nodes.Descriptor, exec func(c nodes.Context) (nodes.Result, error)
 func All() []nodes.Node {
 	return append(append([]nodes.Node{
 		httpRequest(), llmNode(), sshCommand(),
+		aiClassify(), aiExtract(), aiSentiment(), aiSummarize(), aiTranslate(), aiAgent(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(), jobNode(),

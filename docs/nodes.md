@@ -66,6 +66,40 @@ To finish a node:
 4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new.
 5. Add a test for the logic that does not need the external system.
 
+## AI steps
+
+The AI steps live in `internal/nodes/native/ai_*.go` and reach models through
+`Context.LLM()` (the `llm.Manager`). Each takes `provider`, `model` (empty: workspace and
+provider defaults, as in `ai.llm`) and `temperature`. They are written to work with small
+local models (llama.cpp with a 2B–4B model and an 8k context) as well as large hosted ones:
+
+| Type | What it does |
+|---|---|
+| `ai.llm` | free prompt, text or JSON answer |
+| `ai.classify` | one output per category (`DynamicOutputs` on `categories`) plus `fallback` for "none fits", empty text or an unusable answer; optional several categories and a confidence score |
+| `ai.sentiment` | the same logic with positive/neutral/negative by default (custom list allowed) and an optional strength score |
+| `ai.extract` | fields (string, number, boolean, date, list; description; required) become an object on the item |
+| `ai.summarize` | per item or all items together; map-reduce in parts of `chunkChars` for long input; length, style (paragraphs or bullets), language |
+| `ai.translate` | target and optional source language, keeps formatting, translates long texts in parts and joins them with the original whitespace |
+| `ai.agent` | tool-calling loop with tools that are other workflows (`CallWorkflow`) or web requests, at most `maxSteps` rounds, then asks for the final answer |
+
+How they stay reliable with small models (`ai_kit.go`):
+- prompts are short, and long text is cut (`maxChars`) or split (`splitChunks`) to fit;
+- answers that must be JSON send `CompleteRequest.Schema`: OpenAI-compatible servers get
+  `response_format: json_schema` (llama.cpp turns it into a grammar), Anthropic gets
+  structured outputs, other providers ignore it. Schemas list every key in `required`
+  and make optional values nullable, as strict mode needs;
+- the answer is parsed leniently (reasoning tags, code fences, text around the JSON,
+  trailing commas, numbers written as text such as `R$ 1.234,50`, `yes`/`no`), checked,
+  and retried once with the reason when it is wrong;
+- when the server rejects a schema or temperature (HTTP 400/422), the manager sends the
+  request once more without them.
+
+`ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI
+and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
+characters each. `TestAILocalModel` runs the steps against a real server when
+`LLMFLOW_TEST_LLM_URL` and `LLMFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
+
 ## Connections (credential types)
 
 A `CredentialType` describes a secret form (fields, and which fields are secret). Values

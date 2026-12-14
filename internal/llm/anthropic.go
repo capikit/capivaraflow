@@ -84,8 +84,15 @@ func (a *Anthropic) Stream(ctx context.Context, req Request, onEvent func(Event)
 	for _, t := range req.Tools {
 		props := t.Schema["properties"]
 		var required []string
-		if r, ok := t.Schema["required"].([]string); ok {
+		switch r := t.Schema["required"].(type) {
+		case []string:
 			required = r
+		case []any: // a schema decoded from JSON
+			for _, x := range r {
+				if s, ok := x.(string); ok {
+					required = append(required, s)
+				}
+			}
 		}
 		tool := anthropic.BetaToolParam{
 			Name:                t.Name,
@@ -101,6 +108,9 @@ func (a *Anthropic) Stream(ctx context.Context, req Request, onEvent func(Event)
 		if req.Effort != "" {
 			params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffort(req.Effort)}
 		}
+	}
+	if req.Schema != nil {
+		params.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: req.Schema}
 	}
 	if fallbackModels[model] {
 		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}

@@ -579,6 +579,12 @@ tools) and `ExternalAgent` (agents that run their own loop and call our tools ov
 The `Manager` resolves providers per workspace from the database or from environment
 variables (`env-anthropic`, `env-openai`, `env-ollama`, `env-nvidia`) and caches them.
 
+Workflow AI steps use the manager through `nodes.LLM.Complete` (one turn, optionally with
+a JSON schema and a temperature: `Request.Schema` becomes `response_format: json_schema`
+on OpenAI-compatible servers, llama.cpp included, and structured outputs on Anthropic) and
+`nodes.ToolLLM.Chat` (one turn of a tool-calling conversation, for `ai.agent`; refused
+with `nodes.ErrNoToolCalls` for Codex CLI and OpenCode). See [nodes.md](nodes.md#ai-steps).
+
 ## Persistence
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same

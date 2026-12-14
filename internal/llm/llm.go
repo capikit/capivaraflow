@@ -46,6 +46,13 @@ type Request struct {
 	MaxTokens int
 	JSON      bool
 	Effort    string // low | medium | high (providers that support it)
+	// Schema constrains the answer to a JSON object matching this JSON
+	// schema (OpenAI-compatible response_format json_schema, which llama.cpp
+	// turns into a grammar; Anthropic structured outputs). Other providers
+	// ignore it.
+	Schema map[string]any
+	// Temperature is the sampling temperature; nil keeps the provider's.
+	Temperature *float64
 }
 
 // Usage counts tokens.

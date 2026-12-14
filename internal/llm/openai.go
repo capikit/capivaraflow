@@ -180,13 +180,22 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		}
 		body["tools"] = tools
 	}
-	if req.JSON {
+	switch {
+	case req.Schema != nil:
+		// Strict schemas need every property listed in "required"; the AI
+		// steps build them that way (optional values are nullable).
+		body["response_format"] = map[string]any{"type": "json_schema", "json_schema": map[string]any{
+			"name": "answer", "strict": true, "schema": req.Schema}}
+	case req.JSON:
 		body["response_format"] = map[string]any{"type": "json_object"}
 	}
 	// A small limit is a deliberate cap (small local models); the large
 	// defaults are left to the server, which knows its own maximum.
 	if req.MaxTokens > 0 && req.MaxTokens <= 16384 {
 		body["max_tokens"] = req.MaxTokens
+	}
+	if req.Temperature != nil {
+		body["temperature"] = *req.Temperature
 	}
 	httpReq, err := o.newReq(ctx, http.MethodPost, "/chat/completions", body)
 	if err != nil {

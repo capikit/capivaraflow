@@ -152,6 +152,13 @@ type CompleteRequest struct {
 	Prompt      string
 	JSON        bool
 	MaxTokens   int
+	// Schema asks for a JSON object matching this JSON schema. Providers
+	// that support it constrain the answer (a grammar on llama.cpp); the
+	// others ignore it, so callers still describe the shape in the prompt
+	// and validate the answer.
+	Schema map[string]any
+	// Temperature is the sampling temperature; nil keeps the provider's.
+	Temperature *float64
 }
 
 // Context is what the engine gives a node while it runs.

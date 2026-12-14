@@ -120,6 +120,10 @@ instructions (so resumed sessions find it again):
 - `permissions`: deny `*`, then allow `llmflow_*`, so only llmflow's MCP tools run;
 - the `llmflow` remote MCP server with `Authorization: Bearer {env:LLMFLOW_MCP_TOKEN}`.
 
+Inside workflows, these providers serve plain completions only: the `ai.agent` step
+(tool calls to other workflows and web requests) needs an API provider, and says so
+when given Codex or OpenCode.
+
 OpenCode resolves its project from `$PWD`, so the adapter sets it. Models are
 `provider/model` as `opencode models` lists them, using the logins of the user llmflow
 runs as (`opencode auth login`).
