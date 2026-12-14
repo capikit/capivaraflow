@@ -110,7 +110,13 @@
 			failed = e?.message ?? 'error';
 		}
 	});
-	onDestroy(() => ed.destroy());
+	// A reload does not destroy components; keep the undo history anyway.
+	const keep = () => ed.saveHistory();
+	window.addEventListener('pagehide', keep);
+	onDestroy(() => {
+		window.removeEventListener('pagehide', keep);
+		ed.destroy();
+	});
 
 	function pick(type: string, preset?: { params?: Record<string, unknown>; name?: string }) {
 		ed.addNode(type, paletteCtx.position, paletteCtx.connectFrom, preset);

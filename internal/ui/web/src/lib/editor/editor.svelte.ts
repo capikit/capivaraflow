@@ -93,6 +93,7 @@ export class Editor {
 	async load() {
 		const wf = await api.get<Workflow>(this.path());
 		this.setWorkflow(wf);
+		this.restoreHistory();
 		this.unsub = subscribe(this.path('/events'), (ev) => this.onEvent(ev));
 		await this.loadConversation();
 		// Show the latest run on the canvas so results survive a reload.
@@ -108,6 +109,40 @@ export class Editor {
 	destroy() {
 		this.unsub?.();
 		this.flushMoves();
+		this.saveHistory();
+	}
+
+	// Undo/redo survives leaving the workflow and coming back (and a reload),
+	// for this browser tab. If the flow changed while away (the assistant, a
+	// teammate), the graph as it was left becomes one more undo step.
+	private get historyKey() {
+		return 'llmflow.history.' + this.id;
+	}
+	saveHistory() {
+		const data = JSON.stringify({ past: this.past.slice(-50), future: this.future.slice(-50), left: this.snapshot() });
+		try {
+			sessionStorage.setItem(this.historyKey, data);
+		} catch {
+			// Storage full: keep only this workflow's history.
+			for (const k of Object.keys(sessionStorage)) if (k.startsWith('llmflow.history.')) sessionStorage.removeItem(k);
+			try {
+				sessionStorage.setItem(this.historyKey, data);
+			} catch {
+				/* too large to keep; history stays in memory only */
+			}
+		}
+	}
+	private restoreHistory() {
+		const raw = sessionStorage.getItem(this.historyKey);
+		if (!raw) return;
+		try {
+			const h = JSON.parse(raw) as { past: Graph[]; future: Graph[]; left: Graph };
+			const same = JSON.stringify(h.left) === JSON.stringify(this.snapshot());
+			this.past = same ? h.past : [...h.past, h.left].slice(-50);
+			this.future = same ? h.future : [];
+		} catch {
+			sessionStorage.removeItem(this.historyKey);
+		}
 	}
 
 	private setWorkflow(wf: Workflow) {
