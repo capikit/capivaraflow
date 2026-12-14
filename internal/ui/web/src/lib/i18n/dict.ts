@@ -391,6 +391,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'audit.credential.update': ['changed the connection', 'alterou a conexão', 'cambió la conexión'],
 	'audit.credential.delete': ['deleted the connection', 'excluiu a conexão', 'eliminó la conexión'],
 	'audit.provider.create': ['added the AI provider', 'adicionou o provedor de IA', 'añadió el proveedor de IA'],
+	'audit.provider.update': ['changed the AI provider', 'alterou o provedor de IA', 'cambió el proveedor de IA'],
+	'audit.provider.delete': ['removed the AI provider', 'removeu o provedor de IA', 'eliminó el proveedor de IA'],
 	'audit.member.add': ['added the member', 'adicionou o membro', 'añadió al miembro'],
 	'audit.member.role': ['changed the role of', 'alterou o papel de', 'cambió el rol de'],
 	'audit.member.remove': ['removed the member', 'removeu o membro', 'eliminó al miembro'],

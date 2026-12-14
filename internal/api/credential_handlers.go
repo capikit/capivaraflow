@@ -281,16 +281,23 @@ func (s *Server) updateProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.LLM.Invalidate(wsID(r) + "/" + p.ID)
+	s.auditEvent(r, domain.AuditEvent{Action: "provider.update", Target: p.ID, TargetName: p.Name,
+		Details: map[string]any{"keyChanged": p.APIKey != nil}})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	name := id
+	if p, err := s.Store.Provider(r.Context(), wsID(r), id); err == nil {
+		name = p.Name
+	}
 	if err := s.Store.DeleteProvider(r.Context(), wsID(r), id); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.LLM.Invalidate(wsID(r) + "/" + id)
+	s.auditEvent(r, domain.AuditEvent{Action: "provider.delete", Target: id, TargetName: name})
 	w.WriteHeader(http.StatusNoContent)
 }
 
