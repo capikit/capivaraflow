@@ -1,0 +1,165 @@
+// Package modules loads node modules: integrations described by a
+// module.yaml (and optional JavaScript), installed at run time instead of
+// compiled into llmflow. A module's steps run either as a declarative HTTP
+// request built from their settings or as a sandboxed script; both reach
+// only the hosts the module declares.
+package modules
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"llmflow/internal/nodes"
+)
+
+// Manifest is a module.yaml.
+type Manifest struct {
+	Module      string           `json:"module"` // id: lowercase letters, digits, dashes
+	Version     string           `json:"version"`
+	Name        string           `json:"name"`
+	Description string           `json:"description,omitempty"`
+	Product     string           `json:"product,omitempty"`
+	Icon        string           `json:"icon,omitempty"`
+	License     string           `json:"license,omitempty"`
+	Hosts       []string         `json:"hosts"` // the only hosts it may call; "*.example.com" for subdomains
+	Credentials []CredentialSpec `json:"credentials,omitempty"`
+	Nodes       []NodeSpec       `json:"nodes"`
+}
+
+// CredentialSpec declares a kind of secret the module's steps use.
+type CredentialSpec struct {
+	Name        string            `json:"name"`
+	DisplayName string            `json:"displayName"`
+	Fields      []nodes.ParamSpec `json:"fields"`
+}
+
+// NodeSpec declares one step type. It runs Request or Script.
+type NodeSpec struct {
+	Type        string            `json:"type"` // the step type is <module>.<type>
+	DisplayName string            `json:"displayName"`
+	Description string            `json:"description"`
+	Category    string            `json:"category,omitempty"`
+	Icon        string            `json:"icon,omitempty"`
+	Risk        nodes.Risk        `json:"risk,omitempty"`
+	Credential  string            `json:"credential,omitempty"`
+	Params      []nodes.ParamSpec `json:"params,omitempty"`
+	AgentHints  string            `json:"agentHints,omitempty"`
+	Request     *RequestSpec      `json:"request,omitempty"`
+	Script      string            `json:"script,omitempty"` // a .js file of the module
+}
+
+// RequestSpec is an HTTP request built from the step's settings. Every
+// string may hold {{ }} expressions that see params, credential and $json;
+// Output sees response too.
+type RequestSpec struct {
+	Method  string            `json:"method"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Query   map[string]string `json:"query,omitempty"`
+	Body    any               `json:"body,omitempty"`
+	// Output picks what the step passes on, e.g. "{{ response.body.data }}".
+	// An array becomes one item per element. Default: the response body.
+	Output string `json:"output,omitempty"`
+}
+
+var idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+var typeRe = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]{0,39}$`)
+
+// Parse reads and checks a module.yaml.
+func Parse(data []byte) (Manifest, error) {
+	// Through JSON, so settings use the same names as everywhere else
+	// (showIf, noExpr...), and unknown keys are refused.
+	var raw any
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		return Manifest{}, fmt.Errorf("module.yaml: %w", err)
+	}
+	js, err := json.Marshal(raw)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("module.yaml: %w", err)
+	}
+	var m Manifest
+	dec := json.NewDecoder(bytes.NewReader(js))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		return m, fmt.Errorf("module.yaml: %w", err)
+	}
+	return m, m.check()
+}
+
+func (m *Manifest) check() error {
+	if !idRe.MatchString(m.Module) {
+		return fmt.Errorf("module: %q must be 2-40 lowercase letters, digits or dashes, starting with a letter", m.Module)
+	}
+	if m.Version == "" || m.Name == "" {
+		return fmt.Errorf("module %s: version and name are required", m.Module)
+	}
+	if len(m.Nodes) == 0 {
+		return fmt.Errorf("module %s: it declares no nodes", m.Module)
+	}
+	for _, h := range m.Hosts {
+		if h == "" || strings.ContainsAny(h, "/: ") || h == "*" || strings.Count(h, "*") > 1 || (strings.Contains(h, "*") && !strings.HasPrefix(h, "*.")) {
+			return fmt.Errorf("module %s: host %q must be a name such as api.example.com or *.example.com", m.Module, h)
+		}
+	}
+	creds := map[string]bool{}
+	for _, c := range m.Credentials {
+		if !typeRe.MatchString(c.Name) || len(c.Fields) == 0 {
+			return fmt.Errorf("module %s: credential %q needs a name and fields", m.Module, c.Name)
+		}
+		creds[c.Name] = true
+	}
+	seen := map[string]bool{}
+	for i, n := range m.Nodes {
+		where := fmt.Sprintf("module %s, node %q", m.Module, n.Type)
+		if !typeRe.MatchString(n.Type) || seen[n.Type] {
+			return fmt.Errorf("%s: type must be unique letters and digits", where)
+		}
+		seen[n.Type] = true
+		if n.DisplayName == "" || n.Description == "" {
+			return fmt.Errorf("%s: displayName and description are required", where)
+		}
+		if (n.Request == nil) == (n.Script == "") {
+			return fmt.Errorf("%s: give either request or script", where)
+		}
+		if n.Request != nil && (n.Request.URL == "" || n.Request.Method == "") {
+			return fmt.Errorf("%s: request needs method and url", where)
+		}
+		if n.Script != "" && (strings.Contains(n.Script, "..") || strings.HasPrefix(n.Script, "/") || !strings.HasSuffix(n.Script, ".js")) {
+			return fmt.Errorf("%s: script must be a .js file inside the module", where)
+		}
+		if n.Credential != "" && !creds[n.Credential] {
+			return fmt.Errorf("%s: credential %q is not declared", where, n.Credential)
+		}
+		if len(m.Hosts) == 0 {
+			return fmt.Errorf("module %s: list the hosts its steps call in hosts", m.Module)
+		}
+		switch n.Risk {
+		case "":
+			m.Nodes[i].Risk = nodes.RiskWrite
+		case nodes.RiskRead, nodes.RiskWrite, nodes.RiskDestructive:
+		default:
+			return fmt.Errorf("%s: risk must be read, write or destructive", where)
+		}
+	}
+	return nil
+}
+
+// CredentialType is the name a module credential is registered under.
+func (m Manifest) CredentialType(name string) string { return m.Module + "." + name }
+
+// Allowed reports whether the module may call host.
+func (m Manifest) Allowed(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, h := range m.Hosts {
+		h = strings.ToLower(h)
+		if h == host || (strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:])) {
+			return true
+		}
+	}
+	return false
+}

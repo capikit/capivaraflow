@@ -32,6 +32,10 @@ type Env struct {
 	EnvVars   map[string]any              // $env (allow-listed)
 	Execution map[string]any              // $execution
 	Workflow  map[string]any              // $workflow
+	// Globals are extra names (a module's params, credential, response).
+	// They may hold secrets, so expressions with them run in a fresh
+	// runtime that is never pooled.
+	Globals map[string]any
 }
 
 // Engine evaluates expressions and scripts.
@@ -128,8 +132,13 @@ func (e *Engine) Eval(ctx context.Context, expr string, env *Env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rt := e.pool.Get().(*goja.Runtime)
-	defer e.pool.Put(rt)
+	var rt *goja.Runtime
+	if env != nil && env.Globals != nil {
+		rt = newRuntime()
+	} else {
+		rt = e.pool.Get().(*goja.Runtime)
+		defer e.pool.Put(rt)
+	}
 	bindEnv(rt, env)
 	v, err := e.run(ctx, rt, prog)
 	if err != nil {
@@ -303,6 +312,9 @@ func bindEnv(rt *goja.Runtime, env *Env) {
 	y, m, d := now.Date()
 	today, _ := rt.New(rt.Get("Date"), rt.ToValue(time.Date(y, m, d, 0, 0, 0, 0, now.Location()).UnixMilli()))
 	_ = rt.Set("$today", today)
+	for k, v := range env.Globals {
+		_ = rt.Set(k, v)
+	}
 }
 
 func nodeView(items []map[string]any, idx int) map[string]any {

@@ -25,6 +25,7 @@ import (
 	"llmflow/internal/infra"
 	"llmflow/internal/jobs"
 	"llmflow/internal/llm"
+	"llmflow/internal/modules"
 	"llmflow/internal/nodes"
 	"llmflow/internal/nodes/core"
 	"llmflow/internal/nodes/native"
@@ -59,6 +60,7 @@ type App struct {
 	Jobs         *jobs.Runner
 	Routes       *routing.Router
 	Infra        *infra.Manager
+	Modules      *modules.Manager
 	// UserData keeps the workspaces' tables, apart from llmflow's database.
 	UserData *userdata.Store
 }
@@ -129,6 +131,18 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reg.Register(core.All()...)
 	reg.Register(native.All()...)
 	reg.RegisterCredential(native.Credentials()...)
+	builtin := map[string]bool{}
+	for _, d := range reg.List() {
+		builtin[strings.SplitN(d.Type, ".", 2)[0]] = true
+	}
+	for _, c := range reg.Credentials() {
+		builtin[strings.SplitN(c.Name, ".", 2)[0]] = true
+	}
+	mods := &modules.Manager{Dir: filepath.Join(cfg.DataDir, "modules"), Registry: reg, JS: script.New(2 * time.Second), Log: log,
+		Reserved: func(id string) bool { return builtin[id] }}
+	if err := mods.LoadAll(); err != nil {
+		log.Warn("modules not loaded", "err", err)
+	}
 
 	bus := eventbus.New()
 	mgr := llm.NewManager(st, vault, llm.EnvConfig{AnthropicKey: cfg.AnthropicAPIKey, OpenAIKey: cfg.OpenAIAPIKey,
@@ -166,7 +180,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes}
 	ag.SetInfra(im)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -207,7 +221,7 @@ func (a *App) Run(ctx context.Context) error {
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler: a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
-			Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
+			Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 			Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
+	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
 	import { Plus, Trash2, Copy, KeyRound, Terminal } from '@lucide/svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
@@ -475,6 +476,8 @@
 			{@render section(t('Users'), '', usersList)}
 			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
 			{@render section(t('Updates'), t('update.body'), updatePanel)}
+			{#snippet modulesPanel()}<div id="modules"><ModulesPanel /></div>{/snippet}
+			{@render section(t('Modules'), t('module.body'), modulesPanel)}
 		{/if}
 
 		{#snippet keysList()}

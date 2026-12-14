@@ -41,14 +41,18 @@ export async function loadSession() {
 	if (me.user.locale && !localStorage.getItem('llmflow.locale') && ['en', 'pt-BR', 'es'].includes(me.user.locale)) {
 		setLocale(me.user.locale as Locale);
 	}
+	await Promise.all([loadCatalog(), loadProviders()]);
+	session.loaded = true;
+}
+
+/** Loads the step and connection types (again after a module changes). */
+export async function loadCatalog() {
 	const [nt, ct] = await Promise.all([
 		api.get<NodeType[]>('/node-types'),
-		api.get<CredentialType[]>('/credential-types'),
-		loadProviders()
+		api.get<CredentialType[]>('/credential-types')
 	]);
 	session.nodeTypes = nt;
 	session.credentialTypes = ct;
-	session.loaded = true;
 }
 
 export async function loadProviders() {

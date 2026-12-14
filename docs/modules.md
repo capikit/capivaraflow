@@ -1,0 +1,132 @@
+# Node modules
+
+llmflow keeps a small core of steps compiled into the binary (triggers, logic, code,
+HTTP, tables, AI, SSH, containers, jobs) and gets everything else from **modules**:
+folders with a `module.yaml`, installed while llmflow runs, without rebuilding it.
+Most integrations only call a web API with a secret, so most modules are a YAML file
+and nothing else.
+
+## Installing
+
+Administrators install modules in **Settings → Modules**, or through the API
+(`POST /api/v1/modules {"source": "..."}`). Sources:
+
+| Source | Installs |
+|---|---|
+| `owner/repo` | the module at the root of a GitHub repository (default branch) |
+| `owner/repo/modules/github@v1.2.0` | the module in a folder of the repository, at a tag, branch or commit |
+| `https://example.com/my-module.zip` | the module at the root of a .zip (or its single top folder) |
+
+The official modules live in [`modules/`](../modules) of this repository. A module is
+installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
+up in every palette, under Integrations, by product. Installing a newer version
+replaces the old one in place; workflows keep working because step types do not
+change. Removing a module leaves workflows that use it failing with an unknown step
+until it is installed again. Installs and removals go to the audit trail.
+
+Only `module.yaml`, `.js`, `.json`, `.md`, `.svg`, `.txt` and `LICENSE` files are
+copied from the archive: a module never brings programs.
+
+## `module.yaml`
+
+```yaml
+module: exchange-rates        # id: lowercase letters, digits, dashes; prefixes its step types
+version: 1.0.0
+name: Exchange rates
+description: Reference exchange rates published by central banks.
+product: Frankfurter          # the outside product (shown in the palette)
+icon: banknote                # see Icons
+license: MIT
+hosts: [api.frankfurter.app]  # the only hosts its steps may call (*.example.com for subdomains)
+credentials:                  # optional: kinds of secret, filled in under Connections
+  - name: token
+    displayName: Exchange token
+    fields:
+      - {name: token, label: Token, type: string, secret: true}
+nodes:
+  - type: latest              # the step type is exchange-rates.latest
+    displayName: Get exchange rates
+    description: Today's rate of one currency against others.
+    category: data            # trigger | logic | data | http | ai | communication | infra
+    risk: read                # read | write | destructive (default write)
+    credential: token         # optional, one of credentials
+    params:                   # the same fields as built-in steps (docs/nodes.md)
+      - {name: from, label: From, type: string, default: USD}
+    request: ...              # either request
+    script: latest.js         # or script
+    agentHints: Output items are {base, currency, rate, date}.
+```
+
+Settings use the same names and types as built-in steps (`ParamSpec` in
+[nodes.md](nodes.md)): `showIf`, `options`, `multiline`, `secret`... Unknown keys are
+refused, so typos fail at install time instead of at run time.
+
+### Declarative steps: `request`
+
+```yaml
+request:
+  method: GET
+  url: "https://api.github.com/repos/{{ params.repo }}/issues"
+  headers: {Authorization: "Bearer {{ credential.token }}"}
+  query: {state: "{{ params.state }}"}
+  body: {title: "{{ params.title }}"}     # sent as JSON; omit for none
+  output: "{{ response.body.map(i => ({ number: i.number, title: i.title })) }}"
+```
+
+Every string may hold `{{ }}` expressions that see:
+
+- `params`: the step's settings, already resolved for the current item;
+- `credential`: the fields of the chosen connection;
+- `$json`: the incoming item;
+- `response` (in `output` only): `{status, headers, body}`, with `body` parsed when it is JSON.
+
+A string that is one expression keeps its type (numbers stay numbers in the body).
+Without `output` the step passes the response body on. An array becomes one item per
+element. An answer of 400 or more fails the step with the status and the start of the body.
+
+### Script steps: `script`
+
+For logic that needs more than one request, a step names a `.js` file of the module
+that defines `execute(input)`:
+
+```js
+function execute(input) {
+  // input: { json, params, credential }
+  var r = http.request({ method: 'GET', url: 'https://api.github.com/repos/' + input.params.repo,
+                         headers: { Authorization: 'Bearer ' + input.credential.token } });
+  return { stars: r.body.stargazers_count }; // object -> one item, array -> many
+}
+```
+
+The script runs once per item in llmflow's JavaScript engine. It sees only `input`,
+`http.request({method, url, headers, query, body})` and `console.log` (written to the
+execution log). It has no file, process, network or workflow access beyond that. It
+stops after 5 minutes.
+
+## Limits
+
+These apply to declarative steps and scripts alike:
+
+- Requests go only to the module's `hosts`. Redirects elsewhere are refused.
+- Requests must use HTTPS. Plain HTTP is allowed only for `localhost` and `127.0.0.1`, while developing.
+- Each request has 60 seconds and at most 8 MB of answer.
+- A module's id cannot be a prefix of llmflow's own steps (`http`, `table`, `docker`...).
+- Its step types are always `<module>.<type>`, so two modules never collide.
+
+## Icons
+
+`banknote`, `bell`, `calendar`, `chart-line`, `cloud`, `database`, `file-text`,
+`git-pull-request`, `puzzle`, `shopping-cart` and `users`, plus the ones the built-in
+steps use (`globe`, `mail`, `send`, `server`, `message-square`...). Unknown names show
+a box.
+
+## Writing one
+
+1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
+   [`modules/github`](../modules/github) (declarative plus a script).
+2. Zip the folder, or push it to a GitHub repository, and install it.
+3. Official modules go in `modules/<id>/` of this repository.
+   `go test ./internal/modules` checks that every one of them loads.
+
+Write names and descriptions in your own words; the rules in
+[conventions.md](conventions.md) apply to modules too.

@@ -1,0 +1,435 @@
+package modules
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"llmflow/internal/nodes"
+	"llmflow/internal/script"
+)
+
+const (
+	maxArchive = 20 << 20
+	maxFile    = 2 << 20
+	sourceFile = ".source.json"
+)
+
+// Info describes an installed module.
+type Info struct {
+	Module      string   `json:"module"`
+	Version     string   `json:"version"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Product     string   `json:"product,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	License     string   `json:"license,omitempty"`
+	Hosts       []string `json:"hosts"`
+	Nodes       []string `json:"nodes"`
+	Credentials []string `json:"credentials"`
+	Source      string   `json:"source,omitempty"`
+	InstalledAt string   `json:"installedAt,omitempty"`
+	Error       string   `json:"error,omitempty"` // a module on disk that failed to load
+}
+
+type installed struct {
+	info  Info
+	types []string
+	creds []string
+}
+
+// Manager loads modules from a directory into the node registry and
+// installs and removes them.
+type Manager struct {
+	Dir      string
+	Registry *nodes.Registry
+	JS       *script.Engine
+	Log      *slog.Logger
+	// Fetch downloads an archive (replaced in tests).
+	Fetch func(ctx context.Context, url string) ([]byte, error)
+	// Reserved reports whether a module id is a prefix of llmflow's own
+	// step types (http, table...), so a module never mixes with them.
+	Reserved func(module string) bool
+
+	mu   sync.Mutex
+	mods map[string]*installed
+	bad  map[string]string
+}
+
+// LoadAll registers every module found in Dir. A broken module is
+// reported and skipped; the others still load.
+func (m *Manager) LoadAll() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mods, m.bad = map[string]*installed{}, map[string]string{}
+	entries, err := os.ReadDir(m.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if err := m.load(filepath.Join(m.Dir, e.Name())); err != nil {
+			m.bad[e.Name()] = err.Error()
+			if m.Log != nil {
+				m.Log.Warn("module not loaded", "module", e.Name(), "err", err)
+			}
+		}
+	}
+	return nil
+}
+
+// load reads a module directory and registers it. Callers hold mu.
+func (m *Manager) load(dir string) error {
+	man, code, err := readDir(dir)
+	if err != nil {
+		return err
+	}
+	if filepath.Base(dir) != man.Module {
+		return fmt.Errorf("folder %s holds module %s", filepath.Base(dir), man.Module)
+	}
+	if m.Reserved != nil && m.Reserved(man.Module) {
+		return fmt.Errorf("module name %s is used by llmflow's own steps", man.Module)
+	}
+	in := &installed{info: infoOf(man)}
+	var ns []nodes.Node
+	for _, spec := range man.Nodes {
+		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
+		n.client = newClient(n)
+		ns = append(ns, n)
+		in.types = append(in.types, n.Descriptor().Type)
+	}
+	var cs []nodes.CredentialType
+	for _, c := range man.Credentials {
+		fields := make([]nodes.ParamSpec, len(c.Fields))
+		var secret []string
+		for i, f := range c.Fields {
+			fields[i] = f
+			if f.Secret {
+				secret = append(secret, f.Name)
+			}
+		}
+		name := man.CredentialType(c.Name)
+		cs = append(cs, nodes.CredentialType{Name: name, DisplayName: c.DisplayName, Icon: in.info.Icon, Fields: fields, Secret: secret})
+		in.creds = append(in.creds, name)
+	}
+	if old := m.mods[man.Module]; old != nil {
+		m.Registry.Unregister(old.types, old.creds)
+	}
+	m.Registry.Register(ns...)
+	m.Registry.RegisterCredential(cs...)
+	if b, err := os.ReadFile(filepath.Join(dir, sourceFile)); err == nil {
+		var src struct{ Source, InstalledAt string }
+		if json.Unmarshal(b, &src) == nil {
+			in.info.Source, in.info.InstalledAt = src.Source, src.InstalledAt
+		}
+	}
+	m.mods[man.Module] = in
+	delete(m.bad, man.Module)
+	return nil
+}
+
+func infoOf(man Manifest) Info {
+	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
+		Icon: man.Icon, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Credentials: []string{}}
+	for _, n := range man.Nodes {
+		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
+	}
+	for _, c := range man.Credentials {
+		in.Credentials = append(in.Credentials, man.CredentialType(c.Name))
+	}
+	return in
+}
+
+// readDir reads module.yaml and the scripts it names.
+func readDir(dir string) (Manifest, map[string]string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	defer root.Close()
+	data, err := root.ReadFile("module.yaml")
+	if err != nil {
+		return Manifest{}, nil, fmt.Errorf("module.yaml: %w", err)
+	}
+	man, err := Parse(data)
+	if err != nil {
+		return man, nil, err
+	}
+	code := map[string]string{}
+	for _, n := range man.Nodes {
+		if n.Script == "" {
+			continue
+		}
+		b, err := root.ReadFile(n.Script)
+		if err != nil {
+			return man, nil, fmt.Errorf("node %s: %w", n.Type, err)
+		}
+		if err := checkScript(string(b)); err != nil {
+			return man, nil, fmt.Errorf("node %s: %w", n.Type, err)
+		}
+		code[n.Script] = string(b)
+	}
+	return man, code, nil
+}
+
+func checkScript(code string) error {
+	if _, err := script.CompileModule(code); err != nil {
+		return err
+	}
+	return nil
+}
+
+// List returns installed modules, and modules that failed to load.
+func (m *Manager) List() []Info {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Info, 0, len(m.mods)+len(m.bad))
+	for _, in := range m.mods {
+		out = append(out, in.info)
+	}
+	for name, e := range m.bad {
+		out = append(out, Info{Module: name, Name: name, Error: e, Hosts: []string{}, Nodes: []string{}, Credentials: []string{}})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Module < out[j].Module })
+	return out
+}
+
+// Remove uninstalls a module. Workflows that use its steps fail with an
+// unknown step type until it is installed again.
+func (m *Manager) Remove(id string) error {
+	if !idRe.MatchString(id) {
+		return fmt.Errorf("unknown module %q", id)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in, ok := m.mods[id]
+	_, bad := m.bad[id]
+	if !ok && !bad {
+		return fmt.Errorf("module %s is not installed", id)
+	}
+	if err := os.RemoveAll(filepath.Join(m.Dir, id)); err != nil {
+		return err
+	}
+	if in != nil {
+		m.Registry.Unregister(in.types, in.creds)
+	}
+	delete(m.mods, id)
+	delete(m.bad, id)
+	return nil
+}
+
+var ghRe = regexp.MustCompile(`^(?:github\.com/|https://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)((?:/[A-Za-z0-9_.-]+)*)(?:@([A-Za-z0-9_./-]+))?$`)
+
+// Resolve turns a source into an archive URL and the folder of the module
+// inside it. Sources: owner/repo[/path][@ref] on GitHub, or an https URL
+// of a .zip.
+func Resolve(source string) (url, sub string, err error) {
+	source = strings.TrimSpace(source)
+	if strings.HasPrefix(source, "https://") && strings.HasSuffix(strings.ToLower(strings.SplitN(source, "?", 2)[0]), ".zip") {
+		return source, "", nil
+	}
+	g := ghRe.FindStringSubmatch(strings.TrimSuffix(source, ".git"))
+	if g == nil {
+		return "", "", fmt.Errorf("source %q: use owner/repo, owner/repo/folder@ref or an https link to a .zip", source)
+	}
+	ref := g[4]
+	if ref == "" {
+		ref = "HEAD"
+	}
+	if strings.Contains(ref, "..") {
+		return "", "", fmt.Errorf("bad ref %q", ref)
+	}
+	return fmt.Sprintf("https://codeload.github.com/%s/%s/zip/%s", g[1], g[2], ref), strings.Trim(g[3], "/"), nil
+}
+
+// Install downloads a module and loads it, replacing an installed version.
+func (m *Manager) Install(ctx context.Context, source string) (Info, error) {
+	url, sub, err := Resolve(source)
+	if err != nil {
+		return Info{}, err
+	}
+	fetch := m.Fetch
+	if fetch == nil {
+		fetch = download
+	}
+	data, err := fetch(ctx, url)
+	if err != nil {
+		return Info{}, err
+	}
+	return m.InstallArchive(data, sub, source)
+}
+
+// InstallArchive installs a module from a .zip. The module is the folder
+// sub of the archive (GitHub archives wrap everything in one top folder,
+// which is skipped).
+func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return Info{}, fmt.Errorf("not a zip archive: %w", err)
+	}
+	files := map[string][]byte{}
+	prefix := sub
+	if top := commonTop(zr.File); top != "" {
+		prefix = path.Join(top, sub)
+	}
+	if prefix != "" {
+		prefix += "/"
+	}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() || !strings.HasPrefix(f.Name, prefix) {
+			continue
+		}
+		rel := strings.TrimPrefix(f.Name, prefix)
+		if !keep(rel) {
+			continue
+		}
+		if f.UncompressedSize64 > maxFile {
+			return Info{}, fmt.Errorf("%s is larger than %d MB", rel, maxFile>>20)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return Info{}, err
+		}
+		b, err := io.ReadAll(io.LimitReader(rc, maxFile+1))
+		rc.Close()
+		if err != nil {
+			return Info{}, err
+		}
+		files[rel] = b
+	}
+	if files["module.yaml"] == nil {
+		return Info{}, fmt.Errorf("no module.yaml in %q of the archive", strings.TrimSuffix(prefix, "/"))
+	}
+	man, err := Parse(files["module.yaml"])
+	if err != nil {
+		return Info{}, err
+	}
+	if err := os.MkdirAll(m.Dir, 0o700); err != nil {
+		return Info{}, err
+	}
+	tmp, err := os.MkdirTemp(m.Dir, ".install-")
+	if err != nil {
+		return Info{}, err
+	}
+	defer os.RemoveAll(tmp)
+	for rel, b := range files {
+		p := filepath.Join(tmp, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return Info{}, err
+		}
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			return Info{}, err
+		}
+	}
+	src, _ := json.Marshal(map[string]string{"source": source, "installedAt": time.Now().UTC().Format(time.RFC3339)})
+	if err := os.WriteFile(filepath.Join(tmp, sourceFile), src, 0o600); err != nil {
+		return Info{}, err
+	}
+	if _, _, err := readDir(tmp); err != nil {
+		return Info{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mods == nil {
+		m.mods, m.bad = map[string]*installed{}, map[string]string{}
+	}
+	dst := filepath.Join(m.Dir, man.Module)
+	old := dst + ".old"
+	_ = os.RemoveAll(old)
+	hadOld := os.Rename(dst, old) == nil
+	if err := os.Rename(tmp, dst); err != nil {
+		if hadOld {
+			_ = os.Rename(old, dst)
+		}
+		return Info{}, err
+	}
+	if err := m.load(dst); err != nil {
+		_ = os.RemoveAll(dst)
+		if hadOld {
+			_ = os.Rename(old, dst)
+			_ = m.load(dst)
+		}
+		return Info{}, err
+	}
+	_ = os.RemoveAll(old)
+	return m.mods[man.Module].info, nil
+}
+
+// keep reports whether an archive file belongs in an installed module:
+// the manifest, scripts and docs, nothing executable or hidden.
+func keep(rel string) bool {
+	if rel == "" || strings.Contains(rel, "..") || strings.HasPrefix(rel, "/") {
+		return false
+	}
+	for _, part := range strings.Split(rel, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	switch strings.ToLower(path.Ext(rel)) {
+	case ".yaml", ".yml", ".js", ".json", ".md", ".svg", ".txt":
+		return true
+	}
+	return strings.HasPrefix(path.Base(rel), "LICENSE")
+}
+
+func commonTop(fs []*zip.File) string {
+	top := ""
+	for _, f := range fs {
+		first, _, ok := strings.Cut(f.Name, "/")
+		if !ok {
+			return ""
+		}
+		if top == "" {
+			top = first
+		} else if top != first {
+			return ""
+		}
+	}
+	return top
+}
+
+func download(ctx context.Context, url string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "llmflow")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download %s: %s", url, resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxArchive+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxArchive {
+		return nil, fmt.Errorf("the archive is larger than %d MB", maxArchive>>20)
+	}
+	return b, nil
+}

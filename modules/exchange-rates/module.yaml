@@ -1,0 +1,25 @@
+module: exchange-rates
+version: 1.0.0
+name: Exchange rates
+description: Reference exchange rates published by central banks, without an account.
+product: Frankfurter
+icon: banknote
+license: MIT
+hosts: [api.frankfurter.app, api.frankfurter.dev]
+nodes:
+  - type: latest
+    displayName: Get exchange rates
+    description: Today's rate of one currency against others. One item per currency.
+    category: data
+    risk: read
+    params:
+      - {name: from, label: From, type: string, default: USD, placeholder: USD}
+      - {name: to, label: To, type: string, default: "BRL,EUR", description: Currency codes separated by commas.}
+    request:
+      method: GET
+      url: https://api.frankfurter.app/latest
+      query: {from: "{{ params.from }}", to: "{{ params.to }}"}
+      output: >-
+        {{ Object.keys(response.body.rates).map(c => ({ base: response.body.base, currency: c,
+        rate: response.body.rates[c], date: response.body.date })) }}
+    agentHints: 'Output items: {base, currency, rate, date}. Rates update once a day on business days.'

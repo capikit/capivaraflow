@@ -28,6 +28,7 @@ import (
 	"llmflow/internal/eventbus"
 	"llmflow/internal/infra"
 	"llmflow/internal/llm"
+	"llmflow/internal/modules"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/store"
 	"llmflow/internal/update"
@@ -51,6 +52,8 @@ type Deps struct {
 	Orchestrator *orchestrator.Orchestrator
 	// Infra changes applications, routes and jobs.
 	Infra *infra.Manager
+	// Modules installs and removes node modules.
+	Modules *modules.Manager
 	// UserData keeps the workspaces' tables (nil: no tables).
 	UserData *userdata.Store
 	// ContainerNote explains limits that are not enforced.
@@ -132,6 +135,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users", s.listUsers)
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.signedIn(s.requestUpdate))
+			r.Get("/modules", s.listModules)
+			r.Post("/modules", s.signedIn(s.installModule))
+			r.Delete("/modules/{module}", s.signedIn(s.removeModule))
 			r.Post("/users", s.signedIn(s.createUser))
 			r.Get("/node-types", s.nodeTypes)
 			r.Get("/provider-kinds", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, llm.KindsWithStatus()) })

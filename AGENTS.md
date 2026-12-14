@@ -14,7 +14,9 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
 3. **Infrastructure**: containers, servers, networks, deployments.
 
-Pillar 1 is implemented. Pillar 2 has started with low-code Apps: pages of blocks
+Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
+(a `module.yaml` installed at run time; see [docs/modules.md](docs/modules.md)), so the
+binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
 served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
 applications kept running with health checks and rolling updates, routes (domain or path
@@ -96,6 +98,7 @@ internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
+internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
@@ -113,6 +116,7 @@ internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
+modules/                official node modules (one folder per module; see docs/modules.md)
 deploy/install.sh       installs/upgrades llmflow as a systemd service under /opt/llmflow (curl | bash, idempotent)
 .github/workflows       CI (tests on every push/PR) and releases (Linux amd64/arm64 binaries on v* tags)
 docs/                   documentation for humans and agents
@@ -124,6 +128,7 @@ docs/                   documentation for humans and agents
 - [docs/development.md](docs/development.md): setup, running, testing, migrations, releases.
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
+- [docs/modules.md](docs/modules.md): node modules: the module.yaml format, installing, limits.
 - [docs/cli.md](docs/cli.md): `llmflow ctl` and the workflow YAML format.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.

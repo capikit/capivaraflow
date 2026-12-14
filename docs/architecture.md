@@ -232,6 +232,16 @@ socket without one. Infrastructure nodes (`docker.container`, `docker.exec`,
 Everything llmflow creates is labelled `io.llmflow.managed`, `io.llmflow.workspace`
 and `io.llmflow.workflow`. `run` refuses to replace a container llmflow did not create.
 
+## Node modules
+
+`internal/modules` loads integrations that are not compiled in.
+
+- A module is a folder in `<data_dir>/modules/<id>/` with a `module.yaml` (see [modules.md](modules.md)).
+- At start, `modules.Manager.LoadAll` registers its step and connection types in the same `nodes.Registry` as the built-in ones. The engine, palette, assistant and MCP see no difference, apart from `source: module`.
+- A step either builds one HTTP request from its settings with `{{ }}` templates, or runs a `.js` file in a fresh goja runtime (`script.RunModule`) whose only outside access is `http.request`.
+- Both paths go through one HTTP client. It allows only the module's declared hosts, over HTTPS, redirects included, with time and size limits.
+- Administrators install and remove modules through `/api/v1/modules`, from GitHub (`codeload.github.com`) or a .zip. The archive is unpacked into a temporary folder, checked, then swapped in. A failed load restores the previous version.
+
 ## Triggers
 
 [`internal/scheduler`](../internal/scheduler) activates the triggers of every

@@ -27,6 +27,13 @@ type Node interface {
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
 
+## Native node or module?
+
+Compile a node into llmflow only when it needs what a module cannot reach: the engine,
+containers, the user's tables, SSH, or several outputs. An integration that calls a web
+API with a secret is a **module** ([modules.md](modules.md)): a `module.yaml` in
+`modules/`, installed at run time, which keeps the binary small.
+
 ## Writing a native node
 
 Native nodes live in `internal/nodes/native` (integrations) or `internal/nodes/core`

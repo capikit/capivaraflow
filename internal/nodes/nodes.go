@@ -246,6 +246,18 @@ func (r *Registry) Register(ns ...Node) {
 	}
 }
 
+// Unregister removes node and credential types (an uninstalled module).
+func (r *Registry) Unregister(types, creds []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, t := range types {
+		delete(r.nodes, t)
+	}
+	for _, c := range creds {
+		delete(r.creds, c)
+	}
+}
+
 // RegisterCredential adds credential types.
 func (r *Registry) RegisterCredential(cs ...CredentialType) {
 	r.mu.Lock()
