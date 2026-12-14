@@ -31,6 +31,9 @@ type Service struct {
 	CPUs        float64           `json:"cpus,omitempty"`
 	Restart     string            `json:"restart"` // always | on-failure | never
 	Stopped     bool              `json:"stopped"`
+	// Health says how to tell that a replica works; nil checks that its first
+	// port accepts connections (or only that it keeps running, without ports).
+	Health *ServiceHealth `json:"health,omitempty"`
 	// RestartedAt forces a rolling restart when changed.
 	RestartedAt *time.Time `json:"restartedAt,omitempty"`
 	CreatedBy   string     `json:"createdBy,omitempty"`
@@ -43,6 +46,13 @@ type ServicePort struct {
 	Port   int  `json:"port"`   // on the server
 	Target int  `json:"target"` // in the containers
 	Public bool `json:"public"` // listen on all interfaces, not only 127.0.0.1
+}
+
+// ServiceHealth is a readiness check: an HTTP GET to Path (any 2xx or 3xx
+// answer passes) or, without a path, a TCP connection, on a container port.
+type ServiceHealth struct {
+	Path string `json:"path,omitempty"`
+	Port int    `json:"port,omitempty"` // container port; default the first port's target
 }
 
 // ServiceVolume keeps data across replicas and updates.
@@ -69,6 +79,7 @@ type ServiceReplica struct {
 	Name      string     `json:"name"`
 	State     string     `json:"state"`
 	Current   bool       `json:"current"` // runs the latest spec
+	Ready     bool       `json:"ready"`   // running for a while and passing its health check
 	ExitCode  int        `json:"exitCode"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 }
@@ -122,6 +133,17 @@ func (s *Service) Normalize() error {
 		}
 		seen[p.Port] = true
 	}
+	if h := s.Health; h != nil {
+		if h.Path != "" && !strings.HasPrefix(h.Path, "/") {
+			return Invalid("health", "the health check path starts with /, like /health")
+		}
+		if h.Port == 0 && len(s.Ports) > 0 {
+			h.Port = s.Ports[0].Target
+		}
+		if h.Port < 0 || h.Port > 65535 || (h.Port == 0 && h.Path != "") {
+			return Invalid("health", "say which container port the health check uses")
+		}
+	}
 	for _, v := range s.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
@@ -169,5 +191,6 @@ func desiredView(s Service) any {
 		Replicas int
 		Restart  string
 		Stopped  bool
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped}
+		Health   *ServiceHealth
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health}
 }

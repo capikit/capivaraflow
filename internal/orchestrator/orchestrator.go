@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"sort"
 	"strconv"
 	"sync"
@@ -24,6 +25,10 @@ import (
 
 // LabelService marks a service's containers.
 const LabelService = "io.llmflow.service"
+
+// MinReady is how long a replica must keep running before it counts as
+// ready, so one that crashes right after starting is never reported ready.
+var MinReady = 5 * time.Second
 
 // Store is what the orchestrator needs from persistence.
 type Store interface {
@@ -213,6 +218,10 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		st.restarts++
 		st.failures++
 		st.nextTry = time.Now().Add(backoff(st.failures))
+		st.lastError = fmt.Sprintf("replica %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
+		if st.failures >= 3 {
+			st.lastError = fmt.Sprintf("replicas keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
+		}
 		o.mu.Unlock()
 		o.audit(svc, "infra.service.replica.restarted", c.Name, map[string]any{"exitCode": c.ExitCode})
 		running++
@@ -253,7 +262,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	// Retire outdated replicas once enough current ones run.
 	readyCurrent := 0
 	for _, c := range current {
-		if info, err := o.eng.Inspect(ctx, c.ID); err == nil && info.Running() {
+		if info, err := o.eng.Inspect(ctx, c.ID); err == nil && o.ready(ctx, svc, info) {
 			readyCurrent++
 		}
 	}
@@ -273,22 +282,78 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	healthy := 0
 	for _, c := range list {
 		cur := c.Labels[container.LabelSpec] == hash
-		reps = append(reps, domain.ServiceReplica{ID: c.ID, Name: c.Name, State: c.State, Current: cur, ExitCode: c.ExitCode, StartedAt: c.StartedAt})
-		if cur && c.Running() {
+		ok := o.ready(ctx, svc, c)
+		reps = append(reps, domain.ServiceReplica{ID: c.ID, Name: c.Name, State: c.State, Current: cur, Ready: ok, ExitCode: c.ExitCode, StartedAt: c.StartedAt})
+		if cur && ok {
 			healthy++
 		}
 	}
 	sort.Slice(reps, func(i, j int) bool { return reps[i].Name < reps[j].Name })
 	o.mu.Lock()
 	st.replicas = reps
-	if healthy >= desired && desired > 0 {
+	switch {
+	case healthy >= desired && desired > 0:
 		st.failures, st.lastError = 0, ""
+	case desired > 0 && st.lastError == "" && len(current) >= desired && runningLongEnough(list, hash) >= desired:
+		st.lastError = "replicas run but do not pass the health check"
 	}
 	if desired == 0 {
 		st.lastError = ""
 	}
 	o.mu.Unlock()
 	return nil
+}
+
+// ready reports whether a replica can take traffic: running for MinReady
+// and passing the service's health check.
+func (o *Orchestrator) ready(ctx context.Context, svc domain.Service, c container.Info) bool {
+	if !c.Running() || c.StartedAt == nil || time.Since(*c.StartedAt) < MinReady {
+		return false
+	}
+	port, path := 0, ""
+	if h := svc.Health; h != nil {
+		port, path = h.Port, h.Path
+	} else if len(svc.Ports) > 0 {
+		port = svc.Ports[0].Target
+	}
+	if port == 0 {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if path == "" {
+		conn, err := o.eng.Dial(ctx, c.ID, port)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	}
+	client := &http.Client{Transport: &http.Transport{
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return o.eng.Dial(ctx, c.ID, port) },
+		DisableKeepAlives: true,
+	}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+svc.Name+path, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", "llmflow-health")
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode >= 200 && resp.StatusCode < 400
+}
+
+func runningLongEnough(list []container.Info, hash string) int {
+	n := 0
+	for _, c := range list {
+		if c.Labels[container.LabelSpec] == hash && c.Running() && c.StartedAt != nil && time.Since(*c.StartedAt) >= MinReady {
+			n++
+		}
+	}
+	return n
 }
 
 // spec turns a service into a replica container spec.
@@ -370,13 +435,19 @@ func (o *Orchestrator) serve(st *state, ln net.Listener, target int) {
 
 func (o *Orchestrator) dialReplica(ctx context.Context, st *state, target int) (net.Conn, error) {
 	o.mu.Lock()
-	var ids []string
+	var ids, starting []string
 	for _, r := range st.replicas {
-		if r.State == "running" {
+		switch {
+		case r.Ready:
 			ids = append(ids, r.ID)
+		case r.State == "running":
+			starting = append(starting, r.ID)
 		}
 	}
 	o.mu.Unlock()
+	if len(ids) == 0 {
+		ids = starting // better than refusing while the first replica warms up
+	}
 	if len(ids) == 0 {
 		return nil, errors.New("no replica is running")
 	}
@@ -487,7 +558,7 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 	s.Replicas = append(s.Replicas, st.replicas...)
 	hash := svc.SpecHash()
 	for _, r := range st.replicas {
-		if r.Current && r.State == "running" {
+		if r.Current && r.Ready {
 			s.Ready++
 		}
 		if !r.Current {
