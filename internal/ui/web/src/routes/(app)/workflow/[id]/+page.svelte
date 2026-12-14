@@ -1,8 +1,25 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, StickyNote, Undo2, Redo2, Workflow as WorkflowIcon, ListOrdered, CircleAlert } from '@lucide/svelte';
+	import {
+		Play,
+		Plus,
+		Square,
+		Upload,
+		Sparkles,
+		ArrowUp,
+		Maximize,
+		ChevronRight,
+		LayoutPanelTop,
+		StickyNote,
+		Undo2,
+		Redo2,
+		Workflow as WorkflowIcon,
+		ListOrdered,
+		CircleAlert
+	} from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -41,12 +58,18 @@
 	let ready = $state(false);
 	let failed = $state('');
 	let paletteOpen = $state(false);
-	let paletteCtx: { connectFrom?: { source: string; port: string }; position?: { x: number; y: number } } = {};
+	let paletteCtx: {
+		connectFrom?: { source: string; port: string };
+		position?: { x: number; y: number };
+	} = {};
 	let heroText = $state('');
 	let canvas: Canvas | undefined = $state();
 	let panel: AgentPanel | undefined = $state();
 	// Where the workflow lives, for the breadcrumb.
-	let where = $state<{ project: { id: string; name: string }; folders: { id: string; name: string }[] } | null>(null);
+	let where = $state<{
+		project: { id: string; name: string };
+		folders: { id: string; name: string }[];
+	} | null>(null);
 
 	setEditorUI({
 		ed,
@@ -61,8 +84,15 @@
 			await ed.load();
 			ready = true;
 			if (ed.wf?.projectId) {
-				api.get<ProjectView>(wsPath(`/projects/${ed.wf.projectId}`))
-					.then((v) => (where = { project: v.project, folders: folderPath(v.folders, ed.wf?.folderId ?? '') }))
+				api
+					.get<ProjectView>(wsPath(`/projects/${ed.wf.projectId}`))
+					.then(
+						(v) =>
+							(where = {
+								project: v.project,
+								folders: folderPath(v.folders, ed.wf?.folderId ?? '')
+							})
+					)
 					.catch(() => {});
 			}
 			const ex = page.url.searchParams.get('execution');
@@ -88,7 +118,9 @@
 	const published = $derived(!!ed.wf?.publishedVersionId);
 	// A workflow started by a schedule or a web call only runs on its own once
 	// published and active; say so, since otherwise nothing seems to happen.
-	const autoTrigger = $derived(ed.graph.nodes.some((n) => n.type === 'trigger.schedule' || n.type === 'trigger.webhook'));
+	const autoTrigger = $derived(
+		ed.graph.nodes.some((n) => n.type === 'trigger.schedule' || n.type === 'trigger.webhook')
+	);
 	const idle = $derived(ready && autoTrigger && (!published || !ed.wf?.active));
 
 	function heroSubmit() {
@@ -100,7 +132,13 @@
 
 	function onKey(e: KeyboardEvent) {
 		const tag = (e.target as HTMLElement)?.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
+		if (
+			tag === 'INPUT' ||
+			tag === 'TEXTAREA' ||
+			tag === 'SELECT' ||
+			(e.target as HTMLElement)?.isContentEditable
+		)
+			return;
 		if (paletteOpen || document.querySelector('[role=dialog]')) return;
 		const mod = e.ctrlKey || e.metaKey;
 		if (mod && editable && e.key.toLowerCase() === 'z') {
@@ -133,63 +171,125 @@
 <svelte:window onkeydown={onKey} />
 
 {#snippet stage()}
-				<SvelteFlowProvider>
-					<Canvas bind:this={canvas} />
-				</SvelteFlowProvider>
+	<SvelteFlowProvider>
+		<Canvas bind:this={canvas} />
+	</SvelteFlowProvider>
 
-				{#if !empty}
-					<div class="absolute top-3 left-3 z-10 flex gap-1.5">
-						<Button variant="outline" size="icon-sm" class="bg-card" onclick={() => canvas?.center()} aria-label={t('Fit view')} title={t('Fit view')}>
-							<Maximize />
-						</Button>
-						{#if editable}
-							<Button variant="outline" size="sm" class="bg-card" onclick={() => { ed.tidy(); setTimeout(() => canvas?.center(), 60); }} title={t('Arrange steps from left to right')}>
-								<LayoutPanelTop data-icon="inline-start" />{t('Arrange')}
-							</Button>
-							<Button variant="outline" size="sm" class="bg-card" onclick={() => canvas?.addNote()} title={t('note.add.hint')}>
-								<StickyNote data-icon="inline-start" />{t('Note')}
-							</Button>
-						{/if}
+	{#if !empty}
+		<div class="absolute top-3 left-3 z-10 flex gap-1.5">
+			<Tip text={t('Fit view')}>
+				{#snippet trigger(tip)}<Button
+						variant="outline"
+						size="icon-sm"
+						class="bg-card"
+						onclick={() => canvas?.center()}
+						aria-label={t('Fit view')}
+						{...tip}
+					>
+						<Maximize />
+					</Button>{/snippet}
+			</Tip>
+			{#if editable}
+				<Tip text={t('Arrange steps from left to right')}>
+					{#snippet trigger(tip)}<Button
+							variant="outline"
+							size="sm"
+							class="bg-card"
+							onclick={() => {
+								ed.tidy();
+								setTimeout(() => canvas?.center(), 60);
+							}}
+							{...tip}
+						>
+							<LayoutPanelTop data-icon="inline-start" />{t('Arrange')}
+						</Button>{/snippet}
+				</Tip>
+				<Tip text={t('note.add.hint')}>
+					{#snippet trigger(tip)}<Button
+							variant="outline"
+							size="sm"
+							class="bg-card"
+							onclick={() => canvas?.addNote()}
+							{...tip}
+						>
+							<StickyNote data-icon="inline-start" />{t('Note')}
+						</Button>{/snippet}
+				</Tip>
+			{/if}
+		</div>
+	{/if}
+
+	<!-- empty canvas: the prompt is the starting point -->
+	{#if empty && editable}
+		<div class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
+			<div class="pointer-events-auto w-full max-w-xl">
+				{#if ed.busy}
+					<div class="flex items-center justify-center gap-2.5 text-[15px] text-agent-foreground">
+						<span class="agent-breathe size-2.5 rounded-full bg-agent"></span>{t('Working')}…
 					</div>
-				{/if}
-
-				<!-- empty canvas: the prompt is the starting point -->
-				{#if empty && editable}
-					<div class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
-						<div class="pointer-events-auto w-full max-w-xl">
-							{#if ed.busy}
-								<div class="flex items-center justify-center gap-2.5 text-[15px] text-agent-foreground">
-									<span class="size-2.5 rounded-full bg-agent agent-breathe"></span>{t('Working')}…
-								</div>
-							{:else}
-								<h2 class="text-center text-[28px] leading-tight font-semibold tracking-tight text-balance">{t('hero.title')}</h2>
-								<p class="mx-auto mt-2 max-w-md text-center text-[14px] text-balance text-muted-foreground">{t('hero.body')}</p>
-								<div class="mt-6 rounded-[calc(var(--radius)+8px)] border bg-card p-2 shadow-[var(--node-shadow)] transition-colors focus-within:border-agent/60 focus-within:ring-4 focus-within:ring-agent/10">
-									<div class="flex items-start gap-3 px-3 pt-2.5">
-										<Sparkles class="mt-0.5 size-[18px] shrink-0 text-agent" />
-										<textarea
-											bind:value={heroText}
-											rows="3"
-											class="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:ring-0"
-											placeholder={t('hero.placeholder')}
-											aria-label={t('hero.title')}
-											onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); heroSubmit(); } }}
-										></textarea>
-									</div>
-									<div class="flex justify-end px-1">
-										<Button size="icon-sm" class="rounded-full" disabled={!heroText.trim() || !session.providers.length} onclick={heroSubmit} aria-label={t('Send')}><ArrowUp /></Button>
-									</div>
-								</div>
-								{#if !session.providers.length}
-									<p class="mt-3 text-center text-[13px] text-muted-foreground">{t('provider.missing.body')} <a class="font-medium text-foreground underline underline-offset-2" href="/settings">{t('Open settings')}</a></p>
-								{/if}
-								<div class="mt-5 text-center">
-									<Button variant="link" size="sm" class="text-muted-foreground" onclick={() => ((paletteCtx = { position: { x: 0, y: 0 } }), (paletteOpen = true))}>{t('hero.manual')}</Button>
-								</div>
-							{/if}
+				{:else}
+					<h2
+						class="text-center text-[28px] leading-tight font-semibold tracking-tight text-balance"
+					>
+						{t('hero.title')}
+					</h2>
+					<p
+						class="mx-auto mt-2 max-w-md text-center text-[14px] text-balance text-muted-foreground"
+					>
+						{t('hero.body')}
+					</p>
+					<div
+						class="mt-6 rounded-[calc(var(--radius)+8px)] border bg-card p-2 shadow-[var(--node-shadow)] transition-colors focus-within:border-agent/60 focus-within:ring-4 focus-within:ring-agent/10"
+					>
+						<div class="flex items-start gap-3 px-3 pt-2.5">
+							<Sparkles class="mt-0.5 size-[18px] shrink-0 text-agent" />
+							<textarea
+								bind:value={heroText}
+								rows="3"
+								class="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:ring-0"
+								placeholder={t('hero.placeholder')}
+								aria-label={t('hero.title')}
+								onkeydown={(e) => {
+									if (e.key === 'Enter' && !e.shiftKey) {
+										e.preventDefault();
+										heroSubmit();
+									}
+								}}></textarea>
+						</div>
+						<div class="flex justify-end px-1">
+							<Button
+								size="icon-sm"
+								class="rounded-full"
+								disabled={!heroText.trim() || !session.providers.length}
+								onclick={heroSubmit}
+								aria-label={t('Send')}
+							>
+								<ArrowUp />
+							</Button>
 						</div>
 					</div>
+					{#if !session.providers.length}
+						<p class="mt-3 text-center text-[13px] text-muted-foreground">
+							{t('provider.missing.body')}
+							<a class="font-medium text-foreground underline underline-offset-2" href="/settings">
+								{t('Open settings')}
+							</a>
+						</p>
+					{/if}
+					<div class="mt-5 text-center">
+						<Button
+							variant="link"
+							size="sm"
+							class="text-muted-foreground"
+							onclick={() => ((paletteCtx = { position: { x: 0, y: 0 } }), (paletteOpen = true))}
+						>
+							{t('hero.manual')}
+						</Button>
+					</div>
 				{/if}
+			</div>
+		</div>
+	{/if}
 {/snippet}
 
 {#if failed}
@@ -199,22 +299,39 @@
 {:else}
 	<div class="flex h-dvh flex-col">
 		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
-			<a href="/" class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent" aria-label={t('Workflows')}>
+			<a
+				href="/"
+				class="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent"
+				aria-label={t('Workflows')}
+			>
 				<Logo class="size-7" />
 			</a>
 			<ChevronRight class="hidden size-4 text-muted-foreground/60 sm:block" />
 			{#if where}
-				<nav class="hidden shrink-0 items-center gap-1 text-sm text-muted-foreground xl:flex" aria-label={t('Location')}>
-					<a href="/project/{where.project.id}" class="max-w-40 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{where.project.name}</a>
+				<nav
+					class="hidden shrink-0 items-center gap-1 text-sm text-muted-foreground xl:flex"
+					aria-label={t('Location')}
+				>
+					<a
+						href="/project/{where.project.id}"
+						class="max-w-40 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground"
+					>
+						{where.project.name}
+					</a>
 					{#each where.folders as f (f.id)}
 						<ChevronRight class="size-3.5 shrink-0 text-muted-foreground/60" />
-						<a href="/project/{where.project.id}?folder={f.id}" class="max-w-32 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground">{f.name}</a>
+						<a
+							href="/project/{where.project.id}?folder={f.id}"
+							class="max-w-32 truncate rounded-md px-1.5 py-1 hover:bg-accent hover:text-foreground"
+						>
+							{f.name}
+						</a>
 					{/each}
 					<ChevronRight class="size-4 shrink-0 text-muted-foreground/60" />
 				</nav>
 			{/if}
 			<input
-				class="min-w-0 flex-1 truncate sm:w-[min(36vw,340px)] sm:flex-none rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
+				class="min-w-0 flex-1 truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0 sm:w-[min(36vw,340px)] sm:flex-none"
 				value={ed.wf?.name}
 				disabled={!editable}
 				onchange={(e) => ed.rename(e.currentTarget.value)}
@@ -228,32 +345,103 @@
 			<ExecutionsMenu />
 			{#if editable}
 				<div class="hidden items-center sm:flex">
-					<Button variant="ghost" size="icon-sm" disabled={!ed.canUndo} onclick={() => ed.undo()} aria-label={t('Undo')} title="{t('Undo')} (Ctrl+Z)"><Undo2 /></Button>
-					<Button variant="ghost" size="icon-sm" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={t('Redo')} title="{t('Redo')} (Ctrl+Shift+Z)"><Redo2 /></Button>
+					<Tip text={`${t('Undo')} (Ctrl+Z)`}>
+						{#snippet trigger(tip)}<Button
+								variant="ghost"
+								size="icon-sm"
+								disabled={!ed.canUndo}
+								onclick={() => ed.undo()}
+								aria-label={t('Undo')}
+								{...tip}
+							>
+								<Undo2 />
+							</Button>{/snippet}
+					</Tip>
+					<Tip text={`${t('Redo')} (Ctrl+Shift+Z)`}>
+						{#snippet trigger(tip)}<Button
+								variant="ghost"
+								size="icon-sm"
+								disabled={!ed.canRedo}
+								onclick={() => ed.redo()}
+								aria-label={t('Redo')}
+								{...tip}
+							>
+								<Redo2 />
+							</Button>{/snippet}
+					</Tip>
 				</div>
-				<Button variant="ghost" size="sm" onclick={() => ((paletteCtx = {}), (paletteOpen = true))} aria-label={t('Add step')}><Plus data-icon="inline-start" /><span class="hidden lg:inline">{t('Add step')}</span></Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={() => ((paletteCtx = {}), (paletteOpen = true))}
+					aria-label={t('Add step')}
+				>
+					<Plus data-icon="inline-start" /><span class="hidden lg:inline">{t('Add step')}</span>
+				</Button>
 				<Separator orientation="vertical" class="mx-1 hidden h-6 sm:block" />
 				{#if ed.running}
-					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}><Square data-icon="inline-start" class="fill-current" /><span class="hidden lg:inline">{t('Stop')}</span></Button>
+					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}>
+						<Square data-icon="inline-start" class="fill-current" /><span class="hidden lg:inline">
+							{t('Stop')}
+						</span>
+					</Button>
 				{:else}
-					<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} title="Ctrl+Enter" aria-label={t('Test run')}><Play data-icon="inline-start" /><span class="hidden lg:inline">{t('Test run')}</span></Button>
+					<Tip text="Ctrl+Enter">
+						{#snippet trigger(tip)}<Button
+								variant="outline"
+								size="sm"
+								onclick={() => ed.run()}
+								disabled={empty}
+								{...tip}
+								aria-label={t('Test run')}
+							>
+								<Play data-icon="inline-start" /><span class="hidden lg:inline">
+									{t('Test run')}
+								</span>
+							</Button>{/snippet}
+					</Tip>
 				{/if}
-				<label class="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground" title={published ? '' : t('publish.needed')}>
-					<Switch checked={!!ed.wf?.active} disabled={!published} onCheckedChange={(v) => ed.setActive(v)} aria-label={t('Active')} />
-					<span class="hidden lg:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
-				</label>
-				<Button size="sm" onclick={() => ed.publish()} disabled={empty} aria-label={t('Publish')}><Upload data-icon="inline-start" /><span class="hidden lg:inline">{t('Publish')}</span></Button>
+				<Tip text={published ? '' : t('publish.needed')}>
+					{#snippet trigger(tip)}<label
+							class="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground"
+							{...tip}
+						>
+							<Switch
+								checked={!!ed.wf?.active}
+								disabled={!published}
+								onCheckedChange={(v) => ed.setActive(v)}
+								aria-label={t('Active')}
+							/>
+							<span class="hidden lg:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
+						</label>{/snippet}
+				</Tip>
+				<Button size="sm" onclick={() => ed.publish()} disabled={empty} aria-label={t('Publish')}>
+					<Upload data-icon="inline-start" /><span class="hidden lg:inline">{t('Publish')}</span>
+				</Button>
 			{/if}
 		</header>
 		{#if idle}
-			<div class="flex shrink-0 items-center gap-2.5 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-2 text-[14px]" role="status">
+			<div
+				class="flex shrink-0 items-center gap-2.5 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-2 text-[14px]"
+				role="status"
+			>
 				<CircleAlert class="size-4 shrink-0 text-warning" />
 				<span class="min-w-0 flex-1">{published ? t('idle.inactive') : t('idle.draft')}</span>
 				{#if editable}
 					{#if published}
-						<Button size="sm" variant="outline" class="shrink-0" onclick={() => ed.setActive(true)}>{t('Activate')}</Button>
+						<Button size="sm" variant="outline" class="shrink-0" onclick={() => ed.setActive(true)}>
+							{t('Activate')}
+						</Button>
 					{:else}
-						<Button size="sm" variant="outline" class="shrink-0" onclick={() => ed.publish()} disabled={empty}>{t('Publish')}</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							class="shrink-0"
+							onclick={() => ed.publish()}
+							disabled={empty}
+						>
+							{t('Publish')}
+						</Button>
 					{/if}
 				{/if}
 			</div>
@@ -261,42 +449,67 @@
 
 		{#if mobile.current}
 			<div class="relative min-h-0 flex-1">
-				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas'}>{@render stage()}</div>
+				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas'}>
+					{@render stage()}
+				</div>
 				{#if mobileView === 'steps' && !empty}
 					<div class="absolute inset-0"><StepList {editable} /></div>
 				{/if}
-				<div class="absolute inset-0 bg-background" class:hidden={mobileView !== 'assistant'}><AgentPanel bind:this={panel} /></div>
+				<div class="absolute inset-0 bg-background" class:hidden={mobileView !== 'assistant'}>
+					<AgentPanel bind:this={panel} />
+				</div>
 				{#if ed.openNode}
 					<div class="absolute inset-0 z-30 bg-background"><NodeInspector /></div>
 				{/if}
 			</div>
-			<nav class="grid shrink-0 grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)]" aria-label={t('View')}>
-				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-agent-foreground" aria-current={mobileView === 'assistant'} onclick={() => showMobile('assistant')}>
-					<Sparkles class="size-4" />{t('Assistant')}{#if ed.busy}<span class="size-2 rounded-full bg-agent agent-breathe"></span>{/if}
+			<nav
+				class="grid shrink-0 grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)]"
+				aria-label={t('View')}
+			>
+				<button
+					class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-agent-foreground"
+					aria-current={mobileView === 'assistant'}
+					onclick={() => showMobile('assistant')}
+				>
+					<Sparkles class="size-4" />{t('Assistant')}{#if ed.busy}<span
+							class="agent-breathe size-2 rounded-full bg-agent"
+						></span>{/if}
 				</button>
-				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground" aria-current={mobileView === 'steps'} onclick={() => showMobile('steps')}>
+				<button
+					class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+					aria-current={mobileView === 'steps'}
+					onclick={() => showMobile('steps')}
+				>
 					<ListOrdered class="size-4" />{t('Steps')}
 				</button>
-				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground" aria-current={mobileView === 'canvas'} onclick={() => showMobile('canvas')}>
+				<button
+					class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+					aria-current={mobileView === 'canvas'}
+					onclick={() => showMobile('canvas')}
+				>
 					<WorkflowIcon class="size-4" />{t('Canvas')}
 				</button>
 			</nav>
 		{:else}
-		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.editor.v2">
-			<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
-				<AgentPanel bind:this={panel} />
-			</Resizable.Pane>
-			<Resizable.Handle />
-			<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
-				{@render stage()}
-			</Resizable.Pane>
-			{#if ed.openNode}
-				<Resizable.Handle />
-				<Resizable.Pane order={3} defaultSize={30} minSize={22} maxSize={50}>
-					<NodeInspector />
+			<Resizable.PaneGroup
+				direction="horizontal"
+				class="min-h-0 flex-1"
+				autoSaveId="llmflow.editor.v2"
+			>
+				<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
+					<AgentPanel bind:this={panel} />
 				</Resizable.Pane>
-			{/if}
-		</Resizable.PaneGroup>
+				<Resizable.Handle />
+				<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
+					{@render stage()}
+				</Resizable.Pane>
+				{#if ed.openNode}
+					<Resizable.Handle />
+					<Resizable.Pane order={3} defaultSize={30} minSize={22} maxSize={50}>
+						<NodeInspector />
+					</Resizable.Pane>
+				{/if}
+			</Resizable.PaneGroup>
 		{/if}
 	</div>
 

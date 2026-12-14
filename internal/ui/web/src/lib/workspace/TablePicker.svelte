@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { ExternalLink } from '@lucide/svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
@@ -10,7 +11,12 @@
 
 	// Chooses a table of the workspace's data. A new name is allowed: steps
 	// that write rows create the table on their first run.
-	let { id, value, readonly = false, onchange }: { id?: string; value: string; readonly?: boolean; onchange: (v: string) => void } = $props();
+	let {
+		id,
+		value,
+		readonly = false,
+		onchange
+	}: { id?: string; value: string; readonly?: boolean; onchange: (v: string) => void } = $props();
 
 	let tables = $state<DataTable[]>([]);
 	onMount(async () => {
@@ -34,12 +40,23 @@
 			onchange={(e) => onchange(e.currentTarget.value.trim())}
 		/>
 		<datalist id={listId}>
-			{#each tables as x (x.name)}<option value={x.name}>{t('{n} rows', { n: x.rows })}</option>{/each}
+			{#each tables as x (x.name)}<option value={x.name}>
+					{t('{n} rows', { n: x.rows })}
+				</option>{/each}
 		</datalist>
 		{#if known}
-			<a href="/data?table={encodeURIComponent(value)}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} title={t('Open')} aria-label="{t('Open')} {value}">
-				<ExternalLink />
-			</a>
+			<Tip text={t('Open')}>
+				{#snippet trigger(tip)}<a
+						href="/data?table={encodeURIComponent(value)}"
+						target="_blank"
+						rel="noopener"
+						class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+						{...tip}
+						aria-label="{t('Open')} {value}"
+					>
+						<ExternalLink />
+					</a>{/snippet}
+			</Tip>
 		{/if}
 	</div>
 	{#if value && !known}<p class="text-xs text-muted-foreground">{t('table.willCreate')}</p>{/if}

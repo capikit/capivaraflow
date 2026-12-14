@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { session } from '#lib/session.svelte.js';
 	import { categories, iconFor, stepColor } from '#lib/node-meta.js';
@@ -9,14 +10,23 @@
 		open = $bindable(false),
 		onpick,
 		triggersOnly = false
-	}: { open?: boolean; onpick: (type: string, preset?: Preset) => void; triggersOnly?: boolean } = $props();
+	}: {
+		open?: boolean;
+		onpick: (type: string, preset?: Preset) => void;
+		triggersOnly?: boolean;
+	} = $props();
 
 	type Preset = { params?: Record<string, unknown>; name?: string };
 	// One palette entry: a step type, or the Code step with a language picked.
 	type Entry = { key: string; n: NodeType; title: string; description: string; preset?: Preset };
 
 	$effect(() => {
-		if (open) setTimeout(() => (document.querySelector('[data-slot=command-input]') as HTMLInputElement | null)?.focus(), 60);
+		if (open)
+			setTimeout(
+				() =>
+					(document.querySelector('[data-slot=command-input]') as HTMLInputElement | null)?.focus(),
+				60
+			);
 	});
 
 	// Steps are grouped by layer, each in its wire colour: the process steps,
@@ -30,32 +40,56 @@
 	];
 	let section = $state('flow');
 	let query = $state('');
-	const sectionOf = (n: NodeType) => (n.product ? 'integrations' : n.layer === 'infra' || n.layer === 'data' ? n.layer : 'flow');
+	const sectionOf = (n: NodeType) =>
+		n.product ? 'integrations' : n.layer === 'infra' || n.layer === 'data' ? n.layer : 'flow';
 	const groups = $derived.by(() => {
-		const pool = session.nodeTypes.filter((n) => (!triggersOnly || n.category === 'trigger') && (query.trim() || triggersOnly || sectionOf(n) === section));
-		const entry = (n: NodeType): Entry => ({ key: n.type, n, title: n.displayName, description: n.description });
+		const pool = session.nodeTypes.filter(
+			(n) =>
+				(!triggersOnly || n.category === 'trigger') &&
+				(query.trim() || triggersOnly || sectionOf(n) === section)
+		);
+		const entry = (n: NodeType): Entry => ({
+			key: n.type,
+			n,
+			title: n.displayName,
+			description: n.description
+		});
 		if (!query.trim() && section === 'integrations' && !triggersOnly) {
 			const products = [...new Set(pool.map((n) => n.product!))].sort();
-			return products.map((p) => ({ heading: p, items: pool.filter((n) => n.product === p).map(entry) }));
+			return products.map((p) => ({
+				heading: p,
+				items: pool.filter((n) => n.product === p).map(entry)
+			}));
 		}
 		// The Code step appears once per language, so "add Go" is one pick.
 		const code = pool.find((n) => n.type === 'core.code');
 		const langs = code?.params.find((p) => p.name === 'language')?.options ?? [];
 		const codeGroup = code
-			? [{
-					heading: t('Code'),
-					items: langs.map((o) => ({
-						key: 'core.code:' + o.value,
-						n: code,
-						title: o.label,
-						description: o.value === 'javascript' ? t('code.js.description') : t('code.lang.description', { lang: o.label }),
-						preset: { params: { language: o.value }, name: t('code.lang.name', { lang: o.label }) }
-					}))
-				}]
+			? [
+					{
+						heading: t('Code'),
+						items: langs.map((o) => ({
+							key: 'core.code:' + o.value,
+							n: code,
+							title: o.label,
+							description:
+								o.value === 'javascript'
+									? t('code.js.description')
+									: t('code.lang.description', { lang: o.label }),
+							preset: {
+								params: { language: o.value },
+								name: t('code.lang.name', { lang: o.label })
+							}
+						}))
+					}
+				]
 			: [];
 		return [
 			...categories
-				.map((c) => ({ heading: t('cat.' + c), items: pool.filter((n) => n.category === c && n.type !== 'core.code').map(entry) }))
+				.map((c) => ({
+					heading: t('cat.' + c),
+					items: pool.filter((n) => n.category === c && n.type !== 'core.code').map(entry)
+				}))
 				.filter((g) => g.items.length),
 			...codeGroup
 		];
@@ -80,7 +114,13 @@
 	}
 </script>
 
-<Command.Dialog bind:open title={t('Add node')} description={t('Search nodes')} class="sm:max-w-lg" {filter}>
+<Command.Dialog
+	bind:open
+	title={t('Add node')}
+	description={t('Search nodes')}
+	class="sm:max-w-lg"
+	{filter}
+>
 	<Command.Input placeholder={t('Search nodes')} bind:value={query} />
 	{#if !triggersOnly && !query.trim()}
 		<div class="flex gap-1 border-b px-2 py-1.5" role="tablist" aria-label={t('Layers')}>
@@ -91,7 +131,10 @@
 					class="relative flex-1 rounded-[var(--radius)] px-2 py-1.5 text-[13.5px] text-muted-foreground hover:bg-accent aria-selected:bg-accent aria-selected:font-medium aria-selected:text-foreground"
 					onclick={() => (section = sct.id)}
 				>
-					<span class="absolute inset-x-3 bottom-0 h-[2px] rounded-t-sm" style:background={section === sct.id ? sct.color : 'transparent'}></span>
+					<span
+						class="absolute inset-x-3 bottom-0 h-[2px] rounded-t-sm"
+						style:background={section === sct.id ? sct.color : 'transparent'}
+					></span>
 					{t(sct.label)}
 				</button>
 			{/each}
@@ -115,7 +158,9 @@
 					>
 						<span
 							class="grid size-8 shrink-0 place-items-center rounded-[var(--radius)]"
-							style="background: color-mix(in oklch, {stepColor(n)} 15%, var(--card)); color: {stepColor(n)}"
+							style="background: color-mix(in oklch, {stepColor(
+								n
+							)} 15%, var(--card)); color: {stepColor(n)}"
 						>
 							<Icon class="size-4" />
 						</span>
@@ -124,7 +169,14 @@
 							<span class="block truncate text-xs text-muted-foreground">{e.description}</span>
 						</span>
 						{#if n.risk !== 'read'}
-							<span class="size-1.5 shrink-0 rounded-full {n.risk === 'destructive' ? 'bg-destructive' : 'bg-warning'}" title={t('risk.' + n.risk)}></span>
+							<Tip text={t('risk.' + n.risk)}>
+								{#snippet trigger(tip)}<span
+										class="size-1.5 shrink-0 rounded-full {n.risk === 'destructive'
+											? 'bg-destructive'
+											: 'bg-warning'}"
+										{...tip}
+									></span>{/snippet}
+							</Tip>
 						{/if}
 					</Command.Item>
 				{/each}

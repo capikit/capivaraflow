@@ -1,11 +1,16 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Item } from '#lib/types.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { cn } from '#lib/utils.js';
 
-	let { items, draggable = false, empty }: { items: Item[]; draggable?: boolean; empty: string } = $props();
+	let {
+		items,
+		draggable = false,
+		empty
+	}: { items: Item[]; draggable?: boolean; empty: string } = $props();
 	let view = $state<'table' | 'json'>('table');
 
 	const cols = $derived.by(() => {
@@ -32,33 +37,62 @@
 	</Empty.Root>
 {:else}
 	<div class="flex items-center justify-between gap-2 px-3 pb-2">
-		<span class="text-xs text-muted-foreground tabular-nums">{items.length} {items.length === 1 ? t('item') : t('items')}</span>
-		<ToggleGroup.Root type="single" size="sm" variant="outline" value={view} onValueChange={(v) => v && (view = v as 'table' | 'json')} aria-label={t('View')}>
+		<span class="text-xs text-muted-foreground tabular-nums">
+			{items.length}
+			{items.length === 1 ? t('item') : t('items')}
+		</span>
+		<ToggleGroup.Root
+			type="single"
+			size="sm"
+			variant="outline"
+			value={view}
+			onValueChange={(v) => v && (view = v as 'table' | 'json')}
+			aria-label={t('View')}
+		>
 			<ToggleGroup.Item value="table" class="h-6 px-2 text-xs">{t('Table')}</ToggleGroup.Item>
 			<ToggleGroup.Item value="json" class="h-6 px-2 text-xs">JSON</ToggleGroup.Item>
 		</ToggleGroup.Root>
 	</div>
 	{#if view === 'json' || !cols.length}
-		<pre class="mx-3 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11.5px] leading-relaxed">{JSON.stringify(items.slice(0, 100), null, 2)}</pre>
+		<pre
+			class="mx-3 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11.5px] leading-relaxed">{JSON.stringify(
+				items.slice(0, 100),
+				null,
+				2
+			)}</pre>
 	{:else}
 		<div class="mx-3 overflow-auto rounded-lg border">
 			<table class="w-full text-left text-xs">
 				<thead class="sticky top-0 bg-muted">
 					<tr>
 						{#each cols as c}
-							<th
-								class={cn('border-b px-2.5 py-1.5 font-medium whitespace-nowrap', draggable && 'cursor-grab hover:text-agent-foreground')}
-								draggable={draggable}
-								ondragstart={(e) => drag(e, c)}
-								title={draggable ? `{{ $json.${c} }}` : undefined}
-							>{c}</th>
+							<Tip text={draggable ? `{{ $json.${c} }}` : undefined}>
+								{#snippet trigger(tip)}<th
+										class={cn(
+											'border-b px-2.5 py-1.5 font-medium whitespace-nowrap',
+											draggable && 'cursor-grab hover:text-agent-foreground'
+										)}
+										{draggable}
+										ondragstart={(e) => drag(e, c)}
+										{...tip}
+									>
+										{c}
+									</th>{/snippet}
+							</Tip>
 						{/each}
 					</tr>
 				</thead>
 				<tbody>
 					{#each items.slice(0, 100) as it}
 						<tr class="border-b last:border-0 hover:bg-accent/30">
-							{#each cols as c}<td class="max-w-56 truncate px-2.5 py-1.5 font-mono text-[11px]" title={cell(it?.[c])}>{cell(it?.[c])}</td>{/each}
+							{#each cols as c}<Tip text={cell(it?.[c])}>
+									{#snippet trigger(tip)}<td
+											class="max-w-56 truncate px-2.5 py-1.5 font-mono text-[11px]"
+											{...tip}
+										>
+											{cell(it?.[c])}
+										</td>{/snippet}
+								</Tip>{/each}
 						</tr>
 					{/each}
 				</tbody>

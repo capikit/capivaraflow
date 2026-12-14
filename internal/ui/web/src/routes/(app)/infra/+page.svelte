@@ -1,9 +1,21 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { Box, Layers, MoreHorizontal, RotateCw, Play, Square, ScrollText, Server, Trash2, CircleAlert } from '@lucide/svelte';
+	import {
+		Box,
+		Layers,
+		MoreHorizontal,
+		RotateCw,
+		Play,
+		Square,
+		ScrollText,
+		Server,
+		Trash2,
+		CircleAlert
+	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
@@ -26,7 +38,12 @@
 	let services = $state<ServiceView[] | null>(null);
 	let containers = $state<ContainerInfo[] | null>(null);
 	let images = $state<ImageInfo[] | null>(null);
-	let logs = $state<{ open: boolean; title: string; lines: ContainerLog[] | null; path: string }>({ open: false, title: '', lines: null, path: '' });
+	let logs = $state<{ open: boolean; title: string; lines: ContainerLog[] | null; path: string }>({
+		open: false,
+		title: '',
+		lines: null,
+		path: ''
+	});
 
 	async function load() {
 		const [st, sv, ct, im] = await Promise.all([
@@ -62,7 +79,14 @@
 		}
 	}
 	async function remove(path: string, name: string) {
-		if (!(await confirmAction({ title: t('confirm.delete', { name }), action: t('Delete'), destructive: true }))) return;
+		if (
+			!(await confirmAction({
+				title: t('confirm.delete', { name }),
+				action: t('Delete'),
+				destructive: true
+			}))
+		)
+			return;
 		try {
 			await api.del(wsPath(path));
 			await load();
@@ -84,7 +108,8 @@
 
 	function health(s: ServiceView): { label: string; tone: 'ok' | 'busy' | 'bad' | 'off' } {
 		if (s.stopped) return { label: t('Stopped'), tone: 'off' };
-		if (s.status.lastError && s.status.ready < s.status.desired) return { label: t('Failing'), tone: 'bad' };
+		if (s.status.lastError && s.status.ready < s.status.desired)
+			return { label: t('Failing'), tone: 'bad' };
 		if (s.status.updating) return { label: t('Updating'), tone: 'busy' };
 		return { label: t('Running'), tone: 'ok' };
 	}
@@ -95,28 +120,72 @@
 		return t('Workflow');
 	}
 	function time(iso: string) {
-		return new Date(iso).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+		return new Date(iso).toLocaleTimeString(i18n.locale, {
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit'
+		});
 	}
 </script>
 
 <svelte:head><title>{t('Infrastructure')} · llmflow</title></svelte:head>
 
 {#snippet containerActions(c: ContainerInfo)}
-											<Button size="icon-sm" variant="ghost" title={t('Logs')} aria-label={t('Logs')} onclick={() => showLogs(c.name, `/containers/${c.id}/logs`)}><ScrollText /></Button>
-											{#if can('edit')}
-												{#if c.state === 'running'}
-													<Button size="icon-sm" variant="ghost" title={t('Stop')} aria-label={t('Stop')} onclick={() => act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }))}><Square /></Button>
-												{:else}
-													<Button size="icon-sm" variant="ghost" title={t('Start')} aria-label={t('Start')} onclick={() => act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }))}><Play /></Button>
-												{/if}
-												<Button size="icon-sm" variant="ghost" title={t('Delete')} aria-label={t('Delete')} onclick={() => remove(`/containers/${c.id}`, c.name)}><Trash2 /></Button>
-											{/if}
+	<Tip text={t('Logs')}>
+		{#snippet trigger(tip)}<Button
+				size="icon-sm"
+				variant="ghost"
+				{...tip}
+				aria-label={t('Logs')}
+				onclick={() => showLogs(c.name, `/containers/${c.id}/logs`)}
+			>
+				<ScrollText />
+			</Button>{/snippet}
+	</Tip>
+	{#if can('edit')}
+		{#if c.state === 'running'}
+			<Tip text={t('Stop')}>
+				{#snippet trigger(tip)}<Button
+						size="icon-sm"
+						variant="ghost"
+						{...tip}
+						aria-label={t('Stop')}
+						onclick={() => act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }))}
+					>
+						<Square />
+					</Button>{/snippet}
+			</Tip>
+		{:else}
+			<Tip text={t('Start')}>
+				{#snippet trigger(tip)}<Button
+						size="icon-sm"
+						variant="ghost"
+						{...tip}
+						aria-label={t('Start')}
+						onclick={() => act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }))}
+					>
+						<Play />
+					</Button>{/snippet}
+			</Tip>
+		{/if}
+		<Tip text={t('Delete')}>
+			{#snippet trigger(tip)}<Button
+					size="icon-sm"
+					variant="ghost"
+					{...tip}
+					aria-label={t('Delete')}
+					onclick={() => remove(`/containers/${c.id}`, c.name)}
+				>
+					<Trash2 />
+				</Button>{/snippet}
+		</Tip>
+	{/if}
 {/snippet}
 
 {#snippet tone(kind: string, label: string)}
 	<span class="inline-flex items-center gap-1.5 text-xs font-medium">
 		<span
-			class="size-2 rounded-full bg-muted-foreground data-[t=ok]:bg-emerald-500 data-[t=busy]:animate-pulse data-[t=busy]:bg-amber-500 data-[t=bad]:bg-destructive"
+			class="size-2 rounded-full bg-muted-foreground data-[t=bad]:bg-destructive data-[t=busy]:animate-pulse data-[t=busy]:bg-amber-500 data-[t=ok]:bg-emerald-500"
 			data-t={kind}
 		></span>{label}
 	</span>
@@ -126,7 +195,11 @@
 	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
 		<header class="flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Infrastructure')}</h1>
+				<h1
+					class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+				>
+					{t('Infrastructure')}
+				</h1>
 				{#if status?.engine}
 					<p class="mt-2 text-[16px] text-pretty text-muted-foreground">
 						{t(status.engine === 'docker' ? 'infra.engine.docker' : 'infra.engine.builtin')}
@@ -149,7 +222,11 @@
 			</Alert.Root>
 		{/if}
 
-		<Tabs.Root value={tab} onValueChange={(v) => goto(v === 'services' ? '/infra' : `?tab=${v}`, { replaceState: true })} class="mt-6">
+		<Tabs.Root
+			value={tab}
+			onValueChange={(v) => goto(v === 'services' ? '/infra' : `?tab=${v}`, { replaceState: true })}
+			class="mt-6"
+		>
 			<Tabs.List variant="line">
 				<Tabs.Trigger value="services"><Server />{t('Services')}</Tabs.Trigger>
 				<Tabs.Trigger value="containers"><Box />{t('Containers')}</Tabs.Trigger>
@@ -177,25 +254,68 @@
 										<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 											<h2 class="font-semibold">{s.name}</h2>
 											{@render tone(h.tone, h.label)}
-											<span class="text-xs text-muted-foreground tabular-nums">{t('{ready} of {desired} ready', { ready: s.status.ready, desired: s.status.desired })}</span>
+											<span class="text-xs text-muted-foreground tabular-nums">
+												{t('{ready} of {desired} ready', {
+													ready: s.status.ready,
+													desired: s.status.desired
+												})}
+											</span>
 										</div>
 										<p class="mt-0.5 truncate font-mono text-xs text-muted-foreground">{s.image}</p>
 									</div>
-									<Button variant="outline" size="sm" onclick={() => showLogs(s.name, `/services/${s.id}/logs`)}><ScrollText data-icon="inline-start" />{t('Logs')}</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										onclick={() => showLogs(s.name, `/services/${s.id}/logs`)}
+									>
+										<ScrollText data-icon="inline-start" />{t('Logs')}
+									</Button>
 									{#if can('edit')}
 										<DropdownMenu.Root>
-											<DropdownMenu.Trigger class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={t('More')}>
+											<DropdownMenu.Trigger
+												class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+												aria-label={t('More')}
+											>
 												<MoreHorizontal class="size-4" />
 											</DropdownMenu.Trigger>
 											<DropdownMenu.Content align="end">
 												<DropdownMenu.Group>
-													<DropdownMenu.Item onclick={() => act(`/services/${s.id}/restart`, t('Restarting {name}', { name: s.name }))}><RotateCw />{t('Restart')}</DropdownMenu.Item>
+													<DropdownMenu.Item
+														onclick={() =>
+															act(
+																`/services/${s.id}/restart`,
+																t('Restarting {name}', { name: s.name })
+															)}
+													>
+														<RotateCw />{t('Restart')}
+													</DropdownMenu.Item>
 													{#if s.stopped}
-														<DropdownMenu.Item onclick={() => act(`/services/${s.id}/start`, t('Starting {name}', { name: s.name }))}><Play />{t('Start')}</DropdownMenu.Item>
+														<DropdownMenu.Item
+															onclick={() =>
+																act(
+																	`/services/${s.id}/start`,
+																	t('Starting {name}', { name: s.name })
+																)}
+														>
+															<Play />{t('Start')}
+														</DropdownMenu.Item>
 													{:else}
-														<DropdownMenu.Item onclick={() => act(`/services/${s.id}/stop`, t('Stopping {name}', { name: s.name }))}><Square />{t('Stop')}</DropdownMenu.Item>
+														<DropdownMenu.Item
+															onclick={() =>
+																act(
+																	`/services/${s.id}/stop`,
+																	t('Stopping {name}', { name: s.name })
+																)}
+														>
+															<Square />{t('Stop')}
+														</DropdownMenu.Item>
 													{/if}
-													<DropdownMenu.Item variant="destructive" onclick={() => remove(`/services/${s.id}`, s.name)}><Trash2 />{t('Delete')}</DropdownMenu.Item>
+													<DropdownMenu.Item
+														variant="destructive"
+														onclick={() => remove(`/services/${s.id}`, s.name)}
+													>
+														<Trash2 />{t('Delete')}
+													</DropdownMenu.Item>
 												</DropdownMenu.Group>
 											</DropdownMenu.Content>
 										</DropdownMenu.Root>
@@ -206,7 +326,15 @@
 										<dt class="text-xs text-muted-foreground">{t('Address')}</dt>
 										<dd class="font-mono text-xs">
 											{#each s.status.endpoints as e}
-												<span class="block" class:text-destructive={e.error} title={e.error}>{e.address || '—'} → {e.target}</span>
+												<Tip text={e.error}>
+													{#snippet trigger(tip)}<span
+															class="block"
+															class:text-destructive={e.error}
+															{...tip}
+														>
+															{e.address || '—'} → {e.target}
+														</span>{/snippet}
+												</Tip>
 											{:else}
 												<span class="text-muted-foreground">{t('No ports')}</span>
 											{/each}
@@ -216,9 +344,15 @@
 										<dt class="text-xs text-muted-foreground">{t('Copies')}</dt>
 										<dd class="flex flex-wrap gap-1">
 											{#each s.status.replicas as r (r.id)}
-												<Badge variant={r.state === 'running' ? 'secondary' : 'outline'} class="font-mono text-[10px]" title={r.current ? '' : t('Previous version')}>
-													{r.name}{r.current ? '' : ' ↺'}
-												</Badge>
+												<Tip text={r.current ? '' : t('Previous version')}>
+													{#snippet trigger(tip)}<Badge
+															variant={r.state === 'running' ? 'secondary' : 'outline'}
+															class="font-mono text-[10px]"
+															{...tip}
+														>
+															{r.name}{r.current ? '' : ' ↺'}
+														</Badge>{/snippet}
+												</Tip>
 											{:else}
 												<span class="text-xs text-muted-foreground">—</span>
 											{/each}
@@ -230,7 +364,11 @@
 									</div>
 								</dl>
 								{#if s.status.lastError}
-									<p class="mt-3 rounded-md bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive">{s.status.lastError}</p>
+									<p
+										class="mt-3 rounded-md bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive"
+									>
+										{s.status.lastError}
+									</p>
 								{/if}
 							</li>
 						{/each}
@@ -255,9 +393,16 @@
 								<div class="min-w-0 flex-1">
 									<div class="flex items-center gap-2">
 										<span class="truncate text-sm font-medium">{c.name}</span>
-										{@render tone(c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off', c.state === 'running' ? t('Running') : t('Exited ({code})', { code: c.exitCode }))}
+										{@render tone(
+											c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off',
+											c.state === 'running'
+												? t('Running')
+												: t('Exited ({code})', { code: c.exitCode })
+										)}
 									</div>
-									<div class="flex gap-2 truncate text-xs text-muted-foreground"><span>{role(c)}</span><span>{relTime(c.startedAt ?? c.createdAt)}</span></div>
+									<div class="flex gap-2 truncate text-xs text-muted-foreground">
+										<span>{role(c)}</span><span>{relTime(c.startedAt ?? c.createdAt)}</span>
+									</div>
 								</div>
 								{@render containerActions(c)}
 							</li>
@@ -272,7 +417,9 @@
 									<Table.Head class="hidden md:table-cell">{t('Image')}</Table.Head>
 									<Table.Head class="hidden sm:table-cell">{t('Created by')}</Table.Head>
 									<Table.Head class="hidden sm:table-cell">{t('Started')}</Table.Head>
-									<Table.Head class="pr-4 text-right"><span class="sr-only">{t('Actions')}</span></Table.Head>
+									<Table.Head class="pr-4 text-right">
+										<span class="sr-only">{t('Actions')}</span>
+									</Table.Head>
 								</Table.Row>
 							</Table.Header>
 							<Table.Body>
@@ -282,22 +429,48 @@
 											{c.name}
 											{#if c.ports?.length}
 												<span class="block font-mono text-[11px] font-normal text-muted-foreground">
-													{c.ports.map((p) => `${p.hostIp || '127.0.0.1'}:${p.host} → ${p.container}`).join(', ')}
+													{c.ports
+														.map((p) => `${p.hostIp || '127.0.0.1'}:${p.host} → ${p.container}`)
+														.join(', ')}
 												</span>
 											{/if}
 										</Table.Cell>
 										<Table.Cell>
-											{@render tone(c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off', c.state === 'running' ? t('Running') : t('Exited ({code})', { code: c.exitCode }))}
+											{@render tone(
+												c.state === 'running' ? 'ok' : c.exitCode ? 'bad' : 'off',
+												c.state === 'running'
+													? t('Running')
+													: t('Exited ({code})', { code: c.exitCode })
+											)}
 										</Table.Cell>
-										<Table.Cell class="hidden max-w-56 truncate font-mono md:table-cell text-xs text-muted-foreground" title={c.image}>{c.image}</Table.Cell>
+										<Tip text={c.image}>
+											{#snippet trigger(tip)}<Table.Cell
+													class="hidden max-w-56 truncate font-mono text-xs text-muted-foreground md:table-cell"
+													{...tip}
+												>
+													{c.image}
+												</Table.Cell>{/snippet}
+										</Tip>
 										<Table.Cell class="hidden text-muted-foreground sm:table-cell">
 											{#if c.labels?.['io.llmflow.workflow'] && c.labels?.['io.llmflow.role'] !== 'service'}
-												<a class="hover:underline" href="/workflow/{c.labels['io.llmflow.workflow']}">{role(c)}</a>
+												<a
+													class="hover:underline"
+													href="/workflow/{c.labels['io.llmflow.workflow']}"
+												>
+													{role(c)}
+												</a>
 											{:else}
 												{role(c)}
 											{/if}
 										</Table.Cell>
-										<Table.Cell class="hidden text-muted-foreground sm:table-cell" title={c.startedAt ? new Date(c.startedAt).toLocaleString() : ''}>{relTime(c.startedAt ?? c.createdAt)}</Table.Cell>
+										<Tip text={c.startedAt ? new Date(c.startedAt).toLocaleString() : ''}>
+											{#snippet trigger(tip)}<Table.Cell
+													class="hidden text-muted-foreground sm:table-cell"
+													{...tip}
+												>
+													{relTime(c.startedAt ?? c.createdAt)}
+												</Table.Cell>{/snippet}
+										</Tip>
 										<Table.Cell class="pr-4 text-right whitespace-nowrap">
 											{@render containerActions(c)}
 										</Table.Cell>
@@ -335,9 +508,15 @@
 							<Table.Body>
 								{#each images as im (im.id)}
 									<Table.Row>
-										<Table.Cell class="px-4 font-mono text-xs">{im.tags.join(', ') || im.id.slice(7, 19)}</Table.Cell>
-										<Table.Cell class="text-muted-foreground tabular-nums">{im.sizeMb.toFixed(1)} MB</Table.Cell>
-										<Table.Cell class="pr-4 text-muted-foreground">{relTime(im.created)}</Table.Cell>
+										<Table.Cell class="px-4 font-mono text-xs">
+											{im.tags.join(', ') || im.id.slice(7, 19)}
+										</Table.Cell>
+										<Table.Cell class="text-muted-foreground tabular-nums">
+											{im.sizeMb.toFixed(1)} MB
+										</Table.Cell>
+										<Table.Cell class="pr-4 text-muted-foreground">
+											{relTime(im.created)}
+										</Table.Cell>
 									</Table.Row>
 								{/each}
 							</Table.Body>
@@ -364,8 +543,15 @@
 				<ol class="font-mono text-xs leading-relaxed">
 					{#each logs.lines as l, i (i)}
 						<li class="flex gap-3">
-							{#if l.time}<time class="shrink-0 text-muted-foreground tabular-nums">{time(l.time)}</time>{/if}
-							<span class="min-w-0 break-words whitespace-pre-wrap data-[s=stderr]:text-amber-700 dark:data-[s=stderr]:text-amber-300" data-s={l.stream}>{l.text}</span>
+							{#if l.time}<time class="shrink-0 text-muted-foreground tabular-nums">
+									{time(l.time)}
+								</time>{/if}
+							<span
+								class="min-w-0 break-words whitespace-pre-wrap data-[s=stderr]:text-amber-700 dark:data-[s=stderr]:text-amber-300"
+								data-s={l.stream}
+							>
+								{l.text}
+							</span>
 						</li>
 					{/each}
 				</ol>

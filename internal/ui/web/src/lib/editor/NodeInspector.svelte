@@ -1,7 +1,19 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import StatusDot from './StatusDot.svelte';
 	import { onMount } from 'svelte';
-	import { X, Play, Pin, PinOff, BookOpen, Plus, ArrowDownToLine, ArrowUpFromLine, ScrollText } from '@lucide/svelte';
+	import {
+		X,
+		Play,
+		Pin,
+		PinOff,
+		BookOpen,
+		Plus,
+		ArrowDownToLine,
+		ArrowUpFromLine,
+		ScrollText
+	} from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -9,7 +21,6 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { api } from '#lib/api.js';
 	import { nodeType, wsPath, can } from '#lib/session.svelte.js';
@@ -61,7 +72,13 @@
 	});
 
 	const visible = $derived(
-		(nt?.params ?? []).filter((p) => !p.showIf || Object.entries(p.showIf).every(([k, vals]) => vals.includes(String(params[k] ?? nt?.params.find((x) => x.name === k)?.default ?? ''))))
+		(nt?.params ?? []).filter(
+			(p) =>
+				!p.showIf ||
+				Object.entries(p.showIf).every(([k, vals]) =>
+					vals.includes(String(params[k] ?? nt?.params.find((x) => x.name === k)?.default ?? ''))
+				)
+		)
 	);
 	const usable = $derived(creds.filter((c) => nt?.credentials?.includes(c.type)));
 
@@ -78,7 +95,9 @@
 	const outputPorts = $derived(Object.keys(run?.output ?? {}));
 	let outPort = $state('');
 	const pinned = $derived(!!n?.pinnedData?.length);
-	const output = $derived<Item[]>(pinned ? (n!.pinnedData as Item[]) : (run?.output?.[outPort || outputPorts[0]] ?? []));
+	const output = $derived<Item[]>(
+		pinned ? (n!.pinnedData as Item[]) : (run?.output?.[outPort || outputPorts[0]] ?? [])
+	);
 
 	function setParam(k: string, v: unknown) {
 		const next: Record<string, unknown> = { ...params, [k]: v };
@@ -88,7 +107,8 @@
 			if (p.languageFrom !== k || !p.languageDefaults) continue;
 			const oldLang = String(params[k] ?? specOf(k)?.default ?? '');
 			const cur = String(params[p.name] ?? p.default ?? '');
-			if (!cur.trim() || cur === p.languageDefaults[oldLang]) next[p.name] = p.languageDefaults[String(v)] ?? cur;
+			if (!cur.trim() || cur === p.languageDefaults[oldLang])
+				next[p.name] = p.languageDefaults[String(v)] ?? cur;
 		}
 		params = next;
 		if (timer) clearTimeout(timer);
@@ -99,8 +119,11 @@
 		timer = null;
 		const node = loadedFor ? ed.node(loadedFor) : undefined;
 		if (!node || !editable) return;
-		const clean = Object.fromEntries(Object.entries($state.snapshot(params)).filter(([, v]) => v !== undefined));
-		if (JSON.stringify(clean) !== JSON.stringify(node.params ?? {})) ed.updateNode(node.id, { params: clean, replaceParams: true });
+		const clean = Object.fromEntries(
+			Object.entries($state.snapshot(params)).filter(([, v]) => v !== undefined)
+		);
+		if (JSON.stringify(clean) !== JSON.stringify(node.params ?? {}))
+			ed.updateNode(node.id, { params: clean, replaceParams: true });
 	}
 	function saveName() {
 		if (n && name.trim() && name !== n.name) ed.updateNode(n.id, { name: name.trim() });
@@ -125,7 +148,11 @@
 {#if n}
 	<aside class="flex h-full min-h-0 flex-col border-l bg-card" aria-label={n.name}>
 		<header class="flex items-start gap-3 border-b px-4 pt-3.5 pb-3">
-			<span class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg" style:background="color-mix(in oklch, {color} 13%, var(--card))" style:color={color}>
+			<span
+				class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg"
+				style:background="color-mix(in oklch, {color} 13%, var(--card))"
+				style:color
+			>
 				<Icon class="size-[18px]" />
 			</span>
 			<div class="min-w-0 flex-1">
@@ -152,7 +179,9 @@
 						</Tabs.List>
 						<div class="flex-1"></div>
 						{#if editable}
-							<Button size="xs" variant="outline" onclick={test} disabled={ed.running}><Play data-icon="inline-start" />{t('Test')}</Button>
+							<Button size="xs" variant="outline" onclick={test} disabled={ed.running}>
+								<Play data-icon="inline-start" />{t('Test')}
+							</Button>
 						{/if}
 					</div>
 					<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -165,28 +194,51 @@
 											<div class="rounded-lg border p-3">
 												<CredentialForm
 													types={nt.credentials}
-													oncreated={(c) => { creds = [...creds, c]; newCred = false; ed.updateNode(n.id, { credential: c.id }); }}
+													oncreated={(c) => {
+														creds = [...creds, c];
+														newCred = false;
+														ed.updateNode(n.id, { credential: c.id });
+													}}
 													oncancel={() => (newCred = false)}
 												/>
 											</div>
 										{:else}
 											<div class="flex gap-2">
-												<NativeSelect.Root id="cred" class="w-full" disabled={!editable} value={n.credential ?? ''} onchange={(e) => ed.updateNode(n.id, { credential: e.currentTarget.value })}>
-													<NativeSelect.Option value="">{t('Select a connection')}</NativeSelect.Option>
-													{#each usable as c}<NativeSelect.Option value={c.id}>{c.name}</NativeSelect.Option>{/each}
-												</NativeSelect.Root>
-												{#if editable}<Button variant="outline" size="icon" onclick={() => (newCred = true)} aria-label={t('New connection')}><Plus /></Button>{/if}
+												<OptionSelect
+													id="cred"
+													disabled={!editable}
+													value={n.credential ?? ''}
+													placeholder={t('Select a connection')}
+													options={usable.map((c) => ({ value: c.id, label: c.name }))}
+													onValueChange={(v) => ed.updateNode(n.id, { credential: v })}
+												/>
+												{#if editable}<Button
+														variant="outline"
+														size="icon"
+														onclick={() => (newCred = true)}
+														aria-label={t('New connection')}
+													>
+														<Plus />
+													</Button>{/if}
 											</div>
 										{/if}
 									</Field.Field>
 								{/if}
 								{#each visible as p (p.name)}
-									{@const langId = p.languageFrom ? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '') : ''}
+									{@const langId = p.languageFrom
+										? String(params[p.languageFrom] ?? specOf(p.languageFrom)?.default ?? '')
+										: ''}
 									<ParamField
 										spec={p}
 										value={params[p.name] ?? p.default}
-										language={p.languageFrom ? (p.languageEditors ? p.languageEditors[langId] || 'plain' : langId) : undefined}
-										languageLabel={p.languageFrom ? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label : undefined}
+										language={p.languageFrom
+											? p.languageEditors
+												? p.languageEditors[langId] || 'plain'
+												: langId
+											: undefined}
+										languageLabel={p.languageFrom
+											? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label
+											: undefined}
 										readonly={!editable}
 										onchange={(v) => setParam(p.name, v)}
 									/>
@@ -201,34 +253,59 @@
 							<Field.Group class="gap-5">
 								<Field.Field orientation="horizontal">
 									<Field.Label for="disabled">{t('Disabled')}</Field.Label>
-									<Switch id="disabled" checked={!!n.disabled} disabled={!editable} onCheckedChange={(v) => ed.updateNode(n.id, { disabled: v })} />
+									<Switch
+										id="disabled"
+										checked={!!n.disabled}
+										disabled={!editable}
+										onCheckedChange={(v) => ed.updateNode(n.id, { disabled: v })}
+									/>
 								</Field.Field>
 								<Field.Field>
 									<Field.Label for="notes">{t('Notes')}</Field.Label>
-									<Textarea id="notes" rows={3} disabled={!editable} value={n.notes ?? ''} onchange={(e) => ed.updateNode(n.id, { notes: e.currentTarget.value })} />
+									<Textarea
+										id="notes"
+										rows={3}
+										disabled={!editable}
+										value={n.notes ?? ''}
+										onchange={(e) => ed.updateNode(n.id, { notes: e.currentTarget.value })}
+									/>
 								</Field.Field>
 								{#if nt?.agentHints}
 									<Alert.Root>
 										<BookOpen />
 										<Alert.Title>{nt.displayName}</Alert.Title>
-										<Alert.Description class="text-xs leading-relaxed">{nt.agentHints}</Alert.Description>
+										<Alert.Description class="text-xs leading-relaxed">
+											{nt.agentHints}
+										</Alert.Description>
 									</Alert.Root>
 								{/if}
-								<p class="font-mono text-[11px] text-muted-foreground">{n.type} v{nt?.version}, id {n.id}</p>
+								<p class="font-mono text-[11px] text-muted-foreground">
+									{n.type} v{nt?.version}, id {n.id}
+								</p>
 							</Field.Group>
 						</Tabs.Content>
 					</div>
 				</Tabs.Root>
 			</Resizable.Pane>
 			<Resizable.Handle />
-			<Resizable.Pane defaultSize={42} minSize={15} class="flex flex-col overflow-hidden bg-muted/30">
+			<Resizable.Pane
+				defaultSize={42}
+				minSize={15}
+				class="flex flex-col overflow-hidden bg-muted/30"
+			>
 				<Tabs.Root bind:value={dataTab} class="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-					<div class="flex min-w-0 items-center gap-2 overflow-x-auto border-b px-3 [scrollbar-width:none]">
+					<div
+						class="flex min-w-0 [scrollbar-width:none] items-center gap-2 overflow-x-auto border-b px-3"
+					>
 						<Tabs.List variant="line">
 							<Tabs.Trigger value="input"><ArrowDownToLine />{t('Input')}</Tabs.Trigger>
 							<Tabs.Trigger value="output"><ArrowUpFromLine />{t('Output')}</Tabs.Trigger>
 							{#if run?.logs?.length}
-								<Tabs.Trigger value="logs"><ScrollText />{t('Logs')}<Badge variant="secondary" class="h-4 px-1 tabular-nums">{run.logs.length}</Badge></Tabs.Trigger>
+								<Tabs.Trigger value="logs">
+									<ScrollText />{t('Logs')}<Badge variant="secondary" class="h-4 px-1 tabular-nums">
+										{run.logs.length}
+									</Badge>
+								</Tabs.Trigger>
 							{/if}
 						</Tabs.List>
 						<div class="flex-1"></div>
@@ -236,19 +313,42 @@
 							{#if pinned}
 								<Badge variant="secondary">{t('Pinned')}</Badge>
 							{:else if run}
-								<Badge variant={run.status === 'error' ? 'destructive' : 'secondary'} class="max-sm:hidden">{t('status.' + run.status)}</Badge>
-								<span class="sm:hidden" title={t('status.' + run.status)}><StatusDot status={run.status} /></span>
-								<span class="text-xs text-muted-foreground tabular-nums">{duration(run.durationMs)}</span>
+								<Badge
+									variant={run.status === 'error' ? 'destructive' : 'secondary'}
+									class="max-sm:hidden"
+								>
+									{t('status.' + run.status)}
+								</Badge>
+								<Tip text={t('status.' + run.status)}>
+									{#snippet trigger(tip)}<span class="sm:hidden" {...tip}>
+											<StatusDot status={run.status} />
+										</span>{/snippet}
+								</Tip>
+								<span class="text-xs text-muted-foreground tabular-nums">
+									{duration(run.durationMs)}
+								</span>
 							{/if}
 							{#if outputPorts.length > 1 && !pinned}
-								<NativeSelect.Root size="sm" aria-label={t('Output')} bind:value={outPort}>
-									{#each outputPorts as p}<NativeSelect.Option value={p}>{p}</NativeSelect.Option>{/each}
-								</NativeSelect.Root>
+								<OptionSelect
+									size="sm"
+									class="w-auto"
+									aria-label={t('Output')}
+									bind:value={outPort}
+									options={outputPorts.map((p) => ({ value: p, label: p }))}
+								/>
 							{/if}
 							{#if editable && (output.length || pinned)}
-								<Button size="icon-xs" variant="ghost" onclick={pin} title={pinned ? t('Unpin') : t('Pin output')} aria-label={pinned ? t('Unpin') : t('Pin output')}>
-									{#if pinned}<PinOff />{:else}<Pin />{/if}
-								</Button>
+								<Tip text={pinned ? t('Unpin') : t('Pin output')}>
+									{#snippet trigger(tip)}<Button
+											size="icon-xs"
+											variant="ghost"
+											onclick={pin}
+											{...tip}
+											aria-label={pinned ? t('Unpin') : t('Pin output')}
+										>
+											{#if pinned}<PinOff />{:else}<Pin />{/if}
+										</Button>{/snippet}
+								</Tip>
 							{/if}
 						{/if}
 					</div>
@@ -259,7 +359,9 @@
 						<Tabs.Content value="output">
 							{#if run?.error}
 								<Alert.Root variant="destructive" class="mx-3 mb-3 w-auto">
-									<Alert.Description class="font-mono text-xs whitespace-pre-wrap">{run.error}</Alert.Description>
+									<Alert.Description class="font-mono text-xs whitespace-pre-wrap">
+										{run.error}
+									</Alert.Description>
 								</Alert.Root>
 							{/if}
 							<DataView items={output} empty={t('no.output')} />
@@ -269,7 +371,16 @@
 								<ol class="px-3 font-mono text-xs leading-relaxed">
 									{#each run.logs as l, i (i)}
 										<li class="border-b border-border/50 py-1.5 last:border-0">
-											<time class="block text-[10px] text-muted-foreground tabular-nums" datetime={l.time}>{new Date(l.time).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
+											<time
+												class="block text-[10px] text-muted-foreground tabular-nums"
+												datetime={l.time}
+											>
+												{new Date(l.time).toLocaleTimeString(i18n.locale, {
+													hour: '2-digit',
+													minute: '2-digit',
+													second: '2-digit'
+												})}
+											</time>
 											<span class="block break-words whitespace-pre-wrap">{l.message}</span>
 										</li>
 									{/each}

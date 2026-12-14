@@ -1,8 +1,24 @@
 <script lang="ts">
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { Plus, Database, Download, Upload, Trash2, Ellipsis, Columns3, Pencil, Copy, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, Table2 } from '@lucide/svelte';
+	import {
+		Plus,
+		Database,
+		Download,
+		Upload,
+		Trash2,
+		Ellipsis,
+		Columns3,
+		Pencil,
+		Copy,
+		ArrowUp,
+		ArrowDown,
+		ChevronLeft,
+		ChevronRight,
+		Table2
+	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
@@ -15,7 +31,6 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { cn } from '#lib/utils.js';
@@ -64,7 +79,9 @@
 		const q = new URLSearchParams({ limit: String(PAGE), offset: String(off) });
 		if (s) q.set('sort', (s.desc ? '-' : '') + s.column);
 		try {
-			const res = await api.get<{ rows: DataRow[]; total: number }>(wsPath(`/tables/${name}/rows?${q}`));
+			const res = await api.get<{ rows: DataRow[]; total: number }>(
+				wsPath(`/tables/${name}/rows?${q}`)
+			);
 			if (current?.name === name) {
 				rows = res.rows;
 				total = res.total;
@@ -83,7 +100,12 @@
 	}
 
 	function sortBy(column: string) {
-		sort = sort?.column === column ? (sort.desc ? null : { column, desc: true }) : { column, desc: false };
+		sort =
+			sort?.column === column
+				? sort.desc
+					? null
+					: { column, desc: true }
+				: { column, desc: false };
 		offset = 0;
 	}
 
@@ -98,7 +120,9 @@
 		try {
 			const tb = await api.post<DataTable>(wsPath('/tables'), {
 				name: newName,
-				columns: newCols.filter((c) => c.name.trim()).map((c) => ({ name: slug(c.name), type: c.type }))
+				columns: newCols
+					.filter((c) => c.name.trim())
+					.map((c) => ({ name: slug(c.name), type: c.type }))
 			});
 			newOpen = false;
 			newName = '';
@@ -127,7 +151,9 @@
 		if (!current) return;
 		colError = '';
 		try {
-			await api.patch(wsPath(`/tables/${current.name}`), { add: [{ name: slug(col.name), type: col.type }] });
+			await api.patch(wsPath(`/tables/${current.name}`), {
+				add: [{ name: slug(col.name), type: col.type }]
+			});
 			colOpen = false;
 			col = { name: '', type: 'text' };
 			await reload();
@@ -136,7 +162,15 @@
 		}
 	}
 	async function dropColumn(name: string) {
-		if (!current || !(await confirmAction({ title: t('data.dropColumn', { name }), action: t('Delete column'), destructive: true }))) return;
+		if (
+			!current ||
+			!(await confirmAction({
+				title: t('data.dropColumn', { name }),
+				action: t('Delete column'),
+				destructive: true
+			}))
+		)
+			return;
 		try {
 			await api.patch(wsPath(`/tables/${current.name}`), { drop: [name] });
 			await reload();
@@ -146,7 +180,12 @@
 	}
 	async function renameColumn(name: string) {
 		if (!current) return;
-		const to = await askText({ title: t('Rename column'), label: t('Name'), value: name, action: t('Rename') });
+		const to = await askText({
+			title: t('Rename column'),
+			label: t('Name'),
+			value: name,
+			action: t('Rename')
+		});
 		if (!to || slug(to) === name) return;
 		try {
 			await api.patch(wsPath(`/tables/${current.name}`), { rename: { [name]: slug(to) } });
@@ -181,17 +220,35 @@
 		}
 	}
 	async function deleteRow(r: DataRow) {
-		if (!current || !(await confirmAction({ title: t('data.deleteRow', { id: r.id }), action: t('Delete row'), destructive: true }))) return;
+		if (
+			!current ||
+			!(await confirmAction({
+				title: t('data.deleteRow', { id: r.id }),
+				action: t('Delete row'),
+				destructive: true
+			}))
+		)
+			return;
 		await api.del(wsPath(`/tables/${current.name}/rows/${r.id}`));
 		await reload();
 	}
 	async function copyValue(v: unknown) {
-		await navigator.clipboard.writeText(typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? ''));
+		await navigator.clipboard.writeText(
+			typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '')
+		);
 		toast.success(t('Copied'));
 	}
 
 	async function dropTable() {
-		if (!current || !(await confirmAction({ title: t('data.dropTable', { name: current.name, n: current.rows }), action: t('Delete table'), destructive: true }))) return;
+		if (
+			!current ||
+			!(await confirmAction({
+				title: t('data.dropTable', { name: current.name, n: current.rows }),
+				action: t('Delete table'),
+				destructive: true
+			}))
+		)
+			return;
 		await api.del(wsPath(`/tables/${current.name}`));
 		toast.success(t('Deleted'));
 		await loadTables();
@@ -216,7 +273,9 @@
 		await reload();
 	}
 
-	const typeOf = (name: string): ColumnType | undefined => current?.columns.find((c) => c.name === name)?.type ?? (name === 'id' ? 'number' : name.endsWith('_at') ? 'date' : undefined);
+	const typeOf = (name: string): ColumnType | undefined =>
+		current?.columns.find((c) => c.name === name)?.type ??
+		(name === 'id' ? 'number' : name.endsWith('_at') ? 'date' : undefined);
 </script>
 
 <svelte:head><title>{t('Data')} · llmflow</title></svelte:head>
@@ -224,14 +283,20 @@
 {#snippet rowMenu(r: DataRow)}
 	<ContextMenu.Content class="w-52">
 		<ContextMenu.Group>
-			<ContextMenu.Item onSelect={() => openRow(r)}><Pencil />{editable ? t('Edit row') : t('Open')}</ContextMenu.Item>
-			{#if editable}<ContextMenu.Item onSelect={() => duplicateRow(r)}><Copy />{t('Duplicate')}</ContextMenu.Item>{/if}
+			<ContextMenu.Item onSelect={() => openRow(r)}>
+				<Pencil />{editable ? t('Edit row') : t('Open')}
+			</ContextMenu.Item>
+			{#if editable}<ContextMenu.Item onSelect={() => duplicateRow(r)}>
+					<Copy />{t('Duplicate')}
+				</ContextMenu.Item>{/if}
 			<ContextMenu.Item onSelect={() => copyValue(r)}><Copy />{t('Copy as JSON')}</ContextMenu.Item>
 		</ContextMenu.Group>
 		{#if editable}
 			<ContextMenu.Separator />
 			<ContextMenu.Group>
-				<ContextMenu.Item variant="destructive" onSelect={() => deleteRow(r)}><Trash2 />{t('Delete row')}</ContextMenu.Item>
+				<ContextMenu.Item variant="destructive" onSelect={() => deleteRow(r)}>
+					<Trash2 />{t('Delete row')}
+				</ContextMenu.Item>
 			</ContextMenu.Group>
 		{/if}
 	</ContextMenu.Content>
@@ -241,17 +306,35 @@
 	<!-- Tables -->
 	<aside class="shrink-0 border-b md:w-60 md:border-r md:border-b-0">
 		<div class="flex items-center justify-between gap-2 px-4 pt-5 pb-3 md:pt-7">
-			<h1 class="font-display text-[26px] leading-none font-semibold tracking-tight md:text-[28px]">{t('Data')}</h1>
+			<h1 class="font-display text-[26px] leading-none font-semibold tracking-tight md:text-[28px]">
+				{t('Data')}
+			</h1>
 			{#if editable}
-				<Button size="sm" variant="outline" onclick={() => (newOpen = true)}><Plus data-icon="inline-start" />{t('Table')}</Button>
+				<Button size="sm" variant="outline" onclick={() => (newOpen = true)}>
+					<Plus data-icon="inline-start" />{t('Table')}
+				</Button>
 			{/if}
 		</div>
 		{#if tables?.length}
-			<nav class="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible" aria-label={t('Tables')}>
+			<nav
+				class="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible"
+				aria-label={t('Tables')}
+			>
 				{#each tables as x (x.name)}
 					{@const active = x.name === current?.name}
-					<Button variant={active ? 'secondary' : 'ghost'} size="sm" class={cn('relative shrink-0 justify-start md:w-full', !active && 'text-muted-foreground')} aria-current={active ? 'page' : undefined} onclick={() => pick(x.name)}>
-						{#if active}<span class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"></span>{/if}
+					<Button
+						variant={active ? 'secondary' : 'ghost'}
+						size="sm"
+						class={cn(
+							'relative shrink-0 justify-start md:w-full',
+							!active && 'text-muted-foreground'
+						)}
+						aria-current={active ? 'page' : undefined}
+						onclick={() => pick(x.name)}
+					>
+						{#if active}<span
+								class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"
+							></span>{/if}
 						<Table2 data-icon="inline-start" class="text-layer-data" />
 						<span class="min-w-0 flex-1 truncate text-left font-mono">{x.name}</span>
 						<Badge variant="outline" class="tabular-nums">{x.rows}</Badge>
@@ -259,7 +342,9 @@
 				{/each}
 			</nav>
 		{/if}
-		<p class="hidden px-4 pb-4 text-xs leading-relaxed text-muted-foreground md:block">{t('data.apart')}</p>
+		<p class="hidden px-4 pb-4 text-xs leading-relaxed text-muted-foreground md:block">
+			{t('data.apart')}
+		</p>
 	</aside>
 
 	<!-- Rows -->
@@ -272,7 +357,11 @@
 						<Empty.Title>{t('data.empty.title')}</Empty.Title>
 						<Empty.Description>{t('data.empty.body')}</Empty.Description>
 					</Empty.Header>
-					{#if editable}<Empty.Content><Button onclick={() => (newOpen = true)}><Plus data-icon="inline-start" />{t('New table')}</Button></Empty.Content>{/if}
+					{#if editable}<Empty.Content>
+							<Button onclick={() => (newOpen = true)}>
+								<Plus data-icon="inline-start" />{t('New table')}
+							</Button>
+						</Empty.Content>{/if}
 				</Empty.Root>
 			</div>
 		{:else if current}
@@ -280,33 +369,60 @@
 				<div class="min-w-0 flex-1">
 					<div class="truncate font-mono text-[15px] font-medium">{current.name}</div>
 					<div class="text-xs text-muted-foreground">
-						{t('{n} rows', { n: current.rows })} · {t('{n} columns', { n: current.columns.length })} · {t('updated {when}', { when: relTime(current.updatedAt) })}
+						{t('{n} rows', { n: current.rows })} · {t('{n} columns', { n: current.columns.length })} ·
+						{t('updated {when}', { when: relTime(current.updatedAt) })}
 					</div>
 				</div>
 				{#if editable}
-					<Button size="sm" onclick={() => openRow(null)}><Plus data-icon="inline-start" />{t('Add row')}</Button>
+					<Button size="sm" onclick={() => openRow(null)}>
+						<Plus data-icon="inline-start" />{t('Add row')}
+					</Button>
 				{/if}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
-						{#snippet child({ props })}<Button {...props} size="icon-sm" variant="outline" aria-label={t('More')}><Ellipsis /></Button>{/snippet}
+						{#snippet child({ props })}<Button
+								{...props}
+								size="icon-sm"
+								variant="outline"
+								aria-label={t('More')}
+							>
+								<Ellipsis />
+							</Button>{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-52">
 						<DropdownMenu.Group>
 							{#if editable}
-								<DropdownMenu.Item onSelect={() => (colOpen = true)}><Columns3 />{t('Add column')}</DropdownMenu.Item>
-								<DropdownMenu.Item onSelect={() => fileInput?.click()}><Upload />{t('Import CSV')}</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => (colOpen = true)}>
+									<Columns3 />{t('Add column')}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => fileInput?.click()}>
+									<Upload />{t('Import CSV')}
+								</DropdownMenu.Item>
 							{/if}
-							<DropdownMenu.Item onSelect={() => (location.href = '/api/v1' + wsPath(`/tables/${current!.name}/export.csv`))}><Download />{t('Export CSV')}</DropdownMenu.Item>
+							<DropdownMenu.Item
+								onSelect={() =>
+									(location.href = '/api/v1' + wsPath(`/tables/${current!.name}/export.csv`))}
+							>
+								<Download />{t('Export CSV')}
+							</DropdownMenu.Item>
 						</DropdownMenu.Group>
 						{#if editable}
 							<DropdownMenu.Separator />
 							<DropdownMenu.Group>
-								<DropdownMenu.Item variant="destructive" onSelect={dropTable}><Trash2 />{t('Delete table')}</DropdownMenu.Item>
+								<DropdownMenu.Item variant="destructive" onSelect={dropTable}>
+									<Trash2 />{t('Delete table')}
+								</DropdownMenu.Item>
 							</DropdownMenu.Group>
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
-				<input bind:this={fileInput} type="file" accept=".csv,text/csv" class="hidden" onchange={importCSV} />
+				<input
+					bind:this={fileInput}
+					type="file"
+					accept=".csv,text/csv"
+					class="hidden"
+					onchange={importCSV}
+				/>
 			</header>
 
 			{#if !rows.length && !loadingRows}
@@ -325,7 +441,9 @@
 								<button {...props} onclick={() => openRow(r)}>
 									<Item.Content class="min-w-0">
 										<Item.Description class="tabular-nums">#{r.id}</Item.Description>
-										<dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 text-left">
+										<dl
+											class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1 text-left"
+										>
 											{#each current!.columns.slice(0, 6) as c (c.name)}
 												<dt class="truncate font-mono text-xs text-muted-foreground">{c.name}</dt>
 												<dd class="truncate">{show(c.type, r[c.name]) || '—'}</dd>
@@ -349,25 +467,46 @@
 										<ContextMenu.Root>
 											<ContextMenu.Trigger>
 												{#snippet child({ props })}
-													<Button {...props} variant="ghost" size="xs" class="-ml-2 font-mono font-normal text-muted-foreground" onclick={() => sortBy(name)}>
+													<Button
+														{...props}
+														variant="ghost"
+														size="xs"
+														class="-ml-2 font-mono font-normal text-muted-foreground"
+														onclick={() => sortBy(name)}
+													>
 														{name}
-														{#if own}<Badge variant="outline" class="font-sans">{t('coltype.' + typeOf(name))}</Badge>{/if}
+														{#if own}<Badge variant="outline" class="font-sans">
+																{t('coltype.' + typeOf(name))}
+															</Badge>{/if}
 														{#if sort?.column === name}
-															{#if sort.desc}<ArrowDown data-icon="inline-end" />{:else}<ArrowUp data-icon="inline-end" />{/if}
+															{#if sort.desc}<ArrowDown data-icon="inline-end" />{:else}<ArrowUp
+																	data-icon="inline-end"
+																/>{/if}
 														{/if}
 													</Button>
 												{/snippet}
 											</ContextMenu.Trigger>
 											<ContextMenu.Content class="w-52">
 												<ContextMenu.Group>
-													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: false })}><ArrowUp />{t('Sort ascending')}</ContextMenu.Item>
-													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: true })}><ArrowDown />{t('Sort descending')}</ContextMenu.Item>
+													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: false })}>
+														<ArrowUp />{t('Sort ascending')}
+													</ContextMenu.Item>
+													<ContextMenu.Item onSelect={() => (sort = { column: name, desc: true })}>
+														<ArrowDown />{t('Sort descending')}
+													</ContextMenu.Item>
 												</ContextMenu.Group>
 												{#if own && editable}
 													<ContextMenu.Separator />
 													<ContextMenu.Group>
-														<ContextMenu.Item onSelect={() => renameColumn(name)}><Pencil />{t('Rename column')}</ContextMenu.Item>
-														<ContextMenu.Item variant="destructive" onSelect={() => dropColumn(name)}><Trash2 />{t('Delete column')}</ContextMenu.Item>
+														<ContextMenu.Item onSelect={() => renameColumn(name)}>
+															<Pencil />{t('Rename column')}
+														</ContextMenu.Item>
+														<ContextMenu.Item
+															variant="destructive"
+															onSelect={() => dropColumn(name)}
+														>
+															<Trash2 />{t('Delete column')}
+														</ContextMenu.Item>
 													</ContextMenu.Group>
 												{/if}
 											</ContextMenu.Content>
@@ -382,11 +521,25 @@
 									<ContextMenu.Trigger>
 										{#snippet child({ props })}
 											<Table.Row {...props} class="cursor-default" ondblclick={() => openRow(r)}>
-												<Table.Cell class="px-3 font-mono text-xs text-muted-foreground tabular-nums">{r.id}</Table.Cell>
+												<Table.Cell
+													class="px-3 font-mono text-xs text-muted-foreground tabular-nums"
+												>
+													{r.id}
+												</Table.Cell>
 												{#each current!.columns as c (c.name)}
-													<Table.Cell class={cn('max-w-80 truncate px-3', c.type === 'number' && 'text-right tabular-nums', c.type === 'json' && 'font-mono text-xs')}>{show(c.type, r[c.name])}</Table.Cell>
+													<Table.Cell
+														class={cn(
+															'max-w-80 truncate px-3',
+															c.type === 'number' && 'text-right tabular-nums',
+															c.type === 'json' && 'font-mono text-xs'
+														)}
+													>
+														{show(c.type, r[c.name])}
+													</Table.Cell>
 												{/each}
-												<Table.Cell class="px-3 text-xs text-muted-foreground">{relTime(r.updated_at)}</Table.Cell>
+												<Table.Cell class="px-3 text-xs text-muted-foreground">
+													{relTime(r.updated_at)}
+												</Table.Cell>
 											</Table.Row>
 										{/snippet}
 									</ContextMenu.Trigger>
@@ -398,10 +551,30 @@
 				</div>
 
 				{#if total > PAGE}
-					<footer class="flex items-center justify-end gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
-						<span class="tabular-nums">{offset + 1}–{Math.min(offset + PAGE, total)} / {total}</span>
-						<Button size="icon-sm" variant="ghost" disabled={offset === 0} onclick={() => (offset = Math.max(0, offset - PAGE))} aria-label={t('Previous')}><ChevronLeft /></Button>
-						<Button size="icon-sm" variant="ghost" disabled={offset + PAGE >= total} onclick={() => (offset += PAGE)} aria-label={t('Next')}><ChevronRight /></Button>
+					<footer
+						class="flex items-center justify-end gap-2 border-t px-4 py-2 text-xs text-muted-foreground"
+					>
+						<span class="tabular-nums">
+							{offset + 1}–{Math.min(offset + PAGE, total)} / {total}
+						</span>
+						<Button
+							size="icon-sm"
+							variant="ghost"
+							disabled={offset === 0}
+							onclick={() => (offset = Math.max(0, offset - PAGE))}
+							aria-label={t('Previous')}
+						>
+							<ChevronLeft />
+						</Button>
+						<Button
+							size="icon-sm"
+							variant="ghost"
+							disabled={offset + PAGE >= total}
+							onclick={() => (offset += PAGE)}
+							aria-label={t('Next')}
+						>
+							<ChevronRight />
+						</Button>
 					</footer>
 				{/if}
 			{/if}
@@ -410,7 +583,13 @@
 </div>
 
 {#if current}
-	<RowEditor bind:open={rowOpen} table={current} row={editing} readonly={!editable} onsave={saveRow} />
+	<RowEditor
+		bind:open={rowOpen}
+		table={current}
+		row={editing}
+		readonly={!editable}
+		onsave={saveRow}
+	/>
 {/if}
 
 <Dialog.Root bind:open={newOpen}>
@@ -423,25 +602,59 @@
 			<Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="table-name">{t('Name')}</Field.FieldLabel>
-					<Input id="table-name" bind:value={newName} placeholder="quotes" required autocomplete="off" />
-					{#if newName && slug(newName) !== newName}<Field.FieldDescription class="font-mono">{slug(newName)}</Field.FieldDescription>{/if}
+					<Input
+						id="table-name"
+						bind:value={newName}
+						placeholder="quotes"
+						required
+						autocomplete="off"
+					/>
+					{#if newName && slug(newName) !== newName}<Field.FieldDescription class="font-mono">
+							{slug(newName)}
+						</Field.FieldDescription>{/if}
 				</Field.Field>
 				<Field.FieldSet>
 					<Field.FieldLegend variant="label">{t('Columns')}</Field.FieldLegend>
 					{#each newCols as c, i (i)}
 						<Field.Field orientation="horizontal">
-							<Input class="min-w-0 flex-1" bind:value={c.name} placeholder={t('column name')} aria-label={t('column name')} />
-							<NativeSelect.Root bind:value={c.type} aria-label={t('Type')}>
-								{#each types as ty}<NativeSelect.Option value={ty}>{t('coltype.' + ty)}</NativeSelect.Option>{/each}
-							</NativeSelect.Root>
-							<Button type="button" size="icon-sm" variant="ghost" onclick={() => newCols.splice(i, 1)} aria-label={t('Remove')}><Trash2 /></Button>
+							<Input
+								class="min-w-0 flex-1"
+								bind:value={c.name}
+								placeholder={t('column name')}
+								aria-label={t('column name')}
+							/>
+							<OptionSelect
+								class="w-32 shrink-0"
+								bind:value={c.type}
+								aria-label={t('Type')}
+								options={types.map((ty) => ({ value: ty, label: t('coltype.' + ty) }))}
+							/>
+							<Button
+								type="button"
+								size="icon-sm"
+								variant="ghost"
+								onclick={() => newCols.splice(i, 1)}
+								aria-label={t('Remove')}
+							>
+								<Trash2 />
+							</Button>
 						</Field.Field>
 					{/each}
-					<Button type="button" size="sm" variant="ghost" class="self-start" onclick={() => newCols.push({ name: '', type: 'text' })}><Plus data-icon="inline-start" />{t('Add column')}</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						class="self-start"
+						onclick={() => newCols.push({ name: '', type: 'text' })}
+					>
+						<Plus data-icon="inline-start" />{t('Add column')}
+					</Button>
 				</Field.FieldSet>
 				{#if newError}<Field.FieldError>{newError}</Field.FieldError>{/if}
 				<Dialog.Footer>
-					<Button variant="outline" type="button" onclick={() => (newOpen = false)}>{t('Cancel')}</Button>
+					<Button variant="outline" type="button" onclick={() => (newOpen = false)}>
+						{t('Cancel')}
+					</Button>
 					<Button type="submit">{t('Create table')}</Button>
 				</Dialog.Footer>
 			</Field.FieldGroup>
@@ -455,14 +668,25 @@
 		<form onsubmit={addColumn}>
 			<Field.FieldGroup>
 				<Field.Field orientation="horizontal">
-					<Input class="min-w-0 flex-1" bind:value={col.name} placeholder={t('column name')} aria-label={t('column name')} required />
-					<NativeSelect.Root bind:value={col.type} aria-label={t('Type')}>
-						{#each types as ty}<NativeSelect.Option value={ty}>{t('coltype.' + ty)}</NativeSelect.Option>{/each}
-					</NativeSelect.Root>
+					<Input
+						class="min-w-0 flex-1"
+						bind:value={col.name}
+						placeholder={t('column name')}
+						aria-label={t('column name')}
+						required
+					/>
+					<OptionSelect
+						class="w-32 shrink-0"
+						bind:value={col.type}
+						aria-label={t('Type')}
+						options={types.map((ty) => ({ value: ty, label: t('coltype.' + ty) }))}
+					/>
 				</Field.Field>
 				{#if colError}<Field.FieldError>{colError}</Field.FieldError>{/if}
 				<Dialog.Footer>
-					<Button variant="outline" type="button" onclick={() => (colOpen = false)}>{t('Cancel')}</Button>
+					<Button variant="outline" type="button" onclick={() => (colOpen = false)}>
+						{t('Cancel')}
+					</Button>
 					<Button type="submit">{t('Add column')}</Button>
 				</Dialog.Footer>
 			</Field.FieldGroup>

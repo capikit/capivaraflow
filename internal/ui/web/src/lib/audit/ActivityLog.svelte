@@ -1,5 +1,21 @@
 <script lang="ts">
-	import { Bot, Box, Download, FilePen, FolderTree, KeyRound, LogIn, Play, Rocket, Server, Square, Trash2, Users, Workflow as WorkflowIcon } from '@lucide/svelte';
+	import Tip from '#lib/components/Tip.svelte';
+	import {
+		Bot,
+		Box,
+		Download,
+		FilePen,
+		FolderTree,
+		KeyRound,
+		LogIn,
+		Play,
+		Rocket,
+		Server,
+		Square,
+		Trash2,
+		Users,
+		Workflow as WorkflowIcon
+	} from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
@@ -32,7 +48,11 @@
 	}
 	function query(extra: Record<string, string> = {}): string {
 		const f = filters[filter];
-		const p = new URLSearchParams({ ...(f.action ? { action: f.action } : {}), ...(f.actor ? { actor: f.actor } : {}), ...extra });
+		const p = new URLSearchParams({
+			...(f.action ? { action: f.action } : {}),
+			...(f.actor ? { actor: f.actor } : {}),
+			...extra
+		});
 		return p.toString();
 	}
 	async function load(append = false) {
@@ -71,7 +91,8 @@
 		return WorkflowIcon;
 	}
 	function who(e: AuditEvent): string {
-		if (e.actor === 'agent') return e.userName ? t('audit.agentFor', { name: e.userName }) : t('Assistant');
+		if (e.actor === 'agent')
+			return e.userName ? t('audit.agentFor', { name: e.userName }) : t('Assistant');
 		if (e.actor === 'workflow') return t('audit.byWorkflow');
 		if (e.actor === 'system') return 'llmflow';
 		return e.userName || t('audit.someone');
@@ -90,15 +111,21 @@
 		if (d.image) out.push(String(d.image));
 		if (d.command) out.push('$ ' + String(d.command));
 		if (d.exitCode !== undefined) out.push(t('exit code {n}', { n: d.exitCode }));
-		if (Array.isArray(d.ops)) out.push(t(d.ops.length === 1 ? '1 change' : '{n} changes', { n: d.ops.length }));
-		else if (typeof d.ops === 'number') out.push(t(d.ops === 1 ? '1 change' : '{n} changes', { n: d.ops }));
+		if (Array.isArray(d.ops))
+			out.push(t(d.ops.length === 1 ? '1 change' : '{n} changes', { n: d.ops.length }));
+		else if (typeof d.ops === 'number')
+			out.push(t(d.ops === 1 ? '1 change' : '{n} changes', { n: d.ops }));
 		if (d.summary) out.push(String(d.summary));
 		if (d.message) out.push(String(d.message));
 		if (d.node && e.actor === 'workflow') out.push(t('step {name}', { name: d.node }));
 		return out;
 	}
 	function day(iso: string): string {
-		return new Date(iso).toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' });
+		return new Date(iso).toLocaleDateString(i18n.locale, {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long'
+		});
 	}
 	function time(iso: string): string {
 		return new Date(iso).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
@@ -115,7 +142,13 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
-	<ToggleGroup.Root type="single" variant="outline" size="sm" bind:value={() => filter, (v) => v && (filter = v)} aria-label={t('Filter activity')}>
+	<ToggleGroup.Root
+		type="single"
+		variant="outline"
+		size="sm"
+		bind:value={() => filter, (v) => v && (filter = v)}
+		aria-label={t('Filter activity')}
+	>
 		<ToggleGroup.Item value="all">{t('All')}</ToggleGroup.Item>
 		<ToggleGroup.Item value="changes">{t('Changes')}</ToggleGroup.Item>
 		<ToggleGroup.Item value="runs">{t('Runs')}</ToggleGroup.Item>
@@ -123,13 +156,17 @@
 		<ToggleGroup.Item value="agent">{t('Assistant')}</ToggleGroup.Item>
 	</ToggleGroup.Root>
 	<div class="flex-1"></div>
-	<Button variant="outline" size="sm" href={csvHref} download><Download data-icon="inline-start" />{t('Export CSV')}</Button>
+	<Button variant="outline" size="sm" href={csvHref} download>
+		<Download data-icon="inline-start" />{t('Export CSV')}
+	</Button>
 </div>
 
 {#if failed}
 	<p class="mt-6 text-sm text-destructive">{failed}</p>
 {:else if !events}
-	<div class="mt-6 flex flex-col gap-3">{#each [1, 2, 3, 4] as _}<Skeleton class="h-12 rounded-lg" />{/each}</div>
+	<div class="mt-6 flex flex-col gap-3">
+		{#each [1, 2, 3, 4] as _}<Skeleton class="h-12 rounded-lg" />{/each}
+	</div>
 {:else if !events.length}
 	<Empty.Root class="mt-6 border border-dashed">
 		<Empty.Header>
@@ -139,7 +176,9 @@
 	</Empty.Root>
 {:else}
 	{#each groups as g (g.day)}
-		<h3 class="mt-6 mb-2 text-xs font-medium text-muted-foreground first-letter:uppercase">{g.day}</h3>
+		<h3 class="mt-6 mb-2 text-xs font-medium text-muted-foreground first-letter:uppercase">
+			{g.day}
+		</h3>
 		<ol class="divide-y rounded-lg border bg-card">
 			{#each g.items as e (e.id)}
 				{@const Icon = icon(e)}
@@ -154,25 +193,45 @@
 					<div class="min-w-0 flex-1">
 						<p class="text-sm">
 							{#if e.actor === 'workflow' && e.workflowId && e.details?.workflow}
-								<a class="font-medium hover:underline" href="/workflow/{e.workflowId}">{e.details.workflow}</a>
+								<a class="font-medium hover:underline" href="/workflow/{e.workflowId}">
+									{e.details.workflow}
+								</a>
 							{:else}
 								<span class="font-medium">{who(e)}</span>
 							{/if}
 							<span class="text-muted-foreground">{what(e)}</span>
 							{#if e.workflowId && e.action !== 'workflow.delete' && e.actor !== 'workflow'}
-								<a class="font-medium hover:underline" href="/workflow/{e.workflowId}">{e.targetName || e.target}</a>
+								<a class="font-medium hover:underline" href="/workflow/{e.workflowId}">
+									{e.targetName || e.target}
+								</a>
 							{:else if e.targetName || e.target}
 								<span class="font-medium break-all">{e.targetName || e.target}</span>
 							{/if}
 						</p>
 						{#if extra.length}
-							<p class="mt-0.5 truncate font-mono text-xs text-muted-foreground" title={extra.join('\n')}>{extra.join('  ·  ')}</p>
+							<Tip text={extra.join('\n')}>
+								{#snippet trigger(tip)}<p
+										class="mt-0.5 truncate font-mono text-xs text-muted-foreground"
+										{...tip}
+									>
+										{extra.join('  ·  ')}
+									</p>{/snippet}
+							</Tip>
 						{/if}
 					</div>
 					<div class="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-						<time datetime={e.createdAt} title={new Date(e.createdAt).toLocaleString(i18n.locale)}>{time(e.createdAt)}</time>
+						<Tip text={new Date(e.createdAt).toLocaleString(i18n.locale)}>
+							{#snippet trigger(tip)}<time datetime={e.createdAt} {...tip}>
+									{time(e.createdAt)}
+								</time>{/snippet}
+						</Tip>
 						{#if e.executionId && e.workflowId}
-							<a class="block hover:text-foreground hover:underline" href="/workflow/{e.workflowId}?execution={e.executionId}">{t('View run')}</a>
+							<a
+								class="block hover:text-foreground hover:underline"
+								href="/workflow/{e.workflowId}?execution={e.executionId}"
+							>
+								{t('View run')}
+							</a>
 						{:else if e.via && e.via !== 'ui'}
 							<span class="block">{t('via.' + e.via)}</span>
 						{/if}
@@ -182,6 +241,8 @@
 		</ol>
 	{/each}
 	{#if more}
-		<div class="mt-4 flex justify-center"><Button variant="ghost" size="sm" onclick={() => load(true)}>{t('Load more')}</Button></div>
+		<div class="mt-4 flex justify-center">
+			<Button variant="ghost" size="sm" onclick={() => load(true)}>{t('Load more')}</Button>
+		</div>
 	{/if}
 {/if}

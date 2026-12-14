@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { NodeResizer, NodeToolbar, Position, type NodeProps } from '@xyflow/svelte';
 	import { Trash2 } from '@lucide/svelte';
 	import { tick } from 'svelte';
@@ -53,23 +54,46 @@
 		isVisible={selected}
 		lineClass="note-resize-line"
 		handleClass="note-resize-handle"
-		onResizeEnd={(_, p) => ed.updateNote(noteId, { position: { x: Math.round(p.x), y: Math.round(p.y) }, width: Math.round(p.width), height: Math.round(p.height) })}
+		onResizeEnd={(_, p) =>
+			ed.updateNote(noteId, {
+				position: { x: Math.round(p.x), y: Math.round(p.y) },
+				width: Math.round(p.width),
+				height: Math.round(p.height)
+			})}
 	/>
-	<NodeToolbar isVisible={selected && !editing} position={Position.Top} align="start" offset={8} class="!z-[1000]">
+	<NodeToolbar
+		isVisible={selected && !editing}
+		position={Position.Top}
+		align="start"
+		offset={8}
+		class="!z-[1000]"
+	>
 		<div class="flex items-center gap-1 rounded-full bg-card p-1 shadow-sm ring-1 ring-border">
 			{#each NOTE_COLORS as c}
-				<button
-					class={cn('note-swatch size-5 rounded-full ring-1 ring-black/10 transition-transform hover:scale-110', (note.color || 'yellow') === c && 'ring-2 ring-foreground')}
-					data-color={c}
-					title={t(`note.color.${c}`)}
-					aria-label={t(`note.color.${c}`)}
-					onclick={() => ed.updateNote(noteId, { color: c })}
-				></button>
+				<Tip text={t(`note.color.${c}`)}>
+					{#snippet trigger(tip)}<button
+							class={cn(
+								'note-swatch size-5 rounded-full ring-1 ring-black/10 transition-transform hover:scale-110',
+								(note.color || 'yellow') === c && 'ring-2 ring-foreground'
+							)}
+							data-color={c}
+							{...tip}
+							aria-label={t(`note.color.${c}`)}
+							onclick={() => ed.updateNote(noteId, { color: c })}
+						></button>{/snippet}
+				</Tip>
 			{/each}
 			<span class="mx-0.5 h-4 w-px bg-border"></span>
-			<button class="grid size-6 place-items-center rounded-full text-muted-foreground hover:text-destructive" title={t('Delete note')} aria-label={t('Delete note')} onclick={() => ed.removeNotes([noteId])}>
-				<Trash2 class="size-3.5" />
-			</button>
+			<Tip text={t('Delete note')}>
+				{#snippet trigger(tip)}<button
+						class="grid size-6 place-items-center rounded-full text-muted-foreground hover:text-destructive"
+						{...tip}
+						aria-label={t('Delete note')}
+						onclick={() => ed.removeNotes([noteId])}
+					>
+						<Trash2 class="size-3.5" />
+					</button>{/snippet}
+			</Tip>
 		</div>
 	</NodeToolbar>
 {/if}
@@ -93,8 +117,7 @@
 			onkeydown={(e) => {
 				e.stopPropagation();
 				if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) finish();
-			}}
-		></textarea>
+			}}></textarea>
 	{:else if note.text.trim()}
 		<div class="prose-agent note-text p-4">{@html markdown(note.text)}</div>
 	{:else}
@@ -119,11 +142,21 @@
 	.note-selected {
 		border-color: var(--tint);
 	}
-	[data-color='blue'] { --tint: oklch(0.7 0.14 245); }
-	[data-color='green'] { --tint: oklch(0.74 0.15 150); }
-	[data-color='pink'] { --tint: oklch(0.74 0.15 355); }
-	[data-color='purple'] { --tint: oklch(0.66 0.17 300); }
-	[data-color='gray'] { --tint: oklch(0.7 0.01 260); }
+	[data-color='blue'] {
+		--tint: oklch(0.7 0.14 245);
+	}
+	[data-color='green'] {
+		--tint: oklch(0.74 0.15 150);
+	}
+	[data-color='pink'] {
+		--tint: oklch(0.74 0.15 355);
+	}
+	[data-color='purple'] {
+		--tint: oklch(0.66 0.17 300);
+	}
+	[data-color='gray'] {
+		--tint: oklch(0.7 0.01 260);
+	}
 	.note-text :global(h1),
 	.note-text :global(h2) {
 		font-size: 1.25rem;

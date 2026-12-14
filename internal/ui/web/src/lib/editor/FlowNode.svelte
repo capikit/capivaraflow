@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { Handle, Position } from '@xyflow/svelte';
 	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap } from '@lucide/svelte';
 	import { iconFor, stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
@@ -9,7 +10,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { GraphNode, ExecStatus } from '#lib/types.js';
 
-	let { id, data, selected }: { id: string; data: { node: GraphNode }; selected?: boolean } = $props();
+	let { id, data, selected }: { id: string; data: { node: GraphNode }; selected?: boolean } =
+		$props();
 	const ui = editorUI();
 	const ed = ui.ed;
 
@@ -24,12 +26,19 @@
 
 	const live = $derived(ed.live[id]);
 	const run = $derived(ed.runs[id]);
-	const status = $derived<ExecStatus | undefined>(live?.status ?? (ed.running ? undefined : run?.status));
+	const status = $derived<ExecStatus | undefined>(
+		live?.status ?? (ed.running ? undefined : run?.status)
+	);
 	const items = $derived(
-		live?.items ?? (run?.output ? Object.values(run.output).reduce((a, l) => a + (l?.length ?? 0), 0) : undefined)
+		live?.items ??
+			(run?.output
+				? Object.values(run.output).reduce((a, l) => a + (l?.length ?? 0), 0)
+				: undefined)
 	);
 	const touched = $derived(!!ed.touched[id]);
-	const connected = $derived(new Set(ed.graph.edges.filter((e) => e.source === id).map((e) => e.sourcePort || 'main')));
+	const connected = $derived(
+		new Set(ed.graph.edges.filter((e) => e.source === id).map((e) => e.sourcePort || 'main'))
+	);
 	const lines = $derived(summary(nt, n, t));
 	const pct = (i: number, total: number) => ((i + 1) / (total + 1)) * 100;
 </script>
@@ -40,24 +49,35 @@
 <div class="group/node relative w-[280px]">
 	{#if isTrigger}
 		<div class="absolute -top-8 left-0 flex items-center gap-1">
-			<span class="flex h-6 items-center gap-1 rounded-[4px] px-2 text-[12px] font-medium" style:background="color-mix(in oklch, {color} 16%, var(--card))" style:color={color}>
+			<span
+				class="flex h-6 items-center gap-1 rounded-[4px] px-2 text-[12px] font-medium"
+				style:background="color-mix(in oklch, {color} 16%, var(--card))"
+				style:color
+			>
 				<Zap class="size-3" />{t('Starts the flow')}
 			</span>
-			<button
-				class="nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground focus-visible:opacity-100"
-				title={t('Execute from here')}
-				aria-label={t('Execute from here')}
-				onclick={(e) => { e.stopPropagation(); ed.run(id); }}
-			>
-				<Play class="size-3" />
-			</button>
+			<Tip text={t('Execute from here')}>
+				{#snippet trigger(tip)}<button
+						class="nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground focus-visible:opacity-100"
+						{...tip}
+						aria-label={t('Execute from here')}
+						onclick={(e) => {
+							e.stopPropagation();
+							ed.run(id);
+						}}
+					>
+						<Play class="size-3" />
+					</button>{/snippet}
+			</Tip>
 		</div>
 	{/if}
 
 	<div
 		class={cn(
 			'relative overflow-hidden rounded-[var(--radius)] border bg-card transition-[border-color,box-shadow]',
-			selected ? 'border-foreground/70 ring-4 ring-foreground/8' : 'border-border hover:border-foreground/30',
+			selected
+				? 'border-foreground/70 ring-4 ring-foreground/8'
+				: 'border-border hover:border-foreground/30',
 			status === 'error' && 'border-destructive',
 			status === 'running' && 'border-agent',
 			n.disabled && 'opacity-55',
@@ -73,32 +93,52 @@
 		<span class="absolute inset-x-0 top-0 h-[3px]" style:background={color}></span>
 		<div class="flex items-center gap-2 px-3 pt-2.5">
 			<Icon class="size-[15px] shrink-0" style="color: {color}" strokeWidth={2.1} />
-			<span class="min-w-0 flex-1 truncate text-[12px] font-medium text-muted-foreground">{nt?.displayName ?? n.type}</span>
+			<span class="min-w-0 flex-1 truncate text-[12px] font-medium text-muted-foreground">
+				{nt?.displayName ?? n.type}
+			</span>
 			{#if n.pinnedData?.length}<Pin class="size-3.5 text-agent" aria-label={t('Pinned')} />{/if}
 			{#if n.disabled}<Ban class="size-3.5 text-muted-foreground" aria-label={t('Disabled')} />{/if}
 			<!-- the indicator lamp: last run of this step -->
 			{#if status === 'running'}
 				<Loader class="size-3.5 animate-spin text-agent" aria-label={t('status.running')} />
 			{:else if status === 'success'}
-				<span class="size-2.5 rounded-full bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]" title={t('status.success')}></span>
+				<Tip text={t('status.success')}>
+					{#snippet trigger(tip)}<span
+							class="size-2.5 rounded-full bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]"
+							{...tip}
+						></span>{/snippet}
+				</Tip>
 			{:else if status === 'error'}
-				<span class="size-2.5 rounded-full bg-destructive shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_22%,transparent)]" title={t('status.error')}></span>
+				<Tip text={t('status.error')}>
+					{#snippet trigger(tip)}<span
+							class="size-2.5 rounded-full bg-destructive shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_22%,transparent)]"
+							{...tip}
+						></span>{/snippet}
+				</Tip>
 			{:else}
 				<span class="size-2.5 rounded-full border border-muted-foreground/40"></span>
 			{/if}
 		</div>
-		<div class={cn('px-3 pt-1 text-[15px] leading-snug font-semibold', n.disabled && 'line-through')}>
+		<div
+			class={cn('px-3 pt-1 text-[15px] leading-snug font-semibold', n.disabled && 'line-through')}
+		>
 			<span class="line-clamp-2">{n.name}</span>
 		</div>
 		<div class="px-3 pt-1 pb-2.5">
 			{#each lines.filter(Boolean) as line}
-				<span class="block truncate text-[12.5px] leading-[1.45] text-muted-foreground">{line}</span>
+				<span class="block truncate text-[12.5px] leading-[1.45] text-muted-foreground">
+					{line}
+				</span>
 			{/each}
 		</div>
 		{#if status === 'success' || status === 'error'}
-			<div class="flex items-center gap-2 border-t bg-background/50 px-3 py-1.5 text-[12px] text-muted-foreground tabular-nums">
+			<div
+				class="flex items-center gap-2 border-t bg-background/50 px-3 py-1.5 text-[12px] text-muted-foreground tabular-nums"
+			>
 				{#if status === 'success'}
-					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t('summary.items', { n: items ?? 0 })}
+					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t('summary.items', {
+						n: items ?? 0
+					})}
 				{:else}
 					<X class="size-3.5 text-destructive" strokeWidth={2.5} />{t('status.error')}
 				{/if}
@@ -108,9 +148,20 @@
 
 	{#if hasInput}
 		{#each inputs as port, i}
-			<Handle type="target" position={Position.Left} id={port} style="top:{pct(i, inputs.length)}%" class="flow-handle" />
+			<Handle
+				type="target"
+				position={Position.Left}
+				id={port}
+				style="top:{pct(i, inputs.length)}%"
+				class="flow-handle"
+			/>
 			{#if inputs.length > 1}
-				<span class="pointer-events-none absolute right-[calc(100%+9px)] -translate-y-full text-[10px] text-muted-foreground" style="top:{pct(i, inputs.length)}%">{port.replace('input', '')}</span>
+				<span
+					class="pointer-events-none absolute right-[calc(100%+9px)] -translate-y-full text-[10px] text-muted-foreground"
+					style="top:{pct(i, inputs.length)}%"
+				>
+					{port.replace('input', '')}
+				</span>
 			{/if}
 		{/each}
 	{/if}
@@ -118,33 +169,56 @@
 	{#each outs as port, i}
 		{@const top = pct(i, outs.length)}
 		{@const label = portLabel(nt, n, port)}
-		<Handle type="source" position={Position.Right} id={port} style="top:{top}%" class="flow-handle" />
+		<Handle
+			type="source"
+			position={Position.Right}
+			id={port}
+			style="top:{top}%"
+			class="flow-handle"
+		/>
 		{#if label || !connected.has(port)}
 			<!-- Beside the output: its name (sitting on the line) and, while free, a "+" to add the next step. -->
-			<div class="absolute left-[calc(100%+8px)] flex -translate-y-1/2 items-center gap-1.5" style="top:{top}%">
+			<div
+				class="absolute left-[calc(100%+8px)] flex -translate-y-1/2 items-center gap-1.5"
+				style="top:{top}%"
+			>
 				{#if label}
 					<span
 						class={cn(
 							'pointer-events-none max-w-24 truncate rounded-[4px] bg-card px-1.5 text-[11.5px] font-medium ring-1 ring-border',
-							port === 'true' ? 'text-success' : port === 'false' ? 'text-destructive' : 'text-muted-foreground'
-						)}>{label}</span
+							port === 'true'
+								? 'text-success'
+								: port === 'false'
+									? 'text-destructive'
+									: 'text-muted-foreground'
+						)}
 					>
+						{label}
+					</span>
 				{/if}
 				{#if !connected.has(port)}
-					<button
-						class={cn(
-							'nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground hover:ring-foreground/40 focus-visible:opacity-100',
-							selected && 'opacity-100'
-						)}
-						title={t('Add node')}
-						aria-label={t('Add node')}
-						onclick={(e) => {
-							e.stopPropagation();
-							ui.openPalette({ connectFrom: { source: id, port }, position: { x: n.position.x + LAYOUT.column, y: n.position.y + (i - (outs.length - 1) / 2) * LAYOUT.row } });
-						}}
-					>
-						<Plus class="size-3.5" />
-					</button>
+					<Tip text={t('Add node')}>
+						{#snippet trigger(tip)}<button
+								class={cn(
+									'nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground hover:ring-foreground/40 focus-visible:opacity-100',
+									selected && 'opacity-100'
+								)}
+								{...tip}
+								aria-label={t('Add node')}
+								onclick={(e) => {
+									e.stopPropagation();
+									ui.openPalette({
+										connectFrom: { source: id, port },
+										position: {
+											x: n.position.x + LAYOUT.column,
+											y: n.position.y + (i - (outs.length - 1) / 2) * LAYOUT.row
+										}
+									});
+								}}
+							>
+								<Plus class="size-3.5" />
+							</button>{/snippet}
+					</Tip>
 				{/if}
 			</div>
 		{/if}

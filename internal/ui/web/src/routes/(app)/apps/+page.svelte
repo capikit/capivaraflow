@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -39,7 +40,15 @@
 		}
 	}
 	async function remove(a: App) {
-		if (!(await confirmAction({ title: t('confirm.delete', { name: a.name }), body: t('app.delete.body'), action: t('Delete'), destructive: true }))) return;
+		if (
+			!(await confirmAction({
+				title: t('confirm.delete', { name: a.name }),
+				body: t('app.delete.body'),
+				action: t('Delete'),
+				destructive: true
+			}))
+		)
+			return;
 		try {
 			await api.del(wsPath(`/apps/${a.id}`));
 			toast.success(t('Deleted'));
@@ -57,10 +66,16 @@
 	<div class="mx-auto max-w-3xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
 		<header class="flex items-end justify-between gap-4">
 			<div>
-				<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Apps')}</h1>
+				<h1
+					class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+				>
+					{t('Apps')}
+				</h1>
 				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('apps.lead')}</p>
 			</div>
-			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New app')}</Button>{/if}
+			{#if can('edit')}<Button onclick={() => (open = true)}>
+					<Plus data-icon="inline-start" />{t('New app')}
+				</Button>{/if}
 		</header>
 
 		{#if !list}
@@ -72,7 +87,11 @@
 					<Empty.Title>{t('No apps yet')}</Empty.Title>
 					<Empty.Description>{t('apps.empty')}</Empty.Description>
 				</Empty.Header>
-				{#if can('edit')}<Empty.Content><Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New app')}</Button></Empty.Content>{/if}
+				{#if can('edit')}<Empty.Content>
+						<Button onclick={() => (open = true)}>
+							<Plus data-icon="inline-start" />{t('New app')}
+						</Button>
+					</Empty.Content>{/if}
 			</Empty.Root>
 		{:else}
 			<Item.Group class="mt-6 gap-2">
@@ -81,30 +100,60 @@
 						<ContextMenu.Trigger>
 							{#snippet child({ props })}
 								<Item.Root {...props} variant="outline" class="bg-card">
-									<Item.Media variant="icon" class="text-layer-apps"><LayoutDashboard /></Item.Media>
+									<Item.Media variant="icon" class="text-layer-apps">
+										<LayoutDashboard />
+									</Item.Media>
 									<Item.Content class="min-w-0">
 										<Item.Title class="truncate">{a.name}</Item.Title>
-										<Item.Description class="truncate">/apps/{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}</Item.Description>
+										<Item.Description class="truncate">
+											/apps/{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
+										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
 										<Badge variant={a.access === 'public' ? 'default' : 'secondary'}>
-											{#if a.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t('Members only')}{/if}
+											{#if a.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t(
+													'Members only'
+												)}{/if}
 										</Badge>
-										<a class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} href="/apps/{a.slug}" target="_blank" rel="noopener" aria-label={t('Open app')} title={t('Open app')}><ExternalLink /></a>
-										{#if can('edit')}<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href="/apps/{a.slug}/edit"><Pencil data-icon="inline-start" />{t('Edit')}</a>{/if}
+										<Tip text={t('Open app')}>
+											{#snippet trigger(tip)}<a
+													class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+													href="/apps/{a.slug}"
+													target="_blank"
+													rel="noopener"
+													aria-label={t('Open app')}
+													{...tip}
+												>
+													<ExternalLink />
+												</a>{/snippet}
+										</Tip>
+										{#if can('edit')}<a
+												class={buttonVariants({ variant: 'outline', size: 'sm' })}
+												href="/apps/{a.slug}/edit"
+											>
+												<Pencil data-icon="inline-start" />{t('Edit')}
+											</a>{/if}
 									</Item.Actions>
 								</Item.Root>
 							{/snippet}
 						</ContextMenu.Trigger>
 						<ContextMenu.Content class="w-52">
 							<ContextMenu.Group>
-								<ContextMenu.Item onSelect={() => window.open(`/apps/${a.slug}`, '_blank', 'noopener')}><ExternalLink />{t('Open app')}</ContextMenu.Item>
-								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.slug}/edit`)}><Pencil />{t('Edit')}</ContextMenu.Item>{/if}
+								<ContextMenu.Item
+									onSelect={() => window.open(`/apps/${a.slug}`, '_blank', 'noopener')}
+								>
+									<ExternalLink />{t('Open app')}
+								</ContextMenu.Item>
+								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.slug}/edit`)}>
+										<Pencil />{t('Edit')}
+									</ContextMenu.Item>{/if}
 							</ContextMenu.Group>
 							{#if can('edit')}
 								<ContextMenu.Separator />
 								<ContextMenu.Group>
-									<ContextMenu.Item variant="destructive" onSelect={() => remove(a)}><Trash2 />{t('Delete')}</ContextMenu.Item>
+									<ContextMenu.Item variant="destructive" onSelect={() => remove(a)}>
+										<Trash2 />{t('Delete')}
+									</ContextMenu.Item>
 								</ContextMenu.Group>
 							{/if}
 						</ContextMenu.Content>
@@ -125,19 +174,33 @@
 			<Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="app-name">{t('Name')}</Field.FieldLabel>
-					<Input id="app-name" bind:value={name} placeholder={t('Sales dashboard')} required autocomplete="off" />
+					<Input
+						id="app-name"
+						bind:value={name}
+						placeholder={t('Sales dashboard')}
+						required
+						autocomplete="off"
+					/>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
 					<ToggleGroup.Root type="single" variant="outline" bind:value={access} class="w-full">
-						<ToggleGroup.Item value="internal" class="flex-1"><Lock />{t('Members only')}</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="flex-1"><Globe />{t('Anyone with the link')}</ToggleGroup.Item>
+						<ToggleGroup.Item value="internal" class="flex-1">
+							<Lock />{t('Members only')}
+						</ToggleGroup.Item>
+						<ToggleGroup.Item value="public" class="flex-1">
+							<Globe />{t('Anyone with the link')}
+						</ToggleGroup.Item>
 					</ToggleGroup.Root>
-					<Field.FieldDescription>{access === 'public' ? t('app.access.public') : t('app.access.internal')}</Field.FieldDescription>
+					<Field.FieldDescription>
+						{access === 'public' ? t('app.access.public') : t('app.access.internal')}
+					</Field.FieldDescription>
 				</Field.Field>
 				{#if error}<Field.FieldError>{error}</Field.FieldError>{/if}
 				<Dialog.Footer>
-					<Button variant="outline" type="button" onclick={() => (open = false)}>{t('Cancel')}</Button>
+					<Button variant="outline" type="button" onclick={() => (open = false)}>
+						{t('Cancel')}
+					</Button>
 					<Button type="submit" disabled={!name.trim()}>{t('Create app')}</Button>
 				</Dialog.Footer>
 			</Field.FieldGroup>

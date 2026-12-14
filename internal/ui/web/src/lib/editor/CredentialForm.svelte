@@ -1,6 +1,6 @@
 <script lang="ts">
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ShieldCheck } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -17,7 +17,13 @@
 		name = '',
 		oncreated,
 		oncancel
-	}: { type?: string; types?: string[]; name?: string; oncreated: (c: Credential) => void; oncancel?: () => void } = $props();
+	}: {
+		type?: string;
+		types?: string[];
+		name?: string;
+		oncreated: (c: Credential) => void;
+		oncancel?: () => void;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	let selType = $state(type || types?.[0] || session.credentialTypes[0]?.name || '');
@@ -28,14 +34,22 @@
 	let error = $state('');
 
 	const ct = $derived(session.credentialTypes.find((c) => c.name === selType));
-	const choices = $derived(types?.length ? session.credentialTypes.filter((c) => types.includes(c.name)) : session.credentialTypes);
+	const choices = $derived(
+		types?.length
+			? session.credentialTypes.filter((c) => types.includes(c.name))
+			: session.credentialTypes
+	);
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
 		error = '';
 		try {
-			const c = await api.post<Credential>(wsPath('/credentials'), { type: selType, name: credName || ct?.displayName, data });
+			const c = await api.post<Credential>(wsPath('/credentials'), {
+				type: selType,
+				name: credName || ct?.displayName,
+				data
+			});
 			toast.success(t('Saved'));
 			oncreated(c);
 		} catch (err) {
@@ -50,9 +64,12 @@
 	{#if !type && choices.length > 1}
 		<Field.Field>
 			<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
-			<NativeSelect.Root id="ct" class="w-full" bind:value={selType} onchange={() => (data = {})}>
-				{#each choices as c}<NativeSelect.Option value={c.name}>{c.displayName}</NativeSelect.Option>{/each}
-			</NativeSelect.Root>
+			<OptionSelect
+				id="ct"
+				bind:value={selType}
+				options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
+				onValueChange={() => (data = {})}
+			/>
 		</Field.Field>
 	{/if}
 	<Field.Field>
@@ -62,10 +79,14 @@
 	{#each ct?.fields ?? [] as f (selType + f.name)}
 		<ParamField spec={f} value={data[f.name] ?? f.default} onchange={(v) => (data[f.name] = v)} />
 	{/each}
-	<p class="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck class="size-3.5" />{t('cred.secure')}</p>
+	<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+		<ShieldCheck class="size-3.5" />{t('cred.secure')}
+	</p>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 	<div class="flex justify-end gap-2">
-		{#if oncancel}<Button variant="ghost" type="button" onclick={oncancel}>{t('Cancel')}</Button>{/if}
+		{#if oncancel}<Button variant="ghost" type="button" onclick={oncancel}>
+				{t('Cancel')}
+			</Button>{/if}
 		<Button type="submit" disabled={busy}>{t('Save')}</Button>
 	</div>
 </form>

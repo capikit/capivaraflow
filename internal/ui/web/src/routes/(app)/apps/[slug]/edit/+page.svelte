@@ -1,10 +1,22 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { ArrowLeft, Plus, Settings2, ExternalLink, Globe, Lock, Check, FilePlus2, Pencil, Trash2 } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		Plus,
+		Settings2,
+		ExternalLink,
+		Globe,
+		Lock,
+		Check,
+		FilePlus2,
+		Pencil,
+		Trash2
+	} from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -81,7 +93,15 @@
 	function addBlock(type: string) {
 		const k = blockKind(type);
 		if (!k || !current) return;
-		const b: AppBlock = { id: Math.random().toString(36).slice(2, 10), type, x: 0, y: bottom(current.blocks), w: k.size.w, h: k.size.h, props: structuredClone(k.props) };
+		const b: AppBlock = {
+			id: Math.random().toString(36).slice(2, 10),
+			type,
+			x: 0,
+			y: bottom(current.blocks),
+			w: k.size.w,
+			h: k.size.h,
+			props: structuredClone(k.props)
+		};
 		setBlocks([...current.blocks, b]);
 		selected = b.id;
 	}
@@ -93,7 +113,11 @@
 	}
 	function duplicate() {
 		if (!current || !block) return;
-		const b = { ...structuredClone($state.snapshot(block)), id: Math.random().toString(36).slice(2, 10), y: block.y + block.h };
+		const b = {
+			...structuredClone($state.snapshot(block)),
+			id: Math.random().toString(36).slice(2, 10),
+			y: block.y + block.h
+		};
 		setBlocks(settle([...current.blocks, b], b.id));
 		selected = b.id;
 	}
@@ -107,7 +131,13 @@
 		if (!app) return;
 		const title = await askText({ title: t('New page'), label: t('Title'), action: t('Add page') });
 		if (!title) return;
-		let path = title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+		let path =
+			title
+				.toLowerCase()
+				.normalize('NFD')
+				.replace(/[̀-ͯ]/g, '')
+				.replace(/[^a-z0-9]+/g, '-')
+				.replace(/^-|-$/g, '') || 'page';
 		while (path === 'edit' || app.pages.some((p) => p.path === path)) path += '-2';
 		const p = { id: Math.random().toString(36).slice(2, 10), title, path, blocks: [] };
 		app.pages.push(p);
@@ -117,7 +147,12 @@
 	async function renamePage(id: string) {
 		const p = app?.pages.find((x) => x.id === id);
 		if (!p) return;
-		const title = await askText({ title: t('Rename page'), label: t('Title'), value: p.title, action: t('Rename') });
+		const title = await askText({
+			title: t('Rename page'),
+			label: t('Title'),
+			value: p.title,
+			action: t('Rename')
+		});
 		if (title) {
 			p.title = title;
 			changed();
@@ -126,7 +161,14 @@
 	async function removePage(id: string) {
 		if (!app || app.pages.length < 2) return;
 		const p = app.pages.find((x) => x.id === id)!;
-		if (!(await confirmAction({ title: t('confirm.delete', { name: p.title }), action: t('Delete'), destructive: true }))) return;
+		if (
+			!(await confirmAction({
+				title: t('confirm.delete', { name: p.title }),
+				action: t('Delete'),
+				destructive: true
+			}))
+		)
+			return;
 		app.pages = app.pages.filter((x) => x.id !== id);
 		pageId = app.pages[0].id;
 		changed();
@@ -137,34 +179,73 @@
 
 <div class="flex h-dvh flex-col bg-background">
 	<header class="flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:px-3">
-		<a href="/apps" class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label={t('Back to apps')} title={t('Back to apps')}><ArrowLeft /></a>
+		<Tip text={t('Back to apps')}>
+			{#snippet trigger(tip)}<a
+					href="/apps"
+					class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+					aria-label={t('Back to apps')}
+					{...tip}
+				>
+					<ArrowLeft />
+				</a>{/snippet}
+		</Tip>
 		{#if app}
 			<h1 class="min-w-0 truncate font-medium">{app.name}</h1>
 			<Badge variant="secondary" class="hidden sm:inline-flex">
 				{#if app.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t('Members only')}{/if}
 			</Badge>
-			<span class="hidden items-center gap-1 text-xs text-muted-foreground sm:flex" aria-live="polite">
-				{#if status === 'saving'}<Spinner />{t('Saving…')}{:else if status === 'saved'}<Check class="size-3.5" />{t('Saved')}{:else}{t('Not saved')}{/if}
+			<span
+				class="hidden items-center gap-1 text-xs text-muted-foreground sm:flex"
+				aria-live="polite"
+			>
+				{#if status === 'saving'}<Spinner />{t('Saving…')}{:else if status === 'saved'}<Check
+						class="size-3.5"
+					/>{t('Saved')}{:else}{t('Not saved')}{/if}
 			</span>
 			<div class="ml-auto flex items-center gap-1.5">
 				{#if editable}
 					<DropdownMenu.Root>
-						<DropdownMenu.Trigger class={buttonVariants({ size: 'sm' })}><Plus data-icon="inline-start" />{t('Add block')}</DropdownMenu.Trigger>
+						<DropdownMenu.Trigger class={buttonVariants({ size: 'sm' })}>
+							<Plus data-icon="inline-start" />{t('Add block')}
+						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-72">
 							<DropdownMenu.Group>
 								{#each BLOCKS as k (k.type)}
 									{@const Icon = k.icon}
 									<DropdownMenu.Item onSelect={() => addBlock(k.type)} class="items-start">
 										<Icon class="mt-0.5 text-layer-apps" />
-										<span class="flex flex-col"><span>{t(k.label)}</span><span class="text-xs text-muted-foreground">{t(k.description)}</span></span>
+										<span class="flex flex-col">
+											<span>{t(k.label)}</span><span class="text-xs text-muted-foreground">
+												{t(k.description)}
+											</span>
+										</span>
 									</DropdownMenu.Item>
 								{/each}
 							</DropdownMenu.Group>
 						</DropdownMenu.Content>
 					</DropdownMenu.Root>
-					<Button variant="outline" size="icon-sm" onclick={() => (settingsOpen = true)} aria-label={t('App settings')} title={t('App settings')}><Settings2 /></Button>
+					<Tip text={t('App settings')}>
+						{#snippet trigger(tip)}<Button
+								variant="outline"
+								size="icon-sm"
+								onclick={() => (settingsOpen = true)}
+								aria-label={t('App settings')}
+								{...tip}
+							>
+								<Settings2 />
+							</Button>{/snippet}
+					</Tip>
 				{/if}
-				<a href="/apps/{app.slug}" target="_blank" rel="noopener" class={buttonVariants({ variant: 'outline', size: 'sm' })}><ExternalLink data-icon="inline-start" /><span class="hidden sm:inline">{t('Open app')}</span></a>
+				<a
+					href="/apps/{app.slug}"
+					target="_blank"
+					rel="noopener"
+					class={buttonVariants({ variant: 'outline', size: 'sm' })}
+				>
+					<ExternalLink data-icon="inline-start" /><span class="hidden sm:inline">
+						{t('Open app')}
+					</span>
+				</a>
 			</div>
 		{/if}
 	</header>
@@ -176,24 +257,42 @@
 			<main class="min-w-0 flex-1 overflow-y-auto">
 				<div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6">
 					<div class="flex items-center gap-2 overflow-x-auto overflow-y-hidden">
-						<Tabs.Root value={current?.id} onValueChange={(v) => { pageId = v; selected = ''; }}>
+						<Tabs.Root
+							value={current?.id}
+							onValueChange={(v) => {
+								pageId = v;
+								selected = '';
+							}}
+						>
 							<Tabs.List>
 								{#each app.pages as p (p.id)}
 									<ContextMenu.Root>
 										<ContextMenu.Trigger>
-											{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>{p.title}</Tabs.Trigger>{/snippet}
+											{#snippet child({ props })}<Tabs.Trigger {...props} value={p.id}>
+													{p.title}
+												</Tabs.Trigger>{/snippet}
 										</ContextMenu.Trigger>
 										<ContextMenu.Content class="w-48">
 											<ContextMenu.Group>
-												<ContextMenu.Item onSelect={() => renamePage(p.id)}><Pencil />{t('Rename')}</ContextMenu.Item>
-												<ContextMenu.Item variant="destructive" disabled={app.pages.length < 2} onSelect={() => removePage(p.id)}><Trash2 />{t('Delete')}</ContextMenu.Item>
+												<ContextMenu.Item onSelect={() => renamePage(p.id)}>
+													<Pencil />{t('Rename')}
+												</ContextMenu.Item>
+												<ContextMenu.Item
+													variant="destructive"
+													disabled={app.pages.length < 2}
+													onSelect={() => removePage(p.id)}
+												>
+													<Trash2 />{t('Delete')}
+												</ContextMenu.Item>
 											</ContextMenu.Group>
 										</ContextMenu.Content>
 									</ContextMenu.Root>
 								{/each}
 							</Tabs.List>
 						</Tabs.Root>
-						{#if editable}<Button variant="ghost" size="sm" onclick={addPage}><FilePlus2 data-icon="inline-start" />{t('Page')}</Button>{/if}
+						{#if editable}<Button variant="ghost" size="sm" onclick={addPage}>
+								<FilePlus2 data-icon="inline-start" />{t('Page')}
+							</Button>{/if}
 					</div>
 					{#if current}
 						{#if !current.blocks.length}
@@ -206,20 +305,34 @@
 									<Empty.Content class="flex-row flex-wrap justify-center">
 										{#each BLOCKS.slice(0, 5) as k (k.type)}
 											{@const Icon = k.icon}
-											<Button variant="outline" size="sm" onclick={() => addBlock(k.type)}><Icon data-icon="inline-start" />{t(k.label)}</Button>
+											<Button variant="outline" size="sm" onclick={() => addBlock(k.type)}>
+												<Icon data-icon="inline-start" />{t(k.label)}
+											</Button>
 										{/each}
 									</Empty.Content>
 								{/if}
 							</Empty.Root>
 						{:else}
-							<AppGrid slug={app.slug} blocks={current.blocks} editable={editable} bind:selected {version} onchange={setBlocks} />
+							<AppGrid
+								slug={app.slug}
+								blocks={current.blocks}
+								{editable}
+								bind:selected
+								{version}
+								onchange={setBlocks}
+							/>
 						{/if}
 					{/if}
 				</div>
 			</main>
 			{#if wide.current && block && editable}
 				<aside class="w-80 shrink-0 overflow-y-auto border-l p-4">
-					{#key block.id}<BlockSettings {block} onchange={setProps} onduplicate={duplicate} onremove={removeBlock} />{/key}
+					{#key block.id}<BlockSettings
+							{block}
+							onchange={setProps}
+							onduplicate={duplicate}
+							onremove={removeBlock}
+						/>{/key}
 				</aside>
 			{/if}
 		</div>
@@ -230,7 +343,12 @@
 	<Sheet.Root open={!!block} onOpenChange={(o) => !o && (selected = '')}>
 		<Sheet.Content side="bottom" class="max-h-[80dvh] overflow-y-auto p-4">
 			<Sheet.Header class="sr-only"><Sheet.Title>{t('Block settings')}</Sheet.Title></Sheet.Header>
-			{#if block}{#key block.id}<BlockSettings {block} onchange={setProps} onduplicate={duplicate} onremove={removeBlock} />{/key}{/if}
+			{#if block}{#key block.id}<BlockSettings
+						{block}
+						onchange={setProps}
+						onduplicate={duplicate}
+						onremove={removeBlock}
+					/>{/key}{/if}
 		</Sheet.Content>
 	</Sheet.Root>
 {/if}
@@ -250,7 +368,9 @@
 				<Field.Field>
 					<Field.FieldLabel for="a-slug">{t('Address')}</Field.FieldLabel>
 					<Input id="a-slug" class="font-mono" bind:value={app.slug} onchange={changed} />
-					<Field.FieldDescription class="font-mono">{location.origin}/apps/{app.slug}</Field.FieldDescription>
+					<Field.FieldDescription class="font-mono">
+						{location.origin}/apps/{app.slug}
+					</Field.FieldDescription>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="a-desc">{t('Description')}</Field.FieldLabel>
@@ -258,17 +378,52 @@
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
-					<ToggleGroup.Root type="single" variant="outline" value={app.access} onValueChange={(v) => { if (v && app) { app.access = v as App['access']; changed(); } }} class="w-full">
-						<ToggleGroup.Item value="internal" class="flex-1"><Lock />{t('Members only')}</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="flex-1"><Globe />{t('Anyone with the link')}</ToggleGroup.Item>
+					<ToggleGroup.Root
+						type="single"
+						variant="outline"
+						value={app.access}
+						onValueChange={(v) => {
+							if (v && app) {
+								app.access = v as App['access'];
+								changed();
+							}
+						}}
+						class="w-full"
+					>
+						<ToggleGroup.Item value="internal" class="flex-1">
+							<Lock />{t('Members only')}
+						</ToggleGroup.Item>
+						<ToggleGroup.Item value="public" class="flex-1">
+							<Globe />{t('Anyone with the link')}
+						</ToggleGroup.Item>
 					</ToggleGroup.Root>
-					<Field.FieldDescription>{app.access === 'public' ? t('app.access.public') : t('app.access.internal')}</Field.FieldDescription>
+					<Field.FieldDescription>
+						{app.access === 'public' ? t('app.access.public') : t('app.access.internal')}
+					</Field.FieldDescription>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="a-accent">{t('Accent colour')}</Field.FieldLabel>
 					<div class="flex items-center gap-2">
-						<Input id="a-accent" type="color" class="w-14 p-1" value={app.theme.accent || '#2f6f4f'} onchange={(e) => { app!.theme.accent = e.currentTarget.value; changed(); }} />
-						{#if app.theme.accent}<Button variant="ghost" size="sm" onclick={() => { app!.theme.accent = ''; changed(); }}>{t('Use the default')}</Button>{/if}
+						<Input
+							id="a-accent"
+							type="color"
+							class="w-14 p-1"
+							value={app.theme.accent || '#2f6f4f'}
+							onchange={(e) => {
+								app!.theme.accent = e.currentTarget.value;
+								changed();
+							}}
+						/>
+						{#if app.theme.accent}<Button
+								variant="ghost"
+								size="sm"
+								onclick={() => {
+									app!.theme.accent = '';
+									changed();
+								}}
+							>
+								{t('Use the default')}
+							</Button>{/if}
 					</div>
 				</Field.Field>
 			</Field.FieldGroup>

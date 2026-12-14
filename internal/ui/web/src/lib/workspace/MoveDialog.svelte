@@ -1,6 +1,6 @@
 <script lang="ts">
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
@@ -10,7 +10,11 @@
 	import { flatTree } from './folders.js';
 
 	// Moves a workflow to another project and/or folder.
-	let { open = $bindable(false), workflow, onmoved }: { open?: boolean; workflow: WorkflowSummary | null; onmoved: () => void } = $props();
+	let {
+		open = $bindable(false),
+		workflow,
+		onmoved
+	}: { open?: boolean; workflow: WorkflowSummary | null; onmoved: () => void } = $props();
 
 	let projects = $state<ProjectSummary[]>([]);
 	let view = $state<ProjectView | null>(null);
@@ -62,18 +66,23 @@
 		<div class="grid gap-4">
 			<label class="grid gap-1.5 text-sm font-medium">
 				{t('Project')}
-				<NativeSelect.Root class="w-full" value={projectId} onchange={(e) => pickProject(e.currentTarget.value)}>
-					{#each projects as p (p.id)}<NativeSelect.Option value={p.id}>{p.name}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
+				<OptionSelect
+					value={projectId}
+					options={projects.map((p) => ({ value: p.id, label: p.name }))}
+					onValueChange={pickProject}
+				/>
 			</label>
 			<label class="grid gap-1.5 text-sm font-medium">
 				{t('Folder')}
-				<NativeSelect.Root class="w-full" bind:value={folderId}>
-					<NativeSelect.Option value="">{t('Project root')}</NativeSelect.Option>
-					{#each flatTree(view?.project.id === projectId ? view.folders : []) as { folder, depth } (folder.id)}
-						<NativeSelect.Option value={folder.id}>{' '.repeat(depth)}{folder.name}</NativeSelect.Option>
-					{/each}
-				</NativeSelect.Root>
+				<OptionSelect
+					bind:value={folderId}
+					options={[
+						{ value: '', label: t('Project root') },
+						...flatTree(view?.project.id === projectId ? view.folders : []).map(
+							({ folder, depth }) => ({ value: folder.id, label: ' '.repeat(depth) + folder.name })
+						)
+					]}
+				/>
 			</label>
 		</div>
 		<Dialog.Footer>

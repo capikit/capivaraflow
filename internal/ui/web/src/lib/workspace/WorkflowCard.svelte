@@ -1,6 +1,16 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
-	import { MoreHorizontal, Trash2, Copy, FolderInput, ExternalLink, Pencil, Power, SquareArrowOutUpRight } from '@lucide/svelte';
+	import {
+		MoreHorizontal,
+		Trash2,
+		Copy,
+		FolderInput,
+		ExternalLink,
+		Pencil,
+		Power,
+		SquareArrowOutUpRight
+	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { toast } from 'svelte-sonner';
@@ -15,7 +25,17 @@
 
 	// One workflow as a row of a list: its steps left to right as they run, its
 	// state and quick actions. Rows stack on phones.
-	let { w, project, onchanged, onmove }: { w: WorkflowSummary; project?: string; onchanged: () => void; onmove?: (w: WorkflowSummary) => void } = $props();
+	let {
+		w,
+		project,
+		onchanged,
+		onmove
+	}: {
+		w: WorkflowSummary;
+		project?: string;
+		onchanged: () => void;
+		onmove?: (w: WorkflowSummary) => void;
+	} = $props();
 
 	async function toggle(w: WorkflowSummary, active: boolean) {
 		if (active && !w.publishedVersionId) {
@@ -32,14 +52,26 @@
 	}
 
 	async function remove(w: WorkflowSummary) {
-		if (!(await confirmAction({ title: t('confirm.delete', { name: w.name }), action: t('Delete'), destructive: true }))) return;
+		if (
+			!(await confirmAction({
+				title: t('confirm.delete', { name: w.name }),
+				action: t('Delete'),
+				destructive: true
+			}))
+		)
+			return;
 		await api.del(wsPath(`/workflows/${w.id}`));
 		toast.success(t('Deleted'));
 		onchanged();
 	}
 
 	async function rename(w: WorkflowSummary) {
-		const name = await askText({ title: t('Rename workflow'), label: t('Name'), value: w.name, action: t('Rename') });
+		const name = await askText({
+			title: t('Rename workflow'),
+			label: t('Name'),
+			value: w.name,
+			action: t('Rename')
+		});
 		if (!name || name === w.name) return;
 		try {
 			await api.patch(wsPath(`/workflows/${w.id}`), { name });
@@ -52,79 +84,134 @@
 	async function duplicate(w: WorkflowSummary) {
 		const full = await api.get<Workflow>(wsPath(`/workflows/${w.id}`));
 		await api.post(wsPath('/workflows'), {
-			name: full.name + ' (copy)', description: full.description, graph: full.graph,
-			projectId: full.projectId, folderId: full.folderId
+			name: full.name + ' (copy)',
+			description: full.description,
+			graph: full.graph,
+			projectId: full.projectId,
+			folderId: full.folderId
 		});
 		onchanged();
 	}
 </script>
 
 <ContextMenu.Root>
-<ContextMenu.Trigger>
-{#snippet child({ props })}
-<div {...props} class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]">
-	<a href="/workflow/{w.id}" class="absolute inset-0" aria-label="{t('Open')} {w.name}"></a>
-	<div class="min-w-0">
-		<div class="truncate text-[15px] font-semibold">{w.name}</div>
-		<div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
-			{#if project}<span class="truncate">{project}</span><span aria-hidden="true">/</span>{/if}
-			{#if w.publishedVersionId}
-				<span class="flex items-center gap-1.5"><span class="size-2 rounded-full {w.active ? 'bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]' : 'bg-muted-foreground/50'}"></span>{w.active ? t('Active') : t('Published, not active')}</span>
-			{:else}
-				<span>{t('Draft')}</span>
-			{/if}
-			<span>{t('Updated {time}', { time: relTime(w.updatedAt) })}</span>
-		</div>
-	</div>
-	<!-- the steps, left to right as they run -->
-	<div class="col-span-2 row-start-2 flex h-7 min-w-0 flex-wrap items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label={t(w.nodeCount === 1 ? '1 step' : '{n} steps', { n: w.nodeCount })}>
-		{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
-			{@const d = nodeType(nt)}
-			{@const Icon = iconFor(d?.icon)}
-			{#if i > 0}<span class="h-px w-2.5 shrink-0 bg-border"></span>{/if}
-			<span class="grid size-7 shrink-0 place-items-center rounded-[5px] border bg-card" style:color={catColor(d?.category)} title={d?.displayName ?? nt}>
-				<Icon class="size-3.5" strokeWidth={2.1} />
-			</span>
-		{/each}
-		{#if (w.nodeTypes?.length ?? 0) > 6}
-			<span class="ml-1 shrink-0 text-xs text-muted-foreground tabular-nums">+{(w.nodeTypes?.length ?? 0) - 6}</span>
-		{/if}
-	</div>
-	<span class="hidden items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground md:flex">
-		{#if w.lastStatus}<StatusDot status={w.lastStatus} />{t('Last run {time}', { time: relTime(w.lastRunAt) })}{:else}{t('Never run')}{/if}
-	</span>
-	<div class="relative z-10 col-start-2 row-start-1 flex items-center gap-1 md:col-start-auto md:row-start-auto">
-		<Switch checked={w.active} disabled={!can('edit')} onCheckedChange={(v) => toggle(w, v)} aria-label={t('Active')} />
+	<ContextMenu.Trigger>
+		{#snippet child({ props })}
+			<div
+				{...props}
+				class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]"
+			>
+				<a href="/workflow/{w.id}" class="absolute inset-0" aria-label="{t('Open')} {w.name}"></a>
+				<div class="min-w-0">
+					<div class="truncate text-[15px] font-semibold">{w.name}</div>
+					<div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+						{#if project}<span class="truncate">{project}</span><span aria-hidden="true">
+								/
+							</span>{/if}
+						{#if w.publishedVersionId}
+							<span class="flex items-center gap-1.5">
+								<span
+									class="size-2 rounded-full {w.active
+										? 'bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]'
+										: 'bg-muted-foreground/50'}"
+								></span>{w.active ? t('Active') : t('Published, not active')}
+							</span>
+						{:else}
+							<span>{t('Draft')}</span>
+						{/if}
+						<span>{t('Updated {time}', { time: relTime(w.updatedAt) })}</span>
+					</div>
+				</div>
+				<!-- the steps, left to right as they run -->
+				<div
+					class="col-span-2 row-start-2 flex h-7 min-w-0 flex-wrap items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto"
+					aria-label={t(w.nodeCount === 1 ? '1 step' : '{n} steps', { n: w.nodeCount })}
+				>
+					{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
+						{@const d = nodeType(nt)}
+						{@const Icon = iconFor(d?.icon)}
+						{#if i > 0}<span class="h-px w-2.5 shrink-0 bg-border"></span>{/if}
+						<Tip text={d?.displayName ?? nt}>
+							{#snippet trigger(tip)}<span
+									class="grid size-7 shrink-0 place-items-center rounded-[5px] border bg-card"
+									style:color={catColor(d?.category)}
+									{...tip}
+								>
+									<Icon class="size-3.5" strokeWidth={2.1} />
+								</span>{/snippet}
+						</Tip>
+					{/each}
+					{#if (w.nodeTypes?.length ?? 0) > 6}
+						<span class="ml-1 shrink-0 text-xs text-muted-foreground tabular-nums">
+							+{(w.nodeTypes?.length ?? 0) - 6}
+						</span>
+					{/if}
+				</div>
+				<span
+					class="hidden items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground md:flex"
+				>
+					{#if w.lastStatus}<StatusDot status={w.lastStatus} />{t('Last run {time}', {
+							time: relTime(w.lastRunAt)
+						})}{:else}{t('Never run')}{/if}
+				</span>
+				<div
+					class="relative z-10 col-start-2 row-start-1 flex items-center gap-1 md:col-start-auto md:row-start-auto"
+				>
+					<Switch
+						checked={w.active}
+						disabled={!can('edit')}
+						onCheckedChange={(v) => toggle(w, v)}
+						aria-label={t('Active')}
+					/>
+					{#if can('edit')}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger
+								class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+								aria-label={t('More')}
+							>
+								<MoreHorizontal class="size-4" />
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="end">
+								<DropdownMenu.Group>
+									<DropdownMenu.Item onclick={() => duplicate(w)}>
+										<Copy />{t('Duplicate')}
+									</DropdownMenu.Item>
+									{#if onmove}<DropdownMenu.Item onclick={() => onmove(w)}>
+											<FolderInput />{t('Move to…')}
+										</DropdownMenu.Item>{/if}
+									<DropdownMenu.Item variant="destructive" onclick={() => remove(w)}>
+										<Trash2 />{t('Delete')}
+									</DropdownMenu.Item>
+								</DropdownMenu.Group>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					{/if}
+				</div>
+			</div>
+		{/snippet}
+	</ContextMenu.Trigger>
+	<ContextMenu.Content class="w-56">
+		<ContextMenu.Label class="truncate">{w.name}</ContextMenu.Label>
+		<ContextMenu.Item onSelect={() => goto(`/workflow/${w.id}`)}>
+			<ExternalLink />{t('Open')}
+		</ContextMenu.Item>
+		<ContextMenu.Item onSelect={() => window.open(`/workflow/${w.id}`, '_blank', 'noopener')}>
+			<SquareArrowOutUpRight />{t('Open in a new tab')}
+		</ContextMenu.Item>
 		{#if can('edit')}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={t('More')}>
-					<MoreHorizontal class="size-4" />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end">
-					<DropdownMenu.Group>
-						<DropdownMenu.Item onclick={() => duplicate(w)}><Copy />{t('Duplicate')}</DropdownMenu.Item>
-						{#if onmove}<DropdownMenu.Item onclick={() => onmove(w)}><FolderInput />{t('Move to…')}</DropdownMenu.Item>{/if}
-						<DropdownMenu.Item variant="destructive" onclick={() => remove(w)}><Trash2 />{t('Delete')}</DropdownMenu.Item>
-					</DropdownMenu.Group>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			<ContextMenu.Separator />
+			<ContextMenu.Item onSelect={() => toggle(w, !w.active)}>
+				<Power />{w.active ? t('Deactivate') : t('Activate')}
+			</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => rename(w)}><Pencil />{t('Rename')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => duplicate(w)}><Copy />{t('Duplicate')}</ContextMenu.Item>
+			{#if onmove}<ContextMenu.Item onSelect={() => onmove(w)}>
+					<FolderInput />{t('Move to…')}
+				</ContextMenu.Item>{/if}
+			<ContextMenu.Separator />
+			<ContextMenu.Item variant="destructive" onSelect={() => remove(w)}>
+				<Trash2 />{t('Delete')}
+			</ContextMenu.Item>
 		{/if}
-	</div>
-</div>
-{/snippet}
-</ContextMenu.Trigger>
-<ContextMenu.Content class="w-56">
-	<ContextMenu.Label class="truncate">{w.name}</ContextMenu.Label>
-	<ContextMenu.Item onSelect={() => goto(`/workflow/${w.id}`)}><ExternalLink />{t('Open')}</ContextMenu.Item>
-	<ContextMenu.Item onSelect={() => window.open(`/workflow/${w.id}`, '_blank', 'noopener')}><SquareArrowOutUpRight />{t('Open in a new tab')}</ContextMenu.Item>
-	{#if can('edit')}
-		<ContextMenu.Separator />
-		<ContextMenu.Item onSelect={() => toggle(w, !w.active)}><Power />{w.active ? t('Deactivate') : t('Activate')}</ContextMenu.Item>
-		<ContextMenu.Item onSelect={() => rename(w)}><Pencil />{t('Rename')}</ContextMenu.Item>
-		<ContextMenu.Item onSelect={() => duplicate(w)}><Copy />{t('Duplicate')}</ContextMenu.Item>
-		{#if onmove}<ContextMenu.Item onSelect={() => onmove(w)}><FolderInput />{t('Move to…')}</ContextMenu.Item>{/if}
-		<ContextMenu.Separator />
-		<ContextMenu.Item variant="destructive" onSelect={() => remove(w)}><Trash2 />{t('Delete')}</ContextMenu.Item>
-	{/if}
-</ContextMenu.Content>
+	</ContextMenu.Content>
 </ContextMenu.Root>

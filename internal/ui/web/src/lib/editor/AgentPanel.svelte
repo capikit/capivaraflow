@@ -1,8 +1,21 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { tick } from 'svelte';
 	import {
-		ArrowUp, Square, Sparkles, ChevronRight, Check, X, Loader, MoreHorizontal, Trash2, Settings2, Brain,
-		BookOpenText, FlaskConical, ShieldCheck
+		ArrowUp,
+		Square,
+		Sparkles,
+		ChevronRight,
+		Check,
+		X,
+		Loader,
+		MoreHorizontal,
+		Trash2,
+		Settings2,
+		Brain,
+		BookOpenText,
+		FlaskConical,
+		ShieldCheck
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -23,18 +36,22 @@
 	let stick = true;
 
 	const modes: AgentMode[] = ['plan', 'ask', 'auto'];
-	const provider = $derived(session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]);
+	const provider = $derived(
+		session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]
+	);
 
 	// Tool results arrive as separate "user" messages; index them by call id
 	// so each call line can show its outcome.
 	const results = $derived.by(() => {
 		const m = new Map<string, Part>();
-		for (const msg of ed.messages) for (const p of msg.parts) if (p.type === 'tool_result' && p.id) m.set(p.id, p);
+		for (const msg of ed.messages)
+			for (const p of msg.parts) if (p.type === 'tool_result' && p.id) m.set(p.id, p);
 		return m;
 	});
 	const persistedCalls = $derived.by(() => {
 		const s = new Set<string>();
-		for (const msg of ed.messages) for (const p of msg.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
+		for (const msg of ed.messages)
+			for (const p of msg.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
 		return s;
 	});
 	const roles: SubagentRole[] = ['researcher', 'tester', 'reviewer'];
@@ -45,7 +62,14 @@
 		const live = p.id ? ed.subagents[p.id] : undefined;
 		if (live) return live;
 		const input = (p.input ?? {}) as Record<string, any>;
-		return input.role ? { role: input.role, title: input.title, status: r ? (r.isError ? 'error' : 'done') : 'running', steps: [] } : null;
+		return input.role
+			? {
+					role: input.role,
+					title: input.title,
+					status: r ? (r.isError ? 'error' : 'done') : 'running',
+					steps: []
+				}
+			: null;
 	}
 	function liveStatus(p: Part): string | undefined {
 		if (!p.id || results.has(p.id) || !ed.busy) return undefined;
@@ -59,11 +83,19 @@
 		localStorage.setItem('llmflow.subagents', JSON.stringify(next));
 	}
 	const visible = $derived(
-		ed.messages.filter((m) => m.parts.some((p) => !p.hidden && (p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking')))
+		ed.messages.filter((m) =>
+			m.parts.some(
+				(p) => !p.hidden && (p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking')
+			)
+		)
 	);
 
 	$effect(() => {
-		ed.messages.length; ed.streamText; ed.tools.length; ed.pending.length; ed.thinking;
+		ed.messages.length;
+		ed.streamText;
+		ed.tools.length;
+		ed.pending.length;
+		ed.thinking;
 		if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
 	});
 	// Keep the newest text in view while it is being revealed.
@@ -91,8 +123,10 @@
 	function toolLabel(p: Part): string {
 		const input = (p.input ?? {}) as Record<string, any>;
 		if (p.name === 'apply_patch' && input.summary) return input.summary;
-		if (p.name === 'get_node_type' && input.type) return `${t('tool.get_node_type')}: ${input.type}`;
-		if (p.name === 'search_node_types' && input.query) return `${t('tool.search_node_types')}: “${input.query}”`;
+		if (p.name === 'get_node_type' && input.type)
+			return `${t('tool.get_node_type')}: ${input.type}`;
+		if (p.name === 'search_node_types' && input.query)
+			return `${t('tool.search_node_types')}: “${input.query}”`;
 		if (p.name === 'fetch_url' && input.url) return `${t('tool.fetch_url')}: ${input.url}`;
 		// Tools without a label of their own (new ones, or from a coding tool) get a plain one.
 		const label = t('tool.' + p.name);
@@ -135,8 +169,14 @@
 		</span>
 		<span class="min-w-0 {p.name === 'apply_patch' ? 'text-foreground' : ''}">
 			{toolLabel(p)}
-			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">· {t('status.' + rs)}</span>{/if}
-			{#if r?.isError && r.content}<span class="block truncate text-destructive/80" title={r.content}>{r.content}</span>{/if}
+			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">
+					· {t('status.' + rs)}
+				</span>{/if}
+			{#if r?.isError && r.content}<Tip text={r.content}>
+					{#snippet trigger(tip)}<span class="block truncate text-destructive/80" {...tip}>
+							{r.content}
+						</span>{/snippet}
+				</Tip>{/if}
 		</span>
 	</div>
 {/snippet}
@@ -148,9 +188,22 @@
 		{@const st = liveStatus(p) ? 'running' : rec.status}
 		<div class="rounded-lg border bg-background/60 text-[12.5px]">
 			<div class="flex items-center gap-2 px-2.5 py-1.5">
-				<span class="grid size-5 shrink-0 place-items-center rounded bg-agent-soft"><Icon class="size-3 text-agent" /></span>
-				<span class="min-w-0 flex-1 truncate"><span class="font-medium text-foreground">{t('role.' + rec.role)}</span>{#if rec.title}<span class="text-muted-foreground">: {rec.title}</span>{/if}</span>
-				{#if rec.model}<span class="max-w-28 shrink-0 truncate font-mono text-[10.5px] text-muted-foreground" title={rec.model}>{rec.model}</span>{/if}
+				<span class="grid size-5 shrink-0 place-items-center rounded bg-agent-soft">
+					<Icon class="size-3 text-agent" />
+				</span>
+				<span class="min-w-0 flex-1 truncate">
+					<span class="font-medium text-foreground">
+						{t('role.' + rec.role)}
+					</span>{#if rec.title}<span class="text-muted-foreground">: {rec.title}</span>{/if}
+				</span>
+				{#if rec.model}<Tip text={rec.model}>
+						{#snippet trigger(tip)}<span
+								class="max-w-28 shrink-0 truncate font-mono text-[10.5px] text-muted-foreground"
+								{...tip}
+							>
+								{rec.model}
+							</span>{/snippet}
+					</Tip>{/if}
 				{#if st === 'running'}<Loader class="size-3.5 shrink-0 animate-spin text-agent" />
 				{:else if st === 'error'}<X class="size-3.5 shrink-0 text-destructive" />
 				{:else}<Check class="size-3.5 shrink-0 opacity-60" />{/if}
@@ -158,14 +211,23 @@
 			{#if rec.steps.length || rec.report}
 				<div class="grid gap-0.5 border-t px-2.5 py-1.5">
 					{#each rec.steps as s (s.id)}
-						{@render toolLine({ type: 'tool_call', name: s.name, id: '' }, s.status === 'running' ? 'running' : s.status)}
+						{@render toolLine(
+							{ type: 'tool_call', name: s.name, id: '' },
+							s.status === 'running' ? 'running' : s.status
+						)}
 					{/each}
 					{#if rec.report}
 						<details class="group mt-0.5">
-							<summary class="flex cursor-pointer list-none items-center gap-1 text-muted-foreground select-none hover:text-foreground">
-								<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" />{t('Report')}
+							<summary
+								class="flex cursor-pointer list-none items-center gap-1 text-muted-foreground select-none hover:text-foreground"
+							>
+								<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" />{t(
+									'Report'
+								)}
 							</summary>
-							<div class="prose-agent mt-1 border-l-2 pl-3 text-[12.5px] leading-relaxed">{@html markdown(rec.report)}</div>
+							<div class="prose-agent mt-1 border-l-2 pl-3 text-[12.5px] leading-relaxed">
+								{@html markdown(rec.report)}
+							</div>
 						</details>
 					{/if}
 				</div>
@@ -177,22 +239,38 @@
 {#snippet message(m: ChatMessage)}
 	{@const fresh = ed.fresh.get(m.id)}
 	{#if m.role === 'user'}
-		{@const txt = m.parts.filter((p) => p.type === 'text' && !p.hidden).map((p) => p.text).join('\n')}
+		{@const txt = m.parts
+			.filter((p) => p.type === 'text' && !p.hidden)
+			.map((p) => p.text)
+			.join('\n')}
 		{#if txt}
-			<div class="ml-10 max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground">{txt}</div>
+			<div
+				class="ml-10 max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground"
+			>
+				{txt}
+			</div>
 		{/if}
 	{:else}
 		<div class="grid min-w-0 gap-1.5">
 			{#each m.parts as p}
 				{#if p.type === 'thinking' && p.text}
 					<details class="group text-[12.5px] text-muted-foreground">
-						<summary class="flex cursor-pointer list-none items-center gap-1.5 select-none hover:text-foreground">
-							<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" /><Brain class="size-3.5" />{t('Thinking')}
+						<summary
+							class="flex cursor-pointer list-none items-center gap-1.5 select-none hover:text-foreground"
+						>
+							<ChevronRight class="size-3.5 transition-transform group-open:rotate-90" /><Brain
+								class="size-3.5"
+							/>{t('Thinking')}
 						</summary>
 						<div class="mt-1 border-l-2 pl-3 whitespace-pre-wrap">{p.text}</div>
 					</details>
 				{:else if p.type === 'text' && p.text && !p.hidden}
-					<StreamingText text={p.text} animate={fresh !== undefined} start={p === m.parts.find((x) => x.type === 'text') ? (fresh ?? 0) : 0} onprogress={follow} />
+					<StreamingText
+						text={p.text}
+						animate={fresh !== undefined}
+						start={p === m.parts.find((x) => x.type === 'text') ? (fresh ?? 0) : 0}
+						onprogress={follow}
+					/>
 				{:else if p.type === 'tool_call' && p.name === 'delegate_task'}
 					{@render subagent(p)}
 				{:else if p.type === 'tool_call'}
@@ -205,46 +283,81 @@
 
 <aside class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
 	<header class="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-		<span class="grid size-6 place-items-center rounded-md bg-agent-soft"><Sparkles class="size-3.5 text-agent" /></span>
+		<span class="grid size-6 place-items-center rounded-md bg-agent-soft">
+			<Sparkles class="size-3.5 text-agent" />
+		</span>
 		<span class="text-sm font-semibold">{t('Assistant')}</span>
 		<div class="flex-1"></div>
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class="flex h-7 max-w-40 items-center gap-1 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent" aria-label={t('Model')}>
-				<Settings2 class="size-3.5 shrink-0" /><span class="truncate">{ed.model || provider?.defaultModel || provider?.name || '—'}</span>
+			<DropdownMenu.Trigger
+				class="flex h-7 max-w-40 items-center gap-1 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent"
+				aria-label={t('Model')}
+			>
+				<Settings2 class="size-3.5 shrink-0" /><span class="truncate">
+					{ed.model || provider?.defaultModel || provider?.name || '—'}
+				</span>
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end" class="w-64">
 				{#each groupProviders(session.providers) as g, gi (g.access)}
 					{#if gi > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t(g.title)}</DropdownMenu.Label>
+					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+						{t(g.title)}
+					</DropdownMenu.Label>
 					{#each g.items as p (p.id)}
-						<DropdownMenu.Item onclick={() => setProvider(p.id)} disabled={p.installed === false} title={p.installed === false ? t('provider.notInstalled') : undefined}>
-							<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+						<DropdownMenu.Item onclick={() => setProvider(p.id)} disabled={p.installed === false}>
+							<span class="flex-1 truncate">
+								{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+									{p.installed === false ? t('provider.notInstalled') : p.defaultModel}
+								</span>
+							</span>
 							{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
 						</DropdownMenu.Item>
 					{/each}
 				{/each}
-				{#if !session.providers.length}<DropdownMenu.Item disabled>{t('No AI provider configured')}</DropdownMenu.Item>{/if}
+				{#if !session.providers.length}<DropdownMenu.Item disabled>
+						{t('No AI provider configured')}
+					</DropdownMenu.Item>{/if}
 				{#if session.providers.length}
 					<DropdownMenu.Separator />
-					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t('Subagents')}</DropdownMenu.Label>
+					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+						{t('Subagents')}
+					</DropdownMenu.Label>
 					{#each roles as role}
-						{@const pick = session.providers.find((x) => x.id === ed.subagentModels[role]?.providerId)}
+						{@const pick = session.providers.find(
+							(x) => x.id === ed.subagentModels[role]?.providerId
+						)}
 						{@const Icon = roleIcon[role]}
 						<DropdownMenu.Sub>
-							<DropdownMenu.SubTrigger title={t('role.' + role + '.d')}>
+							<DropdownMenu.SubTrigger>
 								<Icon class="size-4 text-muted-foreground" />
 								<span class="flex-1">{t('role.' + role)}</span>
-								<span class="max-w-24 truncate text-xs text-muted-foreground">{pick?.name ?? t('Same as assistant')}</span>
+								<span class="max-w-24 truncate text-xs text-muted-foreground">
+									{pick?.name ?? t('Same as assistant')}
+								</span>
 							</DropdownMenu.SubTrigger>
 							<DropdownMenu.SubContent class="w-56">
+								<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
+									{t('role.' + role + '.d')}
+								</DropdownMenu.Label>
 								<DropdownMenu.Item onclick={() => setSubagent(role, '')}>
-									<span class="flex-1">{t('Same as assistant')}</span>{#if !pick}<Check class="size-4" />{/if}
+									<span class="flex-1">{t('Same as assistant')}</span>{#if !pick}<Check
+											class="size-4"
+										/>{/if}
 								</DropdownMenu.Item>
 								{#each groupProviders(session.providers) as g (g.access)}
-									<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">{t(g.title)}</DropdownMenu.Label>
+									<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+										{t(g.title)}
+									</DropdownMenu.Label>
 									{#each g.items as p (p.id)}
-										<DropdownMenu.Item onclick={() => setSubagent(role, p.id)} disabled={p.installed === false}>
-											<span class="flex-1 truncate">{p.name}<span class="ml-1.5 text-xs text-muted-foreground">{p.defaultModel}</span></span>
+										<DropdownMenu.Item
+											onclick={() => setSubagent(role, p.id)}
+											disabled={p.installed === false}
+										>
+											<span class="flex-1 truncate">
+												{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+													{p.defaultModel}
+												</span>
+											</span>
 											{#if pick?.id === p.id}<Check class="size-4" />{/if}
 										</DropdownMenu.Item>
 									{/each}
@@ -254,21 +367,36 @@
 					{/each}
 				{/if}
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => (location.href = '/settings')}>{t('AI providers')}</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => (location.href = '/settings')}>
+					{t('AI providers')}
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label="More"><MoreHorizontal class="size-4" /></DropdownMenu.Trigger>
+			<DropdownMenu.Trigger
+				class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+				aria-label="More"
+			>
+				<MoreHorizontal class="size-4" />
+			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
-				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}><Trash2 class="size-4" />{t('Clear conversation')}</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}>
+					<Trash2 class="size-4" />{t('Clear conversation')}
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</header>
 
-	<div bind:this={scroller} onscroll={onScroll} class="scrollbar-thin min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4">
+	<div
+		bind:this={scroller}
+		onscroll={onScroll}
+		class="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4"
+	>
 		<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
 			{#if !visible.length && !ed.busy}
-				<p class="mt-6 text-center text-[13px] text-balance text-muted-foreground">{t('chat.empty')}</p>
+				<p class="mt-6 text-center text-[13px] text-balance text-muted-foreground">
+					{t('chat.empty')}
+				</p>
 			{/if}
 			{#each visible as m (m.id)}
 				{@render message(m)}
@@ -277,17 +405,27 @@
 			{#if ed.busy}
 				<div class="grid gap-1.5">
 					{#if ed.thinking && !ed.streamText}
-						<div class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic">{ed.thinking.slice(-400)}</div>
+						<div
+							class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic"
+						>
+							{ed.thinking.slice(-400)}
+						</div>
 					{/if}
 					{#if ed.streamText}
-						<StreamingText text={ed.streamText} onprogress={(n) => ((ed.streamShown = n), follow())} />
+						<StreamingText
+							text={ed.streamText}
+							onprogress={(n) => ((ed.streamShown = n), follow())}
+						/>
 					{/if}
 					{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
 						{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
 					{/each}
 					{#if !ed.pending.length}
 						<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
-							<span class="size-2 rounded-full bg-agent agent-breathe"></span>{ed.thinking && !ed.streamText ? t('Thinking') : t('Working')}…
+							<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.thinking &&
+							!ed.streamText
+								? t('Thinking')
+								: t('Working')}…
 						</div>
 					{/if}
 				</div>
@@ -298,7 +436,11 @@
 			{/each}
 
 			{#if ed.agentError}
-				<div class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive">{ed.agentError}</div>
+				<div
+					class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive"
+				>
+					{ed.agentError}
+				</div>
 			{/if}
 		</div>
 	</div>
@@ -309,7 +451,9 @@
 				<div class="mb-2 rounded-lg border bg-muted/40 p-3 text-[12.5px]">
 					<div class="font-medium">{t('No AI provider configured')}</div>
 					<div class="mt-0.5 text-muted-foreground">{t('provider.missing.body')}</div>
-					<a href="/settings" class="mt-2 inline-block font-medium underline underline-offset-2">{t('Open settings')}</a>
+					<a href="/settings" class="mt-2 inline-block font-medium underline underline-offset-2">
+						{t('Open settings')}
+					</a>
 				</div>
 			{/if}
 			<div class="rounded-xl border bg-background transition-colors focus-within:border-agent/60">
@@ -319,23 +463,51 @@
 					rows="3"
 					class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] placeholder:text-muted-foreground focus:ring-0"
 					placeholder={t('chat.placeholder')}
-					aria-label={t('chat.placeholder')}
-				></textarea>
+					aria-label={t('chat.placeholder')}></textarea>
 				<div class="flex items-center gap-2 px-2 pb-2">
-					<ToggleGroup.Root type="single" size="sm" value={ed.mode} onValueChange={(v) => v && setMode(v as AgentMode)} aria-label={t('Mode')} class="rounded-lg bg-muted p-0.5">
+					<ToggleGroup.Root
+						type="single"
+						size="sm"
+						value={ed.mode}
+						onValueChange={(v) => v && setMode(v as AgentMode)}
+						aria-label={t('Mode')}
+						class="rounded-lg bg-muted p-0.5"
+					>
 						{#each modes as m}
-							<ToggleGroup.Item value={m} title={t('mode.' + m + '.d')} class="h-6 rounded-md px-2 text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs">{t('mode.' + m)}</ToggleGroup.Item>
+							<ToggleGroup.Item
+								value={m}
+								class="h-6 rounded-md px-2 text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs"
+							>
+								<Tip text={t('mode.' + m + '.d')}>
+									{#snippet trigger(tip)}<span {...tip}>{t('mode.' + m)}</span>{/snippet}
+								</Tip>
+							</ToggleGroup.Item>
 						{/each}
 					</ToggleGroup.Root>
 					<div class="flex-1"></div>
 					{#if ed.busy}
-						<Button size="icon-sm" variant="secondary" class="rounded-full" onclick={() => ed.stopAgent()} aria-label={t('Stop')}><Square class="size-3 fill-current" /></Button>
+						<Button
+							size="icon-sm"
+							variant="secondary"
+							class="rounded-full"
+							onclick={() => ed.stopAgent()}
+							aria-label={t('Stop')}
+						>
+							<Square class="size-3 fill-current" />
+						</Button>
 					{:else}
-						<Button size="icon-sm" class="rounded-full" disabled={!text.trim() || !session.providers.length} onclick={() => submit()} aria-label={t('Send')}><ArrowUp /></Button>
+						<Button
+							size="icon-sm"
+							class="rounded-full"
+							disabled={!text.trim() || !session.providers.length}
+							onclick={() => submit()}
+							aria-label={t('Send')}
+						>
+							<ArrowUp />
+						</Button>
 					{/if}
 				</div>
 			</div>
 		</div>
 	{/if}
 </aside>
-

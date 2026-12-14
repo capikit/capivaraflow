@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
@@ -17,14 +18,21 @@
 	let more = $state(true);
 
 	async function load(reset = true) {
-		const before = !reset && list?.length ? `&before=${encodeURIComponent(list[list.length - 1].createdAt)}` : '';
-		const page = await api.get<ExecutionSummary[]>(wsPath(`/executions?limit=50&status=${status}${before}`));
+		const before =
+			!reset && list?.length
+				? `&before=${encodeURIComponent(list[list.length - 1].createdAt)}`
+				: '';
+		const page = await api.get<ExecutionSummary[]>(
+			wsPath(`/executions?limit=50&status=${status}${before}`)
+		);
 		list = reset ? page : [...(list ?? []), ...page];
 		more = page.length === 50;
 	}
 	onMount(() => load());
 	const took = (e: ExecutionSummary) =>
-		e.startedAt && e.finishedAt ? duration(new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime()) : '';
+		e.startedAt && e.finishedAt
+			? duration(new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime())
+			: '';
 </script>
 
 <svelte:head><title>{t('Executions')} · llmflow</title></svelte:head>
@@ -32,8 +40,23 @@
 <div class="h-full overflow-y-auto">
 	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
 		<header class="flex flex-wrap items-end justify-between gap-4">
-			<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Executions')}</h1>
-			<ToggleGroup.Root type="single" variant="outline" size="sm" value={status || 'all'} onValueChange={(v) => { if (!v) return; status = v === 'all' ? '' : v; load(); }} aria-label={t('Status')}>
+			<h1
+				class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+			>
+				{t('Executions')}
+			</h1>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				size="sm"
+				value={status || 'all'}
+				onValueChange={(v) => {
+					if (!v) return;
+					status = v === 'all' ? '' : v;
+					load();
+				}}
+				aria-label={t('Status')}
+			>
 				{#each ['all', 'success', 'error', 'running'] as s}
 					<ToggleGroup.Item value={s}>{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
 				{/each}
@@ -55,7 +78,12 @@
 				{#each list as e (e.id)}
 					<li class="relative px-4 py-3">
 						<div class="flex items-center gap-3">
-							<a href="/workflow/{e.workflowId}?execution={e.id}" class="min-w-0 flex-1 truncate text-sm font-medium after:absolute after:inset-0">{e.workflowName || '—'}</a>
+							<a
+								href="/workflow/{e.workflowId}?execution={e.id}"
+								class="min-w-0 flex-1 truncate text-sm font-medium after:absolute after:inset-0"
+							>
+								{e.workflowName || '—'}
+							</a>
 							<StatusDot status={e.status} label />
 						</div>
 						<div class="mt-0.5 flex gap-2 text-xs text-muted-foreground">
@@ -63,7 +91,9 @@
 							{#if took(e)}<span class="tabular-nums">{took(e)}</span>{/if}
 							<span class="truncate">{t('mode.' + e.mode)}</span>
 						</div>
-						{#if e.error}<div class="mt-1 line-clamp-2 text-xs break-words text-destructive">{e.error}</div>{/if}
+						{#if e.error}<div class="mt-1 line-clamp-2 text-xs break-words text-destructive">
+								{e.error}
+							</div>{/if}
 					</li>
 				{/each}
 			</ul>
@@ -82,20 +112,44 @@
 						{#each list as e (e.id)}
 							<Table.Row class="relative">
 								<Table.Cell class="px-4 font-medium">
-									<a href="/workflow/{e.workflowId}?execution={e.id}" class="after:absolute after:inset-0">{e.workflowName || '—'}</a>
-									{#if e.error}<div class="max-w-md truncate text-xs font-normal text-destructive" title={e.error}>{e.error}</div>{/if}
+									<a
+										href="/workflow/{e.workflowId}?execution={e.id}"
+										class="after:absolute after:inset-0"
+									>
+										{e.workflowName || '—'}
+									</a>
+									{#if e.error}<Tip text={e.error}>
+											{#snippet trigger(tip)}<div
+													class="max-w-md truncate text-xs font-normal text-destructive"
+													{...tip}
+												>
+													{e.error}
+												</div>{/snippet}
+										</Tip>{/if}
 								</Table.Cell>
 								<Table.Cell><StatusDot status={e.status} label /></Table.Cell>
-								<Table.Cell class="hidden text-muted-foreground sm:table-cell">{t('mode.' + e.mode)}</Table.Cell>
-								<Table.Cell class="text-muted-foreground" title={new Date(e.createdAt).toLocaleString()}>{relTime(e.createdAt)}</Table.Cell>
-								<Table.Cell class="hidden pr-4 text-right text-muted-foreground tabular-nums sm:table-cell">{took(e)}</Table.Cell>
+								<Table.Cell class="hidden text-muted-foreground sm:table-cell">
+									{t('mode.' + e.mode)}
+								</Table.Cell>
+								<Tip text={new Date(e.createdAt).toLocaleString()}>
+									{#snippet trigger(tip)}<Table.Cell class="text-muted-foreground" {...tip}>
+											{relTime(e.createdAt)}
+										</Table.Cell>{/snippet}
+								</Tip>
+								<Table.Cell
+									class="hidden pr-4 text-right text-muted-foreground tabular-nums sm:table-cell"
+								>
+									{took(e)}
+								</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>
 				</Table.Root>
 			</div>
 			{#if more}
-				<div class="mt-4 text-center"><Button variant="ghost" size="sm" onclick={() => load(false)}>{t('Load more')}</Button></div>
+				<div class="mt-4 text-center">
+					<Button variant="ghost" size="sm" onclick={() => load(false)}>{t('Load more')}</Button>
+				</div>
 			{/if}
 		{/if}
 	</div>

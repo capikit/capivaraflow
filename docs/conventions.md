@@ -50,7 +50,9 @@ rules:
   | Empty states | `Empty` |
   | Loading placeholders | `Skeleton` |
   | Toasts | `svelte-sonner` |
-  | Text, selects, long text | `Input`, `NativeSelect`, `Textarea` (no raw `<input>`/`<select>`) |
+  | Text, long text | `Input`, `Textarea` (no raw `<input>`) |
+  | One choice from a list | `OptionSelect` (`lib/components/OptionSelect.svelte`, built on shadcn `Select`); never `NativeSelect` or `<select>` |
+  | Hint on hover or focus | `Tip` (`lib/components/Tip.svelte`, built on shadcn `Tooltip`); never the `title` attribute. Inside menus, show the hint as text in the menu |
   | Grids of records | `Table` on desktop, `Item` cards on phones |
   | Right-click actions | `ContextMenu`, always mirrored by a visible control |
   | Confirmations and short questions | `confirmAction` / `askText` from `lib/ask` (AlertDialog and Dialog); never the browser's `confirm()` or `prompt()` |
