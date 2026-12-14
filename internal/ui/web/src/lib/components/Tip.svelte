@@ -13,12 +13,20 @@
 		side?: 'top' | 'right' | 'bottom' | 'left';
 		trigger: Snippet<[Record<string, unknown>]>;
 	} = $props();
+
+	// The trigger's own onclick only closes the tooltip; spread after an
+	// element's onclick it would replace the element's handler, so buttons
+	// with a tooltip would stop working. Pressing still hides it on pointer down.
+	function withoutClick(props: Record<string, unknown>) {
+		const { onclick: _, ...rest } = props;
+		return rest;
+	}
 </script>
 
 {#if text}
 	<Tooltip.Root>
 		<Tooltip.Trigger>
-			{#snippet child({ props })}{@render trigger(props)}{/snippet}
+			{#snippet child({ props })}{@render trigger(withoutClick(props))}{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Content {side} class="whitespace-pre-line">{text}</Tooltip.Content>
 	</Tooltip.Root>
