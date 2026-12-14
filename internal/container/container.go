@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"time"
 
 	"llmflow/internal/oci"
@@ -180,6 +181,14 @@ type VolumeInfo struct {
 
 // ErrVolumeInUse means a container still mounts the volume.
 var ErrVolumeInUse = errors.New("a container still uses this volume")
+
+// VolumeFiles is implemented by engines whose volumes llmflow can read, so
+// apps can show files that jobs wrote.
+type VolumeFiles interface {
+	// OpenVolumeFile opens a file inside a named volume; the path cannot
+	// leave the volume, also through links.
+	OpenVolumeFile(name, path string) (*os.File, error)
+}
 
 // VolumeStore is implemented by engines that keep named volumes.
 type VolumeStore interface {

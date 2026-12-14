@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/apps/{slug}", s.serveApp)
 		r.Get("/apps/{slug}/blocks/{block}/data", s.blockData)
+		r.Get("/apps/{slug}/blocks/{block}/file", s.blockFile)
 		r.Post("/apps/{slug}/blocks/{block}/submit", s.submitForm)
 		r.Post("/apps/{slug}/blocks/{block}/press", s.pressButton)
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Volumes lists the built-in engine's named volumes with their size.
@@ -66,4 +67,17 @@ func (n *Native) RemoveVolume(ctx context.Context, name string) error {
 	}
 	n.mu.Unlock()
 	return os.RemoveAll(path)
+}
+
+// OpenVolumeFile opens a file inside a named volume. os.OpenInRoot keeps the
+// path and any link a container left there inside the volume.
+func (n *Native) OpenVolumeFile(name, path string) (*os.File, error) {
+	if !nameRe.MatchString(name) {
+		return nil, ErrNotFound
+	}
+	f, err := os.OpenInRoot(filepath.Join(n.root, "volumes", name), strings.TrimPrefix(filepath.Clean("/"+path), "/"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNotFound
+	}
+	return f, err
 }

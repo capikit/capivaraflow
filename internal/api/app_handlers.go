@@ -239,6 +239,10 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "this block does not exist")
 		return
 	}
+	if b.Type == "video" {
+		s.videoData(w, r, a, b)
+		return
+	}
 	st, ok := s.tables(w)
 	if !ok {
 		return

@@ -29,7 +29,10 @@
 	let { slug, block, version = 0 }: { slug: string; block: AppBlock; version?: number } = $props();
 	const p = $derived(block.props ?? {});
 
-	const needsData = $derived(['stat', 'chart', 'table', 'list'].includes(block.type) && !!p.table);
+	const needsData = $derived(
+		(['stat', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
+			(block.type === 'video' && !!p.volume && (!!p.file || !!p.table))
+	);
 	let data = $state<any>(null);
 	let error = $state('');
 	$effect(() => {
@@ -48,7 +51,10 @@
 	function num(v: unknown) {
 		if (typeof v !== 'number') return v === null || v === undefined ? '—' : String(v);
 		const d = typeof p.decimals === 'number' ? p.decimals : Number.isInteger(v) ? 0 : 2;
-		return new Intl.NumberFormat(i18n.locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+		return new Intl.NumberFormat(i18n.locale, {
+			minimumFractionDigits: d,
+			maximumFractionDigits: d
+		}).format(v);
 	}
 
 	// Charts: points come as {x, y}; dates become Date objects so the axis reads them.
@@ -58,9 +64,17 @@
 			y: typeof pt.y === 'number' ? pt.y : Number(pt.y)
 		}))
 	);
-	const chartConfig = $derived({ y: { label: p.title || p.y || t('Value'), color: 'var(--chart-1)' } } satisfies Chart.ChartConfig);
+	const chartConfig = $derived({
+		y: { label: p.title || p.y || t('Value'), color: 'var(--chart-1)' }
+	} satisfies Chart.ChartConfig);
 	const series = $derived([{ key: 'y', label: chartConfig.y.label, color: chartConfig.y.color }]);
-	const pieColors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
+	const pieColors = [
+		'var(--chart-1)',
+		'var(--chart-2)',
+		'var(--chart-3)',
+		'var(--chart-4)',
+		'var(--chart-5)'
+	];
 
 	// Forms.
 	let values = $state<Record<string, any>>({});
@@ -82,7 +96,8 @@
 
 	let pressing = $state(false);
 	async function press() {
-		if (p.confirm && !(await confirmAction({ title: p.confirm, action: p.label || t('Run') }))) return;
+		if (p.confirm && !(await confirmAction({ title: p.confirm, action: p.label || t('Run') })))
+			return;
 		pressing = true;
 		try {
 			const r = await pressButton(slug, block.id);
@@ -107,7 +122,9 @@
 
 {#if block.type === 'heading'}
 	<div class="flex h-full flex-col justify-end gap-1">
-		<h2 class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{p.text}</h2>
+		<h2 class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+			{p.text}
+		</h2>
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
@@ -116,9 +133,40 @@
 	<div class="flex h-full items-center"><Separator /></div>
 {:else if block.type === 'image'}
 	{#if p.url}
-		<img src={p.url} alt={p.alt ?? ''} class="size-full rounded-[var(--radius-panel)] {p.fit === 'contain' ? 'object-contain' : 'object-cover'}" loading="lazy" />
+		<img
+			src={p.url}
+			alt={p.alt ?? ''}
+			class="size-full rounded-[var(--radius-panel)] {p.fit === 'contain'
+				? 'object-contain'
+				: 'object-cover'}"
+			loading="lazy"
+		/>
 	{:else}
 		{@render notice(t('Set the image address'))}
+	{/if}
+{:else if block.type === 'video'}
+	{#if !p.volume || (!p.file && !p.table)}
+		{@render notice(t('Choose the volume and the video file'))}
+	{:else if error}
+		{@render problem()}
+	{:else if !data}
+		<Skeleton class="size-full" />
+	{:else if data.empty}
+		{@render notice(t('No video yet'))}
+	{:else}
+		<figure class="flex h-full min-h-0 flex-col gap-2">
+			{#if p.title || data.caption}
+				<figcaption class="truncate text-sm font-medium">{data.caption || p.title}</figcaption>
+			{/if}
+			<!-- svelte-ignore a11y_media_has_caption -->
+			<video
+				src={data.src}
+				controls
+				playsinline
+				preload="metadata"
+				class="min-h-0 w-full flex-1 rounded-[var(--radius-panel)] bg-black object-contain"
+			></video>
+		</figure>
 	{/if}
 {:else if block.type === 'button'}
 	<div class="flex h-full items-center">
@@ -132,20 +180,40 @@
 		<Card.Content>
 			{#if sent}
 				<Alert><AlertDescription>{sent}</AlertDescription></Alert>
-				<Button variant="link" class="mt-2 px-0" onclick={() => (sent = '')}>{t('Send another')}</Button>
+				<Button variant="link" class="mt-2 px-0" onclick={() => (sent = '')}>
+					{t('Send another')}
+				</Button>
 			{:else}
 				<form onsubmit={send}>
 					<Field.FieldGroup>
 						{#each p.fields ?? [] as f, i (i)}
 							{@const id = `${block.id}-${f.column}`}
 							<Field.Field orientation={f.type === 'boolean' ? 'horizontal' : 'vertical'}>
-								<Field.FieldLabel for={id}>{f.label || f.column}{#if f.required}<span class="text-destructive">*</span>{/if}</Field.FieldLabel>
+								<Field.FieldLabel for={id}>
+									{f.label || f.column}{#if f.required}<span class="text-destructive">*</span>{/if}
+								</Field.FieldLabel>
 								{#if f.type === 'long'}
 									<Textarea {id} required={f.required} bind:value={values[f.column]} />
 								{:else if f.type === 'boolean'}
-									<Switch {id} checked={!!values[f.column]} onCheckedChange={(v) => (values[f.column] = v)} />
+									<Switch
+										{id}
+										checked={!!values[f.column]}
+										onCheckedChange={(v) => (values[f.column] = v)}
+									/>
 								{:else}
-									<Input {id} required={f.required} type={f.type === 'email' ? 'email' : f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} step="any" bind:value={values[f.column]} />
+									<Input
+										{id}
+										required={f.required}
+										type={f.type === 'email'
+											? 'email'
+											: f.type === 'number'
+												? 'number'
+												: f.type === 'date'
+													? 'date'
+													: 'text'}
+										step="any"
+										bind:value={values[f.column]}
+									/>
 								{/if}
 							</Field.Field>
 						{/each}
@@ -164,7 +232,9 @@
 		<Card.Header>
 			<Card.Description>{p.label || p.table}</Card.Description>
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-9 w-24" />{:else}
-				<Card.Title class="font-display text-3xl tabular-nums">{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}</Card.Title>
+				<Card.Title class="font-display text-3xl tabular-nums">
+					{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}
+				</Card.Title>
 			{/if}
 		</Card.Header>
 	</Card.Root>
@@ -172,7 +242,9 @@
 	<Card.Root class="h-full gap-2 py-4">
 		{#if p.title}<Card.Header class="px-4"><Card.Title>{p.title}</Card.Title></Card.Header>{/if}
 		<Card.Content class="min-h-0 flex-1 px-4">
-			{#if error}{@render problem()}{:else if !data}<Skeleton class="size-full" />{:else if !points.length}
+			{#if error}{@render problem()}{:else if !data}<Skeleton
+					class="size-full"
+				/>{:else if !points.length}
 				{@render notice(t('No rows yet'))}
 			{:else}
 				<Chart.Container config={chartConfig} class="aspect-auto size-full">
@@ -201,20 +273,30 @@
 	<Card.Root class="h-full gap-2 overflow-hidden py-4">
 		{#if p.title}<Card.Header class="px-4"><Card.Title>{p.title}</Card.Title></Card.Header>{/if}
 		<Card.Content class="min-h-0 flex-1 overflow-auto px-2">
-			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-24 w-full" />{:else if !data.rows.length}
+			{#if error}{@render problem()}{:else if !data}<Skeleton
+					class="h-24 w-full"
+				/>{:else if !data.rows.length}
 				{@render notice(t('No rows yet'))}
 			{:else}
 				<Table.Root>
 					<Table.Header>
 						<Table.Row>
-							{#each data.columns as c (c.name)}<Table.Head class={c.type === 'number' ? 'text-right' : ''}>{c.name}</Table.Head>{/each}
+							{#each data.columns as c (c.name)}<Table.Head
+									class={c.type === 'number' ? 'text-right' : ''}
+								>
+									{c.name}
+								</Table.Head>{/each}
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
 						{#each data.rows as r (r.id)}
 							<Table.Row>
 								{#each data.columns as c (c.name)}
-									<Table.Cell class={c.type === 'number' ? 'text-right tabular-nums' : 'max-w-72 truncate'}>{show(c.type as ColumnType, r[c.name])}</Table.Cell>
+									<Table.Cell
+										class={c.type === 'number' ? 'text-right tabular-nums' : 'max-w-72 truncate'}
+									>
+										{show(c.type as ColumnType, r[c.name])}
+									</Table.Cell>
 								{/each}
 							</Table.Row>
 						{/each}
@@ -227,18 +309,27 @@
 	<Card.Root class="h-full gap-2 overflow-hidden py-4">
 		{#if p.title}<Card.Header class="px-4"><Card.Title>{p.title}</Card.Title></Card.Header>{/if}
 		<Card.Content class="min-h-0 flex-1 overflow-auto px-2">
-			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-24 w-full" />{:else if !data.rows.length}
+			{#if error}{@render problem()}{:else if !data}<Skeleton
+					class="h-24 w-full"
+				/>{:else if !data.rows.length}
 				{@render notice(t('No rows yet'))}
 			{:else}
-				{@const type = (n: string) => (data.columns.find((c: any) => c.name === n)?.type ?? 'text') as ColumnType}
+				{@const type = (n: string) =>
+					(data.columns.find((c: any) => c.name === n)?.type ?? 'text') as ColumnType}
 				<Item.Group>
 					{#each data.rows as r (r.id)}
 						<Item.Root size="sm">
 							<Item.Content class="min-w-0">
-								<Item.Title class="truncate">{show(type(p.titleColumn), r[p.titleColumn])}</Item.Title>
-								{#if p.subtitle}<Item.Description class="truncate">{show(type(p.subtitle), r[p.subtitle])}</Item.Description>{/if}
+								<Item.Title class="truncate">
+									{show(type(p.titleColumn), r[p.titleColumn])}
+								</Item.Title>
+								{#if p.subtitle}<Item.Description class="truncate">
+										{show(type(p.subtitle), r[p.subtitle])}
+									</Item.Description>{/if}
 							</Item.Content>
-							{#if p.meta}<Item.Actions class="text-muted-foreground tabular-nums">{show(type(p.meta), r[p.meta])}</Item.Actions>{/if}
+							{#if p.meta}<Item.Actions class="text-muted-foreground tabular-nums">
+									{show(type(p.meta), r[p.meta])}
+								</Item.Actions>{/if}
 						</Item.Root>
 					{/each}
 				</Item.Group>

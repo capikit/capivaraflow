@@ -59,7 +59,7 @@ const (
 )
 
 // AppBlockTypes are the blocks a page can hold.
-var AppBlockTypes = []string{"heading", "text", "stat", "table", "chart", "list", "form", "button", "image", "divider"}
+var AppBlockTypes = []string{"heading", "text", "stat", "table", "chart", "list", "form", "button", "image", "video", "divider"}
 
 var slugRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
@@ -198,6 +198,7 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - form {title, fields: [{label, column (lower_snake_case), type: text|long|email|number|date|boolean, required}], table (each answer becomes a row; table and columns are created when missing), workflow (id of a published workflow that starts with trigger.called; it receives the answers as the item; a "message" field in its output is shown), submit, success}
 - button {label, workflow (published, starts with trigger.called), confirm, success}
 - image {url, alt, fit: cover|contain}
+- video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works).
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.
-Sizes that read well: heading w12 h2; stat w3–4 h3; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2.`
+Sizes that read well: heading w12 h2; stat w3–4 h3; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2; video w4–6 h10 (a vertical video) or w8 h8.`
