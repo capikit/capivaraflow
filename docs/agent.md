@@ -99,6 +99,54 @@ window is: llama.cpp answers `/props` (also through its model router), Ollama an
 
 Prompt and tools take about 2,200 tokens instead of about 7,900.
 
+## Long conversations (summaries)
+
+`internal/agent/summarize.go`. Before each model call the assistant estimates the size of
+what it is about to send (about 3.5 characters a token). Past a share of the model's
+context window it asks the same model to summarise the older turns. The window comes
+from the server for llama.cpp and Ollama, and is a safe value for cloud providers
+(200k Anthropic, 272k OpenAI, 128k others).
+
+| | Small models (window under 24,576) | Large models |
+|---|---|---|
+| Starts at | 60% of the window | 80% of the window |
+| Kept word for word | about a sixth of the window | a quarter of the window, at most 40k tokens |
+| Summary | at most 150 words: goal, what is built, open errors, next step | at most 900 words in sections: goal, decisions, current state, done, open, next step |
+
+- **What is kept**: only whole turns, starting at a user message, so a tool call always
+  keeps its result. A single turn too large to keep (a long run of tool calls) is
+  summarised too.
+- **What the summariser reads**: the conversation as plain text, with tool results
+  cut. Any model can read it, whichever provider wrote the history.
+- **Storage**: the summary is appended as a `summary` part with `keepFrom` (the first
+  message kept). Nothing is deleted. The user still sees every message, plus a
+  collapsible "older messages were summarised" card. Only what goes to the model
+  changes: the latest summary, then the kept turns, then what came after.
+- **Later summaries** read the previous one, so nothing is lost twice.
+- **Failures**: if a summary fails, the turn goes on. Small models still have
+  `fitHistory`.
+
+On request: the "Summarize conversation" menu item, `llmflow ctl assistant compact WORKFLOW
+[--focus TEXT]` or `POST /conversation/compact {focus, providerId, model}`. This
+summarises whatever the size, with an optional focus on what to keep in detail. External
+agents (Codex, OpenCode) keep their own conversation and are not summarised.
+
+## Model and reasoning level
+
+The model menu lists each provider's models (`GET /providers/{id}/models`). The choice
+goes with every message (`providerId`, `model`), so a conversation can switch models
+between turns; history is kept in a provider-neutral form. `effort` sets how much the
+model reasons: `off`, `low`, `medium`, `high` or `max`. Empty means high.
+
+| Provider | Field set |
+|---|---|
+| Anthropic | `output_config.effort` on models with adaptive thinking (`off` becomes `low`) |
+| OpenAI and NVIDIA | `reasoning_effort` (`off` is `none`, `max` is `high`) |
+| llama.cpp and Ollama | the same, plus `chat_template_kwargs.enable_thinking=false` when off (Qwen3 and similar), which makes small local models much faster |
+
+OpenAI-compatible providers get no reasoning field unless the user picks a level. So
+models that cannot reason never receive a field they would reject.
+
 ## External agents (Codex CLI, OpenCode)
 
 Providers implementing `llm.ExternalAgent` run their own loop. llmflow uses this to work

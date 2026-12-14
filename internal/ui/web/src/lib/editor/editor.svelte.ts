@@ -6,7 +6,7 @@ import { session, wsPath, nodeType } from '#lib/session.svelte.js';
 import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import type {
-	AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	AgentEffort, AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
@@ -47,6 +47,9 @@ export class Editor {
 	mode = $state<AgentMode>((localStorage.getItem('llmflow.mode') as AgentMode) || 'auto');
 	providerId = $state(localStorage.getItem('llmflow.provider') || '');
 	model = $state(localStorage.getItem('llmflow.model') || '');
+	effort = $state<AgentEffort>((localStorage.getItem('llmflow.effort') as AgentEffort) || '');
+	/** The assistant is summarising the conversation. */
+	compacting = $state(false);
 	/** Provider per subagent role; a missing role uses the assistant's. */
 	subagentModels = $state<Record<string, { providerId: string; model: string }>>(
 		JSON.parse(localStorage.getItem('llmflow.subagents') || '{}')
@@ -424,7 +427,8 @@ export class Editor {
 		localStorage.setItem('llmflow.mode', this.mode);
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
-				text, mode: this.mode, providerId: this.providerId, model: this.model, subagents: this.subagentModels
+				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,
+				subagents: this.subagentModels
 			});
 			this.addMessage(normalize(msg));
 			this.busy = true;
@@ -435,6 +439,20 @@ export class Editor {
 
 	stopAgent() {
 		return api.post(this.path('/conversation/stop'));
+	}
+
+	/** Summarises the older messages for the model; focus says what to keep. */
+	async compact(focus = '') {
+		this.agentError = '';
+		try {
+			await api.post(this.path('/conversation/compact'), {
+				focus, providerId: this.providerId, model: this.model, effort: this.effort
+			});
+			this.busy = true;
+			this.compacting = true;
+		} catch (e) {
+			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
+		}
 	}
 
 	async clearConversation() {
@@ -549,6 +567,9 @@ export class Editor {
 				this.thinking = '';
 				this.tools = [];
 				break;
+			case 'agent.compacting':
+				this.compacting = true;
+				break;
 			case 'agent.delta':
 				this.streamText += d.text;
 				break;
@@ -566,7 +587,11 @@ export class Editor {
 			}
 			case 'agent.message':
 				if (d.role === 'assistant' && d.id) this.fresh.set(d.id, this.streamShown);
-				this.addMessage(normalize(d));
+			{
+				const m = normalize(d);
+				this.addMessage(m);
+				if (m.parts.some((p) => p.type === 'summary')) this.compacting = false;
+			}
 				if (d.role === 'assistant') {
 					this.streamShown = 0;
 					this.streamText = '';
@@ -586,6 +611,7 @@ export class Editor {
 				break;
 			case 'agent.finished':
 				this.busy = false;
+				this.compacting = false;
 				this.streamText = '';
 				this.thinking = '';
 				this.tools = [];

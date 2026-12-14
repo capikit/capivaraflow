@@ -190,6 +190,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/conversation/messages", s.need(domain.ActEdit, s.sendMessage))
 					r.Post("/conversation/stop", s.need(domain.ActEdit, s.stopAgent))
 					r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation))
+					r.Post("/conversation/compact", s.need(domain.ActEdit, s.compactConversation))
 				})
 				r.Post("/interactions/{iid}", s.need(domain.ActEdit, s.resolveInteraction))
 				r.Get("/waits", s.need(domain.ActView, s.listWaits))

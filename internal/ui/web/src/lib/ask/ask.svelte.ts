@@ -3,7 +3,7 @@
 // browser's confirm() and prompt().
 
 type Confirm = { kind: 'confirm'; title: string; body?: string; action: string; destructive: boolean; resolve: (ok: boolean) => void };
-type Prompt = { kind: 'prompt'; title: string; label: string; value: string; action: string; resolve: (v: string | null) => void };
+type Prompt = { kind: 'prompt'; title: string; label: string; value: string; action: string; optional?: boolean; resolve: (v: string | null) => void };
 
 export const asking = $state<{ current: Confirm | Prompt | null }>({ current: null });
 
@@ -14,7 +14,8 @@ export function confirmAction(opts: { title: string; body?: string; action: stri
 	});
 }
 
-export function askText(opts: { title: string; label: string; value?: string; action: string }): Promise<string | null> {
+/** Asks for a short text; with optional, an empty answer resolves to ''. */
+export function askText(opts: { title: string; label: string; value?: string; action: string; optional?: boolean }): Promise<string | null> {
 	asking.current?.resolve(null as never);
 	return new Promise((resolve) => {
 		asking.current = { kind: 'prompt', value: '', ...opts, resolve };

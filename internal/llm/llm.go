@@ -45,7 +45,11 @@ type Request struct {
 	Tools     []Tool
 	MaxTokens int
 	JSON      bool
-	Effort    string // low | medium | high (providers that support it)
+	Effort    string // low | medium | high | max (Anthropic models that support it)
+	// Reasoning is the user's explicit choice for OpenAI-compatible models:
+	// off, low, medium, high or max. Empty sends nothing, so models that
+	// cannot reason are never sent a field they reject.
+	Reasoning string
 	// Schema constrains the answer to a JSON object matching this JSON
 	// schema (OpenAI-compatible response_format json_schema, which llama.cpp
 	// turns into a grammar; Anthropic structured outputs). Other providers

@@ -43,7 +43,7 @@
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
-				done(text.trim() || null);
+				done(text.trim() || (p?.optional ? '' : null));
 			}}
 		>
 			<Field.FieldGroup>
@@ -53,7 +53,7 @@
 				</Field.Field>
 				<Dialog.Footer>
 					<Button variant="outline" type="button" onclick={() => done(null)}>{t('Cancel')}</Button>
-					<Button type="submit" disabled={!text.trim()}>{p?.action}</Button>
+					<Button type="submit" disabled={!p?.optional && !text.trim()}>{p?.action}</Button>
 				</Dialog.Footer>
 			</Field.FieldGroup>
 		</form>

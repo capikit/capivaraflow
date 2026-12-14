@@ -733,6 +733,8 @@ func messageText(m domain.Message) string {
 			out = append(out, strings.TrimSpace(p.Text))
 		case p.Type == "tool_call":
 			out = append(out, "  · "+p.Name)
+		case p.Type == "summary":
+			out = append(out, "[older messages summarised for the model]\n"+strings.TrimSpace(p.Text))
 		}
 	}
 	return strings.Join(out, "\n")
@@ -790,7 +792,8 @@ func assistantCmd() *cobra.Command {
 	outputFlag(cmd, &output)
 	cmd.Flags().IntVar(&last, "last", 20, "how many of the last messages (0: all)")
 	cmd.AddCommand(assistantAskCmd(), assistantSimpleCmd("stop", "Stop the assistant's current answer", "/conversation/stop", "Stopped."),
-		assistantSimpleCmd("clear", "Forget the conversation (the workflow is not changed)", "/conversation/clear", "Cleared."))
+		assistantSimpleCmd("clear", "Forget the conversation (the workflow is not changed)", "/conversation/clear", "Cleared."),
+		assistantCompactCmd())
 	return cmd
 }
 
@@ -817,8 +820,50 @@ func assistantSimpleCmd(verb, short, path, done string) *cobra.Command {
 	}
 }
 
+func assistantCompactCmd() *cobra.Command {
+	var provider, model, focus string
+	cmd := &cobra.Command{
+		Use:   "compact WORKFLOW",
+		Short: "Summarise the conversation's older messages to free the model's context",
+		Long: `Replaces the older messages the model reads with a summary written by the
+model; recent messages stay word for word and every message stays visible.
+The assistant also does this by itself when a conversation nears the
+model's limit.`,
+		Example: `  llmflow ctl assistant compact "Daily report"
+  llmflow ctl assistant compact "Daily report" --focus "the table columns we agreed on"`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			body := map[string]any{"focus": focus, "model": model}
+			if provider != "" {
+				p, err := c.findProvider(cmd, provider)
+				if err != nil {
+					return err
+				}
+				body["providerId"] = p.ID
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+"/conversation/compact"), body, nil); err != nil {
+				return err
+			}
+			fmt.Println("Summarising. See it with: llmflow ctl assistant", strconvQuote(wf.Name))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&provider, "provider", "", "model provider (name or id; default: the workspace's)")
+	cmd.Flags().StringVar(&model, "model", "", "model that writes the summary")
+	cmd.Flags().StringVar(&focus, "focus", "", "what the summary must keep in detail")
+	return cmd
+}
+
 func assistantAskCmd() *cobra.Command {
-	var mode, provider, model string
+	var mode, provider, model, effort string
 	var noWait bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -848,7 +893,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 			if err != nil {
 				return err
 			}
-			body := map[string]any{"text": args[1], "mode": mode, "model": model}
+			body := map[string]any{"text": args[1], "mode": mode, "model": model, "effort": effort}
 			if provider != "" {
 				p, err := c.findProvider(cmd, provider)
 				if err != nil {
@@ -906,6 +951,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 	cmd.Flags().StringVar(&mode, "mode", "", "plan, ask or auto (default: the server's)")
 	cmd.Flags().StringVar(&provider, "provider", "", "AI provider by name (default: the workspace's)")
 	cmd.Flags().StringVar(&model, "model", "", "model (default: the provider's)")
+	cmd.Flags().StringVar(&effort, "effort", "", "how much the model reasons: off, low, medium, high or max (default: high)")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "send and return at once")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait for the answer")
 	return cmd

@@ -125,7 +125,7 @@ internal/runconfig      configuration and secrets of applications and jobs: env 
 internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
-internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
+internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, feed polling (poll.go)

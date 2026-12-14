@@ -48,6 +48,9 @@ type Options struct {
 	Mode       domain.AgentMode `json:"mode"`
 	ProviderID string           `json:"providerId"`
 	Model      string           `json:"model"`
+	// Effort is how much the model reasons before answering: low, medium,
+	// high or max; empty uses high. Models that cannot reason ignore it.
+	Effort string `json:"effort,omitempty"`
 	// Subagents picks the model of each subagent role; empty uses the assistant's.
 	Subagents map[string]SubagentModel `json:"subagents,omitempty"`
 }
@@ -127,13 +130,37 @@ func (a *Agent) Busy(convID string) bool {
 
 // Send stores the user's message and starts the agent loop in background.
 func (a *Agent) Send(user domain.User, wf domain.Workflow, conv domain.Conversation, text string, opts Options) (domain.Message, error) {
+	var msg domain.Message
+	err := a.start(user, wf, conv, opts, func(r *run) error {
+		// The context note is stored with the message so history stays
+		// append-only (keeps the prompt cache and replayed thinking valid).
+		parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
+		var err error
+		msg, err = a.persist(r.ctx, conv.ID, "user", parts, "", "", llm.Usage{})
+		return err
+	}, (*run).loop)
+	return msg, err
+}
+
+// Compact summarises the conversation now, in background, with the model
+// in opts; focus says what the summary must keep in detail.
+func (a *Agent) Compact(user domain.User, wf domain.Workflow, conv domain.Conversation, focus string, opts Options) error {
+	return a.start(user, wf, conv, opts, nil, func(r *run) error { return r.compactNow(focus) })
+}
+
+// start marks the conversation busy, runs prepare in the caller and then
+// work in background, publishing agent.started and agent.finished.
+func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversation, opts Options, prepare, work func(*run) error) error {
 	if !opts.Mode.Valid() {
 		opts.Mode = domain.AgentAuto
+	}
+	if !validEffort(opts.Effort) {
+		return domain.Invalid("effort", "use off, low, medium, high or max")
 	}
 	a.mu.Lock()
 	if _, busy := a.runs[conv.ID]; busy {
 		a.mu.Unlock()
-		return domain.Message{}, fmt.Errorf("%w: the agent is still working on the previous message", domain.ErrConflict)
+		return fmt.Errorf("%w: the agent is still working on the previous message", domain.ErrConflict)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	a.runs[conv.ID] = cancel
@@ -141,20 +168,18 @@ func (a *Agent) Send(user domain.User, wf domain.Workflow, conv domain.Conversat
 
 	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts,
 		topic: eventbus.WorkflowTopic(wf.ID), inspected: map[string]bool{}}
-	// The context note is stored with the message so history stays
-	// append-only (keeps the prompt cache and replayed thinking valid).
-	parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
-	msg, err := a.persist(ctx, conv.ID, "user", parts, "", "", llm.Usage{})
-	if err != nil {
-		a.finishRun(conv.ID)
-		cancel()
-		return domain.Message{}, err
+	if prepare != nil {
+		if err := prepare(r); err != nil {
+			a.finishRun(conv.ID)
+			cancel()
+			return err
+		}
 	}
 	go func() {
 		defer cancel()
 		defer a.finishRun(conv.ID)
 		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
-		err := r.loop()
+		err := work(r)
 		payload := map[string]any{"conversationId": conv.ID}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
@@ -165,7 +190,7 @@ func (a *Agent) Send(user domain.User, wf domain.Workflow, conv domain.Conversat
 		}
 		a.bus.Publish(r.topic, "agent.finished", payload)
 	}()
-	return msg, nil
+	return nil
 }
 
 // Stop cancels the active turn of a conversation.
@@ -270,15 +295,7 @@ func (r *run) history() ([]llm.Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]llm.Message, 0, len(msgs))
-	for _, m := range msgs {
-		var parts []llm.Part
-		if err := json.Unmarshal(m.Parts, &parts); err != nil {
-			continue
-		}
-		out = append(out, llm.Message{Role: m.Role, Parts: parts})
-	}
-	return out, nil
+	return buildHistory(msgs).models(), nil
 }
 
 func (r *run) contextNote() string {
@@ -305,17 +322,26 @@ func (r *run) contextNote() string {
 		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, time.Now().Format("2006-01-02"))
 }
 
+// provider resolves a provider and model; an empty model is its default.
+func (r *run) provider(providerID, model string) (llm.Provider, llm.Info, string, error) {
+	provider, info, err := r.a.llm.Get(r.ctx, r.wsID, providerID)
+	if err != nil {
+		return nil, llm.Info{}, "", err
+	}
+	if model == "" {
+		model = provider.DefaultModel()
+	}
+	return provider, info, model, nil
+}
+
 func (r *run) loop() error {
 	providerID, model := r.opts.ProviderID, r.opts.Model
 	if r.sub != nil && r.sub.providerID != "" {
 		providerID, model = r.sub.providerID, r.sub.model
 	}
-	provider, info, err := r.a.llm.Get(r.ctx, r.wsID, providerID)
+	provider, info, model, err := r.provider(providerID, model)
 	if err != nil {
 		return err
-	}
-	if model == "" {
-		model = provider.DefaultModel()
 	}
 	if r.sub != nil {
 		r.sub.modelLabel = info.Name
@@ -338,7 +364,14 @@ func (r *run) loop() error {
 		tools, system = compactToolList(tools), compactPrompt
 		maxOut = min(2048, window/4)
 	}
+	ctxWindow := r.contextWindow(provider, info.Kind, model)
 	for it := 0; it < maxIts; it++ {
+		// Summarise older turns when the conversation nears the window.
+		if r.sub == nil {
+			if err := r.autoCompact(provider, info, model, ctxWindow, len(system)+toolsSize(tools)); err != nil {
+				return err
+			}
+		}
 		hist, err := r.history()
 		if err != nil {
 			return err
@@ -352,7 +385,7 @@ func (r *run) loop() error {
 		// which drops events for slow listeners, never loses text.
 		text, thinking := newCoalescer(r, "agent.delta"), newCoalescer(r, "agent.thinking")
 		resp, err := provider.Stream(r.ctx, llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
-			MaxTokens: maxOut, Effort: "high"}, func(ev llm.Event) {
+			MaxTokens: maxOut, Effort: r.effort(), Reasoning: r.opts.Effort}, func(ev llm.Event) {
 			switch ev.Type {
 			case "text_delta":
 				thinking.flush()

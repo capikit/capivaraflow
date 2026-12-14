@@ -452,6 +452,31 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, msg)
 }
 
+// compactConversation summarises the conversation's older messages now.
+func (s *Server) compactConversation(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Focus string `json:"focus"`
+		agent.Options
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.Agent.Compact(userFrom(r), wf, conv, strings.TrimSpace(in.Focus), in.Options); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func (s *Server) stopAgent(w http.ResponseWriter, r *http.Request) {
 	wf, ok := s.loadWorkflow(w, r)
 	if !ok {

@@ -197,6 +197,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	if req.Temperature != nil {
 		body["temperature"] = *req.Temperature
 	}
+	o.reasoning(body, req.Reasoning)
 	httpReq, err := o.newReq(ctx, http.MethodPost, "/chat/completions", body)
 	if err != nil {
 		return nil, err
@@ -322,4 +323,23 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		out.StopReason = "end_turn"
 	}
 	return out, nil
+}
+
+// reasoning sets how much the model thinks. OpenAI and NVIDIA take
+// reasoning_effort; local servers (llama.cpp, Ollama) take it too, and
+// "off" also turns thinking off in the chat template (Qwen3 and similar).
+func (o *OpenAICompat) reasoning(body map[string]any, level string) {
+	switch level {
+	case "":
+		return
+	case "off":
+		body["reasoning_effort"] = "none"
+		if o.kind != "openai" && o.kind != "nvidia" {
+			body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
+		}
+	case "max":
+		body["reasoning_effort"] = "high"
+	default:
+		body["reasoning_effort"] = level
+	}
 }

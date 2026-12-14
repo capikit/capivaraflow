@@ -18,7 +18,9 @@
 		ShieldCheck,
 		ListChecks,
 		MessageCircleQuestion,
-		Zap
+		Zap,
+		Layers,
+		Gauge
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -26,7 +28,11 @@
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
+	import type { AgentEffort, AgentMode, ChatMessage, Part, SubagentRecord, SubagentRole } from '#lib/types.js';
+	import { api } from '#lib/api.js';
+	import { wsPath } from '#lib/session.svelte.js';
+	import { askText } from '#lib/ask/ask.svelte.js';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { editorUI } from './context';
 	import { markdown } from './markdown';
 	import StreamingText from './StreamingText.svelte';
@@ -89,7 +95,9 @@
 	const visible = $derived(
 		ed.messages.filter((m) =>
 			m.parts.some(
-				(p) => !p.hidden && (p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking')
+				(p) =>
+					!p.hidden &&
+					(p.type === 'text' || p.type === 'tool_call' || p.type === 'thinking' || p.type === 'summary')
 			)
 		)
 	);
@@ -148,6 +156,32 @@
 	function setMode(m: AgentMode) {
 		ed.mode = m;
 		localStorage.setItem('llmflow.mode', m);
+	}
+	const efforts: AgentEffort[] = ['', 'off', 'low', 'medium', 'high', 'max'];
+	function setEffort(e: AgentEffort) {
+		ed.effort = e;
+		localStorage.setItem('llmflow.effort', e);
+	}
+	// Models of each provider, loaded when its submenu opens.
+	let models = $state<Record<string, string[] | 'loading' | 'error'>>({});
+	async function loadModels(id: string) {
+		if (models[id] && models[id] !== 'error') return;
+		models[id] = 'loading';
+		try {
+			const res = await api.get<{ models: string[] }>(wsPath(`/providers/${id}/models`));
+			models[id] = res.models ?? [];
+		} catch {
+			models[id] = 'error';
+		}
+	}
+	async function compact() {
+		const focus = await askText({
+			title: t('chat.compact.title'),
+			label: t('chat.compact.focus'),
+			action: t('chat.compact.action'),
+			optional: true
+		});
+		if (focus !== null) ed.compact(focus.trim());
 	}
 	function setProvider(id: string, model = '') {
 		ed.providerId = id;
@@ -242,7 +276,23 @@
 
 {#snippet message(m: ChatMessage)}
 	{@const fresh = ed.fresh.get(m.id)}
-	{#if m.role === 'user'}
+	{@const sum = m.parts.find((p) => p.type === 'summary')}
+	{#if sum}
+		<Collapsible.Root class="rounded-lg border border-dashed bg-muted/40 text-[12.5px]">
+			<Collapsible.Trigger
+				class="group flex w-full items-center gap-2 px-3 py-2 text-left text-muted-foreground hover:text-foreground"
+			>
+				<Layers class="size-3.5 shrink-0 text-agent" />
+				<span class="min-w-0 flex-1">
+					{sum.meta?.auto ? t('chat.summary.auto') : t('chat.summary.manual')}
+				</span>
+				<ChevronRight class="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+			</Collapsible.Trigger>
+			<Collapsible.Content class="border-t px-3 py-2">
+				<div class="prose-agent text-[12.5px] leading-relaxed">{@html markdown(sum.text ?? '')}</div>
+			</Collapsible.Content>
+		</Collapsible.Root>
+	{:else if m.role === 'user'}
 		{@const txt = m.parts
 			.filter((p) => p.type === 'text' && !p.hidden)
 			.map((p) => p.text)
@@ -308,20 +358,76 @@
 						{t(g.title)}
 					</DropdownMenu.Label>
 					{#each g.items as p (p.id)}
-						<DropdownMenu.Item onclick={() => setProvider(p.id)} disabled={p.installed === false}>
-							<span class="flex-1 truncate">
-								{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-									{p.installed === false ? t('provider.notInstalled') : p.defaultModel}
+						{#if p.installed === false}
+							<DropdownMenu.Item disabled>
+								<span class="flex-1 truncate">
+									{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+										{t('provider.notInstalled')}
+									</span>
 								</span>
-							</span>
-							{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
-						</DropdownMenu.Item>
+							</DropdownMenu.Item>
+						{:else}
+							{@const list = models[p.id]}
+							<DropdownMenu.Sub onOpenChange={(o) => o && loadModels(p.id)}>
+								<DropdownMenu.SubTrigger>
+									<span class="flex-1 truncate">
+										{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+											{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
+										</span>
+									</span>
+									{#if provider?.id === p.id}<Check class="size-4" />{/if}
+								</DropdownMenu.SubTrigger>
+								<DropdownMenu.SubContent class="max-h-80 w-60 overflow-y-auto">
+									<DropdownMenu.Item onclick={() => setProvider(p.id)}>
+										<span class="flex-1 truncate">
+											{t('Default')}<span class="ml-1.5 text-xs text-muted-foreground">
+												{p.defaultModel}
+											</span>
+										</span>
+										{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
+									</DropdownMenu.Item>
+									{#if list === 'loading'}
+										<DropdownMenu.Item disabled>
+											<Loader class="size-4 animate-spin" />{t('Loading')}…
+										</DropdownMenu.Item>
+									{:else if list === 'error'}
+										<DropdownMenu.Item disabled>{t('chat.models.error')}</DropdownMenu.Item>
+									{:else if list}
+										{#each list.filter((m) => m !== p.defaultModel) as m (m)}
+											<DropdownMenu.Item onclick={() => setProvider(p.id, m)}>
+												<span class="flex-1 truncate">{m}</span>
+												{#if provider?.id === p.id && ed.model === m}<Check class="size-4" />{/if}
+											</DropdownMenu.Item>
+										{/each}
+									{/if}
+								</DropdownMenu.SubContent>
+							</DropdownMenu.Sub>
+						{/if}
 					{/each}
 				{/each}
 				{#if !session.providers.length}<DropdownMenu.Item disabled>
 						{t('No AI provider configured')}
 					</DropdownMenu.Item>{/if}
 				{#if session.providers.length}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger>
+							<Gauge class="size-4 text-muted-foreground" />
+							<span class="flex-1">{t('chat.effort')}</span>
+							<span class="text-xs text-muted-foreground">{t('effort.' + (ed.effort || 'default'))}</span>
+						</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent class="w-60">
+							<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
+								{t('chat.effort.d')}
+							</DropdownMenu.Label>
+							{#each efforts as e (e)}
+								<DropdownMenu.Item onclick={() => setEffort(e)}>
+									<span class="flex-1">{t('effort.' + (e || 'default'))}</span>
+									{#if ed.effort === e}<Check class="size-4" />{/if}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
 						{t('Subagents')}
@@ -379,11 +485,14 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
 				class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
-				aria-label="More"
+				aria-label={t('More')}
 			>
 				<MoreHorizontal class="size-4" />
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
+				<DropdownMenu.Item disabled={ed.busy || !editable || !visible.length} onclick={compact}>
+					<Layers class="size-4" />{t('chat.compact')}
+				</DropdownMenu.Item>
 				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}>
 					<Trash2 class="size-4" />{t('Clear conversation')}
 				</DropdownMenu.Item>
@@ -426,10 +535,11 @@
 					{/each}
 					{#if !ed.pending.length}
 						<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
-							<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.thinking &&
-							!ed.streamText
-								? t('Thinking')
-								: t('Working')}…
+							<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.compacting
+								? t('chat.compacting')
+								: ed.thinking && !ed.streamText
+									? t('Thinking')
+									: t('Working')}…
 						</div>
 					{/if}
 				</div>

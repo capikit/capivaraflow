@@ -64,10 +64,15 @@ export interface ProviderKind {
 	modelHint?: string; binary?: string; installed?: boolean;
 }
 export interface Part {
-	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking';
+	type: 'text' | 'tool_call' | 'tool_result' | 'thinking' | 'redacted_thinking' | 'summary';
 	text?: string; id?: string; name?: string; input?: unknown; content?: string; isError?: boolean; hidden?: boolean;
-	meta?: SubagentRecord;
+	/** A subagent record (delegate_task results) or a summary's details. */
+	meta?: SubagentRecord & SummaryMeta;
 }
+/** How a summary part replaced older messages for the model. */
+export interface SummaryMeta { auto?: boolean; messages?: number; keepFrom?: string; focus?: string }
+/** How much the model reasons before answering; '' is the default (high). */
+export type AgentEffort = '' | 'off' | 'low' | 'medium' | 'high' | 'max';
 export type SubagentRole = 'researcher' | 'tester' | 'reviewer';
 export interface SubagentRecord {
 	role: SubagentRole; title?: string; model?: string; status: 'running' | 'done' | 'error';
