@@ -102,10 +102,10 @@
 <svelte:head><title>{t('Infrastructure')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+	<div class="page-frame">
 		<header>
 			<h1
-				class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+				class="page-title"
 			>
 				{t('Infrastructure')}
 			</h1>
@@ -122,7 +122,8 @@
 			<Alert.Root class="mt-6">
 				<CircleAlert />
 				<Alert.Title>{t('infra.limits.title')}</Alert.Title>
-				<Alert.Description>{status.limitsNote}</Alert.Description>
+				<!-- The server's known notes have translations keyed by their text. -->
+				<Alert.Description>{t(status.limitsNote)}</Alert.Description>
 			</Alert.Root>
 		{/if}
 

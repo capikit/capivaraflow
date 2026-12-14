@@ -1,6 +1,6 @@
 import { api } from './api';
 import type { User, Workspace, NodeType, CredentialType, Provider } from './types';
-import { setLocale, type Locale } from './i18n/index.svelte';
+import { setLocale, i18n, tn, type Locale } from './i18n/index.svelte';
 
 // App-wide state: who is signed in, which workspace is open, and catalogs
 // that rarely change (node and credential types).
@@ -51,9 +51,35 @@ export async function loadCatalog() {
 		api.get<NodeType[]>('/node-types'),
 		api.get<CredentialType[]>('/credential-types')
 	]);
-	session.nodeTypes = nt;
+	rawNodeTypes = nt;
 	session.credentialTypes = ct;
 }
+
+// The catalog as the server sent it; session.nodeTypes is it in the user's
+// language, redone when the language changes.
+let rawNodeTypes = $state.raw<NodeType[]>([]);
+type Param = NodeType['params'][number];
+function localParams(ps: Param[] | undefined): Param[] | undefined {
+	return ps?.map((p) => ({
+		...p,
+		label: tn(p.label),
+		description: tn(p.description),
+		placeholder: tn(p.placeholder),
+		options: p.options?.map((o) => ({ ...o, label: tn(o.label) })),
+		fields: localParams(p.fields)
+	}));
+}
+$effect.root(() => {
+	$effect(() => {
+		i18n.locale;
+		session.nodeTypes = rawNodeTypes.map((n) => ({
+			...n,
+			displayName: tn(n.displayName),
+			description: tn(n.description),
+			params: localParams(n.params) ?? []
+		}));
+	});
+});
 
 export async function loadProviders() {
 	if (!session.wsId) return;

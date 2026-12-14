@@ -1,6 +1,7 @@
 // Small runtime i18n: one table, three locales. Keys read as English so a
 // missing translation still makes sense.
 import { dict } from './dict';
+import nodeTexts from './nodes.json';
 
 export type Locale = 'en' | 'pt-BR' | 'es';
 export const locales: { id: Locale; label: string }[] = [
@@ -33,6 +34,16 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 	let s = row ? (row[idx[i18n.locale]] ?? row[0]) : key;
 	if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
 	return s;
+}
+
+// Texts of the step catalog come from the server in English; nodes.json holds
+// their pt-BR and es versions, keyed by the English text (a Go test keeps it
+// complete for built-in steps; module steps fall back to English).
+const nodeDict = nodeTexts as unknown as Record<string, [string, string]>;
+export function tn<T extends string | undefined>(s: T): T {
+	const i = idx[i18n.locale];
+	if (!s || !i) return s;
+	return (nodeDict[s]?.[i - 1] ?? s) as T;
 }
 
 export function relTime(iso: string | null | undefined): string {

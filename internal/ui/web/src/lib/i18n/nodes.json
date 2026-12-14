@@ -1,0 +1,2922 @@
+{
+  "\"done\" receives": [
+    "\"done\" recebe",
+    "\"done\" recibe"
+  ],
+  "$1, $2… insert the pattern's groups.": [
+    "$1, $2… inserem os grupos do padrão.",
+    "$1, $2… insertan los grupos del patrón."
+  ],
+  "0 gives the most repeatable answers; higher values vary more. Empty keeps the provider's default.": [
+    "0 dá as respostas mais previsíveis; valores maiores variam mais. Vazio mantém o padrão do provedor.",
+    "0 da las respuestas más repetibles; valores más altos varían más. Vacío mantiene el valor por defecto del proveedor."
+  ],
+  "0 reads every entry.": [
+    "0 lê todas as entradas.",
+    "0 lee todas las entradas."
+  ],
+  "0 waits as long as the run may (up to 30 days).": [
+    "0 espera o quanto a execução permitir (até 30 dias).",
+    "0 espera lo que permita la ejecución (hasta 30 días)."
+  ],
+  "0.0.0.0 makes it reachable from other machines.": [
+    "0.0.0.0 deixa acessível de outras máquinas.",
+    "0.0.0.0 lo hace accesible desde otras máquinas."
+  ],
+  "0: never expires.": [
+    "0: nunca expira.",
+    "0: nunca caduca."
+  ],
+  "200 by default; a redirect uses 302 unless you choose another 3xx code.": [
+    "200 por padrão; um redirecionamento usa 302, a menos que você escolha outro código 3xx.",
+    "200 por defecto; una redirección usa 302 salvo que elijas otro código 3xx."
+  ],
+  "A JavaScript expression evaluated for each item.": [
+    "Uma expressão JavaScript avaliada para cada item.",
+    "Una expresión JavaScript evaluada para cada elemento."
+  ],
+  "A and B side by side": [
+    "A e B lado a lado",
+    "A y B lado a lado"
+  ],
+  "A form or query value (space as +)": [
+    "Um valor de formulário ou de query (espaço como +)",
+    "Un valor de formulario o de query (espacio como +)"
+  ],
+  "A leading \"Bearer \" is removed.": [
+    "Um \"Bearer \" no início é removido.",
+    "Se quita un \"Bearer \" al principio."
+  ],
+  "A path segment": [
+    "Um trecho de caminho",
+    "Un segmento de ruta"
+  ],
+  "A table of this workspace's data (the Data page).": [
+    "Uma tabela dos dados deste workspace (a página Dados).",
+    "Una tabla de los datos de este espacio (la página Datos)."
+  ],
+  "A value inside a URL (space as %20)": [
+    "Um valor dentro de uma URL (espaço como %20)",
+    "Un valor dentro de una URL (espacio como %20)"
+  ],
+  "A web request": [
+    "Uma requisição web",
+    "Una solicitud web"
+  ],
+  "AI: agent with tools": [
+    "IA: agente com ferramentas",
+    "IA: agente con herramientas"
+  ],
+  "AI: detect sentiment": [
+    "IA: detectar sentimento",
+    "IA: detectar sentimiento"
+  ],
+  "AI: prompt a model": [
+    "IA: perguntar a um modelo",
+    "IA: consultar un modelo"
+  ],
+  "AI: pull out information": [
+    "IA: extrair informações",
+    "IA: extraer información"
+  ],
+  "AI: sort into categories": [
+    "IA: classificar em categorias",
+    "IA: clasificar en categorías"
+  ],
+  "AI: summarize": [
+    "IA: resumir",
+    "IA: resumir"
+  ],
+  "AI: translate": [
+    "IA: traduzir",
+    "IA: traducir"
+  ],
+  "AWX: launch job template": [
+    "AWX: iniciar job template",
+    "AWX: lanzar job template"
+  ],
+  "Accept loose quotes": [
+    "Aceitar aspas soltas",
+    "Aceptar comillas sueltas"
+  ],
+  "Add <?xml?> declaration": [
+    "Adicionar declaração <?xml?>",
+    "Añadir declaración <?xml?>"
+  ],
+  "Add confidence": [
+    "Adicionar confiança",
+    "Añadir confianza"
+  ],
+  "Add missing columns": [
+    "Adicionar colunas que faltam",
+    "Añadir columnas que faltan"
+  ],
+  "Add or update rows": [
+    "Adicionar ou atualizar linhas",
+    "Añadir o actualizar filas"
+  ],
+  "Add rows": [
+    "Adicionar linhas",
+    "Añadir filas"
+  ],
+  "Add strength": [
+    "Adicionar intensidade",
+    "Añadir intensidad"
+  ],
+  "Add time": [
+    "Somar tempo",
+    "Sumar tiempo"
+  ],
+  "Added to the job's own variables for this run, e.g. the id of the item to process.": [
+    "Somadas às variáveis do próprio job nesta execução, por exemplo o id do item a processar.",
+    "Se añaden a las variables propias del job en esta ejecución, por ejemplo el id del elemento a procesar."
+  ],
+  "Address": [
+    "Endereço",
+    "Dirección"
+  ],
+  "Adds <field>Score, from 0 to 1.": [
+    "Adiciona <field>Score, de 0 a 1.",
+    "Añade <field>Score, de 0 a 1."
+  ],
+  "Adds <field>Score: how strong the feeling is, from 0 to 1.": [
+    "Adiciona <field>Score: a intensidade do sentimento, de 0 a 1.",
+    "Añade <field>Score: la intensidad del sentimiento, de 0 a 1."
+  ],
+  "Adds <field>Steps with each call, its arguments and a short result.": [
+    "Adiciona <field>Steps com cada chamada, seus argumentos e um resultado curto.",
+    "Añade <field>Steps con cada llamada, sus argumentos y un resultado breve."
+  ],
+  "Adds each item as a row of a table.": [
+    "Adiciona cada item como uma linha de uma tabela.",
+    "Añade cada elemento como una fila de una tabla."
+  ],
+  "Adds or changes fields on each item.": [
+    "Adiciona ou altera campos em cada item.",
+    "Añade o cambia campos en cada elemento."
+  ],
+  "After sending": [
+    "Depois de enviar",
+    "Después de enviar"
+  ],
+  "Algorithm": [
+    "Algoritmo",
+    "Algoritmo"
+  ],
+  "All containers on the server": [
+    "Todos os contêineres do servidor",
+    "Todos los contenedores del servidor"
+  ],
+  "All fields": [
+    "Todos os campos",
+    "Todos los campos"
+  ],
+  "All fields except these": [
+    "Todos os campos exceto estes",
+    "Todos los campos excepto estos"
+  ],
+  "All incoming items": [
+    "Todos os itens recebidos",
+    "Todos los elementos recibidos"
+  ],
+  "All items together": [
+    "Todos os itens juntos",
+    "Todos los elementos juntos"
+  ],
+  "All matches as a list": [
+    "Todas as correspondências em uma lista",
+    "Todas las coincidencias en una lista"
+  ],
+  "Allow none of them": [
+    "Permitir nenhuma delas",
+    "Permitir ninguna"
+  ],
+  "Allow several categories": [
+    "Permitir várias categorias",
+    "Permitir varias categorías"
+  ],
+  "Also rename by pattern": [
+    "Também renomear por padrão",
+    "También renombrar por patrón"
+  ],
+  "Always": [
+    "Sempre",
+    "Siempre"
+  ],
+  "Always (get updates)": [
+    "Sempre (buscar atualizações)",
+    "Siempre (obtener actualizaciones)"
+  ],
+  "Always start it again": [
+    "Sempre iniciar de novo",
+    "Siempre iniciarlo de nuevo"
+  ],
+  "Always use lists for child elements": [
+    "Sempre usar listas para elementos filhos",
+    "Usar siempre listas para los elementos hijos"
+  ],
+  "Always, unless stopped by hand": [
+    "Sempre, a menos que parado manualmente",
+    "Siempre, salvo que se detenga a mano"
+  ],
+  "Amount": [
+    "Quantidade",
+    "Cantidad"
+  ],
+  "An attribute": [
+    "Um atributo",
+    "Un atributo"
+  ],
+  "An item whose list is empty or missing passes through once (without the list) instead of disappearing.": [
+    "Um item com a lista vazia ou ausente passa uma vez (sem a lista) em vez de sumir.",
+    "Un elemento con la lista vacía o ausente pasa una vez (sin la lista) en lugar de desaparecer."
+  ],
+  "Another workflow": [
+    "Outro fluxo",
+    "Otro flujo"
+  ],
+  "Answer the request": [
+    "Responder à requisição",
+    "Responder a la solicitud"
+  ],
+  "Answer with": [
+    "Responder com",
+    "Responder con"
+  ],
+  "Any": [
+    "Qualquer",
+    "Cualquiera"
+  ],
+  "Append (input 1 then input 2)": [
+    "Juntar (entrada 1 e depois entrada 2)",
+    "Juntar (entrada 1 y luego entrada 2)"
+  ],
+  "Apply (create or update)": [
+    "Aplicar (criar ou atualizar)",
+    "Aplicar (crear o actualizar)"
+  ],
+  "Approval needed": [
+    "Aprovação necessária",
+    "Se necesita aprobación"
+  ],
+  "Approve button": [
+    "Botão de aprovar",
+    "Botón de aprobar"
+  ],
+  "Arguments": [
+    "Argumentos",
+    "Argumentos"
+  ],
+  "Ascending": [
+    "Crescente",
+    "Ascendente"
+  ],
+  "Ask for approval": [
+    "Pedir aprovação",
+    "Pedir aprobación"
+  ],
+  "At most": [
+    "No máximo",
+    "Como máximo"
+  ],
+  "Attribute": [
+    "Atributo",
+    "Atributo"
+  ],
+  "Attribute prefix": [
+    "Prefixo de atributo",
+    "Prefijo de atributo"
+  ],
+  "Attributes become fields starting with this text.": [
+    "Os atributos viram campos que começam com este texto.",
+    "Los atributos se convierten en campos que empiezan con este texto."
+  ],
+  "Average": [
+    "Média",
+    "Promedio"
+  ],
+  "Base64 URL-safe": [
+    "Base64 seguro para URL",
+    "Base64 seguro para URL"
+  ],
+  "Base64 decode": [
+    "Decodificar Base64",
+    "Decodificar Base64"
+  ],
+  "Base64 encode": [
+    "Codificar em Base64",
+    "Codificar en Base64"
+  ],
+  "Best started with the trigger \"When called by another workflow\".": [
+    "Melhor começar com o gatilho \"Ao ser chamado por outro fluxo\".",
+    "Conviene empezar con el disparador \"Al ser llamado por otro flujo\"."
+  ],
+  "Better: pick a Secret key connection, so the secret is stored encrypted.": [
+    "Melhor: escolha uma conexão de chave secreta, assim o segredo fica guardado criptografado.",
+    "Mejor: elige una conexión de clave secreta, así el secreto se guarda cifrado."
+  ],
+  "Body": [
+    "Corpo",
+    "Cuerpo"
+  ],
+  "Build parameters": [
+    "Parâmetros do build",
+    "Parámetros del build"
+  ],
+  "Bullet points": [
+    "Tópicos",
+    "Viñetas"
+  ],
+  "Button text": [
+    "Texto do botão",
+    "Texto del botón"
+  ],
+  "CPU limit": [
+    "Limite de CPU",
+    "Límite de CPU"
+  ],
+  "CPU limit per copy": [
+    "Limite de CPU por cópia",
+    "Límite de CPU por copia"
+  ],
+  "CSS selector": [
+    "Seletor CSS",
+    "Selector CSS"
+  ],
+  "CSV (spreadsheet)": [
+    "CSV (planilha)",
+    "CSV (hoja de cálculo)"
+  ],
+  "CSV rows (one item per row)": [
+    "Linhas CSV (um item por linha)",
+    "Filas CSV (un elemento por fila)"
+  ],
+  "CSV text to items": [
+    "Texto CSV para itens",
+    "Texto CSV a elementos"
+  ],
+  "Calculation": [
+    "Cálculo",
+    "Cálculo"
+  ],
+  "Calculations": [
+    "Cálculos",
+    "Cálculos"
+  ],
+  "Call": [
+    "Chamar",
+    "Llamar"
+  ],
+  "Call workflow": [
+    "Chamar fluxo",
+    "Llamar flujo"
+  ],
+  "Calls any REST API or web page.": [
+    "Chama qualquer API REST ou página web.",
+    "Llama a cualquier API REST o página web."
+  ],
+  "Categories": [
+    "Categorias",
+    "Categorías"
+  ],
+  "Change rows": [
+    "Alterar linhas",
+    "Cambiar filas"
+  ],
+  "Change time zone": [
+    "Mudar fuso horário",
+    "Cambiar zona horaria"
+  ],
+  "Changes data": [
+    "Altera dados",
+    "Cambia datos"
+  ],
+  "Characters": [
+    "Caracteres",
+    "Caracteres"
+  ],
+  "Chat ID": [
+    "ID do chat",
+    "ID del chat"
+  ],
+  "Check a token": [
+    "Verificar um token",
+    "Verificar un token"
+  ],
+  "Check every (minutes)": [
+    "Verificar a cada (minutos)",
+    "Comprobar cada (minutos)"
+  ],
+  "Checkbox": [
+    "Caixa de seleção",
+    "Casilla"
+  ],
+  "Checks an RSS or Atom feed every few minutes and starts the workflow with the entries it has not seen before.": [
+    "Verifica um feed RSS ou Atom a cada poucos minutos e inicia o fluxo com as entradas que ainda não viu.",
+    "Revisa un feed RSS o Atom cada pocos minutos e inicia el flujo con las entradas que aún no ha visto."
+  ],
+  "Choice from a list": [
+    "Escolha em uma lista",
+    "Elección de una lista"
+  ],
+  "Choices (one per line)": [
+    "Opções (uma por linha)",
+    "Opciones (una por línea)"
+  ],
+  "Chooses the HTTP answer of the webhook that started the run: status, headers and a JSON, text or HTML body, or a redirect.": [
+    "Define a resposta HTTP do webhook que iniciou a execução: status, cabeçalhos e um corpo JSON, texto ou HTML, ou um redirecionamento.",
+    "Define la respuesta HTTP del webhook que inició la ejecución: estado, cabeceras y un cuerpo JSON, texto o HTML, o una redirección."
+  ],
+  "Claims": [
+    "Claims",
+    "Claims"
+  ],
+  "Clock tolerance (seconds)": [
+    "Tolerância do relógio (segundos)",
+    "Tolerancia del reloj (segundos)"
+  ],
+  "Code": [
+    "Código",
+    "Código"
+  ],
+  "Column": [
+    "Coluna",
+    "Columna"
+  ],
+  "Column and value for each row. Empty: every field of the item.": [
+    "Coluna e valor de cada linha. Vazio: todos os campos do item.",
+    "Columna y valor de cada fila. Vacío: todos los campos del elemento."
+  ],
+  "Columns": [
+    "Colunas",
+    "Columnas"
+  ],
+  "Columns that identify a row, separated by commas.": [
+    "Colunas que identificam uma linha, separadas por vírgulas.",
+    "Columnas que identifican una fila, separadas por comas."
+  ],
+  "Combine by matching field": [
+    "Combinar por campo igual",
+    "Combinar por campo coincidente"
+  ],
+  "Combine by position": [
+    "Combinar por posição",
+    "Combinar por posición"
+  ],
+  "Combines all items into a single item with a list.": [
+    "Junta todos os itens em um único item com uma lista.",
+    "Junta todos los elementos en uno solo con una lista."
+  ],
+  "Combines items from two inputs.": [
+    "Combina itens de duas entradas.",
+    "Combina elementos de dos entradas."
+  ],
+  "Comma-separated addresses.": [
+    "Endereços separados por vírgula.",
+    "Direcciones separadas por comas."
+  ],
+  "Command": [
+    "Comando",
+    "Comando"
+  ],
+  "Compare": [
+    "Comparar",
+    "Comparar"
+  ],
+  "Compare lists": [
+    "Comparar listas",
+    "Comparar listas"
+  ],
+  "Condition": [
+    "Condição",
+    "Condición"
+  ],
+  "Connect a container": [
+    "Conectar um contêiner",
+    "Conectar un contenedor"
+  ],
+  "Contact us": [
+    "Fale conosco",
+    "Contáctanos"
+  ],
+  "Container": [
+    "Contêiner",
+    "Contenedor"
+  ],
+  "Container image": [
+    "Imagem do contêiner",
+    "Imagen del contenedor"
+  ],
+  "Container name": [
+    "Nome do contêiner",
+    "Nombre del contenedor"
+  ],
+  "Container port": [
+    "Porta do contêiner",
+    "Puerto del contenedor"
+  ],
+  "Containers created by llmflow": [
+    "Contêineres criados pelo llmflow",
+    "Contenedores creados por llmflow"
+  ],
+  "Containers on the same network reach each other by container name.": [
+    "Contêineres na mesma rede se acessam pelo nome do contêiner.",
+    "Los contenedores de la misma red se alcanzan por el nombre del contenedor."
+  ],
+  "Content field": [
+    "Campo do conteúdo",
+    "Campo del contenido"
+  ],
+  "Content type": [
+    "Tipo de conteúdo",
+    "Tipo de contenido"
+  ],
+  "Continue without the call": [
+    "Continuar sem a chamada",
+    "Continuar sin la llamada"
+  ],
+  "Converts Markdown to HTML (for e-mails and pages), or HTML to Markdown (for AI steps and notes).": [
+    "Converte Markdown em HTML (para e-mails e páginas) ou HTML em Markdown (para etapas de IA e notas).",
+    "Convierte Markdown en HTML (para correos y páginas) o HTML en Markdown (para pasos de IA y notas)."
+  ],
+  "Converts XML text into an object, or an object into XML text.": [
+    "Converte texto XML em um objeto, ou um objeto em texto XML.",
+    "Convierte texto XML en un objeto, o un objeto en texto XML."
+  ],
+  "Copies (replicas)": [
+    "Cópias (réplicas)",
+    "Copias (réplicas)"
+  ],
+  "Count": [
+    "Contagem",
+    "Conteo"
+  ],
+  "Count distinct values": [
+    "Contar valores distintos",
+    "Contar valores distintos"
+  ],
+  "Create a token": [
+    "Criar um token",
+    "Crear un token"
+  ],
+  "Create if missing": [
+    "Criar se não existir",
+    "Crear si no existe"
+  ],
+  "Create the table if missing": [
+    "Criar a tabela se não existir",
+    "Crear la tabla si no existe"
+  ],
+  "Creates, checks or reads JSON Web Tokens signed with a shared secret (HS256, HS384, HS512).": [
+    "Cria, verifica ou lê JSON Web Tokens assinados com um segredo compartilhado (HS256, HS384, HS512).",
+    "Crea, verifica o lee JSON Web Tokens firmados con un secreto compartido (HS256, HS384, HS512)."
+  ],
+  "Creates, lists or removes networks that connect containers, and attaches containers to them.": [
+    "Cria, lista ou remove redes que conectam contêineres, e liga contêineres a elas.",
+    "Crea, lista o elimina redes que conectan contenedores, y une contenedores a ellas."
+  ],
+  "Creates, lists or removes volumes: storage that survives when containers are recreated.": [
+    "Cria, lista ou remove volumes: armazenamento que continua quando os contêineres são recriados.",
+    "Crea, lista o elimina volúmenes: almacenamiento que se conserva cuando se recrean los contenedores."
+  ],
+  "Cron expression": [
+    "Expressão cron",
+    "Expresión cron"
+  ],
+  "Current date and time": [
+    "Data e hora atuais",
+    "Fecha y hora actuales"
+  ],
+  "Current name": [
+    "Nome atual",
+    "Nombre actual"
+  ],
+  "Custom": [
+    "Personalizado",
+    "Personalizado"
+  ],
+  "Custom characters": [
+    "Caracteres personalizados",
+    "Caracteres personalizados"
+  ],
+  "Custom pattern": [
+    "Padrão personalizado",
+    "Patrón personalizado"
+  ],
+  "Date": [
+    "Data",
+    "Fecha"
+  ],
+  "Date (2026-03-01)": [
+    "Data (2026-03-01)",
+    "Fecha (2026-03-01)"
+  ],
+  "Date and time": [
+    "Data e hora",
+    "Fecha y hora"
+  ],
+  "Date and time (2026-03-01 14:30:00)": [
+    "Data e hora (2026-03-01 14:30:00)",
+    "Fecha y hora (2026-03-01 14:30:00)"
+  ],
+  "Date is written as": [
+    "A data está escrita como",
+    "La fecha está escrita como"
+  ],
+  "Day": [
+    "Dia",
+    "Día"
+  ],
+  "Day of month": [
+    "Dia do mês",
+    "Día del mes"
+  ],
+  "Day of year": [
+    "Dia do ano",
+    "Día del año"
+  ],
+  "Days": [
+    "Dias",
+    "Días"
+  ],
+  "Descending": [
+    "Decrescente",
+    "Descendente"
+  ],
+  "Description": [
+    "Descrição",
+    "Descripción"
+  ],
+  "Detect automatically": [
+    "Detectar automaticamente",
+    "Detectar automáticamente"
+  ],
+  "Digits": [
+    "Dígitos",
+    "Dígitos"
+  ],
+  "Disconnect a container": [
+    "Desconectar um contêiner",
+    "Desconectar un contenedor"
+  ],
+  "Discord: post message": [
+    "Discord: enviar mensagem",
+    "Discord: publicar mensaje"
+  ],
+  "Do not fail on 4xx/5xx": [
+    "Não falhar em 4xx/5xx",
+    "No fallar con 4xx/5xx"
+  ],
+  "Docker command": [
+    "Comando Docker",
+    "Comando Docker"
+  ],
+  "Docker container": [
+    "Contêiner Docker",
+    "Contenedor Docker"
+  ],
+  "Docker image": [
+    "Imagem Docker",
+    "Imagen Docker"
+  ],
+  "Docker network": [
+    "Rede Docker",
+    "Red Docker"
+  ],
+  "Docker volume": [
+    "Volume Docker",
+    "Volumen Docker"
+  ],
+  "Dot path of the content. Empty: the whole item (JSON and CSV) or nothing.": [
+    "Caminho com pontos até o conteúdo. Vazio: o item inteiro (JSON e CSV) ou nada.",
+    "Ruta con puntos al contenido. Vacío: el elemento entero (JSON y CSV) o nada."
+  ],
+  "Dot path of the field that holds the text.": [
+    "Caminho com pontos do campo que tem o texto.",
+    "Ruta con puntos del campo que contiene el texto."
+  ],
+  "Dot paths move a field into or out of an object.": [
+    "Caminhos com pontos movem um campo para dentro ou para fora de um objeto.",
+    "Las rutas con puntos mueven un campo dentro o fuera de un objeto."
+  ],
+  "Download": [
+    "Baixar",
+    "Descargar"
+  ],
+  "Download the image": [
+    "Baixar a imagem",
+    "Descargar la imagen"
+  ],
+  "Downloads, lists and removes the images llmflow's containers run from.": [
+    "Baixa, lista e remove as imagens usadas pelos contêineres do llmflow.",
+    "Descarga, lista y elimina las imágenes que usan los contenedores de llmflow."
+  ],
+  "Downloads, lists or removes container images on this server.": [
+    "Baixa, lista ou remove imagens de contêiner neste servidor.",
+    "Descarga, lista o elimina imágenes de contenedor en este servidor."
+  ],
+  "E-mail": [
+    "E-mail",
+    "Correo"
+  ],
+  "Each category gets its own output. A short description helps small models a lot.": [
+    "Cada categoria tem sua própria saída. Uma descrição curta ajuda muito os modelos pequenos.",
+    "Cada categoría tiene su propia salida. Una descripción breve ayuda mucho a los modelos pequeños."
+  ],
+  "Each item": [
+    "Cada item",
+    "Cada elemento"
+  ],
+  "Each new item holds": [
+    "Cada novo item contém",
+    "Cada nuevo elemento contiene"
+  ],
+  "Element field name": [
+    "Nome do campo do elemento",
+    "Nombre del campo del elemento"
+  ],
+  "Empty = all interfaces.": [
+    "Vazio = todas as interfaces.",
+    "Vacío = todas las interfaces."
+  ],
+  "Empty lets the model detect it.": [
+    "Vazio deixa o modelo detectar.",
+    "Vacío deja que el modelo lo detecte."
+  ],
+  "Empty uses the provider default.": [
+    "Vazio usa o padrão do provedor.",
+    "Vacío usa el valor por defecto del proveedor."
+  ],
+  "Empty uses the workspace default.": [
+    "Vazio usa o padrão do workspace.",
+    "Vacío usa el valor por defecto del espacio."
+  ],
+  "Empty writes in the language of the text.": [
+    "Vazio escreve no idioma do texto.",
+    "Vacío escribe en el idioma del texto."
+  ],
+  "Empty: a title in the visitor's language.": [
+    "Vazio: um título no idioma do visitante.",
+    "Vacío: un título en el idioma del visitante."
+  ],
+  "Empty: date (or now, difference, or the part's name).": [
+    "Vazio: date (ou now, difference, ou o nome da parte).",
+    "Vacío: date (o now, difference, o el nombre de la parte)."
+  ],
+  "Empty: every field, sorted by name.": [
+    "Vazio: todos os campos, ordenados por nome.",
+    "Vacío: todos los campos, ordenados por nombre."
+  ],
+  "Empty: file plus the type's extension.": [
+    "Vazio: file mais a extensão do tipo.",
+    "Vacío: file más la extensión del tipo."
+  ],
+  "Empty: hash, hmac, random, uuid or result.": [
+    "Vazio: hash, hmac, random, uuid ou result.",
+    "Vacío: hash, hmac, random, uuid o result."
+  ],
+  "Empty: the object's single key, or root.": [
+    "Vazio: a única chave do objeto, ou root.",
+    "Vacío: la única clave del objeto, o root."
+  ],
+  "Empty: token (create) or claims (check, read).": [
+    "Vazio: token (criar) ou claims (verificar, ler).",
+    "Vacío: token (crear) o claims (verificar, leer)."
+  ],
+  "Encode and hash": [
+    "Codificar e gerar hash",
+    "Codificar y generar hash"
+  ],
+  "Encode for": [
+    "Codificar para",
+    "Codificar para"
+  ],
+  "End of a period": [
+    "Fim de um período",
+    "Fin de un período"
+  ],
+  "Ends the run as failed, with your own message and code. The error workflow, if set, receives both.": [
+    "Encerra a execução como falha, com sua própria mensagem e código. O fluxo de erro, se houver, recebe os dois.",
+    "Termina la ejecución como fallida, con tu propio mensaje y código. El flujo de error, si existe, recibe ambos."
+  ],
+  "Environment variables": [
+    "Variáveis de ambiente",
+    "Variables de entorno"
+  ],
+  "Error code": [
+    "Código de erro",
+    "Código de error"
+  ],
+  "Error message": [
+    "Mensagem de erro",
+    "Mensaje de error"
+  ],
+  "Every (minutes)": [
+    "A cada (minutos)",
+    "Cada (minutos)"
+  ],
+  "Every X minutes": [
+    "A cada X minutos",
+    "Cada X minutos"
+  ],
+  "Expand list": [
+    "Expandir lista",
+    "Expandir lista"
+  ],
+  "Extra JSON fields": [
+    "Campos JSON extras",
+    "Campos JSON adicionales"
+  ],
+  "Extra environment variables": [
+    "Variáveis de ambiente extras",
+    "Variables de entorno adicionales"
+  ],
+  "Extra instructions": [
+    "Instruções extras",
+    "Instrucciones adicionales"
+  ],
+  "Extra vars (JSON)": [
+    "Variáveis extras (JSON)",
+    "Variables adicionales (JSON)"
+  ],
+  "Extract values with selectors": [
+    "Extrair valores com seletores",
+    "Extraer valores con selectores"
+  ],
+  "Fail on non-zero exit code": [
+    "Falhar com código de saída diferente de zero",
+    "Fallar con código de salida distinto de cero"
+  ],
+  "Fail the run": [
+    "Falhar a execução",
+    "Hacer fallar la ejecución"
+  ],
+  "Feed address": [
+    "Endereço do feed",
+    "Dirección del feed"
+  ],
+  "Field": [
+    "Campo",
+    "Campo"
+  ],
+  "Field in input 1": [
+    "Campo na entrada 1",
+    "Campo en la entrada 1"
+  ],
+  "Field in input 2": [
+    "Campo na entrada 2",
+    "Campo en la entrada 2"
+  ],
+  "Field name": [
+    "Nome do campo",
+    "Nombre del campo"
+  ],
+  "Field names accept dot paths (customer.name).": [
+    "Nomes de campo aceitam caminhos com pontos (customer.name).",
+    "Los nombres de campo aceptan rutas con puntos (customer.name)."
+  ],
+  "Fields": [
+    "Campos",
+    "Campos"
+  ],
+  "Fields separated by commas. Empty: all items form one group.": [
+    "Campos separados por vírgulas. Vazio: todos os itens formam um grupo.",
+    "Campos separados por comas. Vacío: todos los elementos forman un grupo."
+  ],
+  "File field": [
+    "Campo do arquivo",
+    "Campo del archivo"
+  ],
+  "File name": [
+    "Nome do arquivo",
+    "Nombre del archivo"
+  ],
+  "File type": [
+    "Tipo de arquivo",
+    "Tipo de archivo"
+  ],
+  "Files": [
+    "Arquivos",
+    "Archivos"
+  ],
+  "Filter": [
+    "Filtrar",
+    "Filtrar"
+  ],
+  "First items": [
+    "Primeiros itens",
+    "Primeros elementos"
+  ],
+  "First row has column names": [
+    "A primeira linha tem os nomes das colunas",
+    "La primera fila tiene los nombres de columna"
+  ],
+  "First value": [
+    "Primeiro valor",
+    "Primer valor"
+  ],
+  "Focus on decisions and deadlines.": [
+    "Foque em decisões e prazos.",
+    "Céntrate en decisiones y plazos."
+  ],
+  "For an amount of time": [
+    "Por um tempo",
+    "Durante un tiempo"
+  ],
+  "For dates without an offset; empty uses the server's.": [
+    "Para datas sem fuso; vazio usa o do servidor.",
+    "Para fechas sin desfase; vacío usa el del servidor."
+  ],
+  "For different items output": [
+    "Para itens diferentes, gerar",
+    "Para elementos distintos, generar"
+  ],
+  "For downloads (PDF, images, spreadsheets): the body goes to a file field instead of being read as JSON or text.": [
+    "Para downloads (PDF, imagens, planilhas): o corpo vai para um campo de arquivo em vez de ser lido como JSON ou texto.",
+    "Para descargas (PDF, imágenes, hojas de cálculo): el cuerpo va a un campo de archivo en lugar de leerse como JSON o texto."
+  ],
+  "Form URL-encoded": [
+    "Formulário URL-encoded",
+    "Formulario URL-encoded"
+  ],
+  "Form fields": [
+    "Campos do formulário",
+    "Campos del formulario"
+  ],
+  "Format": [
+    "Formato",
+    "Formato"
+  ],
+  "Format a date": [
+    "Formatar uma data",
+    "Formatear una fecha"
+  ],
+  "From": [
+    "De",
+    "De"
+  ],
+  "Get": [
+    "Obter",
+    "Obtener"
+  ],
+  "Get a part (year, weekday…)": [
+    "Obter uma parte (ano, dia da semana…)",
+    "Obtener una parte (año, día de la semana…)"
+  ],
+  "Get details": [
+    "Obter detalhes",
+    "Obtener detalles"
+  ],
+  "Get status": [
+    "Obter status",
+    "Obtener estado"
+  ],
+  "Give up after": [
+    "Desistir depois de",
+    "Abandonar después de"
+  ],
+  "Gives a model a task and tools (other workflows or web requests); it calls them as needed and returns its final answer.": [
+    "Dá a um modelo uma tarefa e ferramentas (outros fluxos ou requisições web); ele as chama quando precisa e devolve a resposta final.",
+    "Da a un modelo una tarea y herramientas (otros flujos o solicitudes web); las llama cuando las necesita y devuelve su respuesta final."
+  ],
+  "Go to an address": [
+    "Ir para um endereço",
+    "Ir a una dirección"
+  ],
+  "Group and summarize": [
+    "Agrupar e resumir",
+    "Agrupar y resumir"
+  ],
+  "Group by": [
+    "Agrupar por",
+    "Agrupar por"
+  ],
+  "Group into one": [
+    "Agrupar em um",
+    "Agrupar en uno"
+  ],
+  "Groups items by fields and computes totals, averages, counts and lists per group: one item out per group.": [
+    "Agrupa itens por campos e calcula totais, médias, contagens e listas por grupo: um item de saída por grupo.",
+    "Agrupa elementos por campos y calcula totales, promedios, conteos y listas por grupo: un elemento de salida por grupo."
+  ],
+  "HTML body": [
+    "Corpo HTML",
+    "Cuerpo HTML"
+  ],
+  "HTML page": [
+    "Página HTML",
+    "Página HTML"
+  ],
+  "HTML to Markdown": [
+    "HTML para Markdown",
+    "HTML a Markdown"
+  ],
+  "HTTP call": [
+    "Chamada HTTP",
+    "Llamada HTTP"
+  ],
+  "HTTP method": [
+    "Método HTTP",
+    "Método HTTP"
+  ],
+  "Has a model put each item's text into one of your categories and sends it out of that category's output.": [
+    "Pede a um modelo para colocar o texto de cada item em uma das suas categorias e envia o item pela saída dessa categoria.",
+    "Pide a un modelo que ponga el texto de cada elemento en una de tus categorías y lo envía por la salida de esa categoría."
+  ],
+  "Has a model read each item's text and fill in the fields you list, as structured data.": [
+    "Pede a um modelo para ler o texto de cada item e preencher os campos que você listar, como dados estruturados.",
+    "Pide a un modelo que lea el texto de cada elemento y rellene los campos que indiques, como datos estructurados."
+  ],
+  "Has a model read the feeling of each item's text and sends it out of the matching output.": [
+    "Pede a um modelo para ler o sentimento do texto de cada item e envia o item pela saída correspondente.",
+    "Pide a un modelo que lea el sentimiento del texto de cada elemento y lo envía por la salida correspondiente."
+  ],
+  "Has a model summarize each item's text, or all items together. Long texts are summarized in parts first.": [
+    "Pede a um modelo para resumir o texto de cada item, ou de todos os itens juntos. Textos longos são resumidos em partes primeiro.",
+    "Pide a un modelo que resuma el texto de cada elemento, o de todos juntos. Los textos largos se resumen primero por partes."
+  ],
+  "Has a model translate each item's text into another language, keeping its formatting.": [
+    "Pede a um modelo para traduzir o texto de cada item para outro idioma, mantendo a formatação.",
+    "Pide a un modelo que traduzca el texto de cada elemento a otro idioma, conservando su formato."
+  ],
+  "Hash": [
+    "Hash",
+    "Hash"
+  ],
+  "Hashes, signs (HMAC), encodes and decodes text, and makes random strings and UUIDs.": [
+    "Gera hashes, assina (HMAC), codifica e decodifica texto, e cria textos aleatórios e UUIDs.",
+    "Genera hashes, firma (HMAC), codifica y decodifica texto, y crea cadenas aleatorias y UUID."
+  ],
+  "Headers": [
+    "Cabeçalhos",
+    "Cabeceras"
+  ],
+  "Hex (0-9, a-f)": [
+    "Hex (0-9, a-f)",
+    "Hex (0-9, a-f)"
+  ],
+  "Hex decode": [
+    "Decodificar hex",
+    "Decodificar hex"
+  ],
+  "Hex encode": [
+    "Codificar em hex",
+    "Codificar en hex"
+  ],
+  "Holds an element's text when it also has attributes or children.": [
+    "Guarda o texto de um elemento quando ele também tem atributos ou filhos.",
+    "Guarda el texto de un elemento cuando también tiene atributos o hijos."
+  ],
+  "Host override": [
+    "Substituir host",
+    "Sustituir host"
+  ],
+  "Host port": [
+    "Porta do host",
+    "Puerto del host"
+  ],
+  "Hour": [
+    "Hora",
+    "Hora"
+  ],
+  "Hours": [
+    "Horas",
+    "Horas"
+  ],
+  "How many copies run at the same time. Connections to the service ports are spread across them.": [
+    "Quantas cópias rodam ao mesmo tempo. As conexões às portas do serviço são distribuídas entre elas.",
+    "Cuántas copias se ejecutan a la vez. Las conexiones a los puertos del servicio se reparten entre ellas."
+  ],
+  "How many items are processed at the same time.": [
+    "Quantos itens são processados ao mesmo tempo.",
+    "Cuántos elementos se procesan a la vez."
+  ],
+  "How many items go through the batch steps at a time (1 = one by one).": [
+    "Quantos itens passam pelas etapas do lote de cada vez (1 = um por um).",
+    "Cuántos elementos pasan por los pasos del lote cada vez (1 = uno por uno)."
+  ],
+  "ISO 8601 (2026-03-01T14:30:00Z)": [
+    "ISO 8601 (2026-03-01T14:30:00Z)",
+    "ISO 8601 (2026-03-01T14:30:00Z)"
+  ],
+  "Ignore empty values": [
+    "Ignorar valores vazios",
+    "Ignorar valores vacíos"
+  ],
+  "Ignore upper and lower case": [
+    "Ignorar maiúsculas e minúsculas",
+    "Ignorar mayúsculas y minúsculas"
+  ],
+  "Image": [
+    "Imagem",
+    "Imagen"
+  ],
+  "Immediately (202)": [
+    "Imediatamente (202)",
+    "Inmediatamente (202)"
+  ],
+  "In order: the first is $1.": [
+    "Em ordem: o primeiro é $1.",
+    "En orden: el primero es $1."
+  ],
+  "In order: the first is ?.": [
+    "Em ordem: o primeiro é ?.",
+    "En orden: el primero es ?."
+  ],
+  "Include job output": [
+    "Incluir a saída do job",
+    "Incluir la salida del job"
+  ],
+  "Include status and headers": [
+    "Incluir status e cabeçalhos",
+    "Incluir estado y cabeceras"
+  ],
+  "Include stopped": [
+    "Incluir parados",
+    "Incluir detenidos"
+  ],
+  "Indent": [
+    "Indentar",
+    "Indentar"
+  ],
+  "Inner HTML": [
+    "HTML interno",
+    "HTML interno"
+  ],
+  "Input pattern": [
+    "Padrão de entrada",
+    "Patrón de entrada"
+  ],
+  "Instead of a result field.": [
+    "Em vez de um campo de resultado.",
+    "En lugar de un campo de resultado."
+  ],
+  "Instructions": [
+    "Instruções",
+    "Instrucciones"
+  ],
+  "Internal only (no internet access)": [
+    "Só interna (sem acesso à internet)",
+    "Solo interna (sin acceso a internet)"
+  ],
+  "Into": [
+    "Para",
+    "A"
+  ],
+  "Isolated (no network)": [
+    "Isolado (sem rede)",
+    "Aislado (sin red)"
+  ],
+  "Items in parallel": [
+    "Itens em paralelo",
+    "Elementos en paralelo"
+  ],
+  "Items per batch": [
+    "Itens por lote",
+    "Elementos por lote"
+  ],
+  "Items to CSV text": [
+    "Itens para texto CSV",
+    "Elementos a texto CSV"
+  ],
+  "JSON body": [
+    "Corpo JSON",
+    "Cuerpo JSON"
+  ],
+  "JSON object": [
+    "Objeto JSON",
+    "Objeto JSON"
+  ],
+  "JSON schema of the arguments, e.g. {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Empty: one text argument \"input\".": [
+    "Schema JSON dos argumentos, por exemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vazio: um argumento de texto \"input\".",
+    "Esquema JSON de los argumentos, por ejemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vacío: un argumento de texto \"input\"."
+  ],
+  "JSON text": [
+    "Texto JSON",
+    "Texto JSON"
+  ],
+  "JSON text to object": [
+    "Texto JSON para objeto",
+    "Texto JSON a objeto"
+  ],
+  "Jenkins: start build": [
+    "Jenkins: iniciar build",
+    "Jenkins: iniciar build"
+  ],
+  "Job": [
+    "Job",
+    "Job"
+  ],
+  "Job path": [
+    "Caminho do job",
+    "Ruta del job"
+  ],
+  "Job template ID": [
+    "ID do job template",
+    "ID del job template"
+  ],
+  "Join as text": [
+    "Juntar como texto",
+    "Unir como texto"
+  ],
+  "Join branches": [
+    "Juntar ramos",
+    "Unir ramas"
+  ],
+  "Keep": [
+    "Manter",
+    "Conservar"
+  ],
+  "Keep formatting": [
+    "Manter formatação",
+    "Conservar formato"
+  ],
+  "Keep items where": [
+    "Manter itens em que",
+    "Conservar elementos donde"
+  ],
+  "Keep items without elements": [
+    "Manter itens sem elementos",
+    "Conservar elementos sin elementos"
+  ],
+  "Keep only these fields": [
+    "Manter só estes campos",
+    "Conservar solo estos campos"
+  ],
+  "Keep parent fields under": [
+    "Manter campos do pai em",
+    "Conservar campos del padre en"
+  ],
+  "Keep raw HTML found in the Markdown": [
+    "Manter o HTML bruto encontrado no Markdown",
+    "Conservar el HTML en bruto del Markdown"
+  ],
+  "Keep the item's other fields": [
+    "Manter os outros campos do item",
+    "Conservar los demás campos del elemento"
+  ],
+  "Keeps an application running on this server: N copies of an image on a stable port, restarted when they fail and updated without downtime.": [
+    "Mantém uma aplicação rodando neste servidor: N cópias de uma imagem em uma porta fixa, reiniciadas quando falham e atualizadas sem parar o serviço.",
+    "Mantiene una aplicación en marcha en este servidor: N copias de una imagen en un puerto estable, reiniciadas cuando fallan y actualizadas sin cortes."
+  ],
+  "Keeps line breaks, Markdown, HTML tags, placeholders, code and links as they are.": [
+    "Mantém quebras de linha, Markdown, tags HTML, placeholders, código e links como estão.",
+    "Conserva saltos de línea, Markdown, etiquetas HTML, marcadores, código y enlaces tal como están."
+  ],
+  "Keeps one item of each set of items that are the same, compared on all fields or on chosen ones.": [
+    "Mantém um item de cada grupo de itens iguais, comparando todos os campos ou os escolhidos.",
+    "Conserva un elemento de cada grupo de elementos iguales, comparando todos los campos o los elegidos."
+  ],
+  "Keeps only the first or last N items.": [
+    "Mantém só os primeiros ou os últimos N itens.",
+    "Conserva solo los primeros o los últimos N elementos."
+  ],
+  "Keeps only the items that match a condition.": [
+    "Mantém só os itens que atendem a uma condição.",
+    "Conserva solo los elementos que cumplen una condición."
+  ],
+  "Keeps the shape stable whether an element appears once or many times.": [
+    "Mantém o formato igual quer um elemento apareça uma ou várias vezes.",
+    "Mantiene la forma estable aparezca un elemento una o varias veces."
+  ],
+  "Key columns": [
+    "Colunas-chave",
+    "Columnas clave"
+  ],
+  "Key fields in A": [
+    "Campos-chave em A",
+    "Campos clave en A"
+  ],
+  "Key fields in B": [
+    "Campos-chave em B",
+    "Campos clave en B"
+  ],
+  "Key in the output item; empty: derived from the label.": [
+    "Chave no item de saída; vazio: derivada do rótulo.",
+    "Clave en el elemento de salida; vacío: derivada de la etiqueta."
+  ],
+  "Label": [
+    "Rótulo",
+    "Etiqueta"
+  ],
+  "Labels": [
+    "Rótulos",
+    "Etiquetas"
+  ],
+  "Language": [
+    "Linguagem",
+    "Lenguaje"
+  ],
+  "Largest": [
+    "Maior",
+    "Mayor"
+  ],
+  "Largest first": [
+    "Maior primeiro",
+    "Mayor primero"
+  ],
+  "Last items": [
+    "Últimos itens",
+    "Últimos elementos"
+  ],
+  "Last lines": [
+    "Últimas linhas",
+    "Últimas líneas"
+  ],
+  "Last value": [
+    "Último valor",
+    "Último valor"
+  ],
+  "Launches an AWX / Ansible Automation Platform job template and can wait for it.": [
+    "Inicia um job template do AWX / Ansible Automation Platform e pode esperar por ele.",
+    "Lanza un job template de AWX / Ansible Automation Platform y puede esperarlo."
+  ],
+  "Leave empty to collect whole items.": [
+    "Deixe vazio para juntar os itens inteiros.",
+    "Déjalo vacío para reunir los elementos enteros."
+  ],
+  "Leave it stopped": [
+    "Deixar parado",
+    "Dejarlo detenido"
+  ],
+  "Length": [
+    "Tamanho",
+    "Longitud"
+  ],
+  "Letters": [
+    "Letras",
+    "Letras"
+  ],
+  "Letters and digits": [
+    "Letras e dígitos",
+    "Letras y dígitos"
+  ],
+  "Limit": [
+    "Limite",
+    "Límite"
+  ],
+  "Limit (hosts)": [
+    "Limite (hosts)",
+    "Límite (hosts)"
+  ],
+  "List": [
+    "Listar",
+    "Listar"
+  ],
+  "List field": [
+    "Campo da lista",
+    "Campo de la lista"
+  ],
+  "List of distinct values": [
+    "Lista de valores distintos",
+    "Lista de valores distintos"
+  ],
+  "List of texts": [
+    "Lista de textos",
+    "Lista de textos"
+  ],
+  "List of values": [
+    "Lista de valores",
+    "Lista de valores"
+  ],
+  "Listen on": [
+    "Escutar em",
+    "Escuchar en"
+  ],
+  "Long": [
+    "Longo",
+    "Largo"
+  ],
+  "Long text": [
+    "Texto longo",
+    "Texto largo"
+  ],
+  "Longer texts are cut, so the prompt fits small context windows.": [
+    "Textos maiores são cortados, para o prompt caber em janelas de contexto pequenas.",
+    "Los textos más largos se recortan, para que el prompt quepa en ventanas de contexto pequeñas."
+  ],
+  "Longer texts are translated in parts and joined, so they fit small context windows.": [
+    "Textos maiores são traduzidos em partes e juntados, para caber em janelas de contexto pequenas.",
+    "Los textos más largos se traducen por partes y se unen, para que quepan en ventanas de contexto pequeñas."
+  ],
+  "Longest text (characters)": [
+    "Texto mais longo (caracteres)",
+    "Texto más largo (caracteres)"
+  ],
+  "Loop in batches": [
+    "Repetir em lotes",
+    "Repetir en lotes"
+  ],
+  "Lowercase letters, digits and dashes. Applying the same name again updates the service.": [
+    "Letras minúsculas, dígitos e hifens. Aplicar o mesmo nome de novo atualiza o serviço.",
+    "Letras minúsculas, dígitos y guiones. Aplicar el mismo nombre de nuevo actualiza el servicio."
+  ],
+  "MD5 (legacy)": [
+    "MD5 (legado)",
+    "MD5 (heredado)"
+  ],
+  "Make a file": [
+    "Criar um arquivo",
+    "Crear un archivo"
+  ],
+  "Makes this workflow a reusable step: other workflows run it with the Call workflow block.": [
+    "Torna este fluxo uma etapa reutilizável: outros fluxos o executam com o bloco Chamar fluxo.",
+    "Convierte este flujo en un paso reutilizable: otros flujos lo ejecutan con el bloque Llamar flujo."
+  ],
+  "Markdown to HTML": [
+    "Markdown para HTML",
+    "Markdown a HTML"
+  ],
+  "Matches the items of inputs A and B by key fields and sorts them into: only in A, only in B, the same, and different.": [
+    "Cruza os itens das entradas A e B pelos campos-chave e separa em: só em A, só em B, iguais e diferentes.",
+    "Empareja los elementos de las entradas A y B por campos clave y los separa en: solo en A, solo en B, iguales y distintos."
+  ],
+  "Max items": [
+    "Máximo de itens",
+    "Máximo de elementos"
+  ],
+  "Max wait (minutes)": [
+    "Espera máxima (minutos)",
+    "Espera máxima (minutos)"
+  ],
+  "May use expressions, for example {\"id\": \"{{ $json.id }}\"}.": [
+    "Pode usar expressões, por exemplo {\"id\": \"{{ $json.id }}\"}.",
+    "Puede usar expresiones, por ejemplo {\"id\": \"{{ $json.id }}\"}."
+  ],
+  "Medium": [
+    "Médio",
+    "Medio"
+  ],
+  "Memory limit (MB)": [
+    "Limite de memória (MB)",
+    "Límite de memoria (MB)"
+  ],
+  "Memory limit per copy (MB)": [
+    "Limite de memória por cópia (MB)",
+    "Límite de memoria por copia (MB)"
+  ],
+  "Merged into the payload (blocks, embeds, username...).": [
+    "Mesclado no payload (blocks, embeds, username...).",
+    "Se combina con el payload (blocks, embeds, username...)."
+  ],
+  "Message": [
+    "Mensagem",
+    "Mensaje"
+  ],
+  "Method": [
+    "Método",
+    "Método"
+  ],
+  "Milliseconds": [
+    "Milissegundos",
+    "Milisegundos"
+  ],
+  "Minute": [
+    "Minuto",
+    "Minuto"
+  ],
+  "Minutes": [
+    "Minutos",
+    "Minutos"
+  ],
+  "Mode": [
+    "Modo",
+    "Modo"
+  ],
+  "Model": [
+    "Modelo",
+    "Modelo"
+  ],
+  "Monday": [
+    "Segunda-feira",
+    "Lunes"
+  ],
+  "Month": [
+    "Mês",
+    "Mes"
+  ],
+  "Month (1-12)": [
+    "Mês (1-12)",
+    "Mes (1-12)"
+  ],
+  "Month name": [
+    "Nome do mês",
+    "Nombre del mes"
+  ],
+  "Months": [
+    "Meses",
+    "Meses"
+  ],
+  "Most entries": [
+    "Máximo de entradas",
+    "Máximo de entradas"
+  ],
+  "Most entries per run": [
+    "Máximo de entradas por execução",
+    "Máximo de entradas por ejecución"
+  ],
+  "Most tool rounds": [
+    "Máximo de rodadas de ferramentas",
+    "Máximo de rondas de herramientas"
+  ],
+  "MySQL: run SQL": [
+    "MySQL: executar SQL",
+    "MySQL: ejecutar SQL"
+  ],
+  "Name": [
+    "Nome",
+    "Nombre"
+  ],
+  "Name on the network": [
+    "Nome na rede",
+    "Nombre en la red"
+  ],
+  "Name or id. For Run it identifies the container, so running again updates it instead of creating another.": [
+    "Nome ou id. Em Executar ele identifica o contêiner, então executar de novo o atualiza em vez de criar outro.",
+    "Nombre o id. En Ejecutar identifica el contenedor, así que ejecutar de nuevo lo actualiza en lugar de crear otro."
+  ],
+  "Network": [
+    "Rede",
+    "Red"
+  ],
+  "Network name": [
+    "Nome da rede",
+    "Nombre de la red"
+  ],
+  "Never": [
+    "Nunca",
+    "Nunca"
+  ],
+  "New fields become columns, typed from their values.": [
+    "Campos novos viram colunas, com o tipo deduzido dos valores.",
+    "Los campos nuevos se convierten en columnas, con el tipo deducido de sus valores."
+  ],
+  "New name": [
+    "Novo nome",
+    "Nuevo nombre"
+  ],
+  "New time zone": [
+    "Novo fuso horário",
+    "Nueva zona horaria"
+  ],
+  "No body": [
+    "Sem corpo",
+    "Sin cuerpo"
+  ],
+  "None": [
+    "Nenhum",
+    "Ninguno"
+  ],
+  "Null and empty text are left out of every calculation except a count without a field.": [
+    "Nulos e textos vazios ficam fora de todos os cálculos, exceto uma contagem sem campo.",
+    "Los nulos y textos vacíos quedan fuera de todos los cálculos, salvo un conteo sin campo."
+  ],
+  "Number": [
+    "Número",
+    "Número"
+  ],
+  "Object to JSON text": [
+    "Objeto para texto JSON",
+    "Objeto a texto JSON"
+  ],
+  "Object to XML text": [
+    "Objeto para texto XML",
+    "Objeto a texto XML"
+  ],
+  "Objects and lists are turned into JSON text first.": [
+    "Objetos e listas são convertidos em texto JSON primeiro.",
+    "Los objetos y listas se convierten primero en texto JSON."
+  ],
+  "Of column": [
+    "Da coluna",
+    "De la columna"
+  ],
+  "Off: a failing batch is recorded in \"done\" as {\"error\": ...} and the loop goes on.": [
+    "Desligado: um lote que falha é registrado em \"done\" como {\"error\": ...} e a repetição continua.",
+    "Desactivado: un lote que falla se registra en \"done\" como {\"error\": ...} y el bucle sigue."
+  ],
+  "Off: one query, with the first item's values in the conditions.": [
+    "Desligado: uma consulta, com os valores do primeiro item nas condições.",
+    "Desactivado: una consulta, con los valores del primer elemento en las condiciones."
+  ],
+  "Off: raw HTML is left out, safer for text from outside.": [
+    "Desligado: o HTML bruto fica de fora, mais seguro para texto de fora.",
+    "Desactivado: el HTML en bruto se omite, más seguro para texto externo."
+  ],
+  "On a schedule": [
+    "Por agendamento",
+    "Programado"
+  ],
+  "On form sent": [
+    "Ao receber um formulário",
+    "Al recibir un formulario"
+  ],
+  "On new feed entries": [
+    "Ao surgir novas entradas no feed",
+    "Al haber nuevas entradas en el feed"
+  ],
+  "On the first check": [
+    "Na primeira verificação",
+    "En la primera comprobación"
+  ],
+  "On webhook": [
+    "Ao receber um webhook",
+    "Al recibir un webhook"
+  ],
+  "Once for each item": [
+    "Uma vez para cada item",
+    "Una vez por cada elemento"
+  ],
+  "Once per input item": [
+    "Uma vez por item de entrada",
+    "Una vez por elemento de entrada"
+  ],
+  "Once with all items": [
+    "Uma vez com todos os itens",
+    "Una vez con todos los elementos"
+  ],
+  "One character; \"\\t\" or \"tab\" for tab.": [
+    "Um caractere; \"\\t\" ou \"tab\" para tabulação.",
+    "Un carácter; \"\\t\" o \"tab\" para tabulación."
+  ],
+  "One file per item": [
+    "Um arquivo por item",
+    "Un archivo por elemento"
+  ],
+  "One file with all items": [
+    "Um arquivo com todos os itens",
+    "Un archivo con todos los elementos"
+  ],
+  "One item per element of a list": [
+    "Um item para cada elemento de uma lista",
+    "Un elemento por cada elemento de una lista"
+  ],
+  "Only entries published after": [
+    "Só entradas publicadas depois de",
+    "Solo entradas publicadas después de"
+  ],
+  "Only inside": [
+    "Só dentro de",
+    "Solo dentro de"
+  ],
+  "Only reads (SELECT)": [
+    "Só lê (SELECT)",
+    "Solo lee (SELECT)"
+  ],
+  "Only remember what is there": [
+    "Só memorizar o que já existe",
+    "Solo recordar lo que ya hay"
+  ],
+  "Only rows where": [
+    "Só linhas em que",
+    "Solo filas donde"
+  ],
+  "Only the element, under a name": [
+    "Só o elemento, com um nome",
+    "Solo el elemento, con un nombre"
+  ],
+  "Only these fields": [
+    "Só estes campos",
+    "Solo estos campos"
+  ],
+  "Only this field": [
+    "Só este campo",
+    "Solo este campo"
+  ],
+  "Only when it fails": [
+    "Só quando falhar",
+    "Solo cuando falle"
+  ],
+  "Operation": [
+    "Operação",
+    "Operación"
+  ],
+  "Optional": [
+    "Opcional",
+    "Opcional"
+  ],
+  "Optional CSS selector: only the text of the first match.": [
+    "Seletor CSS opcional: só o texto da primeira correspondência.",
+    "Selector CSS opcional: solo el texto de la primera coincidencia."
+  ],
+  "Optional date and time; entries without a date are kept.": [
+    "Data e hora opcionais; entradas sem data são mantidas.",
+    "Fecha y hora opcionales; las entradas sin fecha se conservan."
+  ],
+  "Optional extra name other containers can use.": [
+    "Nome extra opcional que outros contêineres podem usar.",
+    "Nombre adicional opcional que otros contenedores pueden usar."
+  ],
+  "Optional. A short code an error workflow can route on.": [
+    "Opcional. Um código curto que um fluxo de erro pode usar para decidir o caminho.",
+    "Opcional. Un código corto que un flujo de error puede usar para decidir el camino."
+  ],
+  "Optional. Overrides the image's command.": [
+    "Opcional. Substitui o comando da imagem.",
+    "Opcional. Sustituye el comando de la imagen."
+  ],
+  "Optional. Overrides the image's command; quotes group arguments.": [
+    "Opcional. Substitui o comando da imagem; aspas agrupam argumentos.",
+    "Opcional. Sustituye el comando de la imagen; las comillas agrupan argumentos."
+  ],
+  "Optional: copy the original item into this field of each new item.": [
+    "Opcional: copiar o item original para este campo de cada novo item.",
+    "Opcional: copiar el elemento original en este campo de cada nuevo elemento."
+  ],
+  "Optional: one result per value of this column.": [
+    "Opcional: um resultado por valor desta coluna.",
+    "Opcional: un resultado por valor de esta columna."
+  ],
+  "Optional: overrides the credential host (e.g. {{ $json.host }}).": [
+    "Opcional: substitui o host da conexão (por exemplo {{ $json.host }}).",
+    "Opcional: sustituye el host de la conexión (por ejemplo {{ $json.host }})."
+  ],
+  "Optional: store the element's position in the list (from 0) in this field.": [
+    "Opcional: guardar a posição do elemento na lista (a partir de 0) neste campo.",
+    "Opcional: guardar la posición del elemento en la lista (desde 0) en este campo."
+  ],
+  "Order": [
+    "Ordem",
+    "Orden"
+  ],
+  "Output": [
+    "Saída",
+    "Salida"
+  ],
+  "Output field": [
+    "Campo de saída",
+    "Campo de salida"
+  ],
+  "Output format": [
+    "Formato de saída",
+    "Formato de salida"
+  ],
+  "Output name": [
+    "Nome da saída",
+    "Nombre de la salida"
+  ],
+  "Output pattern": [
+    "Padrão de saída",
+    "Patrón de salida"
+  ],
+  "Paragraphs": [
+    "Parágrafos",
+    "Párrafos"
+  ],
+  "Parameters": [
+    "Parâmetros",
+    "Parámetros"
+  ],
+  "Part": [
+    "Parte",
+    "Parte"
+  ],
+  "Part size (characters)": [
+    "Tamanho da parte (caracteres)",
+    "Tamaño de la parte (caracteres)"
+  ],
+  "Pass through": [
+    "Repassar",
+    "Dejar pasar"
+  ],
+  "Passes items through unchanged. Useful as a placeholder or end marker.": [
+    "Repassa os itens sem alteração. Útil para reservar um lugar ou marcar um fim.",
+    "Deja pasar los elementos sin cambios. Útil para reservar un lugar o marcar un final."
+  ],
+  "Path": [
+    "Caminho",
+    "Ruta"
+  ],
+  "Path in the container": [
+    "Caminho no contêiner",
+    "Ruta en el contenedor"
+  ],
+  "Pattern (regular expression)": [
+    "Padrão (expressão regular)",
+    "Patrón (expresión regular)"
+  ],
+  "Pause between batches (seconds)": [
+    "Pausa entre lotes (segundos)",
+    "Pausa entre lotes (segundos)"
+  ],
+  "Pauses the run for a while, until a date and time, or until its resume address is called.": [
+    "Pausa a execução por um tempo, até uma data e hora, ou até seu endereço de retomada ser chamado.",
+    "Pausa la ejecución un tiempo, hasta una fecha y hora, o hasta que se llame a su dirección de reanudación."
+  ],
+  "Pauses the run until a person approves or rejects it on the approval page, then continues on the matching output.": [
+    "Pausa a execução até uma pessoa aprovar ou rejeitar na página de aprovação, e então segue pela saída correspondente.",
+    "Pausa la ejecución hasta que una persona la apruebe o rechace en la página de aprobación, y luego sigue por la salida correspondiente."
+  ],
+  "Per value of": [
+    "Por valor de",
+    "Por valor de"
+  ],
+  "Period": [
+    "Período",
+    "Período"
+  ],
+  "Placeholder": [
+    "Texto de exemplo",
+    "Texto de ejemplo"
+  ],
+  "Plain text": [
+    "Texto simples",
+    "Texto plano"
+  ],
+  "Ports": [
+    "Portas",
+    "Puertos"
+  ],
+  "Position field": [
+    "Campo da posição",
+    "Campo de la posición"
+  ],
+  "Positive, neutral and negative by default. Add your own, such as urgent or sarcastic.": [
+    "Positivo, neutro e negativo por padrão. Adicione os seus, como urgente ou sarcástico.",
+    "Positivo, neutral y negativo por defecto. Añade los tuyos, como urgente o sarcástico."
+  ],
+  "PostgreSQL: run SQL": [
+    "PostgreSQL: executar SQL",
+    "PostgreSQL: ejecutar SQL"
+  ],
+  "Posts a message through an incoming webhook.": [
+    "Publica uma mensagem por um webhook de entrada.",
+    "Publica un mensaje a través de un webhook entrante."
+  ],
+  "Private (with internet)": [
+    "Privada (com internet)",
+    "Privada (con internet)"
+  ],
+  "Prompt": [
+    "Prompt",
+    "Prompt"
+  ],
+  "Protocol": [
+    "Protocolo",
+    "Protocolo"
+  ],
+  "Provider": [
+    "Provedor",
+    "Proveedor"
+  ],
+  "Published ports": [
+    "Portas publicadas",
+    "Puertos publicados"
+  ],
+  "Publishes a form page at /form/<path>; every submission starts the workflow with the answers.": [
+    "Publica uma página de formulário em /form/<path>; cada envio inicia o fluxo com as respostas.",
+    "Publica una página de formulario en /form/<path>; cada envío inicia el flujo con las respuestas."
+  ],
+  "Pulls values out of a web page with CSS selectors, or turns HTML into plain text.": [
+    "Extrai valores de uma página web com seletores CSS, ou transforma HTML em texto simples.",
+    "Extrae valores de una página web con selectores CSS, o convierte HTML en texto plano."
+  ],
+  "Put the object's fields on the item": [
+    "Colocar os campos do objeto no item",
+    "Poner los campos del objeto en el elemento"
+  ],
+  "Quarter": [
+    "Trimestre",
+    "Trimestre"
+  ],
+  "Query parameters": [
+    "Parâmetros de query",
+    "Parámetros de query"
+  ],
+  "Random string": [
+    "Texto aleatório",
+    "Cadena aleatoria"
+  ],
+  "Raw": [
+    "Bruto",
+    "En bruto"
+  ],
+  "Raw body": [
+    "Corpo bruto",
+    "Cuerpo en bruto"
+  ],
+  "Reachable from other machines": [
+    "Acessível de outras máquinas",
+    "Accesible desde otras máquinas"
+  ],
+  "Read HTML": [
+    "Ler HTML",
+    "Leer HTML"
+  ],
+  "Read a date from text": [
+    "Ler uma data de um texto",
+    "Leer una fecha de un texto"
+  ],
+  "Read a file": [
+    "Ler um arquivo",
+    "Leer un archivo"
+  ],
+  "Read a news feed": [
+    "Ler um feed de notícias",
+    "Leer un feed de noticias"
+  ],
+  "Read as": [
+    "Ler como",
+    "Leer como"
+  ],
+  "Read logs": [
+    "Ler logs",
+    "Leer logs"
+  ],
+  "Read only": [
+    "Somente leitura",
+    "Solo lectura"
+  ],
+  "Read rows": [
+    "Ler linhas",
+    "Leer filas"
+  ],
+  "Read without checking": [
+    "Ler sem verificar",
+    "Leer sin verificar"
+  ],
+  "Readable (Mar 1, 2026 2:30 PM)": [
+    "Legível (Mar 1, 2026 2:30 PM)",
+    "Legible (Mar 1, 2026 2:30 PM)"
+  ],
+  "Reads CSV text into one item per row, or writes items as CSV text.": [
+    "Lê texto CSV gerando um item por linha, ou escreve itens como texto CSV.",
+    "Lee texto CSV generando un elemento por fila, o escribe elementos como texto CSV."
+  ],
+  "Reads JSON text into an object, or writes a field or the whole item as JSON text.": [
+    "Lê texto JSON em um objeto, ou escreve um campo ou o item inteiro como texto JSON.",
+    "Lee texto JSON en un objeto, o escribe un campo o el elemento entero como texto JSON."
+  ],
+  "Reads a file carried by an item as text, as JSON, or as CSV rows (one item per row).": [
+    "Lê um arquivo trazido por um item como texto, como JSON ou como linhas CSV (um item por linha).",
+    "Lee un archivo que trae un elemento como texto, como JSON o como filas CSV (un elemento por fila)."
+  ],
+  "Reads an RSS or Atom feed and outputs one item per entry.": [
+    "Lê um feed RSS ou Atom e gera um item por entrada.",
+    "Lee un feed RSS o Atom y genera un elemento por entrada."
+  ],
+  "Reads files with stray quote marks instead of failing.": [
+    "Lê arquivos com aspas soltas em vez de falhar.",
+    "Lee archivos con comillas sueltas en lugar de fallar."
+  ],
+  "Reads rows of a table, or counts and sums them.": [
+    "Lê linhas de uma tabela, ou conta e soma.",
+    "Lee filas de una tabla, o las cuenta y suma."
+  ],
+  "Reads, formats and calculates dates: now, add or subtract time, differences, start or end of a period, time zones and parts like weekday.": [
+    "Lê, formata e calcula datas: agora, somar ou subtrair tempo, diferenças, início ou fim de um período, fusos horários e partes como o dia da semana.",
+    "Lee, formatea y calcula fechas: ahora, sumar o restar tiempo, diferencias, inicio o fin de un período, zonas horarias y partes como el día de la semana."
+  ],
+  "Record tool calls": [
+    "Registrar chamadas de ferramentas",
+    "Registrar llamadas a herramientas"
+  ],
+  "Redirect to": [
+    "Redirecionar para",
+    "Redirigir a"
+  ],
+  "Redirect to an address": [
+    "Redirecionar para um endereço",
+    "Redirigir a una dirección"
+  ],
+  "Reject button": [
+    "Botão de rejeitar",
+    "Botón de rechazar"
+  ],
+  "Remove": [
+    "Remover",
+    "Eliminar"
+  ],
+  "Remove (deletes its data)": [
+    "Remover (apaga os dados)",
+    "Eliminar (borra sus datos)"
+  ],
+  "Remove duplicates": [
+    "Remover duplicados",
+    "Eliminar duplicados"
+  ],
+  "Remove every row when there is no condition": [
+    "Remover todas as linhas quando não houver condição",
+    "Eliminar todas las filas cuando no hay condición"
+  ],
+  "Remove rows": [
+    "Remover linhas",
+    "Eliminar filas"
+  ],
+  "Removes the rows that match.": [
+    "Remove as linhas que atendem às condições.",
+    "Elimina las filas que coinciden."
+  ],
+  "Rename fields": [
+    "Renomear campos",
+    "Renombrar campos"
+  ],
+  "Rename inside nested objects too": [
+    "Renomear também dentro de objetos aninhados",
+    "Renombrar también dentro de objetos anidados"
+  ],
+  "Renames": [
+    "Renomeações",
+    "Renombrados"
+  ],
+  "Renames or moves fields of each item, by name or by a pattern.": [
+    "Renomeia ou move campos de cada item, pelo nome ou por um padrão.",
+    "Renombra o mueve campos de cada elemento, por nombre o por un patrón."
+  ],
+  "Replace with": [
+    "Substituir por",
+    "Reemplazar por"
+  ],
+  "Required": [
+    "Obrigatório",
+    "Obligatorio"
+  ],
+  "Respond": [
+    "Responder",
+    "Responder"
+  ],
+  "Restart": [
+    "Reiniciar",
+    "Reiniciar"
+  ],
+  "Restart (no downtime)": [
+    "Reiniciar (sem parar o serviço)",
+    "Reiniciar (sin cortes)"
+  ],
+  "Restart policy": [
+    "Política de reinício",
+    "Política de reinicio"
+  ],
+  "Result as": [
+    "Resultado como",
+    "Resultado como"
+  ],
+  "Result field": [
+    "Campo do resultado",
+    "Campo del resultado"
+  ],
+  "Root element": [
+    "Elemento raiz",
+    "Elemento raíz"
+  ],
+  "Route by rules": [
+    "Direcionar por regras",
+    "Enrutar por reglas"
+  ],
+  "Routes each item to the first rule whose condition is true.": [
+    "Envia cada item para a primeira regra cuja condição for verdadeira.",
+    "Envía cada elemento a la primera regla cuya condición sea verdadera."
+  ],
+  "Routes each item to true or false based on a condition.": [
+    "Envia cada item para true ou false de acordo com uma condição.",
+    "Envía cada elemento a true o false según una condición."
+  ],
+  "Rows": [
+    "Linhas",
+    "Filas"
+  ],
+  "Rows where": [
+    "Linhas em que",
+    "Filas donde"
+  ],
+  "Rules": [
+    "Regras",
+    "Reglas"
+  ],
+  "Run (create or update)": [
+    "Executar (criar ou atualizar)",
+    "Ejecutar (crear o actualizar)"
+  ],
+  "Run as user": [
+    "Executar como usuário",
+    "Ejecutar como usuario"
+  ],
+  "Run job": [
+    "Executar job",
+    "Ejecutar job"
+  ],
+  "Run manually": [
+    "Executar manualmente",
+    "Ejecutar manualmente"
+  ],
+  "Run once for all items": [
+    "Executar uma vez para todos os itens",
+    "Ejecutar una vez para todos los elementos"
+  ],
+  "Run once for each item": [
+    "Executar uma vez para cada item",
+    "Ejecutar una vez por cada elemento"
+  ],
+  "Runs": [
+    "Executa",
+    "Ejecuta"
+  ],
+  "Runs SQL on your MySQL database and returns the rows.": [
+    "Executa SQL no seu banco MySQL e devolve as linhas.",
+    "Ejecuta SQL en tu base de datos MySQL y devuelve las filas."
+  ],
+  "Runs SQL on your PostgreSQL database and returns the rows.": [
+    "Executa SQL no seu banco PostgreSQL e devolve as linhas.",
+    "Ejecuta SQL en tu base de datos PostgreSQL y devuelve las filas."
+  ],
+  "Runs a command inside a running container and returns its output.": [
+    "Executa um comando dentro de um contêiner em execução e devolve a saída.",
+    "Ejecuta un comando dentro de un contenedor en marcha y devuelve su salida."
+  ],
+  "Runs a shell command on a remote host over SSH.": [
+    "Executa um comando de shell em um host remoto via SSH.",
+    "Ejecuta un comando de shell en un host remoto por SSH."
+  ],
+  "Runs and manages containers on a Docker daemon: run (create or update), start, stop, restart, remove, logs, list.": [
+    "Executa e gerencia contêineres em um daemon Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
+    "Ejecuta y gestiona contenedores en un daemon Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
+  ],
+  "Runs and manages llmflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.": [
+    "Executa e gerencia os contêineres do próprio llmflow neste servidor, sem precisar de Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
+    "Ejecuta y gestiona los contenedores propios de llmflow en este servidor, sin necesitar Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
+  ],
+  "Runs another workflow of this workspace and continues with the items it returns.": [
+    "Executa outro fluxo deste workspace e continua com os itens que ele devolver.",
+    "Ejecuta otro flujo de este espacio y continúa con los elementos que devuelva."
+  ],
+  "Runs code to transform items: JavaScript built in, or Python, Node.js, Shell, Go and more in isolated containers.": [
+    "Executa código para transformar itens: JavaScript embutido, ou Python, Node.js, Shell, Go e outras em contêineres isolados.",
+    "Ejecuta código para transformar elementos: JavaScript integrado, o Python, Node.js, Shell, Go y más en contenedores aislados."
+  ],
+  "Runs one of this workspace's jobs (a container that works until it finishes) and passes on its result.": [
+    "Executa um dos jobs deste workspace (um contêiner que trabalha até terminar) e repassa o resultado.",
+    "Ejecuta uno de los jobs de este espacio (un contenedor que trabaja hasta terminar) y pasa su resultado."
+  ],
+  "Runs the published workflow on a schedule (cron expression or fixed interval).": [
+    "Executa o fluxo publicado em um horário (expressão cron ou intervalo fixo).",
+    "Ejecuta el flujo publicado según un horario (expresión cron o intervalo fijo)."
+  ],
+  "Runs the steps connected to \"batch\" once per group of N items, then continues from \"done\" with everything they returned.": [
+    "Executa as etapas ligadas a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que elas devolveram.",
+    "Ejecuta los pasos conectados a \"batch\" una vez por grupo de N elementos y luego continúa por \"done\" con todo lo que devolvieron."
+  ],
+  "SHA-1 (legacy)": [
+    "SHA-1 (legado)",
+    "SHA-1 (heredado)"
+  ],
+  "SSH: run command": [
+    "SSH: executar comando",
+    "SSH: ejecutar comando"
+  ],
+  "Save the response as a file": [
+    "Salvar a resposta como arquivo",
+    "Guardar la respuesta como archivo"
+  ],
+  "Second": [
+    "Segundo",
+    "Segundo"
+  ],
+  "Second date": [
+    "Segunda data",
+    "Segunda fecha"
+  ],
+  "Seconds": [
+    "Segundos",
+    "Segundos"
+  ],
+  "Secret": [
+    "Segredo",
+    "Secreto"
+  ],
+  "Secret header value": [
+    "Valor do cabeçalho secreto",
+    "Valor de la cabecera secreta"
+  ],
+  "Send e-mail": [
+    "Enviar e-mail",
+    "Enviar correo"
+  ],
+  "Send to every matching rule": [
+    "Enviar para todas as regras que baterem",
+    "Enviar a todas las reglas que coincidan"
+  ],
+  "Sends a message from a Telegram bot to a chat.": [
+    "Envia uma mensagem de um bot do Telegram para um chat.",
+    "Envía un mensaje desde un bot de Telegram a un chat."
+  ],
+  "Sends a prompt to Claude, ChatGPT, Ollama or another configured model for each item.": [
+    "Envia um prompt ao Claude, ChatGPT, Ollama ou outro modelo configurado para cada item.",
+    "Envía un prompt a Claude, ChatGPT, Ollama u otro modelo configurado por cada elemento."
+  ],
+  "Sends an e-mail through SMTP.": [
+    "Envia um e-mail por SMTP.",
+    "Envía un correo por SMTP."
+  ],
+  "Sends the item out of every category that applies.": [
+    "Envia o item por todas as categorias que se aplicam.",
+    "Envía el elemento por todas las categorías que correspondan."
+  ],
+  "Sentiments": [
+    "Sentimentos",
+    "Sentimientos"
+  ],
+  "Separated by commas, in order. Empty: every field, sorted by name.": [
+    "Separados por vírgulas, em ordem. Vazio: todos os campos, ordenados por nome.",
+    "Separados por comas, en orden. Vacío: todos los campos, ordenados por nombre."
+  ],
+  "Separated by commas. Items with the same key values are compared.": [
+    "Separados por vírgulas. Itens com os mesmos valores de chave são comparados.",
+    "Separados por comas. Se comparan los elementos con los mismos valores de clave."
+  ],
+  "Separated by commas; dot paths allowed.": [
+    "Separados por vírgulas; caminhos com pontos são aceitos.",
+    "Separados por comas; se admiten rutas con puntos."
+  ],
+  "Separator": [
+    "Separador",
+    "Separador"
+  ],
+  "Server network (shares its ports)": [
+    "Rede do servidor (compartilha as portas)",
+    "Red del servidor (comparte sus puertos)"
+  ],
+  "Server port": [
+    "Porta do servidor",
+    "Puerto del servidor"
+  ],
+  "Service": [
+    "Serviço",
+    "Servicio"
+  ],
+  "Service name": [
+    "Nome do serviço",
+    "Nombre del servicio"
+  ],
+  "Set": [
+    "Definir",
+    "Establecer"
+  ],
+  "Set fields": [
+    "Definir campos",
+    "Establecer campos"
+  ],
+  "Sets columns on the rows that match.": [
+    "Define colunas nas linhas que atendem às condições.",
+    "Establece columnas en las filas que coinciden."
+  ],
+  "Short": [
+    "Curto",
+    "Corto"
+  ],
+  "Short text": [
+    "Texto curto",
+    "Texto corto"
+  ],
+  "Show": [
+    "Mostrar",
+    "Mostrar"
+  ],
+  "Show a message": [
+    "Mostrar uma mensagem",
+    "Mostrar un mensaje"
+  ],
+  "Show the item's data": [
+    "Mostrar os dados do item",
+    "Mostrar los datos del elemento"
+  ],
+  "Shows the first item's fields on the approval page.": [
+    "Mostra os campos do primeiro item na página de aprovação.",
+    "Muestra los campos del primer elemento en la página de aprobación."
+  ],
+  "Sign with a secret (HMAC)": [
+    "Assinar com um segredo (HMAC)",
+    "Firmar con un secreto (HMAC)"
+  ],
+  "Signed token (JWT)": [
+    "Token assinado (JWT)",
+    "Token firmado (JWT)"
+  ],
+  "Slack: post message": [
+    "Slack: enviar mensagem",
+    "Slack: publicar mensaje"
+  ],
+  "Smallest": [
+    "Menor",
+    "Menor"
+  ],
+  "Sort": [
+    "Ordenar",
+    "Ordenar"
+  ],
+  "Sort by": [
+    "Ordenar por",
+    "Ordenar por"
+  ],
+  "Sorts items by a field.": [
+    "Ordena os itens por um campo.",
+    "Ordena los elementos por un campo."
+  ],
+  "Split JSON arrays into items": [
+    "Separar arrays JSON em itens",
+    "Separar arrays JSON en elementos"
+  ],
+  "Standard": [
+    "Padrão",
+    "Estándar"
+  ],
+  "Standard 5-field cron (minute hour day month weekday).": [
+    "Cron padrão de 5 campos (minuto hora dia mês dia-da-semana).",
+    "Cron estándar de 5 campos (minuto hora día mes día-de-la-semana)."
+  ],
+  "Start": [
+    "Iniciar",
+    "Iniciar"
+  ],
+  "Start it again only if it failed": [
+    "Iniciar de novo só se falhar",
+    "Iniciarlo de nuevo solo si falló"
+  ],
+  "Start of a period": [
+    "Início de um período",
+    "Inicio de un período"
+  ],
+  "Start with every entry there": [
+    "Começar com todas as entradas existentes",
+    "Empezar con todas las entradas existentes"
+  ],
+  "Starts the workflow when an HTTP request hits /webhook/<path>.": [
+    "Inicia o fluxo quando uma requisição HTTP chega em /webhook/<path>.",
+    "Inicia el flujo cuando una solicitud HTTP llega a /webhook/<path>."
+  ],
+  "Starts the workflow when you click Run or when the agent tests it.": [
+    "Inicia o fluxo quando você clica em Executar ou quando o agente o testa.",
+    "Inicia el flujo cuando haces clic en Ejecutar o cuando el agente lo prueba."
+  ],
+  "Starts this workflow when a run of another workflow fails, if that workflow names this one as its error workflow in its settings.": [
+    "Inicia este fluxo quando uma execução de outro fluxo falha, se aquele fluxo indicar este como fluxo de erro nas configurações.",
+    "Inicia este flujo cuando falla una ejecución de otro flujo, si ese flujo indica este como su flujo de error en su configuración."
+  ],
+  "Status code": [
+    "Código de status",
+    "Código de estado"
+  ],
+  "Stop": [
+    "Parar",
+    "Detener"
+  ],
+  "Stop at the first failing batch": [
+    "Parar no primeiro lote que falhar",
+    "Detenerse en el primer lote que falle"
+  ],
+  "Stop the workflow when the job fails": [
+    "Parar o fluxo quando o job falhar",
+    "Detener el flujo cuando el job falle"
+  ],
+  "Stop with error": [
+    "Parar com erro",
+    "Detener con error"
+  ],
+  "Stops the model after this many rounds of tool calls.": [
+    "Para o modelo depois de tantas rodadas de chamadas de ferramentas.",
+    "Detiene el modelo después de esta cantidad de rondas de llamadas a herramientas."
+  ],
+  "Style": [
+    "Estilo",
+    "Estilo"
+  ],
+  "Subject": [
+    "Assunto",
+    "Asunto"
+  ],
+  "Subtract time": [
+    "Subtrair tempo",
+    "Restar tiempo"
+  ],
+  "Sum": [
+    "Soma",
+    "Suma"
+  ],
+  "Summarize": [
+    "Resumir",
+    "Resumir"
+  ],
+  "Sunday": [
+    "Domingo",
+    "Domingo"
+  ],
+  "System instructions": [
+    "Instruções de sistema",
+    "Instrucciones de sistema"
+  ],
+  "Table": [
+    "Tabela",
+    "Tabla"
+  ],
+  "Take": [
+    "Pegar",
+    "Tomar"
+  ],
+  "Task": [
+    "Tarefa",
+    "Tarea"
+  ],
+  "Telegram: send message": [
+    "Telegram: enviar mensagem",
+    "Telegram: enviar mensaje"
+  ],
+  "Temperature": [
+    "Temperatura",
+    "Temperatura"
+  ],
+  "Text": [
+    "Texto",
+    "Texto"
+  ],
+  "Text body": [
+    "Corpo em texto",
+    "Cuerpo de texto"
+  ],
+  "Text field": [
+    "Campo de texto",
+    "Campo de texto"
+  ],
+  "Text field name": [
+    "Nome do campo de texto",
+    "Nombre del campo de texto"
+  ],
+  "Text, Unix seconds or milliseconds.": [
+    "Texto, segundos Unix ou milissegundos.",
+    "Texto, segundos Unix o milisegundos."
+  ],
+  "Texts longer than this are summarized in parts, then the parts together. Keep it under a third of the model's context (about 4 characters per token).": [
+    "Textos maiores que isso são resumidos em partes, e depois as partes juntas. Mantenha abaixo de um terço do contexto do modelo (cerca de 4 caracteres por token).",
+    "Los textos más largos se resumen por partes y luego las partes juntas. Mantenlo por debajo de un tercio del contexto del modelo (unos 4 caracteres por token)."
+  ],
+  "The JSON text, or the value to write. For object to JSON, empty means the whole item.": [
+    "O texto JSON, ou o valor a escrever. De objeto para JSON, vazio significa o item inteiro.",
+    "El texto JSON, o el valor a escribir. De objeto a JSON, vacío significa el elemento entero."
+  ],
+  "The SQL": [
+    "O SQL",
+    "El SQL"
+  ],
+  "The XML text, or the object to convert. For object to XML, empty means the whole item.": [
+    "O texto XML, ou o objeto a converter. De objeto para XML, vazio significa o item inteiro.",
+    "El texto XML, o el objeto a convertir. De objeto a XML, vacío significa el elemento entero."
+  ],
+  "The element's own fields": [
+    "Os campos do próprio elemento",
+    "Los campos propios del elemento"
+  ],
+  "The first incoming item": [
+    "O primeiro item recebido",
+    "El primer elemento recibido"
+  ],
+  "The first one seen": [
+    "O primeiro encontrado",
+    "El primero encontrado"
+  ],
+  "The form is served at /form/<path> (published and active) and /form-test/<path> (draft).": [
+    "O formulário fica em /form/<path> (publicado e ativo) e /form-test/<path> (rascunho).",
+    "El formulario se sirve en /form/<path> (publicado y activo) y /form-test/<path> (borrador)."
+  ],
+  "The item from A": [
+    "O item de A",
+    "El elemento de A"
+  ],
+  "The item from B": [
+    "O item de B",
+    "El elemento de B"
+  ],
+  "The items that came in": [
+    "Os itens que chegaram",
+    "Los elementos que llegaron"
+  ],
+  "The job's name, as on the Infrastructure page.": [
+    "O nome do job, como na página Infraestrutura.",
+    "El nombre del job, como en la página Infraestructura."
+  ],
+  "The language to translate into, such as English, Brazilian Portuguese or es.": [
+    "O idioma de destino, como English, Brazilian Portuguese ou es.",
+    "El idioma de destino, como English, Brazilian Portuguese o es."
+  ],
+  "The last one seen": [
+    "O último encontrado",
+    "El último encontrado"
+  ],
+  "The model decides when to use the tool from this text.": [
+    "O modelo decide quando usar a ferramenta a partir deste texto.",
+    "El modelo decide cuándo usar la herramienta a partir de este texto."
+  ],
+  "The model may say that no category fits; the item then goes out of the fallback output.": [
+    "O modelo pode dizer que nenhuma categoria serve; então o item sai pela saída alternativa.",
+    "El modelo puede decir que ninguna categoría encaja; entonces el elemento sale por la salida alternativa."
+  ],
+  "The original fields plus the element": [
+    "Os campos originais mais o elemento",
+    "Los campos originales más el elemento"
+  ],
+  "The result is second date minus first date. Empty: now.": [
+    "O resultado é a segunda data menos a primeira. Vazio: agora.",
+    "El resultado es la segunda fecha menos la primera. Vacío: ahora."
+  ],
+  "The token's content, as a JSON object.": [
+    "O conteúdo do token, como um objeto JSON.",
+    "El contenido del token, como un objeto JSON."
+  ],
+  "Time (14:30:00)": [
+    "Hora (14:30:00)",
+    "Hora (14:30:00)"
+  ],
+  "Time between two dates": [
+    "Tempo entre duas datas",
+    "Tiempo entre dos fechas"
+  ],
+  "Time zone": [
+    "Fuso horário",
+    "Zona horaria"
+  ],
+  "Timeout (seconds)": [
+    "Tempo limite (segundos)",
+    "Tiempo límite (segundos)"
+  ],
+  "Timezone": [
+    "Fuso horário",
+    "Zona horaria"
+  ],
+  "Title": [
+    "Título",
+    "Título"
+  ],
+  "To": [
+    "Para",
+    "Para"
+  ],
+  "Token": [
+    "Token",
+    "Token"
+  ],
+  "Tokens: YYYY YY MMMM MMM MM M DD D dddd ddd HH hh h mm m ss s SSS A a Z ZZ z; text in [brackets] is kept as is.": [
+    "Tokens: YYYY YY MMMM MMM MM M DD D dddd ddd HH hh h mm m ss s SSS A a Z ZZ z; texto entre [colchetes] fica como está.",
+    "Tokens: YYYY YY MMMM MMM MM M DD D dddd ddd HH hh h mm m ss s SSS A a Z ZZ z; el texto entre [corchetes] se mantiene tal cual."
+  ],
+  "Tools": [
+    "Ferramentas",
+    "Herramientas"
+  ],
+  "Treat 1 and \"1\" as equal": [
+    "Tratar 1 e \"1\" como iguais",
+    "Tratar 1 y \"1\" como iguales"
+  ],
+  "Triggers a Jenkins job, optionally with parameters, and can wait for the result.": [
+    "Dispara um job do Jenkins, com parâmetros se quiser, e pode esperar o resultado.",
+    "Lanza un job de Jenkins, con parámetros si quieres, y puede esperar el resultado."
+  ],
+  "Turn into plain text": [
+    "Transformar em texto simples",
+    "Convertir en texto plano"
+  ],
+  "Turn numbers into numbers": [
+    "Converter números em números",
+    "Convertir los números en números"
+  ],
+  "Turns a list inside an item into separate items, one per element.": [
+    "Transforma uma lista dentro de um item em itens separados, um por elemento.",
+    "Convierte una lista dentro de un elemento en elementos separados, uno por cada entrada."
+  ],
+  "Turns text, JSON or rows into a file that steps like e-mail can attach.": [
+    "Transforma texto, JSON ou linhas em um arquivo que etapas como e-mail podem anexar.",
+    "Convierte texto, JSON o filas en un archivo que pasos como el correo pueden adjuntar."
+  ],
+  "Type": [
+    "Tipo",
+    "Tipo"
+  ],
+  "URL decode": [
+    "Decodificar URL",
+    "Decodificar URL"
+  ],
+  "URL encode": [
+    "Codificar URL",
+    "Codificar URL"
+  ],
+  "URL-safe (letters, digits, - and _)": [
+    "Seguro para URL (letras, dígitos, - e _)",
+    "Seguro para URL (letras, dígitos, - y _)"
+  ],
+  "URL-safe without padding": [
+    "Seguro para URL sem preenchimento",
+    "Seguro para URL sin relleno"
+  ],
+  "Unit": [
+    "Unidade",
+    "Unidad"
+  ],
+  "Unix milliseconds": [
+    "Milissegundos Unix",
+    "Milisegundos Unix"
+  ],
+  "Unix seconds": [
+    "Segundos Unix",
+    "Segundos Unix"
+  ],
+  "Until a date and time": [
+    "Até uma data e hora",
+    "Hasta una fecha y hora"
+  ],
+  "Until its address is called": [
+    "Até seu endereço ser chamado",
+    "Hasta que se llame a su dirección"
+  ],
+  "Updates the row with the same key, or adds it when there is none.": [
+    "Atualiza a linha com a mesma chave, ou adiciona quando não existir.",
+    "Actualiza la fila con la misma clave, o la añade cuando no existe."
+  ],
+  "Use an informal tone. Do not translate product names.": [
+    "Use um tom informal. Não traduza nomes de produtos.",
+    "Usa un tono informal. No traduzcas nombres de productos."
+  ],
+  "Used for dates written without an offset, for periods (where a day starts) and for the output. Empty: UTC.": [
+    "Usado para datas escritas sem fuso, para períodos (onde um dia começa) e para a saída. Vazio: UTC.",
+    "Se usa para fechas escritas sin desfase, para períodos (dónde empieza un día) y para la salida. Vacío: UTC."
+  ],
+  "Useful to respect the rate limits of an outside service.": [
+    "Útil para respeitar os limites de uso de um serviço externo.",
+    "Útil para respetar los límites de uso de un servicio externo."
+  ],
+  "Valid for (seconds)": [
+    "Válido por (segundos)",
+    "Válido durante (segundos)"
+  ],
+  "Value": [
+    "Valor",
+    "Valor"
+  ],
+  "Values": [
+    "Valores",
+    "Valores"
+  ],
+  "Values go in parameters ($1, $2…), never pasted into the SQL.": [
+    "Os valores vão em parâmetros ($1, $2…), nunca colados no SQL.",
+    "Los valores van en parámetros ($1, $2…), nunca pegados en el SQL."
+  ],
+  "Values go in parameters (?, ?…), never pasted into the SQL.": [
+    "Os valores vão em parâmetros (?, ?…), nunca colados no SQL.",
+    "Los valores van en parámetros (?, ?…), nunca pegados en el SQL."
+  ],
+  "Variant": [
+    "Variante",
+    "Variante"
+  ],
+  "Volume name": [
+    "Nome do volume",
+    "Nombre del volumen"
+  ],
+  "Volume name or server path": [
+    "Nome do volume ou caminho no servidor",
+    "Nombre del volumen o ruta en el servidor"
+  ],
+  "Volume or host path": [
+    "Volume ou caminho no host",
+    "Volumen o ruta en el host"
+  ],
+  "Volumes": [
+    "Volumes",
+    "Volúmenes"
+  ],
+  "Wait": [
+    "Esperar",
+    "Esperar"
+  ],
+  "Wait for both, output input 1": [
+    "Esperar as duas, sair com a entrada 1",
+    "Esperar ambas, salir con la entrada 1"
+  ],
+  "Wait for the build to finish": [
+    "Esperar o build terminar",
+    "Esperar a que termine el build"
+  ],
+  "Wait for the job to finish": [
+    "Esperar o job terminar",
+    "Esperar a que termine el job"
+  ],
+  "Wait until it finishes": [
+    "Esperar até terminar",
+    "Esperar hasta que termine"
+  ],
+  "Wait until it is ready": [
+    "Esperar até ficar pronto",
+    "Esperar hasta que esté listo"
+  ],
+  "Web and e-mail (Sun, 01 Mar 2026 14:30:00 +0000)": [
+    "Web e e-mail (Sun, 01 Mar 2026 14:30:00 +0000)",
+    "Web y correo (Sun, 01 Mar 2026 14:30:00 +0000)"
+  ],
+  "Week": [
+    "Semana",
+    "Semana"
+  ],
+  "Week of year (ISO)": [
+    "Semana do ano (ISO)",
+    "Semana del año (ISO)"
+  ],
+  "Weekday (1 Monday - 7 Sunday)": [
+    "Dia da semana (1 segunda - 7 domingo)",
+    "Día de la semana (1 lunes - 7 domingo)"
+  ],
+  "Weekday name": [
+    "Nome do dia da semana",
+    "Nombre del día de la semana"
+  ],
+  "Weeks": [
+    "Semanas",
+    "Semanas"
+  ],
+  "Weeks start on": [
+    "Semanas começam em",
+    "Las semanas empiezan el"
+  ],
+  "What it does": [
+    "O que faz",
+    "Qué hace"
+  ],
+  "What it is": [
+    "O que é",
+    "Qué es"
+  ],
+  "What the batch steps returned": [
+    "O que as etapas do lote devolveram",
+    "Lo que devolvieron los pasos del lote"
+  ],
+  "What to do for each item.": [
+    "O que fazer com cada item.",
+    "Qué hacer con cada elemento."
+  ],
+  "What to sort. Usually an expression such as {{ $json.body }}.": [
+    "O que classificar. Normalmente uma expressão como {{ $json.body }}.",
+    "Qué clasificar. Normalmente una expresión como {{ $json.body }}."
+  ],
+  "When a copy stops": [
+    "Quando uma cópia parar",
+    "Cuando una copia se detiene"
+  ],
+  "When a workflow fails": [
+    "Quando um fluxo falhar",
+    "Cuando un flujo falla"
+  ],
+  "When called by another workflow": [
+    "Ao ser chamado por outro fluxo",
+    "Al ser llamado por otro flujo"
+  ],
+  "When it applies": [
+    "Quando se aplica",
+    "Cuándo se aplica"
+  ],
+  "When it gives up": [
+    "Quando desistir",
+    "Cuando se rinde"
+  ],
+  "When missing": [
+    "Quando não existir",
+    "Cuando no existe"
+  ],
+  "When set, requests must send it in the X-Webhook-Secret header.": [
+    "Quando definido, as requisições precisam enviá-lo no cabeçalho X-Webhook-Secret.",
+    "Si se define, las solicitudes deben enviarlo en la cabecera X-Webhook-Secret."
+  ],
+  "When the last step finishes, with its output": [
+    "Quando a última etapa terminar, com a saída dela",
+    "Cuando termine el último paso, con su salida"
+  ],
+  "When the text holds a list, each element becomes an item.": [
+    "Quando o texto tem uma lista, cada elemento vira um item.",
+    "Cuando el texto contiene una lista, cada entrada se convierte en un elemento."
+  ],
+  "Where the chosen category is written on the item. Empty leaves the item unchanged.": [
+    "Onde a categoria escolhida é escrita no item. Vazio deixa o item sem alteração.",
+    "Dónde se escribe la categoría elegida en el elemento. Vacío deja el elemento sin cambios."
+  ],
+  "Where the element goes. Empty: the list field's own name, so the list is replaced by one element.": [
+    "Para onde vai o elemento. Vazio: o próprio nome do campo da lista, então a lista é trocada por um elemento.",
+    "Dónde va la entrada. Vacío: el nombre del propio campo de la lista, así que la lista se reemplaza por una entrada."
+  ],
+  "Where the values are written. Empty writes them at the top of the item.": [
+    "Onde os valores são escritos. Vazio escreve no nível de cima do item.",
+    "Dónde se escriben los valores. Vacío los escribe en el nivel superior del elemento."
+  ],
+  "Whole element HTML": [
+    "HTML do elemento inteiro",
+    "HTML del elemento entero"
+  ],
+  "Whole units only": [
+    "Só unidades inteiras",
+    "Solo unidades enteras"
+  ],
+  "With all items together, this is read from every item and joined.": [
+    "Com todos os itens juntos, isto é lido de cada item e juntado.",
+    "Con todos los elementos juntos, esto se lee de cada elemento y se une."
+  ],
+  "With an \"Answer the request\" step": [
+    "Com uma etapa \"Responder à requisição\"",
+    "Con un paso \"Responder a la solicitud\""
+  ],
+  "Workflow": [
+    "Fluxo",
+    "Flujo"
+  ],
+  "Working directory": [
+    "Diretório de trabalho",
+    "Directorio de trabajo"
+  ],
+  "Written answer": [
+    "Resposta escrita",
+    "Respuesta escrita"
+  ],
+  "XML text to object": [
+    "Texto XML para objeto",
+    "Texto XML a objeto"
+  ],
+  "Year": [
+    "Ano",
+    "Año"
+  ],
+  "Years": [
+    "Anos",
+    "Años"
+  ],
+  "Yes or no": [
+    "Sim ou não",
+    "Sí o no"
+  ],
+  "You answer customers of a bakery. Check stock before promising anything.": [
+    "Você atende clientes de uma padaria. Confira o estoque antes de prometer qualquer coisa.",
+    "Atiendes a clientes de una panadería. Revisa el stock antes de prometer nada."
+  ],
+  "at least": [
+    "pelo menos",
+    "al menos"
+  ],
+  "at most": [
+    "no máximo",
+    "como máximo"
+  ],
+  "automatic (sum_total)": [
+    "automático (sum_total)",
+    "automático (sum_total)"
+  ],
+  "contains": [
+    "contém",
+    "contiene"
+  ],
+  "greater than": [
+    "maior que",
+    "mayor que"
+  ],
+  "html or markdown": [
+    "html ou markdown",
+    "html o markdown"
+  ],
+  "is": [
+    "é",
+    "es"
+  ],
+  "is empty": [
+    "está vazio",
+    "está vacío"
+  ],
+  "is not": [
+    "não é",
+    "no es"
+  ],
+  "is not empty": [
+    "não está vazio",
+    "no está vacío"
+  ],
+  "less than": [
+    "menor que",
+    "menor que"
+  ],
+  "same as A": [
+    "igual a A",
+    "igual que A"
+  ],
+  "same as the field (JSON text: json)": [
+    "igual ao campo (texto JSON: json)",
+    "igual que el campo (texto JSON: json)"
+  ],
+  "same as the field (XML text: xml)": [
+    "igual ao campo (texto XML: xml)",
+    "igual que el campo (texto XML: xml)"
+  ],
+  "same as the list field": [
+    "igual ao campo da lista",
+    "igual que el campo de la lista"
+  ],
+  "starts with": [
+    "começa com",
+    "empieza con"
+  ],
+  "text or data": [
+    "text ou data",
+    "text o data"
+  ],
+  "{name} is replaced by that argument. Other arguments go in the query (GET, DELETE) or the JSON body.": [
+    "{name} é trocado por esse argumento. Os outros argumentos vão na query (GET, DELETE) ou no corpo JSON.",
+    "{name} se reemplaza por ese argumento. Los demás argumentos van en la query (GET, DELETE) o en el cuerpo JSON."
+  ]
+}

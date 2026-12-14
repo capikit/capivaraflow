@@ -23,6 +23,9 @@ type cgroups struct {
 
 const cgroupRoot = "/sys/fs/cgroup"
 
+// newCgroups finds llmflow's cgroup. The fixed notes it sets are shown on the
+// Infrastructure page, which translates them by their text (lib/i18n/dict.ts):
+// change one there too.
 func newCgroups(log *slog.Logger) *cgroups {
 	cg := &cgroups{log: log}
 	raw, err := os.ReadFile("/proc/self/cgroup")

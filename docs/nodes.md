@@ -66,6 +66,7 @@ To finish a node:
 3. Return clear errors that tell the user what to fix; the agent reads them too.
 4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new.
 5. Add a test for the logic that does not need the external system.
+6. Add pt-BR and es entries for its texts (name, description, labels, help, options, prose placeholders) to `internal/ui/web/src/lib/i18n/nodes.json`; `TestNodeTextsTranslated` in `internal/nodes/i18n_test.go` fails while one is missing.
 
 ## AI steps
 
