@@ -68,10 +68,10 @@
 </div>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content class="flex max-h-[min(90dvh,48rem)] flex-col sm:max-w-lg">
 		<Dialog.Header><Dialog.Title>{t('New connection')}</Dialog.Title><Dialog.Description>{t('cred.secure')}</Dialog.Description></Dialog.Header>
 		{#if open}
-			<CredentialForm oncreated={() => { open = false; load(); }} oncancel={() => (open = false)} />
+			<CredentialForm note={false} oncreated={() => { open = false; load(); }} oncancel={() => (open = false)} />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

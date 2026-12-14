@@ -15,12 +15,15 @@
 		type = '',
 		types,
 		name = '',
+		note = true,
 		oncreated,
 		oncancel
 	}: {
 		type?: string;
 		types?: string[];
 		name?: string;
+		/** note shows the line saying values are encrypted (off when a dialog says it). */
+		note?: boolean;
 		oncreated: (c: Credential) => void;
 		oncancel?: () => void;
 	} = $props();
@@ -60,28 +63,34 @@
 	}
 </script>
 
-<form class="grid gap-4" onsubmit={save}>
-	{#if !type && choices.length > 1}
+<!-- Inside a height-limited container (a dialog) only the fields scroll;
+     the buttons stay in view. -->
+<form class="flex min-h-0 flex-col gap-4" onsubmit={save}>
+	<div class="-mx-1 grid min-h-0 gap-4 overflow-y-auto px-1 pb-1">
+		{#if !type && choices.length > 1}
+			<Field.Field>
+				<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
+				<OptionSelect
+					id="ct"
+					bind:value={selType}
+					options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
+					onValueChange={() => (data = {})}
+				/>
+			</Field.Field>
+		{/if}
 		<Field.Field>
-			<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
-			<OptionSelect
-				id="ct"
-				bind:value={selType}
-				options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
-				onValueChange={() => (data = {})}
-			/>
+			<Field.FieldLabel for="cn">{t('Name')}</Field.FieldLabel>
+			<Input id="cn" placeholder={ct?.displayName} bind:value={credName} />
 		</Field.Field>
-	{/if}
-	<Field.Field>
-		<Field.FieldLabel for="cn">{t('Name')}</Field.FieldLabel>
-		<Input id="cn" placeholder={ct?.displayName} bind:value={credName} />
-	</Field.Field>
-	{#each ct?.fields ?? [] as f (selType + f.name)}
-		<ParamField spec={f} value={data[f.name] ?? f.default} onchange={(v) => (data[f.name] = v)} />
-	{/each}
-	<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-		<ShieldCheck class="size-3.5" />{t('cred.secure')}
-	</p>
+		{#each ct?.fields ?? [] as f (selType + f.name)}
+			<ParamField spec={f} value={data[f.name] ?? f.default} onchange={(v) => (data[f.name] = v)} />
+		{/each}
+		{#if note}
+			<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+				<ShieldCheck class="size-3.5" />{t('cred.secure')}
+			</p>
+		{/if}
+	</div>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 	<div class="flex justify-end gap-2">
 		{#if oncancel}<Button variant="ghost" type="button" onclick={oncancel}>
