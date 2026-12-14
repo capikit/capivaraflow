@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"llmflow/internal/build"
+	"llmflow/internal/container/signals"
 	"llmflow/internal/oci"
 )
 
@@ -205,7 +206,13 @@ func (n *Native) step(ctx context.Context, r BuildRequest, st *stageState, s bui
 		}
 		return false, nil
 	case "STOPSIGNAL":
-		c.StopSignal = x(s.Args[0])
+		// Checked here, after ARG values are in, so a bad signal fails the
+		// build instead of every stop of the image's containers.
+		sig, err := signals.Normalize(x(s.Args[0]))
+		if err != nil {
+			return false, fmt.Errorf("STOPSIGNAL: %w", err)
+		}
+		c.StopSignal = sig
 		return false, nil
 	case "VOLUME":
 		r.Log(fmt.Sprintf("  VOLUME is ignored: give the application a volume instead (line %d)", s.Line))

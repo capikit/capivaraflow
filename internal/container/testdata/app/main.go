@@ -6,6 +6,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -141,6 +143,37 @@ func main() {
 				continue
 			}
 			fmt.Printf("%s: %s\n", f, b)
+		}
+	case "trap": // trap <signal number> <exit code>: exits with the code on that signal (code -1: never exits)
+		n, _ := strconv.Atoi(os.Args[2])
+		code, _ := strconv.Atoi(os.Args[3])
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, syscall.Signal(n))
+		fmt.Println("ready")
+		for {
+			<-ch
+			if code >= 0 {
+				os.Exit(code)
+			}
+		}
+	case "parent": // parent <file>: like a shell running one command; the child records the signals it gets in <file>
+		signal.Notify(make(chan os.Signal), syscall.SIGHUP) // survives SIGHUP, ends on SIGTERM
+		child := exec.Command("/proc/self/exe", "record", os.Args[2])
+		child.Stdout = os.Stdout
+		if err := child.Run(); err != nil {
+			os.Exit(1)
+		}
+	case "record": // record <file>: appends each SIGHUP and SIGTERM to <file>; exits on SIGTERM
+		ch := make(chan os.Signal, 4)
+		signal.Notify(ch, syscall.SIGHUP, syscall.SIGTERM)
+		fmt.Println("ready")
+		for s := range ch {
+			f, _ := os.OpenFile(os.Args[2], os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+			fmt.Fprintln(f, s)
+			f.Close()
+			if s == syscall.SIGTERM {
+				os.Exit(0)
+			}
 		}
 	}
 }

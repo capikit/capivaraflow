@@ -361,6 +361,7 @@ IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
     user: app                     # optional; installs run as root
     expose: [8080]
     cmd: [python3, server.py]
+    stopSignal: SIGQUIT           # optional; what stops its containers (default SIGTERM)
   context: { volume: sources, path: video }  # optional: files COPY reads
   args: { VERSION: "1.2" }        # Dockerfile ARG values
 

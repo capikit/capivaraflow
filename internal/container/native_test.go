@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -427,5 +428,125 @@ func TestHardening(t *testing.T) {
 		if !strings.Contains(res.Stdout, want+"\n") {
 			t.Errorf("missing %q in:\n%s%s", want, res.Stdout, res.Stderr)
 		}
+	}
+}
+
+// waitReady waits for a container to print "ready".
+func waitReady(t *testing.T, n *Native, id string) {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		lines, _ := n.Logs(context.Background(), id, 0)
+		for _, l := range lines {
+			if l.Text == "ready" {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never got ready", id)
+}
+
+// Stop sends the container's stop signal (the spec's, else the image's
+// STOPSIGNAL, else SIGTERM), waits its timeout, then kills it. Init passes
+// on any signal, not only the usual few.
+func TestStopSignal(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	// A signal of the spec, which init used not to forward (SIGWINCH).
+	info, err := n.Run(ctx, Spec{Name: "winch", Image: "test/app:1", Cmd: []string{"/bin/app", "trap", "28", "42"}, StopSignal: "winch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.StopSignal != "SIGWINCH" {
+		t.Fatalf("stop signal = %q", info.StopSignal)
+	}
+	waitReady(t, n, info.ID)
+	start := time.Now()
+	if err := n.Stop(ctx, info.ID, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := n.Inspect(ctx, info.ID); got.ExitCode != 42 || time.Since(start) > 4*time.Second {
+		t.Fatalf("after stop with SIGWINCH: exit %d in %s", got.ExitCode, time.Since(start))
+	}
+	if _, err := n.Run(ctx, Spec{Image: "test/app:1", StopSignal: "SIGNOPE"}); err == nil {
+		t.Fatal("bad stop signal accepted")
+	}
+
+	// The image's STOPSIGNAL, from a build.
+	plan, err := build.ParseDockerfile([]byte("FROM test/app:1\nARG SIG=quit\nSTOPSIGNAL $SIG\nCMD [\"/bin/app\", \"trap\", \"3\", \"33\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := n.Build(ctx, BuildRequest{Plan: plan, Tag: "test/quit:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Image.Config.Config.StopSignal != "SIGQUIT" {
+		t.Fatalf("image stop signal = %q", res.Image.Config.Config.StopSignal)
+	}
+	info, err = n.Run(ctx, Spec{Image: "test/quit:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.StopSignal != "SIGQUIT" {
+		t.Fatalf("stop signal from the image = %q", info.StopSignal)
+	}
+	waitReady(t, n, info.ID)
+	if err := n.Stop(ctx, info.ID, -1); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := n.Inspect(ctx, info.ID); got.ExitCode != 33 {
+		t.Fatalf("after stop with the image's SIGQUIT: exit %d", got.ExitCode)
+	}
+	bad, _ := build.ParseDockerfile([]byte("FROM test/app:1\nARG SIG=nope\nSTOPSIGNAL $SIG\n"))
+	if _, err := n.Build(ctx, BuildRequest{Plan: bad, Tag: "test/bad:1"}); err == nil {
+		t.Fatal("build with a bad STOPSIGNAL succeeded")
+	}
+
+	// A workload that ignores its stop signal is killed after the spec's
+	// timeout (Stop with a negative timeout).
+	info, err = n.Run(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "trap", "15", "-1"}, StopTimeout: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReady(t, n, info.ID)
+	start = time.Now()
+	if err := n.Stop(ctx, info.ID, -1); err != nil {
+		t.Fatal(err)
+	}
+	took := time.Since(start)
+	if got, _ := n.Inspect(ctx, info.ID); got.ExitCode != 128+9 || took < time.Second || took > 5*time.Second {
+		t.Fatalf("ignored SIGTERM: exit %d after %s", got.ExitCode, took)
+	}
+}
+
+// Init passes signals to the workload alone, as tini and catatonit do: a
+// process it started does not see its reload signal. When a stop ends the
+// workload (a shell that does not wait for its command to finish), the
+// processes it left get the signal too before the container ends.
+func TestSignalsReachWorkloadOnly(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	info, err := n.Run(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "parent", "/out/signals"},
+		Mounts: []Mount{{Source: dir, Target: "/out"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitReady(t, n, info.ID)
+	if err := syscall.Kill(info.Pid, syscall.SIGHUP); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := n.Stop(ctx, info.ID, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := n.Inspect(ctx, info.ID)
+	b, _ := os.ReadFile(filepath.Join(dir, "signals"))
+	if string(b) != "terminated\n" || got.ExitCode != 128+15 {
+		t.Fatalf("the child saw %q; the workload ended with %d", b, got.ExitCode)
 	}
 }

@@ -192,6 +192,22 @@ services) through `container.Engine`. Two implementations, picked by `container_
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
+  **Signals and stopping** (`init_linux.go`, `signals/`): init passes every signal it
+  gets to the workload's process alone, as tini (`docker --init`) and catatonit
+  (`podman --init`) do, so a daemon's master decides what its workers get (nginx's
+  `SIGHUP` reload, PostgreSQL's smart shutdown). It keeps the Go runtime's own
+  (`SIGURG`, `SIGPIPE`, `SIGPROF`), ignores `SIGTTIN`/`SIGTTOU`, and catches signals from
+  its first moment, so a stop during setup reaches the workload once it runs. It reaps
+  on `SIGCHLD` and every second (a lost `SIGCHLD` never leaves the container running).
+  When a forwarded signal ends the workload and processes remain (a shell script's
+  command), they get the same signal and up to 10 seconds before the PID namespace
+  ends. `Stop` works like Docker's: the container's stop signal (the spec's
+  `StopSignal`, else the image's `STOPSIGNAL`, else `SIGTERM`; shown as `stopSignal` in
+  the container's info) goes to init, then `SIGKILL` after the timeout. A negative
+  timeout means the container's own (`Spec.StopTimeout`, else 10 seconds). Signals are
+  read as names or numbers (`SIGQUIT`, `quit`, `3`, `SIGRTMIN+3`). The orchestrator
+  retires replicas this way (stop, grace period, kill, remove), together, like
+  Kubernetes ending a pod.
   Published ports work on every network: init dials the port inside the container and
   passes the socket back over `ctl.sock`. Memory, CPU and process limits use cgroup v2
   when llmflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
@@ -216,7 +232,7 @@ that ask for network access use the workspace's network too, and image builds ru
 The built-in engine builds images without root or a daemon. `internal/build` reads a
 Dockerfile (stages, `ARG`, heredocs, `COPY --from/--chown/--chmod`,
 `RUN --mount=type=cache`) or llmflow's YAML recipe (`from`, `packages`, `pip`, `npm`,
-`copy`, `files`, `run`, `user`…; entries are validated so they cannot inject shell),
+`copy`, `files`, `run`, `user`, `stopSignal`…; entries are validated so they cannot inject shell),
 and both become the same `build.Plan`. `Native.Build` runs it:
 
 - `RUN` runs in a container on the stage's layers; the overlay's upper directory,
@@ -229,7 +245,9 @@ and both become the same `build.Plan`. `Native.Build` runs it:
   older versions are downloaded again in layers;
 - each layer is named by its step's cache key (the previous key, the instruction, its
   inputs and, for `COPY`, the files' contents), so unchanged steps are skipped;
-- cache mounts persist in `build-cache/`.
+- cache mounts persist in `build-cache/`;
+- `STOPSIGNAL` is checked once `ARG` values are in and stored by its usual name
+  (`SIGQUIT`), so a bad signal fails the build rather than every stop.
 
 Builds reach the product two ways:
 

@@ -137,9 +137,11 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 		if wanted[id] {
 			continue
 		}
+		ids := make([]string, 0, len(list))
 		for _, c := range list {
-			_ = o.eng.Remove(ctx, c.ID, true)
+			ids = append(ids, c.ID)
 		}
+		_ = o.retire(ctx, ids...)
 	}
 	o.mu.Lock()
 	for id, st := range o.svcs {
@@ -176,6 +178,25 @@ func backoff(failures int) time.Duration {
 		d = time.Minute
 	}
 	return d
+}
+
+// retire ends replicas the way Kubernetes ends a pod: the stop signal
+// (the image's STOPSIGNAL, else SIGTERM), the container's grace period
+// (container.DefaultStopTimeout), a kill if it is still running, then
+// removal. Replicas retire together, so the wait is one grace period.
+func (o *Orchestrator) retire(ctx context.Context, ids ...string) error {
+	errs := make([]error, len(ids))
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = o.eng.Stop(ctx, id, -1) // Remove kills it if this failed
+			errs[i] = o.eng.Remove(ctx, id, true)
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // reconcileOne moves one service toward its desired state.
@@ -249,14 +270,21 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 
-	// Scale down: remove the newest extras.
-	for len(current) > desired {
-		c := current[len(current)-1]
-		current = current[:len(current)-1]
-		if err := o.eng.Remove(ctx, c.ID, true); err != nil {
+	// Scale down: remove the newest extras, stopped together.
+	if len(current) > desired {
+		extra := current[desired:]
+		current = current[:desired]
+		ids := make([]string, len(extra))
+		for i, c := range extra {
+			ids[i] = c.ID
+		}
+		err := o.retire(ctx, ids...)
+		for _, c := range extra {
+			o.audit(svc, "infra.service.replica.removed", c.Name, nil)
+		}
+		if err != nil {
 			return err
 		}
-		o.audit(svc, "infra.service.replica.removed", c.Name, nil)
 	}
 
 	// Retire outdated replicas once enough current ones run.
@@ -270,7 +298,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if readyCurrent < desired && c.Running() && desired > 0 {
 			break // keep serving with the old version until the new one runs
 		}
-		if err := o.eng.Remove(ctx, c.ID, true); err != nil {
+		if err := o.retire(ctx, c.ID); err != nil {
 			return err
 		}
 		o.audit(svc, "infra.service.replica.replaced", c.Name, nil)

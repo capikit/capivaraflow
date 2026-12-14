@@ -37,7 +37,8 @@ func (d Docker) EnsureImage(ctx context.Context, image string, auth Auth, always
 
 func (d Docker) spec(s Spec) docker.ContainerSpec {
 	ds := docker.ContainerSpec{Name: s.Name, Image: s.Image, Cmd: s.Cmd, Entrypoint: s.Entrypoint, Env: s.Env,
-		Labels: s.Labels, WorkingDir: s.WorkDir, User: s.User, MemoryMB: s.MemoryMB, CPUs: s.CPUs, AutoRemove: s.AutoRemove}
+		Labels: s.Labels, WorkingDir: s.WorkDir, User: s.User, MemoryMB: s.MemoryMB, CPUs: s.CPUs, AutoRemove: s.AutoRemove,
+		StopSignal: s.StopSignal, StopTimeout: s.StopTimeout}
 	switch s.Network {
 	case NetworkNone, "":
 		ds.NetworkNone = len(s.Ports) == 0

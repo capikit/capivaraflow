@@ -78,6 +78,7 @@ func TestParseErrors(t *testing.T) {
 		"copy 1 arg":  "FROM a\nCOPY onlyone",
 		"onbuild":     "FROM a\nONBUILD RUN x",
 		"shell plain": "FROM a\nSHELL /bin/bash",
+		"bad signal":  "FROM a\nSTOPSIGNAL SIGNOPE",
 	} {
 		if _, err := ParseDockerfile([]byte(src)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -123,15 +124,31 @@ cmd: [python3, main.py]
 		t.Fatalf("install = %s", p.Last().Steps[2].Args[0])
 	}
 	for name, src := range map[string]string{
-		"no from":   "packages: [x]",
-		"injection": "from: a\npackages: ['x; rm -rf /']",
-		"unknown":   "from: a\nfoo: 1",
-		"rel file":  "from: a\nfiles: {rel: x}",
-		"bad user":  "from: a\nuser: 'a b'",
-		"bad pip":   "from: a\npip: ['$(evil)']",
+		"no from":    "packages: [x]",
+		"injection":  "from: a\npackages: ['x; rm -rf /']",
+		"unknown":    "from: a\nfoo: 1",
+		"rel file":   "from: a\nfiles: {rel: x}",
+		"bad user":   "from: a\nuser: 'a b'",
+		"bad pip":    "from: a\npip: ['$(evil)']",
+		"bad signal": "from: a\nstopSignal: 99",
 	} {
 		if _, _, err := ParseRecipe([]byte(src)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestStopSignal(t *testing.T) {
+	p, _, err := ParseRecipe([]byte("from: a\nstopSignal: quit\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := p.Last().Steps
+	if last := steps[len(steps)-1]; last.Op != "STOPSIGNAL" || last.Args[0] != "SIGQUIT" {
+		t.Fatalf("last step = %+v", last)
+	}
+	// A signal from an ARG is checked when the build expands it.
+	if _, err := ParseDockerfile([]byte("FROM a\nARG SIG=QUIT\nSTOPSIGNAL $SIG")); err != nil {
+		t.Fatal(err)
 	}
 }

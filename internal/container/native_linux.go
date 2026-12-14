@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"llmflow/internal/container/signals"
 	"llmflow/internal/oci"
 )
 
@@ -171,6 +172,11 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if isNamed(s.Network) && !nameRe.MatchString(s.Network) {
 		return nil, fmt.Errorf("invalid network name %q", s.Network)
 	}
+	if s.StopSignal != "" {
+		if _, err := signals.Parse(s.StopSignal); err != nil {
+			return nil, fmt.Errorf("stop signal: %w", err)
+		}
+	}
 	var img oci.Image
 	var err error
 	if s.rootfs != nil {
@@ -197,8 +203,10 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if s.Name == "" {
 		s.Name = "llmflow-" + id[:8]
 	}
+	stopSig, sigNote := stopSignal(s.StopSignal, img.Config.Config.StopSignal)
 	c := &native{Info: Info{ID: id, Name: s.Name, Image: s.Image, ImageID: img.ID, State: "created", CreatedAt: time.Now().UTC(),
-		Labels: s.Labels, Ports: s.Ports, Network: s.Network, Engine: n.Name()}, Spec: s, dir: filepath.Join(n.root, "run", id)}
+		Labels: s.Labels, Ports: s.Ports, Network: s.Network, Engine: n.Name(), StopSignal: signals.Name(stopSig), Note: sigNote},
+		Spec: s, dir: filepath.Join(n.root, "run", id)}
 	n.ctrs[id] = c
 	n.mu.Unlock()
 	if isNamed(s.Network) {
@@ -282,7 +290,7 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 				return fail(fmt.Errorf("user %q (%d:%d) is outside the %d users containers have", user, uid, gid, n.ids.Size()))
 			}
 		} else {
-			c.Note = fmt.Sprintf("runs as root inside the container instead of user %q (%s)", user, n.idNote)
+			c.Note = joinNote(c.Note, fmt.Sprintf("runs as root inside the container instead of user %q (%s)", user, n.idNote))
 		}
 	}
 	for i, m := range s.Mounts {
@@ -454,24 +462,39 @@ func (n *Native) Stop(ctx context.Context, id string, timeout time.Duration) err
 	if err != nil {
 		return err
 	}
-	return n.kill(c, timeout)
+	n.mu.Lock()
+	spec := c.Spec
+	n.mu.Unlock()
+	return n.kill(c, stopTimeout(timeout, spec))
 }
 
-// kill sends SIGTERM to the workload (through init) and SIGKILL to init
-// after timeout, which ends every process of the container.
+// kill stops a container the way Docker and Kubernetes do: the stop signal
+// goes to init, which passes it to the workload; after timeout (or at once
+// when timeout is 0) SIGKILL goes to init, which ends every process of the
+// container's PID namespace.
 func (n *Native) kill(c *native, timeout time.Duration) error {
 	n.mu.Lock()
-	pid, done := c.Pid, c.done
+	pid, done, name := c.Pid, c.done, c.StopSignal
 	n.mu.Unlock()
 	if pid == 0 || done == nil {
 		return nil
 	}
 	if timeout > 0 {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
+		sig, err := signals.Parse(name)
+		if err != nil {
+			sig = signals.Default
+		}
+		if err := syscall.Kill(pid, sig); err != nil {
+			// Init is gone or going: wait a little, as for SIGKILL.
+			timeout = min(timeout, 2*time.Second)
+		}
 		select {
 		case <-done:
 			return nil
 		case <-time.After(timeout):
+		}
+		if n.log != nil {
+			n.log.Info("container did not stop in time; killing it", "container", c.Name, "signal", signals.Name(sig), "timeout", timeout)
 		}
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
@@ -481,6 +504,32 @@ func (n *Native) kill(c *native, timeout time.Duration) error {
 		return fmt.Errorf("container %s did not stop", c.Name)
 	}
 	return nil
+}
+
+// stopSignal picks the container's stop signal: the spec's (already
+// checked), else the image's STOPSIGNAL, else SIGTERM. An image signal that
+// cannot be read is noted and replaced by SIGTERM.
+func stopSignal(spec, image string) (syscall.Signal, string) {
+	if spec != "" {
+		if sig, err := signals.Parse(spec); err == nil {
+			return sig, ""
+		}
+	}
+	if image != "" {
+		sig, err := signals.Parse(image)
+		if err == nil {
+			return sig, ""
+		}
+		return signals.Default, fmt.Sprintf("the image's stop signal %q is not valid; SIGTERM stops it", image)
+	}
+	return signals.Default, ""
+}
+
+func joinNote(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "; " + b
 }
 
 func (n *Native) Remove(ctx context.Context, id string, force bool) error {

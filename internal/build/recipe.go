@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"llmflow/internal/container/signals"
 )
 
 // Recipe is llmflow's image recipe: what an image needs, not how to
@@ -31,6 +33,8 @@ type Recipe struct {
 	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 	Entrypoint []string          `json:"entrypoint,omitempty" yaml:"entrypoint,omitempty"`
 	Cmd        []string          `json:"cmd,omitempty" yaml:"cmd,omitempty"`
+	// StopSignal stops the image's containers instead of SIGTERM ("SIGQUIT").
+	StopSignal string `json:"stopSignal,omitempty" yaml:"stopSignal,omitempty"`
 }
 
 // CopySpec copies a file or folder of the build context.
@@ -150,6 +154,13 @@ func (r Recipe) Plan() (Plan, error) {
 	}
 	if len(r.Cmd) > 0 {
 		add("CMD", strings.Join(r.Cmd, " "), Step{Args: r.Cmd, Exec: true})
+	}
+	if r.StopSignal != "" {
+		sig, err := signals.Normalize(r.StopSignal)
+		if err != nil {
+			return Plan{}, fmt.Errorf("recipe: stopSignal: %w", err)
+		}
+		add("STOPSIGNAL", sig, Step{Args: []string{sig}})
 	}
 	return Plan{Args: map[string]string{}, Stages: []Stage{st}}, nil
 }

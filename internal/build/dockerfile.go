@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"llmflow/internal/container/signals"
 )
 
 var known = map[string]bool{"FROM": true, "RUN": true, "COPY": true, "ADD": true, "ENV": true, "WORKDIR": true, "USER": true,
@@ -93,6 +95,11 @@ func ParseDockerfile(src []byte) (Plan, error) {
 			st.Args = []string{strings.TrimSpace(rest)}
 			if st.Args[0] == "" {
 				return p, fmt.Errorf("line %d: %s needs a value", l.n, op)
+			}
+			if op == "STOPSIGNAL" && !strings.Contains(st.Args[0], "$") {
+				if _, err := signals.Parse(st.Args[0]); err != nil {
+					return p, fmt.Errorf("line %d: STOPSIGNAL: %w", l.n, err)
+				}
 			}
 		}
 		last := &p.Stages[len(p.Stages)-1]

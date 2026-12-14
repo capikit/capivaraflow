@@ -99,6 +99,7 @@ func InitMain(dir string) {
 }
 
 func runInit(dir string) (int, error) {
+	catchSignals()
 	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	if err != nil {
 		return 125, err
@@ -339,6 +340,67 @@ func writeEtc(root string, cfg initConfig) {
 	}
 }
 
+// initSignals receives every signal init gets, from its first moment, so a
+// stop that comes while the container is being set up reaches the workload
+// once it runs instead of ending init.
+var initSignals chan os.Signal
+
+func catchSignals() {
+	initSignals = make(chan os.Signal, 128)
+	signal.Notify(initSignals) // all of them; the kernel only delivers to a PID 1 that handles a signal
+}
+
+// forwarded says whether init passes a signal on to the workload. The rest
+// are the Go runtime's own (SIGURG preempts goroutines, SIGPIPE comes from
+// init's sockets, SIGPROF from profiling) or terminal stops meant for a
+// background job, which init has no use for. SIGCHLD is init's.
+func forwarded(sig syscall.Signal) bool {
+	switch sig {
+	case syscall.SIGCHLD, syscall.SIGURG, syscall.SIGPIPE, syscall.SIGPROF, syscall.SIGTTIN, syscall.SIGTTOU:
+		return false
+	}
+	return true
+}
+
+// waitCode is a process's exit status as a shell reports it: its exit code,
+// or 128 plus the signal that ended it.
+func waitCode(ws syscall.WaitStatus) int {
+	switch {
+	case ws.Exited():
+		return ws.ExitStatus()
+	case ws.Signaled():
+		return 128 + int(ws.Signal())
+	}
+	return 1
+}
+
+// drainWait is how long processes the workload left behind get after a
+// signal init passed on ended it (the engine's stop timeout still applies).
+const drainWait = 10 * time.Second
+
+// drain sends sig to every process left in the container (kill(-1) from
+// the namespace's init reaches all but init) and reaps them until none is
+// left or deadline passes. Signals that arrive meanwhile go to all of them.
+func drain(sig syscall.Signal, deadline time.Time, reap func() bool) {
+	if err := syscall.Kill(-1, sig); err == syscall.ESRCH {
+		return // nobody left
+	}
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for time.Now().Before(deadline) {
+		select {
+		case s := <-initSignals:
+			if sig := s.(syscall.Signal); sig != syscall.SIGCHLD && forwarded(sig) {
+				_ = syscall.Kill(-1, sig)
+			}
+		case <-tick.C:
+		}
+		if reap() {
+			return
+		}
+	}
+}
+
 // supervise starts the workload as PID 2, forwards signals, reaps orphans,
 // copies output to the log and exits with the workload's status.
 func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
@@ -397,21 +459,17 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 		}(stream, r)
 	}
 
-	sigs := make(chan os.Signal, 16)
-	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGCHLD)
 	code := -1
-	for code < 0 {
-		sig := <-sigs
-		if sig != syscall.SIGCHLD {
-			_ = syscall.Kill(-proc.Pid, sig.(syscall.Signal))
-			continue
-		}
+	var endSig syscall.Signal // the signal that ended the workload, if one did
+	// reap collects every ended child and says whether none is left.
+	reap := func() bool {
 		procMu.Lock()
+		defer procMu.Unlock()
 		for {
 			var ws syscall.WaitStatus
 			pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
 			if pid <= 0 || err != nil {
-				break
+				return err == syscall.ECHILD
 			}
 			if ch := execWaiters[pid]; ch != nil {
 				delete(execWaiters, pid)
@@ -419,17 +477,44 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 				continue
 			}
 			if pid == proc.Pid {
-				switch {
-				case ws.Exited():
-					code = ws.ExitStatus()
-				case ws.Signaled():
-					code = 128 + int(ws.Signal())
-				default:
-					code = 1
+				code = waitCode(ws)
+				if ws.Signaled() {
+					endSig = ws.Signal()
 				}
 			}
 		}
-		procMu.Unlock()
+	}
+	// Reaping also runs every second, like tini: a SIGCHLD the runtime
+	// could not hand over (its channel full) never leaves a zombie behind or
+	// the container running after its workload ended.
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	forwardedSigs := map[syscall.Signal]bool{}
+	for code < 0 {
+		select {
+		case s := <-initSignals:
+			sig := s.(syscall.Signal)
+			if sig != syscall.SIGCHLD {
+				if forwarded(sig) {
+					// To the workload alone, as docker --init (tini) and
+					// podman --init (catatonit) do by default: a daemon's
+					// master decides what its workers get (nginx's SIGHUP,
+					// PostgreSQL's smart shutdown).
+					_ = syscall.Kill(proc.Pid, sig)
+					forwardedSigs[sig] = true
+				}
+				continue
+			}
+		case <-tick.C:
+		}
+		reap()
+	}
+	// A workload that a forwarded signal ended may leave processes behind
+	// (a shell script's command, which never saw the signal). They get the
+	// same signal and a moment to finish before the PID namespace ends and
+	// the kernel kills whatever is left.
+	if endSig != 0 && forwardedSigs[endSig] {
+		drain(endSig, time.Now().Add(drainWait), reap)
 	}
 	// Give the log copiers a moment: daemons may still hold the pipes.
 	done := make(chan struct{})

@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -161,7 +160,7 @@ func (s *Server) containerAction(w http.ResponseWriter, r *http.Request) {
 	var err error
 	action := chi.URLParam(r, "action")
 	if action == "stop" {
-		err = s.Containers.Stop(r.Context(), info.ID, 10*time.Second)
+		err = s.Containers.Stop(r.Context(), info.ID, -1) // the container's own stop timeout
 	} else {
 		err = s.Containers.Start(r.Context(), info.ID)
 	}

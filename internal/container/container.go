@@ -40,6 +40,22 @@ const (
 	// the server's own ports.
 )
 
+// DefaultStopTimeout is how long a stop waits for the workload to exit after
+// its stop signal when neither the caller nor the container says (Docker's
+// default too).
+const DefaultStopTimeout = 10 * time.Second
+
+// stopTimeout resolves Stop's timeout: negative means the container's own.
+func stopTimeout(timeout time.Duration, s Spec) time.Duration {
+	if timeout >= 0 {
+		return timeout
+	}
+	if s.StopTimeout > 0 {
+		return time.Duration(s.StopTimeout) * time.Second
+	}
+	return DefaultStopTimeout
+}
+
 // ExecSpec is a command to run in a running container.
 type ExecSpec struct {
 	Cmd     []string
@@ -132,6 +148,12 @@ type Spec struct {
 	// log settings.
 	LogMaxSizeMB int64 `json:"logMaxSizeMb,omitempty"`
 	LogMaxFiles  int   `json:"logMaxFiles,omitempty"`
+	// StopSignal is sent to the workload to stop it ("SIGQUIT", "QUIT" or
+	// "3"); empty uses the image's STOPSIGNAL, else SIGTERM.
+	StopSignal string `json:"stopSignal,omitempty"`
+	// StopTimeout is how long Stop with a negative timeout waits for the
+	// workload before killing it, in seconds (0: DefaultStopTimeout).
+	StopTimeout int `json:"stopTimeout,omitempty"`
 
 	// rootfs runs the container on these layers and configuration instead
 	// of a named image (image builds).
@@ -158,6 +180,8 @@ type Info struct {
 	// Limited says whether memory/CPU limits are enforced (cgroups).
 	Limited bool   `json:"limited"`
 	Note    string `json:"note,omitempty"`
+	// StopSignal is the signal Stop sends first ("SIGTERM", "SIGQUIT"…).
+	StopSignal string `json:"stopSignal,omitempty"`
 }
 
 // Running reports whether the container runs.
@@ -190,6 +214,9 @@ type Engine interface {
 	// RunOnce runs a container to completion and removes it.
 	RunOnce(ctx context.Context, s Spec) (Result, error)
 	Start(ctx context.Context, id string) error
+	// Stop sends the container's stop signal, waits up to timeout for it to
+	// exit, then kills it. A negative timeout uses the container's own
+	// (Spec.StopTimeout, else DefaultStopTimeout); zero kills at once.
 	Stop(ctx context.Context, id string, timeout time.Duration) error
 	Remove(ctx context.Context, id string, force bool) error
 	Inspect(ctx context.Context, idOrName string) (Info, error)

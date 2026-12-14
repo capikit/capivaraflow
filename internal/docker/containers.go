@@ -48,6 +48,8 @@ type ContainerSpec struct {
 	User          string            `json:"user,omitempty"`
 	MemoryMB      int64             `json:"memoryMb,omitempty"`
 	CPUs          float64           `json:"cpus,omitempty"`
+	StopSignal    string            `json:"stopSignal,omitempty"`
+	StopTimeout   int               `json:"stopTimeout,omitempty"` // seconds; 0 leaves the daemon's default
 	AutoRemove    bool              `json:"-"`
 	NetworkNone   bool              `json:"-"`
 }
@@ -238,6 +240,12 @@ func (c *Client) CreateContainer(ctx context.Context, s ContainerSpec) (string, 
 	if len(s.Entrypoint) > 0 {
 		body["Entrypoint"] = s.Entrypoint
 	}
+	if s.StopSignal != "" {
+		body["StopSignal"] = s.StopSignal
+	}
+	if s.StopTimeout > 0 {
+		body["StopTimeout"] = s.StopTimeout
+	}
 	switch {
 	case s.NetworkNone:
 		host["NetworkMode"] = "none"
@@ -271,9 +279,14 @@ func (c *Client) StartContainer(ctx context.Context, id string) error {
 	return err
 }
 
-// StopContainer stops a container, killing it after timeout.
+// StopContainer stops a container, killing it after timeout. A negative
+// timeout leaves it to the container's own (its StopTimeout, else the
+// daemon's default).
 func (c *Client) StopContainer(ctx context.Context, id string, timeout time.Duration) error {
-	q := url.Values{"t": {strconv.Itoa(int(timeout.Seconds()))}}
+	q := url.Values{}
+	if timeout >= 0 {
+		q.Set("t", strconv.Itoa(int(timeout.Seconds())))
+	}
 	err := c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/stop", q, nil, nil)
 	if isStatus(err, http.StatusNotModified) {
 		return nil
