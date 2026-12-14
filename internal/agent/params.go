@@ -24,6 +24,13 @@ var bareExpr = regexp.MustCompile(`^\s*\$(json|node|vars|now|today|execution|wor
 func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) {
 	for i := range ops {
 		op := &ops[i]
+		// A step named after its type id ("http.request") reads badly on
+		// the canvas; small models do it often. Use the type's own name.
+		if op.Op == "add_node" && (op.Name == "" || op.Name == op.Type) {
+			if node, ok := reg.Get(op.Type); ok && node.Descriptor().DisplayName != "" {
+				op.Name = node.Descriptor().DisplayName
+			}
+		}
 		if len(op.Params) == 0 {
 			continue
 		}

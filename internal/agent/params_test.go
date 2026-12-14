@@ -11,7 +11,7 @@ import (
 type kvNode struct{}
 
 func (kvNode) Descriptor() nodes.Descriptor {
-	return nodes.Descriptor{Type: "test.kv", Params: []nodes.ParamSpec{{Name: "values", Type: nodes.TKeyValue}, {Name: "body", Type: nodes.TJSON}}}
+	return nodes.Descriptor{Type: "test.kv", DisplayName: "Save rows", Params: []nodes.ParamSpec{{Name: "values", Type: nodes.TKeyValue}, {Name: "body", Type: nodes.TJSON}}}
 }
 func (kvNode) Execute(nodes.Context) (nodes.Result, error) { return nil, nil }
 
@@ -23,7 +23,11 @@ func TestNormalizeParams(t *testing.T) {
 		{Op: "add_node", Type: "test.kv", Params: map[string]any{"values": map[string]any{"b": "2", "a": "1"}, "body": map[string]any{"x": 1}}},
 		{Op: "update_node", ID: "Save", Params: map[string]any{"values": map[string]any{"dolar": "{{ $json.bid }}"}}},
 	}
+	ops = append(ops, domain.PatchOp{Op: "add_node", Type: "test.kv", Name: "test.kv"})
 	normalizeParams(reg, g, ops)
+	if ops[2].Name != "Save rows" || ops[0].Name != "Save rows" {
+		t.Fatalf("steps named after their type should get its display name: %q %q", ops[0].Name, ops[2].Name)
+	}
 	want := []any{map[string]any{"name": "a", "value": "1"}, map[string]any{"name": "b", "value": "2"}}
 	if !reflect.DeepEqual(ops[0].Params["values"], want) {
 		t.Fatalf("add_node values: %#v", ops[0].Params["values"])
