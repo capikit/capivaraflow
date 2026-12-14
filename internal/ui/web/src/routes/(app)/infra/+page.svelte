@@ -48,7 +48,11 @@
 		{ id: 'containers', label: 'Containers', icon: Box },
 		{ id: 'images', label: 'Images', icon: Layers }
 	];
-	const tab = $derived(page.url.searchParams.get('tab') ?? 'services');
+	// An unknown ?tab= (an old link, a typo) falls back to the first tab.
+	const tab = $derived.by(() => {
+		const want = page.url.searchParams.get('tab');
+		return tabs.some((x) => x.id === want) ? (want as string) : 'services';
+	});
 
 	let status = $state<{ engine: string; limitsNote: string } | null>(null);
 	let services = $state<ServiceView[] | null>(null);
