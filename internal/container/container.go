@@ -77,6 +77,10 @@ type Spec struct {
 	Files map[string][]byte `json:"-"`
 	// AutoRemove deletes the container when it exits.
 	AutoRemove bool `json:"autoRemove,omitempty"`
+
+	// rootfs runs the container on these layers and configuration instead
+	// of a named image (image builds).
+	rootfs *oci.Image
 }
 
 // Info is a container's current state.

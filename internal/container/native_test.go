@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"llmflow/internal/build"
 )
 
 // The test binary doubles as the container init, like llmflow's main.
@@ -197,5 +199,77 @@ func TestImageUser(t *testing.T) {
 	}
 	if _, err := n.RunOnce(ctx, Spec{Image: "test/app:1", User: "nobody-here"}); err == nil {
 		t.Fatal("unknown user accepted")
+	}
+}
+
+// A build runs RUN in a container, copies context files, heredocs and
+// files of another stage, and is fully cached the second time.
+func TestBuild(t *testing.T) {
+	n := engine(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "src", "sub"), 0o755)
+	os.WriteFile(filepath.Join(dir, "src", "a.txt"), []byte("from context"), 0o644)
+	os.WriteFile(filepath.Join(dir, "src", "sub", "b.txt"), []byte("nested"), 0o644)
+	plan, err := build.ParseDockerfile([]byte(`FROM test/app:1 AS first
+RUN ["/bin/app", "write", "/made.txt", "made by run"]
+FROM test/app:1
+ARG WHO=world
+ENV GREETING=hello-${WHO}
+COPY src/ /data/
+COPY --from=first /made.txt /data/
+COPY <<EOF /data/inline.txt
+inline body
+EOF
+CMD ["/bin/app", "cat", "/data/a.txt", "/data/sub/b.txt", "/data/made.txt", "/data/inline.txt"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	req := BuildRequest{Plan: plan, Context: dir, Tag: "test/built:1", Args: map[string]string{"WHO": "llmflow"},
+		Log: func(l string) { logs = append(logs, l) }}
+	res, err := n.Build(ctx, req)
+	if err != nil {
+		t.Fatalf("build: %v\n%s", err, strings.Join(logs, "\n"))
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "wrote /made.txt") {
+		t.Fatalf("RUN output not streamed:\n%s", strings.Join(logs, "\n"))
+	}
+	out, err := n.RunOnce(ctx, Spec{Image: "test/built:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"/data/a.txt: from context", "/data/sub/b.txt: nested", "/data/made.txt: made by run", "/data/inline.txt: inline body"} {
+		if !strings.Contains(out.Stdout, want) {
+			t.Fatalf("missing %q in:\n%s%s", want, out.Stdout, out.Stderr)
+		}
+	}
+	envOut, _ := n.RunOnce(ctx, Spec{Image: "test/built:1", Cmd: []string{"/bin/app", "facts"}})
+	if !strings.Contains(envOut.Stdout, "env=hello-llmflow") {
+		t.Fatalf("env not set: %s", envOut.Stdout)
+	}
+	// The runtime's files never land in a layer.
+	for _, l := range res.Image.Lowers {
+		for _, p := range []string{"etc/hosts", "etc/resolv.conf", "proc", "dev"} {
+			if _, err := os.Lstat(filepath.Join(l, p)); err == nil && !strings.Contains(l, res.Image.Lowers[len(res.Image.Lowers)-1]) {
+				t.Fatalf("%s leaked into layer %s", p, l)
+			}
+		}
+	}
+	again, err := n.Build(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Cached != 4 || again.Image.ID != res.Image.ID {
+		t.Fatalf("second build: %d cached (want 4), same image %v", again.Cached, again.Image.ID == res.Image.ID)
+	}
+	os.WriteFile(filepath.Join(dir, "src", "a.txt"), []byte("changed"), 0o644)
+	third, err := n.Build(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Cached != 1 || third.Image.ID == res.Image.ID {
+		t.Fatalf("after a change: %d cached (want only the first stage's RUN)", third.Cached)
 	}
 }

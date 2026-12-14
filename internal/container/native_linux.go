@@ -168,12 +168,18 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	if s.Network != NetworkNone && s.Network != NetworkHost {
 		return nil, fmt.Errorf("network %q is not available in the built-in engine (use %q or %q)", s.Network, NetworkNone, NetworkHost)
 	}
-	img, err := n.images.Get(s.Image)
-	if errors.Is(err, oci.ErrNotFound) {
-		img, err = n.images.Pull(ctx, s.Image, Auth{}, nil)
-	}
-	if err != nil {
-		return nil, err
+	var img oci.Image
+	var err error
+	if s.rootfs != nil {
+		img = *s.rootfs
+	} else {
+		img, err = n.images.Get(s.Image)
+		if errors.Is(err, oci.ErrNotFound) {
+			img, err = n.images.Pull(ctx, s.Image, Auth{}, nil)
+		}
+		if err != nil {
+			return nil, err
+		}
 	}
 	n.mu.Lock()
 	if s.Name != "" {

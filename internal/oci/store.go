@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -292,6 +293,9 @@ type layerMeta struct {
 	DiffID  string    `json:"diffId"`
 	Size    int64     `json:"size"` // unpacked tar bytes
 	Created time.Time `json:"created"`
+	// Built layers come from image builds: their ID is the build step's
+	// cache key, not a digest of their content.
+	Built bool `json:"built,omitempty"`
 }
 
 func (s *Store) layerDir(diffID string) string {
@@ -513,6 +517,13 @@ func (s *Store) pruneLayers() error {
 	}
 	for _, e := range entries {
 		if !used[e.Name()] {
+			// A build may still be assembling an image from its new layers.
+			if raw, err := os.ReadFile(filepath.Join(s.root, "layers", e.Name(), "layer.json")); err == nil {
+				var m layerMeta
+				if json.Unmarshal(raw, &m) == nil && m.Built && time.Since(m.Created) < time.Hour {
+					continue
+				}
+			}
 			if err := s.RemoveTree(filepath.Join(s.root, "layers", e.Name())); err != nil {
 				return err
 			}
@@ -720,3 +731,77 @@ func humanSize(n int64) string {
 	}
 	return fmt.Sprintf("%d B", n)
 }
+
+// LowersOf returns the directories of a chain of layers (diff IDs, bottom
+// first) for overlayfs, top first.
+func (s *Store) LowersOf(chain []string) []string { return s.lowersOf(chain) }
+
+// ScratchDir makes a temporary directory on the store's file system, so
+// it can be renamed into a layer.
+func (s *Store) ScratchDir(prefix string) (string, error) {
+	return os.MkdirTemp(filepath.Join(s.root, "tmp"), prefix)
+}
+
+// AdoptLayer moves fsDir (a layer in overlay's format) into the store as
+// layer diffID. An existing layer with that ID wins and fsDir is removed.
+func (s *Store) AdoptLayer(diffID, fsDir string) error {
+	if !strings.HasPrefix(diffID, "sha256:") || len(diffID) != 71 {
+		return fmt.Errorf("bad layer id %q", diffID)
+	}
+	l := s.refLock("layer:" + diffID)
+	l.Lock()
+	defer l.Unlock()
+	if s.HasLayer(diffID) {
+		return s.RemoveTree(fsDir)
+	}
+	tmp, err := s.ScratchDir("adopt-")
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(fsDir, filepath.Join(tmp, "fs")); err != nil {
+		_ = s.RemoveTree(tmp)
+		return err
+	}
+	meta, _ := json.Marshal(layerMeta{DiffID: diffID, Created: time.Now().UTC(), Built: true})
+	if err := os.WriteFile(filepath.Join(tmp, "layer.json"), meta, 0o600); err != nil {
+		_ = s.RemoveTree(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, s.layerDir(diffID)); err != nil {
+		_ = s.RemoveTree(tmp)
+		if !s.HasLayer(diffID) {
+			return err
+		}
+	}
+	return nil
+}
+
+// Commit records an image made of layers (bottom first) with cfg, named
+// name when given.
+func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, error) {
+	cfg.OS, cfg.RootFS.Type, cfg.RootFS.DiffIDs = "linux", "layers", layers
+	if cfg.Architecture == "" {
+		cfg.Architecture = runtimeArch()
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return Image{}, err
+	}
+	sum := sha256.Sum256(raw)
+	img := Image{ID: hex.EncodeToString(sum[:]), Config: cfg, Created: time.Now().UTC(), Layers: layers}
+	if err := s.writeImage(img); err != nil {
+		return Image{}, err
+	}
+	if name != "" {
+		ref, err := ParseReference(name)
+		if err != nil {
+			return Image{}, err
+		}
+		if err := s.tag(ref, img.ID); err != nil {
+			return Image{}, err
+		}
+	}
+	return s.load(img.ID)
+}
+
+func runtimeArch() string { return runtime.GOARCH }

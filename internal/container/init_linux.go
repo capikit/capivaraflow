@@ -67,6 +67,8 @@ func InitMain(dir string) {
 			err = probeIDs()
 		case strings.HasPrefix(dir, helperRemove):
 			err = removeAll(strings.TrimPrefix(dir, helperRemove))
+		case strings.HasPrefix(dir, helperChown):
+			err = chownTree(strings.TrimPrefix(dir, helperChown))
 		case strings.HasPrefix(dir, helperUnpack):
 			// Root of the namespace keeps every file's owner.
 			err = oci.ApplyDiff(strings.TrimPrefix(dir, helperUnpack), os.Stdin, "", true, nil)
@@ -260,22 +262,21 @@ func setupDev(dev string) error {
 }
 
 // writeEtc gives the container a hostname, hosts and DNS configuration.
+// The files live in the container's directory and are bind-mounted over
+// /etc, as Docker does, so they never land in the container's own layer
+// (nor in an image built from it).
 func writeEtc(root string, cfg initConfig) {
-	etc := filepath.Join(root, "etc")
 	host := cfg.Hostname
 	if host == "" {
 		host = "container"
 	}
-	_ = os.Remove(filepath.Join(etc, "hostname"))
-	_ = os.WriteFile(filepath.Join(etc, "hostname"), []byte(host+"\n"), 0o644)
+	files := map[string][]byte{"hostname": []byte(host + "\n")}
 	if cfg.Network == NetworkHost {
 		if b, err := os.ReadFile("/etc/hosts"); err == nil {
-			_ = os.Remove(filepath.Join(etc, "hosts"))
-			_ = os.WriteFile(filepath.Join(etc, "hosts"), b, 0o644)
+			files["hosts"] = b
 		}
 	} else {
-		_ = os.Remove(filepath.Join(etc, "hosts"))
-		_ = os.WriteFile(filepath.Join(etc, "hosts"), []byte("127.0.0.1\tlocalhost "+host+"\n::1\tlocalhost ip6-localhost ip6-loopback\n"), 0o644)
+		files["hosts"] = []byte("127.0.0.1\tlocalhost " + host + "\n::1\tlocalhost ip6-localhost ip6-loopback\n")
 	}
 	// systemd-resolved points at a loopback stub the container cannot reach
 	// from its own network; use the real upstream list when there is one.
@@ -286,8 +287,23 @@ func writeEtc(root string, cfg initConfig) {
 		}
 	}
 	if b, err := os.ReadFile(resolv); err == nil {
-		_ = os.Remove(filepath.Join(etc, "resolv.conf"))
-		_ = os.WriteFile(filepath.Join(etc, "resolv.conf"), b, 0o644)
+		files["resolv.conf"] = b
+	}
+	src := filepath.Join(filepath.Dir(cfg.Merged), "etc")
+	_ = os.MkdirAll(src, 0o755)
+	for name, body := range files {
+		from := filepath.Join(src, name)
+		if err := os.WriteFile(from, body, 0o644); err != nil {
+			continue
+		}
+		target := filepath.Join(root, "etc", name)
+		if fi, err := os.Lstat(target); err != nil || !fi.Mode().IsRegular() {
+			_ = os.Remove(target)
+			if f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				f.Close()
+			}
+		}
+		_ = syscall.Mount(from, target, "", syscall.MS_BIND, "")
 	}
 }
 

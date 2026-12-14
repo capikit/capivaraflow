@@ -174,6 +174,7 @@ const (
 	helperIDs    = "probe:ids"
 	helperRemove = "rm:"
 	helperUnpack = "unpack:"
+	helperChown  = "chown:"
 )
 
 // probeIDs checks, inside the namespace, that a container user other than

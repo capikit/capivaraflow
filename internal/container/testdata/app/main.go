@@ -37,5 +37,20 @@ func main() {
 		}
 	case "exit":
 		os.Exit(7)
+	case "write": // write <file> <text>
+		if err := os.WriteFile(os.Args[2], []byte(os.Args[3]), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("wrote", os.Args[2])
+	case "cat": // cat <files...>
+		for _, f := range os.Args[2:] {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				fmt.Printf("%s: missing\n", f)
+				continue
+			}
+			fmt.Printf("%s: %s\n", f, b)
+		}
 	}
 }
