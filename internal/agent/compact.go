@@ -36,6 +36,7 @@ Rules:
 - Expressions go inside {{ }}: {{ $json.field }} is the current item, {{ $("Node name").item.json.x }} another node's output.
 - Use http.request for web APIs. Public APIs need no connection: use one only when the API asks for a key. Values to keep go to a table (table.insert).
 - Never invent ids, URLs or credentials the user must give: ask.
+- Give every node a short "name" in the user's language that says what it does ("Fetch the rate"), never the type id.
 - Reply in the user's language, briefly. Act through tools; never draw the workflow as text.`
 
 // compactFor reports the context window when the model is small enough for
