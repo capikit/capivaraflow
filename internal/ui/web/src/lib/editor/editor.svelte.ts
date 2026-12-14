@@ -6,7 +6,7 @@ import { session, wsPath, nodeType } from '#lib/session.svelte.js';
 import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import type {
-	AgentEffort, AgentMode, ChatMessage, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	AgentEffort, AgentMode, ChatMessage, ContextInfo, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
@@ -48,6 +48,8 @@ export class Editor {
 	providerId = $state(localStorage.getItem('llmflow.provider') || '');
 	model = $state(localStorage.getItem('llmflow.model') || '');
 	effort = $state<AgentEffort>((localStorage.getItem('llmflow.effort') as AgentEffort) || '');
+	/** How full the selected model's context window is. */
+	context = $state<ContextInfo | null>(null);
 	/** The assistant is summarising the conversation. */
 	compacting = $state(false);
 	/** Provider per subagent role; a missing role uses the assistant's. */
@@ -439,6 +441,15 @@ export class Editor {
 
 	stopAgent() {
 		return api.post(this.path('/conversation/stop'));
+	}
+
+	async loadContext() {
+		const q = new URLSearchParams({ providerId: this.providerId, model: this.model });
+		try {
+			this.context = await api.get<ContextInfo>(this.path('/conversation/context?' + q));
+		} catch {
+			this.context = null;
+		}
 	}
 
 	/** Summarises the older messages for the model; focus says what to keep. */

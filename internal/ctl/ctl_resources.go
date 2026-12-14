@@ -786,6 +786,17 @@ func assistantCmd() *cobra.Command {
 			if len(conv.Pending) > 0 {
 				fmt.Printf("(%d request(s) wait for you: llmflow ctl interactions %q)\n", len(conv.Pending), wf.Name)
 			}
+			var ctxInfo struct {
+				Model     string `json:"model"`
+				Used      int    `json:"used"`
+				Window    int    `json:"window"`
+				CompactAt int    `json:"compactAt"`
+				External  bool   `json:"external"`
+			}
+			if c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/conversation/context"), nil, &ctxInfo) == nil && ctxInfo.Window > 0 {
+				fmt.Printf("Context (%s): about %d of %d tokens (%d%%); older messages are summarised at %d.\n",
+					ctxInfo.Model, ctxInfo.Used, ctxInfo.Window, ctxInfo.Used*100/ctxInfo.Window, ctxInfo.CompactAt)
+			}
 			return nil
 		},
 	}

@@ -131,7 +131,15 @@ On request: the "Summarize conversation" menu item, `llmflow ctl assistant compa
 summarises whatever the size, with an optional focus on what to keep in detail. External
 agents (Codex, OpenCode) keep their own conversation and are not summarised.
 
-## Model and reasoning level
+## Model, reasoning level and context meter
+
+Below the message box sit the model menu (with the reasoning level), the mode menu and
+a context meter. The meter is a ring with the share of the window in use; its popover
+gives the numbers, marks where the automatic summary starts and has "Summarize
+conversation". It reads `GET /conversation/context?providerId=&model=` (`used`,
+`window`, `compactAt`, `small`). That route estimates the next call with the same measure
+that starts automatic summaries, so the meter and the trigger always agree.
+`llmflow ctl assistant WORKFLOW` prints the same line.
 
 The model menu lists each provider's models (`GET /providers/{id}/models`). The choice
 goes with every message (`providerId`, `model`), so a conversation can switch models

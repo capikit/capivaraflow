@@ -26,7 +26,6 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Separator } from '#lib/components/ui/separator/index.js';
 	import Logo from '../../../Logo.svelte';
 	import { can, session, wsPath } from '#lib/session.svelte.js';
 	import { api } from '#lib/api.js';
@@ -347,7 +346,7 @@
 			<div class="hidden flex-1 sm:block"></div>
 			{#if editable}
 				<!-- editing the canvas -->
-				<div class="hidden items-center gap-0.5 sm:flex">
+				<div class="hidden items-center gap-0.5 sm:mr-2 sm:flex">
 					<Tip text={`${t('Undo')} (Ctrl+Z)`}>
 						{#snippet trigger(tip)}<Button
 								variant="ghost"
@@ -384,7 +383,6 @@
 							</Button>{/snippet}
 					</Tip>
 				</div>
-				<Separator orientation="vertical" class="mx-1 hidden h-6 sm:block" />
 				<!-- running it: test now, then publish and switch on -->
 				{#if ed.running}
 					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}>
@@ -435,9 +433,9 @@
 							<Upload data-icon="inline-start" /><span class="hidden md:inline">{t('Publish')}</span>
 						</Button>{/snippet}
 				</Tip>
-				<Separator orientation="vertical" class="mx-1 hidden h-6 sm:block" />
 			{/if}
 			<!-- about the workflow -->
+			<div class="hidden sm:block sm:w-2"></div>
 			<ExecutionsMenu />
 			<Tip text={t('wf.settings')}>
 				{#snippet trigger(tip)}<Button

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -309,4 +310,40 @@ func offFor(e string) string {
 		return "off"
 	}
 	return ""
+}
+
+// ContextInfo is how full the model's context window is.
+type ContextInfo struct {
+	Model     string `json:"model"`
+	Used      int    `json:"used"`      // estimated tokens of the next call (prompt, tools, history)
+	Window    int    `json:"window"`    // the model's context window
+	CompactAt int    `json:"compactAt"` // tokens at which older turns get summarised
+	Small     bool   `json:"small"`     // compact mode for small models
+	External  bool   `json:"external,omitempty"`
+}
+
+// ContextUsage estimates what the next call to the model in opts would
+// send, with the same measure that starts automatic summaries.
+func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Workflow, conv domain.Conversation, opts Options) (ContextInfo, error) {
+	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts, inspected: map[string]bool{}}
+	p, info, model, err := r.provider(opts.ProviderID, opts.Model)
+	if err != nil {
+		return ContextInfo{}, err
+	}
+	if _, ok := p.(llm.ExternalAgent); ok {
+		return ContextInfo{Model: model, External: true}, nil
+	}
+	tools, system := r.tools(), systemPrompt
+	window := r.contextWindow(p, info.Kind, model)
+	small := r.compactFor(p, model) > 0
+	if small {
+		tools, system = compactToolList(tools), compactPrompt
+	}
+	msgs, err := a.store.Messages(ctx, conv.ID)
+	if err != nil {
+		return ContextInfo{}, err
+	}
+	used := tokens(len(system) + toolsSize(tools) + size(buildHistory(msgs).models()))
+	return ContextInfo{Model: model, Used: used, Window: window,
+		CompactAt: int(policyFor(window).trigger * float64(window)), Small: small}, nil
 }

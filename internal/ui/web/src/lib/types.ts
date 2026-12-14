@@ -71,6 +71,8 @@ export interface Part {
 }
 /** How a summary part replaced older messages for the model. */
 export interface SummaryMeta { auto?: boolean; messages?: number; keepFrom?: string; focus?: string }
+/** How full the model's context window is (GET /conversation/context). */
+export interface ContextInfo { model: string; used: number; window: number; compactAt: number; small: boolean; external?: boolean }
 /** How much the model reasons before answering; '' is the default (high). */
 export type AgentEffort = '' | 'off' | 'low' | 'medium' | 'high' | 'max';
 export type SubagentRole = 'researcher' | 'tester' | 'reviewer';

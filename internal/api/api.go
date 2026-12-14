@@ -188,6 +188,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/run", s.need(domain.ActEdit, s.runWorkflow))
 					r.Get("/events", s.need(domain.ActView, s.events))
 					r.Get("/conversation", s.need(domain.ActView, s.getConversation))
+					r.Get("/conversation/context", s.need(domain.ActView, s.conversationContext))
 					r.Post("/conversation/messages", s.need(domain.ActEdit, s.sendMessage))
 					r.Post("/conversation/stop", s.need(domain.ActEdit, s.stopAgent))
 					r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation))

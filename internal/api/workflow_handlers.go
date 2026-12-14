@@ -423,6 +423,27 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		"pending": s.Agent.Pending(wf.ID)})
 }
 
+// conversationContext reports how full the model's context window is for
+// the model in ?providerId= and ?model= (the workspace default otherwise).
+func (s *Server) conversationContext(w http.ResponseWriter, r *http.Request) {
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q := r.URL.Query()
+	info, err := s.Agent.ContextUsage(r.Context(), userFrom(r), wf, conv, agent.Options{ProviderID: q.Get("providerId"), Model: q.Get("model")})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	wf, ok := s.loadWorkflow(w, r)
 	if !ok {

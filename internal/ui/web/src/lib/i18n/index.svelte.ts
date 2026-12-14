@@ -53,3 +53,8 @@ export function duration(ms: number): string {
 	if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
 	return `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
 }
+
+/** A number written the user's way (1,234 or 1.234). */
+export function n(v: number): string {
+	return v.toLocaleString(i18n.locale);
+}

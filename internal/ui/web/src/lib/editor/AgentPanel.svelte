@@ -20,11 +20,10 @@
 		MessageCircleQuestion,
 		Zap,
 		Layers,
-		Gauge
+		ChevronDown
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -37,6 +36,7 @@
 	import { markdown } from './markdown';
 	import StreamingText from './StreamingText.svelte';
 	import InteractionCard from './InteractionCard.svelte';
+	import ContextMeter from './ContextMeter.svelte';
 
 	const { ed } = editorUI();
 	const editable = can('edit');
@@ -157,6 +157,11 @@
 		ed.mode = m;
 		localStorage.setItem('llmflow.mode', m);
 	}
+	// Local model files carry their quantization (qwen3.5-4b-ud-q4_k_xl);
+	// the bar shows the model's name, the menu the full one.
+	function shortModel(m: string) {
+		return m.replace(/\.gguf$/i, '').replace(/[-_](ud[-_])?(i?q\d|f16|bf16|fp8)[\w.-]*$/i, '');
+	}
 	const efforts: AgentEffort[] = ['', 'off', 'low', 'medium', 'high', 'max'];
 	function setEffort(e: AgentEffort) {
 		ed.effort = e;
@@ -174,6 +179,15 @@
 			models[id] = 'error';
 		}
 	}
+	// The context meter follows the chosen model and every new message.
+	$effect(() => {
+		ed.providerId;
+		ed.model;
+		ed.messages.length;
+		ed.busy;
+		const id = setTimeout(() => ed.loadContext(), 400);
+		return () => clearTimeout(id);
+	});
 	async function compact() {
 		const focus = await askText({
 			title: t('chat.compact.title'),
@@ -344,90 +358,19 @@
 		<div class="flex-1"></div>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
-				class="flex h-7 max-w-40 items-center gap-1 truncate rounded-md px-2 text-xs text-muted-foreground hover:bg-accent"
-				aria-label={t('Model')}
+				class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+				aria-label={t('More')}
 			>
-				<Settings2 class="size-3.5 shrink-0" /><span class="truncate">
-					{ed.model || provider?.defaultModel || provider?.name || '—'}
-				</span>
+				<MoreHorizontal class="size-4" />
 			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end" class="w-64">
-				{#each groupProviders(session.providers) as g, gi (g.access)}
-					{#if gi > 0}<DropdownMenu.Separator />{/if}
-					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
-						{t(g.title)}
-					</DropdownMenu.Label>
-					{#each g.items as p (p.id)}
-						{#if p.installed === false}
-							<DropdownMenu.Item disabled>
-								<span class="flex-1 truncate">
-									{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-										{t('provider.notInstalled')}
-									</span>
-								</span>
-							</DropdownMenu.Item>
-						{:else}
-							{@const list = models[p.id]}
-							<DropdownMenu.Sub onOpenChange={(o) => o && loadModels(p.id)}>
-								<DropdownMenu.SubTrigger>
-									<span class="flex-1 truncate">
-										{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-											{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
-										</span>
-									</span>
-									{#if provider?.id === p.id}<Check class="size-4" />{/if}
-								</DropdownMenu.SubTrigger>
-								<DropdownMenu.SubContent class="max-h-80 w-60 overflow-y-auto">
-									<DropdownMenu.Item onclick={() => setProvider(p.id)}>
-										<span class="flex-1 truncate">
-											{t('Default')}<span class="ml-1.5 text-xs text-muted-foreground">
-												{p.defaultModel}
-											</span>
-										</span>
-										{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
-									</DropdownMenu.Item>
-									{#if list === 'loading'}
-										<DropdownMenu.Item disabled>
-											<Loader class="size-4 animate-spin" />{t('Loading')}…
-										</DropdownMenu.Item>
-									{:else if list === 'error'}
-										<DropdownMenu.Item disabled>{t('chat.models.error')}</DropdownMenu.Item>
-									{:else if list}
-										{#each list.filter((m) => m !== p.defaultModel) as m (m)}
-											<DropdownMenu.Item onclick={() => setProvider(p.id, m)}>
-												<span class="flex-1 truncate">{m}</span>
-												{#if provider?.id === p.id && ed.model === m}<Check class="size-4" />{/if}
-											</DropdownMenu.Item>
-										{/each}
-									{/if}
-								</DropdownMenu.SubContent>
-							</DropdownMenu.Sub>
-						{/if}
-					{/each}
-				{/each}
-				{#if !session.providers.length}<DropdownMenu.Item disabled>
-						{t('No AI provider configured')}
-					</DropdownMenu.Item>{/if}
+			<DropdownMenu.Content align="end" class="w-60">
+				<DropdownMenu.Item disabled={ed.busy || !editable || !visible.length} onclick={compact}>
+					<Layers class="size-4" />{t('chat.compact')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}>
+					<Trash2 class="size-4" />{t('Clear conversation')}
+				</DropdownMenu.Item>
 				{#if session.providers.length}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Sub>
-						<DropdownMenu.SubTrigger>
-							<Gauge class="size-4 text-muted-foreground" />
-							<span class="flex-1">{t('chat.effort')}</span>
-							<span class="text-xs text-muted-foreground">{t('effort.' + (ed.effort || 'default'))}</span>
-						</DropdownMenu.SubTrigger>
-						<DropdownMenu.SubContent class="w-60">
-							<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
-								{t('chat.effort.d')}
-							</DropdownMenu.Label>
-							{#each efforts as e (e)}
-								<DropdownMenu.Item onclick={() => setEffort(e)}>
-									<span class="flex-1">{t('effort.' + (e || 'default'))}</span>
-									{#if ed.effort === e}<Check class="size-4" />{/if}
-								</DropdownMenu.Item>
-							{/each}
-						</DropdownMenu.SubContent>
-					</DropdownMenu.Sub>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
 						{t('Subagents')}
@@ -478,23 +421,7 @@
 				{/if}
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item onclick={() => (location.href = '/settings')}>
-					{t('AI providers')}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger
-				class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
-				aria-label={t('More')}
-			>
-				<MoreHorizontal class="size-4" />
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="end">
-				<DropdownMenu.Item disabled={ed.busy || !editable || !visible.length} onclick={compact}>
-					<Layers class="size-4" />{t('chat.compact')}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}>
-					<Trash2 class="size-4" />{t('Clear conversation')}
+					<Settings2 class="size-4" />{t('AI providers')}
 				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
@@ -578,33 +505,7 @@
 					class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] placeholder:text-muted-foreground focus:ring-0"
 					placeholder={t('chat.placeholder')}
 					aria-label={t('chat.placeholder')}></textarea>
-				<div class="@container flex flex-wrap items-center justify-end gap-2 px-2 pb-2">
-					<ToggleGroup.Root
-						type="single"
-						size="sm"
-						value={ed.mode}
-						onValueChange={(v) => v && setMode(v as AgentMode)}
-						aria-label={t('Mode')}
-						class="mr-auto flex max-w-full min-w-0 rounded-lg bg-muted p-0.5"
-					>
-						{#each modes as m}
-							<ToggleGroup.Item
-								value={m}
-								class="h-6 min-w-0 shrink rounded-md px-1.5 text-[11px] @[15rem]:px-2 @[15rem]:text-[11.5px] data-[state=on]:bg-card data-[state=on]:shadow-xs"
-							>
-								<Tip text={t('mode.' + m) + ': ' + t('mode.' + m + '.d')}>
-									{#snippet trigger(tip)}{@const Icon = modeIcons[m]}<span
-											class="flex items-center"
-											aria-label={t('mode.' + m)}
-											{...tip}
-											><Icon class="size-3.5 @[15rem]:hidden" /><span
-												class="hidden truncate @[15rem]:inline">{t('mode.' + m)}</span
-											></span
-										>{/snippet}
-								</Tip>
-							</ToggleGroup.Item>
-						{/each}
-					</ToggleGroup.Root>
+				<div class="flex items-center justify-end px-2 pb-2">
 					{#if ed.busy}
 						<Button
 							size="icon-sm"
@@ -627,6 +528,122 @@
 						</Button>
 					{/if}
 				</div>
+			</div>
+			<!-- below the box: model and reasoning, mode, context -->
+			<div class="@container mt-1.5 flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger
+						class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+						aria-label={t('Model')}
+					>
+						<span class="min-w-0 truncate font-medium text-foreground/80">
+							{shortModel(ed.model || provider?.defaultModel || '') ||
+								provider?.name ||
+								t('No AI provider configured')}
+						</span>
+						<span class="hidden shrink-0 @[13rem]:inline">{t('effort.' + (ed.effort || 'default'))}</span>
+						<ChevronDown class="size-3 shrink-0" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" side="top" class="w-64">
+						{#each groupProviders(session.providers) as g, gi (g.access)}
+							{#if gi > 0}<DropdownMenu.Separator />{/if}
+							<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+								{t(g.title)}
+							</DropdownMenu.Label>
+							{#each g.items as p (p.id)}
+								{#if p.installed === false}
+									<DropdownMenu.Item disabled>
+										<span class="flex-1 truncate">
+											{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+												{t('provider.notInstalled')}
+											</span>
+										</span>
+									</DropdownMenu.Item>
+								{:else}
+									{@const list = models[p.id]}
+									<DropdownMenu.Sub onOpenChange={(o) => o && loadModels(p.id)}>
+										<DropdownMenu.SubTrigger>
+											<span class="flex-1 truncate">
+												{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+													{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
+												</span>
+											</span>
+											{#if provider?.id === p.id}<Check class="size-4" />{/if}
+										</DropdownMenu.SubTrigger>
+										<DropdownMenu.SubContent class="max-h-80 w-60 overflow-y-auto">
+											<DropdownMenu.Item onclick={() => setProvider(p.id)}>
+												<span class="flex-1 truncate">
+													{t('Default')}<span class="ml-1.5 text-xs text-muted-foreground">
+														{p.defaultModel}
+													</span>
+												</span>
+												{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
+											</DropdownMenu.Item>
+											{#if list === 'loading'}
+												<DropdownMenu.Item disabled>
+													<Loader class="size-4 animate-spin" />{t('Loading')}…
+												</DropdownMenu.Item>
+											{:else if list === 'error'}
+												<DropdownMenu.Item disabled>{t('chat.models.error')}</DropdownMenu.Item>
+											{:else if list}
+												{#each list.filter((m) => m !== p.defaultModel) as m (m)}
+													<DropdownMenu.Item onclick={() => setProvider(p.id, m)}>
+														<span class="flex-1 truncate">{m}</span>
+														{#if provider?.id === p.id && ed.model === m}<Check class="size-4" />{/if}
+													</DropdownMenu.Item>
+												{/each}
+											{/if}
+										</DropdownMenu.SubContent>
+									</DropdownMenu.Sub>
+								{/if}
+							{/each}
+						{/each}
+						{#if !session.providers.length}
+							<DropdownMenu.Item onclick={() => (location.href = '/settings')}>
+								{t('Open settings')}
+							</DropdownMenu.Item>
+						{:else}
+							<DropdownMenu.Separator />
+							<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
+								{t('chat.effort')}
+							</DropdownMenu.Label>
+							{#each efforts as e (e)}
+								<DropdownMenu.Item onclick={() => setEffort(e)} closeOnSelect={false}>
+									<span class="flex-1">{t('effort.' + (e || 'default'))}</span>
+									{#if ed.effort === e}<Check class="size-4" />{/if}
+								</DropdownMenu.Item>
+							{/each}
+							<p class="px-2 pt-1 pb-1.5 text-[11.5px] text-pretty text-muted-foreground">
+								{t('chat.effort.d')}
+							</p>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				<DropdownMenu.Root>
+					{@const ModeIcon = modeIcons[ed.mode]}
+					<DropdownMenu.Trigger
+						class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+						aria-label={t('Mode') + ': ' + t('mode.' + ed.mode)}
+					>
+						<ModeIcon class="size-3.5" /><span class="hidden @[15rem]:inline">{t('mode.' + ed.mode)}</span>
+						<ChevronDown class="size-3" />
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" side="top" class="w-64">
+						{#each modes as m (m)}
+							{@const Icon = modeIcons[m]}
+							<DropdownMenu.Item onclick={() => setMode(m)} class="items-start">
+								<Icon class="mt-0.5 size-4" />
+								<span class="grid flex-1 gap-0.5">
+									<span>{t('mode.' + m)}</span>
+									<span class="text-xs text-pretty text-muted-foreground">{t('mode.' + m + '.d')}</span>
+								</span>
+								{#if ed.mode === m}<Check class="mt-0.5 size-4" />{/if}
+							</DropdownMenu.Item>
+						{/each}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				<div class="flex-1"></div>
+				<ContextMeter onCompact={compact} />
 			</div>
 		</div>
 	{/if}
