@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -75,5 +76,48 @@ func TestBuildUploadFromTerminal(t *testing.T) {
 	out.Reset()
 	if err := c.Build(context.Background(), dir, true, map[string]string{"name": "from-cli", "dockerfile": bad}, &out); err != nil || !strings.Contains(out.String(), "secret.env: missing") {
 		t.Fatalf("an ignored file reached the build (%v):\n%s", err, out.String())
+	}
+}
+
+func TestExecContainer(t *testing.T) {
+	eng := containertest.Engine(t)
+	ctx := context.Background()
+	if _, err := eng.Run(ctx, container.Spec{Name: "box", Image: containertest.Image,
+		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: "ws"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.Run(ctx, container.Spec{Name: "theirs", Image: containertest.Image,
+		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: "other"}}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.Migrate(ctx)
+	s := New(Deps{Store: st, Containers: eng, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	r := chi.NewRouter()
+	r.Post("/w/{ws}/c/{cid}/exec", s.execContainer)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	post := func(cid, body string) string {
+		resp, err := http.Post(srv.URL+"/w/ws/c/"+cid+"/exec", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	out := post("box", `{"cmd":["/bin/app","echo","a","b"]}`)
+	if !strings.Contains(out, `{"stream":"stdout","text":"out: a b\n"}`) || !strings.Contains(out, `"stream":"stderr"`) || !strings.HasSuffix(out, "{\"exitCode\":0}\n") {
+		t.Fatalf("exec answer:\n%s", out)
+	}
+	if out := post("box", `{"cmd":["/bin/app","exit"]}`); !strings.HasSuffix(out, "{\"exitCode\":7}\n") {
+		t.Fatalf("exit code:\n%s", out)
+	}
+	if out := post("theirs", `{"cmd":["/bin/app","echo"]}`); strings.Contains(out, "exitCode") {
+		t.Fatalf("ran in another workspace's container:\n%s", out)
 	}
 }

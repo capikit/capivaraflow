@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 
@@ -244,4 +245,73 @@ func (s *Server) listNetworks(w http.ResponseWriter, r *http.Request) {
 		out[i].Containers = append(out[i].Containers, networkMemberV{Name: c.Name, IP: c.IP, State: c.State})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ndjsonWriter sends what a command writes as JSON lines, one per write.
+type ndjsonWriter struct {
+	mu     *sync.Mutex
+	w      http.ResponseWriter
+	stream string
+}
+
+func (n ndjsonWriter) Write(p []byte) (int, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	b, _ := json.Marshal(map[string]string{"stream": n.stream, "text": string(p)})
+	if _, err := n.w.Write(append(b, '\n')); err != nil {
+		return 0, err
+	}
+	if f, ok := n.w.(http.Flusher); ok {
+		f.Flush()
+	}
+	return len(p), nil
+}
+
+// execContainer runs a command in a running container of the workspace.
+// The answer is JSON lines: {"stream","text"} as the command writes, then
+// {"exitCode"} or {"error"}.
+func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.loadContainer(w, r)
+	if !ok {
+		return
+	}
+	ex, ok := s.Containers.(container.Execer)
+	if !ok {
+		writeError(w, http.StatusConflict, "unavailable", "this container engine cannot run commands in containers")
+		return
+	}
+	var in struct {
+		Cmd     []string          `json:"cmd"`
+		Env     map[string]string `json:"env"`
+		WorkDir string            `json:"workDir"`
+		User    string            `json:"user"`
+		Stdin   *string           `json:"stdin"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.Cmd) == 0 {
+		s.fail(w, r, domain.Invalid("cmd", "give the command to run"))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "infra.container.exec", Target: info.Name, TargetName: info.Name,
+		Details: map[string]any{"cmd": strings.Join(in.Cmd, " ")}})
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.WriteHeader(http.StatusOK)
+	var mu sync.Mutex
+	spec := container.ExecSpec{Cmd: in.Cmd, Env: in.Env, WorkDir: in.WorkDir, User: in.User,
+		Stdout: ndjsonWriter{&mu, w, "stdout"}, Stderr: ndjsonWriter{&mu, w, "stderr"}}
+	if in.Stdin != nil {
+		spec.Stdin = strings.NewReader(*in.Stdin)
+	}
+	code, err := ex.Exec(r.Context(), info.ID, spec)
+	mu.Lock()
+	defer mu.Unlock()
+	end := map[string]any{"exitCode": code}
+	if err != nil {
+		end = map[string]any{"error": err.Error()}
+	}
+	b, _ := json.Marshal(end)
+	_, _ = w.Write(append(b, '\n'))
 }

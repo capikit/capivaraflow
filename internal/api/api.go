@@ -256,6 +256,7 @@ func (s *Server) Handler() http.Handler {
 				r.Route("/containers/{cid}", func(r chi.Router) {
 					r.Get("/logs", s.need(domain.ActView, s.containerLogs))
 					r.Post("/{action:stop|start}", s.need(domain.ActEdit, s.containerAction))
+					r.Post("/exec", s.need(domain.ActEdit, s.execContainer))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteContainer))
 				})
 				r.Get("/networks", s.need(domain.ActView, s.listNetworks))

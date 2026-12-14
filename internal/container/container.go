@@ -7,6 +7,7 @@ package container
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -38,6 +39,23 @@ const (
 	// other by name, and the internet through the server, without sharing
 	// the server's own ports.
 )
+
+// ExecSpec is a command to run in a running container.
+type ExecSpec struct {
+	Cmd     []string
+	Env     map[string]string
+	WorkDir string
+	// User: the container's by default; "root", a name or uid[:gid].
+	User   string
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// Execer runs commands in running containers. It returns the exit code.
+type Execer interface {
+	Exec(ctx context.Context, id string, e ExecSpec) (int, error)
+}
 
 // WorkspaceNetwork is the private network of a workspace's applications
 // and jobs.

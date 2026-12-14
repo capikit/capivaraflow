@@ -149,7 +149,7 @@ func runInit(dir string) (int, error) {
 		_ = syscall.Sethostname([]byte(cfg.Hostname))
 	}
 	// The engine takes eth0 through ctl.sock before letting the workload go.
-	go serveControl(ctl)
+	go serveControl(ctl, cfg)
 	// Wait for the engine (network, cgroup placement) before starting the workload.
 	if gate := os.NewFile(3, "gate"); gate != nil {
 		b := make([]byte, 1)
@@ -393,11 +393,17 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 			_ = syscall.Kill(-proc.Pid, sig.(syscall.Signal))
 			continue
 		}
+		procMu.Lock()
 		for {
 			var ws syscall.WaitStatus
 			pid, err := syscall.Wait4(-1, &ws, syscall.WNOHANG, nil)
 			if pid <= 0 || err != nil {
 				break
+			}
+			if ch := execWaiters[pid]; ch != nil {
+				delete(execWaiters, pid)
+				ch <- ws
+				continue
 			}
 			if pid == proc.Pid {
 				switch {
@@ -410,6 +416,7 @@ func supervise(cfg initConfig, logf, exitf *os.File) (int, error) {
 				}
 			}
 		}
+		procMu.Unlock()
 	}
 	// Give the log copiers a moment: daemons may still hold the pipes.
 	done := make(chan struct{})
@@ -455,7 +462,7 @@ func writeLog(w *os.File, mu *sync.Mutex, stream, text string) {
 // serveControl answers the engine's requests through ctl.sock. Today it
 // dials ports inside the container's network and hands the connected socket
 // back, which is how published ports work without root.
-func serveControl(l net.Listener) {
+func serveControl(l net.Listener, cfg initConfig) {
 	for {
 		c, err := l.Accept()
 		if err != nil {
@@ -464,9 +471,27 @@ func serveControl(l net.Listener) {
 		go func(c net.Conn) {
 			defer c.Close()
 			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-			line, err := bufio.NewReader(c).ReadString('\n')
+			uc := c.(*net.UnixConn)
+			buf := make([]byte, 256<<10)
+			oob := make([]byte, syscall.CmsgSpace(3*4))
+			nb, noob, _, _, err := uc.ReadMsgUnix(buf, oob)
 			if err != nil {
 				return
+			}
+			var fds []int
+			if noob > 0 {
+				if msgs, err := syscall.ParseSocketControlMessage(oob[:noob]); err == nil && len(msgs) > 0 {
+					fds, _ = syscall.ParseUnixRights(&msgs[0])
+				}
+			}
+			line := string(buf[:nb])
+			if rest, ok := strings.CutPrefix(line, "exec "); ok {
+				_ = c.SetDeadline(time.Time{})
+				serveExec(uc, cfg, rest, fds)
+				return
+			}
+			for _, fd := range fds {
+				_ = syscall.Close(fd)
 			}
 			f := strings.Fields(line)
 			if len(f) == 1 && f[0] == "tun" && tunFile != nil {
@@ -495,7 +520,6 @@ func serveControl(l net.Listener) {
 				return
 			}
 			defer tf.Close()
-			uc := c.(*net.UnixConn)
 			_, _, _ = uc.WriteMsgUnix([]byte("k"), syscall.UnixRights(int(tf.Fd())), nil)
 		}(c)
 	}

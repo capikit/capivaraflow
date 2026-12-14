@@ -70,6 +70,7 @@ with the login of `llmflow ctl` (`internal/ctl/infra.go`). Every subcommand has
 |---|---|
 | `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
 | `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`), stop, start, remove |
+| `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on (no interactive terminal) |
 | `infra images` | the server's images (shared by every workspace) |
 | `infra images pull IMAGE` | download an image |
 | `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |

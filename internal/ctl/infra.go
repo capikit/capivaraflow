@@ -107,7 +107,7 @@ func containersCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&all, "all", "a", false, "also stopped containers")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(containerLogsCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd())
+	cmd.AddCommand(containerLogsCmd(), containerExecCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd())
 	return cmd
 }
 
@@ -154,6 +154,79 @@ func containerLogsCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&tail, "tail", 300, "how many of the last lines")
+	return cmd
+}
+
+func containerExecCmd() *cobra.Command {
+	var env []string
+	var workDir, user string
+	cmd := &cobra.Command{
+		Use:   "exec CONTAINER -- COMMAND [ARGS...]",
+		Short: "Run a command inside a running container",
+		Long: `Run a command inside a running container, in its files and network, and
+print what it writes. The command exits with the command's exit code. Input
+piped to llmflow is passed to the command; there is no interactive terminal.`,
+		Example: `  llmflow infra containers exec web-1a2b -- ls -la /app
+  llmflow infra containers exec db-9f3c -u postgres -- psql -c 'select 1'
+  echo 'print(1+1)' | llmflow infra containers exec tools-1 -- python3 -`,
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			body := map[string]any{"cmd": args[1:], "workDir": workDir, "user": user}
+			if len(env) > 0 {
+				m := map[string]string{}
+				for _, kv := range env {
+					k, v, _ := strings.Cut(kv, "=")
+					m[k] = v
+				}
+				body["env"] = m
+			}
+			if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
+				data, err := io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
+				if err != nil {
+					return err
+				}
+				body["stdin"] = string(data)
+			}
+			raw, _ := json.Marshal(body)
+			resp, err := c.Stream(cmd.Context(), "POST", c.ws("/containers/"+url.PathEscape(args[0])+"/exec"), strings.NewReader(string(raw)), "application/json")
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			dec := json.NewDecoder(resp.Body)
+			for {
+				var ev struct {
+					Stream   string `json:"stream"`
+					Text     string `json:"text"`
+					ExitCode *int   `json:"exitCode"`
+					Error    string `json:"error"`
+				}
+				if err := dec.Decode(&ev); err != nil {
+					return errors.New("the connection ended before the command did")
+				}
+				switch {
+				case ev.Error != "":
+					return errors.New(ev.Error)
+				case ev.ExitCode != nil:
+					if *ev.ExitCode != 0 {
+						os.Exit(*ev.ExitCode)
+					}
+					return nil
+				case ev.Stream == "stderr":
+					fmt.Fprint(os.Stderr, ev.Text)
+				default:
+					fmt.Fprint(os.Stdout, ev.Text)
+				}
+			}
+		},
+	}
+	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, KEY=VALUE (repeatable)")
+	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in (default: the container's)")
+	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
 	return cmd
 }
 

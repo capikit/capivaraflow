@@ -3,6 +3,8 @@ package container
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -220,4 +222,22 @@ func (d Docker) RemoveVolume(ctx context.Context, name string) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// Exec runs a command in a running container (no stdin through Docker).
+func (d Docker) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
+	if e.Stdin != nil {
+		return -1, fmt.Errorf("sending input to a command needs llmflow's built-in engine")
+	}
+	res, err := d.C.Exec(ctx, id, e.Cmd, e.WorkDir, e.User, e.Env)
+	if err != nil {
+		return -1, wrap(err)
+	}
+	if e.Stdout != nil {
+		_, _ = io.WriteString(e.Stdout, res.Stdout)
+	}
+	if e.Stderr != nil {
+		_, _ = io.WriteString(e.Stderr, res.Stderr)
+	}
+	return res.ExitCode, nil
 }

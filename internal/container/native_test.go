@@ -344,3 +344,42 @@ func TestPrivateNetwork(t *testing.T) {
 		t.Fatalf("a stopped container still resolves: %+v", res)
 	}
 }
+
+// Exec runs commands inside a running container, with input, output, the
+// exit code and the container's files and network.
+func TestExec(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := n.Run(ctx, Spec{Name: "box", Image: "test/app:1", Cmd: []string{"/bin/app", "serve", "8080"}, Env: map[string]string{"GREETING": "hi"}}); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "write", "/tmp/x", "data"}, Stdout: &out})
+	if err != nil || code != 0 || out.String() != "wrote /tmp/x\n" {
+		t.Fatalf("write: %d %v %q", code, err, out.String())
+	}
+	out.Reset()
+	if code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"app", "cat", "/tmp/x"}, Env: map[string]string{"PATH": "/bin"}, Stdout: &out}); err != nil || code != 0 || out.String() != "/tmp/x: data\n" {
+		t.Fatalf("cat: %d %v %q", code, err, out.String())
+	}
+	out.Reset()
+	// Inside the container's network: its own loopback service.
+	if code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "get", "127.0.0.1:8080"}, Stdout: &out}); err != nil || code != 0 || !strings.HasPrefix(out.String(), "hello from") {
+		t.Fatalf("get: %d %v %q", code, err, out.String())
+	}
+	if code, _ := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "exit"}}); code != 7 {
+		t.Fatalf("exit code %d", code)
+	}
+	if code, _ := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"nope"}, Stderr: &errb}); code != 127 || !strings.Contains(errb.String(), "not found") {
+		t.Fatalf("missing: %d %q", code, errb.String())
+	}
+	// The container keeps running, and its workload is untouched.
+	if info, _ := n.Inspect(ctx, "box"); !info.Running() {
+		t.Fatal("exec stopped the container")
+	}
+	n.Stop(ctx, "box", 5*time.Second)
+	if _, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "echo"}}); err == nil {
+		t.Fatal("exec in a stopped container")
+	}
+}

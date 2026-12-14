@@ -166,6 +166,12 @@ services) through `container.Engine`. Two implementations, picked by `container_
       metadata) are refused.
     Containers keep their address across llmflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
+  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `llmflow infra containers exec`):
+  the engine sends init the command with three pipes (stdin, stdout, stderr) over
+  `ctl.sock`; init, already inside the namespaces and root filesystem, starts it as the
+  container's user (or the one asked for) and reports the exit code. Init's reaper hands
+  those children's statuses to the waiting request. Closing the request kills the
+  command's process group.
   Published ports work on every network: init dials the port inside the container and
   passes the socket back over `ctl.sock`. Memory, CPU and process limits use cgroup v2
   when llmflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
