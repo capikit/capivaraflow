@@ -214,9 +214,10 @@
 
 	{#snippet railLink(item: NavItem)}
 		{@const active = item.match(page.url.pathname)}
-		<Tip text={t(item.label)}>
+		<Tip text={t(item.label)} side="right">
 			{#snippet trigger(tip)}<a
 					href={item.href}
+					aria-label={t(item.label)}
 					aria-current={active ? 'page' : undefined}
 					{...tip}
 					class="group/link relative flex h-10 items-center gap-3 rounded-md px-3 text-[15px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--node-shadow)] md:justify-center md:px-0 lg:justify-start lg:px-3"
