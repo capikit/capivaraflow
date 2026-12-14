@@ -35,6 +35,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
 | `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
 | `explain` | yes | the workflow, app and table formats, the step types, one type's settings |
+| `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
 | `stop_execution` | no | stops a run |

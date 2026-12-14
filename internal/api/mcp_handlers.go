@@ -149,6 +149,9 @@ func mcpTools() []mcpTool {
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
 			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "application", "route", "job" and "image" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
 			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "application", "route", "job", "image", "types" or a step type`)}, "topic")},
+		{Name: "api_reference", Title: "List the REST API's routes", Annotations: read,
+			Description: "Lists llmflow's REST routes (/api/v1): method, path, who may call it and what it does. For scripts and integrations; the other tools cover the usual work.",
+			InputSchema: obj(map[string]any{"filter": str("Optional: keep routes whose group, path or description contains this")})},
 		{Name: "apply_workflow", Title: "Create or update a workflow from YAML", Annotations: write, write: true,
 			Description: "Creates the workflow named in the YAML, or updates its draft (matched by name in its project). Use dry_run to check it first; problems come back with line numbers. publish also turns its triggers on.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -389,6 +392,12 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 	c := &mcpCaller{s: s, outer: r}
 	if name == "explain" {
 		return c.explain(argString(a, "topic"))
+	}
+	if name == "api_reference" {
+		var out []byte
+		q := url.Values{"format": {"markdown"}, "q": {argString(a, "filter")}}
+		err := c.call("GET", "/reference?"+q.Encode(), nil, &out)
+		return string(out), err
 	}
 	// The workspace: named, or the user's first.
 	var wss []struct {

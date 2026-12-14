@@ -48,7 +48,7 @@ In CI and scripts, set LLMFLOW_SERVER and LLMFLOW_TOKEN instead.`,
 		SilenceErrors: false,
 	}
 	root.AddCommand(loginCmd(), logoutCmd(), listCmd(), showCmd(), runCmd(), logsCmd(),
-		exportCmd(), applyCmd(), deleteCmd(), explainCmd())
+		exportCmd(), applyCmd(), deleteCmd(), explainCmd(), apiCmd())
 	root.AddCommand(resourceGroups()...)
 	return root
 }
@@ -1392,4 +1392,39 @@ func readInput(name string) ([]byte, error) {
 		return io.ReadAll(io.LimitReader(os.Stdin, 8<<20))
 	}
 	return os.ReadFile(name)
+}
+
+func apiCmd() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "api [FILTER]",
+		Short: "List the REST API's routes: what each does and who may call it",
+		Long: `Prints the server's API reference (GET /api/v1/reference). A filter keeps
+the routes whose group, path or description contains it.`,
+		Example: `  llmflow ctl api
+  llmflow ctl api tables
+  llmflow ctl api --json`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			q := url.Values{}
+			if len(args) == 1 {
+				q.Set("q", args[0])
+			}
+			if !asJSON {
+				q.Set("format", "markdown")
+			}
+			var out []byte
+			if err := c.Do(cmd.Context(), "GET", "/reference?"+q.Encode(), nil, &out); err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(out)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of Markdown")
+	return cmd
 }

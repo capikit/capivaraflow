@@ -62,7 +62,8 @@ is an integration reached through a Docker host connection. The vision and how e
   infrastructure). Nothing may exist only in the interface: every field is in the REST API
   and in the YAML format (so `apply`/`export` round-trip it), and every action has a CLI
   command or is reachable with `apply`. Handlers never change state themselves; they
-  validate, call the service and audit.
+  validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
+  (served at `GET /api/v1/reference` and by `llmflow ctl api`); a test fails when one is missing.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. The project will be open-sourced.
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or

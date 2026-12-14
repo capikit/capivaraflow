@@ -130,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.authenticate)
+			r.Get("/reference", s.apiReference)
 			r.Post("/auth/logout", s.logout)
 			r.Get("/auth/me", s.me)
 			r.Patch("/auth/me", s.signedIn(s.updateMe))

@@ -1,0 +1,244 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// The API reference: every route of /api/v1 with what it does and who may
+// call it, served to signed-in users at GET /api/v1/reference (JSON, or
+// Markdown with ?format=markdown) and printed by "llmflow ctl api".
+// TestReferenceCoversRoutes fails when a route is added without an entry
+// here, or an entry outlives its route.
+
+// endpoint documents one route. Access is who may call it: public, signedIn
+// (any user or API key), person (a user signed in to the panel, not a key),
+// or the workspace permission it needs (view, edit, manageConnections,
+// manageMembers, manageWorkspace). Paths are relative to /api/v1.
+type endpoint struct {
+	Group   string `json:"group"`
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+	Access  string `json:"access"`
+	Summary string `json:"summary"`
+}
+
+var reference = []endpoint{
+	{"System", "GET", "/reference", "signedIn", "this reference (?format=markdown, ?q= to filter)"},
+	{"System", "GET", "/health", "public", "server health"},
+	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created"},
+	{"System", "POST", "/setup", "public", "create the first administrator"},
+	{"System", "GET", "/update", "signedIn", "installed and latest release"},
+	{"System", "POST", "/update", "person", "install the latest release (administrators)"},
+	{"System", "GET", "/users", "signedIn", "users of this server"},
+	{"System", "POST", "/users", "person", "add a user (administrators)"},
+	{"Account", "GET", "/api-keys", "signedIn", "your API keys"},
+	{"Account", "POST", "/api-keys", "person", "create an API key {name, scopes, readOnly}; the secret is shown once"},
+	{"Account", "DELETE", "/api-keys/{id}", "person", "revoke an API key"},
+	{"Account", "POST", "/auth/login", "public", "sign in; sets the session cookie"},
+	{"Account", "POST", "/auth/logout", "signedIn", "sign out"},
+	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user"},
+	{"Account", "PATCH", "/auth/me", "person", "change your name, language or password"},
+	{"Workspaces", "GET", "/workspaces", "signedIn", "workspaces you belong to"},
+	{"Workspaces", "POST", "/workspaces", "signedIn", "create a workspace {name}"},
+	{"Workspaces", "GET", "/workspaces/{ws}/audit", "manageMembers", "audit log"},
+	{"Workspaces", "GET", "/workspaces/{ws}/members", "view", "members and their roles"},
+	{"Workspaces", "POST", "/workspaces/{ws}/members", "manageMembers", "add a member {email, role}"},
+	{"Workspaces", "PATCH", "/workspaces/{ws}/members/{userId}", "manageMembers", "change a member's role"},
+	{"Workspaces", "DELETE", "/workspaces/{ws}/members/{userId}", "manageMembers", "remove a member"},
+	{"Catalog", "GET", "/credential-types", "signedIn", "kinds of connection and their fields"},
+	{"Catalog", "GET", "/node-types", "signedIn", "every node type: parameters, ports, hints"},
+	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider and whether each is available"},
+	{"Modules", "GET", "/modules", "signedIn", "installed node modules"},
+	{"Modules", "POST", "/modules", "person", "install a module {source}: a GitHub repository or a .zip URL"},
+	{"Modules", "DELETE", "/modules/{module}", "person", "remove a module"},
+	{"AI providers", "GET", "/workspaces/{ws}/providers", "view", "AI providers of the workspace"},
+	{"AI providers", "POST", "/workspaces/{ws}/providers", "manageWorkspace", "add a provider"},
+	{"AI providers", "PATCH", "/workspaces/{ws}/providers/{id}", "manageWorkspace", "change a provider"},
+	{"AI providers", "DELETE", "/workspaces/{ws}/providers/{id}", "manageWorkspace", "remove a provider"},
+	{"AI providers", "GET", "/workspaces/{ws}/providers/{id}/models", "view", "models the provider offers"},
+	{"Connections", "GET", "/workspaces/{ws}/credentials", "view", "connections (secrets are never returned)"},
+	{"Connections", "POST", "/workspaces/{ws}/credentials", "edit", "create a connection {name, type, data}"},
+	{"Connections", "GET", "/workspaces/{ws}/credentials/{id}", "view", "a connection without its secrets"},
+	{"Connections", "PATCH", "/workspaces/{ws}/credentials/{id}", "manageConnections", "change a connection"},
+	{"Connections", "DELETE", "/workspaces/{ws}/credentials/{id}", "manageConnections", "delete a connection"},
+	{"Projects", "GET", "/workspaces/{ws}/projects", "view", "projects"},
+	{"Projects", "POST", "/workspaces/{ws}/projects", "edit", "create a project"},
+	{"Projects", "GET", "/workspaces/{ws}/projects/{pid}", "view", "a project with its folders and workflows"},
+	{"Projects", "PATCH", "/workspaces/{ws}/projects/{pid}", "edit", "rename a project"},
+	{"Projects", "DELETE", "/workspaces/{ws}/projects/{pid}", "edit", "delete a project"},
+	{"Projects", "GET", "/workspaces/{ws}/projects/{pid}/activity", "view", "recent activity in a project"},
+	{"Projects", "POST", "/workspaces/{ws}/projects/{pid}/folders", "edit", "create a folder"},
+	{"Projects", "PATCH", "/workspaces/{ws}/projects/{pid}/folders/{fid}", "edit", "rename or move a folder"},
+	{"Projects", "DELETE", "/workspaces/{ws}/projects/{pid}/folders/{fid}", "edit", "delete a folder"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows", "view", "workflows (filter by project or folder)"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows", "edit", "create a workflow {name, description, projectId, folderId, graph}"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/apply", "edit", "create or update a workflow from its YAML"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}", "view", "a workflow with its draft graph"},
+	{"Workflows", "PATCH", "/workspaces/{ws}/workflows/{id}", "edit", "rename, move or change settings"},
+	{"Workflows", "DELETE", "/workspaces/{ws}/workflows/{id}", "edit", "delete a workflow"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/activate", "edit", "switch triggers on or off"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/events", "view", "live events (server-sent events): runs, assistant"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/export", "view", "the workflow as YAML"},
+	{"Workflows", "PUT", "/workspaces/{ws}/workflows/{id}/graph", "edit", "replace the draft graph {graph, revision}"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/patch", "edit", "change the draft with patch operations"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/publish", "edit", "publish the draft as the running version"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData}"},
+	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/versions", "view", "published versions"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/versions/{vid}/restore", "edit", "make an old version the draft"},
+	{"Assistant", "POST", "/workspaces/{ws}/interactions/{iid}", "edit", "answer an assistant request {approved, answers, message}"},
+	{"Assistant", "GET", "/workspaces/{ws}/workflows/{id}/conversation", "view", "the assistant conversation, whether it is busy and what it waits on"},
+	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/clear", "edit", "forget the conversation"},
+	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/compact", "edit", "summarise older messages for the model {focus, providerId, model}"},
+	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/messages", "edit", "send a message {text, mode, providerId, model, effort, subagents}"},
+	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/stop", "edit", "stop the current answer"},
+	{"Executions", "GET", "/workspaces/{ws}/executions", "view", "runs (filter by workflow and status)"},
+	{"Executions", "GET", "/workspaces/{ws}/executions/{id}", "view", "a run with each step's data"},
+	{"Executions", "POST", "/workspaces/{ws}/executions/{id}/stop", "edit", "stop a run"},
+	{"Executions", "GET", "/workspaces/{ws}/waits", "view", "paused runs: approvals, waits for a call or a date"},
+	{"Executions", "POST", "/workspaces/{ws}/waits/{wid}", "edit", "answer an approval or resume a wait"},
+	{"Data", "GET", "/workspaces/{ws}/tables", "view", "tables"},
+	{"Data", "POST", "/workspaces/{ws}/tables", "edit", "create a table"},
+	{"Data", "GET", "/workspaces/{ws}/tables/{table}", "view", "a table's columns"},
+	{"Data", "PATCH", "/workspaces/{ws}/tables/{table}", "edit", "rename or change columns"},
+	{"Data", "DELETE", "/workspaces/{ws}/tables/{table}", "edit", "delete a table and its rows"},
+	{"Data", "GET", "/workspaces/{ws}/tables/{table}/export.csv", "view", "rows as CSV"},
+	{"Data", "POST", "/workspaces/{ws}/tables/{table}/import", "edit", "import rows from CSV"},
+	{"Data", "POST", "/workspaces/{ws}/tables/{table}/query", "view", "query rows"},
+	{"Data", "GET", "/workspaces/{ws}/tables/{table}/rows", "view", "rows (filter, sort, limit, offset)"},
+	{"Data", "POST", "/workspaces/{ws}/tables/{table}/rows", "edit", "insert rows"},
+	{"Data", "PATCH", "/workspaces/{ws}/tables/{table}/rows/{rid}", "edit", "change a row"},
+	{"Data", "DELETE", "/workspaces/{ws}/tables/{table}/rows/{rid}", "edit", "delete a row"},
+	{"Apps", "GET", "/workspaces/{ws}/apps", "view", "apps"},
+	{"Apps", "POST", "/workspaces/{ws}/apps", "edit", "create an app"},
+	{"Apps", "GET", "/workspaces/{ws}/apps/{app}", "view", "an app with its pages and blocks"},
+	{"Apps", "PUT", "/workspaces/{ws}/apps/{app}", "edit", "replace an app"},
+	{"Apps", "DELETE", "/workspaces/{ws}/apps/{app}", "edit", "delete an app"},
+	{"App visitors", "GET", "/apps/{slug}", "public", "an app as its visitors see it"},
+	{"App visitors", "GET", "/apps/{slug}/blocks/{block}/data", "public", "data of an app block"},
+	{"App visitors", "GET", "/apps/{slug}/blocks/{block}/file", "public", "a file shown by an app block"},
+	{"App visitors", "POST", "/apps/{slug}/blocks/{block}/press", "public", "press an app button (runs its workflow)"},
+	{"App visitors", "POST", "/apps/{slug}/blocks/{block}/submit", "public", "send an app form"},
+	{"Forms and approvals", "GET", "/approvals/{exec}/{token}", "public", "an approval page"},
+	{"Forms and approvals", "POST", "/approvals/{exec}/{token}", "public", "approve or reject"},
+	{"Forms and approvals", "GET", "/forms/*", "public", "a hosted form"},
+	{"Forms and approvals", "POST", "/forms/*", "public", "send a hosted form (starts its workflow)"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra", "view", "overview: applications, routes, jobs, volumes"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/infra/apply", "edit", "create or update resources from YAML"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/events", "view", "event history (filter by kind and name)"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/export", "view", "every resource as YAML"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/jobs", "view", "jobs"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/jobs", "edit", "create a job"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/jobs/{jid}", "view", "a job"},
+	{"Infrastructure", "PUT", "/workspaces/{ws}/jobs/{jid}", "edit", "change a job"},
+	{"Infrastructure", "DELETE", "/workspaces/{ws}/jobs/{jid}", "edit", "delete a job"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/jobs/{jid}/events", "view", "events of a job"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/jobs/{jid}/run", "edit", "run a job now"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/jobs/{jid}/runs", "view", "runs of a job"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/jobs/{jid}/runs/{run}/stop", "edit", "stop a job run"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/networks", "view", "networks"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/routes", "view", "routes"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/routes", "edit", "create a route"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/routes/{rid}", "view", "a route"},
+	{"Infrastructure", "PUT", "/workspaces/{ws}/routes/{rid}", "edit", "change a route"},
+	{"Infrastructure", "DELETE", "/workspaces/{ws}/routes/{rid}", "edit", "delete a route"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/routes/{rid}/check", "view", "test that a route answers"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/routes/{rid}/events", "view", "events of a route"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/services", "view", "applications"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/services", "edit", "create an application"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/services/{sid}", "view", "an application with its replicas"},
+	{"Infrastructure", "PUT", "/workspaces/{ws}/services/{sid}", "edit", "change an application (rolling update)"},
+	{"Infrastructure", "DELETE", "/workspaces/{ws}/services/{sid}", "edit", "delete an application"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/services/{sid}/events", "view", "events of an application"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/services/{sid}/logs", "view", "logs of an application"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/services/{sid}/revisions", "view", "revisions of an application"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/services/{sid}/rollback", "edit", "go back to a revision {revision}"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/services/{sid}/{action:restart|stop|start}", "edit", "restart, stop or start an application"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/volumes", "view", "volumes and their size"},
+	{"Infrastructure", "DELETE", "/workspaces/{ws}/volumes/{vol}", "edit", "delete a volume"},
+	{"Containers", "GET", "/workspaces/{ws}/containers", "view", "containers"},
+	{"Containers", "DELETE", "/workspaces/{ws}/containers/{cid}", "edit", "remove a container"},
+	{"Containers", "POST", "/workspaces/{ws}/containers/{cid}/exec", "edit", "run a command in a container {cmd, env, stdin, user, workDir}"},
+	{"Containers", "GET", "/workspaces/{ws}/containers/{cid}/logs", "view", "logs of a container"},
+	{"Containers", "POST", "/workspaces/{ws}/containers/{cid}/{action:stop|start}", "edit", "stop or start a container"},
+	{"Containers", "GET", "/workspaces/{ws}/image-builds", "view", "saved image definitions"},
+	{"Containers", "POST", "/workspaces/{ws}/image-builds", "edit", "save an image definition"},
+	{"Containers", "GET", "/workspaces/{ws}/image-builds/{name}", "view", "an image definition and its last build"},
+	{"Containers", "PUT", "/workspaces/{ws}/image-builds/{name}", "edit", "change an image definition"},
+	{"Containers", "DELETE", "/workspaces/{ws}/image-builds/{name}", "edit", "delete an image definition"},
+	{"Containers", "POST", "/workspaces/{ws}/image-builds/{name}/build", "edit", "build an image definition"},
+	{"Containers", "POST", "/workspaces/{ws}/image-builds/{name}/stop", "edit", "stop a build"},
+	{"Containers", "GET", "/workspaces/{ws}/images", "view", "images"},
+	{"Containers", "DELETE", "/workspaces/{ws}/images", "edit", "remove an image"},
+	{"Containers", "POST", "/workspaces/{ws}/images/build", "edit", "build an image now from a Dockerfile or recipe"},
+	{"Containers", "POST", "/workspaces/{ws}/images/pull", "edit", "pull an image {image}"},
+}
+
+const referenceIntro = `Base path: /api/v1. Send a session cookie (the panel) or an API key
+as "Authorization: Bearer <key>". Bodies and answers are JSON. Workspace
+routes start with /workspaces/{ws}, where {ws} is the workspace id. Errors
+come as {"error": {"code": "invalid|not_found|conflict|forbidden|unauthorized|internal",
+"message": "...", "field": "..."}}; field names the parameter at fault.
+
+Access: public (no sign-in), signedIn (any user or API key), person (a user
+signed in to the panel; API keys are refused), or the workspace permission
+the route needs: view (every role), edit (editor, admin, owner),
+manageConnections and manageMembers (admin, owner), manageWorkspace (owner).
+
+Other entry points: /mcp (MCP for external agents; API keys with the mcp
+scope), /webhook/* and /webhook-test/* (workflow webhooks),
+/webhook-resume/{exec}/{token} (resume a waiting run).`
+
+func (s *Server) apiReference(w http.ResponseWriter, r *http.Request) {
+	list := reference
+	if q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))); q != "" {
+		list = nil
+		for _, e := range reference {
+			if strings.Contains(strings.ToLower(e.Group+" "+e.Method+" "+e.Path+" "+e.Summary), q) {
+				list = append(list, e)
+			}
+		}
+	}
+	if r.URL.Query().Get("format") == "markdown" {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		_, _ = w.Write([]byte(referenceMarkdown(list)))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"base": "/api/v1", "intro": referenceIntro, "endpoints": list})
+}
+
+func referenceMarkdown(list []endpoint) string {
+	var b strings.Builder
+	b.WriteString("# llmflow REST API\n\n" + referenceIntro + "\n")
+	group := ""
+	for _, e := range list {
+		if e.Group != group {
+			group = e.Group
+			fmt.Fprintf(&b, "\n## %s\n\n| Method | Path | Access | What it does |\n|---|---|---|---|\n", group)
+		}
+		fmt.Fprintf(&b, "| %s | `%s` | %s | %s |\n", e.Method, e.Path, e.Access, strings.ReplaceAll(e.Summary, "|", "\\|"))
+	}
+	return b.String()
+}
+
+// routesOf lists the method and path (relative to /api/v1) of every API route.
+func routesOf(h http.Handler) []string {
+	var out []string
+	routes, ok := h.(chi.Routes)
+	if !ok {
+		return nil
+	}
+	_ = chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if p, ok := strings.CutPrefix(route, "/api/v1"); ok && method != "HEAD" && method != "OPTIONS" && method != "CONNECT" && method != "TRACE" {
+			if p = strings.TrimSuffix(p, "/"); p == "" {
+				p = "/"
+			}
+			out = append(out, method+" "+p)
+		}
+		return nil
+	})
+	return out
+}
