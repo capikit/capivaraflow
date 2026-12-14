@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { session } from '#lib/session.svelte.js';
-	import { categories, iconFor, catColor } from '#lib/node-meta.js';
+	import { categories, iconFor, stepColor } from '#lib/node-meta.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { NodeType } from '#lib/types.js';
 
@@ -24,12 +24,13 @@
 	// after the product, so searching "Docker" finds them). Typing searches all.
 	const sections = [
 		{ id: 'flow', label: 'layer.flow', color: 'var(--layer-flow)' },
-		{ id: 'infra', label: 'layer.infra', color: 'var(--layer-infra)' },
+		{ id: 'data', label: 'layer.data', color: 'var(--layer-data)' },
+		{ id: 'infra', label: 'Infra', color: 'var(--layer-infra)' },
 		{ id: 'integrations', label: 'Integrations', color: 'var(--muted-foreground)' }
 	];
 	let section = $state('flow');
 	let query = $state('');
-	const sectionOf = (n: NodeType) => (n.product ? 'integrations' : n.layer === 'infra' ? 'infra' : 'flow');
+	const sectionOf = (n: NodeType) => (n.product ? 'integrations' : n.layer === 'infra' || n.layer === 'data' ? n.layer : 'flow');
 	const groups = $derived.by(() => {
 		const pool = session.nodeTypes.filter((n) => (!triggersOnly || n.category === 'trigger') && (query.trim() || triggersOnly || sectionOf(n) === section));
 		const entry = (n: NodeType): Entry => ({ key: n.type, n, title: n.displayName, description: n.description });
@@ -114,7 +115,7 @@
 					>
 						<span
 							class="grid size-8 shrink-0 place-items-center rounded-[var(--radius)]"
-							style="background: color-mix(in oklch, {catColor(n.category)} 15%, var(--card)); color: {catColor(n.category)}"
+							style="background: color-mix(in oklch, {stepColor(n)} 15%, var(--card)); color: {stepColor(n)}"
 						>
 							<Icon class="size-4" />
 						</span>

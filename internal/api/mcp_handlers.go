@@ -100,6 +100,23 @@ func mcpTools() []mcpTool {
 		{Name: "list_connections", Title: "List connections", Annotations: read,
 			Description: "Lists saved connections (credentials) by name and type, to refer to them in workflow files. Secrets are never shown.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "list_tables", Title: "List data tables", Annotations: read,
+			Description: "Lists the tables of the workspace's own data (kept apart from llmflow's database): name, columns with types, row count.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "query_table", Title: "Read rows of a table", Annotations: read,
+			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. sort: a column, - in front for largest first.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"table": str("Table name"),
+				"where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+				"sort":  str("Column; prefix - for descending"),
+				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 1000, "description": "Default 100"},
+			}), "table")},
+		{Name: "add_rows", Title: "Add rows to a table", Annotations: write, write: true,
+			Description: "Adds rows (objects of column: value) to a data table. Unknown columns are an error; create them in the Data page or with a table step.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"table": str("Table name"),
+				"rows":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+			}), "table", "rows")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
 			Description: `Reference: topic "workflow" for the YAML format, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
 			InputSchema: obj(map[string]any{"topic": str(`"workflow", "types" or a step type`)}, "topic")},
@@ -432,6 +449,34 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(pick(list, []string{"id", "name", "description", "workflows"})), nil
+	case "list_tables":
+		var list []map[string]any
+		if err := c.call("GET", c.wsPath("/tables"), nil, &list); err != nil {
+			return "", err
+		}
+		return jsonText(list), nil
+	case "query_table":
+		q := map[string]any{"limit": 100}
+		if w, ok := a["where"]; ok {
+			q["where"] = w
+		}
+		if n, ok := a["limit"].(float64); ok {
+			q["limit"] = int(n)
+		}
+		if col := argString(a, "sort"); col != "" {
+			q["sort"] = []map[string]any{{"column": strings.TrimPrefix(col, "-"), "desc": strings.HasPrefix(col, "-")}}
+		}
+		var page map[string]any
+		if err := c.call("POST", c.wsPath("/tables/"+url.PathEscape(argString(a, "table"))+"/query"), q, &page); err != nil {
+			return "", err
+		}
+		return jsonText(page), nil
+	case "add_rows":
+		var out []map[string]any
+		if err := c.call("POST", c.wsPath("/tables/"+url.PathEscape(argString(a, "table"))+"/rows"), a["rows"], &out); err != nil {
+			return "", err
+		}
+		return jsonText(map[string]any{"added": len(out), "rows": out}), nil
 	case "list_connections":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/credentials"), nil, &list); err != nil {

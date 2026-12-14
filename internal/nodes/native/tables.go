@@ -1,0 +1,338 @@
+package native
+
+import (
+	"errors"
+	"strings"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+	"llmflow/internal/userdata"
+)
+
+// Table steps read and write the workspace's own data (see package userdata):
+// rows a workflow keeps between runs and apps show.
+
+var filterOps = []nodes.Option{
+	{Value: "eq", Label: "is"}, {Value: "ne", Label: "is not"},
+	{Value: "gt", Label: "greater than"}, {Value: "gte", Label: "at least"},
+	{Value: "lt", Label: "less than"}, {Value: "lte", Label: "at most"},
+	{Value: "contains", Label: "contains"}, {Value: "startsWith", Label: "starts with"},
+	{Value: "empty", Label: "is empty"}, {Value: "notEmpty", Label: "is not empty"},
+}
+
+func tableParam() nodes.ParamSpec {
+	return nodes.ParamSpec{Name: "table", Label: "Table", Type: nodes.TTable, Required: true, NoExpr: true,
+		Description: "A table of this workspace's data (the Data page)."}
+}
+
+func filtersParam(label string) nodes.ParamSpec {
+	return nodes.ParamSpec{Name: "filters", Label: label, Type: nodes.TCollection, Fields: []nodes.ParamSpec{
+		{Name: "column", Label: "Column", Type: nodes.TString},
+		{Name: "op", Label: "Condition", Type: nodes.TOptions, Default: "eq", Options: filterOps},
+		{Name: "value", Label: "Value", Type: nodes.TString},
+	}}
+}
+
+func valuesParam() nodes.ParamSpec {
+	return nodes.ParamSpec{Name: "values", Label: "Columns", Type: nodes.TKeyValue,
+		Description: "Column and value for each row. Empty: every field of the item."}
+}
+
+func tablesOf(c nodes.Context) (*userdata.Store, string, error) {
+	s, err := c.Tables()
+	if err != nil {
+		return nil, "", err
+	}
+	name := strings.TrimSpace(str(c.Raw("table")))
+	if name == "" {
+		return nil, "", errors.New("choose a table")
+	}
+	return s, name, nil
+}
+
+// rowsFrom builds one row per input item: the mapped columns, or the whole item.
+func rowsFrom(c nodes.Context) ([]map[string]any, error) {
+	in := c.Input()
+	if len(in) == 0 {
+		in = []domain.Item{{}}
+	}
+	mapped := false
+	if raw, ok := c.Raw("values").([]any); ok && len(raw) > 0 {
+		mapped = true
+	}
+	out := make([]map[string]any, 0, len(in))
+	for i, it := range in {
+		if !mapped {
+			r := map[string]any{}
+			for k, v := range it {
+				r[k] = v
+			}
+			out = append(out, r)
+			continue
+		}
+		list, err := collection(c, "values", i)
+		if err != nil {
+			return nil, err
+		}
+		r := map[string]any{}
+		for _, kv := range list {
+			if k := strings.TrimSpace(str(kv["name"])); k != "" {
+				r[k] = kv["value"]
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func filtersFrom(c nodes.Context, i int) ([]userdata.Filter, error) {
+	list, err := collection(c, "filters", i)
+	if err != nil {
+		return nil, err
+	}
+	var out []userdata.Filter
+	for _, f := range list {
+		col := strings.TrimSpace(str(f["column"]))
+		if col == "" {
+			continue
+		}
+		op := str(f["op"])
+		if op == "" {
+			op = "eq"
+		}
+		out = append(out, userdata.Filter{Column: col, Op: op, Value: f["value"]})
+	}
+	return out, nil
+}
+
+func rowItems(rows []userdata.Row) []domain.Item {
+	out := make([]domain.Item, len(rows))
+	for i, r := range rows {
+		out[i] = domain.Item(r)
+	}
+	return out
+}
+
+func tableInsert() nodes.Node {
+	return define(nodes.Descriptor{
+		Type: "table.insert", DisplayName: "Add rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskWrite,
+		Description: "Adds each item as a row of a table.",
+		Params: []nodes.ParamSpec{tableParam(), valuesParam(),
+			{Name: "createTable", Label: "Create the table if missing", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "addColumns", Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true,
+				Description: "New fields become columns, typed from their values."},
+		},
+		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns. Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run.`,
+	}, func(c nodes.Context) (nodes.Result, error) {
+		s, name, err := tablesOf(c)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := rowsFrom(c)
+		if err != nil {
+			return nil, err
+		}
+		create, _ := c.Bool("createTable", 0)
+		add, _ := c.Bool("addColumns", 0)
+		if _, err := s.EnsureTable(c.Ctx(), c.WorkspaceID(), name, rows, create, add); err != nil {
+			return nil, err
+		}
+		got, err := s.Insert(c.Ctx(), c.WorkspaceID(), name, rows)
+		if err != nil {
+			return nil, err
+		}
+		c.Log("added %d rows to %s", len(got), name)
+		return nodes.Main(rowItems(got)), nil
+	})
+}
+
+func tableUpsert() nodes.Node {
+	return define(nodes.Descriptor{
+		Type: "table.upsert", DisplayName: "Add or update rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskWrite,
+		Description: "Updates the row with the same key, or adds it when there is none.",
+		Params: []nodes.ParamSpec{tableParam(),
+			{Name: "key", Label: "Key columns", Type: nodes.TString, Required: true, NoExpr: true, Placeholder: "currency",
+				Description: "Columns that identify a row, separated by commas."},
+			valuesParam(),
+			{Name: "createTable", Label: "Create the table if missing", Type: nodes.TBoolean, Default: true, NoExpr: true},
+			{Name: "addColumns", Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true},
+		},
+		AgentHints: `Keeps one row per key (e.g. key "currency" keeps the latest rate per currency). Outputs each row with "_action": inserted | updated | unchanged.`,
+	}, func(c nodes.Context) (nodes.Result, error) {
+		s, name, err := tablesOf(c)
+		if err != nil {
+			return nil, err
+		}
+		var key []string
+		for _, k := range strings.Split(str(c.Raw("key")), ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				key = append(key, k)
+			}
+		}
+		rows, err := rowsFrom(c)
+		if err != nil {
+			return nil, err
+		}
+		create, _ := c.Bool("createTable", 0)
+		add, _ := c.Bool("addColumns", 0)
+		if _, err := s.EnsureTable(c.Ctx(), c.WorkspaceID(), name, rows, create, add); err != nil {
+			return nil, err
+		}
+		res, err := s.Upsert(c.Ctx(), c.WorkspaceID(), name, key, rows)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]domain.Item, len(res))
+		for i, r := range res {
+			it := domain.Item(r.Row)
+			it["_action"] = r.Action
+			out[i] = it
+		}
+		return nodes.Main(out), nil
+	})
+}
+
+func tableQuery() nodes.Node {
+	ops := []nodes.Option{{Value: "rows", Label: "Rows"}, {Value: "count", Label: "Count"}, {Value: "sum", Label: "Sum"},
+		{Value: "avg", Label: "Average"}, {Value: "min", Label: "Smallest"}, {Value: "max", Label: "Largest"}}
+	return define(nodes.Descriptor{
+		Type: "table.query", DisplayName: "Read rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskRead,
+		Description: "Reads rows of a table, or counts and sums them.",
+		Params: []nodes.ParamSpec{tableParam(),
+			{Name: "operation", Label: "Get", Type: nodes.TOptions, Default: "rows", NoExpr: true, Options: ops},
+			filtersParam("Only rows where"),
+			{Name: "column", Label: "Of column", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"operation": {"sum", "avg", "min", "max"}}},
+			{Name: "groupBy", Label: "Per value of", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"operation": {"count", "sum", "avg", "min", "max"}},
+				Description: "Optional: one result per value of this column."},
+			{Name: "sort", Label: "Sort by", Type: nodes.TString, NoExpr: true, ShowIf: map[string][]string{"operation": {"rows"}}},
+			{Name: "desc", Label: "Largest first", Type: nodes.TBoolean, NoExpr: true, ShowIf: map[string][]string{"operation": {"rows"}}},
+			{Name: "limit", Label: "At most", Type: nodes.TNumber, Default: 100, ShowIf: map[string][]string{"operation": {"rows"}}},
+			{Name: "perItem", Label: "Once per input item", Type: nodes.TBoolean, NoExpr: true,
+				Description: "Off: one query, with the first item's values in the conditions."},
+		},
+		AgentHints: `Outputs one item per row (operation rows), or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
+	}, func(c nodes.Context) (nodes.Result, error) {
+		s, name, err := tablesOf(c)
+		if err != nil {
+			return nil, err
+		}
+		op := str(c.Raw("operation"))
+		if op == "" {
+			op = "rows"
+		}
+		each, _ := c.Bool("perItem", 0)
+		run := func(i int, _ domain.Item) ([]domain.Item, error) {
+			where, err := filtersFrom(c, i)
+			if err != nil {
+				return nil, err
+			}
+			if op != "rows" {
+				res, err := s.Aggregate(c.Ctx(), c.WorkspaceID(), name, op, str(c.Raw("column")), str(c.Raw("groupBy")), where)
+				if err != nil {
+					return nil, err
+				}
+				items := make([]domain.Item, len(res))
+				for k, r := range res {
+					items[k] = domain.Item(r)
+				}
+				return items, nil
+			}
+			q := userdata.Query{Where: where, Limit: intParam(c, "limit", 100)}
+			if col := str(c.Raw("sort")); col != "" {
+				desc, _ := c.Bool("desc", i)
+				q.Sort = []userdata.Sort{{Column: col, Desc: desc}}
+			}
+			rows, _, err := s.Select(c.Ctx(), c.WorkspaceID(), name, q)
+			if err != nil {
+				return nil, err
+			}
+			return rowItems(rows), nil
+		}
+		var out []domain.Item
+		if each {
+			out, err = perItem(c, 1, run)
+		} else {
+			out, err = run(0, nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nodes.Main(out), nil
+	})
+}
+
+func tableUpdate() nodes.Node {
+	return define(nodes.Descriptor{
+		Type: "table.update", DisplayName: "Change rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskWrite,
+		Description: "Sets columns on the rows that match.",
+		Params: []nodes.ParamSpec{tableParam(), filtersParam("Rows where"),
+			{Name: "values", Label: "Set", Type: nodes.TKeyValue, Required: true}},
+		AgentHints: `Runs once per input item; outputs {"updated": n}. Without filters it changes every row.`,
+	}, func(c nodes.Context) (nodes.Result, error) {
+		s, name, err := tablesOf(c)
+		if err != nil {
+			return nil, err
+		}
+		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
+			where, err := filtersFrom(c, i)
+			if err != nil {
+				return nil, err
+			}
+			list, err := collection(c, "values", i)
+			if err != nil {
+				return nil, err
+			}
+			vals := map[string]any{}
+			for _, kv := range list {
+				if k := strings.TrimSpace(str(kv["name"])); k != "" {
+					vals[k] = kv["value"]
+				}
+			}
+			n, err := s.UpdateWhere(c.Ctx(), c.WorkspaceID(), name, where, vals)
+			if err != nil {
+				return nil, err
+			}
+			return []domain.Item{{"updated": n}}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return nodes.Main(out), nil
+	})
+}
+
+func tableDelete() nodes.Node {
+	return define(nodes.Descriptor{
+		Type: "table.delete", DisplayName: "Remove rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskDestructive,
+		Description: "Removes the rows that match.",
+		Params: []nodes.ParamSpec{tableParam(), filtersParam("Rows where"),
+			{Name: "all", Label: "Remove every row when there is no condition", Type: nodes.TBoolean, NoExpr: true}},
+		AgentHints: `Runs once per input item; outputs {"deleted": n}. Refuses to run without conditions unless "all" is on.`,
+	}, func(c nodes.Context) (nodes.Result, error) {
+		s, name, err := tablesOf(c)
+		if err != nil {
+			return nil, err
+		}
+		all, _ := c.Bool("all", 0)
+		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
+			where, err := filtersFrom(c, i)
+			if err != nil {
+				return nil, err
+			}
+			n, err := s.Delete(c.Ctx(), c.WorkspaceID(), name, where, all)
+			if err != nil {
+				return nil, err
+			}
+			c.Audit("table.rows.delete", name, map[string]any{"deleted": n})
+			return []domain.Item{{"deleted": n}}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return nodes.Main(out), nil
+	})
+}
+
+func tableNodes() []nodes.Node {
+	return []nodes.Node{tableInsert(), tableUpsert(), tableQuery(), tableUpdate(), tableDelete()}
+}

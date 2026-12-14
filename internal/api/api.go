@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"llmflow/internal/container"
 	"llmflow/internal/orchestrator"
+	"llmflow/internal/userdata"
 	"log/slog"
 	"net"
 	"net/http"
@@ -47,6 +48,8 @@ type Deps struct {
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
+	// UserData keeps the workspaces' tables (nil: no tables).
+	UserData *userdata.Store
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
 	// Closing is closed when the server shuts down, so live event streams end
@@ -182,6 +185,21 @@ func (s *Server) Handler() http.Handler {
 				r.Patch("/providers/{id}", s.need(domain.ActManageWorkspace, s.updateProvider))
 				r.Delete("/providers/{id}", s.need(domain.ActManageWorkspace, s.deleteProvider))
 				r.Get("/providers/{id}/models", s.need(domain.ActView, s.providerModels))
+
+				r.Get("/tables", s.need(domain.ActView, s.listTables))
+				r.Post("/tables", s.need(domain.ActEdit, s.createTable))
+				r.Route("/tables/{table}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getTable))
+					r.Patch("/", s.need(domain.ActEdit, s.alterTable))
+					r.Delete("/", s.need(domain.ActEdit, s.dropTable))
+					r.Get("/rows", s.need(domain.ActView, s.listRows))
+					r.Post("/rows", s.need(domain.ActEdit, s.insertRows))
+					r.Post("/query", s.need(domain.ActView, s.queryRows))
+					r.Patch("/rows/{rid}", s.need(domain.ActEdit, s.updateRow))
+					r.Delete("/rows/{rid}", s.need(domain.ActEdit, s.deleteRow))
+					r.Get("/export.csv", s.need(domain.ActView, s.exportCSV))
+					r.Post("/import", s.need(domain.ActEdit, s.importCSV))
+				})
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))

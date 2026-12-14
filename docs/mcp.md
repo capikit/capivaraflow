@@ -27,6 +27,8 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `get_workflow` | yes | a workflow as its YAML file ([format](cli.md#workflow-files)) |
 | `list_executions`, `get_execution` | yes | runs, each step's status; one step's full input and output |
 | `list_projects`, `list_connections` | yes | connections by name and type only |
+| `list_tables`, `query_table` | yes | the workspace's data tables, and their rows (filters, sort, limit) |
+| `add_rows` | no | adds rows to a data table |
 | `explain` | yes | the YAML format, the step types, one type's settings |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |

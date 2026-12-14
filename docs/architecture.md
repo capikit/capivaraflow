@@ -234,6 +234,28 @@ code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postg
 MySQL/MariaDB. Row structs live in `models.go`, and migrations are Go files named
 `<timestamp>_<name>.go`.
 
+## User data
+
+The data users keep is not llmflow's: [`internal/userdata`](../internal/userdata) keeps
+it in an SQLite file per workspace, `<data_dir>/userdata/<workspace>.db`, whatever
+database llmflow itself uses. The file holds its own table definitions
+(`_llmflow_tables`), so it is complete on its own for backup, export or removal.
+
+- A table has typed columns (`text`, `number`, `boolean`, `date` as RFC 3339, `json`)
+  plus `id`, `created_at` and `updated_at`. Physical tables are `t_<name>`; names are
+  checked (`^[a-z][a-z0-9_]{0,62}$`) and every value is a bound parameter.
+- Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
+  an error, so a typo does not vanish. Writing steps can create the table and add the
+  columns new fields need (`EnsureTable`).
+- One writer per workspace file; queries return at most 1000 rows.
+- Reached by the `table.*` steps (`Context.Tables()`), the REST API
+  (`/workspaces/{ws}/tables…`, rows, query, CSV import and export), the Data page, the
+  assistant (`list_tables`, `create_table`, `query_table`), MCP and `ctl`.
+
+The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connections
+by the `postgres.query` and `mysql.query` steps; they have nothing to do with
+llmflow's database either.
+
 ## Frontend
 
 The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.

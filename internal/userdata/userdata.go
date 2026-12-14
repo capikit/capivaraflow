@@ -1,0 +1,1290 @@
+// Package userdata keeps the data users store from their workflows and apps:
+// tables of rows, in an SQLite file per workspace under <data_dir>/userdata.
+//
+// It is deliberately apart from llmflow's own database (users, workflows,
+// executions): a user's rows never land there, and the file of a workspace is
+// complete on its own (its table definitions live in it), so it can be backed
+// up, exported or removed separately.
+package userdata
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/uptrace/bun/driver/sqliteshim"
+)
+
+// ColumnType is the kind of value a column holds.
+type ColumnType string
+
+const (
+	Text    ColumnType = "text"
+	Number  ColumnType = "number"
+	Boolean ColumnType = "boolean"
+	Date    ColumnType = "date" // stored as RFC 3339 text
+	JSON    ColumnType = "json" // objects and lists
+)
+
+// Column is one field of a table.
+type Column struct {
+	Name string     `json:"name" yaml:"name"`
+	Type ColumnType `json:"type" yaml:"type"`
+}
+
+// Table describes a table and how many rows it holds.
+type Table struct {
+	Name      string    `json:"name"`
+	Columns   []Column  `json:"columns"`
+	Rows      int64     `json:"rows"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Row is a stored row: the table's columns plus id, created_at, updated_at.
+type Row = map[string]any
+
+// Filter keeps rows whose column compares to Value. Ops: eq, ne, gt, gte, lt,
+// lte, contains, startsWith, in (Value is a list), empty, notEmpty.
+type Filter struct {
+	Column string `json:"column"`
+	Op     string `json:"op"`
+	Value  any    `json:"value,omitempty"`
+}
+
+// Sort orders rows by a column.
+type Sort struct {
+	Column string `json:"column"`
+	Desc   bool   `json:"desc,omitempty"`
+}
+
+// Query selects rows.
+type Query struct {
+	Where  []Filter `json:"where,omitempty"`
+	Sort   []Sort   `json:"sort,omitempty"`
+	Limit  int      `json:"limit,omitempty"` // default 100, at most MaxRows
+	Offset int      `json:"offset,omitempty"`
+}
+
+// MaxRows bounds one query.
+const MaxRows = 1000
+
+// System columns every table has.
+var system = []Column{{"id", Number}, {"created_at", Date}, {"updated_at", Date}}
+
+var (
+	// ErrNotFound is returned for a missing table or row.
+	ErrNotFound = errors.New("not found")
+	nameRE      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+)
+
+// Store opens the workspace files on demand.
+type Store struct {
+	dir string
+	mu  sync.Mutex
+	dbs map[string]*sql.DB
+	// one writer per workspace: schema changes and their row rewrites must not
+	// interleave.
+	locks map[string]*sync.Mutex
+}
+
+// New returns a store keeping its files in dir (created when first needed).
+func New(dir string) *Store {
+	return &Store{dir: dir, dbs: map[string]*sql.DB{}, locks: map[string]*sync.Mutex{}}
+}
+
+// Dir is where the workspace files live.
+func (s *Store) Dir() string { return s.dir }
+
+// Close closes every open file.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var first error
+	for k, db := range s.dbs {
+		if err := db.Close(); err != nil && first == nil {
+			first = err
+		}
+		delete(s.dbs, k)
+	}
+	return first
+}
+
+// Path is the file of a workspace.
+func (s *Store) Path(ws string) (string, error) {
+	if ws == "" || strings.ContainsAny(ws, `/\.`) {
+		return "", fmt.Errorf("invalid workspace id %q", ws)
+	}
+	return filepath.Join(s.dir, ws+".db"), nil
+}
+
+func (s *Store) open(ws string) (*sql.DB, *sync.Mutex, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if db, ok := s.dbs[ws]; ok {
+		return db, s.locks[ws], nil
+	}
+	p, err := s.Path(ws)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.MkdirAll(s.dir, 0o750); err != nil {
+		return nil, nil, fmt.Errorf("create %s: %w", s.dir, err)
+	}
+	db, err := sql.Open(sqliteshim.ShimName, "file:"+p+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)")
+	if err != nil {
+		return nil, nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS _llmflow_tables (
+		name TEXT PRIMARY KEY, columns TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("open user data: %w", err)
+	}
+	_ = os.Chmod(p, 0o640)
+	s.dbs[ws] = db
+	s.locks[ws] = &sync.Mutex{}
+	return db, s.locks[ws], nil
+}
+
+// ValidName reports whether name can name a table or column.
+func ValidName(name string) error {
+	if !nameRE.MatchString(name) {
+		return fmt.Errorf("%q is not a valid name: use lower-case letters, digits and _, starting with a letter", name)
+	}
+	return nil
+}
+
+// Slug turns a label ("Cotações do dia") into a valid name ("cotacoes_do_dia").
+func Slug(label string) string {
+	repl := strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a", "é", "e", "ê", "e", "è", "e", "í", "i", "î", "i",
+		"ó", "o", "ô", "o", "õ", "o", "ö", "o", "ú", "u", "ü", "u", "ç", "c", "ñ", "n")
+	s := repl.Replace(strings.ToLower(strings.TrimSpace(label)))
+	var b strings.Builder
+	last := byte('_')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			b.WriteByte(c)
+			last = c
+		} else if last != '_' {
+			b.WriteByte('_')
+			last = '_'
+		}
+	}
+	out := strings.Trim(b.String(), "_")
+	if out == "" {
+		return ""
+	}
+	if out[0] >= '0' && out[0] <= '9' {
+		out = "t_" + out
+	}
+	if len(out) > 63 {
+		out = out[:63]
+	}
+	return out
+}
+
+func validType(t ColumnType) bool {
+	switch t {
+	case Text, Number, Boolean, Date, JSON:
+		return true
+	}
+	return false
+}
+
+func isSystem(name string) bool { return name == "id" || name == "created_at" || name == "updated_at" }
+
+func physical(table string) string { return `"t_` + table + `"` }
+func quote(col string) string      { return `"` + col + `"` }
+
+func sqlType(t ColumnType) string {
+	switch t {
+	case Number:
+		return "REAL"
+	case Boolean:
+		return "INTEGER"
+	}
+	return "TEXT"
+}
+
+func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+// ListTables lists the tables of a workspace, by name.
+func (s *Store) ListTables(ctx context.Context, ws string) ([]Table, error) {
+	db, _, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT name, columns, created_at, updated_at FROM _llmflow_tables ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	var out []Table
+	for rows.Next() {
+		t, err := scanTable(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+physical(out[i].Name)).Scan(&out[i].Rows)
+	}
+	return out, nil
+}
+
+type scanner interface{ Scan(...any) error }
+
+func scanTable(r scanner) (Table, error) {
+	var t Table
+	var cols, c, u string
+	if err := r.Scan(&t.Name, &cols, &c, &u); err != nil {
+		return t, err
+	}
+	if err := json.Unmarshal([]byte(cols), &t.Columns); err != nil {
+		return t, fmt.Errorf("table %s: %w", t.Name, err)
+	}
+	t.CreatedAt, _ = time.Parse(time.RFC3339Nano, c)
+	t.UpdatedAt, _ = time.Parse(time.RFC3339Nano, u)
+	return t, nil
+}
+
+// GetTable returns one table.
+func (s *Store) GetTable(ctx context.Context, ws, name string) (Table, error) {
+	db, _, err := s.open(ws)
+	if err != nil {
+		return Table{}, err
+	}
+	return getTable(ctx, db, name, true)
+}
+
+func getTable(ctx context.Context, db queryer, name string, count bool) (Table, error) {
+	t, err := scanTable(db.QueryRowContext(ctx, `SELECT name, columns, created_at, updated_at FROM _llmflow_tables WHERE name = ?`, name))
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, fmt.Errorf("table %q: %w", name, ErrNotFound)
+	}
+	if err != nil {
+		return t, err
+	}
+	if count {
+		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+physical(name)).Scan(&t.Rows)
+	}
+	return t, nil
+}
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error)
+}
+
+func checkColumns(cols []Column) error {
+	seen := map[string]bool{}
+	for _, c := range cols {
+		if err := ValidName(c.Name); err != nil {
+			return err
+		}
+		if isSystem(c.Name) {
+			return fmt.Errorf("column %q is added by llmflow", c.Name)
+		}
+		if !validType(c.Type) {
+			return fmt.Errorf("column %q: type must be text, number, boolean, date or json (got %q)", c.Name, c.Type)
+		}
+		if seen[c.Name] {
+			return fmt.Errorf("column %q appears twice", c.Name)
+		}
+		seen[c.Name] = true
+	}
+	return nil
+}
+
+// CreateTable creates a table.
+func (s *Store) CreateTable(ctx context.Context, ws, name string, cols []Column) (Table, error) {
+	if err := ValidName(name); err != nil {
+		return Table{}, err
+	}
+	if err := checkColumns(cols); err != nil {
+		return Table{}, err
+	}
+	if cols == nil {
+		cols = []Column{}
+	}
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return Table{}, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return Table{}, err
+	}
+	defer tx.Rollback()
+	if _, err := getTable(ctx, tx, name, false); err == nil {
+		return Table{}, fmt.Errorf("table %q already exists", name)
+	}
+	defs := []string{`"id" INTEGER PRIMARY KEY AUTOINCREMENT`, `"created_at" TEXT NOT NULL`, `"updated_at" TEXT NOT NULL`}
+	for _, c := range cols {
+		defs = append(defs, quote(c.Name)+" "+sqlType(c.Type))
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE `+physical(name)+` (`+strings.Join(defs, ", ")+`)`); err != nil {
+		return Table{}, err
+	}
+	b, _ := json.Marshal(cols)
+	ts := now()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO _llmflow_tables (name, columns, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, string(b), ts, ts); err != nil {
+		return Table{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Table{}, err
+	}
+	return s.GetTable(ctx, ws, name)
+}
+
+// Change alters a table's columns.
+type Change struct {
+	Add    []Column          `json:"add,omitempty"`
+	Drop   []string          `json:"drop,omitempty"`
+	Rename map[string]string `json:"rename,omitempty"` // old → new
+}
+
+// AlterTable adds, renames and drops columns.
+func (s *Store) AlterTable(ctx context.Context, ws, name string, ch Change) (Table, error) {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return Table{}, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return Table{}, err
+	}
+	defer tx.Rollback()
+	t, err := getTable(ctx, tx, name, false)
+	if err != nil {
+		return Table{}, err
+	}
+	cols := t.Columns
+	idx := func(n string) int {
+		for i, c := range cols {
+			if c.Name == n {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, d := range ch.Drop {
+		i := idx(d)
+		if i < 0 {
+			return Table{}, fmt.Errorf("table %s has no column %q", name, d)
+		}
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+physical(name)+` DROP COLUMN `+quote(d)); err != nil {
+			return Table{}, err
+		}
+		cols = append(cols[:i:i], cols[i+1:]...)
+	}
+	olds := make([]string, 0, len(ch.Rename))
+	for o := range ch.Rename {
+		olds = append(olds, o)
+	}
+	sort.Strings(olds)
+	for _, o := range olds {
+		n := ch.Rename[o]
+		i := idx(o)
+		if i < 0 {
+			return Table{}, fmt.Errorf("table %s has no column %q", name, o)
+		}
+		if err := ValidName(n); err != nil {
+			return Table{}, err
+		}
+		if isSystem(n) || idx(n) >= 0 {
+			return Table{}, fmt.Errorf("column %q already exists", n)
+		}
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+physical(name)+` RENAME COLUMN `+quote(o)+` TO `+quote(n)); err != nil {
+			return Table{}, err
+		}
+		cols[i].Name = n
+	}
+	if err := checkColumns(ch.Add); err != nil {
+		return Table{}, err
+	}
+	for _, c := range ch.Add {
+		if idx(c.Name) >= 0 {
+			return Table{}, fmt.Errorf("column %q already exists", c.Name)
+		}
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+physical(name)+` ADD COLUMN `+quote(c.Name)+" "+sqlType(c.Type)); err != nil {
+			return Table{}, err
+		}
+		cols = append(cols, c)
+	}
+	b, _ := json.Marshal(cols)
+	if _, err := tx.ExecContext(ctx, `UPDATE _llmflow_tables SET columns = ?, updated_at = ? WHERE name = ?`, string(b), now(), name); err != nil {
+		return Table{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Table{}, err
+	}
+	return s.GetTable(ctx, ws, name)
+}
+
+// DropTable removes a table and its rows.
+func (s *Store) DropTable(ctx context.Context, ws, name string) error {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := getTable(ctx, tx, name, false); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+physical(name)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM _llmflow_tables WHERE name = ?`, name); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// InferColumns proposes columns for the fields of rows that table t lacks.
+func InferColumns(t Table, rows []map[string]any) []Column {
+	have := map[string]bool{}
+	for _, c := range append(t.Columns, system...) {
+		have[c.Name] = true
+	}
+	var out []Column
+	seen := map[string]bool{}
+	for _, r := range rows {
+		keys := make([]string, 0, len(r))
+		for k := range r {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if have[k] || seen[k] || ValidName(k) != nil {
+				continue
+			}
+			v := r[k]
+			if v == nil {
+				continue
+			}
+			seen[k] = true
+			out = append(out, Column{Name: k, Type: typeOf(v)})
+		}
+	}
+	return out
+}
+
+func typeOf(v any) ColumnType {
+	switch x := v.(type) {
+	case bool:
+		return Boolean
+	case float64, float32, int, int64, int32, json.Number:
+		return Number
+	case map[string]any, []any:
+		return JSON
+	case time.Time:
+		return Date
+	case string:
+		if _, err := time.Parse(time.RFC3339, x); err == nil {
+			return Date
+		}
+	}
+	return Text
+}
+
+// EnsureTable returns the table, creating it or adding the columns rows need
+// when allowed. Used by steps that write rows.
+func (s *Store) EnsureTable(ctx context.Context, ws, name string, rows []map[string]any, create, addColumns bool) (Table, error) {
+	t, err := s.GetTable(ctx, ws, name)
+	if errors.Is(err, ErrNotFound) && create {
+		return s.CreateTable(ctx, ws, name, InferColumns(Table{}, rows))
+	}
+	if err != nil {
+		return t, err
+	}
+	if addColumns {
+		if add := InferColumns(t, rows); len(add) > 0 {
+			return s.AlterTable(ctx, ws, name, Change{Add: add})
+		}
+	}
+	return t, nil
+}
+
+// encode converts a value for a column; it fails on values that cannot be one.
+func encode(c Column, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	switch c.Type {
+	case Number:
+		switch x := v.(type) {
+		case float64:
+			return x, nil
+		case float32:
+			return float64(x), nil
+		case int:
+			return float64(x), nil
+		case int64:
+			return float64(x), nil
+		case json.Number:
+			return x.Float64()
+		case bool:
+			if x {
+				return 1.0, nil
+			}
+			return 0.0, nil
+		case string:
+			s := strings.TrimSpace(x)
+			if s == "" {
+				return nil, nil
+			}
+			f, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64)
+			if err != nil {
+				return nil, fmt.Errorf("column %s: %q is not a number", c.Name, x)
+			}
+			return f, nil
+		}
+		return nil, fmt.Errorf("column %s: %v is not a number", c.Name, v)
+	case Boolean:
+		switch x := v.(type) {
+		case bool:
+			if x {
+				return 1, nil
+			}
+			return 0, nil
+		case float64:
+			if x != 0 {
+				return 1, nil
+			}
+			return 0, nil
+		case string:
+			switch strings.ToLower(strings.TrimSpace(x)) {
+			case "true", "1", "yes", "sim", "sí", "y", "on":
+				return 1, nil
+			case "false", "0", "no", "não", "nao", "n", "off":
+				return 0, nil
+			case "":
+				return nil, nil
+			}
+		}
+		return nil, fmt.Errorf("column %s: %v is not true or false", c.Name, v)
+	case Date:
+		switch x := v.(type) {
+		case time.Time:
+			return x.UTC().Format(time.RFC3339Nano), nil
+		case float64: // unix seconds or milliseconds
+			if x > 1e11 {
+				return time.UnixMilli(int64(x)).UTC().Format(time.RFC3339Nano), nil
+			}
+			return time.Unix(int64(x), 0).UTC().Format(time.RFC3339Nano), nil
+		case string:
+			s := strings.TrimSpace(x)
+			if s == "" {
+				return nil, nil
+			}
+			for _, f := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02", "02/01/2006 15:04", "02/01/2006"} {
+				if t, err := time.Parse(f, s); err == nil {
+					return t.UTC().Format(time.RFC3339Nano), nil
+				}
+			}
+			return nil, fmt.Errorf("column %s: %q is not a date (use 2006-01-02 or RFC 3339)", c.Name, x)
+		}
+		return nil, fmt.Errorf("column %s: %v is not a date", c.Name, v)
+	case JSON:
+		if s, ok := v.(string); ok && json.Valid([]byte(s)) {
+			return s, nil
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("column %s: %w", c.Name, err)
+		}
+		return string(b), nil
+	}
+	switch x := v.(type) {
+	case string:
+		return x, nil
+	case map[string]any, []any:
+		b, _ := json.Marshal(x)
+		return string(b), nil
+	}
+	return fmt.Sprint(v), nil
+}
+
+func decode(t ColumnType, v any) any {
+	if v == nil {
+		return nil
+	}
+	switch t {
+	case Number:
+		switch x := v.(type) {
+		case float64:
+			if x == float64(int64(x)) && x < 1e15 && x > -1e15 {
+				return int64(x)
+			}
+			return x
+		case int64:
+			return x
+		}
+	case Boolean:
+		switch x := v.(type) {
+		case int64:
+			return x != 0
+		case float64:
+			return x != 0
+		}
+	case JSON:
+		var out any
+		var s string
+		switch x := v.(type) {
+		case string:
+			s = x
+		case []byte:
+			s = string(x)
+		}
+		if json.Unmarshal([]byte(s), &out) == nil {
+			return out
+		}
+	}
+	if b, ok := v.([]byte); ok {
+		return string(b)
+	}
+	return v
+}
+
+func (t Table) column(name string) (Column, bool) {
+	for _, c := range system {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	for _, c := range t.Columns {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return Column{}, false
+}
+
+func (t Table) all() []Column { return append(append([]Column{}, system...), t.Columns...) }
+
+// values maps a row to its table's columns; unknown fields are an error so a
+// typo does not vanish silently.
+func (t Table) values(r map[string]any) ([]string, []any, error) {
+	var cols []string
+	var vals []any
+	keys := make([]string, 0, len(r))
+	for k := range r {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if isSystem(k) {
+			continue
+		}
+		c, ok := t.column(k)
+		if !ok {
+			return nil, nil, fmt.Errorf("table %s has no column %q (columns: %s)", t.Name, k, strings.Join(t.names(), ", "))
+		}
+		v, err := encode(c, r[k])
+		if err != nil {
+			return nil, nil, err
+		}
+		cols = append(cols, k)
+		vals = append(vals, v)
+	}
+	return cols, vals, nil
+}
+
+func (t Table) names() []string {
+	out := make([]string, len(t.Columns))
+	for i, c := range t.Columns {
+		out[i] = c.Name
+	}
+	return out
+}
+
+// Insert adds rows and returns them as stored.
+func (s *Store) Insert(ctx context.Context, ws, name string, rows []map[string]any) ([]Row, error) {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	t, err := getTable(ctx, tx, name, false)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		id, err := insertRow(ctx, tx, t, r)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	out, err := byIDs(ctx, tx, t, ids)
+	if err != nil {
+		return nil, err
+	}
+	return out, tx.Commit()
+}
+
+func insertRow(ctx context.Context, tx queryer, t Table, r map[string]any) (int64, error) {
+	cols, vals, err := t.values(r)
+	if err != nil {
+		return 0, err
+	}
+	ts := now()
+	cols = append(cols, "created_at", "updated_at")
+	vals = append(vals, ts, ts)
+	q := make([]string, len(cols))
+	for i := range q {
+		q[i] = "?"
+		cols[i] = quote(cols[i])
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO `+physical(t.Name)+` (`+strings.Join(cols, ", ")+`) VALUES (`+strings.Join(q, ", ")+`)`, vals...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// UpsertResult is a stored row and whether it was inserted or updated.
+type UpsertResult struct {
+	Row    Row    `json:"row"`
+	Action string `json:"action"` // inserted | updated | unchanged
+}
+
+// Upsert updates the row whose key columns match each input row, or inserts
+// it when there is none.
+func (s *Store) Upsert(ctx context.Context, ws, name string, key []string, rows []map[string]any) ([]UpsertResult, error) {
+	if len(key) == 0 {
+		return nil, errors.New("upsert needs at least one key column")
+	}
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	t, err := getTable(ctx, tx, name, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UpsertResult, 0, len(rows))
+	for _, r := range rows {
+		var where []Filter
+		for _, k := range key {
+			v, ok := r[k]
+			if !ok {
+				return nil, fmt.Errorf("row has no value for key column %q", k)
+			}
+			where = append(where, Filter{Column: k, Op: "eq", Value: v})
+		}
+		found, err := selectRows(ctx, tx, t, Query{Where: where, Limit: 2})
+		if err != nil {
+			return nil, err
+		}
+		switch len(found) {
+		case 0:
+			id, err := insertRow(ctx, tx, t, r)
+			if err != nil {
+				return nil, err
+			}
+			got, err := byIDs(ctx, tx, t, []int64{id})
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, UpsertResult{Row: got[0], Action: "inserted"})
+		case 1:
+			id := found[0]["id"].(int64)
+			changed, err := updateRow(ctx, tx, t, id, r, found[0])
+			if err != nil {
+				return nil, err
+			}
+			got, err := byIDs(ctx, tx, t, []int64{id})
+			if err != nil {
+				return nil, err
+			}
+			action := "unchanged"
+			if changed {
+				action = "updated"
+			}
+			out = append(out, UpsertResult{Row: got[0], Action: action})
+		default:
+			return nil, fmt.Errorf("more than one row of %s matches the key %v: use columns that identify one row", name, key)
+		}
+	}
+	return out, tx.Commit()
+}
+
+func updateRow(ctx context.Context, tx queryer, t Table, id int64, r map[string]any, before Row) (bool, error) {
+	cols, vals, err := t.values(r)
+	if err != nil {
+		return false, err
+	}
+	if before != nil {
+		same := true
+		for i, c := range cols {
+			col, _ := t.column(c)
+			if fmt.Sprint(decode(col.Type, vals[i])) != fmt.Sprint(normal(before[c])) {
+				same = false
+				break
+			}
+		}
+		if same {
+			return false, nil
+		}
+	}
+	if len(cols) == 0 {
+		return false, nil
+	}
+	set := make([]string, len(cols))
+	for i, c := range cols {
+		set[i] = quote(c) + " = ?"
+	}
+	set = append(set, `"updated_at" = ?`)
+	vals = append(vals, now(), id)
+	res, err := tx.ExecContext(ctx, `UPDATE `+physical(t.Name)+` SET `+strings.Join(set, ", ")+` WHERE "id" = ?`, vals...)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, fmt.Errorf("row %d of %s: %w", id, t.Name, ErrNotFound)
+	}
+	return true, nil
+}
+
+// normal makes decoded JSON values comparable with fmt.Sprint.
+func normal(v any) any {
+	switch v.(type) {
+	case map[string]any, []any:
+		b, _ := json.Marshal(v)
+		var out any
+		_ = json.Unmarshal(b, &out)
+		return out
+	}
+	return v
+}
+
+// Update changes one row.
+func (s *Store) Update(ctx context.Context, ws, name string, id int64, values map[string]any) (Row, error) {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	t, err := getTable(ctx, tx, name, false)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := updateRow(ctx, tx, t, id, values, nil); err != nil {
+		return nil, err
+	}
+	got, err := byIDs(ctx, tx, t, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if len(got) == 0 {
+		return nil, fmt.Errorf("row %d of %s: %w", id, name, ErrNotFound)
+	}
+	return got[0], tx.Commit()
+}
+
+// UpdateWhere sets values on every row matching where and returns how many.
+func (s *Store) UpdateWhere(ctx context.Context, ws, name string, where []Filter, values map[string]any) (int64, error) {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return 0, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	t, err := getTable(ctx, db, name, false)
+	if err != nil {
+		return 0, err
+	}
+	cols, vals, err := t.values(values)
+	if err != nil {
+		return 0, err
+	}
+	if len(cols) == 0 {
+		return 0, nil
+	}
+	set := make([]string, len(cols))
+	for i, c := range cols {
+		set[i] = quote(c) + " = ?"
+	}
+	set = append(set, `"updated_at" = ?`)
+	vals = append(vals, now())
+	cond, args, err := t.where(where)
+	if err != nil {
+		return 0, err
+	}
+	res, err := db.ExecContext(ctx, `UPDATE `+physical(name)+` SET `+strings.Join(set, ", ")+cond, append(vals, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// Delete removes the rows matching where (all rows need an explicit
+// all=true) and returns how many.
+func (s *Store) Delete(ctx context.Context, ws, name string, where []Filter, all bool) (int64, error) {
+	if len(where) == 0 && !all {
+		return 0, errors.New("say which rows to delete (a filter), or delete all rows explicitly")
+	}
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return 0, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	t, err := getTable(ctx, db, name, false)
+	if err != nil {
+		return 0, err
+	}
+	cond, args, err := t.where(where)
+	if err != nil {
+		return 0, err
+	}
+	res, err := db.ExecContext(ctx, `DELETE FROM `+physical(name)+cond, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// Select returns the rows a query matches and how many match in total.
+func (s *Store) Select(ctx context.Context, ws, name string, q Query) ([]Row, int64, error) {
+	db, _, err := s.open(ws)
+	if err != nil {
+		return nil, 0, err
+	}
+	t, err := getTable(ctx, db, name, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := selectRows(ctx, db, t, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	cond, args, err := t.where(q.Where)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int64
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+physical(name)+cond, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
+}
+
+// Aggregate computes count, sum, avg, min or max of a column (count needs no
+// column) over the rows matching where, optionally per value of groupBy.
+func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy string, where []Filter) ([]map[string]any, error) {
+	db, _, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	t, err := getTable(ctx, db, name, false)
+	if err != nil {
+		return nil, err
+	}
+	var expr string
+	switch fn {
+	case "count":
+		expr = "COUNT(*)"
+	case "sum", "avg", "min", "max":
+		if _, ok := t.column(column); !ok {
+			return nil, fmt.Errorf("table %s has no column %q", name, column)
+		}
+		expr = strings.ToUpper(fn) + "(" + quote(column) + ")"
+	default:
+		return nil, fmt.Errorf("unknown aggregate %q (count, sum, avg, min, max)", fn)
+	}
+	cond, args, err := t.where(where)
+	if err != nil {
+		return nil, err
+	}
+	q := `SELECT ` + expr + ` FROM ` + physical(name) + cond
+	var gcol Column
+	if groupBy != "" {
+		var ok bool
+		if gcol, ok = t.column(groupBy); !ok {
+			return nil, fmt.Errorf("table %s has no column %q", name, groupBy)
+		}
+		q = `SELECT ` + quote(groupBy) + `, ` + expr + ` FROM ` + physical(name) + cond + ` GROUP BY ` + quote(groupBy) + ` ORDER BY ` + quote(groupBy) + ` LIMIT 500`
+	}
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []map[string]any
+	for rows.Next() {
+		var g, v any
+		if groupBy != "" {
+			err = rows.Scan(&g, &v)
+		} else {
+			err = rows.Scan(&v)
+		}
+		if err != nil {
+			return nil, err
+		}
+		m := map[string]any{"value": decode(Number, v)}
+		if groupBy != "" {
+			m["group"] = decode(gcol.Type, g)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func byIDs(ctx context.Context, db queryer, t Table, ids []int64) ([]Row, error) {
+	if len(ids) == 0 {
+		return []Row{}, nil
+	}
+	args := make([]any, len(ids))
+	q := make([]string, len(ids))
+	for i, id := range ids {
+		args[i], q[i] = id, "?"
+	}
+	rows, err := scanRows(ctx, db, t, `SELECT * FROM `+physical(t.Name)+` WHERE "id" IN (`+strings.Join(q, ",")+`)`, args)
+	if err != nil {
+		return nil, err
+	}
+	pos := map[int64]int{}
+	for i, id := range ids {
+		pos[id] = i
+	}
+	sort.Slice(rows, func(i, j int) bool { return pos[rows[i]["id"].(int64)] < pos[rows[j]["id"].(int64)] })
+	return rows, nil
+}
+
+func selectRows(ctx context.Context, db queryer, t Table, q Query) ([]Row, error) {
+	cond, args, err := t.where(q.Where)
+	if err != nil {
+		return nil, err
+	}
+	order := ` ORDER BY "id"`
+	if len(q.Sort) > 0 {
+		var parts []string
+		for _, s := range q.Sort {
+			if _, ok := t.column(s.Column); !ok {
+				return nil, fmt.Errorf("table %s has no column %q", t.Name, s.Column)
+			}
+			dir := " ASC"
+			if s.Desc {
+				dir = " DESC"
+			}
+			parts = append(parts, quote(s.Column)+dir)
+		}
+		order = " ORDER BY " + strings.Join(parts, ", ") + `, "id"`
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > MaxRows {
+		limit = MaxRows
+	}
+	offset := q.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	return scanRows(ctx, db, t, `SELECT * FROM `+physical(t.Name)+cond+order+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset), args)
+}
+
+func scanRows(ctx context.Context, db queryer, t Table, q string, args []any) ([]Row, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	types := make([]ColumnType, len(names))
+	for i, n := range names {
+		c, _ := t.column(n)
+		types[i] = c.Type
+	}
+	out := []Row{}
+	for rows.Next() {
+		vals := make([]any, len(names))
+		ptrs := make([]any, len(names))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		r := Row{}
+		for i, n := range names {
+			if n == "id" {
+				switch x := vals[i].(type) {
+				case int64:
+					r[n] = x
+				case float64:
+					r[n] = int64(x)
+				}
+				continue
+			}
+			r[n] = decode(types[i], vals[i])
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (t Table) where(fs []Filter) (string, []any, error) {
+	if len(fs) == 0 {
+		return "", nil, nil
+	}
+	var parts []string
+	var args []any
+	for _, f := range fs {
+		c, ok := t.column(f.Column)
+		if !ok {
+			return "", nil, fmt.Errorf("table %s has no column %q", t.Name, f.Column)
+		}
+		col := quote(c.Name)
+		enc := func(v any) (any, error) {
+			if v == nil {
+				return nil, nil
+			}
+			if c.Name == "id" {
+				return encode(Column{Name: "id", Type: Number}, v)
+			}
+			if c.Type == Text {
+				return fmt.Sprint(v), nil
+			}
+			return encode(c, v)
+		}
+		op := f.Op
+		if op == "" {
+			op = "eq"
+		}
+		switch op {
+		case "eq", "ne", "gt", "gte", "lt", "lte":
+			v, err := enc(f.Value)
+			if err != nil {
+				return "", nil, err
+			}
+			sym := map[string]string{"eq": "=", "ne": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}[op]
+			if v == nil {
+				if op == "eq" {
+					parts = append(parts, col+" IS NULL")
+					continue
+				}
+				if op == "ne" {
+					parts = append(parts, col+" IS NOT NULL")
+					continue
+				}
+			}
+			if op == "ne" {
+				parts = append(parts, "("+col+" <> ? OR "+col+" IS NULL)")
+			} else {
+				parts = append(parts, col+" "+sym+" ?")
+			}
+			args = append(args, v)
+		case "contains", "startsWith":
+			s := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(fmt.Sprint(f.Value))
+			if op == "contains" {
+				s = "%" + s + "%"
+			} else {
+				s += "%"
+			}
+			parts = append(parts, col+` LIKE ? ESCAPE '\'`)
+			args = append(args, s)
+		case "in":
+			list, ok := f.Value.([]any)
+			if !ok {
+				return "", nil, fmt.Errorf("filter %s in: value must be a list", c.Name)
+			}
+			if len(list) == 0 {
+				parts = append(parts, "0")
+				continue
+			}
+			q := make([]string, len(list))
+			for i, x := range list {
+				v, err := enc(x)
+				if err != nil {
+					return "", nil, err
+				}
+				q[i] = "?"
+				args = append(args, v)
+			}
+			parts = append(parts, col+" IN ("+strings.Join(q, ",")+")")
+		case "empty":
+			parts = append(parts, "("+col+" IS NULL OR "+col+" = '')")
+		case "notEmpty":
+			parts = append(parts, "("+col+" IS NOT NULL AND "+col+" <> '')")
+		default:
+			return "", nil, fmt.Errorf("unknown filter %q (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty)", op)
+		}
+	}
+	return " WHERE " + strings.Join(parts, " AND "), args, nil
+}
+
+// DeleteWorkspace removes a workspace's file.
+func (s *Store) DeleteWorkspace(ws string) error {
+	s.mu.Lock()
+	if db, ok := s.dbs[ws]; ok {
+		db.Close()
+		delete(s.dbs, ws)
+	}
+	s.mu.Unlock()
+	p, err := s.Path(ws)
+	if err != nil {
+		return err
+	}
+	for _, suf := range []string{"", "-wal", "-shm"} {
+		if err := os.Remove(p + suf); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}

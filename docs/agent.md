@@ -28,6 +28,8 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
 | `run_workflow`, `get_execution` | test and inspect |
 | `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call` |
+| `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
+| `create_table` | create a data table (blocked in plan mode); `table.insert`/`table.upsert` can also create it |
 | `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
 | `ask_user` | structured questions with options |
 | `fetch_url` | read documentation pages |
@@ -56,7 +58,7 @@ a restricted tool list. Several delegations in one model response run in paralle
 
 | Role | Tools | Use |
 |---|---|---|
-| researcher | search/get node types, get_workflow, list_credentials, list_workflows, fetch_url | learn an unknown API |
+| researcher | search/get node types, get_workflow, list_credentials, list_workflows, list_tables, query_table, fetch_url | learn an unknown API |
 | tester | + apply_patch, pin_data, run_workflow, get_execution | test-and-fix cycles |
 | reviewer | get_workflow, get_node_type, get_execution, list_credentials | risk review before finishing |
 

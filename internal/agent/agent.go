@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"llmflow/internal/userdata"
 	"log/slog"
 	"strings"
 	"sync"
@@ -83,7 +84,11 @@ type Agent struct {
 	maxIts int
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
+	data   *userdata.Store // the workspaces' tables; nil: none
 }
+
+// SetUserData gives the assistant the workspaces' tables.
+func (a *Agent) SetUserData(d *userdata.Store) { a.data = d }
 
 // New creates an agent.
 func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {

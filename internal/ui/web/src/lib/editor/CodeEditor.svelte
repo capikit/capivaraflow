@@ -18,6 +18,7 @@
 	import { javascript, localCompletionSource as jsLocal, snippets as jsSnippets } from '@codemirror/lang-javascript';
 	import { python, localCompletionSource as pyLocal, globalCompletion as pyGlobal } from '@codemirror/lang-python';
 	import { json } from '@codemirror/lang-json';
+	import { sql } from '@codemirror/lang-sql';
 	import { classHighlighter } from '@lezer/highlight';
 	import { cn } from '#lib/utils.js';
 
@@ -87,6 +88,8 @@
 				return [python(), indentUnit.of('    '), autocompletion({ override: [llmflowCompletions('python'), pyLocal, pyGlobal] })];
 			case 'json':
 				return [json(), autocompletion()];
+			case 'sql':
+				return [sql(), autocompletion()];
 			case 'shell':
 			case 'plain':
 				return [autocompletion()];

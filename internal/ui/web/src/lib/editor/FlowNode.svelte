@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Handle, Position } from '@xyflow/svelte';
 	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap } from '@lucide/svelte';
-	import { iconFor, catColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
+	import { iconFor, stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
@@ -16,7 +16,7 @@
 	const n = $derived(data.node);
 	const nt = $derived(nodeType(n.type));
 	const Icon = $derived(iconFor(nt?.icon));
-	const color = $derived(catColor(nt?.category));
+	const color = $derived(stepColor(nt));
 	const outs = $derived(outputsOf(nt, n));
 	const isTrigger = $derived(nt?.kind === 'trigger');
 	const hasInput = $derived((nt?.inputs?.length ?? 1) > 0 && !isTrigger);

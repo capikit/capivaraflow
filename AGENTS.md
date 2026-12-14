@@ -93,6 +93,7 @@ internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers), native/ (integrations)
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
+internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2; no Docker) and Docker
 internal/oci            OCI image registry client and image store (pull, import, unpack)
 internal/orchestrator   keeps services in their desired state (replicas, restarts, rolling updates, ports)

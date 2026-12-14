@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Plus, Zap, CornerDownRight } from '@lucide/svelte';
-	import { iconFor, catColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
+	import { iconFor, stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
@@ -47,7 +47,7 @@
 		{#each ordered as n, i (n.id)}
 			{@const nt = nodeType(n.type)}
 			{@const Icon = iconFor(nt?.icon)}
-			{@const color = catColor(nt?.category)}
+			{@const color = stepColor(nt)}
 			{@const run = ed.live[n.id]?.status ?? ed.runs[n.id]?.status}
 			{@const outs = outputsOf(nt, n)}
 			<li class="min-w-0">

@@ -6,6 +6,7 @@
 	import Self from './ParamField.svelte';
 	import CodeEditor from './CodeEditor.svelte';
 	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
+	import TablePicker from '#lib/workspace/TablePicker.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -22,7 +23,7 @@
 	}: { spec: ParamSpec; value: unknown; onchange: (v: unknown) => void; readonly?: boolean; compact?: boolean; language?: string; languageLabel?: string } = $props();
 
 	const lang = $derived(language || spec.language || (spec.type === 'json' ? 'json' : 'javascript'));
-	const langLabel: Record<string, string> = { javascript: 'JavaScript', python: 'Python', json: 'JSON', shell: 'Shell' };
+	const langLabel: Record<string, string> = { javascript: 'JavaScript', python: 'Python', json: 'JSON', shell: 'Shell', sql: 'SQL' };
 	let expanded = $state(false);
 	let cursor = $state({ line: 1, col: 1 });
 	function codeChange(v: string) {
@@ -79,6 +80,8 @@
 		</select>
 	{:else if spec.type === 'workflow'}
 		<WorkflowPicker id="p-{spec.name}" class={inputCls} value={str} {readonly} onchange={(v) => onchange(v)} />
+	{:else if spec.type === 'table'}
+		<TablePicker id="p-{spec.name}" class={inputCls} value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
 		<div class="group/code relative">
 			<CodeEditor value={str} language={lang} {readonly} placeholder={spec.placeholder} class="max-h-80 [&_.cm-editor]:max-h-80 [&_.cm-scroller]:min-h-32" onchange={codeChange} />

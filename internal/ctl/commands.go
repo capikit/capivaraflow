@@ -246,14 +246,14 @@ func listCmd() *cobra.Command {
 	var failed bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list workflows|executions|projects|connections|types",
-		Short: "List workflows, executions, projects, connections or step types",
+		Use:   "list workflows|executions|projects|connections|tables|types",
+		Short: "List workflows, executions, projects, connections, data tables or step types",
 		Example: `  llmflow ctl list workflows
   llmflow ctl list workflows --project Billing
   llmflow ctl list executions --failed
   llmflow ctl list executions --workflow "Daily report" -o json`,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"workflows", "executions", "projects", "connections", "types"},
+		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -311,6 +311,29 @@ func listCmd() *cobra.Command {
 					t.head("ID", "WORKFLOW", "STATUS", "STARTED BY", "WHEN", "TOOK")
 					for _, e := range list {
 						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
+					}
+				})
+			case "table":
+				var list []struct {
+					Name    string `json:"name"`
+					Columns []struct {
+						Name string `json:"name"`
+						Type string `json:"type"`
+					} `json:"columns"`
+					Rows      int64     `json:"rows"`
+					UpdatedAt time.Time `json:"updatedAt"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/tables"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "ROWS", "COLUMNS", "UPDATED")
+					for _, x := range list {
+						cols := make([]string, len(x.Columns))
+						for i, c := range x.Columns {
+							cols[i] = c.Name + ":" + c.Type
+						}
+						t.row(x.Name, fmt.Sprint(x.Rows), strings.Join(cols, " "), ago(x.UpdatedAt))
 					}
 				})
 			case "project":
@@ -435,10 +458,11 @@ func (c *Client) findWorkflow(ctx context.Context, ref string) (workflowSummary,
 func showCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
-		Use:   "show workflow NAME | show execution ID",
-		Short: "Show the details of a workflow or an execution",
+		Use:   "show workflow NAME | show execution ID | show table NAME",
+		Short: "Show the details of a workflow or an execution, or the rows of a data table",
 		Example: `  llmflow ctl show workflow "Daily report"
-  llmflow ctl show execution 0193a7c2-...`,
+  llmflow ctl show execution 0193a7c2-...
+  llmflow ctl show table quotes -o json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -447,6 +471,41 @@ func showCmd() *cobra.Command {
 			}
 			ctx := cmd.Context()
 			switch strings.TrimSuffix(args[0], "s") {
+			case "table":
+				var page struct {
+					Rows  []map[string]any `json:"rows"`
+					Total int64            `json:"total"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/tables/"+url.PathEscape(args[1])+"/rows?limit=1000"), nil, &page); err != nil {
+					return err
+				}
+				var meta struct {
+					Columns []struct {
+						Name string `json:"name"`
+					} `json:"columns"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/tables/"+url.PathEscape(args[1])), nil, &meta); err != nil {
+					return err
+				}
+				return render(output, page.Rows, func(t *table) {
+					head := []string{"ID"}
+					for _, c := range meta.Columns {
+						head = append(head, strings.ToUpper(c.Name))
+					}
+					t.head(head...)
+					for _, r := range page.Rows {
+						row := []string{fmt.Sprint(r["id"])}
+						for _, c := range meta.Columns {
+							v := r[c.Name]
+							if v == nil {
+								row = append(row, "-")
+							} else {
+								row = append(row, fmt.Sprint(v))
+							}
+						}
+						t.row(row...)
+					}
+				})
 			case "workflow":
 				sum, err := c.findWorkflow(ctx, args[1])
 				if err != nil {

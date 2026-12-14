@@ -37,7 +37,7 @@ export interface ExecutionSummary {
 }
 export interface ParamOption { value: string; label: string }
 export interface ParamSpec {
-	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow';
+	name: string; label: string; type: 'string' | 'number' | 'boolean' | 'options' | 'json' | 'code' | 'collection' | 'keyvalue' | 'workflow' | 'table';
 	description?: string; default?: unknown; required?: boolean; options?: ParamOption[]; placeholder?: string;
 	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
 }
@@ -109,3 +109,8 @@ export interface ContainerInfo {
 }
 export interface ContainerLog { time: string; stream: string; text: string }
 export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string }
+
+export type ColumnType = 'text' | 'number' | 'boolean' | 'date' | 'json';
+export type DataColumn = { name: string; type: ColumnType };
+export type DataTable = { name: string; columns: DataColumn[]; rows: number; createdAt: string; updatedAt: string };
+export type DataRow = Record<string, unknown> & { id: number; created_at: string; updated_at: string };

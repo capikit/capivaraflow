@@ -31,8 +31,8 @@ remote host. The client never follows a redirect to another host with the token.
 | Command | Does |
 |---|---|
 | `login`, `logout` | connect, forget the saved login |
-| `list workflows\|executions\|projects\|connections\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
-| `show workflow NAME`, `show execution ID` | details; `-o json\|yaml` |
+| `list workflows\|executions\|projects\|connections\|tables\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
+| `show workflow NAME`, `show execution ID`, `show table NAME` | details, or a data table's rows; `-o json\|yaml` |
 | `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout` |
 | `logs EXECUTION` | each step; `--step NAME` for its full input and output, `-f` to follow |
 | `export WORKFLOW` | the workflow as a YAML file (`-o file`) |

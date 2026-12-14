@@ -7,6 +7,7 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"llmflow/internal/userdata"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +59,7 @@ const (
 	TCollection ParamType = "collection" // list of objects described by Fields
 	TKeyValue   ParamType = "keyvalue"   // list of {name, value}
 	TWorkflow   ParamType = "workflow"   // id of another workflow in the workspace
+	TTable      ParamType = "table"      // name of a table of the workspace's data
 )
 
 // Option is a choice of an options parameter.
@@ -178,9 +180,8 @@ type Context interface {
 	Template(s string, item int) (any, error)
 	// RunCode executes a Code-node program.
 	RunCode(code string, item int, all bool) (any, error)
-	// RunLanguage executes a Code-node program in another language: Python
-	// with the local interpreter when the administrator enabled it, otherwise
-	// in a container of the language's runtime image.
+	// RunLanguage executes a Code-node program in another language, in a
+	// container of the language's runtime image.
 	RunLanguage(lang, code string, item int, all bool) (any, error)
 
 	// Credential decrypts the node's credential.
@@ -190,6 +191,9 @@ type Context interface {
 	Docker() (*docker.Client, error)
 	// Containers returns llmflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
+	// Tables returns the workspace's own data (tables of rows), kept apart
+	// from llmflow's database.
+	Tables() (*userdata.Store, error)
 	// Services returns the orchestrator that keeps services running.
 	Services() (Services, error)
 	// ProjectID is the project of the running workflow.

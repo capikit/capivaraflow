@@ -32,6 +32,7 @@ import (
 	"llmflow/internal/store"
 	"llmflow/internal/ui"
 	"llmflow/internal/update"
+	"llmflow/internal/userdata"
 )
 
 // Version is set at build time with -ldflags "-X llmflow/internal/app.Version=...".
@@ -52,6 +53,8 @@ type App struct {
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
+	// UserData keeps the workspaces' tables, apart from llmflow's database.
+	UserData *userdata.Store
 }
 
 // NewLogger builds the process logger.
@@ -128,13 +131,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	for _, k := range cfg.AllowedEnvVars {
 		envVars[k] = os.Getenv(k)
 	}
+	udata := userdata.New(filepath.Join(cfg.DataDir, "userdata"))
 	ctrs, err := containerEngine(cfg, log)
 	if err != nil {
 		return nil, err
 	}
 	opts := engine.Options{
 		Workers: cfg.Workers, Timeout: cfg.ExecTimeout, EnvVars: envVars,
-		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes)}
+		Containers: ctrs, Runtimes: script.RuntimeMap(runtimes), UserData: udata}
 	var orch *orchestrator.Orchestrator
 	if ctrs != nil {
 		orch = orchestrator.New(st, ctrs, log)
@@ -142,6 +146,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, opts, log)
 	ag := agent.New(st, eng, mgr, bus, log)
+	ag.SetUserData(udata)
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {
 		mcpHost = "127.0.0.1"
@@ -149,12 +154,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch}, nil
+		Containers: ctrs, Orchestrator: orch, UserData: udata}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
 func (a *App) Run(ctx context.Context) error {
 	defer a.Store.Close()
+	defer a.UserData.Close()
 	spa, err := ui.NewSPA()
 	if err != nil {
 		return err
@@ -183,7 +189,7 @@ func (a *App) Run(ctx context.Context) error {
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler: api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
-			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers),
+			Containers: a.Containers, Orchestrator: a.Orchestrator, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 			Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,

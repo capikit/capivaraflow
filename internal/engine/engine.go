@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"llmflow/internal/userdata"
 	"log/slog"
 	"sync"
 	"time"
@@ -42,6 +43,8 @@ type Options struct {
 	NodeParallelism int
 	// Containers runs llmflow's own containers; nil means unavailable.
 	Containers container.Engine
+	// UserData holds the workspaces' tables; nil disables table steps.
+	UserData *userdata.Store
 	// Services is the orchestrator; nil when containers are unavailable.
 	Services nodes.Services
 	// Runtimes are the container languages of the Code block, by id.

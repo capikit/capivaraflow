@@ -20,6 +20,12 @@ export function iconFor(name: string | undefined): Component<any> {
 
 export const categories = ['trigger', 'logic', 'data', 'http', 'ai', 'communication', 'infra'];
 
+/** The wire colour of a step: its layer's (data, apps, infra), else its category's. */
+export function stepColor(t: NodeType | undefined): string {
+	if (t?.layer && t.layer !== 'flow') return `var(--layer-${t.layer})`;
+	return catColor(t?.category);
+}
+
 export function catColor(category: string | undefined): string {
 	return `var(--cat-${category && categories.includes(category) ? category : 'data'})`;
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"llmflow/internal/userdata"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -302,3 +303,10 @@ func (c *nodeContext) Docker() (*docker.Client, error) {
 }
 
 func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }
+
+func (c *nodeContext) Tables() (*userdata.Store, error) {
+	if c.eng.opts.UserData == nil {
+		return nil, errors.New("tables are not available on this server")
+	}
+	return c.eng.opts.UserData, nil
+}

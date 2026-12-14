@@ -44,13 +44,13 @@ func define(d nodes.Descriptor, exec func(c nodes.Context) (nodes.Result, error)
 
 // All returns every native node.
 func All() []nodes.Node {
-	return []nodes.Node{
+	return append(append([]nodes.Node{
 		httpRequest(), llmNode(), sshCommand(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
-	}
+	}, tableNodes()...), sqlNodes()...)
 }
 
 // Credentials returns the credential types used by native nodes.
@@ -74,6 +74,14 @@ func Credentials() []nodes.CredentialType {
 			{Name: "hostKey", Label: "Host key fingerprint (SHA256:...)", Type: nodes.TString,
 				Description: "Recommended. When empty the host key is not verified."},
 		}, Secret: []string{"password", "privateKey", "passphrase"}},
+		{Name: "postgres", DisplayName: "PostgreSQL database", Icon: "database", Fields: []nodes.ParamSpec{
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TString, Placeholder: "5432"},
+			s("database", "Database"), s("user", "User"), secret("password", "Password"),
+			{Name: "insecure", Label: "Without TLS", Type: nodes.TBoolean, Description: "Only for servers on a private network."}}, Secret: []string{"password"}},
+		{Name: "mysql", DisplayName: "MySQL / MariaDB database", Icon: "database", Fields: []nodes.ParamSpec{
+			s("host", "Host"), {Name: "port", Label: "Port", Type: nodes.TString, Placeholder: "3306"},
+			s("database", "Database"), s("user", "User"), secret("password", "Password"),
+			{Name: "tls", Label: "Use TLS", Type: nodes.TBoolean}}, Secret: []string{"password"}},
 		{Name: "dockerHost", DisplayName: "Docker host", Icon: "box", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Address", Type: nodes.TString, Placeholder: "unix:///var/run/docker.sock", Description: "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host."}}},
 		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{

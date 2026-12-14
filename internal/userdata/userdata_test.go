@@ -1,0 +1,103 @@
+package userdata
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestTablesAndRows(t *testing.T) {
+	ctx := context.Background()
+	s := New(t.TempDir())
+	defer s.Close()
+	const ws = "ws1"
+	if _, err := s.CreateTable(ctx, ws, "quotes", []Column{{"currency", Text}, {"rate", Number}, {"live", Boolean}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateTable(ctx, ws, "quotes", nil); err == nil {
+		t.Fatal("duplicate table accepted")
+	}
+	rows, err := s.Insert(ctx, ws, "quotes", []map[string]any{
+		{"currency": "USD", "rate": "5,41", "live": true},
+		{"currency": "EUR", "rate": 6.2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows[0]["rate"] != 5.41 || rows[0]["live"] != true || rows[1]["id"] != int64(2) {
+		t.Fatalf("rows: %v", rows)
+	}
+	if _, err := s.Insert(ctx, ws, "quotes", []map[string]any{{"curency": "X"}}); err == nil {
+		t.Fatal("unknown column accepted")
+	}
+	res, err := s.Upsert(ctx, ws, "quotes", []string{"currency"}, []map[string]any{{"currency": "USD", "rate": 5.5}, {"currency": "GBP", "rate": 7}, {"currency": "EUR", "rate": 6.2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[0].Action != "updated" || res[1].Action != "inserted" || res[2].Action != "unchanged" {
+		t.Fatalf("upsert: %+v", res)
+	}
+	got, total, err := s.Select(ctx, ws, "quotes", Query{Where: []Filter{{Column: "rate", Op: "gt", Value: 6}}, Sort: []Sort{{Column: "rate", Desc: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || got[0]["currency"] != "GBP" {
+		t.Fatalf("select: %d %v", total, got)
+	}
+	agg, err := s.Aggregate(ctx, ws, "quotes", "max", "rate", "", nil)
+	if err != nil || agg[0]["value"] != int64(7) {
+		t.Fatalf("aggregate: %v %v", agg, err)
+	}
+	tb, err := s.AlterTable(ctx, ws, "quotes", Change{Add: []Column{{"meta", JSON}}, Rename: map[string]string{"live": "active"}, Drop: []string{}})
+	if err != nil || len(tb.Columns) != 4 || tb.Columns[2].Name != "active" {
+		t.Fatalf("alter: %+v %v", tb, err)
+	}
+	if _, err := s.Update(ctx, ws, "quotes", 1, map[string]any{"meta": map[string]any{"src": "api"}}); err != nil {
+		t.Fatal(err)
+	}
+	one, _, _ := s.Select(ctx, ws, "quotes", Query{Where: []Filter{{Column: "id", Value: 1}}})
+	if m, ok := one[0]["meta"].(map[string]any); !ok || m["src"] != "api" {
+		t.Fatalf("json column: %v", one)
+	}
+	if _, err := s.Delete(ctx, ws, "quotes", nil, false); err == nil {
+		t.Fatal("delete without filter accepted")
+	}
+	n, err := s.Delete(ctx, ws, "quotes", []Filter{{Column: "currency", Op: "in", Value: []any{"USD", "EUR"}}}, false)
+	if err != nil || n != 2 {
+		t.Fatalf("delete: %d %v", n, err)
+	}
+	if err := s.DropTable(ctx, ws, "quotes"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetTable(ctx, ws, "quotes"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("dropped table: %v", err)
+	}
+}
+
+func TestEnsureTableInfersColumns(t *testing.T) {
+	ctx := context.Background()
+	s := New(t.TempDir())
+	defer s.Close()
+	rows := []map[string]any{{"name": "a", "n": 1.0, "at": "2026-12-14T10:00:00Z", "tags": []any{"x"}}}
+	tb, err := s.EnsureTable(ctx, "w", "events", rows, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]ColumnType{"name": Text, "n": Number, "at": Date, "tags": JSON}
+	for _, c := range tb.Columns {
+		if want[c.Name] != c.Type {
+			t.Fatalf("column %s: %s", c.Name, c.Type)
+		}
+	}
+	if _, err := s.EnsureTable(ctx, "w", "missing", rows, false, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("create=false: %v", err)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{"Cotações do dia": "cotacoes_do_dia", "2024 vendas": "t_2024_vendas", "  ": ""} {
+		if got := Slug(in); got != want {
+			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
