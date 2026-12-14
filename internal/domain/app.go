@@ -116,8 +116,9 @@ func (a *App) Normalize() error {
 			if !known[b.Type] {
 				return Invalid("pages", fmt.Sprintf("unknown block type %q (use %s)", b.Type, strings.Join(AppBlockTypes, ", ")))
 			}
-			if b.ID == "" || ids[b.ID] {
-				b.ID = NewID()[:8]
+			for b.ID == "" || ids[b.ID] {
+				id := NewID() // the start is a timestamp; the end is random
+				b.ID = id[len(id)-8:]
 			}
 			ids[b.ID] = true
 			if b.W < 1 {

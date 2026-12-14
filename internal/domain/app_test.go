@@ -45,3 +45,21 @@ func TestSlugOf(t *testing.T) {
 		}
 	}
 }
+
+func TestAppBlockIDsAreUnique(t *testing.T) {
+	a := App{Name: "x", Pages: []AppPage{{Title: "p"}}}
+	for range 50 {
+		a.Pages[0].Blocks = append(a.Pages[0].Blocks, AppBlock{Type: "text"})
+	}
+	a.Pages[0].Blocks = append(a.Pages[0].Blocks, AppBlock{ID: "same", Type: "text"}, AppBlock{ID: "same", Type: "text"})
+	if err := a.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, b := range a.Pages[0].Blocks {
+		if seen[b.ID] {
+			t.Fatalf("duplicate block id %q", b.ID)
+		}
+		seen[b.ID] = true
+	}
+}

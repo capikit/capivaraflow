@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -35,6 +36,15 @@ func (r *appRow) toDomain() domain.App {
 	for i := range a.Pages {
 		if a.Pages[i].Blocks == nil {
 			a.Pages[i].Blocks = []domain.AppBlock{}
+		}
+		// Apps saved before block ids were made unique may repeat one.
+		seen := map[string]bool{}
+		for j := range a.Pages[i].Blocks {
+			b := &a.Pages[i].Blocks[j]
+			for seen[b.ID] {
+				b.ID += fmt.Sprintf("-%d", j)
+			}
+			seen[b.ID] = true
 		}
 	}
 	return a
