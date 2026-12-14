@@ -73,9 +73,9 @@
 <svelte:head><title>{t('Automations')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+	<div class="page-frame">
 		<header class="max-w-2xl">
-			<h1 class="font-display text-[34px] leading-[1.05] font-semibold tracking-tight">{t('Automations')}</h1>
+			<h1 class="page-title">{t('Automations')}</h1>
 			<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('automations.lead')}</p>
 		</header>
 

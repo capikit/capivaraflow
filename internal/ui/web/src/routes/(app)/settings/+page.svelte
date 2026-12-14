@@ -185,9 +185,9 @@
 {/snippet}
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+	<div class="page-frame">
 		<h1
-			class="mb-8 font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+			class="mb-8 page-title"
 		>
 			{t('Settings')}
 		</h1>

@@ -17,7 +17,8 @@ src/
   app.html                 the page background before CSS; mode-watcher sets .dark before paint
   routes/
     +layout.svelte         ModeWatcher (system light/dark)
-    layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles
+    layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
+                           page-frame / page-title: the one frame and title every main page uses
     Logo.svelte            the brand mark: four layer wires on a bus bar, amber lamp
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/

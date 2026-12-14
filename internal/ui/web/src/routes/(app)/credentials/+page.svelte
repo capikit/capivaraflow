@@ -30,10 +30,10 @@
 <svelte:head><title>{t('Credentials')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-3xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+	<div class="page-frame">
 		<header class="flex items-end justify-between gap-4">
 			<div>
-				<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Connections')}</h1>
+				<h1 class="page-title">{t('Connections')}</h1>
 				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('cred.secure')}</p>
 			</div>
 			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New connection')}</Button>{/if}

@@ -431,3 +431,13 @@
 .prose-agent th, .prose-agent td { border: 1px solid var(--border); padding: '64px'em 0.5em; text-align: left; overflow-wrap: normal; }
 .prose-agent th { background: var(--muted); font-weight: 600; }
 .prose-agent a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Every main page (Automations, Data, Apps, Infrastructure…) starts its
+   content at the same place with the same title, so moving between them
+   does not shift the page. */
+@utility page-frame {
+	@apply mx-auto w-full max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10;
+}
+@utility page-title {
+	@apply font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px];
+}

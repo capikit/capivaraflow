@@ -63,11 +63,11 @@
 <svelte:head><title>{t('Apps')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-3xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+	<div class="page-frame">
 		<header class="flex items-end justify-between gap-4">
 			<div>
 				<h1
-					class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]"
+					class="page-title"
 				>
 					{t('Apps')}
 				</h1>

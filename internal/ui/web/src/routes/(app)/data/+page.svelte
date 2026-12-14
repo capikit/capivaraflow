@@ -305,8 +305,8 @@
 <div class="flex h-full min-h-0 flex-col md:flex-row">
 	<!-- Tables -->
 	<aside class="shrink-0 border-b md:w-60 md:border-r md:border-b-0">
-		<div class="flex items-center justify-between gap-2 px-4 pt-5 pb-3 md:pt-7">
-			<h1 class="font-display text-[26px] leading-none font-semibold tracking-tight md:text-[28px]">
+		<div class="flex items-center justify-between gap-2 px-4 pt-7 pb-3 sm:pt-10">
+			<h1 class="page-title">
 				{t('Data')}
 			</h1>
 			{#if editable}
@@ -365,7 +365,7 @@
 				</Empty.Root>
 			</div>
 		{:else if current}
-			<header class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+			<header class="flex flex-wrap items-end gap-2 border-b px-4 pt-7 pb-3 sm:px-6 sm:pt-10">
 				<div class="min-w-0 flex-1">
 					<div class="truncate font-mono text-[15px] font-medium">{current.name}</div>
 					<div class="text-xs text-muted-foreground">
