@@ -202,7 +202,7 @@ func (m *Manager) Complete(ctx context.Context, req nodes.CompleteRequest) (stri
 		max = 16000
 	}
 	resp, err := p.Stream(ctx, Request{Model: req.Model, System: req.System, MaxTokens: max, JSON: req.JSON, Effort: "low",
-		Messages: []Message{{Role: "user", Parts: []Part{{Type: "text", Text: req.Prompt}}}}}, nil)
+		Messages: []Message{{Role: "user", Parts: []Part{{Type: "text", Text: req.Prompt}}}}}, func(Event) {})
 	if err != nil {
 		return "", err
 	}

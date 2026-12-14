@@ -186,6 +186,12 @@ func perItem(c nodes.Context, concurrency int, f func(i int, it domain.Item) ([]
 		go func(i int, it domain.Item) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			// A panic in a goroutine would stop the whole server; fail the step instead.
+			defer func() {
+				if r := recover(); r != nil {
+					errs[i] = fmt.Errorf("internal error: %v", r)
+				}
+			}()
 			results[i], errs[i] = f(i, it)
 		}(i, it)
 	}

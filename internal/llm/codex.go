@@ -233,7 +233,7 @@ func externalStream(ctx context.Context, ext ExternalAgent, name string, req Req
 	}
 	res, err := ext.Turn(ctx, ExternalTurn{Instructions: req.System, Prompt: b.String(), Model: req.Model},
 		func(ev ExternalEvent) {
-			if ev.Type == "text" {
+			if ev.Type == "text" && onEvent != nil {
 				onEvent(Event{Type: "text_delta", Text: ev.Text})
 			}
 		})
