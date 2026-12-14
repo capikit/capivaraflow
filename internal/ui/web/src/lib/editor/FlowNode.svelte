@@ -139,7 +139,7 @@
 				class="flex items-center gap-2 border-t bg-background/50 px-3 py-1.5 text-[12px] text-muted-foreground tabular-nums"
 			>
 				{#if status === 'success'}
-					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t('summary.items', {
+					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t(items === 1 ? 'summary.item' : 'summary.items', {
 						n: items ?? 0
 					})}
 				{:else}

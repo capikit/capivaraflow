@@ -477,6 +477,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'port.different': ['different', 'diferentes', 'diferentes'],
 	'port.duplicates': ['duplicates', 'duplicados', 'duplicados'],
 	'port.invalid': ['invalid', 'inválido', 'inválido'],
+	'summary.item': ['1 item out', '1 item na saída', '1 elemento de salida'],
 	'summary.items': ['{n} items out', '{n} itens na saída', '{n} elementos de salida'],
 	'lang.javascript': ['JavaScript', 'JavaScript', 'JavaScript'],
 	'lang.python': ['Python', 'Python', 'Python'],
