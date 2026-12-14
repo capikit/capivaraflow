@@ -31,6 +31,8 @@ export function wsPath(p: string) {
 }
 
 export async function loadSession() {
+	// Two round trips instead of four: who is signed in, then everything that
+	// depends on it at once. The page draws its frame meanwhile.
 	const me = await api.get<{ user: User; workspaces: Workspace[] }>('/auth/me');
 	session.user = me.user;
 	session.workspaces = me.workspaces;
@@ -41,11 +43,11 @@ export async function loadSession() {
 	}
 	const [nt, ct] = await Promise.all([
 		api.get<NodeType[]>('/node-types'),
-		api.get<CredentialType[]>('/credential-types')
+		api.get<CredentialType[]>('/credential-types'),
+		loadProviders()
 	]);
 	session.nodeTypes = nt;
 	session.credentialTypes = ct;
-	await loadProviders();
 	session.loaded = true;
 }
 

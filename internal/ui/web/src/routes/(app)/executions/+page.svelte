@@ -30,9 +30,9 @@
 <svelte:head><title>{t('Executions')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-6xl px-6 pt-10 pb-16 sm:px-10">
+	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
 		<header class="flex flex-wrap items-end justify-between gap-4">
-			<h1 class="text-2xl font-semibold tracking-tight">{t('Executions')}</h1>
+			<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Executions')}</h1>
 			<ToggleGroup.Root type="single" variant="outline" size="sm" value={status || 'all'} onValueChange={(v) => { if (!v) return; status = v === 'all' ? '' : v; load(); }} aria-label={t('Status')}>
 				{#each ['all', 'success', 'error', 'running'] as s}
 					<ToggleGroup.Item value={s}>{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>

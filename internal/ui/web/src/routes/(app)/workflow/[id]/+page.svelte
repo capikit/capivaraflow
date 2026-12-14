@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteFlowProvider } from '@xyflow/svelte';
-	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, StickyNote, Undo2, Redo2, Workflow as WorkflowIcon } from '@lucide/svelte';
+	import { Play, Plus, Square, Upload, Sparkles, ArrowUp, Maximize, ChevronRight, LayoutPanelTop, StickyNote, Undo2, Redo2, Workflow as WorkflowIcon, ListOrdered, CircleAlert } from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -21,14 +21,17 @@
 	import AgentPanel from '#lib/editor/AgentPanel.svelte';
 	import NodePalette from '#lib/editor/NodePalette.svelte';
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
+	import StepList from '#lib/editor/StepList.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
-	// Phones get one pane at a time: the canvas or the assistant, switched from a
-	// bottom bar, and a step's settings over the whole screen.
+	// Phones get one pane at a time, switched from a bottom bar: the steps as a
+	// readable list (the default), the canvas, or the assistant; a step's
+	// settings open over the whole screen.
 	const mobile = new IsMobile();
-	let mobileView = $state<'canvas' | 'assistant'>('canvas');
-	function showMobile(v: 'canvas' | 'assistant') {
+	type MobileView = 'steps' | 'canvas' | 'assistant';
+	let mobileView = $state<MobileView>('steps');
+	function showMobile(v: MobileView) {
 		mobileView = v;
 		if (v === 'canvas') setTimeout(() => canvas?.center(), 60);
 	}
@@ -83,6 +86,10 @@
 
 	const empty = $derived(ready && ed.graph.nodes.length === 0);
 	const published = $derived(!!ed.wf?.publishedVersionId);
+	// A workflow started by a schedule or a web call only runs on its own once
+	// published and active; say so, since otherwise nothing seems to happen.
+	const autoTrigger = $derived(ed.graph.nodes.some((n) => n.type === 'trigger.schedule' || n.type === 'trigger.webhook'));
+	const idle = $derived(ready && autoTrigger && (!published || !ed.wf?.active));
 
 	function heroSubmit() {
 		const v = heroText.trim();
@@ -238,18 +245,37 @@
 				<Button size="sm" onclick={() => ed.publish()} disabled={empty} aria-label={t('Publish')}><Upload data-icon="inline-start" /><span class="hidden lg:inline">{t('Publish')}</span></Button>
 			{/if}
 		</header>
+		{#if idle}
+			<div class="flex shrink-0 items-center gap-2.5 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-2 text-[14px]" role="status">
+				<CircleAlert class="size-4 shrink-0 text-warning" />
+				<span class="min-w-0 flex-1">{published ? t('idle.inactive') : t('idle.draft')}</span>
+				{#if editable}
+					{#if published}
+						<Button size="sm" variant="outline" class="shrink-0" onclick={() => ed.setActive(true)}>{t('Activate')}</Button>
+					{:else}
+						<Button size="sm" variant="outline" class="shrink-0" onclick={() => ed.publish()} disabled={empty}>{t('Publish')}</Button>
+					{/if}
+				{/if}
+			</div>
+		{/if}
 
 		{#if mobile.current}
 			<div class="relative min-h-0 flex-1">
 				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas'}>{@render stage()}</div>
+				{#if mobileView === 'steps' && !empty}
+					<div class="absolute inset-0"><StepList {editable} /></div>
+				{/if}
 				<div class="absolute inset-0 bg-background" class:hidden={mobileView !== 'assistant'}><AgentPanel bind:this={panel} /></div>
 				{#if ed.openNode}
 					<div class="absolute inset-0 z-30 bg-background"><NodeInspector /></div>
 				{/if}
 			</div>
-			<nav class="grid shrink-0 grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)]" aria-label={t('View')}>
+			<nav class="grid shrink-0 grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)]" aria-label={t('View')}>
 				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-agent-foreground" aria-current={mobileView === 'assistant'} onclick={() => showMobile('assistant')}>
 					<Sparkles class="size-4" />{t('Assistant')}{#if ed.busy}<span class="size-2 rounded-full bg-agent agent-breathe"></span>{/if}
+				</button>
+				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground" aria-current={mobileView === 'steps'} onclick={() => showMobile('steps')}>
+					<ListOrdered class="size-4" />{t('Steps')}
 				</button>
 				<button class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground" aria-current={mobileView === 'canvas'} onclick={() => showMobile('canvas')}>
 					<WorkflowIcon class="size-4" />{t('Canvas')}

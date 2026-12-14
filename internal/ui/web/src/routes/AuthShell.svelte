@@ -14,7 +14,7 @@
 			llmflow
 		</div>
 		<div class="mx-auto w-full max-w-sm py-12">
-			<h1 class="text-[30px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
+			<h1 class="font-display text-[30px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
 			<p class="mt-2 text-muted-foreground text-pretty">{body}</p>
 			<div class="mt-8">{@render children()}</div>
 		</div>

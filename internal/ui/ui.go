@@ -2,6 +2,8 @@
 package ui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -9,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 )
 
 //go:embed all:web/build
@@ -18,6 +21,42 @@ var webBuildFS embed.FS
 type SPA struct {
 	staticFS   fs.FS
 	fileServer http.Handler
+	// gzipped holds a compressed copy of every text asset, made once at start:
+	// the interface is mostly JavaScript and CSS, which shrink to a fifth.
+	gzipped map[string][]byte
+	built   time.Time
+}
+
+// compressible reports whether a file is text worth compressing (fonts and
+// images are compressed already).
+func compressible(name string) bool {
+	switch path.Ext(name) {
+	case ".js", ".css", ".html", ".json", ".svg", ".webmanifest", ".txt", ".map":
+		return true
+	}
+	return false
+}
+
+func gzipAll(fsys fs.FS) map[string][]byte {
+	out := map[string][]byte{}
+	_ = fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !compressible(name) {
+			return nil
+		}
+		raw, err := fs.ReadFile(fsys, name)
+		if err != nil || len(raw) < 1024 {
+			return nil
+		}
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		_, _ = zw.Write(raw)
+		_ = zw.Close()
+		if buf.Len() < len(raw) {
+			out[name] = buf.Bytes()
+		}
+		return nil
+	})
+	return out
 }
 
 // NewSPA loads the embedded build.
@@ -31,7 +70,7 @@ func NewSPA() (*SPA, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load embedded frontend: %w", err)
 	}
-	return &SPA{staticFS: staticFS, fileServer: http.FileServerFS(staticFS)}, nil
+	return &SPA{staticFS: staticFS, fileServer: http.FileServerFS(staticFS), gzipped: gzipAll(staticFS), built: time.Now()}, nil
 }
 
 // ServeHTTP implements http.Handler.
@@ -53,7 +92,7 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFileFS(w, r, s.staticFS, "index.html")
+		s.serve(w, r, "index.html")
 		return
 	}
 	if strings.HasPrefix(upath, "_app/immutable/") {
@@ -62,5 +101,35 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// index.html and version.json change with every build.
 		w.Header().Set("Cache-Control", "no-cache")
 	}
-	s.fileServer.ServeHTTP(w, r)
+	s.serve(w, r, upath)
+}
+
+// serve sends a file, gzipped when the browser accepts it and a compressed
+// copy exists.
+func (s *SPA) serve(w http.ResponseWriter, r *http.Request, name string) {
+	w.Header().Add("Vary", "Accept-Encoding")
+	gz, ok := s.gzipped[name]
+	if !ok || !acceptsGzip(r) || r.Header.Get("Range") != "" {
+		if name == "index.html" {
+			http.ServeFileFS(w, r, s.staticFS, name)
+		} else {
+			s.fileServer.ServeHTTP(w, r)
+		}
+		return
+	}
+	if ct := mime.TypeByExtension(path.Ext(name)); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	http.ServeContent(w, r, "", s.built, bytes.NewReader(gz))
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		enc, q, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if strings.EqualFold(strings.TrimSpace(enc), "gzip") && strings.ReplaceAll(q, " ", "") != "q=0" {
+			return true
+		}
+	}
+	return false
 }

@@ -105,9 +105,17 @@ type Descriptor struct {
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
 	Category    string `json:"category"` // trigger | logic | data | ai | infra | communication | http
-	Icon        string `json:"icon"`
-	Kind        Kind   `json:"kind"`
-	Risk        Risk   `json:"risk"`
+	// Layer is the part of llmflow the step belongs to: "flow" (process
+	// automations), "data", "apps" or "infra". Empty: derived from Category.
+	Layer string `json:"layer"`
+	// Product names the outside product an integration talks to (Docker,
+	// Telegram, Jenkins...). Only integrations carry product names, so they
+	// are found by searching for the product, and the rest of the interface
+	// names no other product.
+	Product string `json:"product,omitempty"`
+	Icon    string `json:"icon"`
+	Kind    Kind   `json:"kind"`
+	Risk    Risk   `json:"risk"`
 	// RiskBy refines Risk from a parameter (usually "operation"): listing
 	// containers is read, removing them destructive. Risk stays the highest.
 	RiskBy         *RiskBy         `json:"riskBy,omitempty"`
@@ -264,7 +272,11 @@ func (r *Registry) List() []Descriptor {
 	defer r.mu.RUnlock()
 	out := make([]Descriptor, 0, len(r.nodes))
 	for _, n := range r.nodes {
-		out = append(out, n.Descriptor())
+		d := n.Descriptor()
+		if d.Layer == "" {
+			d.Layer = LayerOf(d.Category)
+		}
+		out = append(out, d)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Category != out[j].Category {
@@ -323,6 +335,14 @@ func OutputsFor(d Descriptor, n domain.Node) []string {
 		ports = append(ports, "fallback")
 	}
 	return ports
+}
+
+// LayerOf is the layer of a step category.
+func LayerOf(category string) string {
+	if category == "infra" {
+		return "infra"
+	}
+	return "flow"
 }
 
 func categoryOrder(c string) int {

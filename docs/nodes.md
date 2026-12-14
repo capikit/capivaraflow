@@ -16,7 +16,9 @@ type Node interface {
 |---|---|
 | `Type` | stable id, `<family>.<action>` (`http.request`, `ssh.command`). Never rename a published type; add a new version instead |
 | `DisplayName`, `Description` | our own wording, never copied from other products |
-| `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives colour and grouping |
+| `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives grouping |
+| `Layer` | `flow`, `data`, `apps` or `infra`: the part of llmflow the step belongs to, shown by its wire colour and palette tab. Empty: `infra` for the infra category, `flow` otherwise |
+| `Product` | Only for integrations with an outside product (`Docker`, `Telegram`, `Jenkins`, `AWX`): the palette lists them under Integrations by product. The rest of the interface never names other products |
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
@@ -33,7 +35,7 @@ Native nodes live in `internal/nodes/native` (integrations) or `internal/nodes/c
 ```go
 func dockerRun() nodes.Node {
     return define(nodes.Descriptor{
-        Type: "docker.run", DisplayName: "Docker: run container", Category: "infra",
+        Type: "docker.run", DisplayName: "Docker: run container", Category: "infra", Product: "Docker",
         Icon: "container", Risk: nodes.RiskWrite,
         Description: "Starts a container from an image.",
         Credentials: []string{"dockerHost"},

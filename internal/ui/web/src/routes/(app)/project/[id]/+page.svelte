@@ -153,7 +153,7 @@
 	</aside>
 
 	<div class="min-w-0 flex-1 overflow-y-auto">
-		<div class="mx-auto max-w-5xl px-6 pt-6 pb-16 sm:px-10">
+		<div class="mx-auto max-w-5xl px-4 pt-6 pb-16 sm:px-8">
 			{#if failed}
 				<Empty.Root class="mt-8"><Empty.Header><Empty.Title>{failed}</Empty.Title></Empty.Header></Empty.Root>
 			{:else if !view}
@@ -186,7 +186,7 @@
 
 				<div class="mt-3 flex flex-wrap items-start gap-3">
 					<div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
-						<h1 class="truncate text-2xl font-semibold tracking-tight">{current?.name ?? view.project.name}</h1>
+						<h1 class="truncate font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{current?.name ?? view.project.name}</h1>
 						{#if !current && view.project.description}<p class="mt-1 text-sm text-muted-foreground">{view.project.description}</p>{/if}
 					</div>
 					{#if can('edit')}

@@ -42,7 +42,7 @@ export interface ParamSpec {
 	multiline?: boolean; language?: string; languageFrom?: string; languageDefaults?: Record<string, string>; languageEditors?: Record<string, string>; secret?: boolean; fields?: ParamSpec[]; showIf?: Record<string, string[]>; noExpr?: boolean;
 }
 export interface NodeType {
-	type: string; version: number; displayName: string; description: string; category: string; icon: string;
+	type: string; version: number; displayName: string; description: string; category: string; layer: string; product?: string; icon: string;
 	kind: 'trigger' | 'action' | 'logic'; risk: 'read' | 'write' | 'destructive'; params: ParamSpec[];
 	inputs: string[]; outputs: string[]; dynamicOutputs?: { param: string; labelKey?: string; fallback: boolean };
 	credentials?: string[]; agentHints?: string; source: string;

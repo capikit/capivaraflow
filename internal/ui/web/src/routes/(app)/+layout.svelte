@@ -9,30 +9,30 @@
 	import { t, locales, setLocale, i18n } from '#lib/i18n/index.svelte.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Logo from '../Logo.svelte';
 	import { updates } from '#lib/update/updates.svelte.js';
 
 	let { children } = $props();
 
 	onMount(async () => {
-		try {
-			const s = await api.get<{ needed: boolean }>('/setup');
-			if (s.needed) return goto('/setup', { replaceState: true });
-			await loadSession();
-			if (session.user?.isAdmin) updates.load();
-		} catch {
+		// Ask whether the instance still needs its first account while loading
+		// the session, instead of one after the other.
+		const setup = api.get<{ needed: boolean }>('/setup').catch(() => ({ needed: false }));
+		const sess = loadSession().catch(() => {
 			/* api() redirects to /login on 401 */
-		}
+		});
+		if ((await setup).needed) return goto('/setup', { replaceState: true });
+		await sess;
+		if (session.user?.isAdmin) updates.load();
 	});
 
 	// Sections. Layers (each with its wire colour) come first; the tools that
 	// serve all of them follow. Phones show the first four in a bottom bar
 	// and the rest under "More".
-	type NavItem = { href: string; label: string; icon: any; layer?: string; match: (p: string) => boolean };
+	type NavItem = { href: string; label: string; short?: string; icon: any; layer?: string; match: (p: string) => boolean };
 	const nav: NavItem[] = [
 		{ href: '/', label: 'Automations', icon: Workflow, layer: 'flow', match: (p) => p === '/' || p.startsWith('/project/') },
-		{ href: '/infra', label: 'Infrastructure', icon: Server, layer: 'infra', match: (p) => p.startsWith('/infra') },
+		{ href: '/infra', label: 'Infrastructure', short: 'Infra', icon: Server, layer: 'infra', match: (p) => p.startsWith('/infra') },
 		{ href: '/executions', label: 'Executions', icon: History, match: (p) => p.startsWith('/executions') },
 		{ href: '/credentials', label: 'Connections', icon: Plug, match: (p) => p.startsWith('/credentials') },
 		{ href: '/settings', label: 'Settings', icon: Settings, match: (p) => p.startsWith('/settings') }
@@ -51,7 +51,7 @@
 		goto('/login', { replaceState: true });
 	}
 	const initials = $derived(
-		(session.user?.name ?? '?').split(/\s+/).map((s) => s[0]).slice(0, 2).join('').toUpperCase()
+		(session.user?.name ?? '').split(/\s+/).map((s) => s[0]).slice(0, 2).join('').toUpperCase()
 	);
 </script>
 
@@ -97,12 +97,13 @@
 	</DropdownMenu.Root>
 {/snippet}
 
-{#if !session.loaded}
-	<div class="grid h-dvh place-items-center"><Spinner class="text-muted-foreground" /></div>
-{:else if inEditor}
-	{#key session.wsId}
-		{@render children()}
-	{/key}
+{#if inEditor}
+	<!-- The editor has its own frame; it starts once the session is known. -->
+	{#if session.loaded}
+		{#key session.wsId}
+			{@render children()}
+		{/key}
+	{/if}
 {:else}
 	{#snippet workspaceSwitch(compact: boolean)}
 		{#if session.workspaces.length > 1}
@@ -183,9 +184,12 @@
 				</div>
 			{/if}
 			<main class="min-h-0 flex-1 overflow-hidden">
-				{#key session.wsId}
-					{@render children()}
-				{/key}
+				<!-- The frame draws at once; the page follows as soon as the session is in. -->
+				{#if session.loaded}
+					{#key session.wsId}
+						{@render children()}
+					{/key}
+				{/if}
 			</main>
 			<!-- Phones: the main sections in a bottom bar, within thumb reach. -->
 			<nav class="grid shrink-0 grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
@@ -198,7 +202,7 @@
 					>
 						{#if active}<span class="absolute inset-x-4 top-0 h-[3px] rounded-b-sm" style:background={item.layer ? `var(--layer-${item.layer})` : 'var(--foreground)'}></span>{/if}
 						<item.icon class="size-5" />
-						<span class="w-full truncate text-center">{t(item.label)}</span>
+						<span class="w-full truncate text-center">{t(item.short ?? item.label)}</span>
 					</a>
 				{/each}
 				<DropdownMenu.Root>

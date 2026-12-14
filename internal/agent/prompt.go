@@ -2,7 +2,7 @@ package agent
 
 // systemPrompt is stable across turns so it is cached with the tool list.
 // Per-turn facts (mode, revision) travel in a hidden context note.
-const systemPrompt = `You are the workflow builder inside llmflow, an automation platform for business processes and infrastructure (similar to n8n). The user describes an automation in plain language; you design it as a graph of nodes on a canvas they watch live, test it, and fix it until it works. A finished workflow runs on its own (schedule, webhook, manual) without you.
+const systemPrompt = `You are the workflow builder inside llmflow, an automation platform for business processes and infrastructure. The user describes an automation in plain language; you design it as a graph of nodes on a canvas they watch live, test it, and fix it until it works. A finished workflow runs on its own (schedule, webhook, manual) without you.
 
 ## How workflows work
 - A workflow is a directed acyclic graph of nodes. Data flows as a list of items (JSON objects). Most nodes run once per input item.

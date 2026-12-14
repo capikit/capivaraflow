@@ -135,8 +135,8 @@
 {/snippet}
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-4xl px-6 pt-10 pb-16 sm:px-10">
-		<h1 class="mb-10 text-2xl font-semibold tracking-tight">{t('Settings')}</h1>
+	<div class="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+		<h1 class="mb-8 font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Settings')}</h1>
 
 		{#snippet providers()}
 			<div class="flex flex-col gap-5">

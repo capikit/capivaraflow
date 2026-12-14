@@ -208,7 +208,7 @@ func shellCommand() nodes.Node {
 
 func jenkinsBuild() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "jenkins.build", DisplayName: "Jenkins: start build", Category: "infra", Icon: "hammer", Risk: nodes.RiskWrite,
+		Type: "jenkins.build", DisplayName: "Jenkins: start build", Product: "Jenkins", Category: "infra", Icon: "hammer", Risk: nodes.RiskWrite,
 		Description: "Triggers a Jenkins job, optionally with parameters, and can wait for the result.",
 		Credentials: []string{"jenkins"},
 		Params: []nodes.ParamSpec{
@@ -317,7 +317,7 @@ func jenkinsBuild() nodes.Node {
 
 func awxLaunch() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "awx.launch", DisplayName: "AWX: launch job template", Category: "infra", Icon: "workflow", Risk: nodes.RiskDestructive,
+		Type: "awx.launch", DisplayName: "AWX: launch job template", Product: "AWX", Category: "infra", Icon: "workflow", Risk: nodes.RiskDestructive,
 		Description: "Launches an AWX / Ansible Automation Platform job template and can wait for it.",
 		Credentials: []string{"awx"},
 		Params: []nodes.ParamSpec{

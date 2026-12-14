@@ -94,7 +94,9 @@
 		if (p.name === 'get_node_type' && input.type) return `${t('tool.get_node_type')}: ${input.type}`;
 		if (p.name === 'search_node_types' && input.query) return `${t('tool.search_node_types')}: “${input.query}”`;
 		if (p.name === 'fetch_url' && input.url) return `${t('tool.fetch_url')}: ${input.url}`;
-		return t('tool.' + p.name);
+		// Tools without a label of their own (new ones, or from a coding tool) get a plain one.
+		const label = t('tool.' + p.name);
+		return label === 'tool.' + p.name ? t('tool.other') : label;
 	}
 	function runStatus(p: Part): string | null {
 		const r = p.id ? results.get(p.id) : undefined;

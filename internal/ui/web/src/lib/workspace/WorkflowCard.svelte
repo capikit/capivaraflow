@@ -60,7 +60,7 @@
 		</div>
 	</div>
 	<!-- the steps, left to right as they run -->
-	<div class="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label="{w.nodeCount} {t('nodes')}">
+	<div class="col-span-2 row-start-2 flex h-7 min-w-0 flex-wrap items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label="{w.nodeCount} {t('nodes')}">
 		{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
 			{@const d = nodeType(nt)}
 			{@const Icon = iconFor(d?.icon)}

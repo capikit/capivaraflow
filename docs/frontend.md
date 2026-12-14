@@ -77,9 +77,10 @@ patches to the API; moves are batched.
 |---|---|
 | Header | name, status badge, executions menu, add step, test run, active switch, publish |
 | Left pane | `AgentPanel.svelte`: chat with the assistant, mode toggle, model menu, subagent blocks, interaction cards |
-| Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps lying wholly on it (Alt moves it alone) |
+| Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour, a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps lying wholly on it (Alt moves it alone) |
 | Right pane | `NodeInspector.svelte`: opens on node click; tabs Parameters / Node settings; Input / Output data below (`DataView.svelte`) |
-| Dialog | `NodePalette.svelte`: command palette to add steps |
+| Dialog | `NodePalette.svelte`: command palette to add steps, with a tab per layer (Automations, Infrastructure) and Integrations grouped by product; typing searches every tab |
+| Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas and Assistant); each step shows its summary and where its outputs go, and opens full screen |
 
 Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 - `Tab` opens the palette;
@@ -144,3 +145,9 @@ See [conventions.md](conventions.md#frontend). The short version:
 - put every string through `t()` with en, pt-BR and es entries;
 - check light and dark mode;
 - the look must stay our own; do not imitate other products.
+
+## Loading
+
+- The embedded server sends text assets gzipped (compressed once at start, `internal/ui/ui.go`); `_app/immutable` files are cached for a year.
+- The app frame (rail, bars) draws at once; pages render once the session is in, which takes two requests (`/auth/me`, then node types, connection types and providers together).
+- The editor warns when a workflow started by a schedule or a web call is not published or not active, with the button that fixes it.

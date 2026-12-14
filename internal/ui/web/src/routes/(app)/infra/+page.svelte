@@ -122,12 +122,12 @@
 {/snippet}
 
 <div class="h-full overflow-y-auto">
-	<div class="mx-auto max-w-6xl px-6 pt-10 pb-16 sm:px-10">
+	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
 		<header class="flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<h1 class="text-2xl font-semibold tracking-tight">{t('Infrastructure')}</h1>
+				<h1 class="font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px]">{t('Infrastructure')}</h1>
 				{#if status?.engine}
-					<p class="mt-1 text-sm text-muted-foreground">
+					<p class="mt-2 text-[16px] text-pretty text-muted-foreground">
 						{t(status.engine === 'docker' ? 'infra.engine.docker' : 'infra.engine.builtin')}
 					</p>
 				{/if}
