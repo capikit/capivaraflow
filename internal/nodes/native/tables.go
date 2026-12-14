@@ -122,7 +122,7 @@ func tableInsert() nodes.Node {
 			{Name: "addColumns", Label: "Add missing columns", Type: nodes.TBoolean, Default: true, NoExpr: true,
 				Description: "New fields become columns, typed from their values."},
 		},
-		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns. Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run.`,
+		AgentHints: `Stores data between runs, for apps and later steps. Each input item becomes a row; with "values" empty the item's fields are the columns. Outputs the stored rows (with id, created_at, updated_at). Use table.upsert to keep one row per key instead of adding a row every run. Example: {"table":"rates","values":[{"name":"dolar","value":"{{ $json.USDBRL.bid }}"}]} (values are expressions inside {{ }}; without the braces the text is stored as is).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
