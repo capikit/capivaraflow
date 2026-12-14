@@ -60,10 +60,12 @@ func infraCLIServer(t *testing.T) {
 			r.Delete("/", s.deleteService)
 		})
 		r.Get("/routes", s.listRoutes)
+		r.Get("/routes/{rid}", s.getRoute)
 		r.Delete("/routes/{rid}", s.deleteRoute)
 		r.Get("/routes/{rid}/check", s.checkRoute)
 		r.Get("/jobs", s.listJobs)
 		r.Route("/jobs/{jid}", func(r chi.Router) {
+			r.Get("/", s.getJob)
 			r.Put("/", s.saveJob)
 			r.Delete("/", s.deleteJob)
 			r.Post("/run", s.runJob)

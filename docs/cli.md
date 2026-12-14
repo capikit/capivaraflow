@@ -43,6 +43,113 @@ remote host. The client never follows a redirect to another host with the token.
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids.
 
+## Resources from the terminal: `llmflow ctl NOUN`
+
+Besides the verbs above, `ctl` has a noun group for every kind of thing the panel
+manages outside infrastructure (`internal/ctl/ctl_resources.go`, `ctl_data.go`,
+`ctl_workspace.go`). A noun alone lists (`-o table|json|yaml`); its subcommands act.
+Every subcommand has `--help` with examples. Deletions ask to type the name, or take
+`--yes`.
+
+| Command | Does | REST |
+|---|---|---|
+| `workflows` | list (`--project`) | `GET /workflows` |
+| `workflows create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
+| `workflows edit NAME`, `workflows rename NAME NEW` | name and description | `PATCH /workflows/{id}` |
+| `workflows move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
+| `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
+| `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
+| `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
+| `workflows rm NAME` | same as `delete workflow` | `DELETE /workflows/{id}` |
+| `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
+| `interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
+| `interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
+| `assistant WORKFLOW` | the conversation (`--last`) | `GET /workflows/{id}/conversation` |
+| `assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--no-wait`, `--timeout` | `POST /conversation/messages` |
+| `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
+| `tables`, `tables get NAME` | list; columns of one | `GET /tables`, `GET /tables/{t}` |
+| `tables alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
+| `tables rm NAME` | drop the table and its rows | `DELETE /tables/{t}` |
+| `tables rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `tables rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
+| `tables rows update TABLE ID`, `tables rows rm TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
+| `tables import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
+| `tables export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `apps`, `apps get SLUG`, `apps rm SLUG` | low-code apps: list; the `app:` file; delete | `GET /apps`, `GET`/`DELETE /apps/{id}` |
+| `projects`, `projects get NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
+| `projects create NAME`, `projects edit\|rename`, `projects rm NAME` | `--description`; a workspace keeps at least one project | `POST`/`PATCH`/`DELETE /projects` |
+| `folders` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
+| `folders create NAME`, `folders rename FOLDER NEW`, `folders move FOLDER`, `folders rm FOLDER` | `--parent`, `--root`; only empty folders are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
+| `connections`, `connections types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
+| `connections get NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
+| `connections create TYPE`, `connections edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
+| `connections rm NAME` | delete | `DELETE /credentials/{id}` |
+| `providers`, `providers kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
+| `providers create KIND`, `providers edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
+| `providers models NAME`, `providers rm NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
+| `members`, `members add EMAIL --role R`, `members set-role MEMBER ROLE`, `members rm MEMBER` | workspace members and roles (admin, editor, viewer) | `/members` |
+| `workspaces`, `workspaces create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
+| `keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
+| `modules` | installed node modules | `GET /modules` |
+| `users` | the server's accounts (instance administrators) | `GET /users` |
+| `audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
+| `whoami` | server, account and workspace of this login | `GET /auth/me` |
+
+Secrets: `ctl` never prints a secret value back (connections, provider keys). Give
+them in a file, on standard input or at the prompt; `--set` with a secret field works
+but warns that flags can stay in the shell history and the process list.
+
+### What only a person signed in to the panel can do
+
+Some actions are refused to every API key on purpose (`signedIn` in
+`internal/api/api.go`), so a leaked key cannot widen its own access. `ctl`, which only
+uses API keys, therefore has no command for them:
+
+| Action | Where instead |
+|---|---|
+| create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
+| install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
+| create an account (`POST /users`) | panel, or `llmflow user` on the server |
+| change your own name or password (`PATCH /auth/me`) | panel, or `llmflow user` on the server |
+| install an update (`POST /update`) | panel, or `llmflow update` on the server |
+
+## Parity: panel action, REST endpoint, command
+
+Every action of the panel, by the endpoint it calls (`internal/ui/web/src`), and the
+command that does the same. Infrastructure is in the `llmflow infra` table below.
+
+| Panel action | REST | Command |
+|---|---|---|
+| sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `ctl login`/`logout` (API key); `llmflow user` |
+| profile, password | `GET`/`PATCH /auth/me` | `ctl whoami`; change: panel only (see above) |
+| API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
+| users | `GET`/`POST /users` | `ctl users`; create: panel or `llmflow user` |
+| updates | `GET`/`POST /update` | `llmflow update` (server) |
+| modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
+| workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
+| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |
+| AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `ctl providers [kinds\|create\|edit\|models\|rm]` |
+| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `ctl connections [types\|get\|create\|edit\|rm]` |
+| projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `ctl projects [get\|create\|edit\|rename\|rm]` |
+| folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `ctl folders [create\|rename\|move\|rm]` |
+| workflows: list, create, duplicate | `GET`/`POST /workflows` | `ctl workflows [create]`; duplicate: `ctl export` + edit + `ctl apply` |
+| workflow: rename, move | `PATCH /workflows/{id}` | `ctl workflows edit\|rename\|move` |
+| workflow: delete | `DELETE /workflows/{id}` | `ctl workflows rm`, `ctl delete workflow` |
+| editor: save the canvas, patch | `PUT /graph`, `POST /patch` | `ctl apply -f` (the YAML file) |
+| editor: publish, activate | `POST /publish`, `/activate` | `ctl workflows publish\|activate\|deactivate` |
+| editor: versions, restore | `GET /versions`, `POST /versions/{v}/restore` | `ctl workflows versions\|restore` |
+| editor: run | `POST /workflows/{id}/run` | `ctl run` |
+| editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `ctl executions [stop]`, `ctl show execution`, `ctl logs` |
+| editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear` | `ctl assistant [ask\|stop\|clear]` |
+| editor: approve, answer the assistant | `POST /interactions/{id}` | `ctl interactions [approve\|reject\|answer]` |
+| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `ctl tables [get\|alter\|rm]`, `ctl apply` (`table:`) |
+| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `ctl tables rows [ls\|insert\|update\|rm]` |
+| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
+| apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
+| apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
+| activity log, CSV | `GET /audit[?format=csv]` | `ctl audit [-o csv]` |
+| live editor events | `GET /workflows/{id}/events` (SSE) | `ctl logs -f`, `ctl assistant ask` (polling) |
+
 ## App and table files
 
 A file that starts with `app:` describes an app; applying it replaces the app with
@@ -114,9 +221,9 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
 | `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
 | `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
-| `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json`; remove; apply a `route:` file |
+| `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json` (`GET /routes/{id}`); remove; apply a `route:` file |
 | `infra routes check NAME [PATH]` | a test GET through the route as a visitor would (`GET /routes/{id}/check`); fails on 400 or more |
-| `infra jobs`, `infra jobs get\|rm NAME`, `infra jobs apply -f FILE` | jobs with schedule, next and last run; YAML or `-o json`; remove (with its runs); apply a `job:` file |
+| `infra jobs`, `infra jobs get\|rm NAME`, `infra jobs apply -f FILE` | jobs with schedule, next and last run; YAML or `-o json` (`GET /jobs/{id}`); remove (with its runs); apply a `job:` file |
 | `infra jobs run NAME` | start a run; `--wait` prints its output and fails when the run fails (`--timeout`) |
 | `infra jobs runs NAME` | the last 50 runs: status, exit code, trigger, duration, error |
 | `infra jobs logs NAME [RUN]` | a run's output (default the latest); a run in progress shows its container's output so far |

@@ -19,6 +19,16 @@ func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Infra.RouteViews(list))
 }
 
+// getRoute returns one route, by id or name.
+func (s *Server) getRoute(w http.ResponseWriter, r *http.Request) {
+	rt, err := s.Infra.Route(r.Context(), wsID(r), chi.URLParam(r, "rid"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rt)
+}
+
 // saveRoute creates a route (POST) or replaces one (PUT /routes/{rid}).
 func (s *Server) saveRoute(w http.ResponseWriter, r *http.Request) {
 	var rt domain.Route

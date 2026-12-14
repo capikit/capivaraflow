@@ -49,6 +49,16 @@ func (s *Server) loadJob(w http.ResponseWriter, r *http.Request) (domain.Job, bo
 	return j, true
 }
 
+// getJob returns one job, by id or name, with its live state and last run.
+func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
+	j, err := s.Infra.Job(r.Context(), wsID(r), chi.URLParam(r, "jid"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.jobView(r, j))
+}
+
 // saveJob creates a job (POST) or replaces one (PUT /jobs/{jid}).
 func (s *Server) saveJob(w http.ResponseWriter, r *http.Request) {
 	var j domain.Job

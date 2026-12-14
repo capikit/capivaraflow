@@ -120,6 +120,11 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	return out, err
 }
 
+// Route returns a route by id or name.
+func (m *Manager) Route(ctx context.Context, ws, ref string) (domain.Route, error) {
+	return m.Store.Route(ctx, ws, ref)
+}
+
 // DeleteRoute removes a route and reloads the router.
 func (m *Manager) DeleteRoute(ctx context.Context, ws, id string) error {
 	if err := m.Store.DeleteRoute(ctx, ws, id); err != nil {
@@ -155,6 +160,11 @@ func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error)
 		m.SyncJobs(ctx)
 	}
 	return out, err
+}
+
+// Job returns a job by id or name.
+func (m *Manager) Job(ctx context.Context, ws, ref string) (domain.Job, error) {
+	return m.Store.Job(ctx, ws, ref)
 }
 
 // DeleteJob removes a job and its schedule.

@@ -632,16 +632,9 @@ stops containers to match. The YAML file's "replicas:" is the same setting.`,
 // --- routes ------------------------------------------------------------------
 
 func (c *Client) route(ctx context.Context, name string) (domain.Route, error) {
-	var list []domain.Route
-	if err := c.Do(ctx, "GET", c.ws("/routes"), nil, &list); err != nil {
-		return domain.Route{}, err
-	}
-	for _, r := range list {
-		if r.Name == name || r.ID == name {
-			return r, nil
-		}
-	}
-	return domain.Route{}, fmt.Errorf("no route named %q", name)
+	var r domain.Route
+	err := c.Do(ctx, "GET", c.ws("/routes/"+url.PathEscape(name)), nil, &r)
+	return r, err
 }
 
 func routesCmd() *cobra.Command {
@@ -747,25 +740,19 @@ type jobView struct {
 	LastRun *domain.JobRun `json:"lastRun,omitempty"`
 }
 
-// job finds a job by name or id in the list (there is no GET /jobs/{id});
-// raw is its JSON record, for read-modify-write.
+// job gets a job by name or id; raw is its JSON record, for
+// read-modify-write.
 func (c *Client) job(ctx context.Context, name string) (jobView, map[string]any, error) {
-	var raw []map[string]any
-	if err := c.Do(ctx, "GET", c.ws("/jobs"), nil, &raw); err != nil {
+	var raw map[string]any
+	if err := c.Do(ctx, "GET", c.ws("/jobs/"+url.PathEscape(name)), nil, &raw); err != nil {
 		return jobView{}, nil, err
 	}
-	for _, rec := range raw {
-		if rec["name"] != name && rec["id"] != name {
-			continue
-		}
-		var j jobView
-		b, err := json.Marshal(rec)
-		if err == nil {
-			err = json.Unmarshal(b, &j)
-		}
-		return j, rec, err
+	var j jobView
+	b, err := json.Marshal(raw)
+	if err == nil {
+		err = json.Unmarshal(b, &j)
 	}
-	return jobView{}, nil, fmt.Errorf("no job named %q", name)
+	return j, raw, err
 }
 
 func (c *Client) jobRuns(ctx context.Context, job string) ([]domain.JobRun, error) {

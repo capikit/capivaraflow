@@ -49,6 +49,7 @@ In CI and scripts, set LLMFLOW_SERVER and LLMFLOW_TOKEN instead.`,
 	}
 	root.AddCommand(loginCmd(), logoutCmd(), listCmd(), showCmd(), runCmd(), logsCmd(),
 		exportCmd(), applyCmd(), deleteCmd(), explainCmd())
+	root.AddCommand(resourceGroups()...)
 	return root
 }
 
@@ -214,6 +215,7 @@ func logoutCmd() *cobra.Command {
 type workflowSummary struct {
 	ID                 string     `json:"id"`
 	ProjectID          string     `json:"projectId"`
+	FolderID           string     `json:"folderId,omitempty"`
 	Name               string     `json:"name"`
 	Description        string     `json:"description"`
 	Active             bool       `json:"active"`

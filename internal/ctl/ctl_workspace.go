@@ -1,0 +1,1518 @@
+package ctl
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"llmflow/internal/domain"
+)
+
+// --- projects ------------------------------------------------------------------------
+
+// findProjectNamed finds a project by name or id; an empty name is the first
+// project (the one the server uses by default).
+func (c *Client) findProjectNamed(cmd *cobra.Command, name string) (project, error) {
+	ps, err := c.projects(cmd.Context())
+	if err != nil {
+		return project{}, err
+	}
+	if name == "" {
+		if len(ps) == 0 {
+			return project{}, errors.New("the workspace has no project")
+		}
+		return ps[0], nil
+	}
+	return findProject(ps, name)
+}
+
+type projectDetail struct {
+	Project   domain.Project    `json:"project"`
+	Folders   []domain.Folder   `json:"folders"`
+	Workflows []workflowSummary `json:"workflows"`
+}
+
+func (c *Client) projectDetail(cmd *cobra.Command, id string) (projectDetail, error) {
+	var d projectDetail
+	return d, c.Do(cmd.Context(), "GET", c.ws("/projects/"+url.PathEscape(id)), nil, &d)
+}
+
+// folderPath is a folder's place in its project, such as "Reports/Daily".
+func folderPath(fs []domain.Folder, id string) string {
+	byID := map[string]domain.Folder{}
+	for _, f := range fs {
+		byID[f.ID] = f
+	}
+	var parts []string
+	for seen := 0; id != "" && seen < 64; seen++ {
+		f, ok := byID[id]
+		if !ok {
+			break
+		}
+		parts = append([]string{f.Name}, parts...)
+		id = f.ParentID
+	}
+	return strings.Join(parts, "/")
+}
+
+// findFolder finds a folder of a project by id, name or path ("A/B").
+func (c *Client) findFolder(cmd *cobra.Command, projectID, ref string) (domain.Folder, error) {
+	d, err := c.projectDetail(cmd, projectID)
+	if err != nil {
+		return domain.Folder{}, err
+	}
+	var hits []domain.Folder
+	for _, f := range d.Folders {
+		if f.ID == ref {
+			return f, nil
+		}
+		if strings.EqualFold(folderPath(d.Folders, f.ID), ref) || strings.EqualFold(f.Name, ref) {
+			hits = append(hits, f)
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: llmflow ctl folders --project %q)", ref, d.Project.Name, d.Project.Name)
+	}
+	var paths []string
+	for _, h := range hits {
+		paths = append(paths, folderPath(d.Folders, h.ID))
+	}
+	return domain.Folder{}, fmt.Errorf("%d folders are named %q; use the path: %s", len(hits), ref, strings.Join(paths, ", "))
+}
+
+func projectsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "projects",
+		Aliases: []string{"project"},
+		Short:   "List projects; show, create, rename and delete them",
+		Example: `  llmflow ctl projects
+  llmflow ctl projects get Billing
+  llmflow ctl projects create Billing --description "Invoices and payments"
+  llmflow ctl projects rename Billing Finance
+  llmflow ctl projects rm Finance --yes`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return delegate(cmd, listCmd(), []string{"projects"}, map[string]string{"output": output})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.AddCommand(projectGetCmd(), projectCreateCmd(), projectEditCmd(), projectRenameCmd(), projectRemoveCmd())
+	return cmd
+}
+
+func projectGetCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "get NAME",
+		Short:   "Show a project's folders and workflows",
+		Example: `  llmflow ctl projects get Billing`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProjectNamed(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			d, err := c.projectDetail(cmd, p.ID)
+			if err != nil {
+				return err
+			}
+			if output == "json" || output == "yaml" {
+				return render(output, d, nil)
+			}
+			fmt.Printf("Project: %s (%s)\n", d.Project.Name, d.Project.ID)
+			if d.Project.Description != "" {
+				fmt.Println("Description:", d.Project.Description)
+			}
+			t := newTable()
+			t.head("WORKFLOW", "FOLDER", "STATE", "UPDATED")
+			for _, w := range d.Workflows {
+				t.row(w.Name, dash(folderPath(d.Folders, w.FolderID)), state(w), ago(w.UpdatedAt))
+			}
+			for _, f := range d.Folders {
+				if !folderUsed(d.Workflows, f.ID) {
+					t.row("-", folderPath(d.Folders, f.ID), "(empty folder)", "")
+				}
+			}
+			fmt.Println()
+			t.flush()
+			return nil
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func folderUsed(ws []workflowSummary, id string) bool {
+	for _, w := range ws {
+		if w.FolderID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func projectCreateCmd() *cobra.Command {
+	var description string
+	cmd := &cobra.Command{
+		Use:     "create NAME",
+		Short:   "Create a project",
+		Example: `  llmflow ctl projects create Billing --description "Invoices and payments"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var p domain.Project
+			if err := c.Do(cmd.Context(), "POST", c.ws("/projects"), map[string]any{"name": args[0], "description": description}, &p); err != nil {
+				return err
+			}
+			fmt.Printf("Created project %q (%s).\n", p.Name, p.ID)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&description, "description", "", "what the project is for")
+	return cmd
+}
+
+func patchProject(cmd *cobra.Command, ref string, body map[string]any, done string) error {
+	c, err := connect()
+	if err != nil {
+		return err
+	}
+	p, err := c.findProjectNamed(cmd, ref)
+	if err != nil {
+		return err
+	}
+	var out domain.Project
+	if err := c.Do(cmd.Context(), "PATCH", c.ws("/projects/"+url.PathEscape(p.ID)), body, &out); err != nil {
+		return err
+	}
+	fmt.Printf("%s project %q.\n", done, out.Name)
+	return nil
+}
+
+func projectEditCmd() *cobra.Command {
+	var name, description string
+	cmd := &cobra.Command{
+		Use:     "edit NAME",
+		Short:   "Change a project's name or description",
+		Example: `  llmflow ctl projects edit Billing --description "Invoices"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			body := map[string]any{}
+			if cmd.Flags().Changed("name") {
+				body["name"] = name
+			}
+			if cmd.Flags().Changed("description") {
+				body["description"] = description
+			}
+			if len(body) == 0 {
+				return errors.New("nothing to change: use --name or --description")
+			}
+			return patchProject(cmd, args[0], body, "Updated")
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "new name")
+	cmd.Flags().StringVar(&description, "description", "", "new description")
+	return cmd
+}
+
+func projectRenameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rename NAME NEW-NAME",
+		Short:   "Rename a project",
+		Example: `  llmflow ctl projects rename Billing Finance`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return patchProject(cmd, args[0], map[string]any{"name": args[1]}, "Renamed")
+		},
+	}
+}
+
+func projectRemoveCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:     "rm NAME",
+		Aliases: []string{"remove", "delete"},
+		Short:   "Delete a project with its folders and workflows (a workspace keeps at least one)",
+		Example: `  llmflow ctl projects rm Old --yes`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProjectNamed(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := confirmDelete(yes, "project (with its workflows)", p.Name); err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/projects/"+url.PathEscape(p.ID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted project %q.\n", p.Name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	return cmd
+}
+
+// --- folders -------------------------------------------------------------------------
+
+func foldersCmd() *cobra.Command {
+	var output, projectName string
+	cmd := &cobra.Command{
+		Use:     "folders",
+		Aliases: []string{"folder"},
+		Short:   "List a project's folders; create, rename, move and delete them",
+		Long: `Folders organise a project's workflows. --project picks the project (default:
+the first). Folders are found by id, name or path ("Reports/Daily"). Move a
+workflow into a folder with: llmflow ctl workflows move NAME --folder FOLDER.`,
+		Example: `  llmflow ctl folders --project Billing
+  llmflow ctl folders create Reports --project Billing
+  llmflow ctl folders create Daily --parent Reports
+  llmflow ctl folders rename Reports/Daily Everyday
+  llmflow ctl folders move Reports/Everyday --root
+  llmflow ctl folders rm Everyday`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProjectNamed(cmd, projectName)
+			if err != nil {
+				return err
+			}
+			d, err := c.projectDetail(cmd, p.ID)
+			if err != nil {
+				return err
+			}
+			sort.Slice(d.Folders, func(i, j int) bool {
+				return folderPath(d.Folders, d.Folders[i].ID) < folderPath(d.Folders, d.Folders[j].ID)
+			})
+			return render(output, d.Folders, func(t *table) {
+				t.head("FOLDER", "WORKFLOWS", "ID")
+				for _, f := range d.Folders {
+					n := 0
+					for _, w := range d.Workflows {
+						if w.FolderID == f.ID {
+							n++
+						}
+					}
+					t.row(folderPath(d.Folders, f.ID), fmt.Sprint(n), f.ID)
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.PersistentFlags().StringVar(&projectName, "project", "", "project (default: the first)")
+	cmd.AddCommand(folderCreateCmd(&projectName), folderRenameCmd(&projectName), folderMoveCmd(&projectName), folderRemoveCmd(&projectName))
+	return cmd
+}
+
+func folderCreateCmd(projectName *string) *cobra.Command {
+	var parent string
+	cmd := &cobra.Command{
+		Use:     "create NAME",
+		Short:   "Create a folder",
+		Example: `  llmflow ctl folders create Daily --parent Reports --project Billing`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProjectNamed(cmd, *projectName)
+			if err != nil {
+				return err
+			}
+			body := map[string]any{"name": args[0]}
+			if parent != "" {
+				f, err := c.findFolder(cmd, p.ID, parent)
+				if err != nil {
+					return err
+				}
+				body["parentId"] = f.ID
+			}
+			var f domain.Folder
+			if err := c.Do(cmd.Context(), "POST", c.ws("/projects/"+url.PathEscape(p.ID)+"/folders"), body, &f); err != nil {
+				return err
+			}
+			fmt.Printf("Created folder %q in project %q (%s).\n", f.Name, p.Name, f.ID)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&parent, "parent", "", "folder to create it in")
+	return cmd
+}
+
+func patchFolder(cmd *cobra.Command, projectName, ref string, body func(c *Client, projectID string) (map[string]any, error), done string) error {
+	c, err := connect()
+	if err != nil {
+		return err
+	}
+	p, err := c.findProjectNamed(cmd, projectName)
+	if err != nil {
+		return err
+	}
+	f, err := c.findFolder(cmd, p.ID, ref)
+	if err != nil {
+		return err
+	}
+	b, err := body(c, p.ID)
+	if err != nil {
+		return err
+	}
+	var out domain.Folder
+	if err := c.Do(cmd.Context(), "PATCH", c.ws("/projects/"+url.PathEscape(p.ID)+"/folders/"+url.PathEscape(f.ID)), b, &out); err != nil {
+		return err
+	}
+	fmt.Printf("%s folder %q.\n", done, out.Name)
+	return nil
+}
+
+func folderRenameCmd(projectName *string) *cobra.Command {
+	return &cobra.Command{
+		Use:     "rename FOLDER NEW-NAME",
+		Short:   "Rename a folder",
+		Example: `  llmflow ctl folders rename Reports Monthly --project Billing`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return patchFolder(cmd, *projectName, args[0], func(*Client, string) (map[string]any, error) {
+				return map[string]any{"name": args[1]}, nil
+			}, "Renamed")
+		},
+	}
+}
+
+func folderMoveCmd(projectName *string) *cobra.Command {
+	var parent string
+	var root bool
+	cmd := &cobra.Command{
+		Use:   "move FOLDER",
+		Short: "Move a folder into another folder, or to the top of the project",
+		Example: `  llmflow ctl folders move Daily --parent Archive
+  llmflow ctl folders move Archive/Daily --root`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if root == (parent != "") {
+				return errors.New("say where: --parent FOLDER or --root")
+			}
+			return patchFolder(cmd, *projectName, args[0], func(c *Client, pid string) (map[string]any, error) {
+				if root {
+					return map[string]any{"parentId": ""}, nil
+				}
+				f, err := c.findFolder(cmd, pid, parent)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"parentId": f.ID}, nil
+			}, "Moved")
+		},
+	}
+	cmd.Flags().StringVar(&parent, "parent", "", "folder to move it into")
+	cmd.Flags().BoolVar(&root, "root", false, "to the top of the project")
+	return cmd
+}
+
+func folderRemoveCmd(projectName *string) *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm FOLDER",
+		Aliases: []string{"remove", "delete"},
+		Short:   "Delete an empty folder",
+		Example: `  llmflow ctl folders rm Reports/Old`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProjectNamed(cmd, *projectName)
+			if err != nil {
+				return err
+			}
+			f, err := c.findFolder(cmd, p.ID, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/projects/"+url.PathEscape(p.ID)+"/folders/"+url.PathEscape(f.ID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted folder %q.\n", f.Name)
+			return nil
+		},
+	}
+}
+
+// --- connections (credentials) --------------------------------------------------------
+
+type credentialType struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName"`
+	Fields      []struct {
+		Name        string `json:"name"`
+		Label       string `json:"label"`
+		Type        string `json:"type"`
+		Required    bool   `json:"required"`
+		Secret      bool   `json:"secret"`
+		Description string `json:"description"`
+		Default     any    `json:"default"`
+	} `json:"fields"`
+}
+
+func (c *Client) credentialType(cmd *cobra.Command, name string) (credentialType, error) {
+	var ts []credentialType
+	if err := c.Do(cmd.Context(), "GET", "/credential-types", nil, &ts); err != nil {
+		return credentialType{}, err
+	}
+	for _, t := range ts {
+		if strings.EqualFold(t.Name, name) {
+			return t, nil
+		}
+	}
+	return credentialType{}, fmt.Errorf("no connection type %q (see: llmflow ctl connections types)", name)
+}
+
+func (c *Client) findConnection(cmd *cobra.Command, ref string) (domain.Credential, error) {
+	var list []domain.Credential
+	if err := c.Do(cmd.Context(), "GET", c.ws("/credentials"), nil, &list); err != nil {
+		return domain.Credential{}, err
+	}
+	var hits []domain.Credential
+	for _, x := range list {
+		if x.ID == ref {
+			return x, nil
+		}
+		if strings.EqualFold(x.Name, ref) {
+			hits = append(hits, x)
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return domain.Credential{}, fmt.Errorf("no connection named %q (see: llmflow ctl connections)", ref)
+	}
+	var ids []string
+	for _, h := range hits {
+		ids = append(ids, h.ID)
+	}
+	return domain.Credential{}, fmt.Errorf("%d connections are named %q; use the id: %s", len(hits), ref, strings.Join(ids, ", "))
+}
+
+func connectionsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "connections",
+		Aliases: []string{"connection", "credentials", "creds"},
+		Short:   "List connections (saved credentials); create, edit and delete them",
+		Long: `Connections keep the credentials steps use, encrypted on the server. Secret
+values are never printed: not by get, not after create or edit.
+
+Give values with --set FIELD=VALUE, from a JSON or YAML file (--from-file,
+"-" for standard input) or, on a terminal, at the prompt: required fields
+left out are asked for, secret ones without echo. --ask FIELD asks for one
+field. Prefer the file or the prompt for secrets: flags can stay in the shell
+history.`,
+		Example: `  llmflow ctl connections
+  llmflow ctl connections types
+  llmflow ctl connections create httpBearer --name "Billing API"        # asks for the token
+  llmflow ctl connections create httpBasic --name Jira --set user=bot --from-file jira-secret.yaml
+  pass show jira | llmflow ctl connections edit Jira --stdin-field password
+  llmflow ctl connections get "Billing API"
+  llmflow ctl connections rm Jira --yes`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return delegate(cmd, listCmd(), []string{"connections"}, map[string]string{"output": output})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd())
+	return cmd
+}
+
+func connectionTypesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "types [TYPE]",
+		Short: "List connection types, or one type's fields (* secret, ! required)",
+		Example: `  llmflow ctl connections types
+  llmflow ctl connections types httpBasic`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				ct, err := c.credentialType(cmd, args[0])
+				if err != nil {
+					return err
+				}
+				return render(output, ct, func(t *table) {
+					t.head("FIELD", "LABEL", "REQUIRED", "SECRET", "DESCRIPTION")
+					for _, f := range ct.Fields {
+						t.row(f.Name, f.Label, yesNo(f.Required), yesNo(f.Secret), dash(f.Description))
+					}
+				})
+			}
+			var ts []credentialType
+			if err := c.Do(cmd.Context(), "GET", "/credential-types", nil, &ts); err != nil {
+				return err
+			}
+			return render(output, ts, func(t *table) {
+				t.head("TYPE", "NAME", "FIELDS")
+				for _, x := range ts {
+					var fs []string
+					for _, f := range x.Fields {
+						n := f.Name
+						if f.Secret {
+							n += "*"
+						}
+						if f.Required {
+							n += "!"
+						}
+						fs = append(fs, n)
+					}
+					t.row(x.Name, x.DisplayName, strings.Join(fs, " "))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func connectionGetCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "get NAME",
+		Short:   "Show a connection's type and non-secret fields (secrets show as set or not)",
+		Example: `  llmflow ctl connections get "Billing API"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			var out struct {
+				Credential domain.Credential `json:"credential"`
+				Fields     map[string]any    `json:"fields"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws("/credentials/"+url.PathEscape(cred.ID)), nil, &out); err != nil {
+				return err
+			}
+			return render(output, out, func(t *table) {
+				t.row("Name:", out.Credential.Name)
+				t.row("ID:", out.Credential.ID)
+				t.row("Type:", out.Credential.Type)
+				t.row("Updated:", ago(out.Credential.UpdatedAt))
+				for _, k := range sortedKeys(out.Fields) {
+					t.row(k+":", fmt.Sprint(out.Fields[k])) // secrets come masked from the server
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+// connectionSaveCmd is `create TYPE` (create) or `edit NAME`.
+func connectionSaveCmd(create bool) *cobra.Command {
+	var name, file, stdinField string
+	var sets, ask []string
+	use, short := "edit NAME", "Change a connection's name or fields (fields left out keep their value)"
+	example := `  llmflow ctl connections edit Jira --set user=bot2
+  llmflow ctl connections edit Jira --ask password
+  llmflow ctl connections edit Jira --name "Jira cloud"`
+	if create {
+		use, short = "create TYPE", "Create a connection of a type (see: llmflow ctl connections types)"
+		example = `  llmflow ctl connections create httpBearer --name "Billing API"
+  llmflow ctl connections create httpBasic --name Jira --set user=bot --ask password
+  llmflow ctl connections create httpHeader --name X --from-file header.yaml
+  printf %s "$TOKEN" | llmflow ctl connections create httpBearer --name CI --stdin-field token`
+	}
+	cmd := &cobra.Command{
+		Use:     use,
+		Short:   short,
+		Example: example,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var cred domain.Credential
+			typeName := args[0]
+			if !create {
+				if cred, err = c.findConnection(cmd, args[0]); err != nil {
+					return err
+				}
+				typeName = cred.Type
+			}
+			ct, err := c.credentialType(cmd, typeName)
+			if err != nil {
+				return err
+			}
+			secret, known := map[string]bool{}, map[string]bool{}
+			for _, f := range ct.Fields {
+				secret[f.Name], known[f.Name] = f.Secret, true
+			}
+			data := map[string]any{}
+			if file != "" {
+				if file == "-" && stdinField != "" {
+					return errors.New("standard input can feed --from-file or --stdin-field, not both")
+				}
+				doc, err := readDoc("", file)
+				if err != nil {
+					return err
+				}
+				m, ok := doc.(map[string]any)
+				if !ok {
+					return errors.New("the file must hold FIELD: VALUE pairs")
+				}
+				for k, v := range m {
+					data[k] = v
+				}
+			}
+			flagged, err := keyValues(sets, true)
+			if err != nil {
+				return err
+			}
+			warned := false
+			for k, v := range flagged {
+				if secret[k] && !warned {
+					fmt.Fprintln(os.Stderr, historyWarning)
+					warned = true
+				}
+				data[k] = v
+			}
+			if stdinField != "" {
+				b, err := readInput("-")
+				if err != nil {
+					return err
+				}
+				data[stdinField] = strings.TrimRight(string(b), "\r\n")
+			}
+			toAsk := append([]string{}, ask...)
+			if create {
+				for _, f := range ct.Fields {
+					if _, ok := data[f.Name]; !ok && f.Required && !contains(toAsk, f.Name) {
+						toAsk = append(toAsk, f.Name)
+					}
+				}
+			}
+			for _, k := range toAsk {
+				if !known[k] {
+					return fmt.Errorf("type %s has no field %q (see: llmflow ctl connections types %s)", ct.Name, k, ct.Name)
+				}
+				label := labelOf(ct, k)
+				var v string
+				if secret[k] {
+					v, err = readHidden(label)
+				} else {
+					v, err = readLine(label)
+				}
+				if err != nil {
+					return fmt.Errorf("%w (missing required field %q)", err, k)
+				}
+				data[k] = v
+			}
+			for k := range data {
+				if !known[k] {
+					return fmt.Errorf("type %s has no field %q (see: llmflow ctl connections types %s)", ct.Name, k, ct.Name)
+				}
+			}
+			if create {
+				var out domain.Credential
+				if err := c.Do(cmd.Context(), "POST", c.ws("/credentials"), map[string]any{"name": name, "type": ct.Name, "data": data}, &out); err != nil {
+					return err
+				}
+				fmt.Printf("Created connection %q (%s, %s).\n", out.Name, out.Type, out.ID)
+				return nil
+			}
+			body := map[string]any{"name": name}
+			if len(data) > 0 {
+				body["data"] = data
+			}
+			if name == "" && len(data) == 0 {
+				return errors.New("nothing to change: use --name, --set, --ask, --from-file or --stdin-field")
+			}
+			if err := c.Do(cmd.Context(), "PATCH", c.ws("/credentials/"+url.PathEscape(cred.ID)), body, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Updated connection %q (fields: %s).\n", cred.Name, strings.Join(sortedKeys(data), ", "))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "connection name")
+	cmd.Flags().StringArrayVar(&sets, "set", nil, "FIELD=VALUE (repeat; secrets here can end up in the shell history)")
+	cmd.Flags().StringArrayVar(&ask, "ask", nil, "FIELD to type at a prompt (secret fields without echo; repeat)")
+	cmd.Flags().StringVar(&file, "from-file", "", "JSON or YAML file of FIELD: VALUE; - for standard input")
+	cmd.Flags().StringVar(&stdinField, "stdin-field", "", "read this FIELD's value from standard input")
+	return cmd
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func labelOf(ct credentialType, field string) string {
+	for _, f := range ct.Fields {
+		if f.Name == field && f.Label != "" {
+			return f.Label + " (" + f.Name + ")"
+		}
+	}
+	return field
+}
+
+func connectionRemoveCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:     "rm NAME",
+		Aliases: []string{"remove", "delete"},
+		Short:   "Delete a connection (steps that use it stop working)",
+		Example: `  llmflow ctl connections rm Jira --yes`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := confirmDelete(yes, "connection", cred.Name); err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/credentials/"+url.PathEscape(cred.ID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Deleted connection %q.\n", cred.Name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	return cmd
+}
+
+// --- AI providers ----------------------------------------------------------------------
+
+type providerView struct {
+	ID           string `json:"id"`
+	Kind         string `json:"kind"`
+	Name         string `json:"name"`
+	DefaultModel string `json:"defaultModel"`
+	FromEnv      bool   `json:"fromEnv"`
+	BaseURL      string `json:"baseUrl"`
+	Access       string `json:"access"`
+	Installed    *bool  `json:"installed,omitempty"`
+}
+
+func (c *Client) findProvider(cmd *cobra.Command, ref string) (providerView, error) {
+	var list []providerView
+	if err := c.Do(cmd.Context(), "GET", c.ws("/providers"), nil, &list); err != nil {
+		return providerView{}, err
+	}
+	for _, p := range list {
+		if p.ID == ref || strings.EqualFold(p.Name, ref) {
+			return p, nil
+		}
+	}
+	return providerView{}, fmt.Errorf("no AI provider named %q (see: llmflow ctl providers)", ref)
+}
+
+func providersCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "providers",
+		Aliases: []string{"provider", "llm"},
+		Short:   "List AI providers; add, edit and remove them, list their models",
+		Long: `AI providers are the model services the assistant and AI steps use. The API
+key is read from a file, standard input or a prompt without echo, and never
+printed. Providers set by the server's environment (FROM ENV) cannot be
+changed here.`,
+		Example: `  llmflow ctl providers
+  llmflow ctl providers kinds
+  llmflow ctl providers create anthropic --model claude-opus-5-5     # asks for the key
+  llmflow ctl providers create ollama --base-url http://gpu:11434
+  llmflow ctl providers models Claude
+  llmflow ctl providers rm Claude --yes`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var list []providerView
+			if err := c.Do(cmd.Context(), "GET", c.ws("/providers"), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("NAME", "KIND", "MODEL", "ADDRESS", "FROM ENV")
+				for _, p := range list {
+					t.row(p.Name, p.Kind, dash(p.DefaultModel), dash(p.BaseURL), yesNo(p.FromEnv))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.AddCommand(providerKindsCmd(), providerSaveCmd(true), providerSaveCmd(false), providerModelsCmd(), providerRemoveCmd())
+	return cmd
+}
+
+type providerKind struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Access    string `json:"access"`
+	Key       string `json:"key"`
+	BaseURL   string `json:"baseUrl"`
+	ModelHint string `json:"modelHint"`
+	Installed *bool  `json:"installed"`
+}
+
+func providerKindsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "kinds",
+		Short:   "List the kinds of provider and what each needs",
+		Example: `  llmflow ctl providers kinds`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var ks []providerKind
+			if err := c.Do(cmd.Context(), "GET", "/provider-kinds", nil, &ks); err != nil {
+				return err
+			}
+			return render(output, ks, func(t *table) {
+				t.head("KIND", "NAME", "API KEY", "ADDRESS", "MODEL HINT")
+				for _, k := range ks {
+					t.row(k.Kind, k.Name, k.Key, k.BaseURL, dash(k.ModelHint))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+// providerSaveCmd is `create KIND` or `edit NAME`.
+func providerSaveCmd(create bool) *cobra.Command {
+	var name, baseURL, model, keyFile string
+	var askKey bool
+	use, short := "edit NAME", "Change a provider's name, address, default model or API key"
+	example := `  llmflow ctl providers edit Claude --model claude-sonnet-5-5
+  llmflow ctl providers edit Claude --ask-key
+  llmflow ctl providers edit Claude --api-key-file ~/.secrets/anthropic`
+	if create {
+		use, short = "create KIND", "Add an AI provider (see: llmflow ctl providers kinds)"
+		example = `  llmflow ctl providers create anthropic --name Claude
+  printf %s "$OPENAI_KEY" | llmflow ctl providers create openai --api-key-file -
+  llmflow ctl providers create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
+	}
+	cmd := &cobra.Command{
+		Use:     use,
+		Short:   short,
+		Example: example,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var key *string
+			if keyFile != "" {
+				b, err := readInput(keyFile)
+				if err != nil {
+					return err
+				}
+				k := strings.TrimSpace(string(b))
+				key = &k
+			}
+			if create && key == nil && !askKey {
+				var ks []providerKind
+				if err := c.Do(cmd.Context(), "GET", "/provider-kinds", nil, &ks); err != nil {
+					return err
+				}
+				for _, k := range ks {
+					if k.Kind == args[0] && k.Key == "required" {
+						askKey = true
+					}
+				}
+			}
+			if askKey && key == nil {
+				k, err := readHidden("API key")
+				if err != nil {
+					return err
+				}
+				k = strings.TrimSpace(k)
+				key = &k
+			}
+			if create {
+				body := map[string]any{"kind": args[0], "name": name, "baseUrl": baseURL, "defaultModel": model}
+				if key != nil {
+					body["apiKey"] = *key
+				}
+				var p domain.LLMProvider
+				if err := c.Do(cmd.Context(), "POST", c.ws("/providers"), body, &p); err != nil {
+					return err
+				}
+				fmt.Printf("Added provider %q (%s).\n", p.Name, p.Kind)
+				return nil
+			}
+			p, err := c.findProvider(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if p.FromEnv {
+				return fmt.Errorf("%q comes from the server's environment; change it there", p.Name)
+			}
+			// The API replaces the address and the model with what it gets, so
+			// send the current values for what is not being changed.
+			body := map[string]any{"name": name, "baseUrl": p.BaseURL, "defaultModel": p.DefaultModel}
+			if cmd.Flags().Changed("base-url") {
+				body["baseUrl"] = baseURL
+			}
+			if cmd.Flags().Changed("model") {
+				body["defaultModel"] = model
+			}
+			if key != nil {
+				body["apiKey"] = *key
+			}
+			if err := c.Do(cmd.Context(), "PATCH", c.ws("/providers/"+url.PathEscape(p.ID)), body, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Updated provider %q.\n", p.Name)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "display name (default: the kind's)")
+	cmd.Flags().StringVar(&baseURL, "base-url", "", "address of the service (for Ollama and OpenAI-compatible)")
+	cmd.Flags().StringVar(&model, "model", "", "default model")
+	cmd.Flags().StringVar(&keyFile, "api-key-file", "", "file holding the API key; - for standard input")
+	cmd.Flags().BoolVar(&askKey, "ask-key", false, "type the API key at a prompt, without echo")
+	return cmd
+}
+
+func providerModelsCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "models NAME",
+		Short:   "List the models a provider offers",
+		Example: `  llmflow ctl providers models Claude`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProvider(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			var out struct {
+				Models  []any  `json:"models"`
+				Default string `json:"default"`
+			}
+			if err := c.Do(cmd.Context(), "GET", c.ws("/providers/"+url.PathEscape(p.ID)+"/models"), nil, &out); err != nil {
+				return err
+			}
+			return render(output, out, func(t *table) {
+				t.head("MODEL", "DEFAULT")
+				for _, m := range out.Models {
+					id := fmt.Sprint(m)
+					if mm, ok := m.(map[string]any); ok {
+						id = fmt.Sprint(mm["id"])
+					}
+					d := ""
+					if id == out.Default {
+						d = "*"
+					}
+					t.row(id, d)
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func providerRemoveCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:     "rm NAME",
+		Aliases: []string{"remove", "delete"},
+		Short:   "Remove an AI provider and its saved key",
+		Example: `  llmflow ctl providers rm Claude --yes`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			p, err := c.findProvider(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if p.FromEnv {
+				return fmt.Errorf("%q comes from the server's environment; remove it there", p.Name)
+			}
+			if err := confirmDelete(yes, "AI provider", p.Name); err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/providers/"+url.PathEscape(p.ID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Removed provider %q.\n", p.Name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	return cmd
+}
+
+// --- members ----------------------------------------------------------------------------
+
+func (c *Client) findMember(cmd *cobra.Command, ref string) (domain.Member, error) {
+	var ms []domain.Member
+	if err := c.Do(cmd.Context(), "GET", c.ws("/members"), nil, &ms); err != nil {
+		return domain.Member{}, err
+	}
+	for _, m := range ms {
+		if m.UserID == ref || (m.User != nil && (strings.EqualFold(m.User.Email, ref) || strings.EqualFold(m.User.Name, ref))) {
+			return m, nil
+		}
+	}
+	return domain.Member{}, fmt.Errorf("no member %q (see: llmflow ctl members)", ref)
+}
+
+func membersCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "members",
+		Aliases: []string{"member"},
+		Short:   "List the workspace's members; add them, change their role, remove them",
+		Long: `Roles: admin (everything but owning), editor (workflows, tables, apps,
+infrastructure), viewer (read only). The account must exist first (an
+administrator creates it in the panel or with llmflow user on the server).`,
+		Example: `  llmflow ctl members
+  llmflow ctl members add ana@example.com --role editor
+  llmflow ctl members set-role ana@example.com viewer
+  llmflow ctl members rm ana@example.com`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var ms []domain.Member
+			if err := c.Do(cmd.Context(), "GET", c.ws("/members"), nil, &ms); err != nil {
+				return err
+			}
+			return render(output, ms, func(t *table) {
+				t.head("EMAIL", "NAME", "ROLE", "SINCE")
+				for _, m := range ms {
+					email, name := m.UserID, "-"
+					if m.User != nil {
+						email, name = m.User.Email, m.User.Name
+					}
+					t.row(email, name, string(m.Role), ago(m.CreatedAt))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	var role string
+	add := &cobra.Command{
+		Use:     "add EMAIL",
+		Short:   "Add an existing account to the workspace",
+		Example: `  llmflow ctl members add ana@example.com --role editor`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/members"), map[string]any{"email": args[0], "role": role}, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Added %s as %s.\n", args[0], role)
+			return nil
+		},
+	}
+	add.Flags().StringVar(&role, "role", "editor", "admin, editor or viewer")
+	setRole := &cobra.Command{
+		Use:     "set-role MEMBER ROLE",
+		Short:   "Change a member's role (admin, editor or viewer)",
+		Example: `  llmflow ctl members set-role ana@example.com viewer`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			m, err := c.findMember(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "PATCH", c.ws("/members/"+url.PathEscape(m.UserID)), map[string]any{"role": args[1]}, nil); err != nil {
+				return err
+			}
+			fmt.Printf("%s is now %s.\n", args[0], args[1])
+			return nil
+		},
+	}
+	var yes bool
+	rm := &cobra.Command{
+		Use:     "rm MEMBER",
+		Aliases: []string{"remove"},
+		Short:   "Remove a member from the workspace (the account stays)",
+		Example: `  llmflow ctl members rm ana@example.com --yes`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			m, err := c.findMember(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := confirmDelete(yes, "member", args[0]); err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/members/"+url.PathEscape(m.UserID)), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Removed %s from the workspace.\n", args[0])
+			return nil
+		},
+	}
+	rm.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	cmd.AddCommand(add, setRole, rm)
+	return cmd
+}
+
+// --- API keys, modules, workspaces, users, audit ------------------------------------
+
+func keysCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "keys",
+		Aliases: []string{"key", "api-keys"},
+		Short:   "List your API keys (create and revoke them in the panel)",
+		Long: `Lists the API keys of the account this login acts as. Only the start of each
+key is kept by the server. An API key cannot create or revoke keys: that
+needs a person signed in to the panel (Settings > API keys), so a leaked key
+cannot mint more.`,
+		Example: `  llmflow ctl keys`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var ks []struct {
+				ID         string     `json:"id"`
+				Name       string     `json:"name"`
+				Prefix     string     `json:"prefix"`
+				Scopes     []string   `json:"scopes"`
+				ReadOnly   bool       `json:"readOnly"`
+				LastUsedAt *time.Time `json:"lastUsedAt"`
+				CreatedAt  time.Time  `json:"createdAt"`
+			}
+			if err := c.Do(cmd.Context(), "GET", "/api-keys", nil, &ks); err != nil {
+				return err
+			}
+			return render(output, ks, func(t *table) {
+				t.head("NAME", "STARTS WITH", "FOR", "READ ONLY", "LAST USED", "CREATED")
+				for _, k := range ks {
+					last := "never"
+					if k.LastUsedAt != nil {
+						last = ago(*k.LastUsedAt)
+					}
+					t.row(k.Name, k.Prefix+"…", strings.Join(k.Scopes, ","), yesNo(k.ReadOnly), last, ago(k.CreatedAt))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func modulesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "modules",
+		Aliases: []string{"module"},
+		Short:   "List installed node modules (install and remove them in the panel)",
+		Long: `Node modules add step types and connection types for the whole server.
+Installing and removing one needs an instance administrator signed in to the
+panel (Settings > Modules); an API key cannot, so a leaked key cannot add
+code to the server.`,
+		Example: `  llmflow ctl modules`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var ms []struct {
+				Module  string   `json:"module"`
+				Version string   `json:"version"`
+				Name    string   `json:"name"`
+				Hosts   []string `json:"hosts"`
+				Nodes   []string `json:"nodes"`
+				Source  string   `json:"source"`
+				Error   string   `json:"error"`
+			}
+			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
+				return err
+			}
+			return render(output, ms, func(t *table) {
+				t.head("MODULE", "VERSION", "NAME", "STEPS", "REACHES", "STATE")
+				for _, m := range ms {
+					st := "loaded"
+					if m.Error != "" {
+						st = "error: " + m.Error
+					}
+					t.row(m.Module, m.Version, m.Name, strconv.Itoa(len(m.Nodes)), dash(strings.Join(m.Hosts, ",")), st)
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func workspacesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "workspaces",
+		Aliases: []string{"workspace", "ws"},
+		Short:   "List your workspaces (* is the one in use); create one",
+		Example: `  llmflow ctl workspaces
+  llmflow ctl workspaces create Marketing
+  llmflow ctl login --server URL --workspace Marketing   # switch`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var wss []workspace
+			if err := c.Do(cmd.Context(), "GET", "/workspaces", nil, &wss); err != nil {
+				return err
+			}
+			return render(output, wss, func(t *table) {
+				t.head("", "NAME", "ROLE", "ID")
+				for _, w := range wss {
+					cur := ""
+					if w.ID == c.Workspace {
+						cur = "*"
+					}
+					t.row(cur, w.Name, w.Role, w.ID)
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	cmd.AddCommand(&cobra.Command{
+		Use:     "create NAME",
+		Short:   "Create a workspace (you own it)",
+		Example: `  llmflow ctl workspaces create Marketing`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var w workspace
+			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
+				return err
+			}
+			fmt.Printf("Created workspace %q (%s). Switch to it with: llmflow ctl login --server %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
+			return nil
+		},
+	})
+	return cmd
+}
+
+func usersCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "users",
+		Aliases: []string{"user"},
+		Short:   "List the server's accounts (instance administrators)",
+		Long: `Lists every account of the server; only instance administrators may. Accounts
+are created in the panel, or on the server itself with "llmflow user".`,
+		Example: `  llmflow ctl users`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var us []domain.User
+			if err := c.Do(cmd.Context(), "GET", "/users", nil, &us); err != nil {
+				return err
+			}
+			return render(output, us, func(t *table) {
+				t.head("EMAIL", "NAME", "ADMIN", "CREATED")
+				for _, u := range us {
+					t.row(u.Email, u.Name, yesNo(u.IsAdmin), ago(u.CreatedAt))
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+func auditCmd() *cobra.Command {
+	var output, projectName, workflowName, action, actor string
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "audit",
+		Short: "Show the workspace's activity log (admins)",
+		Example: `  llmflow ctl audit --limit 20
+  llmflow ctl audit --action credential. -o json
+  llmflow ctl audit --workflow "Daily report"
+  llmflow ctl audit -o csv > audit.csv`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			q := url.Values{}
+			if limit > 0 {
+				q.Set("limit", strconv.Itoa(limit))
+			}
+			if action != "" {
+				q.Set("action", action)
+			}
+			if actor != "" {
+				q.Set("actor", actor)
+			}
+			if projectName != "" {
+				p, err := c.findProjectNamed(cmd, projectName)
+				if err != nil {
+					return err
+				}
+				q.Set("projectId", p.ID)
+			}
+			if workflowName != "" {
+				wf, err := c.findWorkflow(cmd.Context(), workflowName)
+				if err != nil {
+					return err
+				}
+				q.Set("workflowId", wf.ID)
+			}
+			if output == "csv" {
+				q.Set("format", "csv")
+				var data []byte
+				if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &data); err != nil {
+					return err
+				}
+				_, err = os.Stdout.Write(data)
+				return err
+			}
+			var list []domain.AuditEvent
+			if err := c.Do(cmd.Context(), "GET", c.ws("/audit?"+q.Encode()), nil, &list); err != nil {
+				return err
+			}
+			return render(output, list, func(t *table) {
+				t.head("WHEN", "WHO", "VIA", "ACTION", "TARGET")
+				for _, e := range list {
+					who := e.UserName
+					if who == "" {
+						who = e.Actor
+					}
+					target := e.TargetName
+					if target == "" {
+						target = e.Target
+					}
+					t.row(e.CreatedAt.Local().Format("2006-01-02 15:04:05"), dash(who), dash(e.Via), e.Action, dash(target))
+				}
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json, yaml or csv")
+	cmd.Flags().StringVar(&projectName, "project", "", "only this project")
+	cmd.Flags().StringVar(&workflowName, "workflow", "", "only this workflow")
+	cmd.Flags().StringVar(&action, "action", "", "only actions starting with this (e.g. workflow. or credential.create)")
+	cmd.Flags().StringVar(&actor, "actor", "", "only this actor")
+	cmd.Flags().IntVar(&limit, "limit", 50, "most entries")
+	return cmd
+}
+
+func whoamiCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "whoami",
+		Short:   "Show the account, server and workspace this login uses",
+		Example: `  llmflow ctl whoami`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var me struct {
+				User       domain.User `json:"user"`
+				Workspaces []workspace `json:"workspaces"`
+			}
+			if err := c.Do(cmd.Context(), "GET", "/auth/me", nil, &me); err != nil {
+				return err
+			}
+			return render(output, me, func(t *table) {
+				t.row("Server:", c.Server)
+				t.row("Account:", fmt.Sprintf("%s <%s>", me.User.Name, me.User.Email))
+				if me.User.IsAdmin {
+					t.row("Administrator:", "yes")
+				}
+				for _, w := range me.Workspaces {
+					if w.ID == c.Workspace {
+						t.row("Workspace:", fmt.Sprintf("%s (%s)", w.Name, w.Role))
+					}
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
