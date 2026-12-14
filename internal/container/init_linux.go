@@ -17,8 +17,6 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
-
-	"llmflow/internal/oci"
 )
 
 // InitArg is the hidden first argument that turns the llmflow binary into a
@@ -78,7 +76,7 @@ func InitMain(dir string) {
 			err = chownTree(strings.TrimPrefix(dir, helperChown))
 		case strings.HasPrefix(dir, helperUnpack):
 			// Root of the namespace keeps every file's owner.
-			err = oci.ApplyDiff(strings.TrimPrefix(dir, helperUnpack), os.Stdin, "", true, nil)
+			err = unpackLayer(strings.TrimPrefix(dir, helperUnpack), os.Stdin)
 		default:
 			err = fmt.Errorf("unknown helper %q", dir)
 		}

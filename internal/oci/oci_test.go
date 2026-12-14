@@ -67,61 +67,17 @@ func layer(t *testing.T, es ...entry) *bytes.Buffer {
 	return &b
 }
 
-func TestApplyLayersWhiteoutsAndLinks(t *testing.T) {
-	root := t.TempDir()
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(applyLayer(root, layer(t,
-		entry{name: "usr/", typ: tar.TypeDir},
-		entry{name: "usr/lib/", typ: tar.TypeDir},
-		entry{name: "lib", typ: tar.TypeSymlink, link: "usr/lib"},
-		entry{name: "etc/", typ: tar.TypeDir},
-		entry{name: "etc/a", body: "a"},
-		entry{name: "etc/b", body: "b"},
-		entry{name: "data/", typ: tar.TypeDir},
-		entry{name: "data/old", body: "old"},
-	), "", false))
-	// A later layer writes through the /lib symlink, deletes a file and
-	// makes /data opaque (with its new entry listed before the marker).
-	must(applyLayer(root, layer(t,
-		entry{name: "lib/libx.so", body: "x"},
-		entry{name: "etc/.wh.a"},
-		entry{name: "data/new", body: "new"},
-		entry{name: "data/.wh..wh..opq"},
-		entry{name: "etc/hard", typ: tar.TypeLink, link: "etc/b"},
-	), "", false))
-	if b, _ := os.ReadFile(filepath.Join(root, "usr/lib/libx.so")); string(b) != "x" {
-		t.Fatal("write through symlink failed")
-	}
-	if _, err := os.Stat(filepath.Join(root, "etc/a")); !os.IsNotExist(err) {
-		t.Fatal("whiteout ignored")
-	}
-	if _, err := os.Stat(filepath.Join(root, "data/old")); !os.IsNotExist(err) {
-		t.Fatal("opaque dir kept lower content")
-	}
-	if b, _ := os.ReadFile(filepath.Join(root, "data/new")); string(b) != "new" {
-		t.Fatal("opaque dir lost this layer's content")
-	}
-	if b, _ := os.ReadFile(filepath.Join(root, "etc/hard")); string(b) != "b" {
-		t.Fatal("hard link")
-	}
-}
-
 func TestLayersCannotEscapeRoot(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "root")
 	os.Mkdir(root, 0o755)
-	err := applyLayer(root, layer(t,
+	err := ApplyDiff(root, layer(t,
 		entry{name: "../../outside", body: "x"},
 		entry{name: "esc", typ: tar.TypeSymlink, link: "/../../.."},
 		entry{name: "esc/pwned", body: "x"},
 		entry{name: "rel", typ: tar.TypeSymlink, link: "../../.."},
 		entry{name: "rel/pwned2", body: "x"},
-	), "", false)
+	), "", false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

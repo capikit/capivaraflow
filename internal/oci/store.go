@@ -54,8 +54,9 @@ type Store struct {
 
 	// Unpack writes a plain layer tar into an empty directory. The default
 	// unpacks in this process; the container engine replaces it to unpack
-	// inside its user namespace, where file owners can be kept.
-	Unpack func(dir string, r io.Reader, lower func(p string) (string, bool)) error
+	// inside its user namespace, where file owners can be kept. lowers are
+	// the layers below it, top first (for hard links to their files).
+	Unpack func(dir string, r io.Reader, lowers []string) error
 	// RemoveTree deletes a directory (files of other container users need
 	// the engine's namespace).
 	RemoveTree func(dir string) error
@@ -76,8 +77,8 @@ func NewStore(root string) (*Store, error) {
 		}
 	}
 	s := &Store{root: root, chown: os.Geteuid() == 0, locks: map[string]*sync.Mutex{}}
-	s.Unpack = func(dir string, r io.Reader, lower func(string) (string, bool)) error {
-		return ApplyDiff(dir, r, "", s.chown, lower)
+	s.Unpack = func(dir string, r io.Reader, lowers []string) error {
+		return ApplyDiff(dir, r, "", s.chown, lowers)
 	}
 	s.RemoveTree = removeAll
 	return s, nil
@@ -253,17 +254,7 @@ func (s *Store) ensureLayer(below []string, diffID string, d Descriptor, open fu
 		return "", 0, err
 	}
 	lowers := s.lowersOf(below)
-	lower := func(p string) (string, bool) {
-		for _, dir := range lowers {
-			if q, err := secureJoin(dir, p); err == nil {
-				if fi, err := os.Lstat(q); err == nil && fi.Mode().IsRegular() {
-					return q, true
-				}
-			}
-		}
-		return "", false
-	}
-	if err := s.Unpack(fsDir, diff, lower); err != nil {
+	if err := s.Unpack(fsDir, diff, lowers); err != nil {
 		return "", 0, err
 	}
 	if err := diff.check(); err != nil {

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"llmflow/internal/oci"
 )
 
 // idMap is how users inside containers map to users on the server.
@@ -204,6 +206,19 @@ func probeIDs() error {
 		return fmt.Errorf("setuid: %w", err)
 	}
 	return nil
+}
+
+// unpackLayer (helper mode, inside the namespace) unpacks the layer r
+// (stdin) into the first directory of arg, one per line, the others being
+// the layers below it. Root of the namespace keeps every file's owner.
+func unpackLayer(arg string, r io.Reader) error {
+	dirs := strings.Split(arg, "\n")
+	for _, d := range dirs {
+		if !filepath.IsAbs(d) {
+			return fmt.Errorf("not an absolute path: %q", d)
+		}
+	}
+	return oci.ApplyDiff(dirs[0], r, "", true, dirs[1:])
 }
 
 // removeAll deletes a tree inside the namespace, where root may change and

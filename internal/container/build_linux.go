@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"llmflow/internal/build"
@@ -719,7 +718,7 @@ func copyMerged(lowers []string, src, layer, dest string, dirDest bool) error {
 			return err
 		}
 		if fi, err := os.Lstat(q); err == nil {
-			if isWhiteout(fi) {
+			if oci.IsWhiteout(q, fi) {
 				break
 			}
 			top = q
@@ -749,7 +748,7 @@ func copyMerged(lowers []string, src, layer, dest string, dirDest bool) error {
 			break
 		}
 		stack = append(stack, q)
-		if isOpaque(q) {
+		if oci.IsOpaque(q) {
 			break
 		}
 	}
@@ -761,11 +760,11 @@ func copyMerged(lowers []string, src, layer, dest string, dirDest bool) error {
 			}
 			rel, _ := filepath.Rel(stack[i], p)
 			t := filepath.Join(target, rel)
-			if isWhiteout(fi) {
+			if oci.IsWhiteout(p, fi) {
 				_ = os.RemoveAll(t)
 				return nil
 			}
-			if fi.IsDir() && rel != "." && isOpaque(p) {
+			if fi.IsDir() && rel != "." && oci.IsOpaque(p) {
 				_ = os.RemoveAll(t)
 			}
 			switch {
@@ -785,20 +784,6 @@ func copyMerged(lowers []string, src, layer, dest string, dirDest bool) error {
 		}
 	}
 	return nil
-}
-
-func isWhiteout(fi os.FileInfo) bool {
-	if fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && st.Rdev == 0
-}
-
-func isOpaque(dir string) bool {
-	b := make([]byte, 4)
-	n, err := syscall.Getxattr(dir, "user.overlay.opaque", b)
-	return err == nil && string(b[:n]) == "y"
 }
 
 // chownTree (helper mode, inside the namespace) sets a layer's owners.

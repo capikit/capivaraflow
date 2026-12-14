@@ -128,11 +128,36 @@ services) through `container.Engine`. Two implementations, picked by `container_
 - **Built-in** (`container.Native`, Linux): needs no Docker, root or other software,
   the way k3s embeds its runtime. `internal/oci` pulls images from any OCI/Docker
   registry (token or basic auth, digests verified, paths confined to the layer). Each
-  layer is stored once, by diff ID, in its own directory (`layers/<id>/fs`, deletions as
-  overlay whiteouts, opaque directories by `user.overlay.opaque`) and shared by every
-  image that uses it; a pull only fetches layers it does not have, and removing the last
-  image of a layer frees it. Images stored before layers were shared keep their flattened
-  `rootfs`. `docker save` archives can be imported offline. Each container is:
+  layer is stored once, by diff ID, in its own directory (`layers/<id>/fs`) and shared by
+  every image that uses it; a pull only fetches layers it does not have, and removing the
+  last image of a layer frees it. Images stored before layers were shared keep their
+  flattened `rootfs`. `docker save` archives can be imported offline. A layer is unpacked
+  (`oci.ApplyDiff`) into overlayfs' own format, the way containers/storage and Moby do:
+  - `.wh.<name>` becomes a whiteout, a character device 0/0 (no privilege needed since
+    Linux 5.8); where mknod is refused, an empty file with `user.overlay.whiteout` in a
+    directory marked `user.overlay.opaque=x` (read by Linux 6.8+). A whiteout never
+    deletes what its own layer wrote (spec rule): a directory of the layer becomes opaque
+    instead. Deleting inside a deleted directory (`rm -rf` layers) is accepted, and
+    writing into one makes it opaque. Invalid names (`.wh.`) fail; AUFS metadata
+    (`.wh..wh.plnk`) is skipped;
+  - `.wh..wh..opq` sets `user.overlay.opaque=y`, before or after the directory's entries.
+    Containers mount with `userxattr` (in a user namespace `trusted.*` cannot be read),
+    so layers carry the `user.*` forms; a layer's own `*.overlay.*` attributes are dropped;
+  - hard links inside the layer are links (to a symlink: the symlink); to a file of a
+    lower layer (spec-invalid, but real images have them) the layer gets a copy, found
+    through the stack with whiteouts and opaque directories honoured;
+  - modes, owners (when unpacked as root of the containers' namespace; set-ID bits only
+    then), times (symlinks' too) and the `user.*`, `security.capability` and POSIX ACL
+    attributes are kept where the kernel allows; devices are left out (the runtime gives
+    `/dev`), FIFOs are made. Directories a layer has no entry for copy the lower layer's
+    mode, owner and time, since overlayfs shows the top-most one;
+  - symlinks keep their targets as written (absolute ones are the container's paths);
+    everything resolving paths on the host does so inside the layer, and directory
+    attributes set at the end skip directories a later entry replaced with a symlink.
+  With a user range, unpacking runs in the containers' namespace, given the layers below
+  for hard links. `RUN` layers are overlay upper directories, already in this format
+  (kernel whiteouts, `user.overlay.opaque`); `userxattr` also turns off redirects and
+  metacopy, so they stack as they are. Each container is:
   - the llmflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
     new user, mount, PID, UTS, IPC and (except with the `host` network) network namespaces;
   - an overlay of the image's layers (read-only lowers, given relative to the layer

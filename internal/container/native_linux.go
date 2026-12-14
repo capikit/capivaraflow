@@ -95,11 +95,16 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if ids.Multi() {
 		// Layers keep their files' owners (unpacked as root of the
 		// containers' namespace), and only that namespace can remove them.
-		images.Unpack = func(dir string, r io.Reader, lower func(string) (string, bool)) error {
-			if !filepath.IsAbs(dir) {
-				return fmt.Errorf("layer dir %s is not absolute", dir)
+		images.Unpack = func(dir string, r io.Reader, lowers []string) error {
+			// The helper gets the layer, then the layers below it (for hard
+			// links to their files), one absolute path per line.
+			dirs := append([]string{dir}, lowers...)
+			for _, p := range dirs {
+				if !filepath.IsAbs(p) || strings.Contains(p, "\n") {
+					return fmt.Errorf("bad layer dir %q", p)
+				}
 			}
-			return ids.helperIn(helperUnpack, dir, 0, time.Hour, r)
+			return ids.helperIn(helperUnpack, strings.Join(dirs, "\n"), 0, time.Hour, r)
 		}
 		images.RemoveTree = n.removeTree
 	}

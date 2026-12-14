@@ -175,5 +175,41 @@ func main() {
 				os.Exit(0)
 			}
 		}
+	case "rm": // rm <paths...>: removes files and trees
+		for _, p := range os.Args[2:] {
+			if err := os.RemoveAll(p); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
+	case "renew": // renew <dir>: removes a directory and makes it again, empty
+		if err := os.RemoveAll(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err := os.Mkdir(os.Args[2], 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case "ls": // ls <paths...>: mode, symlink target or entries of each
+		for _, p := range os.Args[2:] {
+			fi, err := os.Lstat(p)
+			if err != nil {
+				fmt.Printf("%s: missing\n", p)
+				continue
+			}
+			line := fmt.Sprintf("%s: %v", p, fi.Mode())
+			if t, err := os.Readlink(p); err == nil {
+				line += " -> " + t
+			}
+			if es, err := os.ReadDir(p); err == nil {
+				var names []string
+				for _, e := range es {
+					names = append(names, e.Name())
+				}
+				line += " [" + strings.Join(names, " ") + "]"
+			}
+			fmt.Println(line)
+		}
 	}
 }

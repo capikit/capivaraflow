@@ -63,7 +63,7 @@ func readDB(lowers []string, p string) [][]string {
 			continue
 		}
 		if fi, err := os.Lstat(path); err == nil {
-			if !fi.Mode().IsRegular() {
+			if !fi.Mode().IsRegular() || oci.IsWhiteout(path, fi) {
 				return nil // deleted (whiteout) or not a file
 			}
 			if f, err = os.Open(path); err != nil {
