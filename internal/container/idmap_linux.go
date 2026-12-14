@@ -237,6 +237,49 @@ func removeAll(p string) error {
 }
 
 // waitGate blocks until the engine has mapped users (fd 3).
+// mappedEnv tells an init run again by regainCaps that users are mapped.
+const mappedEnv = "LLMFLOW_INIT_MAPPED"
+
+// remapped reports (once) whether this init was run again after mapping.
+func remapped() bool {
+	if os.Getenv(mappedEnv) != "1" {
+		return false
+	}
+	os.Unsetenv(mappedEnv)
+	return true
+}
+
+// regainCaps runs init again when it has no capabilities. With a range of
+// users, the engine writes the mappings after init started (newuidmap needs
+// its pid), so init ran execve as an unmapped user and the kernel cleared its
+// capabilities; now that it is root of the namespace, execve gives them back.
+// runc avoids this by pausing the child before it execs, in C; a Go program
+// cannot run code between fork and exec, so init execs itself once instead.
+func regainCaps() error {
+	if hasCaps() {
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, append(os.Environ(), mappedEnv+"=1"))
+}
+
+// hasCaps reports whether this process has any effective capability.
+func hasCaps() bool {
+	raw, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return true
+	}
+	for _, l := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(l, "CapEff:"); ok {
+			return strings.Trim(strings.TrimSpace(v), "0") != ""
+		}
+	}
+	return true
+}
+
 func waitGate() {
 	if gate := os.NewFile(3, "gate"); gate != nil {
 		b := make([]byte, 1)

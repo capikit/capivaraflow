@@ -232,8 +232,11 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		n.cleanup(c)
 		return nil, err
 	}
-	for _, d := range []string{"upper", "work", "merged"} {
-		if err := os.MkdirAll(filepath.Join(c.dir, d), 0o700); err != nil {
+	// upper becomes the container's / (overlay takes the root's mode from
+	// it), so it must let every container user in; the container directory
+	// above it stays 0700 and keeps other users of the server out.
+	for d, mode := range map[string]os.FileMode{"upper": 0o755, "work": 0o700, "merged": 0o755} {
+		if err := os.MkdirAll(filepath.Join(c.dir, d), mode); err != nil {
 			return fail(err)
 		}
 	}

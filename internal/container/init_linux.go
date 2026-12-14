@@ -63,7 +63,13 @@ type logRecord struct {
 // waits for the engine to map users, does one thing and exits.
 func InitMain(dir string) {
 	if !filepath.IsAbs(dir) {
-		waitGate()
+		if !remapped() {
+			waitGate()
+			if err := regainCaps(); err != nil {
+				fmt.Fprintln(os.Stderr, "regain capabilities:", err)
+				os.Exit(1)
+			}
+		}
 		var err error
 		switch {
 		case dir == helperProbe:
@@ -106,13 +112,16 @@ func runInit(dir string) (int, error) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return 125, err
 	}
-	if cfg.MappedIDs {
+	if cfg.MappedIDs && !remapped() {
 		if gate := os.NewFile(4, "ids"); gate != nil {
 			b := make([]byte, 1)
 			if n, _ := gate.Read(b); n == 0 {
 				return 125, fmt.Errorf("users were not mapped")
 			}
 			gate.Close()
+		}
+		if err := regainCaps(); err != nil {
+			return 125, fmt.Errorf("regain capabilities: %w", err)
 		}
 	}
 	// Everything that lives on the host side is opened before pivot_root.

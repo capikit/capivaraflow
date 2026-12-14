@@ -168,7 +168,9 @@ services) through `container.Engine`. Two implementations, picked by `container_
   - users mapped like rootless Podman: the llmflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
-    paused, the engine maps the range, then lets it go. Images that switch users
+    paused, the engine maps the range, then lets it go; init then executes itself once
+    more, since the kernel cleared its capabilities when it first ran unmapped (runc
+    pauses before exec in C instead). Images that switch users
     (`USER postgres`, apt's `_apt`) then run as those users, layers are unpacked inside the
     namespace so files keep their owners, and trees other users wrote are removed from
     inside it too. Without the range, only root exists inside and a container's `USER` is
