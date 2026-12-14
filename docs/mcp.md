@@ -31,6 +31,9 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `add_rows` | no | adds rows to a data table |
 | `list_apps`, `get_app` | yes | the workspace's apps; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
+| `list_infra`, `get_infra` | yes | the workspace's applications, routes and jobs; one of them as its YAML file |
+| `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
+| `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
 | `explain` | yes | the workflow, app and table formats, the step types, one type's settings |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |

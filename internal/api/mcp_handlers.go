@@ -128,9 +128,27 @@ func mcpTools() []mcpTool {
 		{Name: "save_app", Title: "Create or replace an app", Annotations: write, write: true,
 			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
+		{Name: "list_infra", Title: "List applications, routes and jobs", Annotations: read,
+			Description: "Lists the workspace's infrastructure: applications (with ready copies), routes (address and target) and jobs (schedule and last run).",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "get_infra", Title: "Get an application, route or job as YAML", Annotations: read,
+			Description: "Returns an application, route or job as its YAML file, ready to change and apply again.",
+			InputSchema: obj(withWorkspace(map[string]any{"kind": str("application, route or job"), "name": str("Its name")}), "kind", "name")},
+		{Name: "apply_infra", Title: "Create or update an application, route or job from YAML", Annotations: write, write: true,
+			Description: `Creates or updates (by name) an application, route or job from its YAML file; applying the same file again changes nothing. Call explain with topic "application" for the format. Use dry_run to check it first.`,
+			InputSchema: obj(withWorkspace(map[string]any{
+				"yaml":    str("The application, route or job file"),
+				"dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"},
+			}), "yaml")},
+		{Name: "run_job", Title: "Run a job now", Annotations: write, write: true,
+			Description: "Starts a run of a job and returns the run id; get_job_runs shows its status and output.",
+			InputSchema: obj(withWorkspace(map[string]any{"job": str("Job name")}), "job")},
+		{Name: "get_job_runs", Title: "Get a job's recent runs", Annotations: read,
+			Description: "Returns a job's latest runs: status, exit code, error and the end of the output.",
+			InputSchema: obj(withWorkspace(map[string]any{"job": str("Job name")}), "job")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
-			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
-			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "types" or a step type`)}, "topic")},
+			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "application", "route" and "job" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
+			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "application", "route", "job", "types" or a step type`)}, "topic")},
 		{Name: "apply_workflow", Title: "Create or update a workflow from YAML", Annotations: write, write: true,
 			Description: "Creates the workflow named in the YAML, or updates its draft (matched by name in its project). Use dry_run to check it first; problems come back with line numbers. publish also turns its triggers on.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -488,6 +506,67 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(map[string]any{"added": len(out), "rows": out}), nil
+	case "list_infra":
+		var apps, routes, jobs []map[string]any
+		if err := c.call("GET", c.wsPath("/services"), nil, &apps); err != nil {
+			return "", err
+		}
+		if err := c.call("GET", c.wsPath("/routes"), nil, &routes); err != nil {
+			return "", err
+		}
+		if err := c.call("GET", c.wsPath("/jobs"), nil, &jobs); err != nil {
+			return "", err
+		}
+		for _, x := range apps {
+			if st, ok := x["status"].(map[string]any); ok {
+				x["ready"] = fmt.Sprintf("%v/%v", st["ready"], st["desired"])
+				x["restarts"], x["lastError"] = st["restarts"], st["lastError"]
+			}
+		}
+		return jsonText(map[string]any{
+			"applications": pick(apps, []string{"name", "image", "replicas", "stopped", "ready", "restarts", "lastError"}),
+			"routes":       pick(routes, []string{"name", "host", "path", "service", "port", "app", "stripPath"}),
+			"jobs":         pick(jobs, []string{"name", "image", "schedule", "paused", "running", "nextRun", "lastRun"}),
+		}), nil
+	case "get_infra":
+		var data []byte
+		q := url.Values{"kind": {argString(a, "kind")}, "name": {argString(a, "name")}}
+		if err := c.call("GET", c.wsPath("/infra/export?"+q.Encode()), nil, &data); err != nil {
+			return "", err
+		}
+		return string(data), nil
+	case "apply_infra":
+		var out map[string]any
+		dry, _ := a["dry_run"].(bool)
+		if err := c.call("POST", c.wsPath("/infra/apply"), map[string]any{"yaml": argString(a, "yaml"), "dryRun": dry}, &out); err != nil {
+			return "", err
+		}
+		return jsonText(out), nil
+	case "run_job", "get_job_runs":
+		id, err := c.jobID(argString(a, "job"))
+		if err != nil {
+			return "", err
+		}
+		if name == "run_job" {
+			var run map[string]any
+			if err := c.call("POST", c.wsPath("/jobs/"+id+"/run"), nil, &run); err != nil {
+				return "", err
+			}
+			return jsonText(pick([]map[string]any{run}, []string{"id", "status", "startedAt"})[0]), nil
+		}
+		var runs []map[string]any
+		if err := c.call("GET", c.wsPath("/jobs/"+id+"/runs"), nil, &runs); err != nil {
+			return "", err
+		}
+		if len(runs) > 5 {
+			runs = runs[:5]
+		}
+		for _, r := range runs {
+			if out, _ := r["output"].(string); len(out) > 8<<10 {
+				r["output"] = "..." + out[len(out)-8<<10:]
+			}
+		}
+		return jsonText(pick(runs, []string{"id", "status", "trigger", "exitCode", "error", "output", "startedAt", "finishedAt"})), nil
 	case "list_apps":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/apps"), nil, &list); err != nil {
@@ -694,6 +773,8 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 		return manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
+	case "application", "applications", "route", "routes", "job", "jobs", "infra", "infrastructure":
+		return manifest.InfraReference, nil
 	}
 	var ds []nodes.Descriptor
 	if err := c.call("GET", "/node-types", nil, &ds); err != nil {
@@ -795,4 +876,18 @@ func containsFold(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// jobID finds a job by name.
+func (c *mcpCaller) jobID(name string) (string, error) {
+	var list []map[string]any
+	if err := c.call("GET", c.wsPath("/jobs"), nil, &list); err != nil {
+		return "", err
+	}
+	for _, j := range list {
+		if j["name"] == name {
+			return fmt.Sprint(j["id"]), nil
+		}
+	}
+	return "", fmt.Errorf("no job named %q", name)
 }

@@ -216,29 +216,23 @@ func nonNil[T any](v []T) []T {
 	return v
 }
 
-// saveService creates an application or replaces its desired state; the
-// orchestrator then moves it there (rolling update when the spec changes).
+// saveService creates an application (POST, or replaces it when the name
+// exists) or replaces one (PUT /services/{sid}); the orchestrator then moves
+// it there, with a rolling update when the spec changes.
 func (s *Server) saveService(w http.ResponseWriter, r *http.Request) {
-	if s.Orchestrator == nil {
-		writeError(w, http.StatusServiceUnavailable, "unavailable", "containers are unavailable on this server")
-		return
-	}
 	var svc domain.Service
 	if !decode(w, r, &svc) {
 		return
 	}
 	if sid := chi.URLParam(r, "sid"); sid != "" {
-		cur, err := s.Orchestrator.Get(r.Context(), wsID(r), sid)
-		if err != nil {
-			s.fail(w, r, err)
+		cur, ok := s.loadService(w, r)
+		if !ok {
 			return
 		}
-		svc.Name, svc.CreatedBy, svc.WorkflowID = cur.Name, cur.CreatedBy, cur.WorkflowID
-	} else {
-		svc.CreatedBy = userFrom(r).ID
+		svc.Name = cur.Name
 	}
-	svc.ID, svc.WorkspaceID = "", wsID(r)
-	out, changed, err := s.Orchestrator.Apply(r.Context(), svc)
+	svc.WorkspaceID, svc.CreatedBy = wsID(r), userFrom(r).ID
+	out, changed, err := s.Infra.SaveService(r.Context(), svc)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -248,4 +242,36 @@ func (s *Server) saveService(w http.ResponseWriter, r *http.Request) {
 			Details: map[string]any{"image": out.Image, "replicas": out.Replicas}})
 	}
 	writeJSON(w, http.StatusOK, serviceView{out, s.Orchestrator.Status(out)})
+}
+
+// applyInfra applies an application, route or job file.
+func (s *Server) applyInfra(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		YAML   string `json:"yaml"`
+		DryRun bool   `json:"dryRun"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	res, err := s.Infra.Apply(r.Context(), wsID(r), userFrom(r).ID, []byte(body.YAML), body.DryRun)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !body.DryRun && res.Action != "unchanged" {
+		s.auditEvent(r, domain.AuditEvent{Action: "infra." + res.Kind + "." + res.Action, Target: res.Name, TargetName: res.Name,
+			Details: map[string]any{"via": "file"}})
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// exportInfra returns an application, route or job as a file.
+func (s *Server) exportInfra(w http.ResponseWriter, r *http.Request) {
+	data, err := s.Infra.Export(r.Context(), wsID(r), r.URL.Query().Get("kind"), r.URL.Query().Get("name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Write(data)
 }

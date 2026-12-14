@@ -1,0 +1,241 @@
+// Package infra is the one place that changes infrastructure resources
+// (applications, routes, jobs): the REST API, YAML files, the MCP endpoint
+// and the assistant all go through it, so the checks and side effects
+// (default project, route targets, schedule and route reloads) are the same.
+package infra
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/jobs"
+	"llmflow/internal/manifest"
+	"llmflow/internal/orchestrator"
+	"llmflow/internal/routing"
+	"llmflow/internal/store"
+)
+
+// ErrUnavailable means the server cannot run containers.
+var ErrUnavailable = errors.New("applications and jobs need containers, which are unavailable on this server")
+
+// Manager changes infrastructure resources. Orch and Jobs are nil when
+// containers are unavailable; routes to apps still work then.
+type Manager struct {
+	Store  *store.Store
+	Orch   *orchestrator.Orchestrator
+	Jobs   *jobs.Runner
+	Routes *routing.Router
+}
+
+// Result says what an apply did.
+type Result struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Action  string `json:"action"` // created | updated | unchanged
+	DryRun  bool   `json:"dryRun,omitempty"`
+	Message string `json:"message"`
+}
+
+func (m *Manager) defaultProject(ctx context.Context, ws, projectID string) string {
+	if projectID != "" {
+		return projectID
+	}
+	if list, err := m.Store.ListProjects(ctx, ws); err == nil && len(list) > 0 {
+		return list[0].ID
+	}
+	return ""
+}
+
+// SaveService creates an application or replaces its desired state (by
+// name); changed is false when nothing differs.
+func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.Service, bool, error) {
+	if m.Orch == nil {
+		return svc, false, ErrUnavailable
+	}
+	if cur, err := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
+		if svc.ProjectID == "" {
+			svc.ProjectID = cur.ProjectID
+		}
+		svc.CreatedBy, svc.WorkflowID = cur.CreatedBy, cur.WorkflowID
+	}
+	svc.ID, svc.ProjectID = "", m.defaultProject(ctx, svc.WorkspaceID, svc.ProjectID)
+	return m.Orch.Apply(ctx, svc)
+}
+
+// SaveRoute creates or replaces a route (by name) after checking that its
+// target exists in the workspace, then reloads the router.
+func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, error) {
+	switch {
+	case rt.Service != "":
+		if _, err := m.Store.Service(ctx, rt.WorkspaceID, rt.Service); err != nil {
+			return rt, domain.Invalid("service", "no application named "+rt.Service+" in this workspace")
+		}
+	case rt.App != "":
+		if _, err := m.Store.App(ctx, rt.WorkspaceID, rt.App); err != nil {
+			return rt, domain.Invalid("app", "no app "+rt.App+" in this workspace")
+		}
+	}
+	if cur, err := m.Store.Route(ctx, rt.WorkspaceID, rt.Name); err == nil {
+		rt.CreatedBy = cur.CreatedBy
+	}
+	rt.ID, rt.ProjectID = "", m.defaultProject(ctx, rt.WorkspaceID, rt.ProjectID)
+	out, err := m.Store.SaveRoute(ctx, rt)
+	if err == nil {
+		err = m.ReloadRoutes(ctx)
+	}
+	return out, err
+}
+
+// DeleteRoute removes a route and reloads the router.
+func (m *Manager) DeleteRoute(ctx context.Context, ws, id string) error {
+	if err := m.Store.DeleteRoute(ctx, ws, id); err != nil {
+		return err
+	}
+	return m.ReloadRoutes(ctx)
+}
+
+// ReloadRoutes makes route changes take effect.
+func (m *Manager) ReloadRoutes(ctx context.Context) error {
+	if m.Routes == nil {
+		return nil
+	}
+	return m.Routes.Reload(ctx)
+}
+
+// SaveJob creates or replaces a job (by name) and updates the schedules.
+func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
+	if cur, err := m.Store.Job(ctx, j.WorkspaceID, j.Name); err == nil {
+		j.CreatedBy = cur.CreatedBy
+	}
+	j.ID, j.ProjectID = "", m.defaultProject(ctx, j.WorkspaceID, j.ProjectID)
+	out, err := m.Store.SaveJob(ctx, j)
+	if err == nil {
+		m.SyncJobs(ctx)
+	}
+	return out, err
+}
+
+// DeleteJob removes a job and its schedule.
+func (m *Manager) DeleteJob(ctx context.Context, ws, id string) error {
+	if err := m.Store.DeleteJob(ctx, ws, id); err != nil {
+		return err
+	}
+	m.SyncJobs(ctx)
+	return nil
+}
+
+// SyncJobs makes schedule changes take effect.
+func (m *Manager) SyncJobs(ctx context.Context) {
+	if m.Jobs != nil {
+		m.Jobs.Sync(ctx)
+	}
+}
+
+// Apply applies an application, route or job file to a workspace. Applying
+// the same file twice changes nothing.
+func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dryRun bool) (Result, error) {
+	kind, err := manifest.Kind(data)
+	if err != nil {
+		return Result{}, err
+	}
+	res := Result{Kind: kind, DryRun: dryRun}
+	done := func(exists, same bool) (Result, error) {
+		switch {
+		case same:
+			res.Action = "unchanged"
+		case exists:
+			res.Action = "updated"
+		default:
+			res.Action = "created"
+		}
+		verb := res.Action
+		if dryRun && !same {
+			verb = "would be " + verb
+		}
+		res.Message = fmt.Sprintf("%s %q %s", kind, res.Name, verb)
+		return res, nil
+	}
+	switch kind {
+	case "application":
+		svc, err := manifest.ParseApplication(data)
+		if err != nil {
+			return res, err
+		}
+		svc.WorkspaceID, svc.CreatedBy, res.Name = ws, userID, svc.Name
+		cur, getErr := m.Store.Service(ctx, ws, svc.Name)
+		exists := getErr == nil
+		if exists && cur.SameDesired(svc) || dryRun {
+			return done(exists, exists && cur.SameDesired(svc))
+		}
+		if _, _, err := m.SaveService(ctx, svc); err != nil {
+			return res, err
+		}
+		return done(exists, false)
+	case "route":
+		rt, err := manifest.ParseRoute(data)
+		if err != nil {
+			return res, err
+		}
+		rt.WorkspaceID, rt.CreatedBy, res.Name = ws, userID, rt.Name
+		cur, getErr := m.Store.Route(ctx, ws, rt.Name)
+		exists := getErr == nil
+		same := exists && sameExport(manifest.ExportRoute, cur, rt)
+		if same || dryRun {
+			return done(exists, same)
+		}
+		if _, err := m.SaveRoute(ctx, rt); err != nil {
+			return res, err
+		}
+		return done(exists, false)
+	case "job":
+		j, err := manifest.ParseJob(data)
+		if err != nil {
+			return res, err
+		}
+		j.WorkspaceID, j.CreatedBy, res.Name = ws, userID, j.Name
+		cur, getErr := m.Store.Job(ctx, ws, j.Name)
+		exists := getErr == nil
+		same := exists && sameExport(manifest.ExportJob, cur, j)
+		if same || dryRun {
+			return done(exists, same)
+		}
+		if _, err := m.SaveJob(ctx, j); err != nil {
+			return res, err
+		}
+		return done(exists, false)
+	}
+	return res, fmt.Errorf("%s files are not infrastructure; use the workflow, app or table tools", kind)
+}
+
+func sameExport[T any](export func(T) ([]byte, error), a, b T) bool {
+	x, err1 := export(a)
+	y, err2 := export(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
+}
+
+// Export writes a resource of a workspace as a file.
+func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, error) {
+	switch kind {
+	case "application":
+		s, err := m.Store.Service(ctx, ws, name)
+		if err != nil {
+			return nil, err
+		}
+		return manifest.ExportApplication(s)
+	case "route":
+		r, err := m.Store.Route(ctx, ws, name)
+		if err != nil {
+			return nil, err
+		}
+		return manifest.ExportRoute(r)
+	case "job":
+		j, err := m.Store.Job(ctx, ws, name)
+		if err != nil {
+			return nil, err
+		}
+		return manifest.ExportJob(j)
+	}
+	return nil, fmt.Errorf("unknown kind %q: use application, route or job", kind)
+}

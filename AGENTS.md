@@ -89,7 +89,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl
 internal/ctl            `llmflow ctl`: REST client for workflows and executions (login, list, run, logs, export, apply)
-internal/manifest       workflows as simple YAML files (export/apply), and the `explain` reference
+internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
@@ -103,6 +103,7 @@ internal/oci            OCI image registry client and image store (pull, import,
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports)
 internal/routing        routes: proxies a host and path to an application, or sends it to an app
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
+internal/infra          the one place that changes applications, routes and jobs (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)

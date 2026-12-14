@@ -151,8 +151,10 @@ Data lives under `<data_dir>/containers` (`images/`, `run/<id>/`, `volumes/<name
 ## Infrastructure: applications, routes, jobs, volumes
 
 Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
-API, `llmflow ctl apply` (kinds `application`, `route`, `job`) or from workflows. A
-workflow is never needed to keep it running.
+API, `llmflow ctl apply` (kinds `application`, `route`, `job`), the MCP tools or from
+workflows. A workflow is never needed to keep it running. Every change goes through
+`internal/infra.Manager`, so each path gets the same checks and side effects (default
+project, route targets checked, router and schedules reloaded).
 
 ### Applications (`internal/orchestrator`)
 

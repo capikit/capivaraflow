@@ -1,0 +1,282 @@
+package manifest
+
+import (
+	"bytes"
+	"fmt"
+
+	"go.yaml.in/yaml/v3"
+
+	"llmflow/internal/domain"
+)
+
+// Infrastructure files: an application, a route or a job. Like the other
+// files, the first key names the kind and the resource:
+//
+//	application: web
+//	image: nginx:1.27-alpine
+//	replicas: 2
+//	ports: [{ target: 80 }]
+//
+//	route: shop
+//	host: shop.example.com
+//	to: { application: web, port: 80 }
+//
+//	job: render-video
+//	image: ghcr.io/me/render:1
+//	schedule: "0 * * * *"
+
+// Application is an application file.
+type Application struct {
+	Application string            `yaml:"application"`
+	Image       string            `yaml:"image"`
+	Command     []string          `yaml:"command,omitempty"`
+	Replicas    *int              `yaml:"replicas,omitempty"`
+	Ports       []Port            `yaml:"ports,omitempty"`
+	Health      *Health           `yaml:"health,omitempty"`
+	Env         map[string]string `yaml:"env,omitempty"`
+	Volumes     []Volume          `yaml:"volumes,omitempty"`
+	Network     string            `yaml:"network,omitempty"`
+	Restart     string            `yaml:"restart,omitempty"`
+	MemoryMB    int64             `yaml:"memory_mb,omitempty"`
+	CPUs        float64           `yaml:"cpus,omitempty"`
+	Stopped     bool              `yaml:"stopped,omitempty"`
+}
+
+// Port is a container port, published on the server when Port is set.
+type Port struct {
+	Target int  `yaml:"target"`
+	Port   int  `yaml:"port,omitempty"`
+	Public bool `yaml:"public,omitempty"`
+}
+
+// Health is an application's readiness check.
+type Health struct {
+	Path string `yaml:"path,omitempty"`
+	Port int    `yaml:"port,omitempty"`
+}
+
+// Volume mounts a named volume or a server path.
+type Volume struct {
+	Source   string `yaml:"source"`
+	Target   string `yaml:"target"`
+	ReadOnly bool   `yaml:"read_only,omitempty"`
+}
+
+// RouteFile is a route file.
+type RouteFile struct {
+	Route     string      `yaml:"route"`
+	Host      string      `yaml:"host,omitempty"`
+	Path      string      `yaml:"path,omitempty"`
+	To        RouteTarget `yaml:"to"`
+	StripPath bool        `yaml:"strip_path,omitempty"`
+}
+
+// RouteTarget is where a route sends requests: an application and one of
+// its container ports, or an app.
+type RouteTarget struct {
+	Application string `yaml:"application,omitempty"`
+	Port        int    `yaml:"port,omitempty"`
+	App         string `yaml:"app,omitempty"`
+}
+
+// JobFile is a job file.
+type JobFile struct {
+	Job      string            `yaml:"job"`
+	Image    string            `yaml:"image"`
+	Command  []string          `yaml:"command,omitempty"`
+	Env      map[string]string `yaml:"env,omitempty"`
+	Volumes  []Volume          `yaml:"volumes,omitempty"`
+	Network  string            `yaml:"network,omitempty"`
+	MemoryMB int64             `yaml:"memory_mb,omitempty"`
+	CPUs     float64           `yaml:"cpus,omitempty"`
+	Schedule string            `yaml:"schedule,omitempty"`
+	Paused   bool              `yaml:"paused,omitempty"`
+	Timeout  int               `yaml:"timeout_seconds,omitempty"`
+}
+
+func decodeStrict(data []byte, what string, v any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%s file: %w", what, err)
+	}
+	return nil
+}
+
+func encode(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func volumesIn(vs []Volume) []domain.ServiceVolume {
+	var out []domain.ServiceVolume
+	for _, v := range vs {
+		out = append(out, domain.ServiceVolume{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
+	}
+	return out
+}
+
+func volumesOut(vs []domain.ServiceVolume) []Volume {
+	var out []Volume
+	for _, v := range vs {
+		out = append(out, Volume{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
+	}
+	return out
+}
+
+// ParseApplication reads an application file. Ports without a server port
+// are reachable only through routes; the health check defaults to the first.
+func ParseApplication(data []byte) (domain.Service, error) {
+	var f Application
+	if err := decodeStrict(data, "application", &f); err != nil {
+		return domain.Service{}, err
+	}
+	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Env: f.Env, Volumes: volumesIn(f.Volumes),
+		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped}
+	if f.Replicas != nil {
+		s.Replicas = *f.Replicas
+	}
+	for _, p := range f.Ports {
+		if p.Port > 0 {
+			s.Ports = append(s.Ports, domain.ServicePort{Port: p.Port, Target: p.Target, Public: p.Public})
+		}
+	}
+	switch {
+	case f.Health != nil:
+		s.Health = &domain.ServiceHealth{Path: f.Health.Path, Port: f.Health.Port}
+		if s.Health.Port == 0 && len(f.Ports) > 0 {
+			s.Health.Port = f.Ports[0].Target
+		}
+	case len(f.Ports) > 0:
+		s.Health = &domain.ServiceHealth{Port: f.Ports[0].Target}
+	}
+	if err := s.Normalize(); err != nil {
+		return domain.Service{}, err
+	}
+	return s, nil
+}
+
+// ExportApplication writes an application as a file.
+func ExportApplication(s domain.Service) ([]byte, error) {
+	r := s.Replicas
+	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: s.Env, Volumes: volumesOut(s.Volumes),
+		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped}
+	seen := map[int]bool{}
+	for _, p := range s.Ports {
+		f.Ports = append(f.Ports, Port{Target: p.Target, Port: p.Port, Public: p.Public})
+		seen[p.Target] = true
+	}
+	if h := s.Health; h != nil {
+		if h.Port > 0 && !seen[h.Port] {
+			f.Ports = append(f.Ports, Port{Target: h.Port}) // reachable through routes only
+		}
+		if h.Path != "" {
+			f.Health = &Health{Path: h.Path, Port: h.Port}
+		}
+	}
+	return encode(f)
+}
+
+// ParseRoute reads a route file.
+func ParseRoute(data []byte) (domain.Route, error) {
+	var f RouteFile
+	if err := decodeStrict(data, "route", &f); err != nil {
+		return domain.Route{}, err
+	}
+	r := domain.Route{Name: f.Route, Host: f.Host, Path: f.Path, Service: f.To.Application, Port: f.To.Port, App: f.To.App, StripPath: f.StripPath}
+	if err := r.Normalize(); err != nil {
+		return domain.Route{}, err
+	}
+	return r, nil
+}
+
+// ExportRoute writes a route as a file.
+func ExportRoute(r domain.Route) ([]byte, error) {
+	return encode(RouteFile{Route: r.Name, Host: r.Host, Path: r.Path, StripPath: r.StripPath,
+		To: RouteTarget{Application: r.Service, Port: r.Port, App: r.App}})
+}
+
+// ParseJob reads a job file.
+func ParseJob(data []byte) (domain.Job, error) {
+	var f JobFile
+	if err := decodeStrict(data, "job", &f); err != nil {
+		return domain.Job{}, err
+	}
+	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Env: f.Env, Volumes: volumesIn(f.Volumes), Network: f.Network,
+		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout}
+	if err := j.Normalize(); err != nil {
+		return domain.Job{}, err
+	}
+	return j, nil
+}
+
+// ExportJob writes a job as a file.
+func ExportJob(j domain.Job) ([]byte, error) {
+	return encode(JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: j.Env, Volumes: volumesOut(j.Volumes), Network: j.Network,
+		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec})
+}
+
+// InfraReference explains the infrastructure files.
+const InfraReference = `INFRASTRUCTURE FILES
+
+Applications, routes and jobs can be kept as YAML files and applied with
+"llmflow ctl apply -f FILE" (also the MCP apply tool). Applying the same file
+again changes nothing; a changed file updates the resource in place. The first
+key names the kind and the resource (lowercase letters, digits and dashes).
+
+APPLICATION: a service llmflow keeps running (restarts, rolling updates)
+
+  application: web                # name
+  image: nginx:1.27-alpine        # required
+  command: [nginx, -g, "daemon off;"]   # optional, replaces the image's command
+  replicas: 2                     # copies running at once (default 1)
+  ports:
+    - target: 80                  # port the app listens on in its containers
+      port: 8080                  # optional: also publish it on the server
+      public: false               # true: on all interfaces, not only 127.0.0.1
+  health: { path: /health }       # optional: ready when GET path answers 2xx/3xx;
+                                  # without it, ready when the first port accepts
+  env: { MODE: production }
+  volumes:
+    - { source: web-data, target: /data }   # a name is a volume; /a/path is a server folder
+  network: private                # private: no internet; host: the server's network
+  restart: always                 # always | on-failure | never
+  memory_mb: 256                  # per copy, optional
+  cpus: 0.5                       # per copy, optional
+  stopped: false
+
+ROUTE: gives an application or an app an address
+
+  route: shop
+  host: shop.example.com          # optional; without it, path must not be / or
+                                  # one of llmflow's own (/api, /apps, /login...)
+  path: /                         # prefix: /shop also takes /shop/cart
+  to: { application: web, port: 80 }   # or: to: { app: landing }  (an app slug)
+  strip_path: false               # true: /shop/cart reaches the app as /cart
+
+  HTTPS uses llmflow's certificate, which must cover the domain. Point the
+  domain's DNS to this server.
+
+JOB: a container that runs until it finishes
+
+  job: render-video
+  image: ghcr.io/me/render:1
+  command: [python, render.py]
+  env: { QUALITY: high }
+  volumes: [{ source: videos, target: /work }]
+  network: host                   # jobs that download or call APIs need host
+  schedule: "0 * * * *"           # optional cron: here every hour
+  paused: false                   # true keeps the schedule from starting runs
+  timeout_seconds: 3600           # stopped after this (default one hour)
+  memory_mb: 1024
+  cpus: 2
+
+  A workflow runs a job with the "Run job" step (job.run): {"job": "render-video",
+  "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on
+  {status, exitCode, output}. Jobs and applications share files through volumes.
+`

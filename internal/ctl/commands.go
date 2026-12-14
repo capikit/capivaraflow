@@ -247,14 +247,14 @@ func listCmd() *cobra.Command {
 	var failed bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list workflows|executions|projects|connections|tables|apps|types",
-		Short: "List workflows, executions, projects, connections, data tables, apps or step types",
+		Use:   "list workflows|executions|projects|connections|tables|apps|applications|routes|jobs|types",
+		Short: "List workflows, executions, projects, connections, data tables, apps, infrastructure or step types",
 		Example: `  llmflow ctl list workflows
   llmflow ctl list workflows --project Billing
   llmflow ctl list executions --failed
   llmflow ctl list executions --workflow "Daily report" -o json`,
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "types"},
+		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -312,6 +312,70 @@ func listCmd() *cobra.Command {
 					t.head("ID", "WORKFLOW", "STATUS", "STARTED BY", "WHEN", "TOOK")
 					for _, e := range list {
 						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
+					}
+				})
+			case "application":
+				var list []struct {
+					domain.Service
+					Status domain.ServiceStatus `json:"status"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/services"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "IMAGE", "READY", "RESTARTS", "UPDATED")
+					for _, s := range list {
+						ready := fmt.Sprintf("%d/%d", s.Status.Ready, s.Status.Desired)
+						if s.Stopped {
+							ready = "stopped"
+						}
+						t.row(s.Name, s.Image, ready, fmt.Sprint(s.Status.Restarts), ago(s.UpdatedAt))
+					}
+				})
+			case "route":
+				var list []domain.Route
+				if err := c.Do(ctx, "GET", c.ws("/routes"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "ADDRESS", "TO")
+					for _, r := range list {
+						to := fmt.Sprintf("%s:%d", r.Service, r.Port)
+						if r.App != "" {
+							to = "app " + r.App
+						}
+						host := r.Host
+						if host == "" {
+							host = "*"
+						}
+						t.row(r.Name, host+r.Path, to)
+					}
+				})
+			case "job":
+				var list []struct {
+					domain.Job
+					Running int            `json:"running"`
+					LastRun *domain.JobRun `json:"lastRun"`
+				}
+				if err := c.Do(ctx, "GET", c.ws("/jobs"), nil, &list); err != nil {
+					return err
+				}
+				return render(output, list, func(t *table) {
+					t.head("NAME", "IMAGE", "SCHEDULE", "LAST RUN", "WHEN")
+					for _, j := range list {
+						last, when := "-", "-"
+						if j.Running > 0 {
+							last = "running"
+						} else if j.LastRun != nil {
+							last, when = j.LastRun.Status, ago(j.LastRun.StartedAt)
+						}
+						sched := j.Schedule
+						if sched == "" {
+							sched = "-"
+						} else if j.Paused {
+							sched += " (paused)"
+						}
+						t.row(j.Name, j.Image, sched, last, when)
 					}
 				})
 			case "app":
@@ -886,16 +950,17 @@ func printJSON(v any, indent string) {
 // --- export, apply, delete --------------------------------------------------
 
 func exportCmd() *cobra.Command {
-	var out string
+	var out, kind string
 	var asApp bool
 	cmd := &cobra.Command{
-		Use:   "export WORKFLOW | export --app APP",
-		Short: "Print a workflow or an app as a YAML file",
+		Use:   "export WORKFLOW | export --kind app|application|route|job NAME",
+		Short: "Print a workflow, an app or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
 See the format with: llmflow ctl explain workflow`,
 		Example: `  llmflow ctl export "Daily report" > daily-report.yaml
-  llmflow ctl export "Daily report" -o daily-report.yaml`,
+  llmflow ctl export "Daily report" -o daily-report.yaml
+  llmflow ctl export --kind application web -o web.yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -904,6 +969,13 @@ See the format with: llmflow ctl explain workflow`,
 			}
 			var data []byte
 			if asApp {
+				kind = "app"
+			}
+			if kind != "" && kind != "app" && kind != "workflow" {
+				if data, err = exportInfra(cmd.Context(), c, kind, args[0]); err != nil {
+					return err
+				}
+			} else if kind == "app" {
 				var a domain.App
 				if err := c.Do(cmd.Context(), "GET", c.ws("/apps/"+url.PathEscape(args[0])), nil, &a); err != nil {
 					return err
@@ -932,11 +1004,20 @@ See the format with: llmflow ctl explain workflow`,
 		},
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
-	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow")
+	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, application, route or job")
 	return cmd
 }
 
-// applyResource applies an app or table file and says what happened.
+// exportInfra prints an application, route or job as a file.
+func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, error) {
+	var data []byte
+	q := url.Values{"kind": {kind}, "name": {name}}
+	err := c.Do(ctx, "GET", c.ws("/infra/export?"+q.Encode()), nil, &data)
+	return data, err
+}
+
+// applyResource applies an app, table, application, route or job file and says what happened.
 func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
 	switch kind {
 	case "app":
@@ -998,6 +1079,14 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 			return "", err
 		}
 		return fmt.Sprintf("table %q: %d column(s) added", t.Table, len(add)), nil
+	case "application", "route", "job":
+		var res struct {
+			Message string `json:"message"`
+		}
+		if err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res); err != nil {
+			return "", err
+		}
+		return res.Message, nil
 	}
 	return "", fmt.Errorf("unknown kind %q", kind)
 }
@@ -1159,13 +1248,14 @@ func deleteCmd() *cobra.Command {
 
 func explainCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "explain workflow | app | table | types | TYPE",
+		Use:   "explain workflow | app | table | application | route | job | types | TYPE",
 		Short: "Explain the file formats and the step types",
 		Long: `Quick reference without leaving the terminal:
 
   llmflow ctl explain workflow       the YAML format, field by field
   llmflow ctl explain app            app files and every block
   llmflow ctl explain table          table files
+  llmflow ctl explain application    application, route and job files
   llmflow ctl explain types          every step type, by category
   llmflow ctl explain http.request   one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),
@@ -1180,6 +1270,9 @@ func explainCmd() *cobra.Command {
 				return nil
 			case "table", "tables":
 				fmt.Print(manifest.TableReference)
+				return nil
+			case "application", "applications", "route", "routes", "job", "jobs", "infra", "infrastructure":
+				fmt.Print(manifest.InfraReference)
 				return nil
 			}
 			c, err := connect()

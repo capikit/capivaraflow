@@ -18,8 +18,8 @@ type jobView struct {
 
 func (s *Server) jobView(r *http.Request, j domain.Job) jobView {
 	v := jobView{Job: j}
-	if s.Jobs != nil {
-		v.Running, v.NextRun = s.Jobs.Running(j.ID), s.Jobs.Next(j.ID)
+	if jr := s.Infra.Jobs; jr != nil {
+		v.Running, v.NextRun = jr.Running(j.ID), jr.Next(j.ID)
 	}
 	if runs, err := s.Store.JobRuns(r.Context(), j.ID, 1); err == nil && len(runs) > 0 {
 		v.LastRun = &runs[0]
@@ -61,22 +61,16 @@ func (s *Server) saveJob(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		j.Name, j.CreatedBy, action = cur.Name, cur.CreatedBy, "infra.job.update"
-	} else {
-		j.CreatedBy = userFrom(r).ID
-		if _, err := s.Store.Job(r.Context(), wsID(r), j.Name); err == nil {
-			s.fail(w, r, domain.Invalid("name", "a job with this name exists"))
-			return
-		}
+		j.Name, action = cur.Name, "infra.job.update"
+	} else if _, err := s.Store.Job(r.Context(), wsID(r), j.Name); err == nil {
+		s.fail(w, r, domain.Invalid("name", "a job with this name exists"))
+		return
 	}
-	j.ID, j.WorkspaceID = "", wsID(r)
-	out, err := s.Store.SaveJob(r.Context(), j)
+	j.WorkspaceID, j.CreatedBy = wsID(r), userFrom(r).ID
+	out, err := s.Infra.SaveJob(r.Context(), j)
 	if err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	if s.Jobs != nil {
-		s.Jobs.Sync(r.Context())
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: action, Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
 		Details: map[string]any{"image": out.Image, "schedule": out.Schedule}})
@@ -88,12 +82,9 @@ func (s *Server) deleteJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Store.DeleteJob(r.Context(), j.WorkspaceID, j.ID); err != nil {
+	if err := s.Infra.DeleteJob(r.Context(), j.WorkspaceID, j.ID); err != nil {
 		s.fail(w, r, err)
 		return
-	}
-	if s.Jobs != nil {
-		s.Jobs.Sync(r.Context())
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "infra.job.delete", Target: j.Name, TargetName: j.Name, ProjectID: j.ProjectID})
 	w.WriteHeader(http.StatusNoContent)
@@ -101,7 +92,7 @@ func (s *Server) deleteJob(w http.ResponseWriter, r *http.Request) {
 
 // runJob starts a run in the background and returns it.
 func (s *Server) runJob(w http.ResponseWriter, r *http.Request) {
-	if s.Jobs == nil {
+	if s.Infra.Jobs == nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "containers are unavailable on this server")
 		return
 	}
@@ -109,7 +100,7 @@ func (s *Server) runJob(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	run, err := s.Jobs.Launch(r.Context(), j, "manual", nil)
+	run, err := s.Infra.Jobs.Launch(r.Context(), j, "manual", nil)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -132,10 +123,10 @@ func (s *Server) jobRuns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopJobRun(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.loadJob(w, r); !ok || s.Jobs == nil {
+	if _, ok := s.loadJob(w, r); !ok || s.Infra.Jobs == nil {
 		return
 	}
-	if err := s.Jobs.Stop(r.Context(), chi.URLParam(r, "run")); err != nil {
+	if err := s.Infra.Jobs.Stop(r.Context(), chi.URLParam(r, "run")); err != nil {
 		s.fail(w, r, err)
 		return
 	}

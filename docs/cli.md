@@ -31,14 +31,14 @@ remote host. The client never follows a redirect to another host with the token.
 | Command | Does |
 |---|---|
 | `login`, `logout` | connect, forget the saved login |
-| `list workflows\|executions\|projects\|connections\|tables\|apps\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
+| `list workflows\|executions\|projects\|connections\|tables\|apps\|applications\|routes\|jobs\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
 | `show workflow NAME`, `show execution ID`, `show table NAME` | details, or a data table's rows; `-o json\|yaml` |
 | `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout` |
 | `logs EXECUTION` | each step; `--step NAME` for its full input and output, `-f` to follow |
-| `export WORKFLOW`, `export --app SLUG` | the workflow or app as a YAML file (`-o file`) |
-| `apply -f FILE` | create or update workflows, apps (`app:`) and tables (`table:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
+| `export WORKFLOW`, `export --app SLUG`, `export --kind application\|route\|job NAME` | the workflow, app or infrastructure resource as a YAML file (`-o file`) |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`) and jobs (`job:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
 | `delete workflow NAME` | asks to type the name, or `--yes` |
-| `explain workflow\|app\|table\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `explain workflow\|app\|table\|application\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids.
@@ -49,6 +49,14 @@ A file that starts with `app:` describes an app; applying it replaces the app wi
 the same slug. One that starts with `table:` creates the table or adds the columns it
 lacks, never removing anything. `llmflow ctl explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
+
+## Infrastructure files
+
+Files that start with `application:`, `route:` or `job:` describe infrastructure
+(`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
+`internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
+resource with that name is created or updated in place, and applying the same file again
+changes nothing. `llmflow ctl explain application` prints the three formats.
 
 ## Workflow files
 

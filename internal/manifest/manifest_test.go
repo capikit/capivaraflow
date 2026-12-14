@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -259,5 +260,46 @@ func TestTableFile(t *testing.T) {
 	tb, err := ParseTable(src)
 	if err != nil || tb.Table != "quotes" || len(tb.Columns) != 1 {
 		t.Fatalf("%+v %v", tb, err)
+	}
+}
+
+func TestInfraFiles(t *testing.T) {
+	app := []byte("application: web\nimage: nginx:1\nreplicas: 2\nports:\n  - target: 80\n  - target: 81\n    port: 8081\nhealth: { path: /health }\nvolumes: [{ source: data, target: /data }]\n")
+	if k, _ := Kind(app); k != "application" {
+		t.Fatalf("kind %q", k)
+	}
+	s, err := ParseApplication(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Replicas != 2 || len(s.Ports) != 1 || s.Ports[0].Port != 8081 || s.Health.Port != 80 || s.Health.Path != "/health" {
+		t.Fatalf("parsed %+v", s)
+	}
+	out, err := ExportApplication(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := ParseApplication(out)
+	if err != nil || !again.SameDesired(s) {
+		t.Fatalf("round trip:\n%s\n%+v %v", out, again, err)
+	}
+	if _, err := ParseApplication([]byte("application: web\nimage: x\nreplica: 2\n")); err == nil {
+		t.Fatal("an unknown key should fail")
+	}
+
+	r, err := ParseRoute([]byte("route: shop\nhost: Shop.Example.com\nto: { application: web, port: 80 }\n"))
+	if err != nil || r.Host != "shop.example.com" || r.Service != "web" || r.Path != "/" {
+		t.Fatalf("route %+v %v", r, err)
+	}
+	if _, err := ParseRoute([]byte("route: shop\npath: /api\nto: { app: x }\n")); err == nil {
+		t.Fatal("a route on llmflow's own path should fail")
+	}
+
+	j, err := ParseJob([]byte("job: render\nimage: alpine\nschedule: \"*/5 * * * *\"\n"))
+	if err != nil || j.TimeoutSec != 3600 || j.Network != "private" {
+		t.Fatalf("job %+v %v", j, err)
+	}
+	if out, _ := ExportJob(j); !bytes.Contains(out, []byte("job: render")) {
+		t.Fatalf("export: %s", out)
 	}
 }

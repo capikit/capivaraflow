@@ -26,9 +26,8 @@ import (
 	"llmflow/internal/domain"
 	"llmflow/internal/engine"
 	"llmflow/internal/eventbus"
-	"llmflow/internal/jobs"
+	"llmflow/internal/infra"
 	"llmflow/internal/llm"
-	"llmflow/internal/routing"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/store"
 	"llmflow/internal/update"
@@ -50,10 +49,8 @@ type Deps struct {
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
-	// Jobs runs jobs (nil when containers are unavailable); Routes sends
-	// requests for a route's host and path to its target.
-	Jobs   *jobs.Runner
-	Routes *routing.Router
+	// Infra changes applications, routes and jobs.
+	Infra *infra.Manager
 	// UserData keeps the workspaces' tables (nil: no tables).
 	UserData *userdata.Store
 	// ContainerNote explains limits that are not enforced.
@@ -222,6 +219,8 @@ func (s *Server) Handler() http.Handler {
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))
+				r.Post("/infra/apply", s.need(domain.ActEdit, s.applyInfra))
+				r.Get("/infra/export", s.need(domain.ActView, s.exportInfra))
 				r.Get("/services", s.need(domain.ActView, s.listServices))
 				r.Route("/services/{sid}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getService))

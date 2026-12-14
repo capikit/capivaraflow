@@ -22,6 +22,7 @@ import (
 	"llmflow/internal/docker"
 	"llmflow/internal/engine"
 	"llmflow/internal/eventbus"
+	"llmflow/internal/infra"
 	"llmflow/internal/jobs"
 	"llmflow/internal/llm"
 	"llmflow/internal/nodes"
@@ -57,6 +58,7 @@ type App struct {
 	Orchestrator *orchestrator.Orchestrator
 	Jobs         *jobs.Runner
 	Routes       *routing.Router
+	Infra        *infra.Manager
 	// UserData keeps the workspaces' tables, apart from llmflow's database.
 	UserData *userdata.Store
 }
@@ -160,8 +162,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
+	routes := routing.New(st, dialer, log)
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routing.New(st, dialer, log), UserData: udata}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata,
+		Infra: &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes}}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -202,7 +206,7 @@ func (a *App) Run(ctx context.Context) error {
 		Addr: net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler: a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 			Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
-			Containers: a.Containers, Orchestrator: a.Orchestrator, Jobs: a.Jobs, Routes: a.Routes, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
+			Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 			Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
