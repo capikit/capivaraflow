@@ -17,6 +17,6 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<ModeWatcher defaultMode="system" defaultTheme="porcelain" themeStorageKey="llmflow.theme" />
+<ModeWatcher defaultMode="system" />
 <Toaster position="bottom-center" richColors />
 {@render children()}

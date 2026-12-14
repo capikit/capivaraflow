@@ -3,6 +3,9 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+// The API server the dev server forwards to (LLMFLOW_API to point at another one).
+const api = process.env.LLMFLOW_API ?? 'http://127.0.0.1:7731';
+
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
@@ -19,9 +22,9 @@ export default defineConfig({
 	],
 	server: {
 		proxy: {
-			'/api': { target: 'http://127.0.0.1:7731', changeOrigin: false },
-			'/webhook': 'http://127.0.0.1:7731',
-			'/webhook-test': 'http://127.0.0.1:7731'
+			'/api': { target: api, changeOrigin: false },
+			'/webhook': api,
+			'/webhook-test': api
 		}
 	}
 });

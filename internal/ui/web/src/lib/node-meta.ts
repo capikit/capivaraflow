@@ -45,23 +45,65 @@ export function portLabel(t: NodeType | undefined, n: GraphNode, port: string): 
 	return port;
 }
 
-/** A one-line summary of the most telling parameter, shown under the node name. */
-export function subtitle(t: NodeType | undefined, n: GraphNode): string {
+const host = (u: unknown) => String(u ?? '').replace(/^https?:\/\//, '');
+const short = (v: unknown, n = 60) => {
+	const s = typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v);
+	const one = s.replace(/\s+/g, ' ').trim();
+	return one.length > n ? one.slice(0, n - 1) + '…' : one;
+};
+const isExpr = (v: unknown) => typeof v === 'string' && v.includes('{{');
+
+/**
+ * What a step does, in up to two short lines built from its settings, so the
+ * canvas reads without opening each step. Known types get a tailored
+ * sentence; others list their first filled-in settings ("Label: value").
+ */
+export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v?: Record<string, string | number>) => string): string[] {
 	const p = n.params ?? {};
 	switch (n.type) {
 		case 'trigger.schedule':
-			return p.mode === 'cron' ? String(p.cron ?? '') : `every ${p.minutes ?? 60} min`;
+			return [p.mode === 'cron' ? tr('summary.cron', { cron: String(p.cron ?? '') }) : tr('summary.every', { n: String(p.minutes ?? 60) })];
 		case 'trigger.webhook':
-			return `${p.method ?? 'POST'} /${p.path ?? ''}`;
+			return [`${p.method ?? 'POST'} /webhook/${p.path ?? ''}`];
+		case 'trigger.manual':
+			return [tr('summary.manual')];
 		case 'http.request':
-			return `${p.method ?? 'GET'} ${String(p.url ?? '').replace(/^https?:\/\//, '')}`;
+			return [`${p.method ?? 'GET'} ${host(p.url)}`];
 		case 'ssh.command':
-		case 'shell.command':
-			return String(p.command ?? '');
+			return [`$ ${short(p.command)}`];
 		case 'ai.llm':
-			return String(p.prompt ?? '');
-		case 'core.code':
-			return p.mode === 'each' ? 'per item' : 'all items';
+			return [short(p.prompt, 90)];
+		case 'core.code': {
+			const lines = String(p.code ?? '').split('\n').filter((l) => l.trim()).length;
+			const lang = String(p.language ?? 'javascript');
+			return [tr('summary.code', { lang: tr('lang.' + lang), n: lines }), p.mode === 'each' ? tr('summary.perItem') : tr('summary.allItems')];
+		}
+		case 'core.if':
+		case 'core.filter':
+			return [tr('summary.conditions', { n: Array.isArray(p.conditions) ? p.conditions.length : 0 })];
+		case 'core.switch':
+			return [tr('summary.rules', { n: Array.isArray(p.rules) ? p.rules.length : 0 })];
+		case 'core.wait':
+			return [tr('summary.wait', { n: String(p.seconds ?? p.amount ?? '') })];
+		case 'flow.call':
+			return [tr('summary.call')];
 	}
-	return t?.displayName ?? n.type;
+	// Generic: the first settings that have a value, as "Label: value".
+	const out: string[] = [];
+	for (const spec of t?.params ?? []) {
+		if (out.length === 2) break;
+		const v = p[spec.name];
+		if (v == null || v === '' || spec.secret || spec.type === 'code' || (Array.isArray(v) && !v.length)) continue;
+		if (spec.type === 'options') {
+			const o = spec.options?.find((x) => x.value === v);
+			out.push(`${spec.label}: ${o?.label ?? String(v)}`);
+		} else if (Array.isArray(v)) out.push(`${spec.label}: ${v.length}`);
+		else out.push(`${spec.label}: ${isExpr(v) ? '{{…}}' : short(v, 44)}`);
+	}
+	return out.length ? out : [t?.description ? short(t.description, 90) : ''];
+}
+
+/** A one-line summary, for lists that have room for one line only. */
+export function subtitle(t: NodeType | undefined, n: GraphNode): string {
+	return summary(t, n, (k, v) => (v ? `${k} ${Object.values(v).join(' ')}` : k))[0] ?? '';
 }

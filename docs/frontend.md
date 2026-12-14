@@ -6,7 +6,7 @@ embedded into the binary by `internal/ui`. Stack:
 - Tailwind CSS v4;
 - shadcn-svelte (`src/lib/components/ui`, generated, keep them as upstream);
 - @xyflow/svelte for the canvas;
-- mode-watcher for light/dark and theme;
+- mode-watcher for light/dark;
 - svelte-sonner for toasts;
 - @lucide/svelte for icons.
 
@@ -14,11 +14,11 @@ embedded into the binary by `internal/ui`. Stack:
 
 ```
 src/
-  app.html                 sets nothing theme-related; mode-watcher does it before paint
+  app.html                 the page background before CSS; mode-watcher sets .dark before paint
   routes/
-    +layout.svelte         ModeWatcher (defaultTheme porcelain, themeStorageKey llmflow.theme)
-    layout.css             fonts, theme tokens, canvas styles
-    Logo.svelte            the brand mark (theme-aware)
+    +layout.svelte         ModeWatcher (system light/dark)
+    layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles
+    Logo.svelte            the brand mark: four layer wires on a bus bar, amber lamp
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
     (app)/+layout.svelte   top navigation bar; the editor route renders full screen
@@ -30,7 +30,6 @@ src/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
     session.svelte.ts      current user, workspaces, node types, permissions (can())
-    theme.svelte.ts        theme list and setTheme (wraps mode-watcher)
     i18n/                  dict.ts (en, pt-BR, es) and t(), relTime(), duration()
     node-meta.ts           icon and category colour per node
     editor/                editor state and components
@@ -117,28 +116,26 @@ unless the user already wrote their own.
 - `routes/+error.svelte` shows a translated "page not found" or "could not load" page
   with Reload and Go to projects.
 
-## Themes
+## Visual identity and tokens
 
-Three palette themes, each with light and dark variants:
-- `porcelain` (default, cobalt accent);
-- `indigo` (cyan accent);
-- `paper` (moss accent).
+One identity, the control cabinet, with a light (default) and a dark mode:
+- galvanised grey plates (`--background`, `--card`), graphite ink (`--foreground`), and a
+  graphite primary button;
+- **wire colours tell the layers apart** everywhere (navigation, palette, steps):
+  `--layer-flow` (automations, orange), `--layer-data` (teal), `--layer-apps` (violet),
+  `--layer-infra` (steel blue); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
+- `--agent` is the amber indicator lamp: only what the AI is doing uses it;
+- type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
+  JetBrains Mono for code only;
+- radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and
+  `--radius-panel` for panels and lists;
+- `--cat-<category>` maps step categories to their layer colour (charts reuse them).
 
 The mechanism:
-- mode-watcher sets `data-theme` and the `.dark` class on `<html>`.
-- `layout.css` defines the tokens per `[data-theme='…']` and `[data-theme='…'].dark`.
-- Besides the shadcn tokens, each theme defines:
-  - `--font-ui`, `--font-code`;
-  - `--canvas`, `--canvas-line`;
-  - `--node-shadow`;
-  - `--agent` and `--agent-soft` (the assistant's colour);
-  - `--cat-<category>` (node category colours);
-  - `--success`, `--warning`.
-
-Users pick the theme in **Settings → Appearance**. To add a theme:
-1. Add its token blocks to `layout.css`.
-2. Add an entry to `themes` in `theme.svelte.ts`.
-3. Add the label `theme.<id>` in i18n.
+- mode-watcher sets the `.dark` class on `<html>`; `layout.css` holds the tokens for
+  `:root` and `.dark`;
+- `app.html` paints the page background before the stylesheet loads, so a page never
+  flashes white in dark mode.
 
 ## Rules
 

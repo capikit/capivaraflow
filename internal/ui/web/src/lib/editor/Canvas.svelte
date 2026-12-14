@@ -67,7 +67,7 @@
 	setTimeout(() => (initialized = true), 500);
 	$effect(() => {
 		const c = ed.graph.nodes.length + (ed.graph.notes?.length ?? 0);
-		if (lastCount === 0 && c > 0 && initialized) setTimeout(() => flow.fitView({ padding: 0.3, maxZoom: 1.1, duration: 300 }), 200);
+		if (lastCount === 0 && c > 0 && initialized) setTimeout(() => flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 300 }), 200);
 		lastCount = c;
 	});
 
@@ -99,7 +99,7 @@
 		dragFrom = { ...targetNode.position };
 		for (const n of nodes) {
 			if (isNote(n.id) || moving.has(n.id)) continue;
-			const w = n.measured?.width ?? 260, h = n.measured?.height ?? 72;
+			const w = n.measured?.width ?? 280, h = n.measured?.height ?? 104;
 			const p = n.position;
 			if (p.x >= note.position.x && p.y >= note.position.y && p.x + w <= note.position.x + note.width && p.y + h <= note.position.y + note.height) {
 				carried.push({ id: n.id, x: p.x, y: p.y });
@@ -154,7 +154,7 @@
 	}
 
 	export function center() {
-		flow.fitView({ padding: 0.3, maxZoom: 1.1, duration: 250 });
+		flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 250 });
 	}
 </script>
 
@@ -163,7 +163,8 @@
 	bind:edges
 	{nodeTypes}
 	fitView
-	fitViewOptions={{ padding: 0.35, maxZoom: 1 }}
+	fitViewOptions={{ padding: '64px', maxZoom: 1 }}
+	oninit={() => setTimeout(() => flow.fitView({ padding: '64px', maxZoom: 1 }), 120)}
 	minZoom={0.2}
 	maxZoom={2}
 	snapGrid={[20, 20]}

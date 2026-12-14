@@ -20,7 +20,7 @@ export interface PatchOp {
 export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
 
 /** Canvas grid shared with the server's auto layout (domain.LayoutColumn/Row). */
-export const LAYOUT = { column: 340, row: 130 };
+export const LAYOUT = { column: 380, row: 150 };
 
 export class Editor {
 	wf = $state<Workflow | null>(null);

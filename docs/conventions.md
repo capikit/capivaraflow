@@ -73,8 +73,9 @@ rules:
 llmflow has its own look:
 - the flow runs left to right (inputs on the left edge, outputs on the right);
 - the assistant sits on the left and the inspector docks on the right;
-- navigation is a top bar;
-- three themes ship (see [frontend.md](frontend.md)).
+- navigation is a rail on the left (layers first, each with its wire colour) and a
+  bottom bar on phones;
+- one identity in light and dark (see [frontend.md](frontend.md#visual-identity-and-tokens)).
 
 Do not reproduce the layout, node shapes, names or wording of n8n, Appsmith, Node-RED
 or any other product. Take ideas only.

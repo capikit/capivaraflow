@@ -117,6 +117,6 @@ docs/                   documentation for humans and agents
 - [docs/cli.md](docs/cli.md): `llmflow ctl` and the workflow YAML format.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
-- [docs/frontend.md](docs/frontend.md): UI structure, themes, editor.
+- [docs/frontend.md](docs/frontend.md): UI structure, visual identity, editor.
 - [docs/security.md](docs/security.md): vault, auth, RBAC, risk levels.
 - [docs/vision.md](docs/vision.md) and [docs/roadmap.md](docs/roadmap.md): where the product is going.

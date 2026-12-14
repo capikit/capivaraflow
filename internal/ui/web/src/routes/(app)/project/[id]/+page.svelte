@@ -257,7 +257,7 @@
 				{/if}
 
 				{#if workflows.length}
-					<ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<ul class="mt-5 divide-y overflow-hidden rounded-[var(--radius-panel)] border bg-card">
 						{#each workflows as w (w.id)}
 							<li><WorkflowCard {w} onchanged={load} onmove={(x) => ((moving = x), (moveOpen = true))} /></li>
 						{/each}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Handle, Position } from '@xyflow/svelte';
 	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap } from '@lucide/svelte';
-	import { iconFor, catColor, outputsOf, portLabel, subtitle } from '#lib/node-meta.js';
+	import { iconFor, catColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
@@ -30,19 +30,21 @@
 	);
 	const touched = $derived(!!ed.touched[id]);
 	const connected = $derived(new Set(ed.graph.edges.filter((e) => e.source === id).map((e) => e.sourcePort || 'main')));
+	const lines = $derived(summary(nt, n, t));
 	const pct = (i: number, total: number) => ((i + 1) / (total + 1)) * 100;
 </script>
 
 <!-- Steps read left to right: inputs enter at the left edge, outputs leave at
-     the right edge. The category shows as a thin bar on the left edge. -->
-<div class="group/node relative w-[260px]">
+     the right edge. A step is a module on the rail: its type on a small plate
+     in the layer's wire colour, its name, and what it does in plain words. -->
+<div class="group/node relative w-[280px]">
 	{#if isTrigger}
-		<div class="absolute -top-7 left-0 flex items-center gap-1">
-			<span class="flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium" style:background="color-mix(in oklch, {color} 14%, var(--card))" style:color={color}>
+		<div class="absolute -top-8 left-0 flex items-center gap-1">
+			<span class="flex h-6 items-center gap-1 rounded-[4px] px-2 text-[12px] font-medium" style:background="color-mix(in oklch, {color} 16%, var(--card))" style:color={color}>
 				<Zap class="size-3" />{t('Starts the flow')}
 			</span>
 			<button
-				class="nodrag grid size-6 place-items-center rounded-full bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground focus-visible:opacity-100"
+				class="nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground focus-visible:opacity-100"
 				title={t('Execute from here')}
 				aria-label={t('Execute from here')}
 				onclick={(e) => { e.stopPropagation(); ed.run(id); }}
@@ -54,40 +56,54 @@
 
 	<div
 		class={cn(
-			'relative flex min-h-[68px] items-center gap-3 overflow-hidden rounded-[calc(var(--radius)+2px)] border bg-card py-3 pr-3 pl-4 transition-[border-color,box-shadow]',
-			selected ? 'border-primary ring-4 ring-primary/12' : 'border-border hover:border-foreground/20',
+			'relative overflow-hidden rounded-[var(--radius)] border bg-card transition-[border-color,box-shadow]',
+			selected ? 'border-foreground/70 ring-4 ring-foreground/8' : 'border-border hover:border-foreground/30',
 			status === 'error' && 'border-destructive',
 			status === 'running' && 'border-agent',
 			n.disabled && 'opacity-55',
 			touched && 'agent-touch'
 		)}
 		style:box-shadow={selected ? undefined : 'var(--node-shadow)'}
-		style:min-height="{Math.max(68, Math.max(outs.length, inputs.length) * 30 + 8)}px"
+		style:min-height="{Math.max(96, Math.max(outs.length, inputs.length) * 30 + 8)}px"
 		ondblclick={() => (ed.openNode = id)}
 		role="button"
 		tabindex="-1"
 	>
-		<span class="absolute inset-y-0 left-0 w-[3px]" style:background={color}></span>
-		<span class="grid size-9 shrink-0 place-items-center rounded-lg" style:background="color-mix(in oklch, {color} 13%, var(--card))" style:color={color}>
-			<Icon class="size-[18px]" strokeWidth={1.9} />
-		</span>
-		<span class="min-w-0 flex-1">
-			<span class={cn('block truncate text-[13.5px] leading-snug font-medium', n.disabled && 'line-through')}>{n.name}</span>
-			<span class="mt-0.5 block truncate text-[11.5px] text-muted-foreground">{subtitle(nt, n)}</span>
-		</span>
-		<span class="flex shrink-0 flex-col items-end gap-1">
-			{#if status === 'running'}
-				<Loader class="size-4 animate-spin text-agent" />
-			{:else if status === 'success'}
-				<span class="flex items-center gap-0.5 text-[11px] font-medium text-success tabular-nums" title={t('Items')}>
-					<Check class="size-3.5" strokeWidth={2.5} />{items ?? ''}
-				</span>
-			{:else if status === 'error'}
-				<span class="grid size-5 place-items-center rounded-full bg-destructive/12 text-destructive"><X class="size-3.5" strokeWidth={2.5} /></span>
-			{/if}
+		<!-- the wire: the layer's colour along the top edge -->
+		<span class="absolute inset-x-0 top-0 h-[3px]" style:background={color}></span>
+		<div class="flex items-center gap-2 px-3 pt-2.5">
+			<Icon class="size-[15px] shrink-0" style="color: {color}" strokeWidth={2.1} />
+			<span class="min-w-0 flex-1 truncate text-[12px] font-medium text-muted-foreground">{nt?.displayName ?? n.type}</span>
 			{#if n.pinnedData?.length}<Pin class="size-3.5 text-agent" aria-label={t('Pinned')} />{/if}
 			{#if n.disabled}<Ban class="size-3.5 text-muted-foreground" aria-label={t('Disabled')} />{/if}
-		</span>
+			<!-- the indicator lamp: last run of this step -->
+			{#if status === 'running'}
+				<Loader class="size-3.5 animate-spin text-agent" aria-label={t('status.running')} />
+			{:else if status === 'success'}
+				<span class="size-2.5 rounded-full bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]" title={t('status.success')}></span>
+			{:else if status === 'error'}
+				<span class="size-2.5 rounded-full bg-destructive shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_22%,transparent)]" title={t('status.error')}></span>
+			{:else}
+				<span class="size-2.5 rounded-full border border-muted-foreground/40"></span>
+			{/if}
+		</div>
+		<div class={cn('px-3 pt-1 text-[15px] leading-snug font-semibold', n.disabled && 'line-through')}>
+			<span class="line-clamp-2">{n.name}</span>
+		</div>
+		<div class="px-3 pt-1 pb-2.5">
+			{#each lines.filter(Boolean) as line}
+				<span class="block truncate text-[12.5px] leading-[1.45] text-muted-foreground">{line}</span>
+			{/each}
+		</div>
+		{#if status === 'success' || status === 'error'}
+			<div class="flex items-center gap-2 border-t bg-background/50 px-3 py-1.5 text-[12px] text-muted-foreground tabular-nums">
+				{#if status === 'success'}
+					<Check class="size-3.5 text-success" strokeWidth={2.5} />{t('summary.items', { n: items ?? 0 })}
+				{:else}
+					<X class="size-3.5 text-destructive" strokeWidth={2.5} />{t('status.error')}
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if hasInput}
@@ -109,7 +125,7 @@
 				{#if label}
 					<span
 						class={cn(
-							'pointer-events-none max-w-24 truncate rounded-full bg-card px-1.5 text-[10.5px] font-medium ring-1 ring-border',
+							'pointer-events-none max-w-24 truncate rounded-[4px] bg-card px-1.5 text-[11.5px] font-medium ring-1 ring-border',
 							port === 'true' ? 'text-success' : port === 'false' ? 'text-destructive' : 'text-muted-foreground'
 						)}>{label}</span
 					>
@@ -117,7 +133,7 @@
 				{#if !connected.has(port)}
 					<button
 						class={cn(
-							'nodrag grid size-6 place-items-center rounded-full bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-agent hover:ring-agent focus-visible:opacity-100',
+							'nodrag grid size-6 place-items-center rounded-[4px] bg-card text-muted-foreground opacity-0 ring-1 ring-border transition-opacity group-hover/node:opacity-100 hover:text-foreground hover:ring-foreground/40 focus-visible:opacity-100',
 							selected && 'opacity-100'
 						)}
 						title={t('Add node')}

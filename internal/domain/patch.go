@@ -274,7 +274,7 @@ func setNote(n *Note, op PatchOp) error {
 }
 
 // Node size on the canvas, for framing notes around steps.
-const nodeW, nodeH = 260.0, 72.0
+const nodeW, nodeH = 280.0, 104.0
 
 // frameNodes sizes and places n so it frames the named nodes, with room for
 // a title above them. It reports whether any of them was found.
@@ -406,10 +406,10 @@ func AutoLayout(g *Graph) {
 }
 
 // Canvas grid of the automatic layout: one column per step of depth, one row
-// per sibling. Nodes are 260 px wide and about 70 px tall.
+// per sibling. Nodes are 280 px wide and about 100 px tall.
 const (
-	LayoutColumn = 340.0
-	LayoutRow    = 130.0
+	LayoutColumn = 380.0
+	LayoutRow    = 150.0
 )
 
 // TransposeLayout turns a top-to-bottom layout (the canvas before December

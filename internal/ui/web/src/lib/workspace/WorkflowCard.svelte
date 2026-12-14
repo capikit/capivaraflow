@@ -8,11 +8,11 @@
 	import type { WorkflowSummary, Workflow } from '#lib/types.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import StatusDot from '#lib/editor/StatusDot.svelte';
 
-	// One workflow as a card: its steps, status and quick actions.
-	let { w, onchanged, onmove }: { w: WorkflowSummary; onchanged: () => void; onmove?: (w: WorkflowSummary) => void } = $props();
+	// One workflow as a row of a list: its steps left to right as they run, its
+	// state and quick actions. Rows stack on phones.
+	let { w, project, onchanged, onmove }: { w: WorkflowSummary; project?: string; onchanged: () => void; onmove?: (w: WorkflowSummary) => void } = $props();
 
 	async function toggle(w: WorkflowSummary, active: boolean) {
 		if (active && !w.publishedVersionId) {
@@ -45,58 +45,52 @@
 	}
 </script>
 
-<Card.Root class="group/card relative h-full gap-4 py-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-[var(--node-shadow)]">
-	<a href="/workflow/{w.id}" class="absolute inset-0 rounded-xl" aria-label="{t('Open')} {w.name}"></a>
-	<Card.Header class="px-4">
-		<Card.Title class="truncate text-[15px]">{w.name}</Card.Title>
-		<Card.Description class="flex items-center gap-2 text-xs">
+<div class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]">
+	<a href="/workflow/{w.id}" class="absolute inset-0" aria-label="{t('Open')} {w.name}"></a>
+	<div class="min-w-0">
+		<div class="truncate text-[15px] font-semibold">{w.name}</div>
+		<div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+			{#if project}<span class="truncate">{project}</span><span aria-hidden="true">/</span>{/if}
 			{#if w.publishedVersionId}
-				<span class="flex items-center gap-1.5"><span class="size-1.5 rounded-full {w.active ? 'bg-success' : 'bg-muted-foreground/50'}"></span>{w.active ? t('Active') : t('Published')}</span>
+				<span class="flex items-center gap-1.5"><span class="size-2 rounded-full {w.active ? 'bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]' : 'bg-muted-foreground/50'}"></span>{w.active ? t('Active') : t('Published, not active')}</span>
 			{:else}
 				<span>{t('Draft')}</span>
 			{/if}
 			<span>{t('Updated {time}', { time: relTime(w.updatedAt) })}</span>
-		</Card.Description>
-		{#if can('edit')}
-			<Card.Action class="relative z-10">
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={t('More')}>
-						<MoreHorizontal class="size-4" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end">
-						<DropdownMenu.Group>
-							<DropdownMenu.Item onclick={() => duplicate(w)}><Copy />{t('Duplicate')}</DropdownMenu.Item>
-							{#if onmove}<DropdownMenu.Item onclick={() => onmove(w)}><FolderInput />{t('Move to…')}</DropdownMenu.Item>{/if}
-							<DropdownMenu.Item variant="destructive" onclick={() => remove(w)}><Trash2 />{t('Delete')}</DropdownMenu.Item>
-						</DropdownMenu.Group>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			</Card.Action>
-		{/if}
-	</Card.Header>
-	<Card.Content class="px-4">
-		<!-- the workflow's own steps, top to bottom, in category colours -->
-		<div class="flex flex-col items-start" aria-label="{w.nodeCount} {t('nodes')}">
-			{#each (w.nodeTypes ?? []).slice(0, 4) as nt, i}
-				{@const d = nodeType(nt)}
-				{@const Icon = iconFor(d?.icon)}
-				{#if i > 0}<span class="ml-[11px] h-2 w-px bg-border"></span>{/if}
-				<span class="flex items-center gap-2 text-xs text-muted-foreground">
-					<span class="grid size-6 place-items-center rounded-md" style:background="color-mix(in oklch, {catColor(d?.category)} 14%, var(--card))" style:color={catColor(d?.category)}>
-						<Icon class="size-3.5" strokeWidth={2.1} />
-					</span>
-					{d?.displayName ?? nt}
-				</span>
-			{/each}
-			{#if (w.nodeTypes?.length ?? 0) > 4}
-				<span class="mt-1 ml-8 text-xs text-muted-foreground">+{(w.nodeTypes?.length ?? 0) - 4}</span>
-			{/if}
 		</div>
-	</Card.Content>
-	<Card.Footer class="relative z-10 mt-auto justify-between px-4">
-		<span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-			{#if w.lastStatus}<StatusDot status={w.lastStatus} />{t('Last run {time}', { time: relTime(w.lastRunAt) })}{:else}{t('Never run')}{/if}
-		</span>
+	</div>
+	<!-- the steps, left to right as they run -->
+	<div class="col-span-2 row-start-2 flex min-w-0 items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label="{w.nodeCount} {t('nodes')}">
+		{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
+			{@const d = nodeType(nt)}
+			{@const Icon = iconFor(d?.icon)}
+			{#if i > 0}<span class="h-px w-2.5 shrink-0 bg-border"></span>{/if}
+			<span class="grid size-7 shrink-0 place-items-center rounded-[5px] border bg-card" style:color={catColor(d?.category)} title={d?.displayName ?? nt}>
+				<Icon class="size-3.5" strokeWidth={2.1} />
+			</span>
+		{/each}
+		{#if (w.nodeTypes?.length ?? 0) > 6}
+			<span class="ml-1 shrink-0 text-xs text-muted-foreground tabular-nums">+{(w.nodeTypes?.length ?? 0) - 6}</span>
+		{/if}
+	</div>
+	<span class="hidden items-center gap-1.5 text-[13px] whitespace-nowrap text-muted-foreground md:flex">
+		{#if w.lastStatus}<StatusDot status={w.lastStatus} />{t('Last run {time}', { time: relTime(w.lastRunAt) })}{:else}{t('Never run')}{/if}
+	</span>
+	<div class="relative z-10 col-start-2 row-start-1 flex items-center gap-1 md:col-start-auto md:row-start-auto">
 		<Switch checked={w.active} disabled={!can('edit')} onCheckedChange={(v) => toggle(w, v)} aria-label={t('Active')} />
-	</Card.Footer>
-</Card.Root>
+		{#if can('edit')}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={t('More')}>
+					<MoreHorizontal class="size-4" />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end">
+					<DropdownMenu.Group>
+						<DropdownMenu.Item onclick={() => duplicate(w)}><Copy />{t('Duplicate')}</DropdownMenu.Item>
+						{#if onmove}<DropdownMenu.Item onclick={() => onmove(w)}><FolderInput />{t('Move to…')}</DropdownMenu.Item>{/if}
+						<DropdownMenu.Item variant="destructive" onclick={() => remove(w)}><Trash2 />{t('Delete')}</DropdownMenu.Item>
+					</DropdownMenu.Group>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
+	</div>
+</div>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { Plus, Search, Sparkles, ArrowUp, FolderKanban, Workflow as WorkflowIcon } from '@lucide/svelte';
+	import { Plus, Search, ArrowUp, FolderKanban, ChevronRight, Workflow as WorkflowIcon } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
@@ -10,7 +10,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import WorkflowCard from '#lib/workspace/WorkflowCard.svelte';
 	import NameDialog from '#lib/workspace/NameDialog.svelte';
@@ -71,105 +70,100 @@
 	}
 </script>
 
-<svelte:head><title>{t('Projects')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Automations')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
-	<!-- The starting point: describe an automation; the editor opens and the
-	     assistant starts on it right away. -->
-	{#if can('edit')}
-		<section class="border-b bg-card">
-			<div class="mx-auto max-w-6xl px-6 pt-12 pb-10 sm:px-10">
-				<h1 class="max-w-2xl text-[32px] leading-[1.1] font-semibold tracking-tight text-balance">{t('home.title')}</h1>
-				<p class="mt-3 max-w-xl text-[15px] text-pretty text-muted-foreground">{t('hero.body')}</p>
-				<div class="mt-7 max-w-3xl rounded-[calc(var(--radius)+8px)] border bg-background p-2 transition-[border-color,box-shadow] focus-within:border-agent/60 focus-within:ring-4 focus-within:ring-agent/10">
-					<div class="flex items-start gap-3 px-3 pt-2.5">
-						<Sparkles class="mt-0.5 size-[18px] shrink-0 text-agent" />
-						<textarea
-							bind:value={prompt}
-							onkeydown={onKey}
-							rows="2"
-							class="min-h-12 w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:ring-0"
-							placeholder={t('hero.placeholder')}
-							aria-label={t('hero.title')}
-						></textarea>
-					</div>
-					<div class="flex items-center justify-between gap-2 px-1">
-						<Button variant="ghost" size="sm" class="text-muted-foreground" onclick={() => create()} disabled={creating}>
-							<Plus data-icon="inline-start" />{t('Start from a blank canvas')}
-						</Button>
-						<Button size="icon-sm" class="rounded-full" disabled={!prompt.trim() || creating} onclick={() => create(prompt.trim())} aria-label={t('Send')}>
-							<ArrowUp />
-						</Button>
-					</div>
+	<div class="mx-auto max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10">
+		<header class="max-w-2xl">
+			<h1 class="font-display text-[34px] leading-[1.05] font-semibold tracking-tight">{t('Automations')}</h1>
+			<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('automations.lead')}</p>
+		</header>
+
+		<!-- The starting point: describe an automation; the editor opens and the
+		     assistant starts on it right away. -->
+		{#if can('edit')}
+			<section class="mt-6 rounded-[var(--radius-panel)] border bg-card p-1.5 transition-[border-color,box-shadow] focus-within:border-agent focus-within:ring-4 focus-within:ring-agent-soft" aria-label={t('home.title')}>
+				<label for="home-prompt" class="flex items-center gap-2 px-3 pt-2.5 text-[14px] font-medium">
+					<span class="size-2 rounded-full bg-agent shadow-[0_0_0_3px_var(--agent-soft)]" aria-hidden="true"></span>{t('home.title')}
+				</label>
+				<textarea
+					id="home-prompt"
+					bind:value={prompt}
+					onkeydown={onKey}
+					rows="2"
+					class="mt-1 min-h-14 w-full resize-none border-0 bg-transparent px-3 py-1.5 text-[16px] leading-relaxed placeholder:text-muted-foreground/80 focus:ring-0"
+					placeholder={t('hero.placeholder')}
+				></textarea>
+				<div class="flex items-center justify-between gap-2 border-t px-1.5 pt-1.5">
+					<Button variant="ghost" size="sm" class="text-muted-foreground" onclick={() => create()} disabled={creating}>
+						<Plus data-icon="inline-start" />{t('Start from a blank canvas')}
+					</Button>
+					<Button size="sm" disabled={!prompt.trim() || creating} onclick={() => create(prompt.trim())}>
+						{t('Build it')}<ArrowUp data-icon="inline-end" />
+					</Button>
 				</div>
-			</div>
-		</section>
-	{/if}
+			</section>
+		{/if}
 
-	<div class="mx-auto max-w-6xl px-6 pt-8 pb-16 sm:px-10">
-		<div class="flex flex-wrap items-center gap-3">
-			<h2 class="text-lg font-semibold tracking-tight">{t('Projects')}</h2>
-			<Badge variant="secondary" class="tabular-nums">{projects?.length ?? 0}</Badge>
-			<div class="flex-1"></div>
-			{#if can('edit')}
-				<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
-			{/if}
-		</div>
-
-		{#if projects === null}
-			<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each [1, 2, 3] as _}<Skeleton class="h-28 rounded-xl" />{/each}
+		<section class="mt-10">
+			<div class="flex flex-wrap items-center gap-3">
+				<h2 class="font-display text-[22px] font-semibold tracking-tight">{t('Projects')}</h2>
+				<span class="text-[15px] text-muted-foreground tabular-nums">{projects?.length ?? ''}</span>
+				<div class="flex-1"></div>
+				{#if can('edit')}
+					<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
+				{/if}
 			</div>
-		{:else}
-			<ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each projects as p (p.id)}
-					<li>
-						<a href="/project/{p.id}" class="flex h-full gap-3.5 rounded-xl border bg-card p-4 transition-[border-color,box-shadow] hover:border-foreground/20 hover:shadow-[var(--node-shadow)]">
-							<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><FolderKanban class="size-5" /></span>
-							<span class="grid min-w-0 content-start gap-1">
-								<span class="truncate text-[15px] font-semibold">{p.name}</span>
-								{#if p.description}<span class="line-clamp-2 text-sm text-muted-foreground">{p.description}</span>{/if}
-								<span class="text-xs text-muted-foreground tabular-nums">
-									{t(p.workflows === 1 ? '1 workflow' : '{n} workflows', { n: p.workflows })}, {t(p.folders === 1 ? '1 folder' : '{n} folders', { n: p.folders })}
+			{#if projects === null}
+				<Skeleton class="mt-4 h-32 rounded-[var(--radius-panel)]" />
+			{:else}
+				<ul class="mt-4 grid gap-px overflow-hidden rounded-[var(--radius-panel)] border bg-border sm:grid-cols-2">
+					{#each projects as p (p.id)}
+						<li class="bg-card">
+							<a href="/project/{p.id}" class="flex h-full items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-accent/60">
+								<FolderKanban class="size-5 shrink-0 text-layer-flow" />
+								<span class="grid min-w-0 flex-1 gap-0.5">
+									<span class="truncate text-[15px] font-semibold">{p.name}</span>
+									<span class="truncate text-[13px] text-muted-foreground tabular-nums">
+										{#if p.description}{p.description} · {/if}{t(p.workflows === 1 ? '1 workflow' : '{n} workflows', { n: p.workflows })}, {t(p.folders === 1 ? '1 folder' : '{n} folders', { n: p.folders })}
+									</span>
 								</span>
-							</span>
-						</a>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+								<ChevronRight class="size-4 shrink-0 text-muted-foreground" />
+							</a>
+						</li>
+					{/each}
+					{#if projects.length % 2 === 1}<li class="hidden bg-card sm:block" aria-hidden="true"></li>{/if}
+				</ul>
+			{/if}
+		</section>
 
-		<div class="mt-12 flex flex-wrap items-center gap-3">
-			<h2 class="text-lg font-semibold tracking-tight">{q ? t('Search results') : t('Recently changed')}</h2>
-			<div class="flex-1"></div>
-			<InputGroup.Root class="w-full max-w-xs">
-				<InputGroup.Input placeholder={t('Search all workflows')} bind:value={q} aria-label={t('Search')} />
-				<InputGroup.Addon><Search /></InputGroup.Addon>
-			</InputGroup.Root>
-		</div>
-
-		{#if list === null}
-			<div class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each [1, 2, 3] as _}<Skeleton class="h-44 rounded-xl" />{/each}
+		<section class="mt-10">
+			<div class="flex flex-wrap items-center gap-3">
+				<h2 class="font-display text-[22px] font-semibold tracking-tight">{q ? t('Search results') : t('Recently changed')}</h2>
+				<div class="flex-1"></div>
+				<InputGroup.Root class="w-full sm:max-w-xs">
+					<InputGroup.Input placeholder={t('Search all workflows')} bind:value={q} aria-label={t('Search')} />
+					<InputGroup.Addon><Search /></InputGroup.Addon>
+				</InputGroup.Root>
 			</div>
-		{:else if list.length === 0}
-			<Empty.Root class="mt-8 border border-dashed">
-				<Empty.Header>
-					<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
-					<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
-					<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
-		{:else}
-			<ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each shown as w (w.id)}
-					<li class="grid grid-rows-[auto_1fr] gap-1.5">
-						<a href="/project/{w.projectId}" class="truncate text-xs text-muted-foreground hover:text-foreground">{projectName.get(w.projectId) ?? ''}</a>
-						<WorkflowCard {w} onchanged={load} onmove={(x) => ((moving = x), (moveOpen = true))} />
-					</li>
-				{/each}
-			</ul>
-		{/if}
+			{#if list === null}
+				<Skeleton class="mt-4 h-44 rounded-[var(--radius-panel)]" />
+			{:else if list.length === 0}
+				<Empty.Root class="mt-4 border border-dashed">
+					<Empty.Header>
+						<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>
+						<Empty.Title>{t('empty.workflows.title')}</Empty.Title>
+						<Empty.Description>{t('empty.workflows.body')}</Empty.Description>
+					</Empty.Header>
+				</Empty.Root>
+			{:else}
+				<ul class="mt-4 divide-y overflow-hidden rounded-[var(--radius-panel)] border bg-card">
+					{#each shown as w (w.id)}
+						<li><WorkflowCard {w} project={projectName.get(w.projectId)} onchanged={load} onmove={(x) => ((moving = x), (moveOpen = true))} /></li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
 	</div>
 </div>
 
