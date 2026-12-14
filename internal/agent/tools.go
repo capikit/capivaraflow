@@ -346,6 +346,11 @@ func (r *run) validateOps(ops []domain.PatchOp) error {
 			if err := checkExpressions(r.a.eng.Script(), v); err != nil {
 				problems = append(problems, fmt.Sprintf("op %d: parameter %s: %v", i, k, err))
 			}
+			var bare []string
+			bareExpressions(v, k, &bare)
+			for _, b := range bare {
+				problems = append(problems, fmt.Sprintf("op %d: %s", i, b))
+			}
 		}
 	}
 	if len(problems) > 0 {
@@ -387,6 +392,9 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 	}
 	if len(ops) == 0 {
 		return nil, errors.New("no operations")
+	}
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
+		normalizeParams(r.a.eng.Registry(), wf.Graph, ops)
 	}
 	if err := r.validateOps(ops); err != nil {
 		return nil, err

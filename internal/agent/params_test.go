@@ -1,0 +1,45 @@
+package agent
+
+import (
+	"reflect"
+	"testing"
+
+	"llmflow/internal/domain"
+	"llmflow/internal/nodes"
+)
+
+type kvNode struct{}
+
+func (kvNode) Descriptor() nodes.Descriptor {
+	return nodes.Descriptor{Type: "test.kv", Params: []nodes.ParamSpec{{Name: "values", Type: nodes.TKeyValue}, {Name: "body", Type: nodes.TJSON}}}
+}
+func (kvNode) Execute(nodes.Context) (nodes.Result, error) { return nil, nil }
+
+func TestNormalizeParams(t *testing.T) {
+	reg := nodes.NewRegistry()
+	reg.Register(kvNode{})
+	g := domain.Graph{Nodes: []domain.Node{{ID: "n1", Name: "Save", Type: "test.kv"}}}
+	ops := []domain.PatchOp{
+		{Op: "add_node", Type: "test.kv", Params: map[string]any{"values": map[string]any{"b": "2", "a": "1"}, "body": map[string]any{"x": 1}}},
+		{Op: "update_node", ID: "Save", Params: map[string]any{"values": map[string]any{"dolar": "{{ $json.bid }}"}}},
+	}
+	normalizeParams(reg, g, ops)
+	want := []any{map[string]any{"name": "a", "value": "1"}, map[string]any{"name": "b", "value": "2"}}
+	if !reflect.DeepEqual(ops[0].Params["values"], want) {
+		t.Fatalf("add_node values: %#v", ops[0].Params["values"])
+	}
+	if _, ok := ops[0].Params["body"].(map[string]any); !ok {
+		t.Fatal("a JSON parameter must stay an object")
+	}
+	if l, ok := ops[1].Params["values"].([]any); !ok || len(l) != 1 {
+		t.Fatalf("update_node values: %#v", ops[1].Params["values"])
+	}
+}
+
+func TestBareExpressions(t *testing.T) {
+	var got []string
+	bareExpressions(map[string]any{"a": "$json.USDBRL.bid", "b": "{{ $json.x }}", "c": "$5 off", "d": []any{`$("Fetch").item.json.x`}}, "values", &got)
+	if len(got) != 2 {
+		t.Fatalf("got %v", got)
+	}
+}
