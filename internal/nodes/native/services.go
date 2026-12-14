@@ -110,7 +110,9 @@ func serviceNode() nodes.Node {
 				}
 				cur, getErr := svcs.Get(ctx, ws, name)
 				if getErr == nil {
-					s.Stopped = cur.Stopped
+					// The block has no fields for these: keep what the
+					// application was given elsewhere (form, file, CLI).
+					s.Stopped, s.SecretEnv, s.Files = cur.Stopped, cur.SecretEnv, cur.Files
 				}
 				saved, changed, err := svcs.Apply(ctx, s)
 				if err != nil {
