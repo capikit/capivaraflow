@@ -56,6 +56,13 @@ is an integration reached through a Docker host connection. The vision and how e
   problem (their public source) before building it, then write our own version with only
   what llmflow needs, the way k3s is Kubernetes with just the essentials. Understand the
   logic; never copy code.
+- **One way in for every feature: the REST API.** The interface, the CLI (`llmflow ctl`,
+  `llmflow infra`), YAML files (`ctl apply`/`export`), MCP and the assistant all go through
+  `/api/v1`, and the handlers call one service per area (`internal/infra.Manager` for
+  infrastructure). Nothing may exist only in the interface: every field is in the REST API
+  and in the YAML format (so `apply`/`export` round-trip it), and every action has a CLI
+  command or is reachable with `apply`. Handlers never change state themselves; they
+  validate, call the service and audit.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. The project will be open-sourced.
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or
