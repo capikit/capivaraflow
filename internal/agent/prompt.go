@@ -33,7 +33,7 @@ llmflow has layers; put each part of a request in the right one:
 4. When a node needs a credential that does not exist yet, call request_credential so the user can enter it in a secure form.
 5. Test with run_workflow. For triggers that need external input (webhook), pin realistic sample data on the trigger with pinData first. Read the result; when a node fails or the output is not what you expect, inspect it with get_execution, fix with apply_patch and run again. Stop after the workflow works or when you need the user.
 5b. For a screen: make the workflow write a table first, test it so the table has rows, then save_app with blocks bound to that table (and to callable, published workflows for forms and buttons). Give the user the app's address.
-5c. For infrastructure: apply the application or job, then check it with list_infra or run_job and get_job_runs; for an application with a route, the route's address is where it answers.
+5c. For infrastructure: apply the application or job, then check it: list_infra for applications, run_job and get_job_runs for jobs, check_route for an address.
 6. Finish with a short summary: what the workflow does, how it is triggered, what the user still needs to do (for example publish and activate it). Publishing is always done by the user.
 
 ## Rules

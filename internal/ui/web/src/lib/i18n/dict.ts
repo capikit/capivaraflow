@@ -674,6 +674,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'tool.get_infra': ['Read an infrastructure file', 'Leu um arquivo de infraestrutura', 'Leyó un archivo de infraestructura'],
 	'tool.apply_infra': ['Changed the infrastructure', 'Alterou a infraestrutura', 'Cambió la infraestructura'],
 	'tool.run_job': ['Ran a job', 'Rodou uma tarefa', 'Ejecutó una tarea'],
+	'tool.check_route': ['Tested an address', 'Testou um endereço', 'Probó una dirección'],
 	'tool.get_job_runs': ['Checked job runs', 'Conferiu execuções de tarefa', 'Revisó ejecuciones de tarea'],
 	// Infrastructure: applications, routes, jobs, volumes
 	"Always start it again": ["Always start it again", "Sempre iniciar de novo", "Iniciarla siempre de nuevo"],

@@ -8,6 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"time"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/jobs"
@@ -312,4 +316,46 @@ func (m *Manager) Runs(ctx context.Context, ws, name string, limit int) ([]domai
 		return nil, fmt.Errorf("no job named %q", name)
 	}
 	return m.Store.JobRuns(ctx, j.ID, limit)
+}
+
+// Check is what a route answered to a test request.
+type Check struct {
+	URL    string `json:"url"`
+	Status int    `json:"status"`
+	Body   string `json:"body"`
+	Note   string `json:"note,omitempty"`
+}
+
+// CheckRoute sends a GET for path (below the route's prefix) through the
+// router, as a visitor would, and returns the answer.
+func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check, error) {
+	rt, err := m.Store.Route(ctx, ws, name)
+	if err != nil {
+		return Check{}, fmt.Errorf("no route named %q", name)
+	}
+	host := rt.Host
+	if host == "" {
+		host = "localhost"
+	}
+	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
+	c := Check{URL: "http://" + host + full}
+	if rt.App != "" {
+		c.Status, c.Note = http.StatusOK, "llmflow serves the app /apps/"+rt.App+" at this address"
+		return c, nil
+	}
+	if m.Routes == nil {
+		return c, ErrUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, full, nil)
+	req.Host = host
+	rec := httptest.NewRecorder()
+	m.Routes.Wrap(http.NotFoundHandler()).ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if len(body) > 2000 {
+		body = body[:2000] + "..."
+	}
+	c.Status, c.Body = rec.Code, body
+	return c, nil
 }

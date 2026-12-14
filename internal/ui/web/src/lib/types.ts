@@ -75,7 +75,7 @@ export interface ChatMessage {
 }
 export interface Interaction {
 	id: string; kind: 'patch' | 'run' | 'question' | 'credential' | 'infra'; conversationId: string;
-	summary?: string; yaml?: string; operations?: unknown[]; risk?: string; nodes?: string[];
+	summary?: string; diff?: string[]; operations?: unknown[]; risk?: string; nodes?: string[];
 	questions?: { id: string; question: string; options?: string[]; multiSelect?: boolean; placeholder?: string }[];
 	credentialType?: string; name?: string; reason?: string;
 }

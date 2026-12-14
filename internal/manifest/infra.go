@@ -280,3 +280,33 @@ JOB: a container that runs until it finishes
   "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on
   {status, exitCode, output}. Jobs and applications share files through volumes.
 `
+
+// NormalizeInfra parses an application, route or job file and writes it
+// back the way Export does, so two files can be compared line by line.
+func NormalizeInfra(data []byte) ([]byte, error) {
+	kind, err := Kind(data)
+	if err != nil {
+		return nil, err
+	}
+	switch kind {
+	case "application":
+		s, err := ParseApplication(data)
+		if err != nil {
+			return nil, err
+		}
+		return ExportApplication(s)
+	case "route":
+		r, err := ParseRoute(data)
+		if err != nil {
+			return nil, err
+		}
+		return ExportRoute(r)
+	case "job":
+		j, err := ParseJob(data)
+		if err != nil {
+			return nil, err
+		}
+		return ExportJob(j)
+	}
+	return nil, fmt.Errorf("%s is not an infrastructure file", kind)
+}

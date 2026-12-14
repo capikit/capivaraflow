@@ -42,8 +42,9 @@ type Router struct {
 	dial Dialer
 	log  *slog.Logger
 
-	mu     sync.RWMutex
-	routes []domain.Route
+	mu      sync.RWMutex
+	routes  []domain.Route
+	proxies map[domain.Route]*httputil.ReverseProxy // kept while the route is unchanged
 }
 
 // New builds a router; call Reload to load the routes.
@@ -65,7 +66,18 @@ func (r *Router) Reload(ctx context.Context) error {
 		return len(list[i].Path) > len(list[j].Path)
 	})
 	r.mu.Lock()
-	r.routes = list
+	keep := map[domain.Route]*httputil.ReverseProxy{}
+	for _, rt := range list {
+		if p := r.proxies[rt]; p != nil {
+			keep[rt] = p
+		}
+	}
+	for rt, p := range r.proxies {
+		if keep[rt] == nil {
+			p.Transport.(*http.Transport).CloseIdleConnections()
+		}
+	}
+	r.routes, r.proxies = list, keep
 	r.mu.Unlock()
 	return nil
 }
@@ -98,8 +110,29 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			r.serveApp(w, req, rt, next)
 			return
 		}
-		r.proxy(rt).ServeHTTP(w, req)
+		r.proxyFor(rt).ServeHTTP(w, req)
 	})
+}
+
+// proxyFor returns the route's proxy, built once so connections to the
+// application are reused.
+func (r *Router) proxyFor(rt domain.Route) http.Handler {
+	r.mu.RLock()
+	p := r.proxies[rt]
+	r.mu.RUnlock()
+	if p != nil {
+		return p
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p = r.proxies[rt]; p == nil {
+		p = r.proxy(rt)
+		if r.proxies == nil {
+			r.proxies = map[domain.Route]*httputil.ReverseProxy{}
+		}
+		r.proxies[rt] = p
+	}
+	return p
 }
 
 // serveApp lets llmflow serve the app's page, its assets and its data, and
@@ -115,7 +148,7 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	http.Redirect(w, req, page, http.StatusFound)
 }
 
-func (r *Router) proxy(rt domain.Route) http.Handler {
+func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", rt.Service

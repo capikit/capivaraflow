@@ -28,6 +28,19 @@
 			infra: Server
 		}[it.kind]
 	);
+	// Changed lines of an infrastructure file, with two lines around them;
+	// null marks skipped unchanged lines.
+	const diff = $derived.by(() => {
+		const lines = it.diff ?? [];
+		const near = (i: number) =>
+			lines.slice(Math.max(0, i - 2), i + 3).some((l) => !l.startsWith('  '));
+		const out: (string | null)[] = [];
+		lines.forEach((l, i) => {
+			if (near(i)) out.push(l);
+			else if (out.at(-1) !== null) out.push(null);
+		});
+		return out;
+	});
 	const opsCount = $derived(Array.isArray(it.operations) ? it.operations.length : 0);
 
 	function toggle(q: string, opt: string, multi?: boolean) {
@@ -67,9 +80,17 @@
 			{/if}
 		</div>
 	</div>
-	{#if it.kind === 'infra' && it.yaml}
+	{#if it.kind === 'infra' && diff.length}
 		<pre
-			class="mx-3.5 mt-2.5 max-h-56 overflow-auto rounded-md bg-muted px-2.5 py-2 font-mono text-[11px] leading-relaxed">{it.yaml}</pre>
+			class="mx-3.5 mt-2.5 max-h-56 overflow-auto rounded-md bg-muted py-2 font-mono text-[11px] leading-relaxed">{#each diff as l}{#if l === null}<span
+						class="block px-2.5 text-muted-foreground">…</span
+					>{:else}<span
+						class={[
+							'block px-2.5 whitespace-pre',
+							l.startsWith('+') && 'bg-success/15 text-success',
+							l.startsWith('-') && 'bg-destructive/10 text-destructive'
+						]}>{l}</span
+					>{/if}{/each}</pre>
 	{/if}
 
 	<div class="px-3.5 pt-3 pb-3.5">

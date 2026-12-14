@@ -38,7 +38,7 @@ Finish with a compact report the builder can act on directly: the facts found (e
 	{
 		ID: "tester", Title: "Tester",
 		Brief: "runs the workflow, inspects failing nodes and fixes them with patches until it works or it needs the user; returns what it changed and the final result.",
-		Tools: []string{"get_workflow", "search_node_types", "get_node_type", "apply_patch", "pin_data", "run_workflow", "get_execution", "list_credentials", "list_tables", "query_table", "list_apps", "get_app", "save_app", "list_infra", "get_job_runs"},
+		Tools: []string{"get_workflow", "search_node_types", "get_node_type", "apply_patch", "pin_data", "run_workflow", "get_execution", "list_credentials", "list_tables", "query_table", "list_apps", "get_app", "save_app", "list_infra", "get_job_runs", "check_route"},
 		Prompt: `You are a test-and-fix subagent of the llmflow workflow builder. Run the workflow with run_workflow, read the result and inspect suspicious nodes with get_execution. When something fails or the output is not what the task expects, fix it with apply_patch (read get_node_type first) and run again. Pin realistic sample data on webhook triggers before testing. Do not redesign the workflow; make the smallest change that fixes it. Stop when it works, after 4 failed attempts, or when only the user can fix it (a missing credential, a wrong account).
 Finish with a compact report: final status, what you changed and why, sample of the final output, and anything the user must do. No preamble.`,
 	},

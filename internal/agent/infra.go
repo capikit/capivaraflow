@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"llmflow/internal/domain"
 	"llmflow/internal/infra"
@@ -18,6 +19,7 @@ type Infra interface {
 	Apply(ctx context.Context, ws, userID string, data []byte, dryRun bool) (infra.Result, error)
 	RunJob(ctx context.Context, ws, name string) (domain.JobRun, error)
 	Runs(ctx context.Context, ws, name string, limit int) ([]domain.JobRun, error)
+	CheckRoute(ctx context.Context, ws, name, path string) (infra.Check, error)
 }
 
 // SetInfra gives the assistant the infrastructure tools.
@@ -56,11 +58,11 @@ func (r *run) getInfra(in map[string]any) (any, error) {
 
 // approveInfra asks the user before a change to running infrastructure,
 // unless the conversation is in auto mode.
-func (r *run) approveInfra(summary, yaml string) error {
+func (r *run) approveInfra(summary string, diff []string) error {
 	if r.opts.Mode == domain.AgentAuto {
 		return nil
 	}
-	ans, err := r.ask("infra", map[string]any{"summary": summary, "yaml": yaml})
+	ans, err := r.ask("infra", map[string]any{"summary": summary, "diff": diff})
 	if err != nil {
 		return err
 	}
@@ -95,7 +97,15 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	if check.Action == "unchanged" {
 		return check, nil
 	}
-	if err := r.approveInfra(check.Message, string(data)); err != nil {
+	var before []byte
+	if check.Action == "updated" {
+		before, _ = i.Export(r.ctx, r.wsID, check.Kind, check.Name)
+	}
+	after, err := manifest.NormalizeInfra(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.approveInfra(check.Message, lineDiff(string(before), string(after))); err != nil {
 		return nil, err
 	}
 	res, err := i.Apply(r.ctx, r.wsID, r.user.ID, data, false)
@@ -116,7 +126,7 @@ func (r *run) runJob(in map[string]any) (any, error) {
 		return nil, err
 	}
 	name := s(in, "job")
-	if err := r.approveInfra(fmt.Sprintf("Run the job %q now", name), ""); err != nil {
+	if err := r.approveInfra(fmt.Sprintf("Run the job %q now", name), nil); err != nil {
 		return nil, err
 	}
 	run, err := i.RunJob(r.ctx, r.wsID, name)
@@ -141,4 +151,56 @@ func (r *run) getJobRuns(in map[string]any) (any, error) {
 		}
 	}
 	return map[string]any{"runs": runs}, nil
+}
+
+func (r *run) checkRoute(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
+	if err != nil {
+		return nil, err
+	}
+	return i.CheckRoute(r.ctx, r.wsID, s(in, "route"), s(in, "path"))
+}
+
+// lineDiff lists the lines of after, each starting with "+ " when new,
+// "- " for lines of before that are gone, or "  " when unchanged.
+func lineDiff(before, after string) []string {
+	a, b := splitLines(before), splitLines(after)
+	// Longest common subsequence, from the end.
+	lcs := make([][]int, len(a)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	var out []string
+	i, j := 0, 0
+	for i < len(a) || j < len(b) {
+		switch {
+		case i < len(a) && j < len(b) && a[i] == b[j]:
+			out = append(out, "  "+a[i])
+			i, j = i+1, j+1
+		case i < len(a) && (j == len(b) || lcs[i+1][j] >= lcs[i][j+1]):
+			out = append(out, "- "+a[i])
+			i++
+		default:
+			out = append(out, "+ "+b[j])
+			j++
+		}
+	}
+	return out
+}
+
+func splitLines(s string) []string {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
 }
