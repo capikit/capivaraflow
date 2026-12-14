@@ -151,3 +151,17 @@ See [conventions.md](conventions.md#frontend). The short version:
 - The embedded server sends text assets gzipped (compressed once at start, `internal/ui/ui.go`); `_app/immutable` files are cached for a year.
 - The app frame (rail, bars) draws at once; pages render once the session is in, which takes two requests (`/auth/me`, then node types, connection types and providers together).
 - The editor warns when a workflow started by a schedule or a web call is not published or not active, with the button that fixes it.
+
+## Right-click menus
+
+Lists and the canvas use the shadcn-svelte context menu (`lib/components/ui/context-menu`)
+for the actions of what is under the pointer; a long press opens it on touch screens.
+Every action stays reachable without it (buttons, the "⋯" menu, the inspector).
+
+- Canvas (`Canvas.svelte`): a step (edit, run from here, rename, duplicate, enable or
+  disable, frame with a note, delete; delete and frame act on the selection when the
+  step is part of it), a connection (add a step after, remove), a note (delete) and the
+  empty canvas (add a step or a note there, arrange, select all, fit view).
+- Workflow rows (`WorkflowCard.svelte`): open, open in a new tab, activate, rename,
+  duplicate, move, delete.
+- Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).

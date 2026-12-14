@@ -4,6 +4,9 @@
 		type Node, type Edge, type Connection
 	} from '@xyflow/svelte';
 	import { untrack } from 'svelte';
+	import { Pencil, Play, Copy, Power, StickyNote, Trash2, Plus, Unlink, LayoutGrid, Maximize, SquareDashedMousePointer } from '@lucide/svelte';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import FlowNode from './FlowNode.svelte';
 	import NoteNode from './NoteNode.svelte';
 	import { editorUI } from './context';
@@ -147,10 +150,42 @@
 		ed.openNode = null;
 	}
 
+	// Right-click menu. Svelte Flow reports what was clicked; the menu then
+	// offers what can be done with it (a step, a note, a connection, the canvas).
+	type Target =
+		| { kind: 'pane'; pos: { x: number; y: number } }
+		| { kind: 'node'; id: string }
+		| { kind: 'note'; id: string }
+		| { kind: 'edge'; edge: Edge };
+	let target = $state<Target>({ kind: 'pane', pos: { x: 0, y: 0 } });
+	function resetTarget(event: MouseEvent) {
+		target = { kind: 'pane', pos: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }) };
+	}
 	function onpanecontextmenu({ event }: { event: MouseEvent }) {
-		if (!editable) return;
-		event.preventDefault();
-		ui.openPalette({ position: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }) });
+		resetTarget(event);
+	}
+	function onnodecontextmenu({ node }: { event: MouseEvent; node: Node }) {
+		target = isNote(node.id) ? { kind: 'note', id: node.id.slice(5) } : { kind: 'node', id: node.id };
+	}
+	function onedgecontextmenu({ edge }: { event: MouseEvent; edge: Edge }) {
+		target = { kind: 'edge', edge };
+	}
+	const targetNode = $derived(target.kind === 'node' ? ed.node(target.id) : undefined);
+
+	function renameStep(id: string) {
+		const n = ed.node(id);
+		const name = n && prompt(t('New name'), n.name);
+		if (n && name && name.trim() && name !== n.name) ed.updateNode(id, { name: name.trim() });
+	}
+	function duplicateStep(id: string) {
+		const n = ed.node(id);
+		if (!n) return;
+		ed.patch([{ op: 'add_node', id: Math.random().toString(36).slice(2, 10), type: n.type, name: `${n.name} (${t('copy')})`,
+			params: structuredClone($state.snapshot(n.params ?? {})), credential: n.credential,
+			position: { x: (n.position?.x ?? 0) + 40, y: (n.position?.y ?? 0) + 60 } }]);
+	}
+	function stepsSelected(): string[] {
+		return nodes.filter((n) => n.selected && !isNote(n.id)).map((n) => n.id);
 	}
 
 	export function center() {
@@ -158,6 +193,8 @@
 	}
 </script>
 
+<ContextMenu.Root>
+<ContextMenu.Trigger class="block h-full w-full" oncontextmenucapture={resetTarget}>
 <SvelteFlow
 	bind:nodes
 	bind:edges
@@ -182,6 +219,8 @@
 	elevateNodesOnSelect={false}
 	{onselectionchange}
 	{onpanecontextmenu}
+	{onnodecontextmenu}
+	{onedgecontextmenu}
 	{onnodeclick}
 	{onpaneclick}
 >
@@ -191,3 +230,47 @@
 		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => (n.type === 'note' ? 'color-mix(in oklch, var(--muted-foreground) 25%, transparent)' : catColor(nodeType((n.data as any).node.type)?.category))} nodeBorderRadius={6} />
 	{/if}
 </SvelteFlow>
+</ContextMenu.Trigger>
+<ContextMenu.Content class="w-56">
+	{#if target.kind === 'node' && targetNode}
+		{@const id = target.id}
+		<ContextMenu.Label class="truncate">{targetNode.name}</ContextMenu.Label>
+		<ContextMenu.Item onSelect={() => (ed.openNode = id)}><Pencil />{editable ? t('Edit') : t('Open')}</ContextMenu.Item>
+		{#if editable}
+			<ContextMenu.Item onSelect={() => ed.run(id)} disabled={ed.running}><Play />{t('Run from here')}</ContextMenu.Item>
+			<ContextMenu.Separator />
+			<ContextMenu.Item onSelect={() => renameStep(id)}><Pencil />{t('Rename')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => duplicateStep(id)}><Copy />{t('Duplicate')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => ed.updateNode(id, { disabled: !targetNode.disabled })}><Power />{targetNode.disabled ? t('Enable') : t('Disable')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => ed.addNote({ around: stepsSelected().includes(id) ? stepsSelected() : [id] })}><StickyNote />{t('Frame with a note')}</ContextMenu.Item>
+			<ContextMenu.Separator />
+			<ContextMenu.Item variant="destructive" onSelect={() => ed.removeNodes(stepsSelected().includes(id) ? stepsSelected() : [id])}><Trash2 />{t('Delete')}</ContextMenu.Item>
+		{/if}
+	{:else if target.kind === 'note'}
+		{@const id = target.id}
+		{#if editable}
+			<ContextMenu.Item variant="destructive" onSelect={() => ed.removeNotes([id])}><Trash2 />{t('Delete note')}</ContextMenu.Item>
+		{:else}
+			<ContextMenu.Item disabled>{t('Note')}</ContextMenu.Item>
+		{/if}
+	{:else if target.kind === 'edge'}
+		{@const e = target.edge}
+		{#if editable}
+			<ContextMenu.Item onSelect={() => ui.openPalette({ connectFrom: { source: e.source, port: e.sourceHandle ?? 'main' } })}><Plus />{t('Add a step after')}</ContextMenu.Item>
+			<ContextMenu.Item variant="destructive" onSelect={() => ed.disconnect([{ source: e.source, sourcePort: e.sourceHandle ?? 'main', target: e.target, targetPort: e.targetHandle ?? 'main' }])}><Unlink />{t('Remove connection')}</ContextMenu.Item>
+		{:else}
+			<ContextMenu.Item disabled>{t('Connection')}</ContextMenu.Item>
+		{/if}
+	{:else if target.kind === 'pane'}
+		{@const pos = target.pos}
+		{#if editable}
+			<ContextMenu.Item onSelect={() => ui.openPalette({ position: pos })}><Plus />{t('Add step here')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => ed.addNote({ position: { x: Math.round(pos.x), y: Math.round(pos.y) } })}><StickyNote />{t('Add note here')}</ContextMenu.Item>
+			<ContextMenu.Separator />
+			<ContextMenu.Item onSelect={() => { ed.tidy(); setTimeout(center, 60); }}><LayoutGrid />{t('Arrange')}</ContextMenu.Item>
+		{/if}
+		<ContextMenu.Item onSelect={() => { nodes = nodes.map((n) => ({ ...n, selected: true })); }}><SquareDashedMousePointer />{t('Select all')}</ContextMenu.Item>
+		<ContextMenu.Item onSelect={center}><Maximize />{t('Fit view')}</ContextMenu.Item>
+	{/if}
+</ContextMenu.Content>
+</ContextMenu.Root>

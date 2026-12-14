@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { MoreHorizontal, Trash2, Copy, FolderInput } from '@lucide/svelte';
+	import { MoreHorizontal, Trash2, Copy, FolderInput, ExternalLink, Pencil, Power, SquareArrowOutUpRight } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can, nodeType } from '#lib/session.svelte.js';
@@ -35,6 +37,17 @@
 		onchanged();
 	}
 
+	async function rename(w: WorkflowSummary) {
+		const name = prompt(t('New name'), w.name)?.trim();
+		if (!name || name === w.name) return;
+		try {
+			await api.patch(wsPath(`/workflows/${w.id}`), { name });
+			onchanged();
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		}
+	}
+
 	async function duplicate(w: WorkflowSummary) {
 		const full = await api.get<Workflow>(wsPath(`/workflows/${w.id}`));
 		await api.post(wsPath('/workflows'), {
@@ -45,7 +58,10 @@
 	}
 </script>
 
-<div class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]">
+<ContextMenu.Root>
+<ContextMenu.Trigger>
+{#snippet child({ props })}
+<div {...props} class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]">
 	<a href="/workflow/{w.id}" class="absolute inset-0" aria-label="{t('Open')} {w.name}"></a>
 	<div class="min-w-0">
 		<div class="truncate text-[15px] font-semibold">{w.name}</div>
@@ -60,7 +76,7 @@
 		</div>
 	</div>
 	<!-- the steps, left to right as they run -->
-	<div class="col-span-2 row-start-2 flex h-7 min-w-0 flex-wrap items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label="{w.nodeCount} {t('nodes')}">
+	<div class="col-span-2 row-start-2 flex h-7 min-w-0 flex-wrap items-center gap-1 overflow-hidden md:col-span-1 md:row-start-auto" aria-label={t(w.nodeCount === 1 ? '1 step' : '{n} steps', { n: w.nodeCount })}>
 		{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
 			{@const d = nodeType(nt)}
 			{@const Icon = iconFor(d?.icon)}
@@ -94,3 +110,20 @@
 		{/if}
 	</div>
 </div>
+{/snippet}
+</ContextMenu.Trigger>
+<ContextMenu.Content class="w-56">
+	<ContextMenu.Label class="truncate">{w.name}</ContextMenu.Label>
+	<ContextMenu.Item onSelect={() => goto(`/workflow/${w.id}`)}><ExternalLink />{t('Open')}</ContextMenu.Item>
+	<ContextMenu.Item onSelect={() => window.open(`/workflow/${w.id}`, '_blank', 'noopener')}><SquareArrowOutUpRight />{t('Open in a new tab')}</ContextMenu.Item>
+	{#if can('edit')}
+		<ContextMenu.Separator />
+		<ContextMenu.Item onSelect={() => toggle(w, !w.active)}><Power />{w.active ? t('Deactivate') : t('Activate')}</ContextMenu.Item>
+		<ContextMenu.Item onSelect={() => rename(w)}><Pencil />{t('Rename')}</ContextMenu.Item>
+		<ContextMenu.Item onSelect={() => duplicate(w)}><Copy />{t('Duplicate')}</ContextMenu.Item>
+		{#if onmove}<ContextMenu.Item onSelect={() => onmove(w)}><FolderInput />{t('Move to…')}</ContextMenu.Item>{/if}
+		<ContextMenu.Separator />
+		<ContextMenu.Item variant="destructive" onSelect={() => remove(w)}><Trash2 />{t('Delete')}</ContextMenu.Item>
+	{/if}
+</ContextMenu.Content>
+</ContextMenu.Root>
