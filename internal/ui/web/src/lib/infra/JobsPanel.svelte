@@ -24,7 +24,7 @@
 	import { connectionOptions } from './connections.js';
 	import JobRunsSheet from './JobRunsSheet.svelte';
 	import { act, fail, remove } from './actions.js';
-	import { runState } from './jobs.js';
+	import { runState, pendingRetry, attempt } from './jobs.js';
 	import { jobFromForm, jobSpecs, jobToForm, type Values } from './resources.js';
 
 	// Jobs: containers that run until they finish, on demand or on a schedule.
@@ -98,11 +98,15 @@
 				<Item.Content class="min-w-0 basis-full sm:basis-0">
 					<Item.Title class="flex-wrap">
 						{j.name}
-						{#if j.running}
+						{#if j.lastRun && (j.lastRun.status === 'running' || pendingRetry(j.lastRun, true) || !j.running)}
+							{@const st = runState(j.lastRun, pendingRetry(j.lastRun, true))}
+							{@const a = attempt(j.lastRun)}
+							<StateDot
+								tone={st.tone}
+								label={a ? `${t(st.label)} · ${t('attempt {n}/{total}', a)}` : t(st.label)}
+							/>
+						{:else if j.running}
 							<StateDot tone="busy" label={t('Running')} />
-						{:else if j.lastRun}
-							{@const st = runState(j.lastRun)}
-							<StateDot tone={st.tone} label={t(st.label)} />
 						{/if}
 					</Item.Title>
 					<Item.Description class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">

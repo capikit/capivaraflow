@@ -325,6 +325,9 @@ func jobDescribeCmd() *cobra.Command {
 				field("Next run", j.NextRun.Local().Format("2006-01-02 15:04"))
 			}
 			field("Timeout", fmt.Sprintf("%ds", j.TimeoutSec))
+			field("Retries", fmt.Sprint(j.Retries))
+			field("Concurrency", dash(j.Concurrency))
+			field("History limit", fmt.Sprint(j.HistoryLimit))
 			field("Network", dash(j.Network))
 			field("Running", fmt.Sprint(j.Running))
 			fmt.Println()
@@ -333,12 +336,13 @@ func jobDescribeCmd() *cobra.Command {
 				fmt.Println("  <none>")
 			} else {
 				t := newTable()
-				t.head("  RUN", "TRIGGER", "STATUS", "EXIT", "STARTED", "TOOK")
+				waiting := waitingRetries(runs)
+				t.head("  RUN", "TRIGGER", "STATUS", "ATTEMPT", "EXIT", "STARTED", "TOOK")
 				for i, r := range runs {
 					if i == 5 {
 						break
 					}
-					t.row("  "+r.ID, r.Trigger, r.Status, fmt.Sprint(r.ExitCode), ago(r.StartedAt), took(&r.StartedAt, r.FinishedAt))
+					t.row("  "+r.ID, r.Trigger, runStatus(r, waiting[r.ID]), dash(attemptLabel(r)), fmt.Sprint(r.ExitCode), ago(r.StartedAt), took(&r.StartedAt, r.FinishedAt))
 				}
 				t.flush()
 			}

@@ -12,11 +12,14 @@
 	import StateDot from './StateDot.svelte';
 	import EventList from './EventList.svelte';
 	import { act, fail } from './actions.js';
-	import { runState, duration } from './jobs.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { runState, duration, attempt, waitingRetries } from './jobs.js';
 
 	// The latest runs of a job, each with the end of its output.
 	let { open = $bindable(false), job }: { open?: boolean; job: JobView | null } = $props();
 	let runs = $state<JobRun[] | null>(null);
+	// Failed attempts that wait for their next one: shown as retrying, and stoppable.
+	const waitingIds = $derived(waitingRetries(runs ?? []));
 
 	async function load() {
 		if (!job) return;
@@ -56,11 +59,16 @@
 			{:else}
 				<Accordion.Root type="single" class="rounded-lg border px-3">
 					{#each runs as r (r.id)}
-						{@const st = runState(r)}
+						{@const waiting = waitingIds.has(r.id)}
+						{@const st = runState(r, waiting)}
+						{@const a = attempt(r)}
 						<Accordion.Item value={r.id}>
 							<Accordion.Trigger class="gap-3 hover:no-underline">
 								<span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
 									<StateDot tone={st.tone} label={t(st.label)} />
+									{#if a}<Badge variant="secondary" class="font-normal tabular-nums">
+											{t('attempt {n}/{total}', a)}
+										</Badge>{/if}
 									<span class="text-xs font-normal text-muted-foreground">
 										{t('trigger.' + r.trigger)}
 									</span>
@@ -76,7 +84,12 @@
 							</Accordion.Trigger>
 							<Accordion.Content class="flex flex-col gap-2">
 								{#if r.error}<p class="text-xs text-destructive">{r.error}</p>{/if}
-								{#if r.status === 'running' && can('edit') && job}
+								{#if waiting && r.retryAt}
+									<p class="text-xs text-muted-foreground">
+										{t('infra.runs.retryAt', { when: relTime(r.retryAt) })}
+									</p>
+								{/if}
+								{#if (r.status === 'running' || waiting) && can('edit') && job}
 									<div>
 										<Button
 											variant="outline"
@@ -88,7 +101,7 @@
 													load
 												)}
 										>
-											<Square data-icon="inline-start" />{t('Stop')}
+											<Square data-icon="inline-start" />{waiting ? t('Cancel retry') : t('Stop')}
 										</Button>
 									</div>
 								{/if}

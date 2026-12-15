@@ -34,6 +34,10 @@ const (
 	ReasonSucceeded      = "Succeeded"
 	ReasonTimedOut       = "TimedOut"
 	ReasonKilled         = "Killed"
+	ReasonBackoffRetry   = "BackoffRetry"
+	ReasonSkipped        = "Skipped"
+	ReasonQueued         = "Queued"
+	ReasonReplaced       = "Replaced"
 	ReasonCertIssued     = "CertIssued"
 	ReasonCertFailed     = "CertFailed"
 )

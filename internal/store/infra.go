@@ -126,6 +126,12 @@ func (r *jobRow) toDomain() domain.Job {
 	j := r.Spec
 	j.ID, j.WorkspaceID, j.ProjectID, j.Name = r.ID, r.WorkspaceID, r.ProjectID, r.Name
 	j.CreatedAt, j.UpdatedAt = r.CreatedAt, r.UpdatedAt
+	if j.Concurrency == "" { // saved before the field existed
+		j.Concurrency = domain.ConcurrencySkip
+	}
+	if j.HistoryLimit == 0 {
+		j.HistoryLimit = domain.DefaultJobHistory
+	}
 	return j
 }
 
@@ -220,17 +226,23 @@ type jobRunRow struct {
 	Output        string     `bun:",notnull,type:text"`
 	StartedAt     time.Time  `bun:",notnull"`
 	FinishedAt    *time.Time `bun:",nullzero"`
+	Attempt       int        `bun:",notnull,default:1"`
+	Attempts      int        `bun:",notnull,default:1"`
+	RetryOf       string     `bun:",notnull,type:varchar(64),default:''"`
+	RetryAt       *time.Time `bun:",nullzero"`
 }
 
 func (r jobRunRow) toDomain() domain.JobRun {
 	return domain.JobRun{ID: r.ID, JobID: r.JobID, WorkspaceID: r.WorkspaceID, Trigger: r.Trigger, Status: r.Status,
-		ExitCode: r.ExitCode, Error: r.Error, Output: r.Output, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt}
+		ExitCode: r.ExitCode, Error: r.Error, Output: r.Output, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
+		Attempt: r.Attempt, Attempts: r.Attempts, RetryOf: r.RetryOf, RetryAt: r.RetryAt}
 }
 
 // SaveJobRun inserts a run (empty ID) or updates it.
 func (s *Store) SaveJobRun(ctx context.Context, run domain.JobRun) (domain.JobRun, error) {
 	row := jobRunRow{ID: run.ID, JobID: run.JobID, WorkspaceID: run.WorkspaceID, Trigger: run.Trigger, Status: run.Status,
-		ExitCode: run.ExitCode, Error: run.Error, Output: run.Output, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt}
+		ExitCode: run.ExitCode, Error: run.Error, Output: run.Output, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
+		Attempt: max(run.Attempt, 1), Attempts: max(run.Attempts, run.Attempt, 1), RetryOf: run.RetryOf, RetryAt: run.RetryAt}
 	var err error
 	if row.ID == "" {
 		row.ID = domain.NewID()
@@ -262,6 +274,41 @@ func (s *Store) FailRunningJobRuns(ctx context.Context) error {
 	t := now()
 	_, err := s.db.NewUpdate().Model((*jobRunRow)(nil)).Set("status = ?", "error").Set("error = ?", "llmflow stopped while the job ran").
 		Set("finished_at = ?", t).Where("status = ?", "running").Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return s.dropPendingRetries(ctx)
+}
+
+// dropPendingRetries clears the retry time of failed attempts whose next
+// attempt never started: the wait between attempts lives in memory, so a
+// restart drops it, and the run must not look as if it will be tried again.
+func (s *Store) dropPendingRetries(ctx context.Context) error {
+	var rows []jobRunRow
+	if err := s.db.NewSelect().Model(&rows).Column("id", "retry_of", "attempt", "retry_at").
+		Where("retry_at IS NOT NULL OR attempt > 1").Scan(ctx); err != nil {
+		return err
+	}
+	root := func(r jobRunRow) string {
+		if r.RetryOf != "" {
+			return r.RetryOf
+		}
+		return r.ID
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		seen[fmt.Sprintf("%s/%d", root(r), r.Attempt)] = true
+	}
+	var ids []string
+	for _, r := range rows {
+		if r.RetryAt != nil && !seen[fmt.Sprintf("%s/%d", root(r), r.Attempt+1)] {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := s.db.NewUpdate().Model((*jobRunRow)(nil)).Set("retry_at = NULL").Where("id IN (?)", bun.In(ids)).Exec(ctx)
 	return err
 }
 

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -38,6 +39,16 @@ type Job struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of its runs.
 	Lifecycle
+	// Retries is how many more times a failed run (non-zero exit, time
+	// limit, start error; not a stop by hand) is tried, with an
+	// exponential back-off between attempts. 0 never retries.
+	Retries int `json:"retries"`
+	// Concurrency says what a scheduled run does while another run of the
+	// job is in progress: skip it (default), queue it (at most one waits)
+	// or replace the running one. Runs by hand or by a workflow always start.
+	Concurrency string `json:"concurrency"`
+	// HistoryLimit is how many runs are kept (default 50).
+	HistoryLimit int `json:"historyLimit"`
 }
 
 // JobRun is one run of a job.
@@ -52,6 +63,50 @@ type JobRun struct {
 	Output      string     `json:"output,omitempty"` // the end of its logs
 	StartedAt   time.Time  `json:"startedAt"`
 	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	// Attempt is this run's try (1 is the first) out of Attempts (the
+	// job's retries + 1 when it started); RetryOf is the first attempt's
+	// id. RetryAt is set on a failed attempt that is tried again then.
+	Attempt  int        `json:"attempt"`
+	Attempts int        `json:"attempts"`
+	RetryOf  string     `json:"retryOf,omitempty"`
+	RetryAt  *time.Time `json:"retryAt,omitempty"`
+}
+
+// Concurrency policies of scheduled runs.
+const (
+	ConcurrencySkip    = "skip"
+	ConcurrencyQueue   = "queue"
+	ConcurrencyReplace = "replace"
+)
+
+// Limits of retries and kept runs.
+const (
+	MaxJobRetries     = 20
+	DefaultJobHistory = 50
+	MaxJobHistory     = 1000
+	jobBackoffBase    = 10 * time.Second
+	jobBackoffMax     = 5 * time.Minute
+)
+
+// JobBackoff is the wait after failed attempt n (1 is the first) before
+// the next one: 10s, 20s, 40s… doubling up to 5 minutes, as the Kubernetes
+// Job controller does.
+func JobBackoff(n int) time.Duration {
+	d := jobBackoffBase
+	for i := 1; i < n && d < jobBackoffMax; i++ {
+		d *= 2
+	}
+	return min(d, jobBackoffMax)
+}
+
+// MaxDuration bounds how long a run takes with all its attempts and the
+// waits between them, for a caller that waits for the final outcome.
+func (j Job) MaxDuration() time.Duration {
+	d := time.Duration(j.Retries+1) * time.Duration(j.TimeoutSec) * time.Second
+	for n := 1; n <= j.Retries; n++ {
+		d += JobBackoff(n)
+	}
+	return d
 }
 
 // Normalize fills defaults and validates.
@@ -79,6 +134,22 @@ func (j *Job) Normalize() error {
 		if _, err := cron.ParseStandard(j.Schedule); err != nil {
 			return Invalid("schedule", "use a cron expression like 0 * * * * (every hour)")
 		}
+	}
+	if j.Retries < 0 || j.Retries > MaxJobRetries {
+		return Invalid("retries", fmt.Sprintf("between 0 and %d", MaxJobRetries))
+	}
+	switch j.Concurrency = strings.ToLower(strings.TrimSpace(j.Concurrency)); j.Concurrency {
+	case "":
+		j.Concurrency = ConcurrencySkip
+	case ConcurrencySkip, ConcurrencyQueue, ConcurrencyReplace:
+	default:
+		return Invalid("concurrency", "use skip, queue or replace")
+	}
+	if j.HistoryLimit == 0 {
+		j.HistoryLimit = DefaultJobHistory
+	}
+	if j.HistoryLimit < 1 || j.HistoryLimit > MaxJobHistory {
+		return Invalid("historyLimit", fmt.Sprintf("between 1 and %d runs", MaxJobHistory))
 	}
 	for _, v := range j.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {

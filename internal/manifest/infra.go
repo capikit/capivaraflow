@@ -146,19 +146,24 @@ type RouteTarget struct {
 
 // JobFile is a job file.
 type JobFile struct {
-	Job       string              `yaml:"job"`
-	Image     string              `yaml:"image"`
-	Command   []string            `yaml:"command,omitempty"`
-	Env       map[string]EnvValue `yaml:"env,omitempty"`
-	Volumes   []Volume            `yaml:"volumes,omitempty"`
-	Network   string              `yaml:"network,omitempty"`
-	MemoryMB  int64               `yaml:"memory_mb,omitempty"`
-	CPUs      float64             `yaml:"cpus,omitempty"`
-	Schedule  string              `yaml:"schedule,omitempty"`
-	Paused    bool                `yaml:"paused,omitempty"`
-	Timeout   int                 `yaml:"timeout_seconds,omitempty"`
-	Files     []File              `yaml:"files,omitempty"`
-	Lifecycle `yaml:",inline"`
+	Job      string              `yaml:"job"`
+	Image    string              `yaml:"image"`
+	Command  []string            `yaml:"command,omitempty"`
+	Env      map[string]EnvValue `yaml:"env,omitempty"`
+	Volumes  []Volume            `yaml:"volumes,omitempty"`
+	Network  string              `yaml:"network,omitempty"`
+	MemoryMB int64               `yaml:"memory_mb,omitempty"`
+	CPUs     float64             `yaml:"cpus,omitempty"`
+	Schedule string              `yaml:"schedule,omitempty"`
+	Paused   bool                `yaml:"paused,omitempty"`
+	Timeout  int                 `yaml:"timeout_seconds,omitempty"`
+	// Retries, concurrency and history_limit: what happens when a run
+	// fails or overlaps, and how many runs are kept.
+	Retries      int    `yaml:"retries,omitempty"`
+	Concurrency  string `yaml:"concurrency,omitempty"`
+	HistoryLimit int    `yaml:"history_limit,omitempty"`
+	Files        []File `yaml:"files,omitempty"`
+	Lifecycle    `yaml:",inline"`
 }
 
 func decodeStrict(data []byte, what string, v any) error {
@@ -308,7 +313,8 @@ func ParseJob(data []byte) (domain.Job, error) {
 		return domain.Job{}, err
 	}
 	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Volumes: volumesIn(f.Volumes), Network: f.Network,
-		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout, Lifecycle: f.Lifecycle.in()}
+		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout, Lifecycle: f.Lifecycle.in(),
+		Retries: f.Retries, Concurrency: f.Concurrency, HistoryLimit: f.HistoryLimit}
 	j.Env, j.SecretEnv = envIn(f.Env)
 	j.Files = filesIn(f.Files)
 	if err := j.Normalize(); err != nil {
@@ -320,7 +326,14 @@ func ParseJob(data []byte) (domain.Job, error) {
 // ExportJob writes a job as a file.
 func ExportJob(j domain.Job) ([]byte, error) {
 	f := JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: envOut(j.Env, j.SecretEnv), Volumes: volumesOut(j.Volumes), Network: j.Network,
-		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec, Lifecycle: lifecycleOut(j.Lifecycle)}
+		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec, Lifecycle: lifecycleOut(j.Lifecycle),
+		Retries: j.Retries, Concurrency: j.Concurrency, HistoryLimit: j.HistoryLimit}
+	if f.Concurrency == domain.ConcurrencySkip { // defaults are left out
+		f.Concurrency = ""
+	}
+	if f.HistoryLimit == domain.DefaultJobHistory {
+		f.HistoryLimit = 0
+	}
 	f.Files = filesOut(j.Files)
 	return encode(f)
 }
@@ -486,6 +499,11 @@ JOB: a container that runs until it finishes
   schedule: "0 * * * *"           # optional cron: here every hour
   paused: false                   # true keeps the schedule from starting runs
   timeout_seconds: 3600           # stopped after this (default one hour)
+  retries: 3                      # a failed run is tried again up to 3 times (default 0)
+  concurrency: skip               # a scheduled run while one runs: skip (default),
+                                  # queue (starts after it; at most one waits) or
+                                  # replace (stops it, then starts)
+  history_limit: 50               # runs kept (default 50, at most 1000)
   memory_mb: 1024
   cpus: 2
   files: [...]                    # optional; see CONFIGURATION AND SECRETS
@@ -497,6 +515,13 @@ JOB: a container that runs until it finishes
   A workflow runs a job with the "Run job" step (job.run): {"job": "render-video",
   "env": {"VIDEO_ID": "{{ $json.id }}"}}; by default it waits and passes on
   {status, exitCode, output}. Jobs and applications share files through volumes.
+
+  Retries: a run that fails (non-zero exit, time limit, start error) is tried
+  again after 10s, 20s, 40s… (doubling, at most 5 minutes). A run stopped by
+  hand is not. Each attempt is its own run, "attempt 2/4", linked to the first;
+  the Run job step waits for the last one. concurrency applies to scheduled
+  runs only: runs started by hand or by a workflow always start, beside any
+  run in progress.
 
 CONFIGURATION AND SECRETS (applications and jobs)
 
