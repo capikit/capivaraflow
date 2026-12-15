@@ -98,7 +98,8 @@ graph on the canvas, the server answers the result without saving, and `ed.save(
 sends the whole graph (`PUT …/graph`); testing, publishing and writing to the assistant
 save first, because they work on the saved draft. The app editor uses the same
 control: `SaveControl` shows the state in words (Saved, Saving…, Save) and keeps the
-auto-save choice in a small menu beside it. Publishing records the draft's revision
+choice between saving automatically and only on Save as two named options in the menu
+beside it. Publishing records the draft's revision
 (`publishedRevision`); `ed.dirty` compares it with the current one, so the Publish
 button reads "Published" until something changes. An editor that saves must use `SaveControl` and `guardUnsaved`, not its own.
 
