@@ -83,7 +83,16 @@
 	// panes ease their width (dragging the divider stays direct).
 	let gliding = $state(false);
 	let glideTimer: ReturnType<typeof setTimeout> | undefined;
+	// The panel keeps its full width for the whole move (the pane clips it),
+	// so its text is laid out once and only uncovered, never re-wrapped.
+	let assistantBox: HTMLElement | undefined = $state();
+	let assistantWidth = $state(0);
 	function glideAssistant(open: boolean) {
+		const pane = assistantBox?.parentElement;
+		const now = pane?.getBoundingClientRect().width ?? 0;
+		if (!open && now > 0) assistantWidth = now;
+		// opened for the first time here: the width the group gives it by default
+		if (open && !assistantWidth) assistantWidth = (pane?.parentElement?.getBoundingClientRect().width ?? 0) * 0.28;
 		gliding = true;
 		clearTimeout(glideTimer);
 		glideTimer = setTimeout(() => (gliding = false), 520);
@@ -590,8 +599,11 @@
 					onCollapse={() => (assistantHidden = true)}
 					onExpand={() => (assistantHidden = false)}
 				>
-					<!-- while it glides the panel keeps its width, so the text does not re-wrap on the way -->
-					<div class={gliding ? 'h-full min-w-[300px]' : 'h-full'}>
+					<div
+						bind:this={assistantBox}
+						class="h-full transition-opacity duration-[380ms] motion-reduce:transition-none {assistantHidden ? 'opacity-0' : 'opacity-100'}"
+						style:width={gliding && assistantWidth ? `${assistantWidth}px` : undefined}
+					>
 						<AgentPanel bind:this={panel} onhide={() => glideAssistant(false)} />
 					</div>
 				</Resizable.Pane>

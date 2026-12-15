@@ -301,7 +301,7 @@
 :root {
 	--motion-fast: 220ms;
 	--motion: 380ms;
-	--motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--motion-ease: cubic-bezier(0.45, 0, 0.25, 1);
 }
 @layer base {
 	/* colours ease in on everything one can press or type in */

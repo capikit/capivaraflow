@@ -1,4 +1,4 @@
-import { cubicOut } from 'svelte/easing';
+import { cubicInOut } from 'svelte/easing';
 import { slide, fade, type SlideParams, type FadeParams } from 'svelte/transition';
 
 // Movement in llmflow is short and answers what the person just did: things
@@ -13,7 +13,7 @@ function calm(): boolean {
 
 /** A strip or block that opens pushing what is below it. */
 export function reveal(node: Element, params: SlideParams = {}) {
-	return slide(node, { duration: calm() ? 0 : BASE, easing: cubicOut, ...params });
+	return slide(node, { duration: calm() ? 0 : BASE, easing: cubicInOut, ...params });
 }
 
 /** Something that shows up in place, without moving the rest. */
