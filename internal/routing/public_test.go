@@ -40,7 +40,6 @@ var testRoutes = routes{
 	{Name: "corp", Host: "intranet.corp.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSManual},
 	{Name: "covered", Host: "a.covered.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSAuto},
 	{Name: "landing", Host: "promo.example.com", Path: "/sale", App: "landing", AppID: "landing", TLS: domain.TLSAuto},
-	{Name: "pathonly", Path: "/promo", App: "landing", AppID: "landing"},
 }
 
 func publicRouter(t *testing.T, o TLSOptions) *Router {
@@ -180,9 +179,6 @@ func TestTLSStatus(t *testing.T) {
 			t.Errorf("%s: %+v, want %s", name, got, want)
 		}
 	}
-	if st := state("pathonly"); st != nil {
-		t.Errorf("a route without a host has no certificate status: %+v", st)
-	}
 	r.SetTLS(TLSOptions{})
 	if st := state("shop"); st.State != "disabled" {
 		t.Errorf("without ACME: %+v", st)
@@ -199,8 +195,8 @@ func TestRouteTLSNormalize(t *testing.T) {
 		t.Fatalf("off: %q %v", r.TLS, err)
 	}
 	r = domain.Route{Name: "a", Path: "/x", Service: "web", Port: 80, TLS: "auto"}
-	if err := r.Normalize(); err != nil || r.TLS != "" || r.TLSMode() != domain.TLSOff {
-		t.Fatalf("without a host: %q %v", r.TLS, err)
+	if err := r.Normalize(); err == nil {
+		t.Fatal("a route without a host was accepted")
 	}
 	r = domain.Route{Name: "a", Host: "a.example.com", Service: "web", Port: 80, TLS: "letsencrypt"}
 	if err := r.Normalize(); err == nil {

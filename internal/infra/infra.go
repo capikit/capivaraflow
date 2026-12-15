@@ -145,15 +145,14 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	return out, err
 }
 
-// routeFree refuses an address another workspace already answers: a domain
-// belongs to the first workspace that routed it, and on llmflow's own
-// address two workspaces cannot hold paths where one contains the other.
-// The answer never says whose it is.
+// routeFree refuses an address another workspace already answers (a domain
+// belongs to the first workspace that routed it; the answer never says whose
+// it is) and the addresses of llmflow itself.
 func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 	if err := rt.Normalize(); err != nil {
 		return err
 	}
-	if rt.Host != "" && rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
+	if rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
 		msg := rt.Host + " is an address of llmflow itself; use a domain of your own"
 		if !routing.OwnHost(rt.Host) {
 			msg += ", or a name under it like shop." + rt.Host
@@ -164,19 +163,9 @@ func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 	if err != nil {
 		return err
 	}
-	under := func(a, b string) bool { // a is b or inside it
-		a, b = strings.TrimSuffix(a, "/")+"/", strings.TrimSuffix(b, "/")+"/"
-		return strings.HasPrefix(a, b)
-	}
 	for _, o := range all {
-		if o.WorkspaceID == rt.WorkspaceID || o.Host != rt.Host {
-			continue
-		}
-		if rt.Host != "" {
+		if o.WorkspaceID != rt.WorkspaceID && o.Host == rt.Host {
 			return domain.Invalid("host", "the domain "+rt.Host+" is already in use on this server")
-		}
-		if under(rt.Path, o.Path) || under(o.Path, rt.Path) {
-			return domain.Invalid("path", "the path "+rt.Path+" is already in use on this server")
 		}
 	}
 	return nil
@@ -445,11 +434,7 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 		if r.Panel {
 			to = "llmflow's panel"
 		}
-		host := r.Host
-		if host == "" {
-			host = "any domain"
-		}
-		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: host + " " + r.Path + " → " + to})
+		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: r.Host + " " + r.Path + " → " + to})
 	}
 	jobs, err := m.Store.Jobs(ctx, ws)
 	if err != nil {
@@ -509,9 +494,6 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 		return Check{}, fmt.Errorf("no route named %q", name)
 	}
 	host := rt.Host
-	if host == "" {
-		host = "localhost"
-	}
 	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
 	c := Check{URL: "http://" + host + full}
 	if rt.Panel {

@@ -509,9 +509,13 @@ the whole HTTP handler: a matching request is proxied (`httputil.ReverseProxy` w
 dialer is `Orchestrator.DialService`, so the application needs no published port),
 everything else goes on to llmflow. Rules:
 
-- routes with a host come first, then longer paths; host + path is unique on the server;
-- a route without a host cannot take `/` or llmflow's own first segments
-  (`domain.ReservedPaths`);
+- every route has a host, and longer paths come first; a host belongs to the first
+  workspace that routed it. There are no routes on llmflow's own address: a path there
+  would share the panel's origin, so an application's pages could act as the signed-in
+  person who opens them. A server with a name from *Domain and HTTPS* gives every name
+  right under it (`shop.<name>`) the same certificate;
+- an address of llmflow itself (an IP, the machine's hostname, `public_host`, the DNS
+  certificate's name) is never handed to a workspace's route;
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
 - an app route shows the app at the route's own address, with nothing redirected: the
   app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to llmflow as they

@@ -491,6 +491,7 @@ export function routeSpecs(
 			label: 'Domain',
 			type: 'string',
 			placeholder: 'shop.example.com',
+			required: true,
 			description: 'route.host.help'
 		},
 		{

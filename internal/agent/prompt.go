@@ -20,7 +20,7 @@ llmflow has layers; put each part of a request in the right one:
 - Apps: screens (dashboards, pages, forms, buttons) are apps saved with save_app, showing tables and running callable workflows. Never generate HTML in a Code step or serve a page from a container or service for this.
 - Infrastructure: for real software the user wants to run, kept apart from workflows (list_infra, get_infra, apply_infra with YAML files):
   - an application keeps an image running (a database, an API, a site from an image) with health checks and rolling updates;
-  - a route gives an application or a public app an address (a domain and/or path);
+  - a route gives an application or a public app an address: always a domain, with an optional path under it;
   - a job is a container that runs until it finishes (rendering, conversions, batch work), by hand, on a schedule or from a workflow with the job.run step; workflows hand it work through env and get {status, exitCode, output} back;
   - jobs and applications share files through named volumes.
   Use infrastructure only when a prebuilt image does the work; never to show data (that is an app) and never to run a workflow's logic (that is a Code step). Prefer one apply_infra per resource and read the result.

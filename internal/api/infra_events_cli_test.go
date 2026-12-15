@@ -86,6 +86,7 @@ image: `+containertest.Image+`
 ports: [{ target: 8080 }]
 ---
 route: web
+host: web.example.com
 path: /web
 to: { application: web, port: 8080 }
 ---

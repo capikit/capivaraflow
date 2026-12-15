@@ -104,7 +104,7 @@ func TestApplyIsIdempotent(t *testing.T) {
 		t.Fatalf("a dry run changed the job: %+v", j)
 	}
 
-	route := []byte("route: web\npath: /web\nto: { application: web, port: 80 }\n")
+	route := []byte("route: web\nhost: web.example.com\npath: /web\nto: { application: web, port: 80 }\n")
 	if _, err := m.Apply(ctx, "ws", "u", route, false); err == nil {
 		t.Fatal("a route to a missing application should fail")
 	}

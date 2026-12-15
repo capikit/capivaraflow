@@ -13,8 +13,7 @@ import (
 )
 
 // An application behind a route never sees or sets llmflow's own session
-// cookie, a route without a domain is sandboxed (it shares llmflow's
-// origin), and no workspace takes an address of llmflow itself.
+// cookie, and no workspace takes an address of llmflow itself.
 func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Set-Cookie", SessionCookie+"=stolen; Path=/")
@@ -25,7 +24,6 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	llmflow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "llmflow") })
 	rr := New(routes{
 		{Name: "shop", WorkspaceID: "w1", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
-		{Name: "tool", WorkspaceID: "w1", Path: "/tool", Service: "web", Port: 80},
 		{Name: "grab-ip", WorkspaceID: "w1", Host: "192.168.0.10", Path: "/", Service: "web", Port: 80},
 		{Name: "grab-name", WorkspaceID: "w1", Host: "home.duckdns.org", Path: "/", Service: "web", Port: 80},
 		{Name: "under", WorkspaceID: "w1", Host: "shop.home.duckdns.org", Path: "/", Service: "web", Port: 80},
@@ -52,9 +50,6 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	}
 	if w.Header().Get("Content-Security-Policy") != "" {
 		t.Fatal("a route with its own domain was sandboxed")
-	}
-	if csp := get("http://panel.example.com/tool/x").Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox") || strings.Contains(csp, "allow-same-origin") {
-		t.Fatalf("a route on llmflow's own address: policy %q", csp)
 	}
 	for _, u := range []string{"http://192.168.0.10/", "http://home.duckdns.org/"} {
 		if got := get(u).Body.String(); got != "llmflow" {

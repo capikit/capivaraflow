@@ -43,16 +43,13 @@ func TestRouteAddressBelongsToOneWorkspace(t *testing.T) {
 	if err := save("b", "site", "shop.example.com", "/other"); err == nil {
 		t.Fatal("another workspace took a path on a domain in use")
 	}
-	if err := save("a", "local", "", "/shop"); err != nil {
+	// A route always has a domain: a path on llmflow's own address would
+	// share the panel's origin.
+	if err := save("a", "local", "", "/shop"); err == nil {
+		t.Fatal("a route without a domain was saved")
+	}
+	if err := save("b", "local", "b.example.com", "/shop"); err != nil {
 		t.Fatal(err)
-	}
-	for _, p := range []string{"/shop", "/shop/cart", "/"} {
-		if err := save("b", "local", "", p); err == nil {
-			t.Fatalf("another workspace took %s", p)
-		}
-	}
-	if err := save("b", "local", "", "/shopping"); err != nil {
-		t.Fatalf("a different path: %v", err)
 	}
 	rt, err := st.Route(ctx, "b", "local")
 	apps, _ := st.ListApps(ctx, "b")

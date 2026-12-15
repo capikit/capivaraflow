@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -35,8 +34,7 @@ type Route struct {
 	// TLS says how the route is served on the public listeners (http_addr,
 	// https_addr): auto (a certificate from the ACME CA, the default for a
 	// route with a host), manual (llmflow's own certificate, tls.cert_file) or
-	// off (plain HTTP, no redirect). Routes without a host leave it empty:
-	// they are served only beside llmflow itself.
+	// off (plain HTTP, no redirect).
 	TLS       string    `json:"tls,omitempty"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -51,12 +49,9 @@ const (
 )
 
 // TLSMode is the route's effective TLS mode; routes saved before the field
-// existed count as auto when they have a host.
+// existed count as auto.
 func (r Route) TLSMode() string {
-	switch {
-	case r.Host == "":
-		return TLSOff
-	case r.TLS == "":
+	if r.TLS == "" {
 		return TLSAuto
 	}
 	return r.TLS
@@ -87,11 +82,6 @@ type RouteView struct {
 
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// ReservedPaths are llmflow's own first path segments; a route without a
-// host cannot take them.
-var ReservedPaths = []string{"api", "_app", "apps", "mcp", "webhook", "webhook-test", "login", "setup", "invite", "workflow",
-	"project", "data", "infra", "settings", "executions", "credentials", "favicon.svg", "robots.txt"}
-
 // Normalize fills defaults and validates.
 func (r *Route) Normalize() error {
 	r.Name = strings.ToLower(strings.TrimSpace(r.Name))
@@ -99,7 +89,13 @@ func (r *Route) Normalize() error {
 		return Invalid("name", "use lowercase letters, digits and dashes (like shop or api-v2)")
 	}
 	r.Host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(r.Host)), ".")
-	if r.Host != "" && !hostRe.MatchString(r.Host) {
+	// Every route has a domain of its own. A path on llmflow's own address
+	// would share the panel's origin: the application's pages could act as
+	// the signed-in person who opens them.
+	if r.Host == "" {
+		return Invalid("host", "a route needs a domain, like shop.example.com")
+	}
+	if !hostRe.MatchString(r.Host) {
 		return Invalid("host", "use a domain name like shop.example.com, without http:// or a port")
 	}
 	r.Path = strings.TrimSpace(r.Path)
@@ -112,21 +108,8 @@ func (r *Route) Normalize() error {
 	if len(r.Path) > 1 {
 		r.Path = strings.TrimSuffix(r.Path, "/")
 	}
-	if r.Host == "" {
-		if r.Path == "/" {
-			return Invalid("host", "a route for every path needs a domain; without one, give a path like /shop")
-		}
-		first := strings.SplitN(strings.TrimPrefix(r.Path, "/"), "/", 2)[0]
-		for _, p := range ReservedPaths {
-			if first == p {
-				return Invalid("path", fmt.Sprintf("/%s is used by llmflow; pick another path or set a domain", p))
-			}
-		}
-	}
 	r.TLS = strings.ToLower(strings.TrimSpace(r.TLS))
 	switch {
-	case r.Host == "":
-		r.TLS = "" // no domain, no certificate: served only beside llmflow
 	case r.TLS == "":
 		r.TLS = TLSAuto
 	case r.TLS != TLSAuto && r.TLS != TLSManual && r.TLS != TLSOff:
@@ -136,8 +119,8 @@ func (r *Route) Normalize() error {
 	r.App = strings.TrimSpace(r.App)
 	switch {
 	case r.Panel:
-		if r.Host == "" || r.Path != "/" {
-			return Invalid("host", "the panel's route needs a domain and takes all of it (path /)")
+		if r.Path != "/" {
+			return Invalid("path", "the panel's route takes all of its domain (path /)")
 		}
 		if r.Service != "" || r.App != "" {
 			return Invalid("panel", "a route goes to the panel, to an application or to an app: choose one")

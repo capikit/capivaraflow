@@ -302,7 +302,7 @@ func ParseRoute(data []byte) (domain.Route, error) {
 // ExportRoute writes a route as a file.
 func ExportRoute(r domain.Route) ([]byte, error) {
 	tls := r.TLSMode()
-	if tls == domain.TLSAuto || r.Host == "" {
+	if tls == domain.TLSAuto {
 		tls = "" // the default is left out
 	}
 	return encode(RouteFile{Route: r.Name, Host: r.Host, Path: r.Path, StripPath: r.StripPath, TLS: tls,
@@ -477,9 +477,8 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
 ROUTE: gives an application or an app an address
 
   route: shop
-  host: shop.example.com          # optional; without it, path must not be / or
-                                  # one of llmflow's own (/api, /apps, /login...)
-  path: /                         # prefix: /shop also takes /shop/cart
+  host: shop.example.com          # required: a domain pointed at this server
+  path: /                         # optional prefix on that domain: /blog also takes /blog/post
   to: { application: web, port: 80 }   # or: to: { app: landing }  (an app's short name); the system workspace also has to: { panel: true }
   strip_path: false               # true: /shop/cart reaches the app as /cart
   tls: auto                       # with a host: auto (default) | manual | off
@@ -489,8 +488,9 @@ ROUTE: gives an application or an app an address
   acme.enabled is set (llmflow's own certificate is used instead when it
   covers the domain), manual always uses llmflow's certificate (tls.cert_file),
   off serves plain HTTP without a redirect. HTTP requests to auto and manual
-  routes are redirected to HTTPS. A route without a host has no tls: it is
-  served only beside llmflow (address and port, or public_host).
+  routes are redirected to HTTPS. Every route needs a host: a domain of your
+  own, or a name under the server's (shop.<name>) when the server has one
+  from Settings > Domain and HTTPS, which shares its certificate.
 
 JOB: a container that runs until it finishes
 

@@ -54,9 +54,7 @@
 		await reload();
 	}
 	const address = (r: Route) =>
-		(r.host
-			? `${r.tlsStatus?.state === 'issued' || r.tlsStatus?.state === 'manual' ? 'https:' : location.protocol}//${r.host}`
-			: location.origin) +
+		`${r.tlsStatus?.state === 'issued' || r.tlsStatus?.state === 'manual' ? 'https:' : location.protocol}//${r.host}` +
 		(r.path === '/' ? '/' : r.path);
 	// The route's HTTPS certificate: a short label and the detail for the tooltip.
 	const tlsLabel: Record<CertStatus['state'], string> = {
@@ -119,7 +117,7 @@
 				<Item.Content class="min-w-0">
 					<Item.Title>{r.name}</Item.Title>
 					<Item.Description class="flex flex-wrap items-center gap-x-2 font-mono text-xs">
-						<span class="truncate">{r.host || t('any domain')}{r.path === '/' ? '' : r.path}</span>
+						<span class="truncate">{r.host}{r.path === '/' ? '' : r.path}</span>
 						<span aria-hidden="true">→</span>
 						<span class="truncate">{target(r)}</span>
 						{#if r.tlsStatus}

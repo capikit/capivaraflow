@@ -68,13 +68,16 @@ func (r *Router) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Routes for a host come before host-less ones, longer paths first.
-	sort.SliceStable(list, func(i, j int) bool {
-		if (list[i].Host != "") != (list[j].Host != "") {
-			return list[i].Host != ""
+	// Longer paths first. A route without a domain (none can be saved any
+	// more) is never served: it would answer on llmflow's own address.
+	hosted := list[:0]
+	for _, rt := range list {
+		if rt.Host != "" {
+			hosted = append(hosted, rt)
 		}
-		return len(list[i].Path) > len(list[j].Path)
-	})
+	}
+	list = hosted
+	sort.SliceStable(list, func(i, j int) bool { return len(list[i].Path) > len(list[j].Path) })
 	r.mu.Lock()
 	keep := map[domain.Route]*httputil.ReverseProxy{}
 	for _, rt := range list {
@@ -105,7 +108,7 @@ func (r *Router) Match(host, path string) (domain.Route, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, rt := range r.routes {
-		if (rt.Host == "" || rt.Host == host) && rt.Matches(path) {
+		if rt.Host == host && rt.Matches(path) {
 			return rt, true
 		}
 	}
@@ -123,7 +126,7 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 		// A name llmflow's own pages answer at is never handed to a
 		// workspace's route: whoever opened it would be signing in to
 		// somebody else's application.
-		if rt.Host != "" && rt.WorkspaceID != domain.SystemWorkspaceID && r.PanelHost(rt.Host) {
+		if rt.WorkspaceID != domain.SystemWorkspaceID && r.PanelHost(rt.Host) {
 			next.ServeHTTP(w, req)
 			return
 		}
@@ -254,13 +257,6 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 						res.Header.Add("Set-Cookie", c)
 					}
 				}
-			}
-			// A route without a domain is served from llmflow's own origin.
-			// The sandbox gives its pages an origin of their own, so their
-			// scripts cannot act as the signed-in person who opens them. An
-			// application that needs a real origin gets a domain.
-			if rt.Host == "" {
-				res.Header.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
 			}
 			return nil
 		},

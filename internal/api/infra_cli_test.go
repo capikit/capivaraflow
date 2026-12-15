@@ -129,6 +129,7 @@ image: `+containertest.Image+`
 ports: [{ target: 8080 }]
 ---
 route: web
+host: web.example.com
 path: /web
 to: { application: web, port: 8080 }
 ---
@@ -176,13 +177,13 @@ schedule: "0 3 * * *"
 	mustCLI(t, "apps", "start", "web")
 
 	// Routes.
-	if out := mustCLI(t, "routes"); !strings.Contains(out, "*/web") || !strings.Contains(out, "application web:8080") {
+	if out := mustCLI(t, "routes"); !strings.Contains(out, "web.example.com/web") || !strings.Contains(out, "application web:8080") {
 		t.Fatalf("routes:\n%s", out)
 	}
 	if out := mustCLI(t, "routes", "get", "web", "-o", "json"); !strings.Contains(out, `"path": "/web"`) {
 		t.Fatalf("route json:\n%s", out)
 	}
-	if out, _ := infraCLI(t, "routes", "check", "web", "/x"); !strings.Contains(out, "GET http://localhost/web/x -> ") {
+	if out, _ := infraCLI(t, "routes", "check", "web", "/x"); !strings.Contains(out, "GET http://web.example.com/web/x -> ") {
 		t.Fatalf("route check:\n%s", out)
 	}
 

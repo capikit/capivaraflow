@@ -179,9 +179,6 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 	}
 	switch rt.TLSMode() {
 	case domain.TLSOff:
-		if rt.Host == "" {
-			return nil
-		}
 		return &domain.CertStatus{State: "off"}
 	case domain.TLSManual:
 		return manual()

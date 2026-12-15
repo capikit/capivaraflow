@@ -127,12 +127,13 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Changing the password** signs the account out everywhere else.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
-  a webhook and an application on a route without a domain get `sandbox`, so their pages
-  have an origin of their own and cannot act as the signed-in person who opens them.
+  a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
+  signed-in person who opens it.
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
-- **Routes and the panel**: an application behind a route never receives or sets the
+- **Routes and the panel**: every route has a domain, so no application shares the
+  panel's origin (routes on a path of llmflow's own address were removed). An application behind a route never receives or sets the
   `llmflow_session` cookie. A workspace cannot route an address of llmflow itself (an IP,
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.

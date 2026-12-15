@@ -33,7 +33,8 @@ func TestRouter(t *testing.T) {
 	rr := New(routes{
 		{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
 		{Name: "api", Host: "shop.example.com", Path: "/api", Service: "api", Port: 80, StripPath: true},
-		{Name: "promo", Path: "/promo", App: "landing", AppID: "landing"},
+		{Name: "promo", Host: "promo.example.com", Path: "/promo", App: "landing", AppID: "landing"},
+		{Name: "old", Path: "/old", Service: "web", Port: 80}, // saved before routes needed a domain: never served
 	}, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := rr.Reload(context.Background()); err != nil {
 		t.Fatal(err)
@@ -45,6 +46,8 @@ func TestRouter(t *testing.T) {
 		{"other.example.com", "/cart", "llmflow /cart"},
 		{"other.example.com", "/apps/landing", "llmflow /apps/landing"},
 		{"other.example.com", "/promotion", "llmflow /promotion"},
+		{"other.example.com", "/promo/a", "llmflow /promo/a"},
+		{"shop2.example.com", "/old/x", "llmflow /old/x"},
 	} {
 		req := httptest.NewRequest("GET", "http://"+c.host+c.path, nil)
 		w := httptest.NewRecorder()
@@ -54,7 +57,7 @@ func TestRouter(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "http://x/promo/a", nil))
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com/promo/a", nil))
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/apps/landing" {
 		t.Errorf("app route without a page: %d %s", w.Code, w.Header().Get("Location"))
 	}
@@ -63,7 +66,7 @@ func TestRouter(t *testing.T) {
 		io.WriteString(w, "page "+id+" at "+base)
 	}
 	w = httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "http://x/promo/a", nil))
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com/promo/a", nil))
 	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
 		t.Errorf("app route: %d %q", w.Code, w.Body.String())
 	}
