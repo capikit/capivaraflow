@@ -104,7 +104,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
+internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, backup restore, version, ctl, infra
 internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
@@ -133,6 +133,7 @@ internal/scheduler      trigger activation: cron, webhooks, hosted forms, feed p
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
+internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
 modules/                official node modules (one folder per module; see docs/modules.md)
 deploy/install.sh       installs/upgrades llmflow as a systemd service under /opt/llmflow (curl | bash, idempotent)

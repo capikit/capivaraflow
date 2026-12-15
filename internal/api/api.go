@@ -22,6 +22,7 @@ import (
 
 	"llmflow/internal/agent"
 	"llmflow/internal/auth"
+	"llmflow/internal/backup"
 	"llmflow/internal/crypto"
 	"llmflow/internal/domain"
 	"llmflow/internal/engine"
@@ -63,6 +64,9 @@ type Deps struct {
 	Closing <-chan struct{}
 	// Updates reports new releases and asks for them to be installed.
 	Updates *update.Checker
+	// Backups makes copies of the whole server (nil: not available).
+	Backups        *backup.Manager
+	BackupSchedule string
 	// MCP serves /mcp for external agents; MCPOrigins lists browser origins
 	// allowed to call it (agents send none).
 	MCP        bool
@@ -142,6 +146,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users", s.listUsers)
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.signedIn(s.requestUpdate))
+			r.Get("/backups", s.listBackups)
+			r.Post("/backups", s.createBackup)
+			r.Get("/backups/{name}", s.downloadBackup)
+			r.Delete("/backups/{name}", s.deleteBackup)
 			r.Get("/modules", s.listModules)
 			r.Post("/modules", s.signedIn(s.installModule))
 			r.Delete("/modules/{module}", s.signedIn(s.removeModule))

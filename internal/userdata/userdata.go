@@ -1288,3 +1288,34 @@ func (s *Store) DeleteWorkspace(ws string) error {
 	}
 	return nil
 }
+
+// Workspaces lists the workspaces that have a data file.
+func (s *Store) Workspaces() ([]string, error) {
+	entries, err := os.ReadDir(s.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".db"); ok && !e.IsDir() {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+// Snapshot writes a consistent copy of a workspace's data file to dst
+// (SQLite's VACUUM INTO: readers and writers keep going meanwhile).
+func (s *Store) Snapshot(ctx context.Context, ws, dst string) error {
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", dst)
+	return err
+}

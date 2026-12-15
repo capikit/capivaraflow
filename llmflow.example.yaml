@@ -96,6 +96,17 @@ mcp:
   # browser origins allowed to call /mcp (empty: none; agents send no Origin)
   allowed_origins: []
 
+# Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with llmflow backup restore
+backup:
+  # when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off
+  schedule: 0 3 * * *
+  # backups kept; older ones are deleted after each new one
+  keep: 7
+  # folder for backups (empty: data_dir/backups); another disk is safer
+  dir: ""
+  # include the files of named volumes (applications' and jobs' data)
+  volumes: true
+
 # New releases, looked up on GitHub twice a day; an administrator approves each update in Settings
 update:
   # look up new releases

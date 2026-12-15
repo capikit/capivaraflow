@@ -70,6 +70,16 @@ Applications and jobs can take a variable or a file from a connection field
   files over variables when the program allows it; a job's output may echo what the
   program prints.
 
+### Backups
+
+Backups (Settings > Backups, `llmflow ctl backups`) hold the database, where
+connections and AI keys are stored encrypted, but never the master key. A backup is
+useless for reading secrets without it, and restoring one needs the same key the server
+had when it was made. Backups are written 0600 in a 0700 folder; only instance
+administrators can list, make, download or delete them, and each action is audited
+(`instance.backup.*`). Keep a copy on another disk or machine (`backup.dir`), and keep
+the master key somewhere else.
+
 ## Authentication
 
 Authentication is in [`internal/auth`](../internal/auth):

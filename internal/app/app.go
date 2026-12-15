@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"llmflow/internal/backup"
 	"log/slog"
 	"net"
 	"net/http"
@@ -67,6 +68,8 @@ type App struct {
 	UserData *userdata.Store
 	// Events records what the infrastructure layer does, per object.
 	Events *events.Recorder
+	// Backups makes copies of the whole server, on a schedule or on request.
+	Backups *backup.Manager
 }
 
 // NewLogger builds the process logger.
@@ -203,8 +206,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		log.Warn("image builds", "err", err)
 	}
 	ag.SetInfra(im)
+	backups := &backup.Manager{DataDir: cfg.DataDir, Dir: cfg.BackupDir, Keep: cfg.BackupKeep, Volumes: cfg.BackupVolumes,
+		Driver: st.Driver(), Version: Version, Snap: snapshots{st: st, ud: udata}, Log: log}
+	if _, ok := ctrs.(*container.Native); ok {
+		backups.VolumesDir = filepath.Join(cfg.DataDir, "containers", "volumes")
+	}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, Events: rec}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, Events: rec, Backups: backups}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -241,12 +249,16 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("start scheduler: %w", err)
 	}
 	go a.maintenance(ctx)
+	if err := a.Backups.Start(a.Cfg.BackupSchedule); err != nil {
+		a.Log.Warn("backups are not scheduled", "error", err)
+	}
+	defer a.Backups.Stop()
 
 	closing := make(chan struct{})
 	handler := a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
-		Closing: closing, Updates: a.updates(ctx), MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler())
+		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, BackupSchedule: a.Cfg.BackupSchedule, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler())
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler:           handler,

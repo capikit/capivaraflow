@@ -84,6 +84,13 @@ type Config struct {
 	// MCPAllowedOrigins lists browser origins allowed to call /mcp.
 	MCPAllowedOrigins []string
 
+	// Backups (internal/backup): cron schedule (empty: off), how many to keep,
+	// where they go, and whether named volumes are included.
+	BackupSchedule string
+	BackupKeep     int
+	BackupDir      string
+	BackupVolumes  bool
+
 	// File is the config file that was read, if any.
 	File string
 }
@@ -225,6 +232,16 @@ func Load(v *viper.Viper) *Config {
 		ACMEDirectory:     strings.TrimSpace(v.GetString("acme.directory")),
 		MCPEnabled:        v.GetBool("mcp.enabled"),
 		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
+		BackupSchedule:    strings.TrimSpace(v.GetString("backup.schedule")),
+		BackupKeep:        v.GetInt("backup.keep"),
+		BackupDir:         strings.TrimSpace(v.GetString("backup.dir")),
+		BackupVolumes:     v.GetBool("backup.volumes"),
+	}
+	if cfg.BackupDir == "" {
+		cfg.BackupDir = filepath.Join(cfg.DataDir, "backups")
+	}
+	if cfg.BackupKeep <= 0 {
+		cfg.BackupKeep = 7
 	}
 	if err := v.UnmarshalKey("code_runtimes", &cfg.CodeRuntimes); err != nil {
 		cfg.CodeRuntimesErr = err

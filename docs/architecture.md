@@ -638,6 +638,21 @@ code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postg
 MySQL/MariaDB. Row structs live in `models.go`, and migrations are Go files named
 `<timestamp>_<name>.go`.
 
+## Backups
+
+[`internal/backup`](../internal/backup) makes one `.tar.gz` of the whole server, like a
+k3s etcd snapshot: `manifest.json` first, then a consistent copy of the SQLite database
+(`VACUUM INTO`, no downtime), each workspace's tables (`userdata/<ws>.db`, same way),
+`acme/`, `modules/` and, with the built-in engine, the named volumes. Images are left out
+(they are pulled or built again) and so is the master key: secrets stay sealed by it.
+With Postgres or MySQL the manifest says `database: external` and that database is
+backed up with its own tools. Backups run in the background, one at a time, written to
+`.<name>.partial` and renamed when complete, on the cron in `backup.schedule` (newest
+`backup.keep` kept, in `backup.dir`, default `data_dir/backups`). Restoring is offline
+(`llmflow backup restore FILE`): it refuses while the server answers, moves what it
+replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
+data directory and never following symlinks.
+
 ## User data
 
 The data users keep is not llmflow's: [`internal/userdata`](../internal/userdata) keeps

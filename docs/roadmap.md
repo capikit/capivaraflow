@@ -18,6 +18,10 @@ Depth before breadth:
 
 ## Done
 
+- Backups of the whole server (k3s etcd-snapshot style): one `.tar.gz` with the SQLite
+  database, the workspaces' tables, named volumes, certificates and modules, on a cron
+  schedule (newest N kept) or on demand from Settings, `llmflow ctl backups` or the API;
+  offline `llmflow backup restore` moves what it replaces aside.
 - Per-object event history for applications, jobs and routes (Kubernetes-style
   events with merged repeats, bounded and expiring), in the API, `llmflow infra
   events`/`describe` and the Infrastructure page.

@@ -45,7 +45,7 @@ func Execute() error {
 	serveFlags := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	config.BindServeFlags(c.v, serveFlags)
 	root.Flags().AddFlagSet(serveFlags)
-	root.AddCommand(c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), c.configCmd(), keygenCmd(), c.rotateKeyCmd(), versionCmd(), c.updateCmd(),
+	root.AddCommand(c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), c.configCmd(), keygenCmd(), c.rotateKeyCmd(), versionCmd(), c.updateCmd(), c.backupCmd(),
 		ctl.Command(map[string]string{noConfig: "1"}), ctl.InfraCommand(map[string]string{noConfig: "1"}))
 	return root.Execute()
 }
