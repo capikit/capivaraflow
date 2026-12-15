@@ -115,7 +115,7 @@ var reference = []endpoint{
 	{"Assistant", "GET", "/workspaces/{ws}/workflows/{id}/conversation", "view", "the assistant conversation, whether it is busy and what it waits on"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/clear", "edit", "forget the conversation"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/compact", "edit", "summarise older messages for the model {focus, providerId, model}"},
-	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/messages", "edit", "send a message {text, mode, providerId, model, effort, subagents}"},
+	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/messages", "edit", "send a message {text, mode, providerId, model, effort, subagents}; replaceFrom (the id of an earlier message of yours) first removes that message and what followed: an edited message, or an answer asked for again"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/stop", "edit", "stop the current answer"},
 	{"Executions", "GET", "/workspaces/{ws}/executions", "view", "runs (filter by workflow and status)"},
 	{"Executions", "GET", "/workspaces/{ws}/executions/{id}", "view", "a run with each step's data"},

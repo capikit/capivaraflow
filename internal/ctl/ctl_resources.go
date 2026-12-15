@@ -875,7 +875,7 @@ model's limit.`,
 
 func assistantAskCmd() *cobra.Command {
 	var mode, provider, model, effort string
-	var noWait bool
+	var noWait, replaceLast bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use:   "ask WORKFLOW MESSAGE",
@@ -888,7 +888,8 @@ requests are printed with their ids; answer them with
 Modes: plan (talk and propose only), ask (every change needs approval), auto
 (edits the draft freely).`,
 		Example: `  capi ctl assistant ask "Daily report" "Send it at 9 instead of 8"
-  capi ctl assistant ask "Daily report" "Add error handling" --mode auto --no-wait`,
+  capi ctl assistant ask "Daily report" "Add error handling" --mode auto --no-wait
+  capi ctl assistant ask "Daily report" "Send it at 10, not 9" --replace-last`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -905,6 +906,19 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 				return err
 			}
 			body := map[string]any{"text": args[1], "mode": mode, "model": model, "effort": effort}
+			sent := len(before.Messages)
+			if replaceLast {
+				last := -1
+				for i, m := range before.Messages {
+					if m.Role == "user" {
+						last = i
+					}
+				}
+				if last < 0 {
+					return errors.New("there is no message of yours to replace in this conversation")
+				}
+				body["replaceFrom"], sent = before.Messages[last].ID, last
+			}
 			if provider != "" {
 				p, err := c.findProvider(cmd, provider)
 				if err != nil {
@@ -919,7 +933,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 				fmt.Println("Sent. Read the answer with: capi ctl assistant", strconvQuote(wf.Name))
 				return nil
 			}
-			seen := len(before.Messages) + 1 // the message just sent
+			seen := sent + 1 // the message just sent
 			asked := map[string]bool{}
 			deadline := time.Now().Add(timeout)
 			for {
@@ -964,6 +978,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 	cmd.Flags().StringVar(&model, "model", "", "model (default: the provider's)")
 	cmd.Flags().StringVar(&effort, "effort", "", "how much the model reasons: off, low, medium, high or max (default: high)")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "send and return at once")
+	cmd.Flags().BoolVar(&replaceLast, "replace-last", false, "put this message in the place of your last one: it and the answers after it leave the conversation")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait for the answer")
 	return cmd
 }

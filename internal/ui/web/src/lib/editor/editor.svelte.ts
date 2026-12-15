@@ -527,7 +527,10 @@ export class Editor {
 		this.pending = res.pending ?? [];
 	}
 
-	async send(text: string) {
+	/** Sends a message. With replaceFrom (the id of an earlier message of
+	 *  the person) that message and what followed leave the conversation
+	 *  first: an edited message, or an answer asked for again. */
+	async send(text: string, replaceFrom = '') {
 		// The assistant edits the saved draft: give it what is on the canvas.
 		await this.save();
 		this.agentError = '';
@@ -536,8 +539,12 @@ export class Editor {
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
 				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,
-				subagents: this.subagentModels
+				subagents: this.subagentModels, ...(replaceFrom ? { replaceFrom } : {})
 			});
+			if (replaceFrom) {
+				const i = this.messages.findIndex((m) => m.id === replaceFrom);
+				if (i >= 0) this.messages = this.messages.slice(0, i);
+			}
 			this.addMessage(normalize(msg));
 			this.busy = true;
 		} catch (e) {

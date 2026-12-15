@@ -6,7 +6,7 @@
 	import { cn } from '#lib/utils.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { can } from '#lib/session.svelte.js';
-	import { markdown } from './markdown.js';
+	import { markdown, mdActions } from './markdown.js';
 	import { editorUI } from './context';
 	import { NOTE_COLORS, type GraphNote } from '#lib/types.js';
 
@@ -119,7 +119,7 @@
 				if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) finish();
 			}}></textarea>
 	{:else if note.text.trim()}
-		<div class="prose-agent note-text p-4">{@html markdown(note.text)}</div>
+		<div class="prose-agent note-text p-4" use:mdActions>{@html markdown(note.text)}</div>
 	{:else}
 		<p class="p-4 text-sm text-muted-foreground italic">{editable ? t('note.empty') : ''}</p>
 	{/if}

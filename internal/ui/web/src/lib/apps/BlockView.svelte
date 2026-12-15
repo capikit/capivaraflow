@@ -19,7 +19,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ApiError } from '#lib/api.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
-	import { markdown } from '#lib/editor/markdown.js';
+	import { markdown, mdActions } from '#lib/editor/markdown.js';
 	import { show } from '#lib/data/format.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import type { AppBlock, ColumnType } from '#lib/types.js';
@@ -175,7 +175,7 @@
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
-	<div class="prose-app h-full overflow-auto text-pretty">{@html markdown(p.text ?? '')}</div>
+	<div class="prose-app prose-agent h-full overflow-auto text-pretty" use:mdActions>{@html markdown(p.text ?? '')}</div>
 {:else if block.type === 'divider'}
 	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
@@ -191,7 +191,7 @@
 		</Card.Header>
 		{#if p.text || p.link}
 			<Card.Content class="flex flex-col gap-3">
-				{#if p.text}<div class="prose-app text-pretty text-muted-foreground">{@html markdown(p.text)}</div>{/if}
+				{#if p.text}<div class="prose-app prose-agent text-pretty text-muted-foreground" use:mdActions>{@html markdown(p.text)}</div>{/if}
 				{#if p.link}
 					<div class="app-row flex">
 						<a href={safeHref(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>

@@ -22,10 +22,14 @@
 		Layers,
 		ChevronDown,
 		RotateCw,
-		PanelLeftClose
+		PanelLeftClose,
+		Copy,
+		Pencil
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
+	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
@@ -36,7 +40,7 @@
 	import { askText } from '#lib/ask/ask.svelte.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { editorUI } from './context';
-	import { markdown } from './markdown';
+	import { markdown, mdActions } from './markdown';
 	import StreamingText from './StreamingText.svelte';
 	import InteractionCard from './InteractionCard.svelte';
 	import ContextMeter from './ContextMeter.svelte';
@@ -184,19 +188,77 @@
 			models[id] = 'error';
 		}
 	}
-	// The provider whose models are being chosen, in a window with a search.
-	let modelsOf = $state('');
+	// One window chooses the model: every provider with its models, and a
+	// search box across all of them.
 	let modelsOpen = $state(false);
-	const modelsProvider = $derived(session.providers.find((x) => x.id === modelsOf));
-	function openModels(id: string) {
-		modelsOf = id;
+	function openModels() {
 		modelsOpen = true;
-		loadModels(id);
+		for (const p of session.providers) if (p.installed !== false) loadModels(p.id);
 	}
-	function chooseModel(model = '') {
-		setProvider(modelsOf, model);
+	function chooseModel(id: string, model = '') {
+		setProvider(id, model);
 		modelsOpen = false;
 	}
+
+	// --- what a person can do with a message --------------------------------
+	function plain(m: ChatMessage) {
+		return m.parts
+			.filter((p) => p.type === 'text' && !p.hidden)
+			.map((p) => p.text)
+			.join('\n');
+	}
+	const isAsk = (m: ChatMessage) => m.role === 'user' && !!plain(m) && !m.parts.some((p) => p.type === 'summary');
+	// An answer is every assistant message up to the person's next one; its
+	// actions sit under the last of them.
+	const answerEnd = $derived.by(() => {
+		const s = new Set<string>();
+		visible.forEach((m, i) => {
+			if (m.role !== 'assistant' || !plain(m)) return;
+			const next = visible.slice(i + 1).find((x) => isAsk(x) || (x.role === 'assistant' && plain(x)));
+			if (!next || isAsk(next)) s.add(m.id);
+		});
+		return s;
+	});
+	async function copy(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toast.success(t('Copied'));
+		} catch {
+			toast.error(t('error.generic'));
+		}
+	}
+	let editing = $state('');
+	let draft = $state('');
+	function startEdit(m: ChatMessage) {
+		editing = m.id;
+		draft = plain(m);
+	}
+	async function saveEdit() {
+		const v = draft.trim();
+		if (!v || ed.busy) return;
+		const id = editing;
+		editing = '';
+		stick = true;
+		await ed.send(v, id);
+	}
+	function editKey(e: KeyboardEvent) {
+		if (e.key === 'Escape') editing = '';
+		else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			saveEdit();
+		}
+	}
+	// Asks again for the answer that holds m: the person's message before it
+	// is sent anew, and what followed it leaves the conversation.
+	async function retry(m: ChatMessage) {
+		if (ed.busy) return;
+		const i = ed.messages.findIndex((x) => x.id === m.id);
+		const ask = ed.messages.slice(0, i + 1).findLast((x) => isAsk(x));
+		if (!ask) return;
+		stick = true;
+		await ed.send(plain(ask), ask.id);
+	}
+	const canAct = $derived(editable && !ed.busy && !!session.providers.length);
 	// Ticks while a retry waits, for its countdown.
 	let now = $state(Date.now());
 	$effect(() => {
@@ -233,40 +295,47 @@
 
 <Command.Dialog
 	bind:open={modelsOpen}
-	title={t('chat.models.of', { name: modelsProvider?.name ?? '' })}
+	title={t('Model')}
 	description={t('Search models')}
 	class="sm:max-w-lg"
 >
-	{@const list = models[modelsOf]}
 	<Command.Input placeholder={t('Search models')} />
 	<Command.List class="max-h-[60dvh]">
 		<Command.Empty>{t('chat.models.none')}</Command.Empty>
-		<Command.Item value="default" onSelect={() => chooseModel()}>
-			<span class="min-w-0 flex-1">
-				{t('Default')}
-				<span class="block text-xs break-all text-muted-foreground">
-					{modelsProvider?.defaultModel || t('chat.model.auto')}
-				</span>
-			</span>
-			{#if provider?.id === modelsOf && !ed.model}<Check class="size-4 shrink-0" />{/if}
-		</Command.Item>
-		{#if list === 'loading'}
-			<Command.Loading>
-				<span class="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
-					<Loader class="size-4 animate-spin" />{t('Loading')}…
-				</span>
-			</Command.Loading>
-		{:else if list === 'error'}
-			<p class="px-3 py-2 text-sm text-muted-foreground">{t('chat.models.error')}</p>
-		{:else if list}
-			{#each list.filter((m) => m !== modelsProvider?.defaultModel) as m (m)}
-				<Command.Item value={m} onSelect={() => chooseModel(m)}>
-					<span class="min-w-0 flex-1 break-all">{m}</span>
-					{#if provider?.id === modelsOf && ed.model === m}<Check class="size-4 shrink-0" />{/if}
-				</Command.Item>
-			{/each}
-		{/if}
+		{#each session.providers as p (p.id)}
+			{@const list = models[p.id]}
+			<Command.Group heading={p.name}>
+				{#if p.installed === false}
+					<p class="px-2 py-1.5 text-[12.5px] text-muted-foreground">{t('provider.notInstalled')}</p>
+				{:else}
+					<Command.Item value="{p.name} {t('Default')} {p.defaultModel}" onSelect={() => chooseModel(p.id)}>
+						<span class="min-w-0 flex-1">
+							{p.defaultModel || t('chat.model.auto')}
+							<span class="block text-xs text-muted-foreground">{t('chat.model.default')}</span>
+						</span>
+						{#if provider?.id === p.id && !ed.model}<Check class="size-4 shrink-0" />{/if}
+					</Command.Item>
+					{#if list === 'loading'}
+						<p class="flex items-center gap-2 px-2 py-1.5 text-[12.5px] text-muted-foreground">
+							<Loader class="size-3.5 animate-spin" />{t('Loading')}…
+						</p>
+					{:else if list === 'error'}
+						<p class="px-2 py-1.5 text-[12.5px] text-muted-foreground">{t('chat.models.error')}</p>
+					{:else if list}
+						{#each list.filter((m) => m !== p.defaultModel) as m (m)}
+							<Command.Item value="{p.name} {m}" onSelect={() => chooseModel(p.id, m)}>
+								<span class="min-w-0 flex-1 break-all">{m}</span>
+								{#if provider?.id === p.id && ed.model === m}<Check class="size-4 shrink-0" />{/if}
+							</Command.Item>
+						{/each}
+					{/if}
+				{/if}
+			</Command.Group>
+		{/each}
 	</Command.List>
+	<div class="flex justify-end border-t px-3 py-2 text-[12.5px]">
+		<a href="/settings" class="font-medium underline underline-offset-2">{t('AI providers')}</a>
+	</div>
 </Command.Dialog>
 
 {#snippet toolLine(p: Part, live?: string)}
@@ -367,7 +436,7 @@
 				<ChevronRight class="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
 			</Collapsible.Trigger>
 			<Collapsible.Content class="border-t px-3 py-2">
-				<div class="prose-agent text-[12.5px] leading-relaxed">{@html markdown(sum.text ?? '')}</div>
+				<div class="prose-agent text-[12.5px] leading-relaxed" use:mdActions>{@html markdown(sum.text ?? '')}</div>
 			</Collapsible.Content>
 		</Collapsible.Root>
 	{:else if m.role === 'user'}
@@ -375,15 +444,54 @@
 			.filter((p) => p.type === 'text' && !p.hidden)
 			.map((p) => p.text)
 			.join('\n')}
-		{#if txt}
-			<div
-				class="ml-10 max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground"
-			>
-				{txt}
+		{#if txt && editing === m.id}
+			<div class="rounded-xl border border-agent/60 bg-background">
+				<!-- svelte-ignore a11y_autofocus -->
+				<textarea
+					bind:value={draft}
+					onkeydown={editKey}
+					rows="3"
+					autofocus
+					class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] focus:ring-0"
+					aria-label={t('chat.edit')}></textarea>
+				<div class="flex items-center gap-2 px-2 pb-2">
+					<span class="min-w-0 flex-1 pl-1 text-[11.5px] text-pretty text-muted-foreground">
+						{t('chat.edit.d')}
+					</span>
+					<Button size="sm" variant="ghost" onclick={() => (editing = '')}>{t('Cancel')}</Button>
+					<Button size="sm" disabled={!draft.trim() || ed.busy} onclick={saveEdit}>{t('Send')}</Button>
+				</div>
+			</div>
+		{:else if txt}
+			<div class="group/msg flex flex-col items-end gap-1">
+				<ContextMenu.Root>
+					<ContextMenu.Trigger
+						class="ml-10 max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground"
+					>
+						{txt}
+					</ContextMenu.Trigger>
+					<ContextMenu.Content class="w-52">
+						<ContextMenu.Item onclick={() => copy(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
+						{#if editable}
+							<ContextMenu.Item disabled={!canAct} onclick={() => startEdit(m)}>
+								<Pencil />{t('chat.edit')}
+							</ContextMenu.Item>
+							<ContextMenu.Item disabled={!canAct} onclick={() => ed.send(txt, m.id)}>
+								<RotateCw />{t('chat.resend')}
+							</ContextMenu.Item>
+						{/if}
+					</ContextMenu.Content>
+				</ContextMenu.Root>
+				<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
+					{@render act(t('Copy'), Copy, () => copy(txt))}
+					{#if editable}{@render act(t('chat.edit'), Pencil, () => startEdit(m), !canAct)}{/if}
+				</div>
 			</div>
 		{/if}
 	{:else}
-		<div class="grid min-w-0 gap-1.5">
+		{@const answer = plain(m)}
+		<ContextMenu.Root>
+			<ContextMenu.Trigger class="group/msg grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
 			{#each m.parts as p}
 				{#if p.type === 'thinking' && p.text}
 					<details class="group text-[12.5px] text-muted-foreground">
@@ -409,8 +517,41 @@
 					{@render toolLine(p)}
 				{/if}
 			{/each}
-		</div>
+			{#if answerEnd.has(m.id) && !(ed.busy && m === visible.at(-1))}
+				<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
+					{@render act(t('Copy'), Copy, () => copy(answer))}
+					{#if editable}{@render act(t('chat.retry'), RotateCw, () => retry(m), !canAct)}{/if}
+					{#if m.model}<span class="ml-1 min-w-0 truncate text-[11px]">{shortModel(m.model)}</span>{/if}
+				</div>
+			{/if}
+			</ContextMenu.Trigger>
+			<ContextMenu.Content class="w-52">
+				<ContextMenu.Item disabled={!answer} onclick={() => copy(answer)}>
+					<Copy />{t('Copy')}
+				</ContextMenu.Item>
+				{#if editable}
+					<ContextMenu.Item disabled={!canAct} onclick={() => retry(m)}>
+						<RotateCw />{t('chat.retry')}
+					</ContextMenu.Item>
+				{/if}
+			</ContextMenu.Content>
+		</ContextMenu.Root>
 	{/if}
+{/snippet}
+
+{#snippet act(label: string, Icon: typeof Copy, run: () => void, disabled = false)}
+	<Tip text={label}>
+		{#snippet trigger(tip)}<button
+				{...tip}
+				type="button"
+				class="grid size-7 place-items-center rounded-md hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+				aria-label={label}
+				{disabled}
+				onclick={run}
+			>
+				<Icon class="size-3.5" />
+			</button>{/snippet}
+	</Tip>
 {/snippet}
 
 <aside class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-card">
@@ -625,70 +766,48 @@
 			</div>
 			<!-- below the box: model and reasoning, mode, context -->
 			<div class="@container mt-1.5 flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
-						aria-label={t('Model')}
-					>
-						<span class="min-w-0 truncate font-medium text-foreground/80">
-							{shortModel(ed.model || provider?.defaultModel || '') ||
-								provider?.name ||
-								t('No AI provider configured')}
-						</span>
-						<span class="hidden shrink-0 @[13rem]:inline">{t('effort.' + (ed.effort || 'default'))}</span>
-						<ChevronDown class="size-3 shrink-0" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="start" side="top" class="w-64">
-						{#each groupProviders(session.providers) as g, gi (g.access)}
-							{#if gi > 0}<DropdownMenu.Separator />{/if}
-							<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
-								{t(g.title)}
-							</DropdownMenu.Label>
-							{#each g.items as p (p.id)}
-								{#if p.installed === false}
-									<DropdownMenu.Item disabled>
-										<span class="flex-1 truncate">
-											{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-												{t('provider.notInstalled')}
-											</span>
-										</span>
-									</DropdownMenu.Item>
-								{:else}
-									<!-- The models open in a window of their own with a search box: a
-									     list beside the menu does not fit a phone, nor their long names. -->
-									<DropdownMenu.Item onclick={() => openModels(p.id)}>
-										<span class="min-w-0 flex-1 truncate">
-											{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-												{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
-											</span>
-										</span>
-										{#if provider?.id === p.id}<Check class="size-4 shrink-0" />{/if}
-										<ChevronRight class="size-4 shrink-0 text-muted-foreground" />
-									</DropdownMenu.Item>
-								{/if}
-							{/each}
-						{/each}
-						{#if !session.providers.length}
-							<DropdownMenu.Item onclick={() => (location.href = '/settings')}>
-								{t('Open settings')}
-							</DropdownMenu.Item>
-						{:else}
-							<DropdownMenu.Separator />
-							<DropdownMenu.Label class="text-xs font-normal text-muted-foreground">
-								{t('chat.effort')}
+				<button
+					type="button"
+					class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+					aria-label={t('Model')}
+					onclick={() => (session.providers.length ? openModels() : (location.href = '/settings'))}
+				>
+					<span class="min-w-0 truncate font-medium text-foreground/80">
+						{shortModel(ed.model || provider?.defaultModel || '') ||
+							provider?.name ||
+							t('No AI provider configured')}
+					</span>
+					<ChevronDown class="size-3 shrink-0" />
+				</button>
+				{#if session.providers.length}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger
+							class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
+							aria-label={t('chat.effort') + ': ' + t('effort.' + (ed.effort || 'default'))}
+						>
+							<Brain class="size-3.5" /><span class="hidden @[19rem]:inline">
+								{t('effort.' + (ed.effort || 'default'))}
+							</span>
+							<ChevronDown class="size-3" />
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="start" side="top" class="w-72">
+							<DropdownMenu.Label class="text-xs font-normal text-pretty text-muted-foreground">
+								{t('chat.effort.d')}
 							</DropdownMenu.Label>
 							{#each efforts as e (e)}
-								<DropdownMenu.Item onclick={() => setEffort(e)} closeOnSelect={false}>
-									<span class="flex-1">{t('effort.' + (e || 'default'))}</span>
-									{#if ed.effort === e}<Check class="size-4" />{/if}
+								<DropdownMenu.Item class="items-start" onclick={() => setEffort(e)}>
+									<span class="grid flex-1 gap-0.5">
+										<span class="font-medium">{t('effort.' + (e || 'default'))}</span>
+										<span class="text-xs text-pretty text-muted-foreground">
+											{t('effort.' + (e || 'default') + '.d')}
+										</span>
+									</span>
+									{#if ed.effort === e}<Check class="mt-0.5 size-4" />{/if}
 								</DropdownMenu.Item>
 							{/each}
-							<p class="px-2 pt-1 pb-1.5 text-[11.5px] text-pretty text-muted-foreground">
-								{t('chat.effort.d')}
-							</p>
-						{/if}
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{/if}
 				<DropdownMenu.Root>
 					{@const ModeIcon = modeIcons[ed.mode]}
 					<DropdownMenu.Trigger

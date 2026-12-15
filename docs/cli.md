@@ -91,7 +91,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `waits` (alias `approvals`) | paused runs: approvals, waits for a call or a date (`--execution`) | `GET /waits` |
 | `waits approve\|reject ID`, `waits resume ID` | answer an approval (`-m` written answer); resume a wait (`--data KEY=VALUE`) or end a timed one now | `POST /waits/{id}` |
 | `assistant WORKFLOW` | the conversation (`--last`) | `GET /workflows/{id}/conversation` |
-| `assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout` | `POST /conversation/messages` |
+| `assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout`, `--replace-last` (in the place of your last message) | `POST /conversation/messages` |
 | `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
 | `assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
 | `tables`, `tables get NAME` | list; columns of one | `GET /tables`, `GET /tables/{t}` |

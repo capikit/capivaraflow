@@ -481,6 +481,10 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Text string `json:"text"`
+		// ReplaceFrom is the id of an earlier message of the person: it
+		// and what followed leave the conversation, and this text takes
+		// its place (an edited message, or an answer asked for again).
+		ReplaceFrom string `json:"replaceFrom"`
 		agent.Options
 	}
 	if !decode(w, r, &in) {
@@ -495,7 +499,7 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	msg, err := s.Agent.Send(userFrom(r), wf, conv, strings.TrimSpace(in.Text), in.Options)
+	msg, err := s.Agent.SendFrom(userFrom(r), wf, conv, in.ReplaceFrom, strings.TrimSpace(in.Text), in.Options)
 	if err != nil {
 		s.fail(w, r, err)
 		return

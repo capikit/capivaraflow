@@ -1,69 +1,77 @@
-// Minimal, safe Markdown for assistant messages: escapes HTML first, then
-// handles code blocks, inline code, bold/italic, links, headings and lists.
+// Markdown for what a model or a person wrote (assistant messages, notes,
+// app texts, release notes): the usual syntax (headings, lists inside
+// lists, tables, quotes, task lists, code blocks, links), rendered to HTML
+// and then cleaned, since the text is never trusted. Code blocks get a
+// header with their language and a copy button (see copyCode).
+import { Marked, type Tokens } from 'marked';
+import DOMPurify from 'dompurify';
+import { t } from '#lib/i18n/index.svelte.js';
+
 function esc(s: string) {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function inline(s: string) {
-	return s
-		.replace(/`([^`]+)`/g, '<code>$1</code>')
-		.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-		.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-		.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-}
+
+const md = new Marked({
+	gfm: true,
+	breaks: true,
+	renderer: {
+		// HTML written in the text is shown as it was typed, never run.
+		html({ text }: Tokens.HTML | Tokens.Tag) {
+			return esc(text);
+		},
+		// A task list shows a drawn box: nothing to press in a message.
+		checkbox({ checked }: Tokens.Checkbox) {
+			return `<span class="md-check${checked ? ' md-checked' : ''}" aria-hidden="true"></span>`;
+		},
+		code({ text, lang }: Tokens.Code) {
+			const name = (lang ?? '').trim().split(/\s+/)[0];
+			return (
+				`<div class="md-code"><div class="md-code-head"><span>${esc(name)}</span>` +
+				`<button type="button" data-copy-code>${esc(t('Copy'))}</button></div>` +
+				`<pre><code>${esc(text)}</code></pre></div>`
+			);
+		},
+		// A wide table scrolls inside its own box instead of widening the chat.
+		table(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token: Tokens.Table) {
+			const cell = (c: Tokens.TableCell, tag: string) =>
+				`<${tag}${c.align ? ` style="text-align:${c.align}"` : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`;
+			const head = '<tr>' + token.header.map((c) => cell(c, 'th')).join('') + '</tr>';
+			const body = token.rows.map((r) => '<tr>' + r.map((c) => cell(c, 'td')).join('') + '</tr>').join('');
+			return `<div class="md-table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+		}
+	}
+});
+
+// Links open in another tab and never hand this page to the one they open.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+	if (node.tagName === 'A') {
+		node.setAttribute('target', '_blank');
+		node.setAttribute('rel', 'noopener noreferrer');
+	}
+});
+
 export function markdown(src: string): string {
-	const out: string[] = [];
-	const blocks = esc(src).split(/```/);
-	blocks.forEach((b, i) => {
-		if (i % 2 === 1) {
-			const nl = b.indexOf('\n');
-			out.push(`<pre><code>${nl >= 0 ? b.slice(nl + 1) : b}</code></pre>`);
-			return;
-		}
-		let list: 'ul' | 'ol' | null = null;
-		const close = () => {
-			if (list) out.push(`</${list}>`);
-			list = null;
-		};
-		let table: string[][] = [];
-		const flushTable = () => {
-			if (!table.length) return;
-			const rows = table.filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c.trim())));
-			const [head, ...body] = rows;
-			out.push('<table><thead><tr>' + head.map((c) => `<th>${inline(c.trim())}</th>`).join('') + '</tr></thead><tbody>' +
-				body.map((r) => '<tr>' + r.map((c) => `<td>${inline(c.trim())}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
-			table = [];
-		};
-		for (const raw of b.split('\n')) {
-			const line = raw.trimEnd();
-			if (/^\s*\|.*\|\s*$/.test(line)) {
-				close();
-				table.push(line.trim().slice(1, -1).split('|'));
-				continue;
-			}
-			flushTable();
-			const ul = /^\s*[-*]\s+(.*)/.exec(line);
-			const ol = /^\s*\d+[.)]\s+(.*)/.exec(line);
-			const h = /^(#{1,4})\s+(.*)/.exec(line);
-			if (ul || ol) {
-				const want = ul ? 'ul' : 'ol';
-				if (list !== want) {
-					close();
-					out.push(`<${want}>`);
-					list = want;
-				}
-				out.push(`<li>${inline((ul ?? ol)![1])}</li>`);
-			} else if (h) {
-				close();
-				out.push(`<h4>${inline(h[2])}</h4>`);
-			} else if (!line.trim()) {
-				close();
-			} else {
-				close();
-				out.push(`<p>${inline(line)}</p>`);
-			}
-		}
-		flushTable();
-		close();
+	const html = md.parse(src ?? '', { async: false }) as string;
+	return DOMPurify.sanitize(html, {
+		USE_PROFILES: { html: true },
+		FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'iframe', 'video', 'audio', 'img'],
+		ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|\/)/i,
+		ADD_ATTR: ['data-copy-code', 'target']
 	});
-	return out.join('');
+}
+
+/** Svelte action for a container of rendered Markdown: makes the copy
+ *  button of its code blocks work. */
+export function mdActions(node: HTMLElement) {
+	const onClick = (e: MouseEvent) => {
+		const btn = (e.target as HTMLElement | null)?.closest?.('[data-copy-code]') as HTMLElement | null;
+		if (!btn || !node.contains(btn)) return;
+		const code = btn.closest('.md-code')?.querySelector('pre code')?.textContent ?? '';
+		navigator.clipboard?.writeText(code).then(() => {
+			btn.textContent = t('Copied');
+			setTimeout(() => (btn.textContent = t('Copy')), 1500);
+		});
+	};
+	node.addEventListener('click', onClick);
+	return { destroy: () => node.removeEventListener('click', onClick) };
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { markdown } from './markdown.js';
+	import { markdown, mdActions } from './markdown.js';
 
 	// Reveals the assistant's text gradually, like a chat, whatever the
 	// provider sends: a few characters at a time or a whole answer at once.
@@ -36,4 +36,4 @@
 	const html = $derived(markdown(text.slice(0, shown)));
 </script>
 
-<div class="prose-agent text-[13.5px] leading-relaxed">{@html html}</div>
+<div class="prose-agent text-[13.5px] leading-relaxed" use:mdActions>{@html html}</div>

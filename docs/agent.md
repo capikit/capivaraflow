@@ -45,6 +45,13 @@ panel's domain, else its own host and port). Tools that return an address (`list
 address, and the prompt forbids made-up domains: with a path alone, a model filled in a
 domain of its own.
 
+**Editing a message.** `POST …/conversation/messages` takes `replaceFrom`, the id of an
+earlier message of the person (`Agent.SendFrom`): that message and everything after it
+leave the conversation and the new text takes its place. It serves an edited message and
+an answer asked for again (the same text sent anew). Only the conversation goes back:
+what the assistant built stays on the canvas. `capi ctl assistant ask … --replace-last`
+does it for the last message.
+
 ## Modes (chosen by the user per message)
 
 | Mode | Behaviour |

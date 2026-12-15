@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"github.com/uptrace/bun"
 
 	"capivaraflow/internal/domain"
 )
@@ -60,5 +61,30 @@ func (s *Store) Messages(ctx context.Context, conversationID string) ([]domain.M
 // ClearConversation deletes all messages of a conversation.
 func (s *Store) ClearConversation(ctx context.Context, conversationID string) error {
 	_, err := s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).Exec(ctx)
+	return err
+}
+
+// TruncateConversation deletes a message of a conversation and every
+// message after it (an edited message replaces what followed it).
+// ErrNotFound when the message is not in the conversation.
+func (s *Store) TruncateConversation(ctx context.Context, conversationID, fromMessageID string) error {
+	msgs, err := s.Messages(ctx, conversationID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for i, m := range msgs {
+		if m.ID == fromMessageID {
+			for _, x := range msgs[i:] {
+				ids = append(ids, x.ID)
+			}
+			break
+		}
+	}
+	if len(ids) == 0 {
+		return domain.ErrNotFound
+	}
+	_, err = s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).
+		Where("id IN (?)", bun.In(ids)).Exec(ctx)
 	return err
 }

@@ -34,6 +34,7 @@ type Store interface {
 	UpdateWorkflowMeta(ctx context.Context, id, name, desc string) error
 	AddMessage(ctx context.Context, m *domain.Message) error
 	Messages(ctx context.Context, conversationID string) ([]domain.Message, error)
+	TruncateConversation(ctx context.Context, conversationID, fromMessageID string) error
 	ListCredentials(ctx context.Context, workspaceID string) ([]domain.Credential, error)
 	ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]store.WorkflowSummary, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
@@ -142,8 +143,35 @@ func (a *Agent) Busy(convID string) bool {
 
 // Send stores the user's message and starts the agent loop in background.
 func (a *Agent) Send(user domain.User, wf domain.Workflow, conv domain.Conversation, text string, opts Options) (domain.Message, error) {
+	return a.SendFrom(user, wf, conv, "", text, opts)
+}
+
+// SendFrom sends a message in the place of an earlier one of the person
+// (replaceFrom, a message id): that message and everything after it leave
+// the conversation first. It is how a message is edited and how an answer
+// is asked for again. What the assistant already built stays on the
+// canvas; only the conversation goes back. Empty replaceFrom appends.
+func (a *Agent) SendFrom(user domain.User, wf domain.Workflow, conv domain.Conversation, replaceFrom, text string, opts Options) (domain.Message, error) {
 	var msg domain.Message
 	err := a.start(user, wf, conv, opts, func(r *run) error {
+		if replaceFrom != "" {
+			msgs, err := a.store.Messages(r.ctx, conv.ID)
+			if err != nil {
+				return err
+			}
+			found := false
+			for _, m := range msgs {
+				if m.ID == replaceFrom {
+					found = m.Role == "user"
+				}
+			}
+			if !found {
+				return domain.Invalid("replaceFrom", "not a message of yours in this conversation")
+			}
+			if err := a.store.TruncateConversation(r.ctx, conv.ID, replaceFrom); err != nil {
+				return err
+			}
+		}
 		// The context note is stored with the message so history stays
 		// append-only (keeps the prompt cache and replayed thinking valid).
 		parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
