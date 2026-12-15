@@ -129,8 +129,9 @@ Run (Ctrl+Enter) is the step's own test run: `NodeInspector` passes a `StudioCon
 (`input`, `run`, `running`, `onrun`) through `ParamField`, so the window has no
 execution logic of its own; without it (a code field elsewhere) it is just the
 editor. A failed run's message is searched for a line number, which is then marked
-in the gutter and reachable from Problems. Panel choices and text size are kept in
-the browser. A code parameter can take its language from a sibling parameter
+in the gutter and reachable from Problems. The data column and the result panel are
+shadcn Resizable panes (drag the dividers; sizes kept by `autoSaveId`). Panel choices
+and text size are kept in the browser. A code parameter can take its language from a sibling parameter
 (`languageFrom`), and switching language swaps in that language's starter code
 (`languageDefaults`) unless the user already wrote their own.
 

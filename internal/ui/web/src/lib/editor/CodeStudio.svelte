@@ -16,6 +16,8 @@
 	import { Play, WrapText, Minus, Plus, PanelLeft, PanelBottom, ChevronRight, ChevronLeft, CircleAlert, Keyboard, Braces } from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Resizable from '#lib/components/ui/resizable/index.js';
+	import { MediaQuery } from 'svelte/reactivity';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -64,6 +66,8 @@
 	let bottom = $state<boolean>(saved.bottom ?? true);
 	$effect(() => localStorage.setItem(KEY, JSON.stringify({ size, wrap, side, bottom })));
 
+	// The data column needs room beside the code; narrow screens go without it.
+	const roomy = new MediaQuery('min-width: 768px');
 	let editor = $state<ReturnType<typeof CodeEditor>>();
 	let cursor = $state({ line: 1, col: 1, selected: 0, lines: 1 });
 	let outTab = $state('output');
@@ -173,9 +177,11 @@
 			</div>
 		</div>
 
-		<div class="flex min-h-0 flex-1">
-			{#if studio && side}
-				<aside class="hidden w-64 shrink-0 flex-col border-r md:flex">
+		<!-- Every divider can be dragged; the sizes are remembered. -->
+		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.code.columns">
+			{#if studio && side && roomy.current}
+				<Resizable.Pane id="data" order={1} defaultSize={20} minSize={12} maxSize={45}>
+				<aside class="flex h-full flex-col">
 					<div class="flex h-[37px] shrink-0 items-center gap-1 border-b bg-muted/40 pr-1 pl-3">
 						<h3 class="text-xs font-medium">{t('Input data')}</h3>
 						{#if studio.input.length > 1}
@@ -198,9 +204,13 @@
 						</div>
 					{/if}
 				</aside>
+				</Resizable.Pane>
+				<Resizable.Handle withHandle />
 			{/if}
 
-			<div class="flex min-w-0 flex-1 flex-col">
+			<Resizable.Pane id="code" order={2} minSize={30}>
+			<Resizable.PaneGroup direction="vertical" autoSaveId="llmflow.code.rows">
+				<Resizable.Pane id="editor" order={1} minSize={20}>
 				{#if open}
 					<CodeEditor
 						bind:this={editor}
@@ -208,16 +218,19 @@
 						{language}
 						{readonly}
 						{wrap}
-						class="min-h-0 flex-1 rounded-none border-0 shadow-none! [&_.cm-editor]:h-full"
+						class="h-full rounded-none border-0 shadow-none! [&_.cm-editor]:h-full"
 						style="font-size: {size}px"
 						{onchange}
 						oncursor={(c) => (cursor = c)}
 						onrun={studio ? run : undefined}
 					/>
 				{/if}
+				</Resizable.Pane>
 
 				{#if studio && bottom}
-					<div class="flex h-[34%] min-h-32 shrink-0 flex-col border-t">
+					<Resizable.Handle withHandle />
+					<Resizable.Pane id="result" order={2} defaultSize={34} minSize={12} maxSize={75}>
+					<div class="flex h-full flex-col">
 						<Tabs.Root bind:value={outTab} class="flex min-h-0 flex-1 flex-col gap-0">
 							<div class="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-2 py-1">
 								<Tabs.List class="h-7">
@@ -266,9 +279,11 @@
 							</Tabs.Content>
 						</Tabs.Root>
 					</div>
+					</Resizable.Pane>
 				{/if}
-			</div>
-		</div>
+			</Resizable.PaneGroup>
+			</Resizable.Pane>
+		</Resizable.PaneGroup>
 
 		<!-- Status bar. -->
 		<div class="flex h-7 shrink-0 items-center gap-4 border-t bg-muted/40 px-3 text-xs text-muted-foreground tabular-nums">
