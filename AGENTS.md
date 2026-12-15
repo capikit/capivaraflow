@@ -84,11 +84,13 @@ is an integration reached through a Docker host connection. The vision and how e
   - workers are goroutines, not separate services;
   - the CLI uses **cobra + viper**.
 - The schema is a **bun migration in Go** that works on SQLite, Postgres and MySQL.
-  **Until v1 there is one migration** (`internal/store/20261211000001_init.go`): a
-  schema change edits it and the models, it does not add a corrective migration.
-- **No legacy before v1.** There is no production install, so nothing is kept for
-  older data or settings: no compatibility reads, no "removed setting" warnings, no
-  migration that undoes another. When something goes, every trace of it goes.
+  **Servers are in use**, so an applied migration is never edited: a schema change is
+  a new file `internal/store/<YYYYMMDDHHMMSS>_<name>.go` (the first after
+  `20261211000001_init.go` is `20261215000001_app_links.go`).
+- **Stored data is kept.** A change to the schema, to the stored format of workflows,
+  steps, apps or executions, to configuration keys or to data files must keep working
+  with what servers already hold (a migration, or reading the old form). Prefer
+  additions; ask the owner before a change that cannot keep old data.
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 - `README.md` holds three languages (English, Portuguese, Spanish, each a section

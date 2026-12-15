@@ -122,16 +122,15 @@ engine/agent flow, then integration test with `setup`).
 
 ## Database migrations
 
-Until v1 the schema is **one migration**, `internal/store/20261211000001_init.go`,
-which creates every table from the models in `models.go` and every index. There is no
-production install yet, so a schema change edits the model and that file; it never
-adds a migration that alters or undoes an earlier one. The same goes for the code: no
-compatibility with data or settings from earlier development builds. A lab database
-is recreated after a schema change.
+The first migration, `internal/store/20261211000001_init.go`, creates the tables and
+indexes the first release had. Servers are in use, so it and every applied migration
+stay as they are: a schema change is a new file `<YYYYMMDDHHMMSS>_<name>.go` (the first
+is `20261215000001_app_links.go`) and must keep what is stored. The server applies
+pending migrations when it starts (`auto_migrate`), which is how an update from the
+panel brings the schema along.
 
 Use bun's query builder (`NewCreateTable`, `NewCreateIndex`…) so the DDL works on
-every dialect; for MySQL, skip `IfNotExists` on indexes. After v1, changes become new
-files `<YYYYMMDDHHMMSS>_<name>.go` and an applied migration is never edited. Commands:
+every dialect; for MySQL, skip `IfNotExists` on indexes. Commands:
 - `capi migrate` applies pending migrations;
 - `capi migrate status` lists them.
 

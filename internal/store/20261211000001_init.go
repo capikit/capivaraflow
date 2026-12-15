@@ -7,9 +7,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// The schema. Until the first release there is one migration: a change to
-// the schema is made here and in the models, not in a migration of its own,
-// so a new installation never carries the history of how it got here.
+// The schema of the first release. Servers have applied it, so it stays as
+// it is: a change to the schema is a migration of its own, in a new file.
 func init() {
 	migrations.MustRegister(func(ctx context.Context, db *bun.DB) error {
 		models := []any{
