@@ -24,7 +24,8 @@
 		RotateCw,
 		PanelLeftClose,
 		Copy,
-		Pencil
+		Pencil,
+		Minus
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
@@ -90,8 +91,22 @@
 				}
 			: null;
 	}
+	// The calls of the newest assistant message: only these can still be running.
+	const lastCalls = $derived.by(() => {
+		const s = new Set<string>();
+		for (let i = ed.messages.length - 1; i >= 0; i--) {
+			const m = ed.messages[i];
+			if (m.role !== 'assistant') continue;
+			for (const p of m.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
+			break;
+		}
+		return s;
+	});
 	function liveStatus(p: Part): string | undefined {
-		if (!p.id || results.has(p.id) || !ed.busy) return undefined;
+		if (!p.id || results.has(p.id)) return undefined;
+		// No result and nothing running it: the turn was stopped, or the
+		// person wrote a new message instead of answering.
+		if (!ed.busy || !lastCalls.has(p.id)) return 'stopped';
 		return ed.tools.find((x) => x.id === p.id)?.status ?? 'running';
 	}
 	function setSubagent(role: string, providerId: string) {
@@ -152,6 +167,41 @@
 		// Tools without a label of their own (new ones, or from a coding tool) get a plain one.
 		const label = t('tool.' + p.name);
 		return label === 'tool.' + p.name ? t('tool.other') : label;
+	}
+	// What the person answered to the assistant's questions, for the history.
+	function asked(p: Part): { q: string; a: string }[] | 'skipped' | null {
+		const r = p.id ? results.get(p.id) : undefined;
+		if (p.name !== 'ask_user' || !r || r.isError) return null;
+		try {
+			const out = JSON.parse(r.content ?? '{}');
+			if (out.skipped) return 'skipped';
+			let qs = (p.input as any)?.questions;
+			if (typeof qs === 'string') qs = JSON.parse(qs);
+			const answers = out.answers ?? {};
+			return (Array.isArray(qs) ? qs : [])
+				.filter((q: any) => answers[q.id] !== undefined && answers[q.id] !== '')
+				.map((q: any) => {
+					const a = answers[q.id];
+					return { q: String(q.question ?? q.id), a: Array.isArray(a) ? a.join(', ') : String(a) };
+				});
+		} catch {
+			return null;
+		}
+	}
+	function connectionMade(p: Part): string | null {
+		const r = p.id ? results.get(p.id) : undefined;
+		if (p.name !== 'request_credential' || !r || r.isError) return null;
+		try {
+			return JSON.parse(r.content ?? '{}').name ?? null;
+		} catch {
+			return null;
+		}
+	}
+	// A plain sentence for the outcomes people cause themselves.
+	function problem(p: Part, text: string): string {
+		if (text.startsWith('interrupted')) return t('chat.tool.stopped');
+		if (p.name === 'request_credential' && text.includes('without creating')) return t('chat.tool.noConnection');
+		return text;
 	}
 	function runStatus(p: Part): string | null {
 		const r = p.id ? results.get(p.id) : undefined;
@@ -342,12 +392,16 @@
 	{@const r = p.id ? results.get(p.id) : undefined}
 	{@const status = live ?? liveStatus(p) ?? (r ? (r.isError ? 'error' : 'done') : 'done')}
 	{@const rs = runStatus(p)}
+	{@const qa = asked(p)}
+	{@const conn = connectionMade(p)}
 	<div class="flex items-start gap-2 py-0.5 text-[12.5px] text-muted-foreground">
 		<span class="mt-[3px] grid size-3.5 shrink-0 place-items-center">
 			{#if status === 'running' || status === 'preparing'}
 				<Loader class="size-3.5 animate-spin text-agent" />
 			{:else if status === 'error'}
 				<X class="size-3.5 text-destructive" />
+			{:else if status === 'stopped'}
+				<Minus class="size-3.5 opacity-60" />
 			{:else}
 				<Check class="size-3.5 {p.name === 'apply_patch' ? 'text-agent' : 'opacity-60'}" />
 			{/if}
@@ -357,9 +411,24 @@
 			{#if rs}<span class="ml-1 {rs === 'success' ? 'text-success' : 'text-destructive'}">
 					· {t('status.' + rs)}
 				</span>{/if}
-			{#if r?.isError && r.content}<Tip text={r.content}>
+			{#if status === 'stopped'}<span class="opacity-70">· {t('chat.tool.stopped')}</span>{/if}
+			{#if conn}<span class="text-foreground">· {conn}</span>{/if}
+			{#if qa === 'skipped'}<span class="opacity-70">· {t('chat.asked.skipped')}</span>
+			{:else if qa?.length}
+				<span class="mt-1 mb-1 grid gap-1.5 border-l-2 border-border pl-2.5">
+					{#each qa as x}
+						<span class="grid gap-0.5">
+							<span>{x.q}</span>
+							<span class="break-words whitespace-pre-wrap text-foreground">{x.a}</span>
+						</span>
+					{/each}
+				</span>
+			{/if}
+			{#if r?.isError && r.content}
+				{@const why = problem(p, r.content)}
+				<Tip text={why}>
 					{#snippet trigger(tip)}<span class="block truncate text-destructive/80" {...tip}>
-							{r.content}
+							{why}
 						</span>{/snippet}
 				</Tip>{/if}
 		</span>

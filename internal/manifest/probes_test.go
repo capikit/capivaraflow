@@ -94,3 +94,15 @@ timeout_seconds: 3600
 		t.Fatal("an unknown stop signal should fail")
 	}
 }
+
+// A check written straight under health is the readiness check.
+func TestHealthShortCheck(t *testing.T) {
+	s, err := ParseApplication([]byte("application: db\nimage: postgres:16\nports: [{ target: 5432 }]\nhealth:\n  type: exec\n  command: [pg_isready]\n  period_seconds: 10\n  failure_threshold: 3\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := s.Health.Readiness
+	if r == nil || r.Type != "exec" || len(r.Command) != 1 || r.PeriodSec != 10 || r.FailureThreshold != 3 {
+		t.Fatalf("readiness: %+v", r)
+	}
+}

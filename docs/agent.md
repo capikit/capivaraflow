@@ -52,6 +52,14 @@ an answer asked for again (the same text sent anew). Only the conversation goes 
 what the assistant built stays on the canvas. `capi ctl assistant ask … --replace-last`
 does it for the last message.
 
+**Calls that never finished.** A turn can stop while a tool waits (the person stops it,
+or writes a new message instead of answering a question). Before the conversation goes
+to a model, `closeCalls` gives each such call a result saying it was interrupted:
+providers refuse a call without one, and a model would take it as still open. The panel
+shows the call as "not finished". `ask_user` also takes its questions as JSON text,
+which some models send, and a closed connection form tells the model not to ask for it
+again.
+
 ## Modes (chosen by the user per message)
 
 | Mode | Behaviour |

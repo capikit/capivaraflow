@@ -61,8 +61,17 @@ type Port struct {
 // Health is an application's checks. Path and port alone are the short
 // form of an HTTP (with a path) or TCP readiness check.
 type Health struct {
-	Path      string     `yaml:"path,omitempty"`
-	Port      int        `yaml:"port,omitempty"`
+	Path string `yaml:"path,omitempty"`
+	Port int    `yaml:"port,omitempty"`
+	// One check written straight under health (type, command, timings) is
+	// the readiness check, a short form of readiness: {...}.
+	Type             string   `yaml:"type,omitempty"`
+	Command          []string `yaml:"command,omitempty"`
+	InitialDelay     int      `yaml:"initial_delay_seconds,omitempty"`
+	Period           int      `yaml:"period_seconds,omitempty"`
+	Timeout          int      `yaml:"timeout_seconds,omitempty"`
+	FailureThreshold int      `yaml:"failure_threshold,omitempty"`
+
 	Startup   *ProbeFile `yaml:"startup,omitempty"`
 	Readiness *ProbeFile `yaml:"readiness,omitempty"`
 	Liveness  *ProbeFile `yaml:"liveness,omitempty"`
@@ -231,6 +240,10 @@ func ParseApplication(data []byte) (domain.Service, error) {
 		first = f.Ports[0].Target
 	}
 	if h := f.Health; h != nil {
+		if h.Readiness == nil && (h.Type != "" || len(h.Command) > 0) {
+			h = &Health{Startup: h.Startup, Liveness: h.Liveness, Readiness: &ProbeFile{Type: h.Type, Path: h.Path, Port: h.Port,
+				Command: h.Command, InitialDelay: h.InitialDelay, Period: h.Period, Timeout: h.Timeout, FailureThreshold: h.FailureThreshold}}
+		}
 		s.Health = &domain.ServiceHealth{Path: h.Path, Port: h.Port, Startup: probeIn(h.Startup, first),
 			Readiness: probeIn(h.Readiness, first), Liveness: probeIn(h.Liveness, first)}
 		if s.Health.Path != "" && s.Health.Port == 0 {
@@ -279,7 +292,7 @@ func ExportApplication(s domain.Service) ([]byte, error) {
 				out.Readiness = probeOut(r)
 			}
 		}
-		if out != (Health{}) {
+		if out.Path != "" || out.Port != 0 || out.Startup != nil || out.Readiness != nil || out.Liveness != nil {
 			f.Health = &out
 		}
 	}
@@ -425,6 +438,10 @@ APPLICATION: a service capivaraflow keeps running (restarts, rolling updates)
       public: false               # true: on all interfaces, not only 127.0.0.1
   health: { path: /health }       # optional: ready when GET path answers 2xx/3xx;
                                   # without it, ready when the first port accepts
+                                  # connections: right for a database or anything
+                                  # that does not speak HTTP (leave health out).
+                                  # One other check can go straight under health:
+                                  # health: { type: exec, command: [pg_isready] }
   env: { MODE: production }
   volumes:
     - { source: web-data, target: /data }   # a name is a volume of the workspace; /a/path is a

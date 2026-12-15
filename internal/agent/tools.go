@@ -656,8 +656,12 @@ func (r *run) getExecution(in map[string]any) (any, error) {
 
 func (r *run) askUser(in map[string]any) (any, error) {
 	qs, ok := in["questions"].([]any)
+	if text, isText := in["questions"].(string); isText {
+		// Some models send the list as JSON text.
+		ok = json.Unmarshal([]byte(text), &qs) == nil
+	}
 	if !ok || len(qs) == 0 {
-		return nil, errors.New("questions are required")
+		return nil, errors.New(`questions are required: a list such as [{"id":"when","question":"When should it run?","type":"choice","options":["Every hour","Every day"]}]`)
 	}
 	ans, err := r.ask("question", map[string]any{"questions": qs})
 	if err != nil {
@@ -717,7 +721,7 @@ func (r *run) requestCredential(in map[string]any) (any, error) {
 	}
 	id, _ := ans.Answers["credentialId"].(string)
 	if !ans.Approved || id == "" {
-		return nil, errors.New("the user did not create the credential")
+		return nil, errors.New("the user closed the form without creating the connection: they may not have those details (an address, a password, a token). Do not ask for it again; ask them what they have or would rather do, or offer another way that needs no connection (the workspace's own tables keep data without one)")
 	}
 	c, err := r.a.store.Credential(r.ctx, r.wsID, id)
 	if err != nil {

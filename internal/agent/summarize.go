@@ -129,6 +129,48 @@ func (v view) models() []llm.Message {
 		}
 		out = append(out, llm.Message{Role: m.Role, Parts: v.parts[i]})
 	}
+	return closeCalls(out)
+}
+
+// interrupted is the result given to a tool call that never got one: the
+// turn was stopped while the tool ran or waited for the person (who wrote a
+// new message instead of answering a question, for one).
+const interrupted = "interrupted: this did not finish. The user stopped the turn or sent a new message instead of answering; do not repeat it unless the new message asks for it."
+
+// closeCalls gives every tool call a result. Providers refuse a
+// conversation where a call has none, and a model that sees one hanging
+// takes it as still open.
+func closeCalls(msgs []llm.Message) []llm.Message {
+	out := make([]llm.Message, 0, len(msgs))
+	for i, m := range msgs {
+		out = append(out, m)
+		if m.Role != "assistant" {
+			continue
+		}
+		answered := map[string]bool{}
+		if i+1 < len(msgs) && msgs[i+1].Role == "user" {
+			for _, p := range msgs[i+1].Parts {
+				if p.Type == "tool_result" {
+					answered[p.ID] = true
+				}
+			}
+		}
+		var missing []llm.Part
+		for _, p := range m.Parts {
+			if p.Type == "tool_call" && !answered[p.ID] {
+				missing = append(missing, llm.Part{Type: "tool_result", ID: p.ID, Content: interrupted, IsError: true})
+			}
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		if i+1 < len(msgs) && msgs[i+1].Role == "user" {
+			// Results first: they answer the message before this one.
+			msgs[i+1].Parts = append(missing, msgs[i+1].Parts...)
+		} else {
+			out = append(out, llm.Message{Role: "user", Parts: missing})
+		}
+	}
 	return out
 }
 
