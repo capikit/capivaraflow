@@ -16,6 +16,7 @@ import (
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
 	"llmflow/internal/oci"
+	"llmflow/internal/runconfig"
 )
 
 // Images llmflow builds (image definitions) and the server's image list.
@@ -78,6 +79,15 @@ func (s *Server) nativeEngine(w http.ResponseWriter, r *http.Request) (*containe
 	return n, true
 }
 
+// registryConfig reads the workspace's registry logins; nil (anonymous
+// pulls) when the server has no infrastructure layer.
+func (s *Server) registryConfig() *runconfig.Resolver {
+	if s.Infra == nil {
+		return nil
+	}
+	return s.Infra.Config
+}
+
 // pullImage downloads an image ({"image": "nginx:1.27"}).
 func (s *Server) pullImage(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -90,8 +100,15 @@ func (s *Server) pullImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "unavailable", "containers are unavailable on this server")
 		return
 	}
-	if err := s.Containers.EnsureImage(r.Context(), strings.TrimSpace(in.Image), container.Auth{}, true, nil); err != nil {
-		s.fail(w, r, domain.Invalid("image", err.Error()))
+	in.Image = strings.TrimSpace(in.Image)
+	// The workspace's registry connection for the image's registry, if any.
+	login, err := s.registryConfig().RegistryLogin(r.Context(), wsID(r), in.Image, "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.Containers.EnsureImage(r.Context(), in.Image, login.Auth, true, nil); err != nil {
+		s.fail(w, r, domain.Invalid("image", runconfig.ExplainPull(err, login).Error()))
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "image.pull", Target: in.Image, TargetName: in.Image})
@@ -189,9 +206,11 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
+	logins := s.registryConfig().BuildLogins(r.Context(), wsID(r)) // base images from private registries
 	res, err := n.Build(r.Context(), container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args,
-		NoCache: r.FormValue("nocache") == "1", Log: write})
+		NoCache: r.FormValue("nocache") == "1", Auth: logins.Auth, Log: write})
 	if err != nil {
+		err = logins.Explain(err)
 		write("result: error " + strings.ReplaceAll(err.Error(), "\n", " "))
 		return
 	}

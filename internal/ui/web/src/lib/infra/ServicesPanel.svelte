@@ -26,7 +26,7 @@
 	import ResourceSheet from './ResourceSheet.svelte';
 	import RevisionsSheet from './RevisionsSheet.svelte';
 	import RolloutNote from './RolloutNote.svelte';
-	import { connectionOptions } from './connections.js';
+	import { connectionOptions, type ConnectionChoices } from './connections.js';
 	import { act, remove } from './actions.js';
 	import { serviceFromForm, serviceSpecs, serviceToForm, type Values } from './resources.js';
 
@@ -43,8 +43,9 @@
 		onlogs: (title: string, path: string) => void;
 	} = $props();
 
-	// The connections env values and files can come from (names only).
-	let connections = $state<ParamOption[]>([]);
+	// The connections env values and files can come from, and the registry
+	// logins images can be pulled with (names only).
+	let connections = $state<ConnectionChoices>({ all: [], registries: [] });
 	let form = $state<{ open: boolean; editing?: ServiceView; values: Values }>({
 		open: false,
 		values: {}
@@ -272,7 +273,7 @@
 	bind:values={form.values}
 	title={form.editing ? t('Edit {name}', { name: form.editing.name }) : t('New application')}
 	description={t('infra.service.form.body')}
-	specs={serviceSpecs(projects, !!form.editing, connections)}
+	specs={serviceSpecs(projects, !!form.editing, connections.all, connections.registries)}
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />

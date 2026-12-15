@@ -138,7 +138,7 @@ export interface ServiceHealth {
 export interface Lifecycle { stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number }
 export interface Volume { source: string; target: string; readOnly?: boolean }
 export interface Service {
-	id: string; projectId: string; workflowId?: string; name: string; image: string; command?: string[]; env?: Record<string, string>;
+	id: string; projectId: string; workflowId?: string; name: string; image: string; registry?: string; command?: string[]; env?: Record<string, string>;
 	replicas: number; network: string; ports?: ServicePort[]; volumes?: Volume[]; restart: string; stopped: boolean;
 	memoryMb?: number; cpus?: number; health?: ServiceHealth; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
@@ -165,7 +165,7 @@ export interface Route {
 	stripPath?: boolean; tls?: RouteTLS; tlsStatus?: CertStatus; updatedAt: string;
 }
 export interface Job {
-	id: string; projectId: string; name: string; image: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];
+	id: string; projectId: string; name: string; image: string; registry?: string; command?: string[]; env?: Record<string, string>; volumes?: Volume[];
 	network: string; memoryMb?: number; cpus?: number; schedule?: string; paused?: boolean; timeoutSec: number; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
 	stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number;

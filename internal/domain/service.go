@@ -15,16 +15,19 @@ import (
 // restarted when they fail, replaced one by one when the spec changes, and
 // reachable on stable ports that llmflow balances across the replicas.
 type Service struct {
-	ID          string            `json:"id"`
-	WorkspaceID string            `json:"workspaceId"`
-	ProjectID   string            `json:"projectId"`
-	WorkflowID  string            `json:"workflowId,omitempty"` // the workflow that last applied it
-	Name        string            `json:"name"`
-	Image       string            `json:"image"`
-	Command     []string          `json:"command,omitempty"`
-	Env         map[string]string `json:"env,omitempty"`
-	Ports       []ServicePort     `json:"ports,omitempty"`
-	Volumes     []ServiceVolume   `json:"volumes,omitempty"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	ProjectID   string `json:"projectId"`
+	WorkflowID  string `json:"workflowId,omitempty"` // the workflow that last applied it
+	Name        string `json:"name"`
+	Image       string `json:"image"`
+	// Registry names the registry connection to pull Image with; empty
+	// picks the workspace's connection for the image's registry, if any.
+	Registry string            `json:"registry,omitempty"`
+	Command  []string          `json:"command,omitempty"`
+	Env      map[string]string `json:"env,omitempty"`
+	Ports    []ServicePort     `json:"ports,omitempty"`
+	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
 	// Network: "private" is the workspace's network (internet, other
 	// applications and jobs by name); "isolated" none; "host" the server's.
 	Network  string  `json:"network"`
@@ -131,6 +134,7 @@ func (s *Service) Normalize() error {
 	if s.Image = strings.TrimSpace(s.Image); s.Image == "" {
 		return Invalid("image", "set the image, e.g. nginx:1.27-alpine")
 	}
+	s.Registry = strings.TrimSpace(s.Registry)
 	if s.Network == "" {
 		s.Network = "private"
 	}
@@ -234,6 +238,8 @@ func (s Service) SameDesired(b Service) bool {
 }
 
 func desiredView(s Service) any {
+	// Registry is how the image is pulled, not what the copies run: it is
+	// left out of the spec hash so changing it replaces no copy.
 	return struct {
 		Hash     string
 		Ports    []ServicePort
@@ -242,5 +248,6 @@ func desiredView(s Service) any {
 		Stopped  bool
 		Health   *ServiceHealth
 		Rollout  RolloutPolicy
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy}
+		Registry string `json:",omitempty"`
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry}
 }

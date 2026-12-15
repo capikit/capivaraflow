@@ -246,6 +246,31 @@ files:
   cannot be deleted or renamed.
 - At most 64 files and 1 MB of text together; use a volume for more.
 
+### Private images
+
+An image from a private registry needs only a *Container registry* connection
+(`dockerRegistry`: server, username, password or token) in the workspace. Applications,
+jobs and image builds then pull from that registry with its login by themselves; the
+file does not change. The connection's server is matched to the image's registry host:
+an empty server, `docker.io`, `index.docker.io` and `registry-1.docker.io` all mean
+Docker Hub, a port is part of the host (`localhost:5000`), and a scheme or path
+(`https://ghcr.io/`) is ignored.
+
+```yaml
+application: api
+image: ghcr.io/me/api:1
+registry: ghcr-deploy     # optional: which registry connection to pull with
+```
+
+- `registry` is needed only when two connections are for the same registry (without
+  it the first by name is used). It must be a registry connection for the image's
+  registry, since a login is never sent to another one, and a connection in use cannot
+  be deleted or renamed. Jobs take the same key.
+- Changing `registry` does not replace an application's copies (it changes only how
+  the image is pulled).
+- A pull the registry refuses (401/403) fails with an event that names the host to add
+  a connection for, or the connection whose login to check.
+
 ## Infrastructure from the terminal: `llmflow infra`
 
 `llmflow infra` does from the terminal everything the Infrastructure page does:

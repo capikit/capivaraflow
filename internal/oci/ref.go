@@ -94,3 +94,40 @@ func (r Reference) ref() string {
 	}
 	return r.Tag
 }
+
+// RegistryHost gives the registry an image comes from, in the form
+// NormalizeRegistry gives (Docker Hub is registry-1.docker.io), or "" for
+// a name that does not parse.
+func RegistryHost(image string) string {
+	r, err := ParseReference(image)
+	if err != nil {
+		return ""
+	}
+	return NormalizeRegistry(r.Registry)
+}
+
+// NormalizeRegistry turns a registry address as people write it in a login
+// ("ghcr.io", "https://index.docker.io/v1/", "" for Docker Hub) into one
+// host name, so a login and an image name compare equal. The port is kept
+// (localhost:5000 is not localhost), except the default HTTPS one.
+func NormalizeRegistry(server string) string {
+	s := strings.ToLower(strings.TrimSpace(server))
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimSuffix(s, ":443")
+	switch s {
+	case "", "docker.io", "index.docker.io", dockerHub, "registry.hub.docker.com":
+		return dockerHub
+	}
+	return s
+}
+
+// SameRegistry reports whether a login for server applies to image.
+func SameRegistry(server, image string) bool {
+	host := RegistryHost(image)
+	return host != "" && NormalizeRegistry(server) == host
+}

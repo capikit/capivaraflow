@@ -162,7 +162,7 @@ func (s *Store) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
 			_, err = tx.NewUpdate().Model(&row).WherePK().Exec(ctx)
 		}
 		if err == nil {
-			err = setCredentialRefs(ctx, tx, j.WorkspaceID, "job", j.ID, j.Name, j.Secrets())
+			err = setCredentialRefs(ctx, tx, j.WorkspaceID, "job", j.ID, j.Name, j.Connections())
 		}
 		out = row.toDomain()
 		return err

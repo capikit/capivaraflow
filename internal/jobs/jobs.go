@@ -234,7 +234,11 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 		r.audit(j, "infra.job.run."+status, details)
 		return saved
 	}
-	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image); err != nil {
+	login, err := r.config.RegistryLogin(ctx, j.WorkspaceID, j.Image, j.Registry)
+	if err != nil {
+		return finish("error", -1, "registry login: "+err.Error(), "")
+	}
+	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image, login); err != nil {
 		return finish("error", -1, err.Error(), "")
 	}
 	spec := r.spec(j, run, extra)

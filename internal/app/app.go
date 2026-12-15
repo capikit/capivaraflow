@@ -198,7 +198,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	sch := scheduler.New(st, eng, log)
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
-	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st), Config: runCfg, Recorder: rec}
+	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec}
 	if err := st.FailBuildingImages(context.Background()); err != nil {
 		log.Warn("image builds", "err", err)
 	}

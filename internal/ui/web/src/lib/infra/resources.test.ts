@@ -13,6 +13,13 @@ describe('command lines', () => {
 });
 
 describe('application form', () => {
+	it('leaves the registry login out unless one is picked', () => {
+		expect(serviceFromForm({ name: 'web', image: 'ghcr.io/me/web' }).registry).toBeUndefined();
+		expect(serviceFromForm({ name: 'web', image: 'nginx', registry: '' }).registry).toBeUndefined();
+		const v = serviceToForm({ name: 'web', image: 'ghcr.io/me/web', registry: 'ghcr' });
+		expect(v.registry).toBe('ghcr');
+		expect(serviceFromForm(v).registry).toBe('ghcr');
+	});
 	it('keeps only ports with a container port and publishes those with a server port', () => {
 		const s = serviceFromForm({
 			name: ' web ',
@@ -108,7 +115,12 @@ describe('application form', () => {
 		const s = serviceFromForm({ ...fresh, name: 'a', image: 'x' });
 		expect(s.progressDeadlineSec).toBeUndefined();
 		expect(s.autoRollback).toBeUndefined();
-		const off = serviceFromForm({ name: 'a', image: 'x', progressDeadlineSec: '120', autoRollback: false });
+		const off = serviceFromForm({
+			name: 'a',
+			image: 'x',
+			progressDeadlineSec: '120',
+			autoRollback: false
+		});
 		expect(off.progressDeadlineSec).toBe(120);
 		expect(off.autoRollback).toBe(false);
 		const back = serviceToForm({ ...(off as any), status: undefined });

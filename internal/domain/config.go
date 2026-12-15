@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -199,3 +200,20 @@ func (s Service) Secrets() []string { return secretNames(s.SecretEnv, s.Files) }
 
 // Secrets lists the connections the job reads.
 func (j Job) Secrets() []string { return secretNames(j.SecretEnv, j.Files) }
+
+// Connections lists every connection the application depends on: those
+// its containers read and its registry login. A connection in use cannot
+// be deleted.
+func (s Service) Connections() []string { return withRegistry(s.Secrets(), s.Registry) }
+
+// Connections lists every connection the job depends on, as for applications.
+func (j Job) Connections() []string { return withRegistry(j.Secrets(), j.Registry) }
+
+func withRegistry(names []string, registry string) []string {
+	if registry == "" || slices.Contains(names, registry) {
+		return names
+	}
+	out := append(names, registry)
+	sort.Strings(out)
+	return out
+}

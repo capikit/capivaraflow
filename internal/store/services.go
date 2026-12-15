@@ -94,7 +94,7 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 		if err2 != nil {
 			return err2
 		}
-		if err := setCredentialRefs(ctx, tx, svc.WorkspaceID, "application", svc.ID, svc.Name, svc.Secrets()); err != nil {
+		if err := setCredentialRefs(ctx, tx, svc.WorkspaceID, "application", svc.ID, svc.Name, svc.Connections()); err != nil {
 			return err
 		}
 		if newRevision {

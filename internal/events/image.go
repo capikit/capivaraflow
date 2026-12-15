@@ -9,22 +9,29 @@ import (
 
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/runconfig"
 )
 
-// EnsureImage makes sure image is on the server like eng.EnsureImage, and
-// records Pulling and Pulled when it had to be downloaded, or Failed when
-// that did not work. An image already present records nothing.
-func (r *Recorder) EnsureImage(ctx context.Context, eng container.Engine, obj Object, image string) error {
+// EnsureImage makes sure image is on the server like eng.EnsureImage,
+// pulling it with login (see runconfig.RegistryLogin), and records Pulling
+// and Pulled when it had to be downloaded, or Failed when that did not
+// work; a pull the registry refused says which connection to add or fix.
+// An image already present records nothing.
+func (r *Recorder) EnsureImage(ctx context.Context, eng container.Engine, obj Object, image string, login runconfig.Login) error {
 	var once sync.Once
 	pulling := false
 	var start time.Time
 	progress := func(string, ...any) { // only called while downloading
 		once.Do(func() {
 			pulling, start = true, time.Now()
-			r.Normal(obj, domain.ReasonPulling, "Pulling image %s", image)
+			if login.Connection != "" {
+				r.Normal(obj, domain.ReasonPulling, "Pulling image %s (login: %s)", image, login.Connection)
+			} else {
+				r.Normal(obj, domain.ReasonPulling, "Pulling image %s", image)
+			}
 		})
 	}
-	err := eng.EnsureImage(ctx, image, container.Auth{}, false, progress)
+	err := runconfig.ExplainPull(eng.EnsureImage(ctx, image, login.Auth, false, progress), login)
 	switch {
 	case err != nil:
 		r.Warning(obj, domain.ReasonFailed, "Failed to pull image %s: %v", image, err)

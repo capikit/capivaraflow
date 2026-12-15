@@ -173,7 +173,7 @@ func (s *Server) refuseInUse(r *http.Request, name, what string) error {
 	for i, u := range uses {
 		list[i] = u.Kind + " " + u.Name
 	}
-	return fmt.Errorf("%w: %s reads this connection, so it cannot be %s; change that first", domain.ErrConflict, strings.Join(list, ", "), what)
+	return fmt.Errorf("%w: %s uses this connection, so it cannot be %s; change that first", domain.ErrConflict, strings.Join(list, ", "), what)
 }
 
 // --- AI providers -----------------------------------------------------------

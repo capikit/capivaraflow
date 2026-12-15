@@ -122,7 +122,7 @@ internal/build          image build plans from a Dockerfile or llmflow's YAML re
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow
-internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start
+internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start; registry.go: the registry connection (login) each image pull uses
 internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)

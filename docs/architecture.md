@@ -541,7 +541,32 @@ ConfigMap/Secret volumes and Docker's `/run/secrets`, reduced:
   manage connections (`infra.AllowSecrets`, set by the API for owners and admins).
 - Table `credential_refs` records which application or job reads which connection
   (kept by `store.SaveService`/`SaveJob` and the deletes), so a connection in use
-  cannot be deleted or renamed.
+  cannot be deleted or renamed. It also holds the optional `registry` connection
+  (`Service.Connections()`/`Job.Connections()`).
+
+### Private registries (`runconfig/registry.go`)
+
+Registry logins are ordinary connections of the `dockerRegistry` type; there is no
+registries file. `Resolver.RegistryLogin(ws, image, name)` picks the login for a pull:
+
+- the image's registry host comes from `oci.RegistryHost` and a connection's `server`
+  is put in the same form by `oci.NormalizeRegistry` (scheme and path dropped,
+  lowercase, `:443` dropped, other ports kept; empty, `docker.io`, `index.docker.io`
+  and `registry-1.docker.io` are Docker Hub);
+- with an explicit `registry` (applications and jobs), that connection must be a
+  `dockerRegistry` for the image's host, checked on save by `infra.Manager`
+  (`checkRegistry`), so a login is never sent to another registry; adding one needs
+  no connection permission since the container never sees the login;
+- without it, the workspace's registry connections for that host are used, the first
+  by name; none pulls anonymously.
+
+The orchestrator (before starting replicas), the job runner (before a run), image
+builds (`BuildLogins` gives `container.BuildRequest.Auth` the login of each base image)
+and `POST /images/pull` use it. `oci` wraps 401/403 answers in `oci.ErrUnauthorized`
+(the Docker engine maps the daemon's "denied"/"unauthorized" messages to it), and
+`runconfig.ExplainPull` turns it into an error, and a `Failed` event, that says which
+host needs a connection or which connection's login to check. Changing `registry`
+does not change the spec hash: it replaces no replica.
 
 ### Volumes
 

@@ -125,7 +125,14 @@ function probeFields(k: ProbeKind): ParamSpec[] {
 				{ value: 'exec', label: 'Command in the container' }
 			]
 		},
-		{ name: `${k}Path`, label: 'Path', type: 'string', placeholder: '/health', group, showIf: { [`${k}Type`]: ['http'] } },
+		{
+			name: `${k}Path`,
+			label: 'Path',
+			type: 'string',
+			placeholder: '/health',
+			group,
+			showIf: { [`${k}Type`]: ['http'] }
+		},
 		{
 			name: `${k}Port`,
 			label: 'Container port',
@@ -144,9 +151,30 @@ function probeFields(k: ProbeKind): ParamSpec[] {
 			description: 'infra.probe.command.help',
 			showIf: { [`${k}Type`]: ['exec'] }
 		},
-		{ name: `${k}Delay`, label: 'Wait after start (seconds)', type: 'number', placeholder: '0', group, showIf: any },
-		{ name: `${k}Period`, label: 'Check every (seconds)', type: 'number', placeholder: '5', group, showIf: any },
-		{ name: `${k}Timeout`, label: 'Time limit per check (seconds)', type: 'number', placeholder: '3', group, showIf: any },
+		{
+			name: `${k}Delay`,
+			label: 'Wait after start (seconds)',
+			type: 'number',
+			placeholder: '0',
+			group,
+			showIf: any
+		},
+		{
+			name: `${k}Period`,
+			label: 'Check every (seconds)',
+			type: 'number',
+			placeholder: '5',
+			group,
+			showIf: any
+		},
+		{
+			name: `${k}Timeout`,
+			label: 'Time limit per check (seconds)',
+			type: 'number',
+			placeholder: '3',
+			group,
+			showIf: any
+		},
 		{
 			name: `${k}Failures`,
 			label: 'Failures in a row before acting',
@@ -204,12 +232,14 @@ const lifecycleFromForm = (v: Values): Lifecycle => ({
 	logMaxFiles: num(v.logMaxFiles)
 });
 
-const timed = (p: Probe) => !!(p.initialDelaySec || p.periodSec || p.timeoutSec || p.failureThreshold);
+const timed = (p: Probe) =>
+	!!(p.initialDelaySec || p.periodSec || p.timeoutSec || p.failureThreshold);
 
 function probeToForm(k: ProbeKind, p: Probe | undefined, firstTarget?: number): Values {
 	// A readiness TCP check on the first port with the default timings is
 	// what llmflow does anyway: show it as automatic.
-	if (!p || (k === 'readiness' && p.type === 'tcp' && p.port === firstTarget && !timed(p))) return {};
+	if (!p || (k === 'readiness' && p.type === 'tcp' && p.port === firstTarget && !timed(p)))
+		return {};
 	return {
 		[`${k}Type`]: p.type ?? (p.command?.length ? 'exec' : p.path ? 'http' : 'tcp'),
 		[`${k}Path`]: p.path ?? '',
@@ -261,12 +291,30 @@ const rolloutFields: ParamSpec[] = [
 	}
 ];
 
+/**
+ * registryField picks the login an image is pulled with. Rarely needed:
+ * empty uses the workspace's registry connection for the image's registry,
+ * so it sits in a group that opens on demand.
+ */
+function registryField(registries: ParamOption[]): ParamSpec {
+	return {
+		name: 'registry',
+		label: 'Registry login',
+		type: 'options',
+		noExpr: true,
+		options: [{ value: '', label: 'Automatic' }, ...registries],
+		group: 'Private image',
+		description: 'infra.registry.help'
+	};
+}
+
 // --- applications ------------------------------------------------------------
 
 export function serviceSpecs(
 	projects: ParamOption[],
 	editing: boolean,
-	connections: ParamOption[] = []
+	connections: ParamOption[] = [],
+	registries: ParamOption[] = []
 ): ParamSpec[] {
 	return [
 		...(editing
@@ -339,12 +387,14 @@ export function serviceSpecs(
 		{ name: 'cpus', label: 'CPU limit per copy', type: 'number', placeholder: '0.5' },
 		...probeKinds.flatMap(probeFields),
 		...lifecycleFields,
-		...rolloutFields
+		...rolloutFields,
+		registryField(registries)
 	];
 }
 
 export function serviceToForm(s?: Service, projectId = ''): Values {
-	if (!s) return { projectId, replicas: 1, network: 'private', restart: 'always', autoRollback: true };
+	if (!s)
+		return { projectId, replicas: 1, network: 'private', restart: 'always', autoRollback: true };
 	const h: ServiceHealth = s.health ?? {};
 	// The older one-check form is a readiness check.
 	const readiness = h.readiness ?? (h.path || h.port ? { path: h.path, port: h.port } : undefined);
@@ -358,6 +408,7 @@ export function serviceToForm(s?: Service, projectId = ''): Values {
 		name: s.name,
 		projectId: s.projectId,
 		image: s.image,
+		registry: s.registry ?? '',
 		command: joinArgs(s.command),
 		replicas: s.replicas,
 		ports: ports.map((p) => ({ ...p, port: p.port || undefined })),
@@ -393,6 +444,7 @@ export function serviceFromForm(v: Values, cur?: Service): Partial<Service> {
 		name: cur?.name ?? (v.name ?? '').trim(),
 		projectId: v.projectId,
 		image: (v.image ?? '').trim(),
+		registry: v.registry || undefined,
 		command: v.command ? splitArgs(v.command) : undefined,
 		replicas: num(v.replicas) ?? 1,
 		// A port without a server port is reachable only through routes.
@@ -541,7 +593,8 @@ export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
 export function jobSpecs(
 	projects: ParamOption[],
 	editing: boolean,
-	connections: ParamOption[] = []
+	connections: ParamOption[] = [],
+	registries: ParamOption[] = []
 ): ParamSpec[] {
 	return [
 		...(editing
@@ -584,7 +637,8 @@ export function jobSpecs(
 		network,
 		{ name: 'memoryMb', label: 'Memory limit (MB)', type: 'number' },
 		{ name: 'cpus', label: 'CPU limit', type: 'number', placeholder: '1' },
-		...lifecycleFields
+		...lifecycleFields,
+		registryField(registries)
 	];
 }
 
@@ -594,6 +648,7 @@ export function jobToForm(j?: Job, projectId = ''): Values {
 		name: j.name,
 		projectId: j.projectId,
 		image: j.image,
+		registry: j.registry ?? '',
 		command: joinArgs(j.command),
 		schedule: j.schedule ?? '',
 		timeoutSec: j.timeoutSec,
@@ -611,6 +666,7 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 		name: cur?.name ?? (v.name ?? '').trim(),
 		projectId: v.projectId,
 		image: (v.image ?? '').trim(),
+		registry: v.registry || undefined,
 		command: v.command ? splitArgs(v.command) : undefined,
 		schedule: (v.schedule ?? '').trim(),
 		paused: cur?.paused ?? false,
@@ -719,7 +775,9 @@ export function imageFromForm(v: Values, cur?: ImageBuild): Partial<ImageBuild> 
 		projectId: cur?.projectId,
 		recipe: dockerfile ? undefined : v.recipe,
 		dockerfile: dockerfile ? v.dockerfile : undefined,
-		context: v.contextVolume ? { volume: v.contextVolume, path: (v.contextPath ?? '').trim() } : undefined,
+		context: v.contextVolume
+			? { volume: v.contextVolume, path: (v.contextPath ?? '').trim() }
+			: undefined,
 		args: dockerfile ? envOf(v.args) : undefined
 	};
 }
