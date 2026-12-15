@@ -889,7 +889,11 @@ show what each file did.
 [`internal/backup`](../internal/backup) makes one `.tar.gz` of the whole server, like a
 k3s etcd snapshot: `manifest.json` first, then a consistent copy of the SQLite database
 (`VACUUM INTO`, no downtime), each workspace's tables (`userdata/<ws>.db`, same way),
-`acme/`, `modules/` and, with the built-in engine, the named volumes. Images are left out
+`acme/`, `modules/` and, with the built-in engine, the named volumes. The engine archives
+each volume itself (`Native.PackVolume`, a helper inside the containers' user namespace):
+a database keeps its files closed to every user but its own, the server's included.
+Owners in the archive are the container's; a restore writes the files as the server's
+user (root inside containers) and does not set owners yet. Images are left out
 (they are pulled or built again) and so is the master key: secrets stay sealed by it.
 With Postgres or MySQL the manifest says `database: external` and that database is
 backed up with its own tools. Backups run in the background, one at a time, written to

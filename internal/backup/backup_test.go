@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/tar"
 	"context"
 	"io"
 	"log/slog"
@@ -166,5 +167,39 @@ func TestConfigureAndRetentionByAge(t *testing.T) {
 	m.prune()
 	if list, _ = m.List(); len(list) != 1 {
 		t.Fatal("the only backup was deleted for being old")
+	}
+}
+
+// With an engine that archives volumes itself, the backup takes its archive
+// and stores it under volumes/NAME.
+func TestVolumesPackedByTheEngine(t *testing.T) {
+	data := t.TempDir()
+	vols := filepath.Join(data, "containers", "volumes")
+	write(t, filepath.Join(data, "capivaraflow.db"), "db")
+	write(t, filepath.Join(vols, "pg", "unreadable"), "x")
+	write(t, filepath.Join(data, "userdata", "ws1.db"), "rows")
+	m := &Manager{DataDir: data, Dir: filepath.Join(data, "backups"), Volumes: true, VolumesDir: vols,
+		Driver: "sqlite", Version: "test", Snap: fakeSnap{db: data, ud: filepath.Join(data, "userdata")}, Log: slog.Default()}
+	m.PackVolume = func(_ context.Context, name string, w io.Writer) error {
+		tw := tar.NewWriter(w)
+		_ = tw.WriteHeader(&tar.Header{Name: "base/", Typeflag: tar.TypeDir, Mode: 0o700, Uid: 70})
+		_ = tw.WriteHeader(&tar.Header{Name: "base/PG_VERSION", Mode: 0o600, Size: 3, Uid: 70})
+		_, _ = tw.Write([]byte("17\n"))
+		return tw.Close()
+	}
+	info, err := m.Create(context.Background(), "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(vols, "pg", "unreadable"), "changed")
+	if _, _, err := Restore(filepath.Join(m.Dir, info.Name), data, vols); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(vols, "pg", "base", "PG_VERSION")); err != nil || string(b) != "17\n" {
+		t.Fatalf("restored: %q %v", b, err)
+	}
+	m.PackVolume = func(context.Context, string, io.Writer) error { return os.ErrPermission }
+	if _, err := m.Create(context.Background(), "manual"); err == nil {
+		t.Fatal("a volume that cannot be read must fail the backup")
 	}
 }

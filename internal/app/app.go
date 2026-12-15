@@ -238,8 +238,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetInfra(im)
 	backups := &backup.Manager{DataDir: cfg.DataDir, Dir: cfg.BackupDir, Keep: cfg.BackupKeep, Volumes: cfg.BackupVolumes,
 		Driver: st.Driver(), Version: Version, Snap: snapshots{st: st, ud: udata}, Log: log}
-	if _, ok := ctrs.(*container.Native); ok {
+	if nat, ok := ctrs.(*container.Native); ok {
 		backups.VolumesDir = filepath.Join(cfg.DataDir, "containers", "volumes")
+		backups.PackVolume = nat.PackVolume
 	}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, Events: rec, Backups: backups}, nil

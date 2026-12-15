@@ -76,6 +76,10 @@ type Manager struct {
 	Persist    func(ctx context.Context, s Settings) error
 	Volumes    bool
 	VolumesDir string // built-in engine's named volumes; empty when none
+	// PackVolume, when set, writes a volume as a tar archive (names relative
+	// to it). The engine reads as the containers' own users: a database
+	// keeps its files closed to everyone else, this server's user included.
+	PackVolume func(ctx context.Context, name string, w io.Writer) error
 	Driver     string // db.driver
 	Version    string
 	Snap       Snapshotter
@@ -243,6 +247,12 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 			}
 		}
 		for _, v := range man.Volumes {
+			if m.PackVolume != nil {
+				if err := m.addPacked(ctx, tw, v); err != nil {
+					return fmt.Errorf("volume %s: %w", v, err)
+				}
+				continue
+			}
 			if err := addTree(ctx, tw, filepath.Join(m.VolumesDir, v), "volumes/"+v); err != nil {
 				return err
 			}
@@ -270,6 +280,47 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 		return Info{}, err
 	}
 	return Info{Name: name, Size: st.Size(), Created: now, Manifest: &man}, nil
+}
+
+// addPacked copies a volume, as the engine archives it, into the backup
+// under volumes/NAME.
+func (m *Manager) addPacked(ctx context.Context, tw *tar.Writer, name string) error {
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := m.PackVolume(ctx, name, pw)
+		pw.CloseWithError(err)
+		done <- err
+	}()
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "volumes/" + name + "/", Mode: 0o700}); err != nil {
+		pr.CloseWithError(err)
+		<-done
+		return err
+	}
+	tr := tar.NewReader(pr)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
+			hdr.Name = "volumes/" + name + "/" + hdr.Name
+			if err = tw.WriteHeader(hdr); err == nil && hdr.Typeflag == tar.TypeReg {
+				_, err = io.Copy(tw, tr)
+			}
+		}
+		if err != nil {
+			pr.CloseWithError(err)
+			if perr := <-done; perr != nil {
+				return perr
+			}
+			return err
+		}
+	}
+	return <-done
 }
 
 // addTree writes the files under root into the archive under prefix.

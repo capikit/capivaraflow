@@ -143,6 +143,11 @@ func (m *idMap) helper(mode, arg string, flags uintptr, timeout time.Duration) e
 
 // helperIn is helper with stdin.
 func (m *idMap) helperIn(mode, arg string, flags uintptr, timeout time.Duration, stdin io.Reader) error {
+	return m.helperIO(mode, arg, flags, timeout, stdin, io.Discard)
+}
+
+// helperIO is helper with stdin and with what it writes going to stdout.
+func (m *idMap) helperIO(mode, arg string, flags uintptr, timeout time.Duration, stdin io.Reader, stdout io.Writer) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -156,7 +161,7 @@ func (m *idMap) helperIn(mode, arg string, flags uintptr, timeout time.Duration,
 	cmd.SysProcAttr = m.sysProcAttr(flags)
 	cmd.ExtraFiles = []*os.File{gateR}
 	var stderr strings.Builder
-	cmd.Stdout, cmd.Stderr, cmd.Stdin = io.Discard, &stderr, stdin
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, &stderr, stdin
 	if err := cmd.Start(); err != nil {
 		gateW.Close()
 		return err
@@ -194,6 +199,7 @@ const (
 	helperRemove = "rm:"
 	helperUnpack = "unpack:"
 	helperChown  = "chown:"
+	helperPack   = "pack:"
 )
 
 // probeIDs checks, inside the namespace, that a container user other than

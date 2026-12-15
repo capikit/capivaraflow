@@ -82,6 +82,8 @@ func InitMain(dir string) {
 			err = removeAll(strings.TrimPrefix(dir, helperRemove))
 		case strings.HasPrefix(dir, helperChown):
 			err = chownTree(strings.TrimPrefix(dir, helperChown))
+		case strings.HasPrefix(dir, helperPack):
+			err = packTree(strings.TrimPrefix(dir, helperPack), os.Stdout)
 		case strings.HasPrefix(dir, helperUnpack):
 			// Root of the namespace keeps every file's owner.
 			err = unpackLayer(strings.TrimPrefix(dir, helperUnpack), os.Stdin)

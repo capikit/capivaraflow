@@ -5,6 +5,7 @@ package container
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 
 	"capivaraflow/internal/oci"
@@ -48,3 +49,6 @@ func (*Native) NetworkSubnet(string) string { return "" }
 
 // ImageStore is nil outside Linux.
 func (*Native) ImageStore() *oci.Store { return nil }
+
+// PackVolume is not available without the built-in engine.
+func (n *Native) PackVolume(context.Context, string, io.Writer) error { return ErrUnsupported }
