@@ -476,7 +476,12 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		for idx, id := range res.CreatedNodeIDs {
 			created[fmt.Sprint(idx)] = id
 		}
-		return map[string]any{"ok": true, "revision": rev, "createdNodeIds": created, "workflow": compactGraph(next)}, nil
+		out := map[string]any{"ok": true, "revision": rev, "createdNodeIds": created, "workflow": compactGraph(next)}
+		if todo := r.unfinished(next); len(todo) > 0 {
+			out["unfinished"] = todo
+			out["note"] = "The change was saved, but the workflow is not complete yet: fix every line of \"unfinished\" with update_node (params) and connect before you test or finish."
+		}
+		return out, nil
 	}
 	return nil, errors.New("the workflow kept changing while applying the patch; read it again with get_workflow")
 }
@@ -776,3 +781,37 @@ func (r *run) fetchURL(in map[string]any) (any, error) {
 }
 
 var _ = eventbus.WorkflowTopic
+
+// unfinished lists what keeps a graph from running as it stands: required
+// parameters left empty and steps nothing leads to. It goes back with every
+// patch, so a model that adds bare nodes sees at once what is missing.
+func (r *run) unfinished(g domain.Graph) []string {
+	var out []string
+	reached := map[string]bool{}
+	for _, c := range g.Edges {
+		reached[c.Target] = true
+	}
+	for _, n := range g.Nodes {
+		node, ok := r.a.eng.Registry().Get(n.Type)
+		if !ok {
+			continue
+		}
+		d := node.Descriptor()
+		var missing []string
+		for _, p := range d.Params {
+			if !p.Required {
+				continue
+			}
+			if v, set := n.Params[p.Name]; !set || v == nil || v == "" {
+				missing = append(missing, p.Name)
+			}
+		}
+		if len(missing) > 0 {
+			out = append(out, fmt.Sprintf("%q (%s): required params not set: %s", n.Name, n.Type, strings.Join(missing, ", ")))
+		}
+		if d.Kind != nodes.KindTrigger && !n.Disabled && !reached[n.ID] {
+			out = append(out, fmt.Sprintf("%q (%s): nothing is connected to it, so it never runs", n.Name, n.Type))
+		}
+	}
+	return out
+}

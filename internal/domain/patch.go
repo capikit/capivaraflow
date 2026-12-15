@@ -115,6 +115,12 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		g.Nodes = append(g.Nodes, n)
 		res.CreatedNodeIDs[idx] = id
 	case "update_node":
+		if op.ID == "" {
+			if op.Source != "" || op.Target != "" {
+				return Invalid("id", "update_node changes one node and needs its id; to link two nodes use op \"connect\" with source and target")
+			}
+			return Invalid("id", "update_node needs id: the id or name of the node to change")
+		}
 		n := g.Node(op.ID)
 		if n == nil {
 			return fmt.Errorf("%w: node %q", ErrNotFound, op.ID)
