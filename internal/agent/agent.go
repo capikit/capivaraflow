@@ -423,6 +423,7 @@ func (r *run) loop() error {
 	}
 	ctxWindow := r.contextWindow(provider, info.Kind, model)
 	overflowed := false
+	empty := 0
 	for it := 0; it < maxIts; it++ {
 		// Summarise older turns when the conversation nears the window.
 		if r.sub == nil {
@@ -477,6 +478,17 @@ func (r *run) loop() error {
 		}
 		if err != nil {
 			return err
+		}
+		// Some models now and then answer with nothing (no text, no tool
+		// call): the turn would end in silence with the work half done.
+		// Ask again; if it stays empty, say so.
+		if emptyAnswer(resp) {
+			if empty++; empty > 2 {
+				return errors.New("the model answered with nothing, three times in a row; send the message again or choose another model")
+			}
+			r.emit("agent.retry", map[string]any{"reason": "empty", "attempt": empty, "max": 2, "seconds": 0})
+			it--
+			continue
 		}
 		if err := r.save("assistant", resp.Message.Parts, info.Kind, model, resp.Usage); err != nil {
 			return err
@@ -622,4 +634,18 @@ func (c *coalescer) flush() {
 	c.r.emit(c.event, map[string]any{"text": c.buf.String()})
 	c.buf.Reset()
 	c.last = time.Now()
+}
+
+// emptyAnswer reports a model answer with nothing to show or do: no text
+// and no tool call (thinking alone counts as nothing).
+func emptyAnswer(resp *llm.Response) bool {
+	if resp.StopReason == "refusal" {
+		return false
+	}
+	for _, p := range resp.Message.Parts {
+		if p.Type == "tool_call" || (p.Type == "text" && strings.TrimSpace(p.Text) != "") {
+			return false
+		}
+	}
+	return true
 }

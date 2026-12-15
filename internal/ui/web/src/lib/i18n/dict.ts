@@ -215,6 +215,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'retry.server': ['The provider had an error.', 'O provedor teve um erro.', 'El proveedor tuvo un error.'],
 	'retry.network': ['Could not reach the provider.', 'Não deu para falar com o provedor.', 'No se pudo contactar al proveedor.'],
 	'retry.context': ['The conversation got longer than the model takes; summarizing it and sending again…', 'A conversa ficou maior do que o modelo aceita; resumindo e enviando de novo…', 'La conversación superó lo que acepta el modelo; resumiéndola y enviando de nuevo…'],
+	'retry.empty': ['The model answered with nothing.', 'O modelo respondeu vazio.', 'El modelo respondió vacío.'],
 	'retry.wait': ['Trying again in {s} s ({n}/{max}).', 'Tentando de novo em {s} s ({n}/{max}).', 'Reintentando en {s} s ({n}/{max}).'],
 	'retry.now': ['Trying again ({n}/{max})…', 'Tentando de novo ({n}/{max})…', 'Reintentando ({n}/{max})…'],
 	'chat.placeholder': ['Ask for a change, a test or an explanation…', 'Peça uma mudança, um teste ou uma explicação…', 'Pide un cambio, una prueba o una explicación…'],

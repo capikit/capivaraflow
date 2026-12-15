@@ -9,6 +9,7 @@ import (
 	"capivaraflow/internal/agent"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
 )
 
 // waitFinished waits for the assistant's turn to end.
@@ -72,5 +73,27 @@ func TestEditedMessageReplacesWhatFollowed(t *testing.T) {
 	}
 	if _, err := ag.SendFrom(*f.u, *f.wf, f.conv, "nope", "x", opts); err == nil {
 		t.Fatal("replacing a message that does not exist was accepted")
+	}
+}
+
+// A model that answers with nothing is asked again instead of ending the
+// turn in silence.
+func TestEmptyAnswerIsAskedAgain(t *testing.T) {
+	f := setup(t)
+	model := &scripted{turns: []llm.Message{{Role: "assistant"}, {Role: "assistant", Parts: []llm.Part{{Type: "thinking", Text: "hm"}}},
+		{Role: "assistant", Parts: []llm.Part{{Type: "text", Text: "here it is"}}}}}
+	events, unsub := f.bus.Subscribe(eventbus.WorkflowTopic(f.wf.ID))
+	defer unsub()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "build it", agent.Options{Mode: domain.AgentPlan}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	msgs, err := f.st.Messages(context.Background(), f.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 2 || !strings.Contains(string(msgs[1].Parts), "here it is") {
+		t.Fatalf("messages: %d, last %s", len(msgs), msgs[len(msgs)-1].Parts)
 	}
 }
