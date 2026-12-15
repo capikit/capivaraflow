@@ -211,6 +211,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, opts, log)
 	ag := agent.New(st, eng, mgr, bus, log)
 	ag.SetUserData(udata)
+	ag.SetPublicURL(opts.PublicURL)
 	ag.SetMedia(&media.Library{Dir: filepath.Join(cfg.DataDir, "media"), Records: st})
 	mcpHost := cfg.Address
 	if mcpHost == "" || mcpHost == "0.0.0.0" || mcpHost == "::" {

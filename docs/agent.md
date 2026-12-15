@@ -39,6 +39,12 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `fetch_url` | read documentation pages |
 | `delegate_task` | start a subagent |
 
+**Links are whole.** `Agent.SetPublicURL` gives the assistant the server's address (the
+panel's domain, else its own host and port). Tools that return an address (`list_apps`,
+`save_app`) return the full link, the hidden context note of each turn states the
+address, and the prompt forbids made-up domains: with a path alone, a model filled in a
+domain of its own.
+
 ## Modes (chosen by the user per message)
 
 | Mode | Behaviour |

@@ -91,9 +91,11 @@ type Agent struct {
 	maxIts int
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
-	data   *userdata.Store // the workspaces' tables; nil: none
-	media  MediaLister
-	infra  Infra // applications, routes and jobs; nil: none
+	// publicURL is where people reach this server; links are built on it.
+	publicURL string
+	data      *userdata.Store // the workspaces' tables; nil: none
+	media     MediaLister
+	infra     Infra // applications, routes and jobs; nil: none
 }
 
 // MediaLister lists the pictures a workspace uploaded for its apps.
@@ -331,8 +333,12 @@ func (r *run) contextNote() string {
 			published += " and is active"
 		}
 	}
-	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; today: %s]",
-		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, time.Now().Format("2006-01-02"))
+	server := ""
+	if r.a.publicURL != "" {
+		server = "; this server's address: " + r.a.publicURL
+	}
+	return fmt.Sprintf("[context: mode=%s; workflow %q, revision %d, %s; nodes: %s; user: %s; today: %s%s]",
+		r.opts.Mode, wf.Name, wf.Revision, published, nodesTxt, r.user.Name, time.Now().Format("2006-01-02"), server)
 }
 
 // provider resolves a provider and model; an empty model is its default.
