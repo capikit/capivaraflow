@@ -359,8 +359,21 @@ func (s *Server) Handler() http.Handler {
 				})
 			})
 		})
+		// Whoever is not signed in gets the same answer for a route that
+		// exists and one that does not, so the answers do not map the API.
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			if !s.knownCaller(r) {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to continue")
+				return
+			}
 			writeError(w, http.StatusNotFound, "not_found", "unknown API route")
+		})
+		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+			if !s.knownCaller(r) {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to continue")
+				return
+			}
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "this route does not take "+r.Method)
 		})
 	})
 
@@ -371,13 +384,54 @@ func (s *Server) Handler() http.Handler {
 	return r
 }
 
+// health tells anyone whether the server is up, and nothing else: the
+// version, the database and how much is running are for whoever is signed
+// in, and for this machine itself (the updater asks here after a restart).
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"status": "ok", "version": s.Version, "database": s.Store.Driver()}
-	if s.Engine != nil && s.Engine.Draining() {
+	out := map[string]any{"status": "ok"}
+	draining := s.Engine != nil && s.Engine.Draining()
+	if draining {
 		// About to restart: finishing what runs, starting nothing new.
-		out["status"], out["running"] = "draining", s.Engine.Busy()
+		out["status"] = "draining"
+	}
+	if fromThisMachine(r) || s.knownCaller(r) {
+		out["version"], out["database"] = s.Version, s.Store.Driver()
+		if draining {
+			out["running"] = s.Engine.Busy()
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// knownCaller reports whether the request carries a valid session or API
+// key, for the few public answers that say more to someone signed in.
+func (s *Server) knownCaller(r *http.Request) bool {
+	if _, ok := internalFrom(r); ok {
+		return true
+	}
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		_, _, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
+		return err == nil
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		_, err := s.Store.SessionUser(r.Context(), auth.HashToken(c.Value))
+		return err == nil
+	}
+	return false
+}
+
+// fromThisMachine is a request made on the server itself and not handed on
+// by a proxy in front of it.
+func fromThisMachine(r *http.Request) bool {
+	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" || r.Header.Get("X-Real-IP") != "" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // --- middleware -------------------------------------------------------------

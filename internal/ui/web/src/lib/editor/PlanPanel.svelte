@@ -16,6 +16,18 @@
 	const skipped = $derived(plan.filter((s) => s.status === 'skipped').length);
 	const failed = $derived(plan.filter((s) => s.status === 'error').length);
 
+	// Says only what there is to say: changes when some step can foresee
+	// them, and the steps that act only in a real run.
+	const summary = $derived(
+		[
+			changes ? t('plan.summary', { changes }) : skipped ? '' : t('plan.summary.none'),
+			skipped ? t('plan.summary.skipped', { n: skipped }) : '',
+			failed ? t('plan.failed', { n: failed }) : ''
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
+
 	// Known actions are translated; others (a module's) show as they come.
 	function action(a: string) {
 		const k = 'plan.action.' + a;
@@ -29,10 +41,8 @@
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
 			<ListChecks class="size-4 shrink-0 text-muted-foreground" />
 			<div class="min-w-0 flex-1">
-				<span class="font-medium">{t('plan.title')}</span>
-				<span class="text-muted-foreground">
-					{t('plan.summary', { changes, skipped })}{failed ? ' ' + t('plan.failed', { n: failed }) : ''}
-				</span>
+				<span class="font-medium">{t(ex.mode === 'agent' ? 'plan.byAssistant' : 'plan.title')}</span>
+				<span class="text-muted-foreground">{summary}</span>
 			</div>
 			<Button size="sm" onclick={() => ed.run()} disabled={failed > 0}>
 				<Play data-icon="inline-start" />{t('plan.apply')}

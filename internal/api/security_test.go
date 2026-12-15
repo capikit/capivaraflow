@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +38,28 @@ func TestAPIAnswersCarryAPolicy(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/health", nil))
 	if w.Header().Get("Content-Security-Policy") == "" || w.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("headers: %v", w.Header())
+	}
+}
+
+// A stranger learns only that the server is up, and cannot tell a route
+// that exists from one that does not.
+func TestStrangersLearnLittle(t *testing.T) {
+	h := ctlServer(t).api.Handler()
+	ask := func(path, peer string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.RemoteAddr = peer
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := ask("/api/v1/health", "203.0.113.9:1234"); w.Code != 200 || strings.Contains(w.Body.String(), "version") || strings.Contains(w.Body.String(), "database") {
+		t.Fatalf("health to a stranger: %d %s", w.Code, w.Body)
+	}
+	if w := ask("/api/v1/health", "127.0.0.1:1234"); !strings.Contains(w.Body.String(), "version") {
+		t.Fatalf("health on the machine itself: %s", w.Body)
+	}
+	known, unknown := ask("/api/v1/reference", "203.0.113.9:1234"), ask("/api/v1/no-such-thing", "203.0.113.9:1234")
+	if known.Code != 401 || unknown.Code != 401 || known.Body.String() != unknown.Body.String() {
+		t.Fatalf("known: %d %s; unknown: %d %s", known.Code, known.Body, unknown.Code, unknown.Body)
 	}
 }

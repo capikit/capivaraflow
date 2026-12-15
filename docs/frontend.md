@@ -166,7 +166,9 @@ and text size are kept in the browser. A code parameter can take its language fr
 (`languageFrom`), and switching language swaps in that language's starter code
 (`languageDefaults`) unless the user already wrote their own.
 
-The check button beside *Test run* starts a check run (`ed.run(undefined, true)`).
+The check button beside *Test run* starts a check run (`ed.run(undefined, true)`). The interface calls it a
+simulation: the plan panel says nothing was changed or sent, who ran it (the assistant's check runs
+show there too), how many changes a real run would make, and which steps only act in a real run.
 When the execution shown is one, `lib/editor/PlanPanel.svelte` sits under the top bar:
 how many changes a real run would make, each step with what it would do (actions are
 translated through `plan.action.*`), the steps that could not be checked, and *Run for
