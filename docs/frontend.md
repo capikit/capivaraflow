@@ -199,6 +199,9 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - an app's address is `/apps/<id>` (the `[slug]` route parameter carries the id; in
   the workspace API either the id or the short name finds it). The short name is only
   how files and routes refer to it;
+- an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
+  `llmflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
+  addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
 - `routes/invite/[token]` is the page an invited person opens; `lib/invites/InvitesPanel.svelte`
   (Settings, administrators) makes and cancels invites;
 - the system workspace shows as "System" in the workspace switcher (administrators) and

@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"embed"
 	"fmt"
+	"html"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -102,6 +103,28 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	s.serve(w, r, upath)
+}
+
+// ServeApp answers a request that reached an app through a route (a domain or
+// a path of its owner's choice). Files of the build are served as they are;
+// any other address gets the page with a note for the frontend saying which
+// app lives there and under which path, so the address stays the route's.
+func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base string) {
+	upath := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if st, err := fs.Stat(s.staticFS, upath); upath != "" && err == nil && !st.IsDir() {
+		s.ServeHTTP(w, r)
+		return
+	}
+	page, err := fs.ReadFile(s.staticFS, "index.html")
+	if err != nil {
+		http.Error(w, "The web interface was not built into this binary. Run `make build`.", http.StatusServiceUnavailable)
+		return
+	}
+	note := `<meta name="llmflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
+	out := bytes.Replace(page, []byte("<head>"), []byte("<head>"+note), 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(out)
 }
 
 // serve sends a file, gzipped when the browser accepts it and a compressed

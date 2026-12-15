@@ -49,6 +49,11 @@ type Router struct {
 	tls     TLSOptions                              // public listeners and certificates
 
 	events *events.Recorder // certificate events (nil records nothing)
+
+	// AppPage answers with an app's page for an address under its route
+	// (the frontend's page, told which app and base path). Set once, before
+	// serving; without it a route to an app redirects to /apps/<id>.
+	AppPage func(w http.ResponseWriter, req *http.Request, appID, base string)
 }
 
 // New builds a router; call Reload to load the routes.
@@ -147,18 +152,26 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 	return p
 }
 
-// serveApp lets llmflow serve the app's page, its assets and its data, and
-// sends every other path of the route to the app's page.
+// serveApp shows the app at the route's own address: its data and the shared
+// assets go to llmflow as they are, any other API path does not exist there,
+// and every other address under the route gets the app's page (AppPage), with
+// the route's address left in the browser.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
 	if rt.AppID == "" { // the app was deleted
 		http.NotFound(w, req)
 		return
 	}
-	if appPath(rt.AppID, req.URL.Path) {
+	p := req.URL.Path
+	switch {
+	case appPath(rt.AppID, p):
 		next.ServeHTTP(w, req)
-		return
+	case p == "/api" || strings.HasPrefix(p, "/api/"):
+		http.NotFound(w, req)
+	case r.AppPage != nil:
+		r.AppPage(w, req, rt.AppID, rt.Path)
+	default:
+		http.Redirect(w, req, "/apps/"+rt.AppID, http.StatusFound)
 	}
-	http.Redirect(w, req, "/apps/"+rt.AppID, http.StatusFound)
 }
 
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {

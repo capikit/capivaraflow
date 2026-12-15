@@ -46,3 +46,26 @@ func TestServesGzipWhenAccepted(t *testing.T) {
 		t.Fatalf("plain response expected, got encoding %q", rec.Header().Get("Content-Encoding"))
 	}
 }
+
+// An app behind a route gets the page with a note naming the app and the
+// route's path; a file of the build is still served as itself.
+func TestServeAppMarksThePage(t *testing.T) {
+	s, err := NewSPA()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.ServeApp(w, httptest.NewRequest("GET", "/shop/prices", nil), `a"b`, "/shop")
+	body := w.Body.String()
+	if !strings.Contains(body, "<html") {
+		t.Skip("the frontend is not built")
+	}
+	if !strings.Contains(body, `<meta name="llmflow-app" content="a&#34;b" data-base="/shop">`) {
+		t.Fatalf("no note for the frontend in the page: %.300s", body)
+	}
+	w = httptest.NewRecorder()
+	s.ServeApp(w, httptest.NewRequest("GET", "/favicon.svg", nil), "a", "/")
+	if strings.Contains(w.Body.String(), "llmflow-app") || w.Code != 200 {
+		t.Fatalf("a build file was replaced by the page: %d", w.Code)
+	}
+}

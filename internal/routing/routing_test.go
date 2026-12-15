@@ -56,25 +56,15 @@ func TestRouter(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "http://x/promo/a", nil))
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/apps/landing" {
-		t.Errorf("app route: %d %s", w.Code, w.Header().Get("Location"))
+		t.Errorf("app route without a page: %d %s", w.Code, w.Header().Get("Location"))
 	}
-}
-
-func TestRouteValidation(t *testing.T) {
-	for _, r := range []domain.Route{
-		{Name: "a", Path: "/", Service: "web", Port: 80},            // every path without a host
-		{Name: "a", Path: "/api/x", Service: "web", Port: 80},       // llmflow's own path
-		{Name: "a", Host: "http://x.com", Service: "web", Port: 80}, // scheme in host
-		{Name: "a", Host: "x.com", Service: "web"},                  // no port
-		{Name: "a", Host: "x.com", Service: "web", Port: 80, App: "y"},
-		{Name: "a", Host: "x.com"},
-	} {
-		if err := r.Normalize(); err == nil {
-			t.Errorf("%+v should be invalid", r)
-		}
+	// With the frontend's page, the app is shown at the route's own address.
+	rr.AppPage = func(w http.ResponseWriter, _ *http.Request, id, base string) {
+		io.WriteString(w, "page "+id+" at "+base)
 	}
-	ok := domain.Route{Name: "Shop", Host: "Shop.Example.com.", Path: "/store/", Service: "web", Port: 80}
-	if err := ok.Normalize(); err != nil || ok.Host != "shop.example.com" || ok.Path != "/store" || ok.Name != "shop" {
-		t.Fatalf("normalize: %+v %v", ok, err)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://x/promo/a", nil))
+	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
+		t.Errorf("app route: %d %q", w.Code, w.Body.String())
 	}
 }

@@ -9,6 +9,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { cn } from '#lib/utils.js';
 	import AppGrid from '#lib/apps/AppGrid.svelte';
+	import { appHref } from '#lib/apps/mount.js';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
 
@@ -65,7 +66,7 @@
 	{:else}
 		<header class="border-b">
 			<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-				<a href="/apps/{app.id}" class="font-display text-lg font-semibold tracking-tight">
+				<a href={appHref(app.id)} class="font-display text-lg font-semibold tracking-tight">
 					{app.name}
 				</a>
 				{#if app.pages.length > 1}
@@ -73,7 +74,7 @@
 						{#each app.pages as p (p.id)}
 							{@const active = p.id === current?.id}
 							<a
-								href="/apps/{app.id}{p.path ? '/' + p.path : ''}"
+								href={appHref(app.id, p.path)}
 								aria-current={active ? 'page' : undefined}
 								class={cn(
 									buttonVariants({ variant: active ? 'secondary' : 'ghost', size: 'sm' }),

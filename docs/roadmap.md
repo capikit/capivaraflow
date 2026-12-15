@@ -61,8 +61,9 @@ visual editor, bindings to tables and workflows, the assistant's page tools.
 
 #Sharing a server: apps open by id and get their public address from a route, a route's
 address belongs to one workspace, llmflow's own workspace ("system") holds the panel's
-route, and accounts come from single-use invite links. Still open: an app behind a route
-redirects to `/apps/<id>` instead of being served at the route's own path, and there is
+route, and accounts come from single-use invite links. An app behind a route is shown
+at the route's own address (domain or path), its pages under it. Still open: a
+members-only app on its own domain has nowhere to sign in (cookies are per host), and there is
 no disk or execution quota per workspace.
 
 ## Later, when it is needed

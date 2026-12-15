@@ -513,8 +513,14 @@ everything else goes on to llmflow. Rules:
 - a route without a host cannot take `/` or llmflow's own first segments
   (`domain.ReservedPaths`);
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
-- an app route lets llmflow serve `/apps/<id>`, its data API and assets, and redirects
-  every other path to the app page;
+- an app route shows the app at the route's own address, with nothing redirected: the
+  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to llmflow as they
+  are, any other `/api` path is a 404 there, and every other address under the route
+  gets the frontend's page with `<meta name="llmflow-app" content="<id>" data-base="<path>">`
+  (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
+  (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses
+  and the app's own links stay under the route (`/prices` on a domain, `/shop/prices`
+  on a path);
 - each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
 
 The router reloads after each change through the API. `GET /routes/{id}/check?path=`

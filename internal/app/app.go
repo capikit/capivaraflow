@@ -234,6 +234,7 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	a.Routes.AppPage = spa.ServeApp
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
 	a.Events.Start(ctx)
