@@ -1,0 +1,82 @@
+package ctl
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"llmflow/internal/manifest"
+)
+
+// Applied is what applying one YAML document did.
+type Applied struct {
+	Kind    string
+	Message string   // "workflow \"X\" updated, published as version 3"
+	Notes   []string // "warning: …" / "error: …" lines about a workflow file
+}
+
+// Apply applies one YAML document of any kind (workflow, app, table,
+// application, route, job, image) through the REST API, the way
+// llmflow ctl apply does. publish also publishes a workflow and turns its
+// triggers on. The server's manifests folder uses it too.
+func Apply(ctx context.Context, c *Client, data []byte, publish, dryRun bool) (Applied, error) {
+	kind, err := manifest.Kind(data)
+	if err != nil {
+		return Applied{}, err
+	}
+	out := Applied{Kind: kind}
+	if kind != "workflow" {
+		out.Message, err = applyResource(ctx, c, kind, data, dryRun)
+		return out, err
+	}
+	q := url.Values{}
+	if publish {
+		q.Set("publish", "1")
+	}
+	if dryRun {
+		q.Set("dry_run", "1")
+	}
+	var res applyResult
+	err = c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
+	if err != nil && !errors.Is(err, errUnprocessable) {
+		return out, err
+	}
+	var errs []string
+	for _, p := range res.Problems {
+		level := "error"
+		if p.Warning {
+			level = "warning"
+		} else {
+			errs = append(errs, p.String())
+		}
+		out.Notes = append(out.Notes, fmt.Sprintf("%s: %s", level, p))
+	}
+	if errors.Is(err, errUnprocessable) {
+		if len(errs) > 0 {
+			return out, errors.New(strings.Join(errs, "; "))
+		}
+		return out, err
+	}
+	name := ""
+	if res.Workflow != nil {
+		name = res.Workflow.Name
+	}
+	verb := "unchanged"
+	switch {
+	case res.Created && res.DryRun:
+		verb = "would be created"
+	case res.Created:
+		verb = "created"
+	case res.Changed && res.DryRun:
+		verb = "would be updated"
+	case res.Changed:
+		verb = "updated"
+	}
+	out.Message = fmt.Sprintf("workflow %q %s", name, verb)
+	if res.Published != nil {
+		out.Message += fmt.Sprintf(", published as version %d", res.Published.Number)
+	}
+	return out, nil
+}

@@ -751,6 +751,25 @@ code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postg
 MySQL/MariaDB. Row structs live in `models.go`, and migrations are Go files named
 `<timestamp>_<name>.go`.
 
+## Manifests folder
+
+[`internal/autodeploy`](../internal/autodeploy) applies a folder of YAML files when they
+change, like the manifests folder of k3s (`manifests.dir`, default `data_dir/manifests`;
+`off` turns it off). Every 10 seconds it reads the folder and applies new or changed
+files, several documents per file with `---`, in dependency order (tables, images,
+applications, jobs, routes, workflows, apps); a file that failed is tried again once a
+minute. Files at the top go to the oldest workspace, files in a subfolder to the
+workspace with that name or id.
+
+It does not apply anything itself: each document goes through `ctl.Apply`, the code
+behind `llmflow ctl apply --publish`, with a client whose transport is the server's own
+router (`api.Server.InProcess`). The request carries a context value naming the user it
+acts as (the workspace's owner) and the audit log says `via: manifests`; no token
+exists, and routes that need a person signed in stay closed, as for an API key. So the
+folder has exactly the validation, permissions and audit of the API. Deleting a file
+deletes nothing. `GET /manifests` (administrators), `llmflow ctl manifests` and Settings
+show what each file did.
+
 ## Backups
 
 [`internal/backup`](../internal/backup) makes one `.tar.gz` of the whole server, like a

@@ -93,9 +93,11 @@ type Config struct {
 	// Backups (internal/backup): cron schedule (empty: off), how many to keep,
 	// where they go, and whether named volumes are included.
 	BackupSchedule string
-	BackupKeep     int
-	BackupDir      string
-	BackupVolumes  bool
+	// ManifestsDir is the folder applied automatically ("" when turned off).
+	ManifestsDir  string
+	BackupKeep    int
+	BackupDir     string
+	BackupVolumes bool
 
 	// File is the config file that was read, if any.
 	File string
@@ -242,9 +244,16 @@ func Load(v *viper.Viper) *Config {
 		MCPEnabled:        v.GetBool("mcp.enabled"),
 		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
 		BackupSchedule:    strings.TrimSpace(v.GetString("backup.schedule")),
+		ManifestsDir:      strings.TrimSpace(v.GetString("manifests.dir")),
 		BackupKeep:        v.GetInt("backup.keep"),
 		BackupDir:         strings.TrimSpace(v.GetString("backup.dir")),
 		BackupVolumes:     v.GetBool("backup.volumes"),
+	}
+	switch strings.ToLower(cfg.ManifestsDir) {
+	case "":
+		cfg.ManifestsDir = filepath.Join(cfg.DataDir, "manifests")
+	case "off", "false", "none", "-":
+		cfg.ManifestsDir = ""
 	}
 	if cfg.BackupDir == "" {
 		cfg.BackupDir = filepath.Join(cfg.DataDir, "backups")

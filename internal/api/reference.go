@@ -33,6 +33,7 @@ var reference = []endpoint{
 	{"System", "POST", "/setup", "public", "create the first administrator"},
 	{"System", "GET", "/update", "signedIn", "installed and latest release"},
 	{"System", "POST", "/update", "person", "install the latest release (administrators)"},
+	{"System", "GET", "/manifests", "signedIn", "the manifests folder: files applied automatically when they change, and what each did (administrators)"},
 	{"System", "GET", "/backups", "signedIn", "backups of the whole server, the schedule and where they are kept (administrators)"},
 	{"System", "POST", "/backups", "signedIn", "start a backup now, in the background (GET /backups shows running and lastError): database, users' tables, volumes, certificates, modules (administrators)"},
 	{"System", "GET", "/backups/{name}", "signedIn", "download a backup (.tar.gz; administrators)"},

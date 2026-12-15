@@ -22,6 +22,7 @@ import (
 
 	"llmflow/internal/agent"
 	"llmflow/internal/auth"
+	"llmflow/internal/autodeploy"
 	"llmflow/internal/backup"
 	"llmflow/internal/crypto"
 	"llmflow/internal/domain"
@@ -67,6 +68,8 @@ type Deps struct {
 	// Backups makes copies of the whole server (nil: not available).
 	Backups        *backup.Manager
 	BackupSchedule string
+	// Manifests applies the manifests folder (nil: turned off).
+	Manifests *autodeploy.Watcher
 	// MCP serves /mcp for external agents; MCPOrigins lists browser origins
 	// allowed to call it (agents send none).
 	MCP        bool
@@ -146,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users", s.listUsers)
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.signedIn(s.requestUpdate))
+			r.Get("/manifests", s.listManifests)
 			r.Get("/backups", s.listBackups)
 			r.Post("/backups", s.createBackup)
 			r.Get("/backups/{name}", s.downloadBackup)
@@ -355,7 +359,9 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 		var err error
 		viaCookie := false
 		var key *store.APIKey
-		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		if c, ok := internalFrom(r); ok {
+			user = c.user
+		} else if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 			var k store.APIKey
 			user, k, err = s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
 			key = &k
@@ -464,7 +470,9 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	}
 	ev.IP = clientIP(r)
 	ev.Via = "ui"
-	if viaMCP(r) {
+	if c, ok := internalFrom(r); ok {
+		ev.Via = c.via
+	} else if viaMCP(r) {
 		ev.Via = "mcp"
 	} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		ev.Via = "api-key"

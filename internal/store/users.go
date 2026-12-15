@@ -405,3 +405,17 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 		return err
 	})
 }
+
+// AllWorkspaces lists every workspace, oldest first (server-side jobs such
+// as the manifests folder; never shown to a user as is).
+func (s *Store) AllWorkspaces(ctx context.Context) ([]domain.Workspace, error) {
+	var rows []workspaceRow
+	if err := s.db.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]domain.Workspace, len(rows))
+	for i, r := range rows {
+		out[i] = domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt}
+	}
+	return out, nil
+}

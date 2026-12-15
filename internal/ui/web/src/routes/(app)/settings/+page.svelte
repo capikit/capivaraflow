@@ -5,6 +5,7 @@
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
 	import BackupsPanel from '#lib/backup/BackupsPanel.svelte';
+	import ManifestsPanel from '#lib/manifests/ManifestsPanel.svelte';
 	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
 	import { Plus, Trash2, Copy, KeyRound, Terminal } from '@lucide/svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
@@ -481,6 +482,8 @@
 			{@render section(t('Updates'), t('update.body'), updatePanel)}
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
+			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
+			{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
 			{#snippet modulesPanel()}<div id="modules"><ModulesPanel /></div>{/snippet}
 			{@render section(t('Modules'), t('module.body'), modulesPanel)}
 		{/if}

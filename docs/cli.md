@@ -94,6 +94,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `providers models NAME`, `providers rm NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
 | `members`, `members add EMAIL --role R`, `members set-role MEMBER ROLE`, `members rm MEMBER` | workspace members and roles (admin, editor, viewer) | `/members` |
 | `workspaces`, `workspaces create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
+| `manifests` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
 | `workspaces quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `modules` | installed node modules | `GET /modules` |

@@ -34,6 +34,7 @@ var sections = []struct{ prefix, title string }{
 	{"exec", "Workflow executions"},
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
+	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with llmflow backup restore"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
 }
@@ -54,6 +55,7 @@ var Keys = []Key{
 	{Name: "container_engine", Default: "auto", Help: "engine for llmflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
 
+	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
 	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off"},
 	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},

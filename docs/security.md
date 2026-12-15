@@ -70,6 +70,14 @@ Applications and jobs can take a variable or a file from a connection field
   files over variables when the program allows it; a job's output may echo what the
   program prints.
 
+### Manifests folder
+
+Whoever can write to the manifests folder on the server's disk can create and change
+anything in any workspace (files act as the workspace's owner), the same as k3s's folder.
+Keep it owned by the llmflow user with mode 0700 (llmflow creates it so), or turn it off
+with `manifests.dir: off`. Every change still goes through the API and is audited with
+`via: manifests`.
+
 ### Backups
 
 Backups (Settings > Backups, `llmflow ctl backups`) hold the database, where

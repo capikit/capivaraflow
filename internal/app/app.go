@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"llmflow/internal/autodeploy"
 	"llmflow/internal/backup"
+	"llmflow/internal/domain"
 	"log/slog"
 	"net"
 	"net/http"
@@ -260,10 +262,22 @@ func (a *App) Run(ctx context.Context) error {
 	a.Infra.StartImageGC(ctx, a.Log)
 
 	closing := make(chan struct{})
-	handler := a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
+	var manifests *autodeploy.Watcher
+	var apiSrv *api.Server
+	if a.Cfg.ManifestsDir != "" {
+		manifests = &autodeploy.Watcher{Dir: a.Cfg.ManifestsDir, Log: a.Log, Workspaces: a.Store.AllWorkspaces,
+			Apply: func(ctx context.Context, ws domain.Workspace, data []byte) (string, error) {
+				return applyManifest(ctx, a.Store, apiSrv, ws, data)
+			}}
+	}
+	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
-		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, BackupSchedule: a.Cfg.BackupSchedule, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins}).Handler())
+		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, BackupSchedule: a.Cfg.BackupSchedule, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
+	handler := a.Routes.Wrap(apiSrv.Handler())
+	if manifests != nil {
+		go manifests.Run(ctx) // after Handler: it applies files through the API
+	}
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler:           handler,

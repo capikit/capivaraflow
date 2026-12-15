@@ -34,6 +34,8 @@ type ctlFixture struct {
 	st     *store.Store
 	ws     string
 	server string
+	api    *Server
+	admin  domain.User
 }
 
 // ctlServer runs the whole API (authentication, roles, audit) on a fresh
@@ -79,7 +81,7 @@ func ctlServer(t *testing.T) *ctlFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &ctlFixture{st: st, ws: ws.ID, server: srv.URL}
+	f := &ctlFixture{st: st, ws: ws.ID, server: srv.URL, api: s, admin: *admin}
 	t.Setenv("LLMFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
 	t.Setenv("LLMFLOW_SERVER", srv.URL)
 	t.Setenv("LLMFLOW_WORKSPACE", ws.ID)

@@ -18,6 +18,8 @@ Depth before breadth:
 
 ## Done
 
+- Manifests folder (k3s style): YAML files in `data_dir/manifests` (a subfolder per
+  workspace) applied through the API when they change.
 - Workspace quotas (Kubernetes ResourceQuota): CPUs, memory and replicas per
   workspace, enforced for applications and job runs, set by instance administrators.
 - Backups of the whole server (k3s etcd-snapshot style): one `.tar.gz` with the SQLite

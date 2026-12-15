@@ -33,7 +33,7 @@ func resourceGroups() []*cobra.Command {
 		tablesCmd(), lowCodeAppsCmd(),
 		projectsCmd(), foldersCmd(),
 		connectionsCmd(), providersCmd(),
-		membersCmd(), keysCmd(), modulesCmd(), workspacesCmd(), usersCmd(), auditCmd(), whoamiCmd(), backupsCmd(),
+		membersCmd(), keysCmd(), modulesCmd(), workspacesCmd(), usersCmd(), auditCmd(), whoamiCmd(), backupsCmd(), manifestsCmd(),
 	}
 }
 

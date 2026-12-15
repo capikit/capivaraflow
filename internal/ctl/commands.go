@@ -1131,66 +1131,27 @@ never removes columns or rows). See: llmflow ctl explain app|table`,
 			if err != nil {
 				return err
 			}
-			q := url.Values{}
-			if publish {
-				q.Set("publish", "1")
-			}
-			if dryRun {
-				q.Set("dry_run", "1")
-			}
 			bad := 0
 			for _, f := range files {
 				data, err := readInput(f)
 				if err != nil {
 					return err
 				}
-				kind, err := manifest.Kind(data)
+				res, err := Apply(cmd.Context(), c, data, publish, dryRun)
+				for _, n := range res.Notes {
+					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
+				}
 				if err != nil {
-					return fmt.Errorf("%s: %w", f, err)
-				}
-				if kind != "workflow" {
-					msg, err := applyResource(cmd.Context(), c, kind, data, dryRun)
-					if err != nil {
+					if res.Kind == "" || res.Kind == "workflow" && len(res.Notes) == 0 && !errors.Is(err, errUnprocessable) {
+						return fmt.Errorf("%s: %w", f, err)
+					}
+					if len(res.Notes) == 0 {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
-						bad++
-						continue
 					}
-					fmt.Printf("%s: %s\n", f, msg)
-					continue
-				}
-				var res applyResult
-				err = c.Do(cmd.Context(), "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)
-				if err != nil && !errors.Is(err, errUnprocessable) {
-					return fmt.Errorf("%s: %w", f, err)
-				}
-				for _, p := range res.Problems {
-					level := "error"
-					if p.Warning {
-						level = "warning"
-					}
-					fmt.Fprintf(os.Stderr, "%s: %s: %s\n", f, level, p)
-				}
-				if errors.Is(err, errUnprocessable) {
 					bad++
 					continue
 				}
-				name := res.Workflow.Name
-				verb := "unchanged"
-				switch {
-				case res.Created && res.DryRun:
-					verb = "would be created"
-				case res.Created:
-					verb = "created"
-				case res.Changed && res.DryRun:
-					verb = "would be updated"
-				case res.Changed:
-					verb = "updated"
-				}
-				msg := fmt.Sprintf("%s: workflow %q %s", f, name, verb)
-				if res.Published != nil {
-					msg += fmt.Sprintf(", published as version %d", res.Published.Number)
-				}
-				fmt.Println(msg)
+				fmt.Printf("%s: %s\n", f, res.Message)
 			}
 			if bad > 0 {
 				return fmt.Errorf("%d file(s) not applied", bad)

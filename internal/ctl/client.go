@@ -242,3 +242,9 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 	}
 	return resp, nil
 }
+
+// NewInProcess builds a client whose requests never leave the process: rt
+// serves them (the server's own router, which knows who they act as).
+func NewInProcess(workspace string, rt http.RoundTripper) *Client {
+	return &Client{Settings: Settings{Server: "http://llmflow.internal", Workspace: workspace}, http: &http.Client{Transport: rt}}
+}
