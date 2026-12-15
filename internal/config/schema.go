@@ -90,6 +90,7 @@ var Keys = []Key{
 	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
 
 	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
+	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of llmflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored"},
 	{Name: "mcp.allowed_origins", Default: []string{}, Help: "browser origins allowed to call /mcp (empty: none; agents send no Origin)"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},

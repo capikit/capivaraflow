@@ -4,13 +4,16 @@ package ui
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"fmt"
 	"html"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -26,6 +29,28 @@ type SPA struct {
 	// the interface is mostly JavaScript and CSS, which shrink to a fifth.
 	gzipped map[string][]byte
 	built   time.Time
+	// csp is the Content-Security-Policy of the interface's page.
+	csp string
+}
+
+var inlineScriptRE = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// pagePolicy builds the Content-Security-Policy of the interface: scripts
+// only from this server, plus the one inline script of the build (by its
+// hash). A javascript: link or injected markup then cannot run anything,
+// whatever slipped past the checks on what members save.
+func pagePolicy(index []byte) string {
+	scripts := "script-src 'self'"
+	for _, m := range inlineScriptRE.FindAllSubmatch(index, -1) {
+		sum := sha256.Sum256(m[1])
+		scripts += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	return strings.Join([]string{
+		"default-src 'self'", scripts, "style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob: https: http:", "media-src 'self' blob: https: http:", "font-src 'self' data:",
+		"connect-src 'self'", "worker-src 'self' blob:", "frame-src 'self' https:", "object-src 'none'",
+		"base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+	}, "; ")
 }
 
 // compressible reports whether a file is text worth compressing (fonts and
@@ -71,7 +96,11 @@ func NewSPA() (*SPA, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load embedded frontend: %w", err)
 	}
-	return &SPA{staticFS: staticFS, fileServer: http.FileServerFS(staticFS), gzipped: gzipAll(staticFS), built: time.Now()}, nil
+	s := &SPA{staticFS: staticFS, fileServer: http.FileServerFS(staticFS), gzipped: gzipAll(staticFS), built: time.Now()}
+	if index, err := fs.ReadFile(staticFS, "index.html"); err == nil {
+		s.csp = pagePolicy(index)
+	}
+	return s, nil
 }
 
 // ServeHTTP implements http.Handler.
@@ -93,8 +122,12 @@ func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		s.policy(w)
 		s.serve(w, r, "index.html")
 		return
+	}
+	if upath == "index.html" {
+		s.policy(w)
 	}
 	if strings.HasPrefix(upath, "_app/immutable/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -124,7 +157,15 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 	out := bytes.Replace(page, []byte("<head>"), []byte("<head>"+note), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	s.policy(w)
 	_, _ = w.Write(out)
+}
+
+func (s *SPA) policy(w http.ResponseWriter) {
+	if s.csp != "" {
+		w.Header().Set("Content-Security-Policy", s.csp)
+	}
 }
 
 // serve sends a file, gzipped when the browser accepts it and a compressed

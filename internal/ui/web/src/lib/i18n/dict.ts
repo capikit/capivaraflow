@@ -1513,4 +1513,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'https.note': ['The name works wherever this address is reachable. Turning it on accepts the subscriber agreement of the CA.', 'O nome funciona onde este endereço for alcançável. Ao ligar, você aceita o contrato de assinante da CA.', 'El nombre funciona donde esta dirección sea alcanzable. Al activarlo aceptas el acuerdo de suscriptor de la CA.'],
 	'audit.instance.https.settings': ['changed the domain and HTTPS', 'alterou o domínio e o HTTPS', 'cambió el dominio y el HTTPS'],
 	'audit.instance.https.off': ['turned the domain and HTTPS off', 'desligou o domínio e o HTTPS', 'desactivó el dominio y el HTTPS'],
+	'audit.auth.login.failed': ['tried to sign in with a wrong password', 'tentou entrar com a senha errada', 'intentó entrar con una contraseña incorrecta'],
+	'audit.auth.password': ['changed the password', 'alterou a senha', 'cambió la contraseña'],
 };

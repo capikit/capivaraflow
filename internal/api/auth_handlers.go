@@ -95,11 +95,33 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	// Guessing passwords is slowed down per address and per account, and
+	// only a few password checks run at once: each takes memory on purpose,
+	// so a flood of them would otherwise exhaust the server.
+	ip, mail := clientIP(r), strings.ToLower(strings.TrimSpace(in.Email))
+	if len(mail) > 320 || len(in.Password) > 1024 {
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
+		return
+	}
+	if !s.loginIP.allow(ip) || !s.loginUser.allow(mail) {
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many sign-in attempts; wait a minute and try again")
+		return
+	}
+	select {
+	case s.hashing <- struct{}{}:
+		defer func() { <-s.hashing }()
+	case <-r.Context().Done():
+		return
+	}
 	u, err := s.Store.UserByEmail(r.Context(), in.Email)
 	if err != nil || !auth.CheckPassword(u.PasswordHash, in.Password) {
 		// Same answer and similar timing whether the user exists or not.
 		if err != nil {
 			auth.CheckPassword("$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g", in.Password)
+		}
+		if err == nil {
+			_ = s.Store.Audit(r.Context(), domain.AuditEvent{UserID: u.ID, Actor: domain.ActorUser, Action: "auth.login.failed", Target: u.Email, IP: ip, Via: "ui"})
 		}
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
 		return
@@ -178,6 +200,17 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.UpdateUser(r.Context(), u); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if in.NewPassword != "" {
+		// Whoever else holds a session of this account is signed out.
+		keep := ""
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			keep = auth.HashToken(c.Value)
+		}
+		if err := s.Store.DeleteOtherSessions(r.Context(), u.ID, keep); err != nil {
+			s.Log.Warn("sessions were not ended after a password change", "error", err)
+		}
+		s.auditEvent(r, domain.AuditEvent{Action: "auth.password", Target: u.Email})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }

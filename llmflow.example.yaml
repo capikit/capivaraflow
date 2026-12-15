@@ -38,6 +38,8 @@ container_engine: auto
 allowed_env: []
 # write data_dir/ctl.yaml, an administrator's API key for llmflow ctl on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings
 ctl_file: true
+# addresses or CIDR ranges of reverse proxies in front of llmflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored
+trusted_proxies: []
 
 # HTTPS. With a certificate and key llmflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies
 tls:

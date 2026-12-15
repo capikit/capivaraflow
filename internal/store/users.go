@@ -113,6 +113,13 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+// DeleteOtherSessions signs a user out everywhere except the session with
+// keepHash: after a password change, a stolen session stops working.
+func (s *Store) DeleteOtherSessions(ctx context.Context, userID, keepHash string) error {
+	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ? AND id <> ?", userID, keepHash).Exec(ctx)
+	return err
+}
+
 // PurgeExpiredSessions deletes expired sessions.
 func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
 	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("expires_at < ?", now()).Exec(ctx)

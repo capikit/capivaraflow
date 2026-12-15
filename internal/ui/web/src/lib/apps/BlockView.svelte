@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { safeHref } from './style.js';
 	import { toast } from 'svelte-sonner';
 	import { scaleBand } from 'd3-scale';
 	import { LineChart, AreaChart, BarChart, PieChart } from 'layerchart';
@@ -177,7 +178,7 @@
 {:else if block.type === 'card'}
 	<Card.Root class="h-full gap-3 overflow-hidden {p.image ? 'pt-0' : ''}">
 		{#if p.image}
-			<img src={p.image} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
+			<img src={safeHref(p.image)} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
 		{/if}
 		<Card.Header>
 			{#if p.eyebrow}<Card.Description>{p.eyebrow}</Card.Description>{/if}
@@ -188,7 +189,7 @@
 				{#if p.text}<div class="prose-app text-pretty text-muted-foreground">{@html markdown(p.text)}</div>{/if}
 				{#if p.link}
 					<div class="app-row flex">
-						<a href={p.link} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
+						<a href={safeHref(p.link)} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
 					</div>
 				{/if}
 			</Card.Content>
@@ -197,7 +198,7 @@
 {:else if block.type === 'image'}
 	{#if p.url}
 		<img
-			src={p.url}
+			src={safeHref(p.url)}
 			alt={p.alt ?? ''}
 			class="size-full rounded-[var(--radius-panel)] {p.fit === 'contain'
 				? 'object-contain'
@@ -234,7 +235,7 @@
 {:else if block.type === 'button'}
 	<div class="app-row flex h-full items-center">
 		{#if p.link}
-			<Button href={p.link} variant={p.variant || 'default'} size={p.big ? 'lg' : 'default'} class="w-full sm:w-auto">
+			<Button href={safeHref(p.link)} variant={p.variant || 'default'} size={p.big ? 'lg' : 'default'} class="w-full sm:w-auto">
 				{p.label || t('Open')}
 			</Button>
 		{:else}

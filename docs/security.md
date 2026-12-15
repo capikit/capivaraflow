@@ -113,6 +113,35 @@ Authentication is in [`internal/auth`](../internal/auth):
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `llmflow user create`.
 
+## Hardening of the HTTP surface
+
+Checked in a review with attacks against a lab server (2026-12); each point has a test.
+
+- **Sign-in attempts** are limited per address (20 a minute) and per account (10 a
+  minute), answered with 429. At most four password checks run at once: argon2id takes
+  19 MB each on purpose, so a flood of sign-ins cannot exhaust memory. Failed attempts on
+  an existing account are in the audit log (`auth.login.failed`).
+- **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
+  from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
+  else's header is ignored, so it cannot dodge rate limits or forge the audit log.
+- **Changing the password** signs the account out everywhere else.
+- **Content-Security-Policy**: the interface's page allows scripts only from the server
+  (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
+  a webhook and an application on a route without a domain get `sandbox`, so their pages
+  have an origin of their own and cannot act as the signed-in person who opens them.
+- **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
+  `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
+  page.
+- **Routes and the panel**: an application behind a route never receives or sets the
+  `llmflow_session` cookie. A workspace cannot route an address of llmflow itself (an IP,
+  a single-label name, the machine's hostname, `public_host`, the name of the DNS
+  certificate); names under the DNS certificate's (`shop.name`) are free to use.
+
+Known limits, by design: workflows and code steps of a member can reach whatever the
+server can reach on its network (it is an automation tool), and members with edit rights
+in a workspace run containers there. Give edit rights to people you trust, and keep
+llmflow's port behind your firewall unless you mean to publish it.
+
 ## Automatic HTTPS for routes (ACME)
 
 `acme.enabled` makes llmflow request certificates for route domains

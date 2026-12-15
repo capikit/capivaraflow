@@ -32,6 +32,7 @@ import (
 	"llmflow/internal/infra"
 	"llmflow/internal/llm"
 	"llmflow/internal/modules"
+	"llmflow/internal/routing"
 	"llmflow/internal/scheduler"
 	"llmflow/internal/store"
 	"llmflow/internal/update"
@@ -50,6 +51,10 @@ type Deps struct {
 	SecureCookies bool
 	Version       string
 	SPA           http.Handler
+	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
+	// front of llmflow; only they, and this machine itself, are believed
+	// when they say who the visitor is (X-Forwarded-For).
+	TrustedProxies []string
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
@@ -81,19 +86,24 @@ type Deps struct {
 // Server holds the HTTP handlers.
 type Server struct {
 	Deps
-	router     http.Handler // set by Handler; the MCP endpoint calls the API through it
-	appLimiter *rateLimiter // public app forms and buttons
-	cliLimiter *rateLimiter // terminal sign-in requests
+	router     http.Handler  // set by Handler; the MCP endpoint calls the API through it
+	appLimiter *rateLimiter  // public app forms and buttons
+	cliLimiter *rateLimiter  // terminal sign-in requests
+	loginIP    *rateLimiter  // sign-in attempts per address
+	loginUser  *rateLimiter  // sign-in attempts per account
+	hashing    chan struct{} // password checks running at once
+	trusted    []*net.IPNet  // proxies whose X-Forwarded-For is believed
 	cli        cliRequests
 }
 
 // New creates the API server.
 func New(d Deps) *Server {
 	return &Server{Deps: d, appLimiter: newRateLimiter(20), cliLimiter: newRateLimiter(10),
+		loginIP: newRateLimiter(20), loginUser: newRateLimiter(10), hashing: make(chan struct{}, 4), trusted: parseProxies(d.TrustedProxies, d.Log),
 		cli: cliRequests{byID: map[string]*cliRequest{}}}
 }
 
-const sessionCookie = "llmflow_session"
+const sessionCookie = routing.SessionCookie
 
 type ctxKey int
 
@@ -109,7 +119,7 @@ const (
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	r.Use(s.realIP)
 	r.Use(s.requestLogger)
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)
@@ -360,6 +370,12 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		// API answers are data, never a page: nothing in them may run or
+		// load. The interface's own page sets its policy (internal/ui), and
+		// a workflow's answer to a webhook gets a sandbox.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -505,6 +521,75 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 	if err := s.Store.Audit(r.Context(), ev); err != nil {
 		s.Log.Warn("audit failed", "error", err)
 	}
+}
+
+// parseProxies reads trusted_proxies: addresses or CIDR ranges.
+func parseProxies(list []string, log *slog.Logger) []*net.IPNet {
+	var out []*net.IPNet
+	for _, v := range list {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if ip := net.ParseIP(v); ip != nil {
+			bits := 128
+			if ip.To4() != nil {
+				bits = 32
+			}
+			v = fmt.Sprintf("%s/%d", ip, bits)
+		}
+		_, n, err := net.ParseCIDR(v)
+		if err != nil {
+			if log != nil {
+				log.Warn("trusted_proxies: not an address or a CIDR range", "value", v)
+			}
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func (s *Server) trustedPeer(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true // a reverse proxy on this machine
+	}
+	for _, n := range s.trusted {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// realIP sets the visitor's address from X-Forwarded-For, but only when the
+// connection comes from a trusted proxy: anyone can send that header, and
+// believing it would let them dodge the rate limits and forge the address
+// in the audit log. The address used is the last one a trusted proxy did
+// not add.
+func (s *Server) realIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, port, err := net.SplitHostPort(r.RemoteAddr)
+		if _, internal := internalFrom(r); err == nil && !internal && s.trustedPeer(net.ParseIP(host)) {
+			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+				parts := strings.Split(xff, ",")
+				for i := len(parts) - 1; i >= 0; i-- {
+					ip := net.ParseIP(strings.TrimSpace(parts[i]))
+					if ip == nil {
+						break
+					}
+					r.RemoteAddr = net.JoinHostPort(ip.String(), port)
+					if !s.trustedPeer(ip) {
+						break
+					}
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func clientIP(r *http.Request) string {

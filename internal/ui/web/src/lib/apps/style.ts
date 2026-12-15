@@ -101,3 +101,11 @@ export const widthClass = (st: AppStyle | undefined) =>
 
 /** Which kind of screen a width in px is. */
 export const deviceOf = (width: number): AppDevice => (width < 640 ? 'phone' : width < 1024 ? 'tablet' : 'desktop');
+
+/** A link or picture address a block may use: a web address, a path or an
+ * anchor here, a mail or phone link. Anything else (javascript:, data:)
+ * is dropped; the server refuses them too. */
+export function safeHref(v: unknown): string | undefined {
+	const s = typeof v === 'string' ? v.trim() : '';
+	return /^(https?:\/\/|\/|#|mailto:|tel:)/i.test(s) ? s : undefined;
+}

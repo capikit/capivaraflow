@@ -87,6 +87,8 @@ type Config struct {
 
 	// MCPEnabled serves the control MCP endpoint (/mcp) for external agents.
 	MCPEnabled bool
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For counts.
+	TrustedProxies []string
 	// MCPAllowedOrigins lists browser origins allowed to call /mcp.
 	MCPAllowedOrigins []string
 
@@ -244,6 +246,7 @@ func Load(v *viper.Viper) *Config {
 		ACMEEmail:         strings.TrimSpace(v.GetString("acme.email")),
 		ACMEDirectory:     strings.TrimSpace(v.GetString("acme.directory")),
 		MCPEnabled:        v.GetBool("mcp.enabled"),
+		TrustedProxies:    list(v.GetStringSlice("trusted_proxies")),
 		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
 		BackupSchedule:    strings.TrimSpace(v.GetString("backup.schedule")),
 		ManifestsDir:      strings.TrimSpace(v.GetString("manifests.dir")),

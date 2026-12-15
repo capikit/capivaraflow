@@ -1,0 +1,41 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// X-Forwarded-For counts only from a trusted proxy.
+func TestRealIP(t *testing.T) {
+	s := &Server{trusted: parseProxies([]string{"10.0.0.0/8", "bad"}, nil)}
+	seen := ""
+	h := s.realIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = clientIP(r) }))
+	for _, c := range []struct{ peer, xff, want string }{
+		{"203.0.113.9:1234", "1.2.3.4", "203.0.113.9"},    // a stranger's header is ignored
+		{"127.0.0.1:1234", "1.2.3.4", "1.2.3.4"},          // a proxy on this machine
+		{"10.1.1.1:1234", "6.6.6.6, 1.2.3.4", "1.2.3.4"},  // what the client claimed comes first and is not believed
+		{"10.1.1.1:1234", "1.2.3.4, 10.2.2.2", "1.2.3.4"}, // a chain of trusted proxies
+		{"127.0.0.1:1234", "not-an-ip", "127.0.0.1"},
+		{"127.0.0.1:1234", "", "127.0.0.1"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.peer
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if seen != c.want {
+			t.Errorf("peer %s, header %q: got %s, want %s", c.peer, c.xff, seen, c.want)
+		}
+	}
+}
+
+func TestAPIAnswersCarryAPolicy(t *testing.T) {
+	h := securityHeaders(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/health", nil))
+	if w.Header().Get("Content-Security-Policy") == "" || w.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("headers: %v", w.Header())
+	}
+}

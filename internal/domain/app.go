@@ -362,7 +362,33 @@ func (a *App) Normalize() error {
 				if err := b.Style.normalize(); err != nil {
 					return err
 				}
+				if err := safeLinks(b.Props); err != nil {
+					return err
+				}
 			}
+		}
+	}
+	return nil
+}
+
+// linkRE is what a block may link to or load: a web address, a path or an
+// anchor on this server, or a mail or phone link. Anything else (above all
+// javascript: and data:) would run as script in the visitor's session.
+var linkRE = regexp.MustCompile(`^(?:https?://|/|#|mailto:|tel:)[^\s"'<>\\]*$`)
+
+// linkProps are the block properties that hold an address.
+var linkProps = []string{"link", "url", "image"}
+
+func safeLinks(props map[string]any) error {
+	for _, k := range linkProps {
+		v, ok := props[k].(string)
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		props[k] = v
+		if v != "" && (len(v) > 2000 || !linkRE.MatchString(v)) {
+			return Invalid(k, "an address starts with https://, / or #, or is a mailto: or tel: link")
 		}
 	}
 	return nil

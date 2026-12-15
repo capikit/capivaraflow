@@ -37,6 +37,8 @@ func TestAppNormalizeRejects(t *testing.T) {
 		"css in a colour":            {Name: "x", Theme: AppTheme{Accent: "red; background: url(x)"}},
 		"script in a picture":        {Name: "x", Pages: []AppPage{{Sections: []AppSection{{Style: AppStyle{Image: `https://x/a.png");}body{display:none`}}}}}},
 		"unknown vertical alignment": {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{VAlign: "center"}}}}}},
+		"script link":                {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "button", Props: map[string]any{"link": "javascript:alert(1)"}}}}}},
+		"data picture":               {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "image", Props: map[string]any{"url": "data:text/html,x"}}}}}},
 		"unknown shadow":             {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{Shadow: "huge"}}}}}},
 		"filter without column":      {Name: "x", Pages: []AppPage{{Filters: []AppFilter{{Kind: "select"}}}}},
 		"odd refresh":                {Name: "x", Pages: []AppPage{{Refresh: 7}}},

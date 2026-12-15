@@ -153,6 +153,13 @@ func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 	if err := rt.Normalize(); err != nil {
 		return err
 	}
+	if rt.Host != "" && rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
+		msg := rt.Host + " is an address of llmflow itself; use a domain of your own"
+		if !routing.OwnHost(rt.Host) {
+			msg += ", or a name under it like shop." + rt.Host
+		}
+		return domain.Invalid("host", msg)
+	}
 	all, err := m.Store.Routes(ctx, "")
 	if err != nil {
 		return err
