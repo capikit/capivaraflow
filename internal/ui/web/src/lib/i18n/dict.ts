@@ -1453,7 +1453,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Copy the line': ['Copy the line', 'Copiar a linha', 'Copiar la línea'],
 	'Suggestions': ['Suggestions', 'Sugestões', 'Sugerencias'],
 	'Fold and unfold': ['Fold and unfold', 'Recolher e expandir', 'Plegar y desplegar'],
-	'code.input.help': ['First of {n} items from the last run. Click a field to write it at the cursor.', 'Primeiro de {n} itens da última execução. Clique num campo para escrevê-lo no cursor.', 'Primero de {n} elementos de la última ejecución. Haz clic en un campo para escribirlo en el cursor.'],
+	'code.input.help': ['Click a field to write it at the cursor.', 'Clique num campo para escrevê-lo no cursor.', 'Haz clic en un campo para escribirlo en el cursor.'],
 	'code.input.empty': ['Run the workflow once and the data that reaches this step shows up here.', 'Execute o fluxo uma vez e os dados que chegam a esta etapa aparecem aqui.', 'Ejecuta el flujo una vez y los datos que llegan a este paso aparecen aquí.'],
 	'Problems': ['Problems', 'Problemas', 'Problemas'],
 	'Running…': ['Running…', 'Executando…', 'Ejecutando…'],
@@ -1466,4 +1466,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'Saved as you type': ['Saved as you type', 'Salvo enquanto você digita', 'Se guarda mientras escribes'],
 	'4 spaces': ['4 spaces', '4 espaços', '4 espacios'],
 	'2 spaces': ['2 spaces', '2 espaços', '2 espacios'],
+	'Previous item': ['Previous item', 'Item anterior', 'Elemento anterior'],
+	'Next item': ['Next item', 'Próximo item', 'Elemento siguiente'],
 };

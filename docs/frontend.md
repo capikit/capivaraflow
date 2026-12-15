@@ -122,7 +122,8 @@ Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 
 Code parameters use it inline; the expand button opens `CodeStudio.svelte`, a small
 IDE in a dialog: a file tab and toolbar (wrap, text size, shortcuts, Run), the data
-that reaches the step on the left (click a field to write its access expression in
+that reaches the step on the left (`DataTree`: a folding tree of the item, with a
+switcher between items; click a field to write its access expression in
 the step's language), the last run below (Output, Logs, Problems) and a status bar.
 Run (Ctrl+Enter) is the step's own test run: `NodeInspector` passes a `StudioContext`
 (`input`, `run`, `running`, `onrun`) through `ParamField`, so the window has no

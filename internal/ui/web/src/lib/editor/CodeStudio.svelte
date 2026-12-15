@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-	import { Play, WrapText, Minus, Plus, PanelLeft, PanelBottom, ChevronRight, CircleAlert, Keyboard } from '@lucide/svelte';
+	import { Play, WrapText, Minus, Plus, PanelLeft, PanelBottom, ChevronRight, ChevronLeft, CircleAlert, Keyboard, Braces } from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
@@ -24,6 +24,7 @@
 	import { t, duration } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import CodeEditor from './CodeEditor.svelte';
+	import DataTree from './DataTree.svelte';
 
 	// The code window: a small IDE around one piece of code. The file tab and
 	// the toolbar on top, the data that reaches the step on the left, the
@@ -95,30 +96,19 @@
 		else if (result) outTab = 'output';
 	});
 
-	// Paths into the first input item, to insert with a click.
-	const fields = $derived.by(() => {
-		const out: { path: string[]; value: unknown }[] = [];
-		const walk = (v: unknown, path: string[]) => {
-			if (out.length >= 80) return;
-			if (v && typeof v === 'object' && !Array.isArray(v) && path.length < 4) {
-				for (const [k, x] of Object.entries(v)) walk(x, [...path, k]);
-			} else if (path.length) out.push({ path, value: v });
-		};
-		walk(studio?.input?.[0], []);
-		return out;
-	});
+	// Which of the input items the side panel shows.
+	let item = $state(0);
+	const at = $derived(Math.min(item, Math.max(0, (studio?.input.length ?? 1) - 1)));
 	const plain = (k: string) => /^[A-Za-z_$][\w$]*$/.test(k);
-	function access(path: string[]): string {
-		if (language === 'javascript') return '$json' + path.map((k) => (plain(k) ? '.' + k : `[${JSON.stringify(k)}]`)).join('');
-		if (language === 'python') return 'item["json"]' + path.map((k) => `[${JSON.stringify(k)}]`).join('');
-		if (language === 'php') return "$item['json']" + path.map((k) => `['${k.replace(/'/g, "\\'")}']`).join('');
-		if (language === 'ruby') return 'item["json"]' + path.map((k) => `[${JSON.stringify(k)}]`).join('');
+	/** The expression that reads a field of the current item, in the step's language. */
+	function access(path: (string | number)[]): string {
+		const q = (k: string | number) => (typeof k === 'number' ? String(k) : JSON.stringify(k));
+		const brackets = path.map((k) => `[${q(k)}]`).join('');
+		if (language === 'javascript') return '$json' + path.map((k) => (typeof k === 'string' && plain(k) ? '.' + k : `[${q(k)}]`)).join('');
+		if (language === 'python' || language === 'ruby') return 'item["json"]' + brackets;
+		if (language === 'php') return "$item['json']" + path.map((k) => (typeof k === 'number' ? `[${k}]` : `['${k.replace(/'/g, "\\'")}']`)).join('');
 		return path.join('.');
 	}
-	const preview = (v: unknown) => {
-		const s = typeof v === 'string' ? v : JSON.stringify(v);
-		return s === undefined ? '' : s.length > 28 ? s.slice(0, 28) + '…' : s;
-	};
 	const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 	const keys: [string, string][] = [
 		['Ctrl+Enter', 'Run'],
@@ -185,26 +175,27 @@
 
 		<div class="flex min-h-0 flex-1">
 			{#if studio && side}
-				<aside class="hidden w-60 shrink-0 flex-col overflow-y-auto border-r md:flex">
-					<h3 class="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{t('Input data')}</h3>
-					{#if fields.length}
-						<p class="px-3 pb-2 text-xs text-pretty text-muted-foreground">{t('code.input.help', { n: studio.input.length })}</p>
-						<ul class="pb-3">
-							{#each fields as f (f.path.join('\u0000'))}
-								<li>
-									<button
-										class="flex w-full items-baseline gap-2 px-3 py-1 text-left font-mono text-xs hover:bg-accent"
-										onclick={() => editor?.insert(access(f.path))}
-										disabled={readonly}
-									>
-										<span class="shrink-0 text-foreground">{f.path.join('.')}</span>
-										<span class="truncate text-muted-foreground">{preview(f.value)}</span>
-									</button>
-								</li>
+				<aside class="hidden w-64 shrink-0 flex-col border-r md:flex">
+					<div class="flex h-[37px] shrink-0 items-center gap-1 border-b bg-muted/40 pr-1 pl-3">
+						<h3 class="text-xs font-medium">{t('Input data')}</h3>
+						{#if studio.input.length > 1}
+							<span class="ml-auto text-xs text-muted-foreground tabular-nums">{at + 1} / {studio.input.length}</span>
+							<Button variant="ghost" size="icon-sm" class="size-6" disabled={at === 0} onclick={() => (item = at - 1)} aria-label={t('Previous item')}><ChevronLeft /></Button>
+							<Button variant="ghost" size="icon-sm" class="size-6" disabled={at >= studio.input.length - 1} onclick={() => (item = at + 1)} aria-label={t('Next item')}><ChevronRight /></Button>
+						{/if}
+					</div>
+					{#if studio.input.length}
+						<ul role="tree" class="min-h-0 flex-1 overflow-auto py-1.5 font-mono text-xs" aria-label={t('Input data')}>
+							{#each Object.entries(studio.input[at] ?? {}) as [k, v] (k)}
+								<DataTree name={k} value={v} path={[k]} disabled={readonly} onpick={(path) => editor?.insert(access(path))} />
 							{/each}
 						</ul>
+						<p class="shrink-0 border-t px-3 py-2 text-xs text-pretty text-muted-foreground">{t('code.input.help')}</p>
 					{:else}
-						<p class="px-3 text-xs text-pretty text-muted-foreground">{t('code.input.empty')}</p>
+						<div class="flex flex-1 flex-col items-center justify-center gap-2 px-5 text-center">
+							<Braces class="size-5 text-muted-foreground" />
+							<p class="text-xs text-pretty text-muted-foreground">{t('code.input.empty')}</p>
+						</div>
 					{/if}
 				</aside>
 			{/if}
