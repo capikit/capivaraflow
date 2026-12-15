@@ -1,11 +1,11 @@
 # Roadmap
 
-Decisions behind this order are in [vision.md](vision.md#decisions-owner-2026-12-12).
-Everything ships as working software in small commits. There is no tagged release
-yet: v1 is cut when everything planned here is built, tested and has run in
-production.
+Decisions behind this order are in [vision.md](vision.md#decisions-2026-12-12).
+Everything ships as working software in small commits. Releases before v1 (v0.x) are
+betas: nothing in them is promised to stay. v1 is cut when everything planned here is
+built, tested and has run in production.
 
-## Order (owner, 2026-12-14)
+## Order (2026-12-14)
 
 Depth before breadth:
 
@@ -64,7 +64,6 @@ search), a refresh interval, gauges, stacked series, sparklines and colour limit
 
 - Different sizes and positions per screen (today a block can only be hidden on one).
 - Dragging a block from one section to another (today: copy and paste).
-- Uploading pictures (today a picture is an address).
 - Custom blocks.
 - Eject to a standalone SvelteKit project.
 
@@ -77,7 +76,7 @@ no disk or execution quota per workspace.
 
 ## Later, when it is needed
 
-Not planned now (owner, 2026-12-14): llmflow runs on one server for one team.
+Not planned now (2026-12-14): llmflow runs on one server for one team.
 
 - More than one machine: workers that join the control plane over mTLS, scheduling by
   labels, high availability, WireGuard between hosts.
@@ -89,7 +88,7 @@ Not planned now (owner, 2026-12-14): llmflow runs on one server for one team.
 - Node display names are English in the API (the interface translates the catalogue).
 - Data key rotation per workspace is supported by the format but has no command.
 - Undo history is per editor session (not persisted).
-- The expression syntax mirrors a familiar `$json` style by the owner's choice; it may
+- The expression syntax mirrors a familiar `$json` style on purpose; it may
   get our own syntax later.
 
 ### Before v1

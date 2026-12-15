@@ -76,3 +76,7 @@ somente leitura). Veja [docs/mcp.md](docs/mcp.md).
 
 Configuração por flags, variáveis `LLMFLOW_*` ou `llmflow.yaml` (veja
 [llmflow.example.yaml](llmflow.example.yaml)). `llmflow config init` cria o arquivo comentado para preencher, `llmflow config validate` aponta erros de digitação e `llmflow config show` mostra os valores efetivos.
+
+## Licença
+
+llmflow é distribuído sob a [Apache License 2.0](LICENSE).

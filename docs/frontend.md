@@ -180,7 +180,7 @@ real*. Clicking a step's name selects it on the canvas.
 ## Visual identity and tokens
 
 One identity, the control cabinet, with a light (default) and a dark mode. No green
-(owner's choice): greys lean blue, and green only ever means "it worked" (`--success`).
+(a design choice): greys lean blue, and green only ever means "it worked" (`--success`).
 - brushed steel plates with a cool cast (`--background`, `--card`), night-blue ink
   (`--foreground`), and a night-blue primary button;
 - **wire colours tell the layers apart** everywhere (navigation, palette, steps):

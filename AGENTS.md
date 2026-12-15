@@ -18,7 +18,7 @@ Pillar 1 is implemented. Integrations beyond the built-in core come as node modu
 (a `module.yaml` installed at run time; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<id>` to members or to anyone (a route gives one an address of the owner's choice). Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
+served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
 applications kept running with health checks and rolling updates, routes (domain or path
 to an application or app), jobs (run to completion, on a schedule or from a workflow) and
 volumes, on a built-in container engine (no Docker or root needed: private networks with
@@ -29,15 +29,16 @@ server flags: code always runs in containers, commands on a host go through SSH,
 is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
 
-## Working with the owner
+## How work is done here
 
-- The owner speaks **Brazilian Portuguese**. Talk to them in Portuguese, but write
-  code, comments, docs, commit messages and UI keys in **English**.
-- The owner says *what* they want and expects the agent to explain and implement *how*.
-  Deliver working software, commit and push often, and let them steer by feedback.
-  Ask only about real decisions (product direction, irreversible choices).
-- Never ask for, print or commit secrets. Downloads of large models or new external
-  services need the owner's OK.
+- Code, comments, docs, commit messages and UI keys are written in **English**. Talk to
+  the person you are working with in their own language.
+- A request says *what* is wanted; the agent explains and implements *how*. Deliver
+  working software in small commits and let feedback steer it. Ask only about real
+  decisions (product direction, irreversible choices).
+- Never ask for, print or commit secrets, and keep personal data (names, e-mail
+  addresses, paths of someone's machine) out of code, docs and commits. Downloads of
+  large models or new external services need the maintainers' OK.
 
 ## Hard rules
 
@@ -50,7 +51,7 @@ is an integration reached through a Docker host connection. The vision and how e
     so changes are just `feat`/`fix`/`refactor` (from v1 on, a breaking change takes them).
 - **No copying n8n** (or any other product): take ideas only, never their UI,
   names, layout or code. This is a legal concern. Node names, screens and terms must be
-  our own. Existing exception kept by the owner's choice: the `{{ $json }}` expression
+  our own. Existing exception, kept on purpose: the `{{ $json }}` expression
   syntax.
 - **Learn from mature projects, write our own.** For the container engine and the
   infrastructure layer, read how Podman, Moby, runc, Buildah or Kubernetes/k3s solve a
@@ -66,7 +67,7 @@ is an integration reached through a Docker host connection. The vision and how e
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
   (served at `GET /api/v1/reference` and by `llmflow ctl api`); a test fails when one is missing.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
-  AGPL, SSPL or BSL dependencies. The project will be open-sourced.
+  AGPL, SSPL or BSL dependencies. llmflow itself is Apache-2.0 (`LICENSE`).
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or
   internal ChatGPT APIs.
 - **The master key never touches disk through llmflow**. It comes only from

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Commits are public: they carry the address a hosting service gives for that
+# (…@users.noreply.github.com), never a personal one. Turn this check on with
+#   git config core.hooksPath .githooks
+email=$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')
+case "$email" in
+*@users.noreply.github.com) ;;
+*)
+	echo "commit refused: the author e-mail is not a noreply address." >&2
+	echo "  git config user.email \"ID+USER@users.noreply.github.com\"" >&2
+	exit 1
+	;;
+esac

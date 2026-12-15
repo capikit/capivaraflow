@@ -3,7 +3,7 @@
 llmflow centralises three kinds of work in one self-hosted tool, all built and operated
 by an AI assistant on a visual canvas:
 
-| Pillar | What the owner wants | Comparable tools (ideas only) |
+| Pillar | What it is for | Comparable tools (ideas only) |
 |---|---|---|
 | **Process** | business rules and integrations: react to events, move data, notify people | n8n, Zapier, Node-RED |
 | **Development** | build real application interfaces, assembled by the AI from prebuilt blocks | Appsmith, Retool, Budibase |
@@ -16,8 +16,8 @@ on the canvas, and the other way round. Because the platform does the heavy work
 well-engineered blocks, even small local models can build applications and run
 infrastructure: the AI only assembles workflows from blocks that already work.
 
-The owner states *what*; this page records *how* we intend to build it. Nothing below
-the "Today" section exists yet. The owner's decisions are listed at the end.
+This page records *how* we intend to build each pillar. Nothing below
+the "Today" section exists yet. The decisions taken are listed at the end.
 
 ## Principles shared by all pillars
 
@@ -192,7 +192,7 @@ Example: "a page where the support team sees failed deployments and restarts the
 
 One assistant builds all three on the same canvas.
 
-## Decisions (owner, 2026-12-12)
+## Decisions (2026-12-12)
 
 1. **Order:** both remaining pillars are needed and complement each other. Infrastructure
    comes first, then the app builder.

@@ -245,6 +245,19 @@ falling back to the hint, uninstall), and with systemd (`--server`, a second run
 changed nothing, `start`/`stop`/`status`/`logs`, `llmflow ctl` on the server through
 `ctl.yaml`, and `uninstall --purge` leaving nothing behind).
 
+## Commit identity
+
+Commits are public, so they carry a noreply address, not a personal one. After cloning:
+
+```sh
+git config core.hooksPath .githooks
+git config user.email "ID+USER@users.noreply.github.com"   # GitHub: Settings > Emails
+```
+
+The `pre-commit` hook in `.githooks` refuses a commit whose author address is anything
+else. On GitHub, "Block command line pushes that expose my email" does the same on the
+server side.
+
 ## Updates
 
 The server looks up the latest GitHub release a minute after start and then twice a
