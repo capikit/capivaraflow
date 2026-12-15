@@ -12,6 +12,7 @@
 	const token = $derived(encodeURIComponent(page.params.token ?? ''));
 	let f = $state({ name: '', email: '', password: '', workspace: '' });
 	let status = $state<'loading' | 'open' | 'closed'>('loading');
+	let repeat = $state('');
 	let error = $state('');
 	let field = $state('');
 	let busy = $state(false);
@@ -27,6 +28,11 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		if (repeat !== f.password) {
+			error = t('password.differs');
+			field = 'repeat';
+			return;
+		}
 		busy = true;
 		error = '';
 		try {
@@ -62,6 +68,10 @@
 			<div class="grid gap-2">
 				<Label for="password">{t('Password')}</Label>
 				<Input id="password" type="password" autocomplete="new-password" minlength={8} required bind:value={f.password} aria-invalid={field === 'password'} />
+			</div>
+			<div class="grid gap-2">
+				<Label for="repeat">{t('Repeat the password')}</Label>
+				<Input id="repeat" type="password" autocomplete="new-password" required bind:value={repeat} aria-invalid={field === 'repeat'} />
 			</div>
 			<div class="grid gap-2">
 				<Label for="ws">{t('Workspace name')}</Label>

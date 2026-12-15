@@ -278,6 +278,11 @@ endpoints are rate-limited and answer the same for a link that never existed, wa
 or expired. Making an invite needs a person signed in to the panel (or
 `capi user invite` on the server); `capi ctl invites` lists and cancels them.
 
+A password is typed twice when an account is created (setup and invites), since nothing
+is sent by e-mail to recover it. A person who cannot sign in gets a new one from whoever
+runs the server: `sudo capi user password --email ADDRESS` asks for it twice without
+showing it, ends that account's sessions and writes `auth.password` to the audit log.
+
 ## Terms of use, privacy and cookies
 
 - `/legal/terms` and `/legal/privacy` are public pages with built-in texts in the three

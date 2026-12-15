@@ -119,7 +119,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user (create, invite), config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
+internal/cli            commands: serve, migrate, user (create, invite, password), config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
 internal/ctl            `capi ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `capi infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go

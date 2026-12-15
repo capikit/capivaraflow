@@ -8,6 +8,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'Sign out': ['Sign out', 'Sair', 'Cerrar sesión'],
 	'E-mail': ['E-mail', 'E-mail', 'Correo'],
 	'Password': ['Password', 'Senha', 'Contraseña'],
+	'Repeat the password': ['Repeat the password', 'Repita a senha', 'Repite la contraseña'],
+	'password.differs': ['The two passwords differ. Type them again.', 'As duas senhas estão diferentes. Digite de novo.', 'Las dos contraseñas son distintas. Escríbelas de nuevo.'],
 	'Name': ['Name', 'Nome', 'Nombre'],
 	'Workspace name': ['Workspace name', 'Nome do workspace', 'Nombre del espacio'],
 	'Create account': ['Create account', 'Criar conta', 'Crear cuenta'],

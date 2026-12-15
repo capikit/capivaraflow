@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"golang.org/x/term"
 	"os"
 	"os/signal"
 	"strings"
@@ -155,6 +156,57 @@ func (c *cli) userCmd() *cobra.Command {
 	create.Flags().BoolVar(&admin, "admin", false, "make the user an instance administrator")
 	cmd.AddCommand(create)
 
+	var pwEmail string
+	password := &cobra.Command{
+		Use:   "password",
+		Short: "Set a new password for a user who cannot sign in",
+		Long: `Sets a new password for the account with this e-mail and ends its sessions.
+For when a password was lost or mistyped: there is no reset by e-mail. The
+password is asked twice without showing it, or comes from
+CAPIVARAFLOW_NEW_PASSWORD. Run it on the server, as root or the service user.`,
+		Example: `  sudo capi user password --email ana@example.com`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if strings.TrimSpace(pwEmail) == "" {
+				return errors.New("say whose password with --email")
+			}
+			cfg := c.config()
+			ctx := cmd.Context()
+			st, err := app.OpenStore(ctx, cfg, app.NewLogger(cfg), true)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			u, err := st.UserByEmail(ctx, pwEmail)
+			if err != nil {
+				return fmt.Errorf("no user with the e-mail %s", strings.TrimSpace(pwEmail))
+			}
+			pw := os.Getenv("CAPIVARAFLOW_NEW_PASSWORD")
+			if pw == "" {
+				if pw, err = askNewPassword(); err != nil {
+					return err
+				}
+			}
+			if err := auth.ValidatePassword(pw); err != nil {
+				return err
+			}
+			if u.PasswordHash, err = auth.HashPassword(pw); err != nil {
+				return err
+			}
+			if err := st.UpdateUser(ctx, u); err != nil {
+				return err
+			}
+			if err := st.DeleteOtherSessions(ctx, u.ID, ""); err != nil {
+				return err
+			}
+			_ = st.Audit(ctx, domain.AuditEvent{UserID: u.ID, Actor: domain.ActorUser, Action: "auth.password", Target: u.Email, Via: "cli"})
+			fmt.Printf("password of %s changed; its sessions were ended\n", u.Email)
+			return nil
+		},
+	}
+	password.Flags().StringVar(&pwEmail, "email", "", "e-mail of the account")
+	cmd.AddCommand(password)
+
 	var label string
 	var days int
 	invite := &cobra.Command{
@@ -196,6 +248,30 @@ in the panel (Settings); capi ctl invites lists and cancels them.`,
 	invite.Flags().IntVar(&days, "days", 7, "how many days the link works (1 to 30)")
 	cmd.AddCommand(invite)
 	return cmd
+}
+
+// askNewPassword reads a password twice from the terminal without showing it.
+func askNewPassword() (string, error) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return "", errors.New("no terminal to ask the password on; set CAPIVARAFLOW_NEW_PASSWORD")
+	}
+	fmt.Print("New password (min. 8 characters): ")
+	a, err := term.ReadPassword(fd)
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	fmt.Print("Repeat it: ")
+	b, err := term.ReadPassword(fd)
+	fmt.Println()
+	if err != nil {
+		return "", err
+	}
+	if string(a) != string(b) {
+		return "", errors.New("the two passwords differ; nothing was changed")
+	}
+	return string(a), nil
 }
 
 func versionCmd() *cobra.Command {
