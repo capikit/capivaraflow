@@ -21,6 +21,11 @@ func TestCompare(t *testing.T) {
 	}{
 		{"v1.0.0", "v1.0.0", 0}, {"v1.0.1", "v1.0.0", 1}, {"1.2.0", "v1.10.0", -1},
 		{"v2.0.0-rc.1", "v2.0.0", -1}, {"v2.0.0", "v2.0.0-rc.1", 1}, {"abc123-dirty", "v0.0.1", -1},
+		// builds made between releases, as git describes them
+		{"v0.1.0-7-g211d978", "v0.1.0", 1}, {"v0.1.0", "v0.1.0-7-g211d978", -1},
+		{"v0.1.0-7-g211d978-dirty", "v0.1.0", 1}, {"v0.1.0-7-g211d978", "v0.1.1", -1},
+		{"v0.1.0-7-g211d978", "v0.1.0-9-gabcdef0", -1}, {"v2.0.0-rc.1-3-gabc1234", "v2.0.0-rc.1", 1},
+		{"v2.0.0-rc.1-3-gabc1234", "v2.0.0", -1},
 	}
 	for _, c := range cases {
 		if got := Compare(c.a, c.b); got != c.want {
