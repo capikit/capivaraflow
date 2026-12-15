@@ -1230,7 +1230,6 @@ export const dict: Record<string, [string, string, string]> = {
 	"revision.source.restart": ["restart", "reinício", "reinicio"],
 	"revision.source.rollback": ["rollback", "reversão", "reversión"],
 	"revision.source.auto-rollback": ["automatic rollback", "reversão automática", "reversión automática"],
-	"revision.source.existing": ["before history", "antes do histórico", "antes del historial"],
 	"revision.source.api": ["API", "API", "API"],
 	"revision.source.mcp": ["external agent", "agente externo", "agente externo"],
 	"infra.rollout.rolledBack": ["An update failed, so llmflow went back to revision {n}", "Uma atualização falhou, então o llmflow voltou para a revisão {n}", "Una actualización falló, así que llmflow volvió a la revisión {n}"],

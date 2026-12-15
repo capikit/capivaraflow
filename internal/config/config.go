@@ -7,7 +7,6 @@ import (
 	"llmflow/internal/script"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -47,9 +46,6 @@ type Config struct {
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
-	// Removed lists settings that are still present but no longer exist;
-	// the server logs a warning and starts normally.
-	Removed         []string
 	AllowedEnvVars  []string
 	AutoMigrate     bool
 	DefaultLLMModel string
@@ -196,14 +192,6 @@ func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	_ = v.BindPFlag("db.dsn", fs.Lookup("db-dsn"))
 }
 
-// removedKeys are settings llmflow no longer has, with what replaced them.
-var removedKeys = map[string]string{
-	"allow_local_shell": "removed: use the SSH step (it also reaches localhost)",
-	"allow_python":      "removed: Python runs in a container, like every Code language",
-	"python_bin":        "removed: Python runs in a container, like every Code language",
-	"allow_docker":      "removed: Docker steps use a Docker host connection",
-}
-
 // Load builds the Config from a viper instance.
 func Load(v *viper.Viper) *Config {
 	cfg := &Config{
@@ -299,12 +287,6 @@ func Load(v *viper.Viper) *Config {
 		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "llmflow.db") +
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
 	}
-	for k, why := range removedKeys {
-		if v.InConfig(k) || os.Getenv("LLMFLOW_"+strings.ToUpper(k)) != "" {
-			cfg.Removed = append(cfg.Removed, k+": "+why)
-		}
-	}
-	sort.Strings(cfg.Removed)
 	return cfg
 }
 

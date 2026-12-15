@@ -54,7 +54,7 @@ Nothing runs as a separate service.
 - **Project / Folder**: a project groups work inside a workspace, like a repository,
   and holds nested folders (`domain/project.go`). Every workflow has a `projectId`
   and a `folderId` (empty = project root). A workspace always has at least one project;
-  new workspaces get "General", and the migration moved older workflows into it.
+  new workspaces get "General".
   Folder and project deletes refuse when they are not empty.
 - **Workflow**: has a draft `Graph` and published `Version`s. Triggers only run the
   published version. `active` toggles its triggers.
@@ -427,8 +427,8 @@ orchestrator keeps it running:
   over only after `StableAfter`, a minute, of health), is audited
   (`infra.service.replica.unhealthy`, then `...restarted` with the reason) and shows in
   the status (`healthRestarts`, each replica's `check`: `starting`, `unready`,
-  `unhealthy`). The older `health: {path, port}` is the short form of a readiness check;
-  `Normalize` (and migration `20261215000010`) store it as `health.readiness`;
+  `unhealthy`). `health: {path, port}` is the short form of a readiness check;
+  `Normalize` stores it as `health.readiness`;
 - a replica is **ready** only after running for `MinReady` (5 s), its startup check
   passed and its readiness check passing. A crash-looping replica is never shown as
   ready;
@@ -442,8 +442,7 @@ orchestrator keeps it running:
   secret references only; source and actor from `domain.WithRevisionInfo` on the
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
-  replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet, and
-  migration `20261216000110` gave existing applications revision 1.
+  replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
   `infra.Manager.Rollback` (`POST /services/{id}/rollback`, `llmflow infra apps
   rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
@@ -824,8 +823,8 @@ with `nodes.ErrNoToolCalls` for Codex CLI and OpenCode). See [nodes.md](nodes.md
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
 code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postgres and
-MySQL/MariaDB. Row structs live in `models.go`, and migrations are Go files named
-`<timestamp>_<name>.go`.
+MySQL/MariaDB. Row structs live in `models.go`. Until v1 the whole schema is one migration,
+`20261211000001_init.go`, edited in place (see [development.md](development.md)).
 
 ## Manifests folder
 
@@ -904,9 +903,8 @@ address), served by the embedded UI.
   section's minimum height, and the screens it is hidden on).
   `App.Normalize` only lets hex colours and plain `https://` or `/` addresses
   through, so the values can be written into a style attribute as they are.
-- An app saved before sections existed is read as one section per page
-  (`App.Upgrade`, called by the store); `blocks` straight on a page is still accepted
-  on the way in.
+- `blocks` straight on a page is the short form of a page with one section;
+  `App.Normalize` stores it as a section.
 - A page can have **filters** (`AppFilter`: a period, a choice, a search). The page
   sends what the visitor picked as `?f.<filterId>=value` with each data request and
   the server (`pageFilters`) turns it into table filters, only for blocks whose table

@@ -68,15 +68,7 @@ func (r *Router) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Longer paths first. A route without a domain (none can be saved any
-	// more) is never served: it would answer on llmflow's own address.
-	hosted := list[:0]
-	for _, rt := range list {
-		if rt.Host != "" {
-			hosted = append(hosted, rt)
-		}
-	}
-	list = hosted
+	// Longer paths first.
 	sort.SliceStable(list, func(i, j int) bool { return len(list[i].Path) > len(list[j].Path) })
 	r.mu.Lock()
 	keep := map[domain.Route]*httputil.ReverseProxy{}

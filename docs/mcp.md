@@ -51,8 +51,8 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
   the `mcp` scope. A browser session never works there, so a web page cannot drive it
   through a signed-in user. Keys are stored hashed; the panel shows a key once.
 - **Scopes are separate.** A key works on the REST API and `llmflow ctl` (`api`), on
-  MCP (`mcp`), or both, as chosen when it is created. Keys made before scopes existed
-  keep REST access only: MCP access is never granted by default.
+  MCP (`mcp`), or both, as chosen when it is created. MCP access is never granted by
+  default.
 - **Read-only keys** see only the read tools, and the REST API refuses any change
   made with them (any method other than GET).
 - **Same rules as the panel.** Every tool calls the REST API internally with the same

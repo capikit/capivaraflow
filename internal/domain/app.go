@@ -408,39 +408,6 @@ func (a *App) Block(id string) (AppBlock, AppPage, bool) {
 	return AppBlock{}, AppPage{}, false
 }
 
-// Upgrade brings an app stored by an older version to today's shape: pages
-// that kept their blocks directly get one section holding them.
-func (a *App) Upgrade() {
-	if a.Pages == nil {
-		a.Pages = []AppPage{}
-	}
-	for i := range a.Pages {
-		p := &a.Pages[i]
-		if len(p.Blocks) > 0 {
-			p.Sections = append(p.Sections, AppSection{ID: "s" + p.ID, Blocks: p.Blocks})
-		}
-		p.Blocks = nil
-		if p.Sections == nil {
-			p.Sections = []AppSection{}
-		}
-		// Apps saved before block ids were made unique may repeat one.
-		seen := map[string]bool{}
-		n := 0
-		for k := range p.Sections {
-			if p.Sections[k].Blocks == nil {
-				p.Sections[k].Blocks = []AppBlock{}
-			}
-			for j := range p.Sections[k].Blocks {
-				b := &p.Sections[k].Blocks[j]
-				for n++; seen[b.ID]; {
-					b.ID += fmt.Sprintf("-%d", n)
-				}
-				seen[b.ID] = true
-			}
-		}
-	}
-}
-
 // AllBlocks lists a page's blocks, section after section.
 func (p AppPage) AllBlocks() []AppBlock {
 	var out []AppBlock

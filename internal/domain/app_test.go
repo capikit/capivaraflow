@@ -76,9 +76,8 @@ func TestAppBlockIDsAreUnique(t *testing.T) {
 }
 
 // Sections keep their blocks apart, a block is found with its page (whose
-// filters apply to it), and an app stored before sections existed is read
-// as one section.
-func TestAppSectionsFiltersAndUpgrade(t *testing.T) {
+// filters apply to it).
+func TestAppSectionsAndFilters(t *testing.T) {
 	pad := 24
 	a := App{Name: "Shop", Theme: AppTheme{Accent: "#0a84c6", Mode: "dark", Font: "serif"}, Pages: []AppPage{{Title: "Home",
 		Filters: []AppFilter{{Label: "When", Kind: "period"}, {Label: "City", Kind: "select", Column: "city", Options: []string{"A", "B"}}},
@@ -100,11 +99,5 @@ func TestAppSectionsFiltersAndUpgrade(t *testing.T) {
 	b, page, ok := a.Block(p.Sections[1].Blocks[1].ID)
 	if !ok || b.Type != "card" || len(page.Filters) != 2 {
 		t.Fatalf("block lookup: %+v %v", b, ok)
-	}
-	old := App{Pages: []AppPage{{ID: "p1", Blocks: []AppBlock{{ID: "x", Type: "text"}, {ID: "x", Type: "text"}}}}}
-	old.Upgrade()
-	bs := old.Pages[0].AllBlocks()
-	if len(old.Pages[0].Sections) != 1 || len(bs) != 2 || bs[0].ID == bs[1].ID || old.Pages[0].Blocks != nil {
-		t.Fatalf("upgrade: %+v", old.Pages[0])
 	}
 }

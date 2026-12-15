@@ -35,7 +35,7 @@ func selfSigned(t *testing.T, names ...string) func(*tls.ClientHelloInfo) (*tls.
 
 var testRoutes = routes{
 	{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80, TLS: domain.TLSAuto},
-	{Name: "legacy", Host: "old.example.com", Path: "/", Service: "web", Port: 80}, // saved before tls existed
+	{Name: "plainauto", Host: "old.example.com", Path: "/", Service: "web", Port: 80}, // tls left out: auto
 	{Name: "plain", Host: "plain.example.com", Path: "/", Service: "web", Port: 80, TLS: domain.TLSOff},
 	{Name: "corp", Host: "intranet.corp.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSManual},
 	{Name: "covered", Host: "a.covered.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSAuto},

@@ -403,11 +403,6 @@ func waitNode() nodes.Node {
 		default:
 			amount, _ := c.Number("amount", 0)
 			unit, _ := c.Raw("unit").(string)
-			if _, ok := c.Node().Params["amount"]; !ok { // steps saved before the units existed
-				if s, ok := c.Node().Params["seconds"]; ok {
-					amount, unit = numberOf(s), "seconds"
-				}
-			}
 			d = unitDuration(amount, unit)
 		}
 		if d <= 0 {

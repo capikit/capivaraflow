@@ -128,9 +128,6 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 // New wires the application.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	log := NewLogger(cfg)
-	for _, r := range cfg.Removed {
-		log.Warn("ignoring a setting that no longer exists", "setting", r)
-	}
 	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)
 	if err != nil {
 		return nil, err

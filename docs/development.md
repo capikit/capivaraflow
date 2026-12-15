@@ -122,10 +122,16 @@ engine/agent flow, then integration test with `setup`).
 
 ## Database migrations
 
-Add a file `internal/store/<YYYYMMDDHHMMSS>_<name>.go` that registers an up and a down
-function with `migrations.MustRegister`. Use bun's query builder (`NewCreateTable`,
-`NewCreateIndex`…) so the DDL works on every dialect; for MySQL, skip `IfNotExists`
-on indexes. Never edit an applied migration. Commands:
+Until v1 the schema is **one migration**, `internal/store/20261211000001_init.go`,
+which creates every table from the models in `models.go` and every index. There is no
+production install yet, so a schema change edits the model and that file; it never
+adds a migration that alters or undoes an earlier one. The same goes for the code: no
+compatibility with data or settings from earlier development builds. A lab database
+is recreated after a schema change.
+
+Use bun's query builder (`NewCreateTable`, `NewCreateIndex`…) so the DDL works on
+every dialect; for MySQL, skip `IfNotExists` on indexes. After v1, changes become new
+files `<YYYYMMDDHHMMSS>_<name>.go` and an applied migration is never edited. Commands:
 - `llmflow migrate` applies pending migrations;
 - `llmflow migrate status` lists them.
 

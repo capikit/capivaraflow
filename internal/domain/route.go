@@ -48,8 +48,7 @@ const (
 	TLSOff    = "off"
 )
 
-// TLSMode is the route's effective TLS mode; routes saved before the field
-// existed count as auto.
+// TLSMode is the route's effective TLS mode: auto unless said otherwise.
 func (r Route) TLSMode() string {
 	if r.TLS == "" {
 		return TLSAuto

@@ -29,7 +29,6 @@ func (r *appRow) toDomain() domain.App {
 	a := r.Spec
 	a.ID, a.WorkspaceID, a.ProjectID, a.Slug, a.Name, a.Access = r.ID, r.WorkspaceID, r.ProjectID, r.Slug, r.Name, r.Access
 	a.CreatedBy, a.CreatedAt, a.UpdatedAt = r.CreatedBy, r.CreatedAt, r.UpdatedAt
-	a.Upgrade()
 	return a
 }
 

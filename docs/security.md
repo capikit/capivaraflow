@@ -40,9 +40,6 @@ Rotation works like this:
 - Data key rotation (new active key per workspace) is supported by the format but not
   yet exposed.
 
-Legacy: databases from the single-key version (`data/secret.key`) are re-sealed on the
-first start, and the file is deleted afterwards.
-
 **Rules for contributors:**
 - Never add a code path that writes the master key, or that falls back to a generated one.
 - Never return secret fields from the API, put them in logs or show them to the agent.

@@ -362,8 +362,6 @@ Só versões **publicadas** são ativadas pelos triggers automáticos.
   com a chave errada, também não (erro claro na partida).
 - `llmflow keygen` gera uma chave; `llmflow rotate-master-key` recifra só as chaves de
   dados com uma chave mestra nova.
-- Bancos da versão antiga (`secret.key`) são migrados na primeira partida e o arquivo é
-  apagado.
 - Credenciais são escopadas por workspace e podem ser compartilhadas com usuários
   específicos.
 - O SSH usa `golang.org/x/crypto/ssh`, com verificação de host key (known_hosts por

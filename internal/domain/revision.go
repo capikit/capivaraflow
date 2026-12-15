@@ -31,7 +31,6 @@ const (
 	RevisionRestart      = "restart"       // a rolling restart
 	RevisionRollback     = "rollback"      // someone went back to an older revision
 	RevisionAutoRollback = "auto-rollback" // the orchestrator went back after a failed rollout
-	RevisionExisting     = "existing"      // the definition an application had before revisions existed
 	RevisionAPI          = "api"           // the REST API, no more specific
 	RevisionMCP          = "mcp"           // an external agent over MCP
 )

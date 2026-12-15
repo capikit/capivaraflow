@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -20,18 +19,6 @@ type quotaRow struct {
 	MemoryMB      int64     `bun:"memory_mb,notnull,default:0"`
 	Replicas      int       `bun:",notnull,default:0"`
 	UpdatedAt     time.Time `bun:",notnull"`
-}
-
-func init() {
-	migrations.MustRegister(func(ctx context.Context, db *bun.DB) error {
-		if _, err := db.NewCreateTable().Model((*quotaRow)(nil)).IfNotExists().Exec(ctx); err != nil {
-			return fmt.Errorf("create workspace_quotas: %w", err)
-		}
-		return nil
-	}, func(ctx context.Context, db *bun.DB) error {
-		_, err := db.NewDropTable().Model((*quotaRow)(nil)).IfExists().Exec(ctx)
-		return err
-	})
 }
 
 // Quota returns a workspace's quota (empty when it has none).

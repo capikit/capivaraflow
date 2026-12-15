@@ -152,9 +152,6 @@ func (r *jobRow) toDomain() domain.Job {
 	j := r.Spec
 	j.ID, j.WorkspaceID, j.ProjectID, j.Name = r.ID, r.WorkspaceID, r.ProjectID, r.Name
 	j.CreatedAt, j.UpdatedAt = r.CreatedAt, r.UpdatedAt
-	if j.Concurrency == "" { // saved before the field existed
-		j.Concurrency = domain.ConcurrencySkip
-	}
 	if j.HistoryLimit == 0 {
 		j.HistoryLimit = domain.DefaultJobHistory
 	}

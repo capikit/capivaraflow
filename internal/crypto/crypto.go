@@ -287,20 +287,6 @@ func (v *Vault) DecryptJSON(ctx context.Context, ws string, data []byte, out any
 	return json.Unmarshal(b, out)
 }
 
-// LegacyOpen opens a value sealed by the pre-envelope vault (nonce | ciphertext
-// under a single AES-256-GCM key). Only the one-time migration uses it.
-func LegacyOpen(key, data []byte) ([]byte, error) {
-	a, err := newAEAD(key)
-	if err != nil {
-		return nil, err
-	}
-	ns := a.NonceSize()
-	if len(data) < ns {
-		return nil, errors.New("ciphertext too short")
-	}
-	return a.Open(nil, data[:ns], data[ns:], nil)
-}
-
 // MemoryKeys is an in-memory KeyStore for tests.
 type MemoryKeys struct {
 	mu   sync.Mutex

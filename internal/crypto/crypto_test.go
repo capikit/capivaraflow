@@ -2,9 +2,6 @@ package crypto_test
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"testing"
@@ -82,21 +79,6 @@ func TestRewrapKeepsSecretsReadable(t *testing.T) {
 	v2, _ := crypto.NewVault(newKey, keys)
 	if got, err := v2.Decrypt(ctx, "ws", sealed); err != nil || string(got) != "secret" {
 		t.Fatalf("after rewrap: %q %v", got, err)
-	}
-}
-
-func TestLegacyOpen(t *testing.T) {
-	k := key(t)
-	block, _ := aes.NewCipher(k)
-	g, _ := cipher.NewGCM(block)
-	nonce := make([]byte, g.NonceSize())
-	_, _ = rand.Read(nonce)
-	old := g.Seal(nonce, nonce, []byte("old"), nil)
-	if crypto.IsSealed(old) {
-		t.Fatal("legacy value mistaken for envelope format")
-	}
-	if got, err := crypto.LegacyOpen(k, old); err != nil || string(got) != "old" {
-		t.Fatalf("legacy: %q %v", got, err)
 	}
 }
 

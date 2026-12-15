@@ -78,8 +78,12 @@ is an integration reached through a Docker host connection. The vision and how e
   - Go with `CGO_ENABLED=0`, frontend embedded;
   - workers are goroutines, not separate services;
   - the CLI uses **cobra + viper**.
-- Every database change is a **bun migration in Go**
-  (`internal/store/<timestamp>_<name>.go`) that works on SQLite, Postgres and MySQL.
+- The schema is a **bun migration in Go** that works on SQLite, Postgres and MySQL.
+  **Until v1 there is one migration** (`internal/store/20261211000001_init.go`): a
+  schema change edits it and the models, it does not add a corrective migration.
+- **No legacy before v1.** There is no production install, so nothing is kept for
+  older data or settings: no compatibility reads, no "removed setting" warnings, no
+  migration that undoes another. When something goes, every trace of it goes.
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 

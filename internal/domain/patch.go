@@ -412,18 +412,6 @@ const (
 	LayoutRow    = 150.0
 )
 
-// TransposeLayout turns a top-to-bottom layout (the canvas before December
-// 2026) into a left-to-right one, keeping the relative placement of steps.
-func TransposeLayout(g *Graph) {
-	for i := range g.Nodes {
-		p := &g.Nodes[i].Position
-		if p.Auto() {
-			continue
-		}
-		p.X, p.Y = p.Y*LayoutColumn/150, p.X*LayoutRow/300
-	}
-}
-
 func overlaps(g *Graph, n *Node) bool {
 	for i := range g.Nodes {
 		o := &g.Nodes[i]
