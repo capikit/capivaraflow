@@ -73,6 +73,7 @@ type workflowRow struct {
 	Revision           int          `bun:",notnull,default:0"`
 	Active             bool         `bun:",notnull,default:false"`
 	PublishedVersionID *string      `bun:",type:varchar(64)"`
+	PublishedRevision  int          `bun:",notnull,default:0"`
 	ErrorWorkflowID    string       `bun:",notnull,default:'',type:varchar(64)"`
 	CreatedBy          string       `bun:",notnull,type:varchar(64)"`
 	CreatedAt          time.Time    `bun:",notnull"`

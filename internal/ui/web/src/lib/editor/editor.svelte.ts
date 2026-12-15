@@ -26,7 +26,7 @@ export const LAYOUT = { column: 380, row: 150 };
 export class Editor {
 	wf = $state<Workflow | null>(null);
 	graph = $state<Graph>({ nodes: [], edges: [] });
-	revision = 0;
+	revision = $state(0);
 	/** bumps whenever the graph is replaced from outside the canvas */
 	graphVersion = $state(0);
 
@@ -150,6 +150,7 @@ export class Editor {
 		this.wf = wf;
 		this.graph = wf.graph ?? { nodes: [], edges: [] };
 		this.revision = wf.revision;
+		this.publishedRevision = wf.publishedRevision;
 		this.graphVersion++;
 	}
 
@@ -158,9 +159,11 @@ export class Editor {
 	}
 
 	get dirty() {
-		return !!this.wf && (!this.wf.publishedVersionId || this.wf.updatedAt > (this.publishedAt ?? ''));
+		// Changes not published yet: the draft moved on since the last publish
+		// (or has something still to save).
+		return !!this.wf && (!this.wf.publishedVersionId || this.unsaved || this.revision !== this.publishedRevision);
 	}
-	publishedAt: string | null = null;
+	publishedRevision = $state(0);
 
 	// --- graph edits (serialised so they apply in order) ---------------------
 
@@ -495,7 +498,7 @@ export class Editor {
 				this.wf.publishedVersionId = res.workflow.publishedVersionId;
 				this.wf.active = res.workflow.active;
 			}
-			this.publishedAt = new Date().toISOString();
+			this.publishedRevision = res.workflow.publishedRevision;
 			toast.success(t('published.toast', { n: res.version.number }));
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -626,6 +629,7 @@ export class Editor {
 			case 'workflow.published':
 				if (this.wf) {
 					this.wf.publishedVersionId = d.version?.id ?? this.wf.publishedVersionId;
+					if (typeof d.revision === 'number') this.publishedRevision = d.revision;
 					this.wf.active = d.active;
 				}
 				break;

@@ -50,7 +50,10 @@ The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
   respects the safe area (`viewport-fit=cover` + `env(safe-area-inset-bottom)`);
 - the editor shows one pane at a time: the canvas or the assistant, switched from a
   bottom bar (`IsMobile` hook); a step's settings cover the whole screen;
-- editor toolbar buttons are icon-only below `lg`, with `aria-label`s;
+- the editor's top bar says what each control does in words (Saved, Step, Test,
+  Active/Inactive, Publish) and never overflows: the name shrinks, labels drop to icons
+  on narrow screens, and what is used less (undo/redo below `xl`, check run, settings)
+  lives in its "More" menu;
 - tables become card lists below `sm` (or hide secondary columns with
   `hidden sm:table-cell`); nothing may scroll the page sideways (`overflow-x: clip` on
   `html`/`body`), wide content scrolls inside its own box;
@@ -93,8 +96,11 @@ leave, leave without saving, stay) and binds `Ctrl+S`. With auto-save on, every 
 a `POST …/patch` the server saves. With it off the same call carries `dryRun` and the
 graph on the canvas, the server answers the result without saving, and `ed.save()`
 sends the whole graph (`PUT …/graph`); testing, publishing and writing to the assistant
-save first, because they work on the saved draft. The app editor uses the same switch
-and button. An editor that saves must use `SaveControl` and `guardUnsaved`, not its own.
+save first, because they work on the saved draft. The app editor uses the same
+control: `SaveControl` shows the state in words (Saved, Saving…, Save) and keeps the
+auto-save choice in a small menu beside it. Publishing records the draft's revision
+(`publishedRevision`); `ed.dirty` compares it with the current one, so the Publish
+button reads "Published" until something changes. An editor that saves must use `SaveControl` and `guardUnsaved`, not its own.
 
 Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 - `Tab` opens the palette;

@@ -1594,4 +1594,11 @@ export const dict: Record<string, [string, string, string]> = {
 	"welcome.pic.did1": ["Added a schedule for 8:00", "Adicionei um agendamento para as 8h", "Agregué una programación para las 8:00"],
 	"welcome.pic.did2": ["Read the sales table", "Li a tabela de vendas", "Leí la tabla de ventas"],
 	"welcome.pic.did3": ["Tested the message: it arrived", "Testei a mensagem: chegou", "Probé el mensaje: llegó"],
+	"Saving options": ["Saving options", "Opções de salvamento", "Opciones de guardado"],
+	"step.short": ["Step", "Etapa", "Paso"],
+	"test.hint": ["Run it once now with the draft, to see if it works", "Roda uma vez agora com o rascunho, para ver se funciona", "Córrelo una vez ahora con el borrador, para ver si funciona"],
+	"publish.same.hint": ["What runs on its own is already this version. Change something to publish again.", "O que roda sozinho já é esta versão. Mude algo para publicar de novo.", "Lo que corre solo ya es esta versión. Cambia algo para publicar de nuevo."],
+	"Publish changes": ["Publish changes", "Publicar alterações", "Publicar cambios"],
+	"check.menu.hint": ["Runs without changing anything and shows what would change", "Roda sem mudar nada e mostra o que mudaria", "Corre sin cambiar nada y muestra lo que cambiaría"],
+	"Switch on": ["Switch on", "Ativar", "Activar"],
 };

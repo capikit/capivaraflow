@@ -20,14 +20,16 @@
 		ListOrdered,
 		CircleAlert,
 		ListChecks,
-		Settings2
+		Settings2,
+		Ellipsis,
+		Check
 	} from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import Logo from '../../../Logo.svelte';
 	import { can, session, wsPath } from '#lib/session.svelte.js';
 	import { api } from '#lib/api.js';
@@ -377,135 +379,124 @@
 				</nav>
 			{/if}
 			<input
-				class="min-w-0 flex-1 truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0 sm:w-[min(36vw,340px)] sm:flex-none"
+				class="min-w-16 flex-1 truncate rounded-md border-0 bg-transparent px-1.5 py-1 text-[15px] font-semibold hover:bg-accent focus:bg-accent focus:ring-0"
 				value={ed.wf?.name}
 				disabled={!editable}
 				onchange={(e) => ed.rename(e.currentTarget.value)}
 				aria-label={t('Rename')}
 			/>
-			<Badge variant={published ? 'secondary' : 'outline'} class="hidden lg:inline-flex">
-				{#if published}<span class="size-1.5 rounded-full bg-success"></span>{/if}
-				{published ? t('Published') : t('Draft')}
-			</Badge>
-			<div class="hidden flex-1 sm:block"></div>
-			{#if editable}
-				<!-- editing the canvas -->
-				<div class="hidden items-center gap-0.5 sm:mr-2 sm:flex">
-					<SaveControl unsaved={ed.unsaved} saving={ed.saving} onsave={() => ed.save()} />
-					<span class="mx-1 h-5 w-px bg-border"></span>
-					<Tip text={`${t('Undo')} (Ctrl+Z)`}>
-						{#snippet trigger(tip)}<Button
-								variant="ghost"
-								size="icon-sm"
-								disabled={!ed.canUndo}
-								onclick={() => ed.undo()}
-								aria-label={t('Undo')}
-								{...tip}
-							>
-								<Undo2 />
-							</Button>{/snippet}
-					</Tip>
-					<Tip text={`${t('Redo')} (Ctrl+Shift+Z)`}>
-						{#snippet trigger(tip)}<Button
-								variant="ghost"
-								size="icon-sm"
-								disabled={!ed.canRedo}
-								onclick={() => ed.redo()}
-								aria-label={t('Redo')}
-								{...tip}
-							>
-								<Redo2 />
-							</Button>{/snippet}
-					</Tip>
+			<!-- What is done here, in words, most used first. What does not fit
+			     the width keeps its place in the "More" menu, never off the edge. -->
+			<div class="flex shrink-0 items-center gap-1.5">
+				{#if editable}
+					<SaveControl class="hidden sm:flex" unsaved={ed.unsaved} saving={ed.saving} onsave={() => ed.save()} />
+					<div class="hidden items-center xl:flex">
+						<Tip text={`${t('Undo')} (Ctrl+Z)`}>
+							{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" disabled={!ed.canUndo} onclick={() => ed.undo()} aria-label={t('Undo')} {...tip}>
+									<Undo2 />
+								</Button>{/snippet}
+						</Tip>
+						<Tip text={`${t('Redo')} (Ctrl+Shift+Z)`}>
+							{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" disabled={!ed.canRedo} onclick={() => ed.redo()} aria-label={t('Redo')} {...tip}>
+									<Redo2 />
+								</Button>{/snippet}
+						</Tip>
+					</div>
 					<Tip text={`${t('Add step')} (Tab)`}>
 						{#snippet trigger(tip)}<Button
-								variant="ghost"
+								variant="outline"
 								size="sm"
+								class="hidden sm:inline-flex"
 								onclick={() => ((paletteCtx = {}), (paletteOpen = true))}
 								aria-label={t('Add step')}
 								{...tip}
 							>
-								<Plus data-icon="inline-start" /><span class="hidden xl:inline">{t('Add step')}</span>
+								<Plus data-icon="inline-start" /><span class="hidden md:inline">{t('step.short')}</span>
 							</Button>{/snippet}
 					</Tip>
-				</div>
-				<!-- running it: test now, then publish and switch on -->
-				{#if ed.running}
-					<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()}>
-						<Square data-icon="inline-start" class="fill-current" /><span class="hidden md:inline">
-							{t('Stop')}
-						</span>
-					</Button>
-				{:else}
-					<Tip text={`${t('Test run')} (Ctrl+Enter)`}>
-						{#snippet trigger(tip)}<Button
-								variant="outline"
-								size="sm"
-								onclick={() => ed.run()}
-								disabled={empty}
-								{...tip}
-								aria-label={t('Test run')}
-							>
-								<Play data-icon="inline-start" /><span class="hidden md:inline">
-									{t('Test run')}
-								</span>
-							</Button>{/snippet}
-					</Tip>
-					<Tip text={t('check.tip')}>
-						{#snippet trigger(tip)}<Button
-								variant="ghost"
-								size="icon-sm"
-								onclick={() => ed.run(undefined, true)}
-								disabled={empty}
-								{...tip}
-								aria-label={t('Check run')}
-							>
-								<ListChecks />
-							</Button>{/snippet}
+					<!-- running it: test now, then publish and switch on -->
+					{#if ed.running}
+						<Button variant="secondary" size="sm" onclick={() => ed.stopExecution()} aria-label={t('Stop')}>
+							<Square data-icon="inline-start" class="fill-current" /><span class="hidden sm:inline">{t('Stop')}</span>
+						</Button>
+					{:else}
+						<Tip text={`${t('test.hint')} (Ctrl+Enter)`}>
+							{#snippet trigger(tip)}<Button variant="outline" size="sm" onclick={() => ed.run()} disabled={empty} {...tip} aria-label={t('Test run')}>
+									<Play data-icon="inline-start" /><span class="hidden sm:inline">{t('Test run')}</span>
+								</Button>{/snippet}
+						</Tip>
+					{/if}
+					{#if published}
+						<Tip text={ed.wf?.active ? t('active.on.hint') : t('active.off.hint')}>
+							{#snippet trigger(tip)}<label class="flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2 text-[13px] whitespace-nowrap" {...tip}>
+									<Switch checked={!!ed.wf?.active} onCheckedChange={(v) => ed.setActive(v)} aria-label={t('Active')} />
+									<span class="hidden sm:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
+								</label>{/snippet}
+						</Tip>
+					{/if}
+					<Tip text={!published ? t('publish.first.hint') : ed.dirty ? t('publish.again.hint') : t('publish.same.hint')}>
+						{#snippet trigger(tip)}<span {...tip} class="inline-flex">
+								<Button
+									size="sm"
+									variant={ed.dirty ? 'default' : 'ghost'}
+									class={ed.dirty ? '' : 'text-muted-foreground disabled:opacity-100'}
+									onclick={() => ed.publish()}
+									disabled={empty || !ed.dirty}
+									aria-label={ed.dirty ? (published ? t('Publish changes') : t('Publish')) : t('Published')}
+								>
+									{#if ed.dirty}<Upload data-icon="inline-start" />{:else}<Check data-icon="inline-start" />{/if}
+									<span class="hidden sm:inline">
+										{#if !ed.dirty}{t('Published')}{:else if published}<span class="lg:hidden">{t('Publish')}</span><span class="max-lg:hidden">{t('Publish changes')}</span>{:else}{t('Publish')}{/if}
+									</span>
+								</Button>
+							</span>{/snippet}
 					</Tip>
 				{/if}
-				{#if published}
-					<Tip text={ed.wf?.active ? t('active.on.hint') : t('active.off.hint')}>
-						{#snippet trigger(tip)}<label
-								class="flex h-8 items-center gap-2 rounded-md border px-2.5 text-[13px]"
-								{...tip}
-							>
-								<Switch
-									checked={!!ed.wf?.active}
-									onCheckedChange={(v) => ed.setActive(v)}
-									aria-label={t('Active')}
-								/>
-								<span class="hidden md:inline">{ed.wf?.active ? t('Active') : t('Inactive')}</span>
-							</label>{/snippet}
+				<ExecutionsMenu />
+				<DropdownMenu.Root>
+					<Tip text={t('More')}>
+						{#snippet trigger(tip)}
+							<!-- the tooltip sits on a wrapper: on the button its handlers would replace the menu's -->
+							<span {...tip} class="inline-flex">
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button {...props} variant="ghost" size="icon-sm" aria-label={t('More')}><Ellipsis /></Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+							</span>
+						{/snippet}
 					</Tip>
-				{/if}
-				<Tip text={published ? t('publish.again.hint') : t('publish.first.hint')}>
-					{#snippet trigger(tip)}<Button
-							size="sm"
-							variant={published ? 'outline' : 'default'}
-							onclick={() => ed.publish()}
-							disabled={empty}
-							aria-label={t('Publish')}
-							{...tip}
-						>
-							<Upload data-icon="inline-start" /><span class="hidden md:inline">{t('Publish')}</span>
-						</Button>{/snippet}
-				</Tip>
-			{/if}
-			<!-- about the workflow -->
-			<div class="hidden sm:block sm:w-2"></div>
-			<ExecutionsMenu />
-			<Tip text={t('wf.settings')}>
-				{#snippet trigger(tip)}<Button
-						{...tip}
-						variant="ghost"
-						size="icon-sm"
-						onclick={() => (settingsOpen = true)}
-						aria-label={t('wf.settings')}
-					>
-						<Settings2 />
-					</Button>{/snippet}
-			</Tip>
+					<DropdownMenu.Content align="end" class="w-72">
+						{#if editable}
+							<DropdownMenu.Group class="xl:hidden">
+								<DropdownMenu.Item disabled={!ed.canUndo} onclick={() => ed.undo()}>
+									<Undo2 />{t('Undo')}<DropdownMenu.Shortcut>Ctrl+Z</DropdownMenu.Shortcut>
+								</DropdownMenu.Item>
+								<DropdownMenu.Item disabled={!ed.canRedo} onclick={() => ed.redo()}>
+									<Redo2 />{t('Redo')}<DropdownMenu.Shortcut>Ctrl+Shift+Z</DropdownMenu.Shortcut>
+								</DropdownMenu.Item>
+							</DropdownMenu.Group>
+							<DropdownMenu.Separator class="xl:hidden" />
+							<DropdownMenu.Group>
+								<DropdownMenu.Item class="sm:hidden" onclick={() => ((paletteCtx = {}), (paletteOpen = true))}>
+									<Plus />{t('Add step')}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item disabled={empty || ed.running} onclick={() => ed.run(undefined, true)}>
+									<ListChecks />
+									<span>
+										<span class="block">{t('Check run')}</span>
+										<span class="block text-xs text-muted-foreground">{t('check.menu.hint')}</span>
+									</span>
+								</DropdownMenu.Item>
+							</DropdownMenu.Group>
+							<DropdownMenu.Separator />
+						{/if}
+						<DropdownMenu.Group>
+							<DropdownMenu.Item onclick={() => (settingsOpen = true)}><Settings2 />{t('wf.settings')}</DropdownMenu.Item>
+						</DropdownMenu.Group>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			</div>
 		</header>
 		{#if idle}
 			<div
@@ -514,6 +505,11 @@
 			>
 				<CircleAlert class="size-4 shrink-0 text-warning" />
 				<span class="min-w-0 flex-1">{published ? t('idle.inactive') : t('idle.draft')}</span>
+				{#if editable && !empty}
+					<Button size="sm" variant="outline" class="shrink-0 bg-background" onclick={() => (published ? ed.setActive(true) : ed.publish())}>
+						{published ? t('Switch on') : t('Publish')}
+					</Button>
+				{/if}
 
 			</div>
 		{/if}

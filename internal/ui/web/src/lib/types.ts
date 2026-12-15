@@ -15,7 +15,7 @@ export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray']
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNote[] }
 export interface Workflow {
 	id: string; workspaceId: string; projectId: string; folderId: string; name: string; description: string; graph: Graph; revision: number;
-	active: boolean; publishedVersionId: string | null; createdAt: string; updatedAt: string;
+	active: boolean; publishedVersionId: string | null; publishedRevision: number; createdAt: string; updatedAt: string;
 	/** Workflow called (at its "When a workflow fails" step) when a run fails; "" for none. */
 	errorWorkflowId?: string;
 }

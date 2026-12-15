@@ -18,7 +18,7 @@ func (r *workflowRow) toDomain() domain.Workflow {
 		g.Edges = []domain.Edge{}
 	}
 	return domain.Workflow{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, FolderID: r.FolderID, Name: r.Name, Description: r.Description,
-		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID, ErrorWorkflowID: r.ErrorWorkflowID,
+		Graph: g, Revision: r.Revision, Active: r.Active, PublishedVersionID: r.PublishedVersionID, PublishedRevision: r.PublishedRevision, ErrorWorkflowID: r.ErrorWorkflowID,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
@@ -176,7 +176,7 @@ func (s *Store) PublishWorkflow(ctx context.Context, wf domain.Workflow, message
 			return err
 		}
 		_, err := tx.NewUpdate().Model((*workflowRow)(nil)).Set("published_version_id = ?", v.ID).
-			Where("id = ?", wf.ID).Exec(ctx)
+			Set("published_revision = ?", wf.Revision).Where("id = ?", wf.ID).Exec(ctx)
 		return err
 	})
 	return v, err

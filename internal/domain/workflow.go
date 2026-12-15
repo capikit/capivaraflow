@@ -19,6 +19,9 @@ type Workflow struct {
 	Revision           int     `json:"revision"`
 	Active             bool    `json:"active"`
 	PublishedVersionID *string `json:"publishedVersionId"`
+	// PublishedRevision is the draft's Revision when it was last published:
+	// a different Revision means there are changes not published yet.
+	PublishedRevision int `json:"publishedRevision"`
 	// ErrorWorkflowID names the workflow called (at its trigger.error step)
 	// when a run of this one fails; empty: none.
 	ErrorWorkflowID string    `json:"errorWorkflowId"`

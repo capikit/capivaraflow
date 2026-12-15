@@ -335,7 +335,8 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 	s.auditWorkflow(r, "workflow.publish", *wf, map[string]any{"version": v.Number, "message": message})
 	s.reloadTriggers()
 	wf.PublishedVersionID = &v.ID
-	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active})
+	wf.PublishedRevision = wf.Revision
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active, "revision": wf.Revision})
 	return v, nil
 }
 
