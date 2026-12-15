@@ -114,9 +114,9 @@ manifests:
 
 # Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with llmflow backup restore
 backup:
-  # when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off
+  # when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or llmflow ctl backups settings change it afterwards
   schedule: 0 3 * * *
-  # backups kept; older ones are deleted after each new one
+  # backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)
   keep: 7
   # folder for backups (empty: data_dir/backups); another disk is safer
   dir: ""
