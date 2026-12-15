@@ -25,7 +25,8 @@
 		Copy,
 		ChevronUp,
 		ChevronDown,
-		Rows3
+		Rows3,
+		X
 	} from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
@@ -72,7 +73,10 @@
 	let layersOpen = $state(false);
 	let panelTab = $state('content');
 	let device = $state<'desktop' | 'tablet' | 'phone'>('desktop');
-	const wide = new MediaQuery('min-width: 1024px');
+	// From this width on the inspector sits beside the canvas; below it, it is
+	// docked under the canvas. Either way the element being edited stays in view.
+	const wide = new MediaQuery('min-width: 768px');
+	let tall = $state(false);
 	const roomy = new MediaQuery('min-width: 1280px');
 	const history = new History();
 	const rid = () => Math.random().toString(36).slice(2, 10);
@@ -103,6 +107,18 @@
 	const editable = $derived(can('edit'));
 	/** What the side panel is about. */
 	const focus = $derived(block ? 'block' : section ? 'section' : 'page');
+
+	// Selecting something (in the layers, or when the docked panel opens and
+	// the canvas shrinks) brings it into view.
+	$effect(() => {
+		const id = selected;
+		const sec = sectionId;
+		if (!id && !sec) return;
+		requestAnimationFrame(() => {
+			const el = document.querySelector(id ? `[data-block="${id}"]` : `[data-section="${sec}"]`);
+			el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		});
+	});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function changed(record = true) {
@@ -544,25 +560,21 @@
 				</div>
 			</main>
 			{#if wide.current && editable}
-				<aside class="w-80 shrink-0 overflow-y-auto border-l p-4">{@render inspector()}</aside>
+				<aside class="w-72 shrink-0 overflow-y-auto border-l p-4 lg:w-80">{@render inspector()}</aside>
 			{/if}
 		</div>
+		{#if !wide.current && editable && (block || section)}
+			<!-- Small screens: docked under the canvas, which stays visible and usable. -->
+			<aside class="flex shrink-0 flex-col border-t bg-background {tall ? 'h-[70dvh]' : 'h-[42dvh]'}" aria-label={t('Block settings')}>
+				<div class="flex shrink-0 items-center justify-end gap-1 border-b px-2 py-1">
+					{@render iconButton(tall ? t('Smaller panel') : t('Larger panel'), tall ? ChevronDown : ChevronUp, () => (tall = !tall))}
+					{@render iconButton(t('Close'), X, () => (selected = sectionId = ''))}
+				</div>
+				<div class="min-h-0 flex-1 overflow-y-auto p-4">{@render inspector()}</div>
+			</aside>
+		{/if}
 	{/if}
 </div>
-
-{#if !wide.current && editable}
-	<Sheet.Root
-		open={!!block || !!section}
-		onOpenChange={(o) => {
-			if (!o) selected = sectionId = '';
-		}}
-	>
-		<Sheet.Content side="bottom" class="max-h-[80dvh] overflow-y-auto p-4">
-			<Sheet.Header class="sr-only"><Sheet.Title>{t('Block settings')}</Sheet.Title></Sheet.Header>
-			{@render inspector()}
-		</Sheet.Content>
-	</Sheet.Root>
-{/if}
 
 {#if !roomy.current && editable}
 	<Sheet.Root bind:open={layersOpen}>

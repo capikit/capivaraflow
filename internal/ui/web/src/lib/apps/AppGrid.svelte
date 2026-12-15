@@ -100,6 +100,7 @@
 			class={cn('app-block relative', editable && 'outline-offset-2', editable && selected === b.id && 'outline-2 outline-ring', editable && hiddenOn(b.style, device) && 'opacity-35')}
 			style="{sized.includes(b.type) || b.type === 'gauge' ? `height: ${Math.min(b.h, 9) * ROW + (Math.min(b.h, 9) - 1) * 12}px;` : b.type === 'spacer' ? `height: ${b.h * 20}px;` : ''} {blockStyle(b.style)}"
 			{...attrs(b)}
+			data-block={b.id}
 		>
 			<BlockView {slug} block={b} {version} {query} />
 			{#if editable}
@@ -131,6 +132,7 @@
 			)}
 			style="grid-column: {b.x + 1} / span {b.w}; grid-row: {b.y + 1} / span {b.h}; {blockStyle(b.style)}"
 			{...attrs(b)}
+			data-block={b.id}
 		>
 			<div class="size-full overflow-hidden">
 				<BlockView {slug} block={b} {version} {query} />

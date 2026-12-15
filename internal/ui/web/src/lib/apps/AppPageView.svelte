@@ -71,6 +71,7 @@
 				editable && hiddenOn(sec.style, screen) && 'opacity-40'
 			)}
 			style={sectionStyle(sec.style)}
+			data-section={sec.id}
 			onclick={editable
 				? (e) => {
 						// A click on the band itself (not on a block) selects the section.

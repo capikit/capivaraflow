@@ -1436,4 +1436,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'nav.history.d': ['Every run of every workflow, and who changed what', 'Cada execução de cada fluxo, e quem mudou o quê', 'Cada ejecución de cada flujo, y quién cambió qué'],
 	'history.activity.body': ['Who changed, ran or published what in this workspace, newest first.', 'Quem alterou, executou ou publicou o quê neste workspace, do mais recente ao mais antigo.', 'Quién cambió, ejecutó o publicó qué en este espacio, de lo más reciente a lo más antiguo.'],
 	'audit.other': ['did “{action}” on', 'fez “{action}” em', 'hizo “{action}” en'],
+	'Smaller panel': ['Smaller panel', 'Painel menor', 'Panel más pequeño'],
+	'Larger panel': ['Larger panel', 'Painel maior', 'Panel más grande'],
 };
