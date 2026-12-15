@@ -624,6 +624,7 @@
 							<ToggleGroup.Root
 								type="single"
 								variant="outline"
+								orientation="vertical"
 								value={app.access}
 								onValueChange={(v) => {
 									if (v && app) {
@@ -631,15 +632,15 @@
 										changed();
 									}
 								}}
-								class="w-full flex-wrap"
+								class="w-full"
 							>
-								<ToggleGroup.Item value="internal" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
+								<ToggleGroup.Item value="internal" class="w-full justify-start">
 									<Lock />{t('Members only')}
 								</ToggleGroup.Item>
-								<ToggleGroup.Item value="restricted" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
+								<ToggleGroup.Item value="restricted" class="w-full justify-start">
 									<Link2 />{t('Personal links')}
 								</ToggleGroup.Item>
-								<ToggleGroup.Item value="public" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
+								<ToggleGroup.Item value="public" class="w-full justify-start">
 									<Globe />{t('Anyone with the link')}
 								</ToggleGroup.Item>
 							</ToggleGroup.Root>
