@@ -577,6 +577,20 @@ and :443 in front of its Ingress rules:
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
   max-age. An application that wants it sends the header itself (the proxy passes it on).
 
+#### HTTPS on a private network (`internal/dnscert`, `app/dnscert.go`)
+
+`dnscert.Manager` keeps one wildcard certificate for a name at a DNS service, proved
+with ACME DNS-01 through `golang.org/x/crypto/acme` (no extra dependency). A `Provider`
+(DuckDNS, deSEC) writes the address and the `_acme-challenge` TXT record; the name and
+its wildcard are authorized one after the other because DuckDNS holds a single TXT value.
+Before telling the CA, the manager asks the zone's own name servers for the record. The
+settings live in the instance setting `https.dns` (token sealed by the vault), the
+account key and certificate in `data_dir/acme`. The router takes the manager as
+`TLSOptions.Private`: covered hosts get that certificate, are left out of the HTTP-01
+requests, and the name itself is one llmflow's pages answer at. `app.dualListener` makes
+llmflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
+See [security.md](security.md#https-on-a-private-network-dns-challenge).
+
 ### Jobs (`internal/jobs`)
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until

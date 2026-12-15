@@ -207,3 +207,46 @@ func TestRouteTLSNormalize(t *testing.T) {
 		t.Fatal("an unknown tls mode should fail")
 	}
 }
+
+type fakePrivate struct{ cert *tls.Certificate }
+
+func (fakePrivate) Domain() string { return "home.duckdns.org" }
+func (fakePrivate) Covers(h string) bool {
+	return h == "home.duckdns.org" || h == "shop.home.duckdns.org"
+}
+func (fakePrivate) Ready() bool { return true }
+func (f fakePrivate) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return f.cert, nil
+}
+func (fakePrivate) CertStatus() domain.CertStatus { return domain.CertStatus{State: "issued"} }
+
+// The DNS certificate serves its name and the names right under it, and its
+// name is one llmflow's own pages answer at; other names are untouched.
+func TestPrivateCertificate(t *testing.T) {
+	want := &tls.Certificate{}
+	r := &Router{}
+	r.SetTLS(TLSOptions{Private: fakePrivate{cert: want}, HTTPS: true})
+	r.routes = []domain.Route{{Host: "shop.home.duckdns.org"}, {Host: "other.example.com"}}
+	for _, h := range []string{"home.duckdns.org", "shop.home.duckdns.org"} {
+		if got, err := r.GetCertificate(&tls.ClientHelloInfo{ServerName: h}); err != nil || got != want {
+			t.Fatalf("%s: %v", h, err)
+		}
+	}
+	if _, err := r.GetCertificate(&tls.ClientHelloInfo{ServerName: "other.example.com"}); err == nil {
+		t.Fatal("a name outside the DNS certificate got one")
+	}
+	if got := r.autoHosts(); len(got) != 1 || got[0] != "other.example.com" {
+		t.Fatalf("names asked from the CA over HTTP: %v", got)
+	}
+	if !r.publicAllowed(httptest.NewRequest("GET", "https://home.duckdns.org/settings", nil)) {
+		t.Fatal("llmflow's pages are not served at the DNS name")
+	}
+	if st := r.TLSStatus(domain.Route{Host: "shop.home.duckdns.org"}); st == nil || st.State != "issued" {
+		t.Fatalf("route status: %+v", st)
+	}
+	rec := httptest.NewRecorder()
+	r.PublicHTTP(http.NotFoundHandler()).ServeHTTP(rec, httptest.NewRequest("GET", "http://home.duckdns.org/x", nil))
+	if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != "https://home.duckdns.org/x" {
+		t.Fatalf("redirect: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+}

@@ -55,8 +55,9 @@ func (c vaultCache) Delete(ctx context.Context, name string) error { return c.di
 
 // setupRouteTLS configures the router for the public listeners and returns
 // the ACME manager (nil when automatic HTTPS is off).
-func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
-	opts := routing.TLSOptions{UIHost: a.Cfg.PublicHost, HTTPS: a.Cfg.HTTPSAddr != ""}
+func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.Certs {
+	a.DNSCert = a.setupDNSCert(ctx)
+	opts := routing.TLSOptions{UIHost: a.Cfg.PublicHost, HTTPS: a.Cfg.HTTPSAddr != "", Private: a.DNSCert}
 	if _, port, err := net.SplitHostPort(a.Cfg.HTTPSAddr); err == nil {
 		opts.HTTPSPort = port
 	}
@@ -81,32 +82,11 @@ func (a *App) setupRouteTLS(certs *certReloader) *routing.Certs {
 func (a *App) publicServers(handler http.Handler) ([]*http.Server, error) {
 	var out []*http.Server
 	start := func(addr string, h http.Handler, tlsCfg *tls.Config) error {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			if errors.Is(err, syscall.EACCES) {
-				return fmt.Errorf("listen on %s: %w (ports below 1024 need CAP_NET_BIND_SERVICE; the installer can grant it)", addr, err)
-			}
-			return fmt.Errorf("listen on %s: %w", addr, err)
+		srv, err := a.listenPublic(addr, h, tlsCfg)
+		if err == nil {
+			out = append(out, srv)
 		}
-		srv := &http.Server{Handler: h, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
-		out = append(out, srv)
-		scheme := "http://"
-		if tlsCfg != nil {
-			scheme = "https://"
-		}
-		a.Log.Info("public listener for routes", "url", scheme+ln.Addr().String())
-		go func() {
-			var err error
-			if tlsCfg != nil {
-				err = srv.ServeTLS(ln, "", "")
-			} else {
-				err = srv.Serve(ln)
-			}
-			if err != nil && !errors.Is(err, http.ErrServerClosed) {
-				a.Log.Error("public listener stopped", "addr", addr, "error", err)
-			}
-		}()
-		return nil
+		return err
 	}
 	if a.Cfg.HTTPSAddr != "" {
 		if err := start(a.Cfg.HTTPSAddr, a.Routes.PublicHTTPS(handler), a.Routes.PublicTLSConfig()); err != nil {
@@ -122,4 +102,33 @@ func (a *App) publicServers(handler http.Handler) ([]*http.Server, error) {
 		}
 	}
 	return out, nil
+}
+
+// listenPublic binds addr and serves h on it, over TLS with tlsCfg.
+func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*http.Server, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if errors.Is(err, syscall.EACCES) {
+			return nil, fmt.Errorf("listen on %s: %w (ports below 1024 need CAP_NET_BIND_SERVICE; the installer can grant it)", addr, err)
+		}
+		return nil, fmt.Errorf("listen on %s: %w", addr, err)
+	}
+	srv := &http.Server{Handler: h, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	scheme := "http://"
+	if tlsCfg != nil {
+		scheme = "https://"
+	}
+	a.Log.Info("public listener for routes", "url", scheme+ln.Addr().String())
+	go func() {
+		var err error
+		if tlsCfg != nil {
+			err = srv.ServeTLS(ln, "", "")
+		} else {
+			err = srv.Serve(ln)
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			a.Log.Error("public listener stopped", "addr", addr, "error", err)
+		}
+	}()
+	return srv, nil
 }

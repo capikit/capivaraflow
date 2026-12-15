@@ -3,6 +3,7 @@
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
+	import HttpsPanel from '#lib/https/HttpsPanel.svelte';
 	import BackupsPanel from '#lib/backup/BackupsPanel.svelte';
 	import ManifestsPanel from '#lib/manifests/ManifestsPanel.svelte';
 	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
@@ -475,6 +476,8 @@
 			{@render section(t('Invites'), t('invite.section.body'), invitesPanel, 'invites')}
 			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
 			{@render section(t('Updates'), t('update.body'), updatePanel)}
+			{#snippet httpsPanel()}<HttpsPanel />{/snippet}
+			{@render section(t('HTTPS on a private network'), t('https.body'), httpsPanel, 'https')}
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}

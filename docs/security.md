@@ -143,6 +143,46 @@ The choices that matter for safety:
 - With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
   for `tls.*`, because the local `address:port` may still be plain HTTP).
 
+
+## HTTPS on a private network (DNS challenge)
+
+A server that is only reachable inside a private network (a home, an office, behind
+CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
+certificate. Settings → *HTTPS on a private network* (`llmflow ctl https`,
+`/api/v1/https`; instance administrators) does it through DNS instead:
+
+- The administrator has an account at a DNS service llmflow can write to: **DuckDNS**
+  (free names under `duckdns.org`) or **deSEC** (a domain hosted there). They give
+  llmflow the name and the account's token.
+- llmflow points the name (and every name right under it) at the server's private
+  address, follows that address when it changes, and proves the name to the CA with a
+  TXT record (ACME DNS-01). Only outgoing HTTPS and DNS are needed: nothing has to be
+  reachable from the internet.
+- One certificate covers the name and `*.name`, so routes and apps can use names like
+  `shop.my-home.duckdns.org` without another request. It is renewed when a third of its
+  life is left; failures back off from 5 minutes to 12 hours.
+- llmflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
+  them apart), so `https://name:7731` works the moment the certificate exists; plain
+  requests for the name are redirected to HTTPS. When no public listener is configured
+  and llmflow may bind them, ports 443 and 80 are opened too, and the address needs no
+  port.
+
+What to know:
+
+- **The token** can change every record of that name (DuckDNS: of the whole account).
+  It is sealed by the vault (scope `system:acme`), never returned by the API and never
+  logged; DuckDNS takes it in the request address, so request errors are reported
+  without the address.
+- **The name is public**: certificates are listed in public transparency logs, and the
+  DNS answers with the private address. Neither gives access, but the name and the
+  address are not secrets.
+- **It does not expose the server.** The name works where the private address is
+  reachable: the same network or a VPN.
+- **DNS rebind protection**: some routers drop public names that point at private
+  addresses. The panel says when this server's own DNS does not answer the name.
+- Turning it on accepts the CA's subscriber agreement, as `acme.enabled` does; the CA
+  is `acme.directory` (Let's Encrypt by default; use the staging directory to try).
+
 ## Authorization
 
 Workspace roles and their actions (`domain/user.go`):

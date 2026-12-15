@@ -122,6 +122,7 @@ internal/oci            OCI image registry client and layered image store (pull,
 internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
+internal/dnscert        HTTPS on a private network: a name at a DNS service (DuckDNS, deSEC) pointed at the server and a wildcard certificate proved through DNS (ACME DNS-01); internal/app/dnscert.go wires it (one port for HTTP and HTTPS)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow; retry.go: retries with back-off; concurrency.go: overlapping scheduled runs (skip, queue, replace)
 internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start; registry.go: the registry connection (login) each image pull uses
 internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches

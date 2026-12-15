@@ -25,6 +25,7 @@ import (
 	"llmflow/internal/autodeploy"
 	"llmflow/internal/backup"
 	"llmflow/internal/crypto"
+	"llmflow/internal/dnscert"
 	"llmflow/internal/domain"
 	"llmflow/internal/engine"
 	"llmflow/internal/eventbus"
@@ -67,6 +68,8 @@ type Deps struct {
 	Updates *update.Checker
 	// Backups makes copies of the whole server (nil: not available).
 	Backups *backup.Manager
+	// HTTPS keeps the certificate proved through DNS (nil: not available).
+	HTTPS *dnscert.Manager
 	// Manifests applies the manifests folder (nil: turned off).
 	Manifests *autodeploy.Watcher
 	// MCP serves /mcp for external agents; MCPOrigins lists browser origins
@@ -167,6 +170,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.signedIn(s.requestUpdate))
 			r.Get("/manifests", s.listManifests)
+			r.Get("/https", s.getHTTPS)
+			r.Put("/https", s.saveHTTPS)
+			r.Delete("/https", s.disableHTTPS)
+			r.Post("/https/renew", s.renewHTTPS)
 			r.Get("/backups", s.listBackups)
 			r.Post("/backups", s.createBackup)
 			r.Put("/backups/settings", s.saveBackupSettings)

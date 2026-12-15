@@ -4,11 +4,13 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"llmflow/internal/autodeploy"
 	"llmflow/internal/backup"
+	"llmflow/internal/dnscert"
 	"llmflow/internal/domain"
 	"log/slog"
 	"net"
@@ -16,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"llmflow/internal/agent"
@@ -73,6 +76,16 @@ type App struct {
 	Events *events.Recorder
 	// Backups makes copies of the whole server, on a schedule or on request.
 	Backups *backup.Manager
+	// DNSCert keeps the certificate proved through DNS (HTTPS on a private
+	// network); set when the server starts.
+	DNSCert *dnscert.Manager
+
+	// Ports 443 and 80 opened for the DNS name (see privateListeners).
+	privMu        sync.Mutex
+	privTried     bool
+	privPort      string
+	privServers   []*http.Server
+	publicHandler http.Handler
 }
 
 // NewLogger builds the process logger.
@@ -252,7 +265,7 @@ func (a *App) Run(ctx context.Context) error {
 			return err
 		}
 	}
-	acmeCerts := a.setupRouteTLS(certs)
+	acmeCerts := a.setupRouteTLS(ctx, certs)
 	if err := a.Routes.Reload(ctx); err != nil {
 		a.Log.Warn("routes: load", "error", err)
 	}
@@ -295,7 +308,7 @@ func (a *App) Run(ctx context.Context) error {
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
-		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
+		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
 	handler := a.Routes.Wrap(apiSrv.Handler())
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API
@@ -303,7 +316,7 @@ func (a *App) Run(ctx context.Context) error {
 	go a.keepCtlFile(ctx, certs != nil)
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
-		Handler:           handler,
+		Handler:           a.httpsRedirect(handler),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -314,6 +327,23 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	if acmeCerts != nil {
 		go acmeCerts.Run(ctx)
+	}
+	a.privMu.Lock()
+	a.publicHandler = handler
+	a.privMu.Unlock()
+	a.privateListeners()
+	go a.DNSCert.Run(ctx)
+	// Without a certificate of its own, llmflow's port answers HTTP and
+	// HTTPS: the DNS certificate, when there is one, serves the second.
+	var mainLn net.Listener
+	if certs == nil {
+		ln, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			stopEngine()
+			return fmt.Errorf("listen on %s: %w", srv.Addr, err)
+		}
+		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: a.DNSCert.GetCertificate, NextProtos: []string{"h2", "http/1.1"}}
+		mainLn = newDualListener(ln, srv.TLSConfig)
 	}
 	scheme := "http://"
 	if certs != nil {
@@ -326,7 +356,7 @@ func (a *App) Run(ctx context.Context) error {
 		if certs != nil {
 			err = srv.ListenAndServeTLS("", "")
 		} else {
-			err = srv.ListenAndServe()
+			err = srv.Serve(mainLn)
 		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
@@ -343,6 +373,9 @@ func (a *App) Run(ctx context.Context) error {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	close(closing)
+	a.privMu.Lock()
+	public = append(public, a.privServers...)
+	a.privMu.Unlock()
 	for _, p := range public {
 		_ = p.Shutdown(shutCtx)
 	}

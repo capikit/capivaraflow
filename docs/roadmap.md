@@ -32,7 +32,7 @@ private registries, and images kept to the workspaces that may have them.
 ### 2. Infrastructure
 
 Done: applications (replicas, probes, rolling updates, rollback, restart with
-back-off, secrets and files), routes with TLS (own certificates and ACME), jobs
+back-off, secrets and files), routes with TLS (own certificates, ACME, and a DNS-proved wildcard certificate for servers on a private network), jobs
 (schedule, retries, concurrency policy), volumes, events, quotas, backups, the
 manifests folder, `apply` with a dry run, check runs of workflows with a plan (what
 each infrastructure step would change), service install through `llmflow service`.

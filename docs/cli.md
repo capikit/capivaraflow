@@ -60,6 +60,7 @@ remote host. The client never follows a redirect to another host with the token.
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`) and jobs (`job:`) images (`image:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
 | `delete workflow NAME` | asks to type the name, or `--yes` |
 | `explain workflow\|app\|table\|application\|image\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `https`, `https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `https renew`, `https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument |
 | `backups`, `backups create\|download NAME\|delete NAME`, `backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with llmflow stopped: `llmflow backup restore FILE` |
 | `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
 

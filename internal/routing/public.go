@@ -20,6 +20,10 @@ type TLSOptions struct {
 	// ACME issues certificates for routes with tls auto; nil when automatic
 	// HTTPS is off.
 	ACME *Certs
+	// Private is the certificate proved through DNS for a name on a private
+	// network and the names right under it; nil without one. Its name is
+	// also one llmflow's own pages answer at.
+	Private PrivateCerts
 	// UIHost is llmflow's own domain on the public listeners; empty keeps
 	// llmflow's pages off them (they stay on address:port).
 	UIHost string
@@ -27,6 +31,35 @@ type TLSOptions struct {
 	// its port (443 leaves it out of redirects).
 	HTTPS     bool
 	HTTPSPort string
+}
+
+// PrivateCerts is the wildcard certificate kept by internal/dnscert.
+type PrivateCerts interface {
+	Domain() string
+	Covers(host string) bool
+	Ready() bool
+	GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error)
+	CertStatus() domain.CertStatus
+}
+
+// private reports whether the DNS certificate is the one for host. Called
+// with r.mu held.
+func (r *Router) private(host string) bool {
+	return r.tls.Private != nil && r.tls.Private.Covers(host)
+}
+
+// ui reports whether host is one llmflow's own pages answer at on the
+// public listeners. Called with r.mu held.
+func (r *Router) ui(host string) bool {
+	return host != "" && (host == r.tls.UIHost || (r.tls.Private != nil && host == r.tls.Private.Domain()))
+}
+
+// SetHTTPS records that the public HTTPS listener runs on port, for
+// redirects, when it was started after SetTLS.
+func (r *Router) SetHTTPS(port string) {
+	r.mu.Lock()
+	r.tls.HTTPS, r.tls.HTTPSPort = true, port
+	r.mu.Unlock()
 }
 
 // SetTLS configures certificates and the public listeners. Call it before
@@ -47,7 +80,7 @@ func (r *Router) autoHosts() []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(h string) {
-		if h != "" && !seen[h] && !r.manualCovers(h) {
+		if h != "" && !seen[h] && !r.manualCovers(h) && !r.private(h) {
 			seen[h] = true
 			out = append(out, h)
 		}
@@ -88,7 +121,11 @@ func (r *Router) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, e
 	host := normHost(hello.ServerName)
 	mode, known := r.hostMode(host)
 	covered := r.manualCovers(host)
+	private := !covered && r.private(host) && mode != domain.TLSManual
 	r.mu.RUnlock()
+	if private && !isChallenge(hello) {
+		return o.Private.GetCertificate(hello)
+	}
 	if o.ACME != nil && (isChallenge(hello) || (known && mode == domain.TLSAuto && !covered)) {
 		return o.ACME.GetCertificate(hello)
 	}
@@ -108,7 +145,7 @@ func (r *Router) hostMode(host string) (string, bool) {
 	if host == "" {
 		return "", false
 	}
-	if host == r.tls.UIHost {
+	if r.ui(host) {
 		return domain.TLSAuto, true
 	}
 	mode, known := "", false
@@ -152,6 +189,10 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 	if leaf != nil && leaf.VerifyHostname(rt.Host) == nil {
 		return manual()
 	}
+	if o.Private != nil && o.Private.Covers(rt.Host) {
+		st := o.Private.CertStatus()
+		return &st
+	}
 	if o.ACME == nil {
 		return &domain.CertStatus{State: "disabled"}
 	}
@@ -185,9 +226,10 @@ func (r *Router) PublicHTTP(next http.Handler) http.Handler {
 		}
 		r.mu.RLock()
 		mode, _ := r.hostMode(normHost(req.Host))
+		private := r.private(normHost(req.Host)) && r.tls.Private.Ready()
 		// Redirect only when the HTTPS listener can present a certificate
 		// for the host; otherwise the visitor would get a TLS error.
-		https := r.tls.HTTPS && (mode == domain.TLSAuto && r.tls.ACME != nil || r.tls.Manual != nil)
+		https := r.tls.HTTPS && (mode == domain.TLSAuto && (r.tls.ACME != nil || private) || r.tls.Manual != nil)
 		port := r.tls.HTTPSPort
 		r.mu.RUnlock()
 		if mode == domain.TLSOff || !https {
@@ -219,7 +261,7 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 	if host == "" {
 		return false
 	}
-	if host == r.tls.UIHost {
+	if r.ui(host) {
 		return true
 	}
 	for _, rt := range r.routes {
