@@ -125,6 +125,12 @@ func (d *duckDNS) update(ctx context.Context, extra url.Values) error {
 	return nil
 }
 
+// settle is how long to wait after DuckDNS's servers show a new TXT value:
+// they do not all change at once, and the CA asks from several places. The
+// second proof of a certificate (the wildcard) replaces the value of the
+// first, so an early question still finds the old one.
+func (d *duckDNS) settle() time.Duration { return 45 * time.Second }
+
 func (d *duckDNS) SetAddress(ctx context.Context, ip string) error {
 	return d.update(ctx, url.Values{"ip": {ip}})
 }

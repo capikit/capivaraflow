@@ -146,6 +146,12 @@ func (m *Manager) authorize(ctx context.Context, client *acme.Client, authzURL, 
 	if err := m.propagated(ctx, "_acme-challenge."+name, value); err != nil {
 		return err
 	}
+	// Some services take a while to answer the same on every server.
+	if s, ok := p.(interface{ settle() time.Duration }); ok {
+		if err := sleep(ctx, s.settle()); err != nil {
+			return err
+		}
+	}
 	if _, err := client.Accept(ctx, chal); err != nil {
 		return fmt.Errorf("challenge: %w", err)
 	}
@@ -182,6 +188,7 @@ func waitTXT(ctx context.Context, fqdn, value string) error {
 	servers := authoritative(ctx, fqdn)
 	deadline := time.Now().Add(3 * time.Minute)
 	blind := time.Now().Add(40 * time.Second)
+	steady := 0
 	for {
 		seen, reached := 0, 0
 		for _, ns := range servers {
@@ -203,8 +210,15 @@ func waitTXT(ctx context.Context, fqdn, value string) error {
 				}
 			}
 		}
+		// One answer is not enough: a service with several servers behind
+		// one name can show the new value and then an old one again. The
+		// value has to be there three times in a row.
 		if reached > 0 && seen == reached {
-			return sleep(ctx, 3*time.Second)
+			if steady++; steady >= 3 {
+				return nil
+			}
+		} else {
+			steady = 0
 		}
 		if (reached == 0 && time.Now().After(blind)) || time.Now().After(deadline) {
 			return nil
