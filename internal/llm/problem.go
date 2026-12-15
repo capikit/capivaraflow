@@ -12,8 +12,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
 
-// ErrNoModel says a provider with many models has none chosen: picking one
-// for the user would land on whatever its list happens to start with.
+// ErrNoModel says no model was chosen and none could be picked for the
+// user: the provider's list could not be read or holds no chat model.
 var ErrNoModel = errors.New("no model chosen for this provider")
 
 // SilentError says a provider accepted a call and then sent nothing for

@@ -25,6 +25,7 @@
 		PanelLeftClose
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Command from '#lib/components/ui/command/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
@@ -183,6 +184,19 @@
 			models[id] = 'error';
 		}
 	}
+	// The provider whose models are being chosen, in a window with a search.
+	let modelsOf = $state('');
+	let modelsOpen = $state(false);
+	const modelsProvider = $derived(session.providers.find((x) => x.id === modelsOf));
+	function openModels(id: string) {
+		modelsOf = id;
+		modelsOpen = true;
+		loadModels(id);
+	}
+	function chooseModel(model = '') {
+		setProvider(modelsOf, model);
+		modelsOpen = false;
+	}
 	// Ticks while a retry waits, for its countdown.
 	let now = $state(Date.now());
 	$effect(() => {
@@ -216,6 +230,44 @@
 		localStorage.setItem('capivaraflow.model', model);
 	}
 </script>
+
+<Command.Dialog
+	bind:open={modelsOpen}
+	title={t('chat.models.of', { name: modelsProvider?.name ?? '' })}
+	description={t('Search models')}
+	class="sm:max-w-lg"
+>
+	{@const list = models[modelsOf]}
+	<Command.Input placeholder={t('Search models')} />
+	<Command.List class="max-h-[60dvh]">
+		<Command.Empty>{t('chat.models.none')}</Command.Empty>
+		<Command.Item value="default" onSelect={() => chooseModel()}>
+			<span class="min-w-0 flex-1">
+				{t('Default')}
+				<span class="block text-xs break-all text-muted-foreground">
+					{modelsProvider?.defaultModel || t('chat.model.auto')}
+				</span>
+			</span>
+			{#if provider?.id === modelsOf && !ed.model}<Check class="size-4 shrink-0" />{/if}
+		</Command.Item>
+		{#if list === 'loading'}
+			<Command.Loading>
+				<span class="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+					<Loader class="size-4 animate-spin" />{t('Loading')}…
+				</span>
+			</Command.Loading>
+		{:else if list === 'error'}
+			<p class="px-3 py-2 text-sm text-muted-foreground">{t('chat.models.error')}</p>
+		{:else if list}
+			{#each list.filter((m) => m !== modelsProvider?.defaultModel) as m (m)}
+				<Command.Item value={m} onSelect={() => chooseModel(m)}>
+					<span class="min-w-0 flex-1 break-all">{m}</span>
+					{#if provider?.id === modelsOf && ed.model === m}<Check class="size-4 shrink-0" />{/if}
+				</Command.Item>
+			{/each}
+		{/if}
+	</Command.List>
+</Command.Dialog>
 
 {#snippet toolLine(p: Part, live?: string)}
 	{@const r = p.id ? results.get(p.id) : undefined}
@@ -602,41 +654,17 @@
 										</span>
 									</DropdownMenu.Item>
 								{:else}
-									{@const list = models[p.id]}
-									<DropdownMenu.Sub onOpenChange={(o) => o && loadModels(p.id)}>
-										<DropdownMenu.SubTrigger>
-											<span class="flex-1 truncate">
-												{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
-													{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
-												</span>
+									<!-- The models open in a window of their own with a search box: a
+									     list beside the menu does not fit a phone, nor their long names. -->
+									<DropdownMenu.Item onclick={() => openModels(p.id)}>
+										<span class="min-w-0 flex-1 truncate">
+											{p.name}<span class="ml-1.5 text-xs text-muted-foreground">
+												{provider?.id === p.id && ed.model ? ed.model : p.defaultModel}
 											</span>
-											{#if provider?.id === p.id}<Check class="size-4" />{/if}
-										</DropdownMenu.SubTrigger>
-										<DropdownMenu.SubContent class="max-h-80 w-60 overflow-y-auto">
-											<DropdownMenu.Item onclick={() => setProvider(p.id)}>
-												<span class="flex-1 truncate">
-													{t('Default')}<span class="ml-1.5 text-xs text-muted-foreground">
-														{p.defaultModel}
-													</span>
-												</span>
-												{#if provider?.id === p.id && !ed.model}<Check class="size-4" />{/if}
-											</DropdownMenu.Item>
-											{#if list === 'loading'}
-												<DropdownMenu.Item disabled>
-													<Loader class="size-4 animate-spin" />{t('Loading')}…
-												</DropdownMenu.Item>
-											{:else if list === 'error'}
-												<DropdownMenu.Item disabled>{t('chat.models.error')}</DropdownMenu.Item>
-											{:else if list}
-												{#each list.filter((m) => m !== p.defaultModel) as m (m)}
-													<DropdownMenu.Item onclick={() => setProvider(p.id, m)}>
-														<span class="flex-1 truncate">{m}</span>
-														{#if provider?.id === p.id && ed.model === m}<Check class="size-4" />{/if}
-													</DropdownMenu.Item>
-												{/each}
-											{/if}
-										</DropdownMenu.SubContent>
-									</DropdownMenu.Sub>
+										</span>
+										{#if provider?.id === p.id}<Check class="size-4 shrink-0" />{/if}
+										<ChevronRight class="size-4 shrink-0 text-muted-foreground" />
+									</DropdownMenu.Item>
 								{/if}
 							{/each}
 						{/each}

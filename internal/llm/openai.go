@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,8 @@ type OpenAICompat struct {
 	apiKey       string
 	defaultModel string
 	http         *http.Client
+	mu           sync.Mutex
+	picked       string // chosen for the user when no model is set
 }
 
 // NewOpenAICompat creates a provider for an OpenAI-compatible endpoint.
@@ -40,6 +43,27 @@ func firstAnswer(kind string) time.Duration {
 		return 0
 	}
 	return 2 * time.Minute
+}
+
+// pickedModel is the model used when none was chosen or set as the default:
+// one of the provider's own list (PickModel for a hosted catalogue, the
+// first of the list for a server that holds a few). It is asked for once.
+func (o *OpenAICompat) pickedModel(ctx context.Context) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.picked != "" {
+		return o.picked
+	}
+	ms, err := o.Models(ctx)
+	if err != nil || len(ms) == 0 {
+		return ""
+	}
+	if o.listed() {
+		o.picked = PickModel(ms)
+	} else {
+		o.picked = ms[0]
+	}
+	return o.picked
 }
 
 // listed reports whether the kind is a hosted catalogue of many unrelated
@@ -177,14 +201,10 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		model = o.defaultModel
 	}
 	if model == "" {
-		if o.listed() {
-			return nil, fmt.Errorf("%s: %w", o.kind, ErrNoModel)
-		}
-		if ms, err := o.Models(ctx); err == nil && len(ms) > 0 {
-			model = ms[0]
-		} else {
-			return nil, fmt.Errorf("%s: %w", o.kind, ErrNoModel)
-		}
+		model = o.pickedModel(ctx)
+	}
+	if model == "" {
+		return nil, fmt.Errorf("%s: %w", o.kind, ErrNoModel)
 	}
 	body := map[string]any{
 		"model":          model,

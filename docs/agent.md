@@ -164,8 +164,11 @@ local server restarting).
   (`ResponseHeaderTimeout`); after that the call fails as `silent` and is not sent again,
   since it would wait in the same queue. Local servers (Ollama, OpenAI-compatible) get
   the whole call's time, because they may have to load the model first.
-- **No model chosen**: NVIDIA and OpenAI list many unrelated models, so a call without a
-  model fails as `no_model` instead of taking the first of the list.
+- **No model chosen**: a call without a model, to a provider with no default, uses one
+  of the provider's own list (`llm.PickModel`): NVIDIA and OpenAI list embeddings, speech
+  and filter models next to the chat models, so those are skipped and known chat
+  families are preferred; other servers use the first of their list. The call fails as
+  `no_model` only when the list cannot be read or holds no chat model.
 
 When the provider refuses the call for being longer than the model's window
 (`llm.ContextOverflow`: HTTP 400/413 with a context-length message from llama.cpp,
