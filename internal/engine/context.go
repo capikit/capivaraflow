@@ -267,6 +267,10 @@ func (c *nodeContext) Containers() (container.Engine, error) {
 	return c.eng.opts.Containers, nil
 }
 
+func (c *nodeContext) ClaimVolumes(names []string) error {
+	return c.eng.store.ClaimVolumes(c.ctx, c.ex.WorkspaceID, names)
+}
+
 func (c *nodeContext) Services() (nodes.Services, error) {
 	if c.eng.opts.Services == nil {
 		return nil, errors.New("services need containers, which are unavailable on this server (see the server log)")

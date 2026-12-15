@@ -24,6 +24,7 @@ import (
 // Store is the persistence the engine needs.
 type Store interface {
 	CreateExecution(ctx context.Context, e *domain.Execution) error
+	ClaimVolumes(ctx context.Context, workspaceID string, names []string) error
 	MarkExecutionRunning(ctx context.Context, id string, at time.Time) error
 	FinishExecution(ctx context.Context, id string, status domain.ExecStatus, errMsg string, at time.Time) error
 	SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error

@@ -324,6 +324,19 @@ the step's *Logs* tab.
     host-network containers is read-only.
   Treat container code as code run by the llmflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
+- **What reaches the server itself is for the system workspace only**
+  (`container.Spec.HostAccess`, `domain.hostAccess`): mounting a server folder (a
+  container's root is the llmflow user there, so it would read llmflow's database and
+  every workspace's files) and the server's network (llmflow's API and every port on
+  127.0.0.1). An ordinary workspace gets named volumes and its private network. The
+  definition is refused when saved and again by the engine when the container starts.
+- A volume belongs to the first workspace that named it, also for containers a workflow
+  step starts (`Store.ClaimVolumes`).
+- The image is not trusted while its root is prepared: init still sees the server's
+  files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
+  target) is resolved inside the container's root (`rootDir`), and a mount goes through
+  a descriptor checked to be inside it (`mountInRoot`). A link in the image such as
+  `/tmp -> /home/someone` cannot make llmflow touch that folder.
 - Images stay with who may have them (built-in engine): the image store is shared, but
   an image pulled with a registry login is only used by workspaces whose own login the
   registry accepts (asked once, then remembered), and an image a workspace builds is

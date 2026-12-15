@@ -189,6 +189,9 @@ func (s *Service) Normalize() error {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
 		}
 	}
+	if err := hostAccess(s.WorkspaceID, s.Network, s.Volumes); err != nil {
+		return err
+	}
 	if err := normalizeConfig(s.Env, s.SecretEnv, s.Files); err != nil {
 		return err
 	}
@@ -250,4 +253,24 @@ func desiredView(s Service) any {
 		Rollout  RolloutPolicy
 		Registry string `json:",omitempty"`
 	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry}
+}
+
+// hostAccess refuses, outside the system workspace, what reaches the server
+// itself: its folders (a container's root is the llmflow user there, so it
+// would read llmflow's database and other workspaces' files) and its network
+// (llmflow's own API and every port on 127.0.0.1). An empty workspace is a
+// definition not yet placed in one.
+func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
+	if workspaceID == "" || workspaceID == SystemWorkspaceID {
+		return nil
+	}
+	if network == "host" {
+		return Invalid("network", "the server's own network is only for the system workspace; use private")
+	}
+	for _, v := range vols {
+		if strings.HasPrefix(v.Source, "/") {
+			return Invalid("volumes", "a server folder ("+v.Source+") can only be mounted in the system workspace; give the volume a name instead")
+		}
+	}
+	return nil
 }

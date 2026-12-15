@@ -426,10 +426,12 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
                                   # without it, ready when the first port accepts
   env: { MODE: production }
   volumes:
-    - { source: web-data, target: /data }   # a name is a volume; /a/path is a server folder
+    - { source: web-data, target: /data }   # a name is a volume of the workspace; /a/path is a
+                                            # server folder (system workspace only)
   network: private                # private: internet, and the workspace's applications
                                   # and jobs by name (http://web:80); isolated: no
                                   # network; host: the server's own network
+                                  # (system workspace only)
   restart: always                 # always | on-failure | never
   memory_mb: 256                  # per copy, optional
   cpus: 0.5                       # per copy, optional

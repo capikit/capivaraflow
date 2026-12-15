@@ -7,6 +7,7 @@ package container
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -93,6 +94,33 @@ func NetworkFor(setting, workspaceID string) string {
 		return NetworkNone
 	}
 	return WorkspaceNetwork(workspaceID)
+}
+
+// SystemWorkspace is the workspace of the instance's administrators
+// (domain.SystemWorkspaceID).
+const SystemWorkspace = "system"
+
+// HostAccess refuses, for a container of an ordinary workspace, what reaches
+// the server itself: a server folder mounted in it (the container's root is
+// the llmflow user there, so it reads llmflow's own database and every other
+// workspace's files) and the server's network (llmflow's API and every port
+// on 127.0.0.1). Only the system workspace, whose members administer the
+// server, runs such containers. Containers llmflow starts for itself (image
+// builds) carry no workspace.
+func (s Spec) HostAccess() error {
+	ws := s.Labels[LabelWorkspace]
+	if ws == "" || ws == SystemWorkspace {
+		return nil
+	}
+	if s.Network == NetworkHost {
+		return errors.New("the server's own network is only for the system workspace; use the private network")
+	}
+	for _, m := range s.Mounts {
+		if strings.HasPrefix(m.Source, "/") {
+			return fmt.Errorf("a server folder (%s) can only be mounted in the system workspace; use a volume name", m.Source)
+		}
+	}
+	return nil
 }
 
 // ErrNotFound means no such container.

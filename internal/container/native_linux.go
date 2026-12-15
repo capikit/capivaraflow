@@ -347,6 +347,9 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 			c.Note = joinNote(c.Note, fmt.Sprintf("runs as root inside the container instead of user %q (%s)", user, n.idNote))
 		}
 	}
+	if err := s.HostAccess(); err != nil {
+		return fail(err)
+	}
 	for i, m := range s.Mounts {
 		if filepath.IsAbs(m.Source) {
 			continue

@@ -210,6 +210,9 @@ type Context interface {
 	Docker() (*docker.Client, error)
 	// Containers returns llmflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
+	// ClaimVolumes records volume names as this workspace's before a step
+	// mounts them; a name another workspace owns is refused.
+	ClaimVolumes(names []string) error
 	// Tables returns the workspace's own data (tables of rows), kept apart
 	// from llmflow's database.
 	Tables() (*userdata.Store, error)

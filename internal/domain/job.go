@@ -160,6 +160,9 @@ func (j *Job) Normalize() error {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
 		}
 	}
+	if err := hostAccess(j.WorkspaceID, j.Network, j.Volumes); err != nil {
+		return err
+	}
 	if err := normalizeConfig(j.Env, j.SecretEnv, j.Files); err != nil {
 		return err
 	}

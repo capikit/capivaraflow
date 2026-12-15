@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"llmflow/internal/oci"
 )
 
 // InitArg is the hidden first argument that turns the llmflow binary into a
@@ -210,44 +212,59 @@ func setupRoot(cfg initConfig) error {
 			return fmt.Errorf("overlay mount: %w", err)
 		}
 	}
+	// The image is not trusted, and init still sees the server's files here:
+	// a link in the image (/tmp -> /home/someone) must never lead a mkdir,
+	// a chmod or a mount out of the container's root. Every path is resolved
+	// inside it (rootDir), and mounts go through a checked descriptor.
+	dirs := map[string]string{}
 	for _, d := range []string{"proc", "dev", "sys", "tmp", "etc", "run"} {
-		_ = os.MkdirAll(filepath.Join(m, d), 0o755)
+		p, err := rootDir(m, "/"+d)
+		if err != nil {
+			return err
+		}
+		dirs[d] = p
 	}
-	_ = os.Chmod(filepath.Join(m, "tmp"), 0o1777)
-	if err := syscall.Mount("proc", filepath.Join(m, "proc"), "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
+	_ = os.Chmod(dirs["tmp"], 0o777|os.ModeSticky) // Go keeps the sticky bit apart from the permission bits
+	if err := syscall.Mount("proc", dirs["proc"], "proc", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
 		return fmt.Errorf("mount /proc: %w", err)
 	}
 	if cfg.Network != NetworkHost {
-		if err := syscall.Mount("sysfs", filepath.Join(m, "sys"), "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
-			_ = bindAtReadonly("/sys", filepath.Join(m, "sys"))
+		if err := syscall.Mount("sysfs", dirs["sys"], "sysfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, ""); err != nil {
+			_ = bindAtReadonly("/sys", dirs["sys"])
 		}
 	} else {
 		// A new sysfs needs a network namespace of our own: the host's,
 		// read-only, is shown instead.
-		_ = bindAtReadonly("/sys", filepath.Join(m, "sys"))
+		_ = bindAtReadonly("/sys", dirs["sys"])
 	}
-	if err := setupDev(filepath.Join(m, "dev")); err != nil {
+	if err := setupDev(dirs["dev"]); err != nil {
 		return err
 	}
 	for _, mt := range cfg.Mounts {
-		target := filepath.Join(m, filepath.Clean("/"+mt.Target))
 		fi, err := os.Stat(mt.Source)
 		if err != nil {
 			return fmt.Errorf("mount %s: %w", mt.Source, err)
 		}
+		var target string
 		if fi.IsDir() {
-			_ = os.MkdirAll(target, 0o755)
+			target, err = rootDir(m, mt.Target)
 		} else {
-			_ = os.MkdirAll(filepath.Dir(target), 0o755)
-			if f, err := os.OpenFile(target, os.O_CREATE, 0o644); err == nil {
-				f.Close()
-			}
+			target, err = rootFile(m, mt.Target)
 		}
-		if err := syscall.Mount(mt.Source, target, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
+		if err != nil {
 			return fmt.Errorf("mount %s: %w", mt.Source, err)
 		}
-		if mt.ReadOnly {
-			_ = syscall.Mount("", target, "", syscall.MS_BIND|syscall.MS_REMOUNT|syscall.MS_RDONLY, "")
+		err = mountInRoot(m, target, func(at string) error {
+			if err := syscall.Mount(mt.Source, at, "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
+				return err
+			}
+			if mt.ReadOnly {
+				return remountReadonly(at)
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("mount %s: %w", mt.Source, err)
 		}
 	}
 	writeEtc(m, cfg)
@@ -331,21 +348,88 @@ func writeEtc(root string, cfg initConfig) {
 	}
 	src := filepath.Join(filepath.Dir(cfg.Merged), "etc")
 	_ = os.MkdirAll(src, 0o755)
+	etc, err := rootDir(root, "/etc") // the image's /etc may be a link
+	if err != nil {
+		return
+	}
 	for name, body := range files {
 		from := filepath.Join(src, name)
 		if err := os.WriteFile(from, body, 0o644); err != nil {
 			continue
 		}
-		target := filepath.Join(root, "etc", name)
+		target := filepath.Join(etc, name)
 		if fi, err := os.Lstat(target); err != nil || !fi.Mode().IsRegular() {
 			_ = os.Remove(target)
-			if f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-				f.Close()
+			f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o644)
+			if err != nil {
+				continue
 			}
+			f.Close()
 		}
-		_ = syscall.Mount(from, target, "", syscall.MS_BIND, "")
+		_ = mountInRoot(root, target, func(at string) error { return syscall.Mount(from, at, "", syscall.MS_BIND, "") })
 	}
 }
+
+// rootDir resolves p inside root, with the image's links followed as the
+// container will see them (never out of root), and creates the directory.
+func rootDir(root, p string) (string, error) {
+	dir, err := oci.SecureJoin(root, p)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// rootFile is rootDir for a file: its folder is created, and an empty file
+// when there is none.
+func rootFile(root, p string) (string, error) {
+	file, err := oci.SecureJoin(root, p)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return "", err
+	}
+	return file, f.Close()
+}
+
+// mountInRoot opens target without following a link, checks that what was
+// opened is inside root, and calls mount with a path that names exactly
+// that file. A volume shared with a running container can change between the
+// resolution and the mount; the descriptor cannot be swapped.
+func mountInRoot(root, target string, mount func(at string) error) error {
+	fd, err := syscall.Open(target, unixOPath|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	at := fmt.Sprintf("/proc/self/fd/%d", fd)
+	real, err := os.Readlink(at)
+	if err != nil {
+		return err
+	}
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r // the data directory itself may sit behind a link
+	}
+	if real != root && !strings.HasPrefix(real, strings.TrimSuffix(root, "/")+"/") {
+		return fmt.Errorf("%s leads outside the container", target)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err == nil && st.Mode&syscall.S_IFMT == syscall.S_IFLNK {
+		return fmt.Errorf("%s is a link", target)
+	}
+	return mount(at)
+}
+
+// unixOPath is O_PATH: a descriptor that names a file without opening it.
+const unixOPath = 0x200000
 
 // initSignals receives every signal init gets, from its first moment, so a
 // stop that comes while the container is being set up reaches the workload

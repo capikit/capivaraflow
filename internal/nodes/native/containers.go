@@ -60,7 +60,7 @@ func ctrContainer() nodes.Node {
 		Credentials: []string{"dockerRegistry"},
 		AgentHints: `llmflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
 			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by llmflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
-			`Volumes: a plain name is a persistent volume kept by llmflow; an absolute path binds a server directory. ` +
+			`Volumes: a plain name is a persistent volume kept by llmflow; an absolute path binds a server directory, and network "host" is the server's own: both only in the system workspace (administrators), since they reach the server itself. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
 			`list: one item per container. logs: {"name","stdout","stderr","lines"}. ` +
 			`Example: {"operation":"run","name":"web","image":"nginx:1.27-alpine","ports":[{"host":8080,"container":80}]}.`,
@@ -230,12 +230,23 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	if rows, err = collection(c, "volumes", i); err != nil {
 		return nil, err
 	}
+	var volumes []string
 	for _, r := range rows {
 		m := container.Mount{Source: str(r["source"]), Target: str(r["target"]), ReadOnly: r["readOnly"] == true}
 		if m.Source == "" || !strings.HasPrefix(m.Target, "/") {
 			return nil, errors.New("each volume needs a source and an absolute path in the container")
 		}
 		s.Mounts = append(s.Mounts, m)
+		if !strings.HasPrefix(m.Source, "/") {
+			volumes = append(volumes, m.Source)
+		}
+	}
+	// A volume belongs to the first workspace that named it: another one
+	// never mounts its files.
+	if len(volumes) > 0 {
+		if err := c.ClaimVolumes(volumes); err != nil {
+			return nil, err
+		}
 	}
 	if v, err := c.Number("memoryMb", i); err == nil && v > 0 {
 		s.MemoryMB = int64(v)
@@ -252,6 +263,9 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	}
 	s.Labels[container.LabelManaged] = "true"
 	s.Labels[container.LabelWorkspace] = c.WorkspaceID()
+	if err := s.HostAccess(); err != nil {
+		return nil, err
+	}
 	s.Labels[container.LabelWorkflow] = c.WorkflowID()
 	s.Labels[container.LabelSpec] = hash
 

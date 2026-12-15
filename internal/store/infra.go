@@ -381,6 +381,18 @@ func claimVolumes(ctx context.Context, db bun.IDB, workspaceID string, vols []do
 	return nil
 }
 
+// ClaimVolumes records volume names as the workspace's, for containers a
+// workflow step starts; it refuses a name another workspace owns.
+func (s *Store) ClaimVolumes(ctx context.Context, workspaceID string, names []string) error {
+	vols := make([]domain.ServiceVolume, 0, len(names))
+	for _, n := range names {
+		vols = append(vols, domain.ServiceVolume{Source: n})
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		return claimVolumes(ctx, tx, workspaceID, vols)
+	})
+}
+
 // Volumes lists the names of a workspace's volumes.
 func (s *Store) Volumes(ctx context.Context, workspaceID string) ([]string, error) {
 	var names []string
