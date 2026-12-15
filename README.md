@@ -1,18 +1,32 @@
-<p align="center">
-  <img src="internal/ui/web/static/icon-192.png" width="96" alt="llmflow">
-</p>
+<div align="center">
 
-<h1 align="center">llmflow</h1>
+<img src="internal/ui/web/static/icon-192.png" width="96" alt="llmflow">
 
-<p align="center">Automations, small apps and infrastructure in one self-hosted binary, built with an AI assistant on a visual canvas.</p>
+# llmflow
 
-<p align="center">[English](README.md) | [Português (Brasil)](README.pt-BR.md) | [Español](README.es.md)</p>
+**Automations, small apps and infrastructure in one self-hosted binary, built with an AI assistant on a visual canvas.**
 
-![A workflow on the canvas: each card says what the step does.](docs/images/editor.png)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/iagobragadasilva/llmflow)](https://github.com/iagobragadasilva/llmflow/releases)
+[![CI](https://github.com/iagobragadasilva/llmflow/actions/workflows/ci.yml/badge.svg)](https://github.com/iagobragadasilva/llmflow/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/Go-single%20binary-00ADD8.svg)](https://go.dev/)
+[![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey.svg)](https://kernel.org/)
+
+[English](#english) · [Português](#português) · [Español](#español)
+
+![llmflow](docs/images/editor.png)
+
+</div>
+
+---
+
+<a name="english"></a>
+
+## 🇺🇸 English
 
 > llmflow is in beta (v0.x): it works, it is tested, and things may still change before v1.
 
-## Why it exists
+### Why it exists
 
 A small team usually ends up with three tools for three kinds of work. One moves data
 between services when something happens. Another shows that data to people: a dashboard,
@@ -32,7 +46,7 @@ assembles workflows and screens from blocks that are already tested, on a canvas
 you see every step, and it runs what it built before telling you it is done. You can
 always open a step and change it yourself.
 
-## What you can do with it
+### What you can do with it
 
 - **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, Slack, Telegram, SSH and more as installable modules).
 - **Data:** tables for your own data, kept in a file apart from llmflow's database. Workflows write them, apps show them, CSV goes in and out.
@@ -47,7 +61,7 @@ always open a step and change it yourself.
 
 *The table behind it, filled by a workflow.*
 
-## Install
+### Install
 
 You need a Linux server (amd64 or arm64). On a server with systemd:
 
@@ -65,7 +79,7 @@ your saved credentials is created once and kept encrypted by systemd. Open
 `http://127.0.0.1:7731` (through an SSH tunnel, or after giving the server a domain in
 Settings) to create the first administrator.
 
-### Managing the service
+#### Managing the service
 
 ```bash
 sudo llmflow service install            # what --server does; run it again to upgrade
@@ -77,7 +91,7 @@ sudo llmflow service uninstall          # --purge also deletes data, settings an
 
 New versions show up in Settings for the administrator, who approves the update. A backup is taken first, and if the new version does not start the previous one comes back.
 
-### From source
+#### From source
 
 Go and [bun](https://bun.sh) are needed.
 
@@ -87,7 +101,7 @@ export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a
 ./dist/llmflow serve                        # http://127.0.0.1:7731
 ```
 
-## An example
+### An example
 
 Ask the assistant for it in plain words, draw it on the canvas, or keep it as a file in git:
 
@@ -117,7 +131,7 @@ steps:
     with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
 ```
 
-## From the terminal
+### From the terminal
 
 Everything the interface does goes through the REST API, so it is also a command:
 
@@ -131,11 +145,11 @@ llmflow ctl export "New order from the website" > order.yaml
 llmflow ctl explain workflow                    # the file format; "explain types" lists every step
 ```
 
-## From AI agents
+### From AI agents
 
 Agents such as Claude Code, Codex and OpenCode can drive llmflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
 
-## How it is built
+### How it is built
 
 - **Backend:** Go, one static binary: REST API, interface, scheduler and workers.
 - **Interface:** SvelteKit, Tailwind CSS and shadcn-svelte, embedded in the binary. English, Portuguese and Spanish.
@@ -143,10 +157,309 @@ Agents such as Claude Code, Codex and OpenCode can drive llmflow through its MCP
 - **AI:** Claude, OpenAI-compatible endpoints, Ollama and others. You bring the provider; without one, everything except the assistant still works.
 - **Secrets:** encrypted in the database with a master key that llmflow never writes to disk.
 
-## Documentation
+### Documentation
 
 Start at [docs/README.md](docs/README.md). The rules for contributors and AI coding agents are in [AGENTS.md](AGENTS.md), and what comes next is in [docs/roadmap.md](docs/roadmap.md).
 
-## License
+### License
+
+[Apache License 2.0](LICENSE).
+
+---
+
+<a name="português"></a>
+
+## 🇧🇷 Português
+
+**Automações, pequenos apps e infraestrutura em um único binário que você hospeda, montados com um assistente de IA em um canvas visual.**
+
+> O llmflow está em beta (v0.x): funciona, é testado, e ainda pode mudar antes da v1.
+
+### Por que ele existe
+
+Uma equipe pequena costuma acabar com três ferramentas para três tipos de trabalho. Uma
+move dados entre serviços quando algo acontece. Outra mostra esses dados para as
+pessoas: um painel, um formulário, uma lista. A terceira mantém de pé os servidores e
+containers por trás de tudo. Cada uma tem seu login, seu jeito de guardar senhas e sua
+fatura, e quem configurou é a única pessoa que sabe como as peças se ligam.
+
+O llmflow começou como uma tentativa de juntar as três em um lugar que uma pessoa só
+consiga manter em um servidor barato. Ele é um arquivo: você copia para a máquina,
+inicia, e tem o editor, o agendador, o banco para os seus dados e um motor de
+containers, sem Docker e sem instalar mais nada.
+
+A segunda ideia veio de observar assistentes de IA escrevendo automações. Peça "mostre
+as vendas em uma página" e o modelo gera, sem hesitar, uma página de HTML dentro de um
+passo de código, que ninguém consegue manter. Por isso o assistente do llmflow não
+escreve programas. Ele monta fluxos e telas com blocos já testados, em um canvas onde
+você vê cada passo, e executa o que montou antes de dizer que terminou. Você sempre
+pode abrir um passo e mudar por conta própria.
+
+### O que dá para fazer
+
+- **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, Slack, Telegram, SSH e outras como módulos instaláveis).
+- **Dados:** tabelas para os seus dados, em um arquivo separado do banco do llmflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
+- **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
+- **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
+
+![Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.](docs/images/app.png)
+
+*Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.*
+
+![A tabela por trás dele, preenchida por um fluxo.](docs/images/data.png)
+
+*A tabela por trás dele, preenchida por um fluxo.*
+
+### Instalação
+
+Você precisa de um servidor Linux (amd64 ou arm64). Em um servidor com systemd:
+
+```bash
+# on a server: the binary plus a systemd service
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+
+# on your own machine: only the binary, to manage servers with llmflow ctl
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+```
+
+Tudo fica em `/opt/llmflow`: o binário, o `config.yaml`, o arquivo de segredos e os
+dados. O serviço roda com um usuário próprio sem privilégios, e a chave mestra que cifra
+as credenciais salvas é criada uma vez e guardada cifrada pelo systemd. Abra
+`http://127.0.0.1:7731` (por um túnel SSH, ou depois de dar um domínio ao servidor em
+Configurações) para criar o primeiro administrador.
+
+#### Gerenciando o serviço
+
+```bash
+sudo llmflow service install            # what --server does; run it again to upgrade
+sudo llmflow service start|stop|restart
+llmflow service status                  # the service, and whether the API answers
+llmflow service logs -f
+sudo llmflow service uninstall          # --purge also deletes data, settings and the key
+```
+
+Novas versões aparecem em Configurações para o administrador, que aprova a atualização. Um backup é feito antes, e se a versão nova não subir a anterior volta.
+
+#### A partir do código
+
+É preciso ter Go e [bun](https://bun.sh).
+
+```bash
+make build                                  # web interface, then dist/llmflow
+export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a first look only
+./dist/llmflow serve                        # http://127.0.0.1:7731
+```
+
+### Um exemplo
+
+Peça ao assistente com palavras simples, desenhe no canvas, ou guarde como arquivo no git:
+
+```yaml
+workflow: New order from the website
+description: Saves each order and warns the team about large ones
+
+steps:
+  - name: Order received
+    type: trigger.webhook
+    with: { path: orders, method: POST }
+
+  - name: Save in Orders
+    type: table.insert
+    with: { table: orders }
+
+  - name: Large order?
+    type: core.if
+    with: { condition: "{{ $json.total > 80 }}" }
+    next:
+      true: Tell the team
+      false: end
+
+  - name: Tell the team
+    type: slack.webhook
+    connection: Team Slack
+    with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
+```
+
+### Pelo terminal
+
+Tudo o que a interface faz passa pela API REST, então também é um comando:
+
+```bash
+llmflow ctl login https://llmflow.example.com   # opens the browser; not needed on the server itself
+llmflow ctl list workflows
+llmflow ctl apply -f order.yaml --publish
+llmflow ctl run "New order from the website"
+llmflow ctl logs <execution>
+llmflow ctl export "New order from the website" > order.yaml
+llmflow ctl explain workflow                    # the file format; "explain types" lists every step
+```
+
+### Por agentes de IA
+
+Agentes como Claude Code, Codex e OpenCode controlam o llmflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
+
+### Como é feito
+
+- **Backend:** Go, um binário estático: API REST, interface, agendador e workers.
+- **Interface:** SvelteKit, Tailwind CSS e shadcn-svelte, embutida no binário. Inglês, português e espanhol.
+- **Banco:** SQLite por padrão; Postgres ou MySQL/MariaDB se preferir.
+- **IA:** Claude, endpoints compatíveis com OpenAI, Ollama e outros. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
+- **Segredos:** cifrados no banco com uma chave mestra que o llmflow nunca grava em disco.
+
+### Documentação
+
+Comece por [docs/README.md](docs/README.md) (em inglês). As regras para quem contribui e para agentes de IA estão em [AGENTS.md](AGENTS.md), e o que vem a seguir em [docs/roadmap.md](docs/roadmap.md).
+
+### Licença
+
+[Apache License 2.0](LICENSE).
+
+---
+
+<a name="español"></a>
+
+## 🇪🇸 Español
+
+**Automatizaciones, pequeñas apps e infraestructura en un único binario que alojas tú, montadas con un asistente de IA sobre un lienzo visual.**
+
+> llmflow está en beta (v0.x): funciona, está probado, y aún puede cambiar antes de la v1.
+
+### Por qué existe
+
+Un equipo pequeño suele acabar con tres herramientas para tres tipos de trabajo. Una
+mueve datos entre servicios cuando ocurre algo. Otra muestra esos datos a las personas:
+un panel, un formulario, una lista. La tercera mantiene en pie los servidores y
+contenedores que hay detrás. Cada una tiene su inicio de sesión, su forma de guardar
+contraseñas y su factura, y quien las configuró es la única persona que sabe cómo se
+conectan las piezas.
+
+llmflow empezó como un intento de reunir las tres en un lugar que una sola persona pueda
+mantener en un servidor barato. Es un archivo: lo copias a la máquina, lo inicias, y
+tienes el editor, el planificador, la base para tus datos y un motor de contenedores,
+sin Docker y sin instalar nada más.
+
+La segunda idea surgió al ver a los asistentes de IA escribir automatizaciones. Pide
+"muestra las ventas en una página" y el modelo genera sin dudar una página de HTML
+dentro de un paso de código, que nadie puede mantener. Por eso el asistente de llmflow
+no escribe programas. Monta flujos y pantallas con bloques ya probados, en un lienzo
+donde ves cada paso, y ejecuta lo que montó antes de decir que terminó. Siempre puedes
+abrir un paso y cambiarlo tú.
+
+### Qué puedes hacer
+
+- **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, Slack, Telegram, SSH y más como módulos instalables).
+- **Datos:** tablas para tus datos, en un archivo aparte de la base de llmflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
+- **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
+- **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.
+
+![Una app hecha de bloques que lee una tabla. No se escribió HTML.](docs/images/app.png)
+
+*Una app hecha de bloques que lee una tabla. No se escribió HTML.*
+
+![La tabla que hay detrás, rellenada por un flujo.](docs/images/data.png)
+
+*La tabla que hay detrás, rellenada por un flujo.*
+
+### Instalación
+
+Necesitas un servidor Linux (amd64 o arm64). En un servidor con systemd:
+
+```bash
+# on a server: the binary plus a systemd service
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+
+# on your own machine: only the binary, to manage servers with llmflow ctl
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+```
+
+Todo queda en `/opt/llmflow`: el binario, `config.yaml`, el archivo de secretos y los
+datos. El servicio corre con un usuario propio sin privilegios, y la clave maestra que
+cifra las credenciales guardadas se crea una vez y systemd la guarda cifrada. Abre
+`http://127.0.0.1:7731` (por un túnel SSH, o tras dar un dominio al servidor en
+Configuración) para crear el primer administrador.
+
+#### Gestionar el servicio
+
+```bash
+sudo llmflow service install            # what --server does; run it again to upgrade
+sudo llmflow service start|stop|restart
+llmflow service status                  # the service, and whether the API answers
+llmflow service logs -f
+sudo llmflow service uninstall          # --purge also deletes data, settings and the key
+```
+
+Las versiones nuevas aparecen en Configuración para el administrador, que aprueba la actualización. Antes se hace una copia de seguridad, y si la versión nueva no arranca vuelve la anterior.
+
+#### Desde el código
+
+Hacen falta Go y [bun](https://bun.sh).
+
+```bash
+make build                                  # web interface, then dist/llmflow
+export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a first look only
+./dist/llmflow serve                        # http://127.0.0.1:7731
+```
+
+### Un ejemplo
+
+Pídeselo al asistente con palabras sencillas, dibújalo en el lienzo, o guárdalo como archivo en git:
+
+```yaml
+workflow: New order from the website
+description: Saves each order and warns the team about large ones
+
+steps:
+  - name: Order received
+    type: trigger.webhook
+    with: { path: orders, method: POST }
+
+  - name: Save in Orders
+    type: table.insert
+    with: { table: orders }
+
+  - name: Large order?
+    type: core.if
+    with: { condition: "{{ $json.total > 80 }}" }
+    next:
+      true: Tell the team
+      false: end
+
+  - name: Tell the team
+    type: slack.webhook
+    connection: Team Slack
+    with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
+```
+
+### Desde la terminal
+
+Todo lo que hace la interfaz pasa por la API REST, así que también es un comando:
+
+```bash
+llmflow ctl login https://llmflow.example.com   # opens the browser; not needed on the server itself
+llmflow ctl list workflows
+llmflow ctl apply -f order.yaml --publish
+llmflow ctl run "New order from the website"
+llmflow ctl logs <execution>
+llmflow ctl export "New order from the website" > order.yaml
+llmflow ctl explain workflow                    # the file format; "explain types" lists every step
+```
+
+### Desde agentes de IA
+
+Agentes como Claude Code, Codex y OpenCode controlan llmflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
+
+### Cómo está hecho
+
+- **Backend:** Go, un binario estático: API REST, interfaz, planificador y workers.
+- **Interfaz:** SvelteKit, Tailwind CSS y shadcn-svelte, integrada en el binario. Inglés, portugués y español.
+- **Base de datos:** SQLite por defecto; Postgres o MySQL/MariaDB si lo prefieres.
+- **IA:** Claude, endpoints compatibles con OpenAI, Ollama y otros. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.
+- **Secretos:** cifrados en la base con una clave maestra que llmflow nunca escribe en disco.
+
+### Documentación
+
+Empieza por [docs/README.md](docs/README.md) (en inglés). Las reglas para quien contribuye y para agentes de IA están en [AGENTS.md](AGENTS.md), y lo que viene después en [docs/roadmap.md](docs/roadmap.md).
+
+### Licencia
 
 [Apache License 2.0](LICENSE).
