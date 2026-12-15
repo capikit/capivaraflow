@@ -36,6 +36,7 @@ var sections = []struct{ prefix, title string }{
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
 	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with llmflow backup restore"},
+	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
 }
 
@@ -91,6 +92,8 @@ var Keys = []Key{
 
 	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
 	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of llmflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored"},
+	{Name: "legal.operator", Default: "", Help: "the person or company that runs this server and answers for its users' data"},
+	{Name: "legal.contact", Default: "", Help: "where users write about their data or the terms: an e-mail address or a page"},
 	{Name: "mcp.allowed_origins", Default: []string{}, Help: "browser origins allowed to call /mcp (empty: none; agents send no Origin)"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},

@@ -21,7 +21,8 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"needed": n == 0, "version": s.Version})
+	writeJSON(w, http.StatusOK, map[string]any{"needed": n == 0, "version": s.Version,
+		"legal": map[string]string{"operator": s.LegalOperator, "contact": s.LegalContact}})
 }
 
 type credentialsInput struct {

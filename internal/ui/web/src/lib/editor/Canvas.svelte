@@ -20,7 +20,9 @@
 	const flow = useSvelteFlow();
 	const nodeTypes = { llm: FlowNode, note: NoteNode };
 	const isNote = (id: string) => id.startsWith('note:');
-	const editable = can('edit');
+	// While the assistant works the flow is shown, not edited: two hands on
+	// the same steps would overwrite each other.
+	const editable = $derived(can('edit') && !ed.busy);
 
 	let nodes = $state.raw<Node[]>([]);
 	let edges = $state.raw<Edge[]>([]);

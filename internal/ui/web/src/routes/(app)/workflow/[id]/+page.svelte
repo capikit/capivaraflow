@@ -291,14 +291,23 @@
 	{/if}
 
 	<!-- empty canvas: the prompt is the starting point -->
-	{#if empty && editable}
+	<!-- the assistant at work: the flow stays in view, only editing waits -->
+	{#if ed.busy}
+		<div class="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3" transition:show>
+			<div
+				class="flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-[12.5px] text-agent-foreground shadow-sm"
+				role="status"
+			>
+				<span class="agent-breathe size-2 rounded-full bg-agent"></span>{editable && !empty
+					? t('assistant.working.locked')
+					: t('Working') + '…'}
+			</div>
+		</div>
+	{/if}
+
+	{#if empty && editable && !ed.busy}
 		<div class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
 			<div class="pointer-events-auto w-full max-w-xl">
-				{#if ed.busy}
-					<div class="flex items-center justify-center gap-2.5 text-[15px] text-agent-foreground">
-						<span class="agent-breathe size-2.5 rounded-full bg-agent"></span>{t('Working')}…
-					</div>
-				{:else}
 					<h2
 						class="text-center text-[28px] leading-tight font-semibold tracking-tight text-balance"
 					>
@@ -357,7 +366,6 @@
 							{t('hero.manual')}
 						</Button>
 					</div>
-				{/if}
 			</div>
 		</div>
 	{/if}

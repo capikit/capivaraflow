@@ -18,7 +18,11 @@
 			<p class="mt-2 text-muted-foreground text-pretty">{body}</p>
 			<div class="mt-8">{@render children()}</div>
 		</div>
-		<div class="text-xs text-muted-foreground">{t('Self-hosted and open source')}</div>
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+			<span>{t('Self-hosted and open source')}</span>
+			<a href="/legal/terms" class="underline-offset-4 hover:underline">{t('Terms of use')}</a>
+			<a href="/legal/privacy" class="underline-offset-4 hover:underline">{t('Privacy and cookies')}</a>
+		</div>
 	</main>
 	<!-- A still frame of a workflow being built, drawn in the product's own
 	     visual language: steps top to bottom, the AI adding the last one. -->

@@ -36,8 +36,8 @@ set them up is the only one who knows how the pieces connect.
 
 llmflow started as an attempt to put those three in one place that a single person can
 run on a cheap server. It is one file: you copy it to a machine, start it, and get the
-editor, the scheduler, the database for your own data and a container engine, with no
-Docker and nothing else to install.
+editor, the scheduler, the database for your own data and a container engine, with
+nothing else to install.
 
 The second idea came from watching AI assistants write automations. Asked to "show the
 sales on a page", a model will happily generate a page of HTML inside a code step, and
@@ -48,7 +48,7 @@ always open a step and change it yourself.
 
 ### What you can do with it
 
-- **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, Slack, Telegram, SSH and more as installable modules).
+- **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules).
 - **Data:** tables for your own data, kept in a file apart from llmflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
 - **Infrastructure:** applications kept running with health checks and rolling updates, routes with automatic HTTPS, scheduled jobs and volumes, on a built-in container engine.
@@ -126,9 +126,12 @@ steps:
       false: end
 
   - name: Tell the team
-    type: slack.webhook
-    connection: Team Slack
-    with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
+    type: email.send
+    connection: Team mailbox
+    with:
+      to: team@example.com
+      subject: Large order
+      text: "{{ $json.customer }} spent ${{ $json.total }}"
 ```
 
 ### From the terminal
@@ -147,14 +150,14 @@ llmflow ctl explain workflow                    # the file format; "explain type
 
 ### From AI agents
 
-Agents such as Claude Code, Codex and OpenCode can drive llmflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
+AI coding agents can drive llmflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
 
 ### How it is built
 
 - **Backend:** Go, one static binary: REST API, interface, scheduler and workers.
 - **Interface:** SvelteKit, Tailwind CSS and shadcn-svelte, embedded in the binary. English, Portuguese and Spanish.
 - **Database:** SQLite by default; Postgres or MySQL/MariaDB if you prefer.
-- **AI:** Claude, OpenAI-compatible endpoints, Ollama and others. You bring the provider; without one, everything except the assistant still works.
+- **AI:** hosted model services, any endpoint that speaks the common chat API, or models running on your own machine. You bring the provider; without one, everything except the assistant still works.
 - **Secrets:** encrypted in the database with a master key that llmflow never writes to disk.
 
 ### Documentation
@@ -186,7 +189,7 @@ fatura, e quem configurou é a única pessoa que sabe como as peças se ligam.
 O llmflow começou como uma tentativa de juntar as três em um lugar que uma pessoa só
 consiga manter em um servidor barato. Ele é um arquivo: você copia para a máquina,
 inicia, e tem o editor, o agendador, o banco para os seus dados e um motor de
-containers, sem Docker e sem instalar mais nada.
+containers, sem instalar mais nada.
 
 A segunda ideia veio de observar assistentes de IA escrevendo automações. Peça "mostre
 as vendas em uma página" e o modelo gera, sem hesitar, uma página de HTML dentro de um
@@ -197,7 +200,7 @@ pode abrir um passo e mudar por conta própria.
 
 ### O que dá para fazer
 
-- **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, Slack, Telegram, SSH e outras como módulos instaláveis).
+- **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis).
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do llmflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
 - **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
@@ -275,9 +278,12 @@ steps:
       false: end
 
   - name: Tell the team
-    type: slack.webhook
-    connection: Team Slack
-    with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
+    type: email.send
+    connection: Team mailbox
+    with:
+      to: team@example.com
+      subject: Large order
+      text: "{{ $json.customer }} spent ${{ $json.total }}"
 ```
 
 ### Pelo terminal
@@ -296,14 +302,14 @@ llmflow ctl explain workflow                    # the file format; "explain type
 
 ### Por agentes de IA
 
-Agentes como Claude Code, Codex e OpenCode controlam o llmflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
+Agentes de IA para programação controlam o llmflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
 
 ### Como é feito
 
 - **Backend:** Go, um binário estático: API REST, interface, agendador e workers.
 - **Interface:** SvelteKit, Tailwind CSS e shadcn-svelte, embutida no binário. Inglês, português e espanhol.
 - **Banco:** SQLite por padrão; Postgres ou MySQL/MariaDB se preferir.
-- **IA:** Claude, endpoints compatíveis com OpenAI, Ollama e outros. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
+- **IA:** serviços de modelos na nuvem, qualquer endpoint que fale a API de chat comum, ou modelos rodando na sua máquina. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
 - **Segredos:** cifrados no banco com uma chave mestra que o llmflow nunca grava em disco.
 
 ### Documentação
@@ -336,7 +342,7 @@ conectan las piezas.
 llmflow empezó como un intento de reunir las tres en un lugar que una sola persona pueda
 mantener en un servidor barato. Es un archivo: lo copias a la máquina, lo inicias, y
 tienes el editor, el planificador, la base para tus datos y un motor de contenedores,
-sin Docker y sin instalar nada más.
+sin instalar nada más.
 
 La segunda idea surgió al ver a los asistentes de IA escribir automatizaciones. Pide
 "muestra las ventas en una página" y el modelo genera sin dudar una página de HTML
@@ -347,7 +353,7 @@ abrir un paso y cambiarlo tú.
 
 ### Qué puedes hacer
 
-- **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, Slack, Telegram, SSH y más como módulos instalables).
+- **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables).
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de llmflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
 - **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.
@@ -425,9 +431,12 @@ steps:
       false: end
 
   - name: Tell the team
-    type: slack.webhook
-    connection: Team Slack
-    with: { text: "Large order: {{ $json.customer }} spent ${{ $json.total }}" }
+    type: email.send
+    connection: Team mailbox
+    with:
+      to: team@example.com
+      subject: Large order
+      text: "{{ $json.customer }} spent ${{ $json.total }}"
 ```
 
 ### Desde la terminal
@@ -446,14 +455,14 @@ llmflow ctl explain workflow                    # the file format; "explain type
 
 ### Desde agentes de IA
 
-Agentes como Claude Code, Codex y OpenCode controlan llmflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
+Los agentes de IA para programación controlan llmflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
 
 ### Cómo está hecho
 
 - **Backend:** Go, un binario estático: API REST, interfaz, planificador y workers.
 - **Interfaz:** SvelteKit, Tailwind CSS y shadcn-svelte, integrada en el binario. Inglés, portugués y español.
 - **Base de datos:** SQLite por defecto; Postgres o MySQL/MariaDB si lo prefieres.
-- **IA:** Claude, endpoints compatibles con OpenAI, Ollama y otros. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.
+- **IA:** servicios de modelos en la nube, cualquier endpoint que hable la API de chat común, o modelos en tu propia máquina. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.
 - **Secretos:** cifrados en la base con una clave maestra que llmflow nunca escribe en disco.
 
 ### Documentación

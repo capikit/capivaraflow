@@ -194,6 +194,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
 			payload["error"] = err.Error()
+			if why := llm.Problem(err); why != "" {
+				payload["reason"] = why
+			}
 		}
 		if errors.Is(err, context.Canceled) {
 			payload["stopped"] = true

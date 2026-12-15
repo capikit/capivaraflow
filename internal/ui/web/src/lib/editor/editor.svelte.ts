@@ -45,6 +45,8 @@ export class Editor {
 	tools = $state<ToolActivity[]>([]);
 	pending = $state<Interaction[]>([]);
 	agentError = $state('');
+	/** Why the provider failed (llm.Problem), '' when the failure is something else. */
+	agentWhy = $state('');
 	mode = $state<AgentMode>((localStorage.getItem('llmflow.mode') as AgentMode) || 'auto');
 	providerId = $state(localStorage.getItem('llmflow.provider') || '');
 	model = $state(localStorage.getItem('llmflow.model') || '');
@@ -529,6 +531,7 @@ export class Editor {
 		// The assistant edits the saved draft: give it what is on the canvas.
 		await this.save();
 		this.agentError = '';
+		this.agentWhy = '';
 		localStorage.setItem('llmflow.mode', this.mode);
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
@@ -558,6 +561,7 @@ export class Editor {
 	/** Summarises the older messages for the model; focus says what to keep. */
 	async compact(focus = '') {
 		this.agentError = '';
+		this.agentWhy = '';
 		try {
 			await api.post(this.path('/conversation/compact'), {
 				focus, providerId: this.providerId, model: this.model, effort: this.effort
@@ -741,6 +745,7 @@ export class Editor {
 				this.thinking = '';
 				this.tools = [];
 				this.pending = [];
+				this.agentWhy = d.error ? (d.reason ?? '') : '';
 				if (d.error) this.agentError = d.error;
 				else if (d.stopped) this.agentError = t('Agent stopped');
 				break;

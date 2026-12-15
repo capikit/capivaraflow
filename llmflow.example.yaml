@@ -125,6 +125,13 @@ backup:
   # include the files of named volumes (applications' and jobs' data)
   volumes: true
 
+# Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)
+legal:
+  # the person or company that runs this server and answers for its users' data
+  operator: ""
+  # where users write about their data or the terms: an e-mail address or a page
+  contact: ""
+
 # New releases, looked up on GitHub twice a day; an administrator approves each update in Settings
 update:
   # look up new releases

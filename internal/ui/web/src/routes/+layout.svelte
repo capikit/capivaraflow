@@ -8,6 +8,7 @@
 	import { onNavigate } from '$app/navigation';
 	import { pageFade } from '#lib/motion.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import CookieNotice from '#lib/legal/CookieNotice.svelte';
 	let { children } = $props();
 	onNavigate(pageFade);
 	// The app started, so a later stale-build failure may reload again (see hooks.client.ts).
@@ -26,3 +27,4 @@
 <Tooltip.Provider delayDuration={300}>
 	{@render children()}
 </Tooltip.Provider>
+<CookieNotice />

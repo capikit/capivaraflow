@@ -311,7 +311,8 @@ func (a *App) Run(ctx context.Context) error {
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
-		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
+		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
+		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
 	handler := a.Routes.Wrap(apiSrv.Handler())
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API

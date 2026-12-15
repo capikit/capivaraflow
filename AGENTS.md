@@ -88,7 +88,9 @@ is an integration reached through a Docker host connection. The vision and how e
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 - `README.md` holds three languages (English, Portuguese, Spanish, each a section
-  reached from the links at the top): change the three together. Its screenshots (`docs/images/`) come from
+  reached from the links at the top): change the three together. It names no other
+  product (no container tools, chat apps, AI vendors or coding agents): say what llmflow
+  does in plain words. Its screenshots (`docs/images/`) come from
   a demo server with made-up data, never from a real install.
 
 ## Commands

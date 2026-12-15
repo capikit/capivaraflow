@@ -149,6 +149,17 @@ local server restarting).
   `overloaded`, `server` or `network`, plus `attempt`, `max` and `seconds`). The panel
   turns it into "The provider hit its rate limit. Trying again in 8 s (2/4)", with a
   countdown.
+- **When it gives up**: `agent.finished` carries the error and, when the provider is to
+  blame, a `reason` from `llm.Problem` (`internal/llm/problem.go`): `auth`, `access`,
+  `quota`, `model`, `no_model`, `rate_limit`, `overloaded`, `server`, `silent`, `network`
+  or `request`. The panel shows a sentence for each (`provider.fail.*`) above the
+  provider's own words.
+- **A provider that says nothing**: a hosted provider has two minutes to start answering
+  (`ResponseHeaderTimeout`); after that the call fails as `silent` and is not sent again,
+  since it would wait in the same queue. Local servers (Ollama, OpenAI-compatible) get
+  the whole call's time, because they may have to load the model first.
+- **No model chosen**: NVIDIA and OpenAI list many unrelated models, so a call without a
+  model fails as `no_model` instead of taking the first of the list.
 
 When the provider refuses the call for being longer than the model's window
 (`llm.ContextOverflow`: HTTP 400/413 with a context-length message from llama.cpp,

@@ -29,7 +29,7 @@ type endpoint struct {
 var reference = []endpoint{
 	{"System", "GET", "/reference", "signedIn", "this reference (?format=markdown, ?q= to filter)"},
 	{"System", "GET", "/health", "public", "server health"},
-	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created"},
+	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created, and who runs the server {legal: {operator, contact}}"},
 	{"System", "POST", "/setup", "public", "create the first administrator"},
 	{"System", "GET", "/update", "signedIn", "installed and latest release"},
 	{"System", "POST", "/update", "person", "install the latest release (administrators)"},

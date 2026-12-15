@@ -75,6 +75,12 @@ pace that follows the backlog, so providers that send whole answers (Codex CLI) 
 read like a live chat; a message that arrives while the page is open keeps revealing
 from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 
+## While the assistant works
+
+The canvas stays in view: steps appear as the assistant adds them. Editing waits
+(`Canvas.svelte` takes `editable` as "may edit and the assistant is idle") and a pill at
+the top of the canvas says so. Nothing covers the flow.
+
 ## Motion
 
 Nothing snaps: what opens, closes or takes the place of something else moves there in

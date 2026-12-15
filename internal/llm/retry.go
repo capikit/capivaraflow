@@ -72,6 +72,10 @@ func Retryable(err error) (bool, time.Duration) {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false, 0
 	}
+	var se *SilentError
+	if errors.As(err, &se) {
+		return false, 0
+	}
 	var he *HTTPError
 	if errors.As(err, &he) {
 		return retryStatus(he.Status), he.RetryAfter

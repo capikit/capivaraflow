@@ -278,6 +278,22 @@ endpoints are rate-limited and answer the same for a link that never existed, wa
 or expired. Making an invite needs a person signed in to the panel (or
 `llmflow user invite` on the server); `llmflow ctl invites` lists and cancels them.
 
+## Terms of use, privacy and cookies
+
+- `/legal/terms` and `/legal/privacy` are public pages with built-in texts in the three
+  locales (`internal/ui/web/src/lib/legal/texts.ts`). They describe what the software
+  does; **who runs the server** comes from `legal.operator` and `legal.contact` in the
+  settings (served by `GET /api/v1/setup`). An operator should set both: privacy laws
+  ask that users know who answers for their data. The texts are a starting point, not
+  legal advice.
+- The sign-in, setup and invite pages link to both; creating an account says it means
+  agreeing to them.
+- llmflow sets one cookie, `llmflow_session` (HttpOnly, 30 days), and keeps a few
+  preferences in the browser's local storage. There is no analytics or third-party
+  cookie, so the notice shown once per browser (`CookieNotice.svelte`) informs and asks
+  nothing. Keep it that way: a cookie that is not strictly necessary would need consent.
+  Pages users build (apps, forms) do not show the notice.
+
 ## Audit trail and logs
 
 Every action with an effect is written to the audit log (`audit_log`,

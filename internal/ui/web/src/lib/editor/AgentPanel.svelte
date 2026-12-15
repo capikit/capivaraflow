@@ -517,7 +517,12 @@
 				<div
 					class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive"
 				>
-					{ed.agentError}
+					{#if ed.agentWhy}
+						<p class="font-medium">{t('provider.fail.' + ed.agentWhy)}</p>
+						<p class="mt-1 break-words text-[11.5px] opacity-80">{ed.agentError}</p>
+					{:else}
+						{ed.agentError}
+					{/if}
 				</div>
 			{/if}
 		</div>

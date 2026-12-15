@@ -25,9 +25,26 @@ type OpenAICompat struct {
 
 // NewOpenAICompat creates a provider for an OpenAI-compatible endpoint.
 func NewOpenAICompat(kind, baseURL, apiKey, defaultModel string) *OpenAICompat {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = firstAnswer(kind)
 	return &OpenAICompat{kind: kind, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, defaultModel: defaultModel,
-		http: &http.Client{Timeout: 15 * time.Minute}}
+		http: &http.Client{Timeout: 15 * time.Minute, Transport: tr}}
 }
+
+// firstAnswer is how long a provider may take to start answering. A hosted
+// service that says nothing for minutes has the call in a queue it may never
+// leave; a model on the user's own machine may first have to be loaded, so
+// those get the whole call's time.
+func firstAnswer(kind string) time.Duration {
+	if kind == "ollama" || kind == "openai_compat" {
+		return 0
+	}
+	return 2 * time.Minute
+}
+
+// listed reports whether the kind is a hosted catalogue of many unrelated
+// models, where the first of the list is no sensible default.
+func (o *OpenAICompat) listed() bool { return o.kind == "nvidia" || o.kind == "openai" }
 
 func (o *OpenAICompat) Kind() string { return o.kind }
 
@@ -160,10 +177,13 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		model = o.defaultModel
 	}
 	if model == "" {
+		if o.listed() {
+			return nil, fmt.Errorf("%s: %w", o.kind, ErrNoModel)
+		}
 		if ms, err := o.Models(ctx); err == nil && len(ms) > 0 {
 			model = ms[0]
 		} else {
-			return nil, fmt.Errorf("%s: no model configured", o.kind)
+			return nil, fmt.Errorf("%s: %w", o.kind, ErrNoModel)
 		}
 	}
 	body := map[string]any{
@@ -204,6 +224,9 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	}
 	resp, err := o.http.Do(httpReq)
 	if err != nil {
+		if wait := firstAnswer(o.kind); wait > 0 && ctx.Err() == nil && strings.Contains(err.Error(), "awaiting response headers") {
+			return nil, &SilentError{Provider: o.kind, After: wait}
+		}
 		return nil, fmt.Errorf("%s: %w", o.kind, err)
 	}
 	defer resp.Body.Close()

@@ -56,5 +56,11 @@
 		</div>
 		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 		<Button type="submit" size="lg" disabled={busy}>{t('Create account')}</Button>
+		<p class="text-xs text-pretty text-muted-foreground">
+			{t('legal.agree.before')}
+			<a href="/legal/terms" target="_blank" class="font-medium text-foreground underline underline-offset-2">{t('Terms of use')}</a>
+			{t('legal.agree.and')}
+			<a href="/legal/privacy" target="_blank" class="font-medium text-foreground underline underline-offset-2">{t('Privacy and cookies')}</a>.
+		</p>
 	</form>
 </AuthShell>

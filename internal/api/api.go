@@ -84,6 +84,9 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
+	// LegalOperator and LegalContact say who runs this server, for the
+	// terms of use and the privacy notice.
+	LegalOperator, LegalContact string
 }
 
 // Server holds the HTTP handlers.

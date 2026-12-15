@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -378,19 +377,18 @@ func (r *run) stream(p llm.Provider, req llm.Request, onEvent func(llm.Event)) (
 
 // retryReason names why a call is sent again, for the user.
 func retryReason(err error) string {
-	var he *llm.HTTPError
-	status := 0
-	if errors.As(err, &he) {
-		status = he.Status
+	switch why := llm.Problem(err); why {
+	case llm.ProblemRateLimit, llm.ProblemOverloaded, llm.ProblemServer:
+		return why
 	}
 	msg := strings.ToLower(err.Error())
 	switch {
-	case status == 429 || strings.Contains(msg, "rate limit") || strings.Contains(msg, "429"):
-		return "rate_limit"
-	case status == 529 || status == 503 || strings.Contains(msg, "overloaded") || strings.Contains(msg, "529"):
-		return "overloaded"
-	case status >= 500 || strings.Contains(msg, "http 5") || strings.Contains(msg, "500 internal"):
-		return "server"
+	case strings.Contains(msg, "rate limit") || strings.Contains(msg, "429"):
+		return llm.ProblemRateLimit
+	case strings.Contains(msg, "overloaded") || strings.Contains(msg, "529"):
+		return llm.ProblemOverloaded
+	case strings.Contains(msg, "http 5") || strings.Contains(msg, "500 internal"):
+		return llm.ProblemServer
 	}
-	return "network"
+	return llm.ProblemNetwork
 }

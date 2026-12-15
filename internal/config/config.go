@@ -91,6 +91,9 @@ type Config struct {
 	// Backups (internal/backup): cron schedule (empty: off), how many to keep,
 	// where they go, and whether named volumes are included.
 	BackupSchedule string
+	// LegalOperator and LegalContact name who runs the server, in its terms
+	// of use and privacy notice.
+	LegalOperator, LegalContact string
 	// CtlFile writes data_dir/ctl.yaml for llmflow ctl on the server.
 	CtlFile bool
 	// ManifestsDir is the folder applied automatically ("" when turned off).
@@ -239,6 +242,8 @@ func Load(v *viper.Viper) *Config {
 		BackupSchedule:    strings.TrimSpace(v.GetString("backup.schedule")),
 		ManifestsDir:      strings.TrimSpace(v.GetString("manifests.dir")),
 		CtlFile:           v.GetBool("ctl_file"),
+		LegalOperator:     strings.TrimSpace(v.GetString("legal.operator")),
+		LegalContact:      strings.TrimSpace(v.GetString("legal.contact")),
 		BackupKeep:        v.GetInt("backup.keep"),
 		BackupDir:         strings.TrimSpace(v.GetString("backup.dir")),
 		BackupVolumes:     v.GetBool("backup.volumes"),

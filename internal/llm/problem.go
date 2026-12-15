@@ -1,0 +1,93 @@
+package llm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+)
+
+// ErrNoModel says a provider with many models has none chosen: picking one
+// for the user would land on whatever its list happens to start with.
+var ErrNoModel = errors.New("no model chosen for this provider")
+
+// SilentError says a provider accepted a call and then sent nothing for
+// too long (a full queue on its side, usually). It is not sent again: the
+// next call would wait in the same queue.
+type SilentError struct {
+	Provider string
+	After    time.Duration
+}
+
+func (e *SilentError) Error() string {
+	return fmt.Sprintf("%s: no answer after %s", e.Provider, e.After.Round(time.Second))
+}
+
+// Why a call to a provider failed, for the person looking at the screen.
+const (
+	ProblemAuth       = "auth"       // the key was refused
+	ProblemAccess     = "access"     // the key may not use this model or feature
+	ProblemQuota      = "quota"      // no credit or plan left
+	ProblemModel      = "model"      // the model does not exist there
+	ProblemNoModel    = "no_model"   // none chosen
+	ProblemRateLimit  = "rate_limit" // too many calls
+	ProblemOverloaded = "overloaded" // the provider is busy
+	ProblemServer     = "server"     // the provider failed
+	ProblemSilent     = "silent"     // accepted, then nothing
+	ProblemNetwork    = "network"    // could not reach it
+	ProblemRequest    = "request"    // it refused what was sent
+)
+
+// Problem names why a call to a provider failed, "" when err is not a
+// provider's failure (a tool that broke, a cancelled turn).
+func Problem(err error) string {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return ""
+	}
+	var se *SilentError
+	if errors.As(err, &se) {
+		return ProblemSilent
+	}
+	if errors.Is(err, ErrNoModel) {
+		return ProblemNoModel
+	}
+	status := 0
+	var he *HTTPError
+	var ae *anthropic.Error
+	switch {
+	case errors.As(err, &he):
+		status = he.Status
+	case errors.As(err, &ae):
+		status = ae.StatusCode
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case status == 401:
+		return ProblemAuth
+	case status == 402 || (status == 429 && (strings.Contains(msg, "quota") || strings.Contains(msg, "billing") || strings.Contains(msg, "credit"))):
+		return ProblemQuota
+	case status == 403:
+		return ProblemAccess
+	case status == 404:
+		return ProblemModel
+	case status == 429:
+		return ProblemRateLimit
+	case status == 503 || status == 529 || strings.Contains(msg, "overloaded"):
+		return ProblemOverloaded
+	case status >= 500:
+		return ProblemServer
+	case status >= 400:
+		return ProblemRequest
+	}
+	var ne net.Error
+	var dns *net.DNSError
+	if errors.As(err, &ne) || errors.As(err, &dns) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) {
+		return ProblemNetwork
+	}
+	return ""
+}
