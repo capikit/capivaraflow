@@ -35,6 +35,6 @@ jobs:
       - name: Type-check the web interface
         run: cd internal/ui/web && bun run check
       - name: Check the installer
-        run: bash -n deploy/install.sh && shellcheck -S warning deploy/install.sh
+        run: sh -n deploy/install.sh && shellcheck -S warning deploy/install.sh
       - name: Build the release binaries (Linux amd64, arm64)
         run: make release VERSION=ci-${{ github.sha }}

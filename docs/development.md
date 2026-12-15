@@ -145,25 +145,44 @@ behaviour, commands or architecture change.
 
 ## Installing as a service
 
-`deploy/install.sh` (run as root) installs or upgrades llmflow on a Linux server with
-systemd. Once the repository is public it is meant to run straight from GitHub:
+Installing is two separate things:
+
+1. `deploy/install.sh` puts the **binary** on the machine, and nothing else. As root it
+   goes to `/opt/llmflow/bin/llmflow` with a link at `/usr/local/bin/llmflow` (on the
+   `PATH` at once, `sudo` included); as a user, to `~/.llmflow/bin` with a link in
+   `~/.local/bin`. That is all a laptop needs for `llmflow ctl`.
+2. `llmflow service install` (in `internal/service`) sets the binary up as a **systemd
+   service**. `install.sh --server` runs it after placing the binary, and an earlier
+   server (its unit exists) is upgraded as one without the flag.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo bash
-curl -fsSL .../install.sh | sudo bash -s -- --port 8000 --address 0.0.0.0
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+curl -fsSL .../install.sh | sudo sh -s -- --server --port 8000 --address 0.0.0.0
+sudo llmflow service install --public-ports       # the same, from a binary already here
 ```
 
-Without `--binary` it downloads `llmflow_linux_<amd64|arm64>` from the latest release
-(or `--version vX.Y.Z`) and checks it against the release's `SHA256SUMS`; from a
-checkout it uses the build next to it (`dist/llmflow`). The whole script runs from a
+The binary owns the service so the units always match it, an offline machine needs only
+the binary (`scp` it, then `sudo ./llmflow service install`), and the setup is Go with
+tests instead of bash. The service commands are `install`, `uninstall [--purge]`,
+`start`, `stop`, `restart`, `enable`, `disable`, `status` (systemd's view plus whether
+`/api/v1/health` answers) and `logs [-f] [-n N]` (journalctl).
+
+Without systemd (a plain `ubuntu:24.04` container, where `/run/systemd/system` does not
+exist) `service install` refuses with a hint and `install.sh --server` installs the
+binary and prints the same hint: run `llmflow serve` in the foreground and let the
+container runtime restart it.
+
+Without `--binary` the script downloads `llmflow_linux_<amd64|arm64>` from the latest
+release (or `--version vX.Y.Z`) and checks it against the release's `SHA256SUMS`; from a
+checkout it uses the build next to it (`dist/llmflow`). It is POSIX `sh`, and runs from a
 `main` function called on its last line, so a download cut short never runs half of it.
 `LLMFLOW_REPO` and `LLMFLOW_DOWNLOAD_URL` point it at a fork or a mirror.
 
-
 | Path | What |
 |---|---|
-| `/opt/llmflow/bin/llmflow` | the binary, root-owned, replaced atomically on upgrade; on the `PATH` of login shells (`/etc/profile.d/llmflow.sh`) |
-| `/opt/llmflow/config.yaml` | settings, `root:llmflow 0640`, written once by `llmflow config init` with every key commented (`--address`, `--port`, `--docker` set its first values) |
+| `/opt/llmflow/bin/llmflow` | the binary, root-owned, replaced atomically on upgrade |
+| `/usr/local/bin/llmflow` | a link to it, the only file on the `PATH` outside `/opt/llmflow` (replaces the old `/etc/profile.d/llmflow.sh`, removed on upgrade) |
+| `/opt/llmflow/config.yaml` | settings, `root:llmflow 0640`, written once by `llmflow config init` with every key commented (`--address`, `--port`, `--docker` of `service install` set its first values) |
 | `/opt/llmflow/llmflow.env` | secrets and overrides as `LLMFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:llmflow 0640`, read by the unit with `EnvironmentFile=` |
 | `/opt/llmflow/data/` | database, files, images, containers (`llmflow`, `0750`) |
 | `/opt/llmflow/home/` | `HOME` of the service user, for CLI tools such as Codex and OpenCode (log in to them as that user) |
@@ -180,7 +199,7 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
 - The service runs as the system user `llmflow` with `Delegate=yes`, so the built-in
   container engine enforces memory, CPU and process limits. `KillMode=process` keeps
   containers running across restarts and upgrades (they are adopted again);
-  `--uninstall` ends them.
+  `llmflow service uninstall` ends them.
 - Hardening keeps rootless containers working: `PrivateTmp`, `ProtectSystem=full`,
   `ProtectHome`, writes only to `data/` and `home/`. No `RestrictNamespaces` or system
   call filter, since containers need user namespaces and mounts, and no
@@ -199,21 +218,26 @@ checkout it uses the build next to it (`dist/llmflow`). The whole script runs fr
   AppArmor profile that allows user namespaces for the binary.
 - The service runs `/opt/llmflow/bin/llmflow serve --config /opt/llmflow/config.yaml`.
   To change a setting, edit `config.yaml` (or put secrets in `llmflow.env`), check it
-  with `sudo /opt/llmflow/bin/llmflow config validate` and `systemctl restart llmflow`.
+  with `sudo llmflow config validate` and `sudo llmflow service restart`.
   On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
-  admin commands need no `--config`. `sudo` keeps its own `PATH`, so use the full path
-  or `sudo -i`.
+  admin commands need no `--config`.
 - Installs from before this layout had `llmflow.yaml`; the installer renames it.
 - It is idempotent: running it again changes only what differs (the binary, the units,
   the AppArmor profile), keeps config, data and key, and restarts llmflow only when
-  something changed. `--uninstall` removes the service and keeps data; `--purge` asks
-  to type "delete" on the terminal (or takes `--yes`) and deletes data, key and user.
+  something changed. `llmflow service uninstall` removes the service and the binary and
+  keeps data; `--purge` asks to type "delete" on the terminal (or takes `--yes`) and
+  deletes `/opt/llmflow`, the key, the user and its id ranges: nothing else is left.
 
 It was tested in an Ubuntu 24.04 container with systemd: install, a Python Code block in
 the built-in engine with limits enforced, a piped (`curl | bash`) download checked
 against `SHA256SUMS`, a tampered binary refused, a second run that changed nothing, an
 update approved through the API and installed by `llmflow-update`, uninstall and purge. systemd credentials do
 not work inside Docker, so that test loaded the key from a file instead.
+After the split into `install.sh` and `llmflow service`, both were tested again in
+Ubuntu 24.04 containers: without systemd (binary only as root and as a user, `--server`
+falling back to the hint, uninstall), and with systemd (`--server`, a second run that
+changed nothing, `start`/`stop`/`status`/`logs`, `llmflow ctl` on the server through
+`ctl.yaml`, and `uninstall --purge` leaving nothing behind).
 
 ## Updates
 

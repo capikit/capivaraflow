@@ -75,7 +75,7 @@
 					<Button onclick={() => install(s.latest!.version)}><Download data-icon="inline-start" />{t('update.install', { version: s.latest.version })}</Button>
 				{:else}
 					<p class="text-[13px] text-muted-foreground">{t('update.manual')}</p>
-					<code class="w-full overflow-x-auto rounded-md bg-muted px-2 py-1 text-xs">curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo bash</code>
+					<code class="w-full overflow-x-auto rounded-md bg-muted px-2 py-1 text-xs">curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server</code>
 				{/if}
 				<Button variant="link" size="sm" href={s.latest.url} target="_blank" rel="noopener noreferrer">{t('update.notes')}<ExternalLink data-icon="inline-end" /></Button>
 			</div>

@@ -97,7 +97,7 @@ func Load() (Settings, error) {
 	}
 	if s.Server == "" || s.Token == "" {
 		if denied != "" {
-			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run llmflow ctl login URL, or sudo -u llmflow llmflow ctl ...", denied)
+			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run llmflow ctl login URL, or sudo llmflow ctl ...", denied)
 		}
 		return s, errors.New("not logged in: run llmflow ctl login URL (it opens the browser), or set LLMFLOW_SERVER and LLMFLOW_TOKEN")
 	}

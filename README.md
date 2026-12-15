@@ -26,19 +26,34 @@ llmflow: vem só de `LLMFLOW_MASTER_KEY` (ou de um arquivo indicado por
 `LLMFLOW_MASTER_KEY_FILE`, para secrets do Docker/Kubernetes). Sem ela o servidor não
 sobe. Para trocar a chave: `llmflow rotate-master-key` (veja `--help`).
 
-### Instalando num servidor (serviço do sistema)
+### Instalando
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo bash
-# opções: ... | sudo bash -s -- --address 0.0.0.0 --port 7731 --docker
-# de um checkout: make build && sudo ./deploy/install.sh
+# só o binário (para gerenciar servidores com llmflow ctl), na sua máquina
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+# num servidor: binário + serviço do systemd
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+# opções do serviço: ... --server --address 0.0.0.0 --port 7731 --docker
 ```
 
-Tudo fica em `/opt/llmflow`: o binário em `bin/` (o comando `llmflow` entra no PATH), as configurações em `config.yaml`, os segredos em `llmflow.env` e os dados em `data/`. O serviço roda como o usuário de sistema
-`llmflow` num serviço systemd e a chave mestra é gerada e cifrada com `systemd-creds`.
-Pode rodar de novo à vontade: só muda o que mudou, mantém dados e chave. Novas versões
-aparecem para o administrador no app, que aprova a atualização em Configurações.
-`--uninstall` remove o serviço (`--purge` apaga tudo). Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
+Sem `--server` o script só instala o binário: com `sudo` em `/opt/llmflow/bin` (link em
+`/usr/local/bin/llmflow`), sem `sudo` em `~/.llmflow/bin` (link em `~/.local/bin`).
+O serviço é gerenciado pelo próprio binário:
+
+```bash
+sudo llmflow service install          # o que --server faz; idempotente, serve para atualizar
+sudo llmflow service start|stop|restart|enable|disable
+llmflow service status                # o serviço e se a API responde
+llmflow service logs -f
+sudo llmflow service uninstall        # --purge apaga tudo
+```
+
+Tudo fica em `/opt/llmflow`: o binário em `bin/`, as configurações em `config.yaml`, os
+segredos em `llmflow.env` e os dados em `data/`. O serviço roda como o usuário de sistema
+`llmflow` e a chave mestra é gerada e cifrada com `systemd-creds`. Novas versões aparecem
+para o administrador no app, que aprova a atualização em Configurações. Sem systemd (um
+container `ubuntu:24.04`, por exemplo) o script instala o binário e explica como rodar
+`llmflow serve` em primeiro plano. Detalhes em [docs/development.md](docs/development.md#installing-as-a-service).
 
 ### Pelo terminal (`llmflow ctl`)
 

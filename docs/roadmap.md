@@ -18,6 +18,9 @@ Depth before breadth:
 
 ## Done
 
+- The install script installs only the binary (a laptop for `llmflow ctl` gets no
+  service); `llmflow service install|start|stop|status|logs|uninstall` sets up and runs
+  the systemd service, and machines without systemd get a hint instead of a failure.
 - `llmflow ctl` without copying keys: on the server it reads `data_dir/ctl.yaml` (like
   k3s.yaml); elsewhere `llmflow ctl login URL` signs in through the browser.
 - Manifests folder (k3s style): YAML files in `data_dir/manifests` (a subfolder per

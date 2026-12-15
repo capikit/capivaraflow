@@ -4,7 +4,7 @@ The `llmflow` binary has two kinds of commands:
 
 | Kind | Commands | Runs | Talks to |
 |---|---|---|---|
-| Server administration | `serve`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `update` | on the server | its config file and database |
+| Server administration | `serve`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `update`, `service` | on the server | its config file and database |
 | Client | `llmflow ctl ...`, `llmflow infra ...` | anywhere | a server's REST API, with an API key |
 
 `ctl` never reads the server's config file, so anyone can use it from a laptop or a CI
