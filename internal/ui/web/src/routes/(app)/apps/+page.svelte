@@ -34,7 +34,7 @@
 		try {
 			const a = await api.post<App>(wsPath('/apps'), { name, access });
 			open = false;
-			goto(`/apps/${a.slug}/edit`);
+			goto(`/apps/${a.id}/edit`);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : t('error.generic');
 		}
@@ -73,7 +73,7 @@
 				</h1>
 				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('apps.lead')}</p>
 			</div>
-			{#if can('edit')}<Button onclick={() => (open = true)}>
+			{#if can('edit') && list?.length}<Button onclick={() => (open = true)}>
 					<Plus data-icon="inline-start" />{t('New app')}
 				</Button>{/if}
 		</header>
@@ -106,7 +106,7 @@
 									<Item.Content class="min-w-32 flex-1">
 										<Item.Title class="block w-full truncate">{a.name}</Item.Title>
 										<Item.Description class="truncate">
-											/apps/{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
+											{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
@@ -121,7 +121,7 @@
 										<Tip text={t('Open app')}>
 											{#snippet trigger(tip)}<a
 													class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-													href="/apps/{a.slug}"
+													href="/apps/{a.id}"
 													target="_blank"
 													rel="noopener"
 													aria-label={t('Open app')}
@@ -132,7 +132,7 @@
 										</Tip>
 										{#if can('edit')}<a
 												class={buttonVariants({ variant: 'outline', size: 'sm' })}
-												href="/apps/{a.slug}/edit"
+												href="/apps/{a.id}/edit"
 											>
 												<Pencil data-icon="inline-start" />{t('Edit')}
 											</a>{/if}
@@ -143,11 +143,11 @@
 						<ContextMenu.Content class="w-52">
 							<ContextMenu.Group>
 								<ContextMenu.Item
-									onSelect={() => window.open(`/apps/${a.slug}`, '_blank', 'noopener')}
+									onSelect={() => window.open(`/apps/${a.id}`, '_blank', 'noopener')}
 								>
 									<ExternalLink />{t('Open app')}
 								</ContextMenu.Item>
-								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.slug}/edit`)}>
+								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.id}/edit`)}>
 										<Pencil />{t('Edit')}
 									</ContextMenu.Item>{/if}
 							</ContextMenu.Group>

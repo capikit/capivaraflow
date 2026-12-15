@@ -240,6 +240,38 @@ func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID s
 }
 
 // UserWorkspaces lists workspaces a user belongs to with their role.
+// EnsureSystemWorkspace creates llmflow's own workspace when it is missing.
+func (s *Store) EnsureSystemWorkspace(ctx context.Context) error {
+	n, err := s.db.NewSelect().Model((*workspaceRow)(nil)).Where("id = ?", domain.SystemWorkspaceID).Count(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	_, err = s.db.NewInsert().Model(&workspaceRow{ID: domain.SystemWorkspaceID, Name: "System", CreatedAt: now()}).Exec(ctx)
+	return err
+}
+
+// WorkspaceNames maps every workspace id to its name.
+func (s *Store) WorkspaceNames(ctx context.Context) (map[string]string, error) {
+	var rows []workspaceRow
+	if err := s.db.NewSelect().Model(&rows).Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Name
+	}
+	return out, nil
+}
+
+// SystemWorkspace is llmflow's own workspace.
+func (s *Store) SystemWorkspace(ctx context.Context) (domain.Workspace, error) {
+	var r workspaceRow
+	if err := s.db.NewSelect().Model(&r).Where("id = ?", domain.SystemWorkspaceID).Scan(ctx); err != nil {
+		return domain.Workspace{}, notFound(err)
+	}
+	return domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, System: true}, nil
+}
+
 func (s *Store) UserWorkspaces(ctx context.Context, userID string) ([]domain.WorkspaceWithRole, error) {
 	var rows []struct {
 		ID        string    `bun:"id"`
@@ -263,6 +295,13 @@ func (s *Store) UserWorkspaces(ctx context.Context, userID string) ([]domain.Wor
 
 // MemberRole returns the role of userID in workspaceID.
 func (s *Store) MemberRole(ctx context.Context, workspaceID, userID string) (domain.Role, error) {
+	if workspaceID == domain.SystemWorkspaceID {
+		// The system workspace has no members: instance administrators own it.
+		if u, err := s.UserByID(ctx, userID); err != nil || !u.IsAdmin {
+			return "", domain.ErrNotFound
+		}
+		return domain.RoleOwner, nil
+	}
 	var r memberRow
 	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
 	return domain.Role(r.Role), notFound(err)

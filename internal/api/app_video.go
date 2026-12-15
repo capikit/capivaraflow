@@ -56,7 +56,7 @@ func (s *Server) videoData(w http.ResponseWriter, r *http.Request, a domain.App,
 		writeJSON(w, http.StatusOK, map[string]any{"empty": true})
 		return
 	}
-	src := "/api/v1/apps/" + url.PathEscape(a.Slug) + "/blocks/" + url.PathEscape(b.ID) + "/file?v=" + url.QueryEscape(path+"|"+stamp)
+	src := "/api/v1/apps/" + url.PathEscape(a.ID) + "/blocks/" + url.PathEscape(b.ID) + "/file?v=" + url.QueryEscape(path+"|"+stamp)
 	writeJSON(w, http.StatusOK, map[string]any{"src": src, "caption": caption, "name": path[strings.LastIndex(path, "/")+1:]})
 }
 

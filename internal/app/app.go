@@ -126,6 +126,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		st.Close()
 		return nil, err
 	}
+	if err := systemWorkspace(ctx, cfg, st, log); err != nil {
+		st.Close()
+		return nil, err
+	}
 	if cfg.CodeRuntimesErr != nil {
 		st.Close()
 		return nil, fmt.Errorf("code_runtimes in the configuration: %w", cfg.CodeRuntimesErr)

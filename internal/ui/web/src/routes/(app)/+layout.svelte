@@ -161,7 +161,7 @@
 				{@render avatar()}
 				<span class="min-w-0 flex-1 transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">
 					<span class="block truncate text-sm font-medium">{session.user?.name}</span>
-					<span class="block truncate text-xs text-muted-foreground">{workspace?.name}</span>
+					<span class="block truncate text-xs text-muted-foreground">{workspace?.system ? t('ws.system') : workspace?.name}</span>
 				</span>
 				<ChevronsUpDown class="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}" />
 			</DropdownMenu.Trigger>
@@ -187,12 +187,12 @@
 				<DropdownMenu.Separator />
 				<DropdownMenu.Group>
 					<DropdownMenu.Sub>
-						<DropdownMenu.SubTrigger><ChevronsUpDown /><span class="flex-1 truncate">{workspace?.name}</span></DropdownMenu.SubTrigger>
+						<DropdownMenu.SubTrigger><ChevronsUpDown /><span class="flex-1 truncate">{workspace?.system ? t('ws.system') : workspace?.name}</span></DropdownMenu.SubTrigger>
 						<DropdownMenu.SubContent>
 							<DropdownMenu.Group>
 								{#each session.workspaces as w}
 									<DropdownMenu.Item onclick={() => switchWorkspace(w.id)}>
-										<span class="flex-1 truncate">{w.name}</span>
+										<span class="flex-1 truncate">{w.system ? t('ws.system') : w.name}</span>
 										{#if w.id === session.wsId}<Check />{/if}
 									</DropdownMenu.Item>
 								{/each}
@@ -253,14 +253,14 @@
 					class="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					<span class={compact ? 'max-w-28 truncate' : 'flex-1 truncate text-left'}>
-						{workspace?.name}
+						{workspace?.system ? t('ws.system') : workspace?.name}
 					</span><ChevronsUpDown class="size-3.5 shrink-0" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="start">
 					<DropdownMenu.Group>
 						{#each session.workspaces as w}
 							<DropdownMenu.Item onclick={() => switchWorkspace(w.id)}>
-								<span class="flex-1 truncate">{w.name}</span>
+								<span class="flex-1 truncate">{w.system ? t('ws.system') : w.name}</span>
 								{#if w.id === session.wsId}<Check />{/if}
 							</DropdownMenu.Item>
 						{/each}

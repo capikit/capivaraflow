@@ -145,7 +145,7 @@ helper.
 
 An **App** is a set of pages plus data sources and actions. It is stored as a JSON
 spec, versioned and published like workflows, and served by llmflow at
-`/apps/<slug>`, or on its own domain through the proxy.
+`/apps/<id>`, or on its own domain through the proxy.
 
 ### Blocks ("cubes")
 

@@ -127,16 +127,19 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/setup", s.setupStatus)
 		r.Post("/setup", s.setup)
 		r.Post("/auth/login", s.login)
+		// An invite link: whoever holds it creates their own account, once.
+		r.Get("/invite/{token}", s.openInvite)
+		r.Post("/invite/{token}", s.acceptInvite)
 		// A terminal asks to sign in; a person authorizes it in the panel.
 		r.Post("/cli-auth", s.startCLIAuth)
 		r.Post("/cli-auth/poll", s.pollCLIAuth)
 
 		// Apps as their visitors see them; each handler checks access itself.
-		r.Get("/apps/{slug}", s.serveApp)
-		r.Get("/apps/{slug}/blocks/{block}/data", s.blockData)
-		r.Get("/apps/{slug}/blocks/{block}/file", s.blockFile)
-		r.Post("/apps/{slug}/blocks/{block}/submit", s.submitForm)
-		r.Post("/apps/{slug}/blocks/{block}/press", s.pressButton)
+		r.Get("/apps/{app}", s.serveApp)
+		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
+		r.Get("/apps/{app}/blocks/{block}/file", s.blockFile)
+		r.Post("/apps/{app}/blocks/{block}/submit", s.submitForm)
+		r.Post("/apps/{app}/blocks/{block}/press", s.pressButton)
 		// Hosted forms and approval pages; public, checked by the handlers.
 		r.Get("/forms/*", s.getForm)
 		r.Post("/forms/*", s.sendForm)
@@ -157,6 +160,10 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/cli-auth/{code}", s.signedIn(s.answerCLIAuth))
 			r.Delete("/api-keys/{id}", s.signedIn(s.deleteAPIKey))
 			r.Get("/users", s.listUsers)
+			r.Get("/routes", s.listAllRoutes)
+			r.Get("/invites", s.listInvites)
+			r.Post("/invites", s.signedIn(s.createInvite))
+			r.Delete("/invites/{id}", s.deleteInvite)
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.signedIn(s.requestUpdate))
 			r.Get("/manifests", s.listManifests)

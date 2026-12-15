@@ -469,7 +469,8 @@ export function routeSpecs(
 	projects: ParamOption[],
 	services: ParamOption[],
 	apps: ParamOption[],
-	editing: boolean
+	editing: boolean,
+	system = false
 ): ParamSpec[] {
 	return [
 		...(editing
@@ -520,7 +521,8 @@ export function routeSpecs(
 			noExpr: true,
 			options: [
 				{ value: 'service', label: 'An application' },
-				{ value: 'app', label: 'An app' }
+				{ value: 'app', label: 'An app' },
+				...(system ? [{ value: 'panel', label: "llmflow's panel" }] : [])
 			]
 		},
 		{
@@ -565,7 +567,7 @@ export function routeToForm(r?: Route, projectId = ''): Values {
 		host: r.host ?? '',
 		path: r.path,
 		tls: r.tls || 'auto',
-		kind: r.app ? 'app' : 'service',
+		kind: r.panel ? 'panel' : r.app ? 'app' : 'service',
 		service: r.service ?? '',
 		port: r.port || undefined,
 		stripPath: !!r.stripPath,
@@ -574,7 +576,7 @@ export function routeToForm(r?: Route, projectId = ''): Values {
 }
 
 export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
-	const toApp = v.kind === 'app';
+	const toApp = v.kind !== 'service';
 	return {
 		name: cur?.name ?? (v.name ?? '').trim(),
 		projectId: v.projectId,
@@ -584,7 +586,8 @@ export function routeFromForm(v: Values, cur?: Route): Partial<Route> {
 		service: toApp ? undefined : v.service,
 		port: toApp ? undefined : num(v.port),
 		stripPath: toApp ? false : !!v.stripPath,
-		app: toApp ? v.app : undefined
+		app: v.kind === 'app' ? v.app : undefined,
+		panel: v.kind === 'panel'
 	};
 }
 

@@ -114,6 +114,10 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, req)
 			return
 		}
+		if rt.Panel { // llmflow itself answers on this domain
+			next.ServeHTTP(w, req)
+			return
+		}
 		if rt.App != "" {
 			r.serveApp(w, req, rt, next)
 			return
@@ -146,11 +150,15 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 // serveApp lets llmflow serve the app's page, its assets and its data, and
 // sends every other path of the route to the app's page.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
-	if appPath(rt.App, req.URL.Path) {
+	if rt.AppID == "" { // the app was deleted
+		http.NotFound(w, req)
+		return
+	}
+	if appPath(rt.AppID, req.URL.Path) {
 		next.ServeHTTP(w, req)
 		return
 	}
-	http.Redirect(w, req, "/apps/"+rt.App, http.StatusFound)
+	http.Redirect(w, req, "/apps/"+rt.AppID, http.StatusFound)
 }
 
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {

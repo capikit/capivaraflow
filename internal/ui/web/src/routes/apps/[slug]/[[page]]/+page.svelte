@@ -65,7 +65,7 @@
 	{:else}
 		<header class="border-b">
 			<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-				<a href="/apps/{app.slug}" class="font-display text-lg font-semibold tracking-tight">
+				<a href="/apps/{app.id}" class="font-display text-lg font-semibold tracking-tight">
 					{app.name}
 				</a>
 				{#if app.pages.length > 1}
@@ -73,7 +73,7 @@
 						{#each app.pages as p (p.id)}
 							{@const active = p.id === current?.id}
 							<a
-								href="/apps/{app.slug}{p.path ? '/' + p.path : ''}"
+								href="/apps/{app.id}{p.path ? '/' + p.path : ''}"
 								aria-current={active ? 'page' : undefined}
 								class={cn(
 									buttonVariants({ variant: active ? 'secondary' : 'ghost', size: 'sm' }),
@@ -98,7 +98,7 @@
 							</Button>{/snippet}
 					</Tip>
 					{#if app.canEdit}<a
-							href="/apps/{app.slug}/edit"
+							href="/apps/{app.id}/edit"
 							class={buttonVariants({ variant: 'outline', size: 'sm' })}
 						>
 							<Pencil data-icon="inline-start" />{t('Edit')}
@@ -108,7 +108,7 @@
 		</header>
 		<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
 			{#if current}
-				<AppGrid slug={app.slug} blocks={current.blocks} {version} />
+				<AppGrid slug={app.id} blocks={current.blocks} {version} />
 			{:else}
 				<Empty.Root>
 					<Empty.Header><Empty.Title>{t('Page not found')}</Empty.Title></Empty.Header>

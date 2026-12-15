@@ -249,7 +249,7 @@ func TestCtlParity(t *testing.T) {
 
 	// Low-code apps.
 	ctlOK(t, "apply", "-f", write("app.yaml", "app: Prices\nslug: prices\npages:\n  - title: Home\n    blocks: []\n"))
-	has(t, ctlOK(t, "apps"), "Prices", "/apps/prices")
+	has(t, ctlOK(t, "apps"), "Prices", "/apps/")
 	has(t, ctlOK(t, "apps", "get", "prices"), "app: Prices")
 	ctlOK(t, "apps", "rm", "prices", "--yes")
 	ctlFails(t, "not found", "apps", "get", "prices")

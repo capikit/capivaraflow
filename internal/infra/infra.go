@@ -118,6 +118,10 @@ func keepRestart(svc *domain.Service, cur domain.Service) {
 // target exists in the workspace, then reloads the router.
 func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, error) {
 	switch {
+	case rt.Panel:
+		if rt.WorkspaceID != domain.SystemWorkspaceID {
+			return rt, domain.Invalid("panel", "only the system workspace has the route of llmflow's panel")
+		}
 	case rt.Service != "":
 		if _, err := m.Store.Service(ctx, rt.WorkspaceID, rt.Service); err != nil {
 			return rt, domain.Invalid("service", "no application named "+rt.Service+" in this workspace")
@@ -126,6 +130,9 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 		if _, err := m.Store.App(ctx, rt.WorkspaceID, rt.App); err != nil {
 			return rt, domain.Invalid("app", "no app "+rt.App+" in this workspace")
 		}
+	}
+	if err := m.routeFree(ctx, rt); err != nil {
+		return rt, err
 	}
 	if cur, err := m.Store.Route(ctx, rt.WorkspaceID, rt.Name); err == nil {
 		rt.CreatedBy = cur.CreatedBy
@@ -136,6 +143,36 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 		err = m.ReloadRoutes(ctx)
 	}
 	return out, err
+}
+
+// routeFree refuses an address another workspace already answers: a domain
+// belongs to the first workspace that routed it, and on llmflow's own
+// address two workspaces cannot hold paths where one contains the other.
+// The answer never says whose it is.
+func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
+	if err := rt.Normalize(); err != nil {
+		return err
+	}
+	all, err := m.Store.Routes(ctx, "")
+	if err != nil {
+		return err
+	}
+	under := func(a, b string) bool { // a is b or inside it
+		a, b = strings.TrimSuffix(a, "/")+"/", strings.TrimSuffix(b, "/")+"/"
+		return strings.HasPrefix(a, b)
+	}
+	for _, o := range all {
+		if o.WorkspaceID == rt.WorkspaceID || o.Host != rt.Host {
+			continue
+		}
+		if rt.Host != "" {
+			return domain.Invalid("host", "the domain "+rt.Host+" is already in use on this server")
+		}
+		if under(rt.Path, o.Path) || under(o.Path, rt.Path) {
+			return domain.Invalid("path", "the path "+rt.Path+" is already in use on this server")
+		}
+	}
+	return nil
 }
 
 // Route returns a route by id or name.
@@ -396,7 +433,10 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 	for _, r := range routes {
 		to := fmt.Sprintf("application %s port %d", r.Service, r.Port)
 		if r.App != "" {
-			to = "app /apps/" + r.App
+			to = "app " + r.App
+		}
+		if r.Panel {
+			to = "llmflow's panel"
 		}
 		host := r.Host
 		if host == "" {
@@ -467,8 +507,12 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	}
 	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
 	c := Check{URL: "http://" + host + full}
+	if rt.Panel {
+		c.Status, c.Note = http.StatusOK, "llmflow's own panel answers at this address"
+		return c, nil
+	}
 	if rt.App != "" {
-		c.Status, c.Note = http.StatusOK, "llmflow serves the app /apps/"+rt.App+" at this address"
+		c.Status, c.Note = http.StatusOK, "llmflow serves the app "+rt.App+" at this address"
 		return c, nil
 	}
 	if m.Routes == nil {

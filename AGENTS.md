@@ -18,7 +18,7 @@ Pillar 1 is implemented. Integrations beyond the built-in core come as node modu
 (a `module.yaml` installed at run time; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<slug>` to members or to anyone. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
+served at `/apps/<id>` to members or to anyone (a route gives one an address of the owner's choice). Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
 applications kept running with health checks and rolling updates, routes (domain or path
 to an application or app), jobs (run to completion, on a schedule or from a workflow) and
 volumes, on a built-in container engine (no Docker or root needed: private networks with
@@ -105,7 +105,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
+internal/cli            commands: serve, migrate, user (create, invite), config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
 internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go

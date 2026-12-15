@@ -3,12 +3,14 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"llmflow/internal/config"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -152,6 +154,47 @@ func (c *cli) userCmd() *cobra.Command {
 	create.Flags().StringVar(&name, "name", "", "display name")
 	create.Flags().BoolVar(&admin, "admin", false, "make the user an instance administrator")
 	cmd.AddCommand(create)
+
+	var label string
+	var days int
+	invite := &cobra.Command{
+		Use:   "invite",
+		Short: "Make a single-use link that lets a person create their own account",
+		Long: `Prints the path of an invite link. Hand it to the person however you like
+(no e-mail is sent): whoever opens it on this server's address chooses a
+password and gets an account with a workspace of their own. The link works
+once and until it expires. Administrators can also make and cancel invites
+in the panel (Settings); llmflow ctl invites lists and cancels them.`,
+		Example: `  llmflow user invite --for "Mom" --days 7`,
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if strings.TrimSpace(label) == "" {
+				return errors.New("say who the invite is for with --for")
+			}
+			if days < 1 || days > 30 {
+				return errors.New("--days goes from 1 to 30")
+			}
+			cfg := c.config()
+			st, err := app.OpenStore(cmd.Context(), cfg, app.NewLogger(cfg), true)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			token, hash, err := auth.NewToken("inv_")
+			if err != nil {
+				return err
+			}
+			inv, err := st.CreateInvite(cmd.Context(), hash, strings.TrimSpace(label), "", time.Now().Add(time.Duration(days)*24*time.Hour))
+			if err != nil {
+				return err
+			}
+			fmt.Printf("Invite for %s, valid until %s. Open on this server's address:\n/invite/%s\n", inv.Label, inv.ExpiresAt.Local().Format("2006-01-02 15:04"), token)
+			return nil
+		},
+	}
+	invite.Flags().StringVar(&label, "for", "", "who the invite is for (a note for you)")
+	invite.Flags().IntVar(&days, "days", 7, "how many days the link works (1 to 30)")
+	cmd.AddCommand(invite)
 	return cmd
 }
 

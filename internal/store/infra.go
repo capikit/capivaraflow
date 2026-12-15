@@ -93,7 +93,29 @@ func (s *Store) Routes(ctx context.Context, workspaceID string) ([]domain.Route,
 	for i := range rows {
 		out[i] = rows[i].toDomain()
 	}
-	return out, nil
+	return out, s.fillAppIDs(ctx, out)
+}
+
+// fillAppIDs sets AppID on the routes that point to an app.
+func (s *Store) fillAppIDs(ctx context.Context, routes []domain.Route) error {
+	var apps []appRow
+	for i := range routes {
+		if routes[i].App == "" {
+			continue
+		}
+		if apps == nil {
+			if err := s.db.NewSelect().Model(&apps).Column("id", "workspace_id", "slug").Scan(ctx); err != nil {
+				return err
+			}
+			apps = append(apps, appRow{})
+		}
+		for _, a := range apps {
+			if a.WorkspaceID == routes[i].WorkspaceID && a.Slug == routes[i].App {
+				routes[i].AppID = a.ID
+			}
+		}
+	}
+	return nil
 }
 
 // Route finds one by id or name.
@@ -103,7 +125,11 @@ func (s *Store) Route(ctx context.Context, workspaceID, idOrName string) (domain
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Route{}, domain.ErrNotFound
 	}
-	return r.toDomain(), err
+	if err != nil {
+		return domain.Route{}, err
+	}
+	out := []domain.Route{r.toDomain()}
+	return out[0], s.fillAppIDs(ctx, out)
 }
 
 // DeleteRoute removes a route.

@@ -17,7 +17,7 @@ import (
 )
 
 // Apps are pages of blocks bound to tables and workflows (domain.App). The
-// workspace routes manage them; the /apps/{slug} routes serve them to the
+// workspace routes manage them; the /apps/{app} routes (by id) serve them to the
 // people who open them, signed in (internal apps) or not (public apps).
 // A block only reads the table and columns its author bound to it, and a
 // form only writes the fields it declares, so a public app exposes nothing
@@ -102,7 +102,7 @@ func (s *Server) deleteApp(w http.ResponseWriter, r *http.Request) {
 // openApp loads the app named in the URL and checks that the caller may use
 // it: anyone for a public app, a member of its workspace for an internal one.
 func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, domain.User, bool) {
-	a, err := s.Store.AppBySlug(r.Context(), chi.URLParam(r, "slug"))
+	a, err := s.Store.AppByID(r.Context(), chi.URLParam(r, "app"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "this app does not exist")
 		return a, domain.User{}, false
@@ -149,7 +149,7 @@ type publicApp struct {
 	Theme       domain.AppTheme  `json:"theme"`
 	Pages       []domain.AppPage `json:"pages"`
 	CanEdit     bool             `json:"canEdit"`
-	ID          string           `json:"id,omitempty"`
+	ID          string           `json:"id"`
 }
 
 func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
@@ -158,9 +158,10 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := publicApp{Name: a.Name, Slug: a.Slug, Description: a.Description, Access: a.Access, Theme: a.Theme, Pages: a.Pages}
+	out.ID = a.ID
 	if user.ID != "" {
 		if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil && role.Can(domain.ActEdit) {
-			out.CanEdit, out.ID = true, a.ID
+			out.CanEdit = true
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

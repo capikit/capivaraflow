@@ -657,6 +657,7 @@ func (c *Client) route(ctx context.Context, name string) (domain.Route, error) {
 
 func routesCmd() *cobra.Command {
 	var output string
+	var all bool
 	cmd := &cobra.Command{
 		Use:     "routes",
 		Aliases: []string{"route"},
@@ -664,6 +665,7 @@ func routesCmd() *cobra.Command {
 		Long: `Routes send requests for a domain and path prefix to an application's port,
 or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`,
 		Example: `  llmflow infra routes
+  llmflow infra routes -A                  # every workspace and llmflow's own (administrators)
   llmflow infra routes check shop /health
   llmflow infra routes get shop > shop-route.yaml`,
 		Args: cobra.NoArgs,
@@ -673,25 +675,41 @@ or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`
 				return err
 			}
 			var list []domain.RouteView
-			if err := c.Do(cmd.Context(), "GET", c.ws("/routes"), nil, &list); err != nil {
+			path := c.ws("/routes")
+			if all {
+				path = "/routes"
+			}
+			if err := c.Do(cmd.Context(), "GET", path, nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
+				if all {
+					t.head("WORKSPACE", "NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
+				} else {
+					t.head("NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
+				}
 				for _, r := range list {
 					to := fmt.Sprintf("application %s:%d", r.Service, r.Port)
 					if r.App != "" {
-						to = "app /apps/" + r.App
+						to = "app " + r.App
+					}
+					if r.Panel {
+						to = "llmflow's panel"
 					}
 					host := r.Host
 					if host == "" {
 						host = "*"
+					}
+					if all {
+						t.row(r.Workspace, r.Name, host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
+						continue
 					}
 					t.row(r.Name, host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
 				}
 			})
 		},
 	}
+	cmd.Flags().BoolVarP(&all, "all-workspaces", "A", false, "routes of every workspace, the system one included (instance administrators)")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	cmd.AddCommand(
 		getCmd("route", "Print a route as YAML (or JSON)", func(ctx context.Context, c *Client, n string) (any, error) {

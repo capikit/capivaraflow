@@ -146,11 +146,6 @@
 			<FolderKanban class="size-4 shrink-0 text-primary" /><span class="truncate">{view?.project.name ?? ''}</span>
 		</button>
 		<ul class="mt-1">{@render tree('', 1)}</ul>
-		{#if can('edit')}
-			<button class="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground" onclick={newFolder}>
-				<FolderPlus class="size-4" />{t('New folder')}
-			</button>
-		{/if}
 	</aside>
 
 	<div class="min-w-0 flex-1 overflow-y-auto">
@@ -270,9 +265,6 @@
 							<Empty.Title>{q ? t('No workflow matches') : t('empty.folder.title')}</Empty.Title>
 							{#if !q}<Empty.Description>{t('empty.folder.body')}</Empty.Description>{/if}
 						</Empty.Header>
-						{#if !q && can('edit')}
-							<Empty.Content><Button size="sm" onclick={newWorkflow}><Plus data-icon="inline-start" />{t('New workflow')}</Button></Empty.Content>
-						{/if}
 					</Empty.Root>
 				{/if}
 				{/if}

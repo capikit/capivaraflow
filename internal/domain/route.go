@@ -23,7 +23,13 @@ type Route struct {
 	// Exactly one target: a service and one of its container ports, or an app.
 	Service string `json:"service,omitempty"`
 	Port    int    `json:"port,omitempty"`
-	App     string `json:"app,omitempty"` // app slug
+	App     string `json:"app,omitempty"` // the app's name in its workspace (slug)
+	// AppID is the app's id, which is its address (/apps/<id>); read from
+	// the app each time, never stored with the route.
+	AppID string `json:"appId,omitempty"`
+	// Panel makes the route answer with llmflow's own panel: the domain the
+	// instance is reached at. Only in the system workspace.
+	Panel bool `json:"panel,omitempty"`
 	// StripPath removes Path before passing the request to the service.
 	StripPath bool `json:"stripPath,omitempty"`
 	// TLS says how the route is served on the public listeners (http_addr,
@@ -75,13 +81,15 @@ type CertStatus struct {
 type RouteView struct {
 	Route
 	TLSStatus *CertStatus `json:"tlsStatus,omitempty"`
+	// Workspace is the workspace's name, in lists across workspaces.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // ReservedPaths are llmflow's own first path segments; a route without a
 // host cannot take them.
-var ReservedPaths = []string{"api", "_app", "apps", "mcp", "webhook", "webhook-test", "login", "setup", "workflow",
+var ReservedPaths = []string{"api", "_app", "apps", "mcp", "webhook", "webhook-test", "login", "setup", "invite", "workflow",
 	"project", "data", "infra", "settings", "executions", "credentials", "favicon.svg", "robots.txt"}
 
 // Normalize fills defaults and validates.
@@ -127,6 +135,14 @@ func (r *Route) Normalize() error {
 	r.Service = strings.TrimSpace(r.Service)
 	r.App = strings.TrimSpace(r.App)
 	switch {
+	case r.Panel:
+		if r.Host == "" || r.Path != "/" {
+			return Invalid("host", "the panel's route needs a domain and takes all of it (path /)")
+		}
+		if r.Service != "" || r.App != "" {
+			return Invalid("panel", "a route goes to the panel, to an application or to an app: choose one")
+		}
+		r.Port, r.StripPath = 0, false
 	case r.Service != "" && r.App != "":
 		return Invalid("service", "a route goes to an application or to an app, not both")
 	case r.Service == "" && r.App == "":

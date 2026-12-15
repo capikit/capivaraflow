@@ -182,12 +182,12 @@ func jsonValue(v any) any {
 var AppReference = `App files (llmflow ctl apply -f app.yaml):
 
   app: Quotes                  # the name
-  slug: quotes                 # its address: /apps/quotes
+  slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today
   pages:
     - title: Quotes
-      path: ""                 # "" is the home page; others are /apps/quotes/<path>
+      path: ""                 # "" is the home page; others are /apps/<id>/<path>
       blocks:
         - type: stat
           x: 0                 # column 0-11

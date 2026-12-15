@@ -460,7 +460,7 @@ func lowCodeAppsCmd() *cobra.Command {
 		Aliases: []string{"app"},
 		Short:   "List low-code apps; print one as YAML or delete it",
 		Long: `Apps are pages of blocks bound to the workspace's tables and workflows,
-served at /apps/SLUG. Create or change one with an "app:" file and
+served at /apps/ID (a route gives one a public address). Create or change one with an "app:" file and
 llmflow ctl apply (see: llmflow ctl explain app). Infrastructure applications
 (containers) are under llmflow infra apps.`,
 		Example: `  llmflow ctl apps

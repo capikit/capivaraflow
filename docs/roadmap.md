@@ -53,13 +53,19 @@ a container.
 
 ### 4. Apps
 
-Done: apps served at `/apps/<slug>` (internal or public), the block catalogue, the
+Done: apps served at `/apps/<id>` (internal or public), the block catalogue, the
 visual editor, bindings to tables and workflows, the assistant's page tools.
 
 - Custom blocks.
 - Eject to a standalone SvelteKit project.
 
-### Later, when it is needed
+#Sharing a server: apps open by id and get their public address from a route, a route's
+address belongs to one workspace, llmflow's own workspace ("system") holds the panel's
+route, and accounts come from single-use invite links. Still open: an app behind a route
+redirects to `/apps/<id>` instead of being served at the route's own path, and there is
+no disk or execution quota per workspace.
+
+## Later, when it is needed
 
 Not planned now (owner, 2026-12-14): llmflow runs on one server for one team.
 

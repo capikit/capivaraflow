@@ -513,7 +513,7 @@ everything else goes on to llmflow. Rules:
 - a route without a host cannot take `/` or llmflow's own first segments
   (`domain.ReservedPaths`);
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
-- an app route lets llmflow serve `/apps/<slug>`, its data API and assets, and redirects
+- an app route lets llmflow serve `/apps/<id>`, its data API and assets, and redirects
   every other path to the app page;
 - each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
 
@@ -864,12 +864,12 @@ llmflow's database either.
 An app (`domain.App`, table `apps`) is a set of pages, each a 12-column grid of
 blocks: heading, text, stat, chart, table, list, form, button, image, divider. Blocks
 are bound to the workspace's tables and to workflows; nobody writes HTML. The panel
-manages apps under `/workspaces/{ws}/apps`; visitors open them at `/apps/<slug>`
+manages apps under `/workspaces/{ws}/apps`; visitors open them at `/apps/<id>`
 (the slug is unique in the instance), served by the embedded UI.
 
 - Access is the author's choice: `internal` (signed-in members of the workspace) or
   `public` (anyone).
-- The page reads data through `/api/v1/apps/{slug}/blocks/{block}/data`. The server
+- The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and
   columns its author chose (`api/app_handlers.go`).
 - A form (`…/submit`) keeps only the fields it declares, writes them as a row (the

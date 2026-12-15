@@ -11,7 +11,7 @@
 		TriangleAlert
 	} from '@lucide/svelte';
 	import { api } from '#lib/api.js';
-	import { wsPath, can } from '#lib/session.svelte.js';
+	import { wsPath, can, ws } from '#lib/session.svelte.js';
 	import { i18n, relTime, t } from '#lib/i18n/index.svelte.js';
 	import type { CertStatus, ParamOption, Route } from '#lib/types.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -79,7 +79,9 @@
 		return t(`route.tls.${s.state}`);
 	}
 	const target = (r: Route) =>
-		r.app
+		r.panel
+			? t("llmflow's panel")
+			: r.app
 			? t('App {name}', { name: apps.find((a) => a.value === r.app)?.label ?? r.app })
 			: `${r.service} : ${r.port}`;
 </script>
@@ -195,7 +197,7 @@
 	bind:values={form.values}
 	title={form.editing ? t('Edit {name}', { name: form.editing.name }) : t('New route')}
 	description={t('infra.route.form.body')}
-	specs={routeSpecs(projects, services, apps, !!form.editing)}
+	specs={routeSpecs(projects, services, apps, !!form.editing, !!ws()?.system)}
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />

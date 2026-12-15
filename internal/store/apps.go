@@ -76,11 +76,11 @@ func (s *Store) App(ctx context.Context, ws, idOrSlug string) (domain.App, error
 	return r.toDomain(), nil
 }
 
-// AppBySlug loads an app by its slug, which is unique in the instance
-// because apps are served at /apps/<slug>.
-func (s *Store) AppBySlug(ctx context.Context, slug string) (domain.App, error) {
+// AppByID loads an app of any workspace by its id: apps are served at
+// /apps/<id>, an address that says nothing about the app or its workspace.
+func (s *Store) AppByID(ctx context.Context, id string) (domain.App, error) {
 	var r appRow
-	err := s.db.NewSelect().Model(&r).Where("slug = ?", slug).Limit(1).Scan(ctx)
+	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.App{}, domain.ErrNotFound
 	}
@@ -91,7 +91,7 @@ func (s *Store) AppBySlug(ctx context.Context, slug string) (domain.App, error) 
 }
 
 // SaveApp creates an app (empty ID) or replaces one. A slug already used by
-// another app is a conflict.
+// another app of the workspace is a conflict.
 func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 	if err := a.Normalize(); err != nil {
 		return domain.App{}, err
@@ -100,9 +100,9 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 	var out domain.App
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var other appRow
-		err := tx.NewSelect().Model(&other).Where("slug = ?", a.Slug).Limit(1).Scan(ctx)
+		err := tx.NewSelect().Model(&other).Where("workspace_id = ? AND slug = ?", a.WorkspaceID, a.Slug).Limit(1).Scan(ctx)
 		if err == nil && other.ID != a.ID {
-			return domain.Invalid("slug", "another app already uses the address /apps/"+a.Slug)
+			return domain.Invalid("slug", "another app of this workspace is already called "+a.Slug)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -132,7 +132,7 @@ func (s *Store) SaveApp(ctx context.Context, a domain.App) (domain.App, error) {
 			_, err = tx.NewUpdate().Model(&row).WherePK().Exec(ctx)
 		}
 		if isUnique(err) {
-			return domain.Invalid("slug", "another app already uses the address /apps/"+a.Slug)
+			return domain.Invalid("slug", "another app of this workspace is already called "+a.Slug)
 		}
 		if err != nil {
 			return err

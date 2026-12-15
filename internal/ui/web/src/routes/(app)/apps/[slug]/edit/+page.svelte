@@ -72,13 +72,11 @@
 	}
 	async function save() {
 		if (!app) return;
-		const oldSlug = app.slug;
 		try {
 			const out = await api.put<App>(wsPath(`/apps/${app.id}`), $state.snapshot(app));
 			app.slug = out.slug;
 			status = 'saved';
 			version++;
-			if (out.slug !== oldSlug) goto(`/apps/${out.slug}/edit`, { replaceState: true });
 		} catch (e) {
 			status = 'error';
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -237,7 +235,7 @@
 					</Tip>
 				{/if}
 				<a
-					href="/apps/{app.slug}"
+					href="/apps/{app.id}"
 					target="_blank"
 					rel="noopener"
 					class={buttonVariants({ variant: 'outline', size: 'sm' })}
@@ -314,7 +312,7 @@
 							</Empty.Root>
 						{:else}
 							<AppGrid
-								slug={app.slug}
+								slug={app.id}
 								blocks={current.blocks}
 								{editable}
 								bind:selected
@@ -366,11 +364,14 @@
 					<Input id="a-name" bind:value={app.name} oninput={changed} />
 				</Field.Field>
 				<Field.Field>
-					<Field.FieldLabel for="a-slug">{t('Address')}</Field.FieldLabel>
+					<Field.FieldLabel for="a-slug">{t('app.shortName')}</Field.FieldLabel>
 					<Input id="a-slug" class="font-mono" bind:value={app.slug} onchange={changed} />
-					<Field.FieldDescription class="font-mono">
-						{location.origin}/apps/{app.slug}
-					</Field.FieldDescription>
+					<Field.FieldDescription>{t('app.shortName.help')}</Field.FieldDescription>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel>{t('Address')}</Field.FieldLabel>
+					<p class="rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all">{location.origin}/apps/{app.id}</p>
+					<Field.FieldDescription>{t('app.address.help')}</Field.FieldDescription>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="a-desc">{t('Description')}</Field.FieldLabel>
@@ -390,10 +391,10 @@
 						}}
 						class="w-full"
 					>
-						<ToggleGroup.Item value="internal" class="flex-1">
+						<ToggleGroup.Item value="internal" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 							<Lock />{t('Members only')}
 						</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="flex-1">
+						<ToggleGroup.Item value="public" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 							<Globe />{t('Anyone with the link')}
 						</ToggleGroup.Item>
 					</ToggleGroup.Root>

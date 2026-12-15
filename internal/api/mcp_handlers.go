@@ -599,7 +599,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		for _, x := range list {
-			x["address"] = "/apps/" + fmt.Sprint(x["slug"])
+			x["address"] = "/apps/" + fmt.Sprint(x["id"])
 		}
 		return jsonText(pick(list, []string{"id", "name", "slug", "address", "access", "updatedAt"})), nil
 	case "get_app":
@@ -625,7 +625,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		} else if err := c.call("POST", c.wsPath("/apps"), app, &out); err != nil {
 			return "", err
 		}
-		return jsonText(map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["slug"]), "access": out["access"]}), nil
+		return jsonText(map[string]any{"saved": out["slug"], "id": out["id"], "address": "/apps/" + fmt.Sprint(out["id"]), "access": out["access"]}), nil
 	case "list_connections":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/credentials"), nil, &list); err != nil {

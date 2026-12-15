@@ -1,6 +1,7 @@
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
 export interface User { id: string; email: string; name: string; isAdmin: boolean; locale: string; createdAt: string }
-export interface Workspace { id: string; name: string; role: Role; createdAt?: string }
+export interface Invite { id: string; label: string; createdAt: string; expiresAt: string; usedAt?: string; usedBy?: string }
+export interface Workspace { id: string; name: string; role: Role; createdAt?: string; system?: boolean }
 export interface Position { x: number; y: number }
 export interface GraphNode {
 	id: string; type: string; name: string; params: Record<string, unknown>; position: Position;
@@ -167,7 +168,7 @@ export interface CertStatus {
 	issuer?: string; notBefore?: string; notAfter?: string; error?: string; nextTry?: string;
 }
 export interface Route {
-	id: string; projectId: string; name: string; host?: string; path: string; service?: string; port?: number; app?: string;
+	id: string; projectId: string; name: string; host?: string; path: string; service?: string; port?: number; app?: string; panel?: boolean;
 	stripPath?: boolean; tls?: RouteTLS; tlsStatus?: CertStatus; updatedAt: string;
 }
 export interface Job {
@@ -229,7 +230,7 @@ export interface App {
 	access: AppAccess; theme: { accent?: string; dark?: boolean }; pages: AppPage[]; createdAt: string; updatedAt: string;
 }
 /** An app as its visitors receive it. */
-export interface PublicApp { id?: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean }
+export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean }
 /** Something the system did to or noticed about an application, job or route; repeats are merged (count). */
 export interface InfraEvent {
 	id: string; workspaceId: string; projectId?: string; kind: 'application' | 'job' | 'route'; objectId: string; objectName: string;

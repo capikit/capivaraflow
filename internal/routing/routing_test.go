@@ -33,7 +33,7 @@ func TestRouter(t *testing.T) {
 	rr := New(routes{
 		{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
 		{Name: "api", Host: "shop.example.com", Path: "/api", Service: "api", Port: 80, StripPath: true},
-		{Name: "promo", Path: "/promo", App: "landing"},
+		{Name: "promo", Path: "/promo", App: "landing", AppID: "landing"},
 	}, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := rr.Reload(context.Background()); err != nil {
 		t.Fatal(err)

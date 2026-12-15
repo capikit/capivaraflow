@@ -12,7 +12,7 @@
 		Timer
 	} from '@lucide/svelte';
 	import { api } from '#lib/api.js';
-	import { wsPath } from '#lib/session.svelte.js';
+	import { wsPath, ws } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type {
 		App,
@@ -137,6 +137,9 @@
 
 		{#if status?.engine}<QuotaBar refresh={loads} />{/if}
 
+		{#if ws()?.system}
+			<p class="mt-4 rounded-md border border-agent/40 bg-agent-soft px-3 py-2 text-sm">{t('ws.system.note')}</p>
+		{/if}
 		<Tabs.Root
 			value={tab}
 			onValueChange={(v) => goto(v === 'services' ? '/infra' : `?tab=${v}`, { replaceState: true })}

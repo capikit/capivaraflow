@@ -158,6 +158,45 @@ Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
 Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
 only by instance administrators, so a workspace's owner cannot raise its own cap.
+### Workspaces are the tenants
+
+Everything a person makes belongs to a workspace, and every route under
+`/api/v1/workspaces/{ws}` first checks that the caller is a member. Two people on the
+same server each work in their own workspace and see nothing of the other's; to work
+together, one adds the other as a member. What they share is the machine and the
+server's addresses, so addresses are handed out without leaking who has what:
+
+- an app has no public name: it opens at `/apps/<id>`, and its short name (slug) is
+  unique only inside its workspace. A route gives it an address of the owner's choice;
+- a route's address belongs to one workspace (`infra.Manager.routeFree`): another
+  workspace cannot take a domain already routed, nor, on llmflow's own address, a path
+  that contains or sits inside one already taken. The refusal does not say whose it is;
+- container code of different workspaces runs under the same system user and kernel
+  (see *Execution safety*): fine between people who trust each other, not yet a
+  boundary against a hostile tenant.
+
+**The system workspace** (`domain.SystemWorkspaceID`, "system") is llmflow's own, as
+`kube-system` is a cluster's: it has no members, every instance administrator is its
+owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the whole
+server. The panel's domain is its `panel` route (`to: { panel: true }`, only valid
+there): `public_host` in the configuration only seeds that route the first time, and
+from then on the route wins. The panel's own port keeps answering whatever the routes
+say, so a wrong route never locks the administrator out. `GET /api/v1/routes` and
+`llmflow infra routes -A` list the routes of every workspace, for administrators.
+
+### Accounts and invites
+
+There is no open sign-up. An instance administrator creates an account (Settings, or
+`llmflow user create` on the server) or makes an **invite**: a link that works once and
+for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the
+administrator hands the link over. Whoever opens `/invite/<token>` chooses a name,
+e-mail and password and gets an account with a workspace of their own, never an
+administrator. Only the token's hash is stored; the link is shown once, when made.
+Spending the invite and creating the account happen in one transaction, and the public
+endpoints are rate-limited and answer the same for a link that never existed, was used
+or expired. Making an invite needs a person signed in to the panel (or
+`llmflow user invite` on the server); `llmflow ctl invites` lists and cancels them.
+
 ## Audit trail and logs
 
 Every action with an effect is written to the audit log (`audit_log`,

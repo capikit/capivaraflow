@@ -186,6 +186,16 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 
 ## Apps
 
+- an app's address is `/apps/<id>` (the `[slug]` route parameter carries the id; in
+  the workspace API either the id or the short name finds it). The short name is only
+  how files and routes refer to it;
+- `routes/invite/[token]` is the page an invited person opens; `lib/invites/InvitesPanel.svelte`
+  (Settings, administrators) makes and cancels invites;
+- the system workspace shows as "System" in the workspace switcher (administrators) and
+  its Infrastructure page explains what it is; only there the route form offers
+  "llmflow's panel" as a target;
+- one action, one button: a list's "New …" button is hidden while its empty state
+  already offers the same action;
 - `routes/(app)/apps` lists apps; `routes/(app)/apps/[slug]/edit` is the full-screen
   editor; `routes/apps/[slug]/[[page]]` is what visitors see, outside the panel.
 - `lib/apps/blocks.ts` is the block catalog: icon, default size and props, and the

@@ -187,7 +187,7 @@ func SlugOf(name string) string {
 // AppGuide explains apps and their blocks to a model or a person writing
 // one by hand (assistant, MCP, `llmflow ctl explain app`).
 const AppGuide = `Apps are screens built from blocks; never write HTML in a Code step and never serve pages from a container for this: keep data in tables (table.* steps) and show it with an app.
-An app: {name, slug (lowercase-with-dashes, its address /apps/<slug>), access ("internal": signed-in members, the default; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
+An app: {name, slug (lowercase-with-dashes: its name in files and routes, unique in the workspace; the app opens at /apps/<id>, and a route gives it a public address), access ("internal": signed-in members, the default; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
 Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). Blocks and their props:
 - heading {text, subtitle}
 - text {text} (simple Markdown: **bold**, *italic*, [link](https://…), lists)

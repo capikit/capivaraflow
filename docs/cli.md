@@ -137,9 +137,16 @@ uses API keys, therefore has no command for them:
 |---|---|
 | create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
 | install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
-| create an account (`POST /users`) | panel, or `llmflow user` on the server |
+| create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `llmflow user create` / `llmflow user invite` on the server |
 | change your own name or password (`PATCH /auth/me`) | panel, or `llmflow user` on the server |
 | install an update (`POST /update`) | panel, or `llmflow update` on the server |
+
+Invites follow the same rule: making one needs a person (Settings in the panel, or
+`llmflow user invite --for NAME --days 7` on the server, which prints the link's path);
+`llmflow ctl invites` lists them and `llmflow ctl invites rm ID` cancels one.
+
+`llmflow infra routes -A` lists the routes of every workspace, llmflow's own (the
+system workspace, which holds the panel's route) included; instance administrators only.
 
 ## Parity: panel action, REST endpoint, command
 

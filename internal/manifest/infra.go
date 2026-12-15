@@ -143,6 +143,7 @@ type RouteTarget struct {
 	Application string `yaml:"application,omitempty"`
 	Port        int    `yaml:"port,omitempty"`
 	App         string `yaml:"app,omitempty"`
+	Panel       bool   `yaml:"panel,omitempty"`
 }
 
 // JobFile is a job file.
@@ -291,7 +292,7 @@ func ParseRoute(data []byte) (domain.Route, error) {
 	if err := decodeStrict(data, "route", &f); err != nil {
 		return domain.Route{}, err
 	}
-	r := domain.Route{Name: f.Route, Host: f.Host, Path: f.Path, Service: f.To.Application, Port: f.To.Port, App: f.To.App, StripPath: f.StripPath, TLS: f.TLS}
+	r := domain.Route{Name: f.Route, Host: f.Host, Path: f.Path, Service: f.To.Application, Port: f.To.Port, App: f.To.App, Panel: f.To.Panel, StripPath: f.StripPath, TLS: f.TLS}
 	if err := r.Normalize(); err != nil {
 		return domain.Route{}, err
 	}
@@ -305,7 +306,7 @@ func ExportRoute(r domain.Route) ([]byte, error) {
 		tls = "" // the default is left out
 	}
 	return encode(RouteFile{Route: r.Name, Host: r.Host, Path: r.Path, StripPath: r.StripPath, TLS: tls,
-		To: RouteTarget{Application: r.Service, Port: r.Port, App: r.App}})
+		To: RouteTarget{Application: r.Service, Port: r.Port, App: r.App, Panel: r.Panel}})
 }
 
 // ParseJob reads a job file.
@@ -479,7 +480,7 @@ ROUTE: gives an application or an app an address
   host: shop.example.com          # optional; without it, path must not be / or
                                   # one of llmflow's own (/api, /apps, /login...)
   path: /                         # prefix: /shop also takes /shop/cart
-  to: { application: web, port: 80 }   # or: to: { app: landing }  (an app slug)
+  to: { application: web, port: 80 }   # or: to: { app: landing }  (an app's short name); the system workspace also has to: { panel: true }
   strip_path: false               # true: /shop/cart reaches the app as /cart
   tls: auto                       # with a host: auto (default) | manual | off
 

@@ -19,6 +19,30 @@ func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Infra.RouteViews(list))
 }
 
+// listAllRoutes lists the routes of every workspace, the system one
+// included, for instance administrators (llmflow infra routes -A).
+func (s *Server) listAllRoutes(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators see every workspace")
+		return
+	}
+	list, err := s.Store.Routes(r.Context(), "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	names, err := s.Store.WorkspaceNames(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	views := s.Infra.RouteViews(list)
+	for i := range views {
+		views[i].Workspace = names[views[i].WorkspaceID]
+	}
+	writeJSON(w, http.StatusOK, views)
+}
+
 // getRoute returns one route, by id or name.
 func (s *Server) getRoute(w http.ResponseWriter, r *http.Request) {
 	rt, err := s.Infra.Route(r.Context(), wsID(r), chi.URLParam(r, "rid"))

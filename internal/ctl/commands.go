@@ -421,7 +421,7 @@ func listCmd() *cobra.Command {
 				return render(output, list, func(t *table) {
 					t.head("NAME", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
 					for _, a := range list {
-						t.row(a.Name, "/apps/"+a.Slug, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
+						t.row(a.Name, "/apps/"+a.ID, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
 					}
 				})
 			case "table":
@@ -1132,21 +1132,21 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
 		if dryRun {
 			if exists {
-				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, a.Slug), nil
+				return fmt.Sprintf("app %q would be replaced (/apps/%s)", a.Name, cur.ID), nil
 			}
-			return fmt.Sprintf("app %q would be created (/apps/%s)", a.Name, a.Slug), nil
+			return fmt.Sprintf("app %q would be created", a.Name), nil
 		}
 		var out domain.App
 		if exists {
 			if err := c.Do(ctx, "PUT", c.ws("/apps/"+cur.ID), a, &out); err != nil {
 				return "", err
 			}
-			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.Slug), nil
+			return fmt.Sprintf("app %q replaced, at /apps/%s", out.Name, out.ID), nil
 		}
 		if err := c.Do(ctx, "POST", c.ws("/apps"), a, &out); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.Slug), nil
+		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
 	case "table":
 		t, err := manifest.ParseTable(data)
 		if err != nil {

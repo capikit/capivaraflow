@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -118,12 +119,27 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	wss, err := s.Store.UserWorkspaces(r.Context(), u.ID)
+	wss, err := s.workspacesOf(r.Context(), u)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": u, "workspaces": wss})
+}
+
+// workspacesOf lists the workspaces a user is a member of and, for an
+// instance administrator, llmflow's own workspace last.
+func (s *Server) workspacesOf(ctx context.Context, u domain.User) ([]domain.WorkspaceWithRole, error) {
+	wss, err := s.Store.UserWorkspaces(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	if u.IsAdmin {
+		if sys, err := s.Store.SystemWorkspace(ctx); err == nil {
+			wss = append(wss, domain.WorkspaceWithRole{Workspace: sys, Role: domain.RoleOwner})
+		}
+	}
+	return wss, nil
 }
 
 func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +285,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 // --- workspaces & members -------------------------------------------------
 
 func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
-	wss, err := s.Store.UserWorkspaces(r.Context(), userFrom(r).ID)
+	wss, err := s.workspacesOf(r.Context(), userFrom(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -311,6 +327,10 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		Role  domain.Role `json:"role"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if wsID(r) == domain.SystemWorkspaceID {
+		s.fail(w, r, domain.Invalid("email", "the system workspace has no members: every instance administrator manages it"))
 		return
 	}
 	if !in.Role.Valid() || in.Role == domain.RoleOwner {

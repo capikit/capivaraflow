@@ -39,8 +39,8 @@ var testRoutes = routes{
 	{Name: "plain", Host: "plain.example.com", Path: "/", Service: "web", Port: 80, TLS: domain.TLSOff},
 	{Name: "corp", Host: "intranet.corp.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSManual},
 	{Name: "covered", Host: "a.covered.example", Path: "/", Service: "web", Port: 80, TLS: domain.TLSAuto},
-	{Name: "landing", Host: "promo.example.com", Path: "/sale", App: "landing", TLS: domain.TLSAuto},
-	{Name: "pathonly", Path: "/promo", App: "landing"},
+	{Name: "landing", Host: "promo.example.com", Path: "/sale", App: "landing", AppID: "landing", TLS: domain.TLSAuto},
+	{Name: "pathonly", Path: "/promo", App: "landing", AppID: "landing"},
 }
 
 func publicRouter(t *testing.T, o TLSOptions) *Router {
