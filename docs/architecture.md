@@ -460,9 +460,11 @@ short CamelCase reason, a message, a count and first/last seen times.
   from the third restart in a row, `ScaledUp`/`ScaledDown`, `RolloutStarted`/
   `RolloutDone`, `Stopped`, `Failed` for a reconcile error); the job runner
   (`jobs/events.go`: `Started`, `Succeeded`, `Failed`, `TimedOut`, `Killed` when stopped
-  by hand); the router for certificates (`routing/events.go`: `CertIssued` the first
+  by hand or replaced, `BackoffRetry` before a retry, `Skipped`/`Queued`/`Replaced` for
+  overlapping scheduled runs); the router for certificates (`routing/events.go`: `CertIssued` the first
   time, `CertFailed` on the first and every fifth failure, on every route of the host
-  with `tls: auto`). Messages leave run ids and counters out, so a repeat merges.
+  with `tls: auto`). Messages leave run ids and counters out, so a repeat merges (a retry names its
+  attempt, "attempt 2/4", so the same attempt of another run merges).
 - **No flooding**: `events.Recorder.Record` never touches the database; it merges
   identical events in memory (at most `MaxPending` distinct ones, the rest dropped
   and logged) and `Start` writes them every 2 s in one transaction. The store merges
@@ -548,13 +550,40 @@ and :443 in front of its Ingress rules:
 ### Jobs (`internal/jobs`)
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
-it finishes: by hand, on a cron `schedule` (skipped while a run is still going), or
-from the *Run job* step (`job.run`, waits by default and fails the step when the job
-fails). Each run records its trigger, exit code, error and the last 64 KB of its output;
-a run past `timeoutSec` (or stopped by hand) gets the job's stop signal and grace
-period (`stopSignal`, `stopTimeoutSec`), then a kill; `logMaxSizeMb`/`logMaxFiles` bound
-its log. Runs cut off by a restart are marked failed at start. The newest 50 runs of each job are kept. Containers get
-`LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label `io.llmflow.job`.
+it finishes: by hand, on a cron `schedule`, or from the *Run job* step (`job.run`,
+waits by default and fails the step when the job fails). Each run records its trigger,
+exit code, error and the last 64 KB of its output; a run past `timeoutSec` (or stopped
+by hand) gets the job's stop signal and grace period (`stopSignal`, `stopTimeoutSec`),
+then a kill; `logMaxSizeMb`/`logMaxFiles` bound its log. Runs cut off by a restart are
+marked failed at start. The newest `historyLimit` runs of each job are kept (default
+50, at most 1000). Containers get `LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label
+`io.llmflow.job`.
+
+Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller form
+(`jobs/retry.go`, `jobs/concurrency.go`):
+
+- **Retries** (`retries`, default 0, at most 20; Kubernetes' `backoffLimit`): a failed
+  attempt (non-zero exit, time limit, image or start error) is tried again after
+  `domain.JobBackoff`: 10s, 20s, 40s… doubling, capped at 5 minutes. A run stopped by
+  hand (or replaced) is not. Each attempt is its own `job_runs` row with `attempt`,
+  `attempts` (retries + 1 when the run began) and `retryOf` (the first attempt's id),
+  shown as "attempt 2/4" in the runs sheet and `infra jobs runs`; a failed attempt that
+  will be tried again carries `retryAt`. The runner keeps one *chain* per run (its
+  attempts) in memory: `Runner.Run`, and so the *Run job* step, returns the last
+  attempt; `Running` counts chains, a chain waiting for its next attempt included.
+  Stopping any attempt's id stops the chain (`POST .../runs/{run}/stop` also cancels a
+  pending retry). The wait lives in memory: at start, `FailRunningJobRuns` clears the
+  `retryAt` of attempts whose next attempt never began. The next attempt runs the job's
+  current definition; a job removed meanwhile is not tried again. Events: `BackoffRetry`
+  for each wait, and `Failed` "no retries left" when the last attempt fails.
+- **Concurrency** (`concurrency`; CronJob's `concurrencyPolicy`) decides what a
+  *scheduled* run does while another run of the job is in progress: `skip` (default;
+  event `Skipped`), `queue` (event `Queued`; it starts with the job's current
+  definition when the job is free; at most one waits, later ones are skipped) or
+  `replace` (event `Replaced`: the runs in progress are stopped with their grace
+  period, with no retry, and the new one starts once they ended, or after the grace
+  period plus 30 seconds). Runs by hand and from workflows are not subject to it: they
+  always start, beside any run in progress, as before.
 
 ### Configuration and secrets (`internal/runconfig`)
 

@@ -216,6 +216,30 @@ only check before) and exports that way; without a readiness check the first por
 accept connections. Jobs take the same four `stop_*`/`log_*` keys: the stop signal and
 grace period apply when a run hits `timeout_seconds` or is stopped.
 
+### Job retries, overlapping runs and history
+
+```yaml
+job: nightly-report
+image: ghcr.io/me/report:1
+schedule: "0 3 * * *"
+timeout_seconds: 900
+retries: 3            # a failed run is tried again up to 3 times (default 0, at most 20)
+concurrency: queue    # a scheduled run while one runs: skip (default) | queue | replace
+history_limit: 100    # runs kept (default 50, at most 1000)
+```
+
+- `retries`: a run that fails (non-zero exit, time limit, image or start error) is
+  tried again after 10s, 20s, 40s… (doubling, at most 5 minutes). A run stopped by hand
+  is not. Each attempt is its own run, listed as `attempt 2/4` by `infra jobs runs`
+  and in the runs sheet; `infra jobs run NAME --wait` and the *Run job* step wait for
+  the last attempt. Stopping a run that waits for its next attempt cancels the retry.
+- `concurrency` applies to scheduled runs only: `skip` drops the new run, `queue`
+  starts it when the current one ends (at most one waits; more are dropped), `replace`
+  stops the runs in progress (grace period, no retry) and starts the new one. Runs by
+  hand or from a workflow always start, even beside a run in progress.
+- Defaults (`concurrency: skip`, `history_limit: 50`, `retries: 0`) are left out of
+  exports.
+
 ### Configuration and secrets
 
 Applications and jobs take configuration the way Kubernetes pods take ConfigMaps and
@@ -298,10 +322,10 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json` (`GET /routes/{id}`); remove; apply a `route:` file |
 | `infra routes check NAME [PATH]` | a test GET through the route as a visitor would (`GET /routes/{id}/check`); fails on 400 or more |
 | `infra jobs`, `infra jobs get\|rm NAME`, `infra jobs apply -f FILE` | jobs with schedule, next and last run; YAML or `-o json` (`GET /jobs/{id}`); remove (with its runs); apply a `job:` file |
-| `infra jobs run NAME` | start a run; `--wait` prints its output and fails when the run fails (`--timeout`) |
-| `infra jobs runs NAME` | the last 50 runs: status, exit code, trigger, duration, error |
+| `infra jobs run NAME` | start a run; `--wait` follows its retries, prints the last attempt's output and fails when it fails (`--timeout`) |
+| `infra jobs runs NAME` | the runs kept (`history_limit`, default 50): status (`retrying` while a retry waits), attempt, exit code, trigger, duration, error |
 | `infra jobs logs NAME [RUN]` | a run's output (default the latest); a run in progress shows its container's output so far |
-| `infra jobs stop NAME [RUN]` | stop the runs in progress (or one) |
+| `infra jobs stop NAME [RUN]` | stop the runs in progress (or one), and cancel retries waiting to start |
 | `infra jobs pause\|resume NAME` | keep the schedule from starting runs, or let it again |
 | `infra jobs describe NAME` | the definition, the last 5 runs and the last 30 events (`GET /jobs/{id}/events`) |
 | `infra events` | the workspace's events (`GET /infra/events`): last seen, type, reason, object, count, message, oldest first; `--warnings`, `--kind application\|job\|route\|image`, `--limit`, `-o json\|yaml`; `-w`/`--watch` keeps printing new and updated events (polls with `?since=`) |

@@ -58,6 +58,21 @@ stop_timeout_seconds: 60
 log_max_size_mb: 5
 log_max_files: 2
 `,
+		// Retries, concurrency and the kept runs; their defaults are left out.
+		`job: nightly
+image: alpine
+network: private
+schedule: 0 3 * * *
+timeout_seconds: 600
+retries: 3
+concurrency: replace
+history_limit: 10
+`,
+		`job: plain
+image: alpine
+network: private
+timeout_seconds: 3600
+`,
 	} {
 		out, err := NormalizeInfra([]byte(src))
 		if err != nil {

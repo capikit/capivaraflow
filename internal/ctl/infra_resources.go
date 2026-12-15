@@ -806,10 +806,14 @@ explain job).`,
 				t.head("NAME", "IMAGE", "SCHEDULE", "NEXT", "LAST RUN", "WHEN")
 				for _, j := range list {
 					last, when := "-", "-"
-					if j.Running > 0 {
+					if j.LastRun != nil {
+						last, when = runStatus(*j.LastRun, pendingRetry(*j.LastRun)), ago(j.LastRun.StartedAt)
+						if a := attemptLabel(*j.LastRun); a != "" {
+							last += " (" + a + ")"
+						}
+					}
+					if j.Running > 0 && (j.LastRun == nil || j.LastRun.Status != "running" && !pendingRetry(*j.LastRun)) {
 						last = "running"
-					} else if j.LastRun != nil {
-						last, when = j.LastRun.Status, ago(j.LastRun.StartedAt)
 					}
 					sched, next := dash(j.Schedule), "-"
 					if j.Paused && j.Schedule != "" {
@@ -849,7 +853,9 @@ func jobRunCmd() *cobra.Command {
 		Short: "Start a run of a job now",
 		Long: `Starts a run of the job in the background and prints its id. With --wait it
 waits for the run to finish, prints its output and exits with an error when
-the run failed.`,
+the run failed. A job with retries is followed through its attempts, and the
+last attempt decides. A run by hand always starts, even while another run of
+the job is in progress (the concurrency policy applies to scheduled runs).`,
 		Example: `  llmflow infra jobs run backup
   llmflow infra jobs run backup --wait --timeout 30m`,
 		Args: cobra.ExactArgs(1),
@@ -867,9 +873,17 @@ the run failed.`,
 				return nil
 			}
 			deadline := time.Now().Add(timeout)
-			for run.Status == "running" || run.Status == "" {
+			first, told := run.ID, ""
+			// A failed attempt waiting for a retry is followed to the next
+			// attempt, until the last one ends.
+			for run.Status == "running" || run.Status == "" || pendingRetry(run) {
 				if time.Now().After(deadline) {
 					return fmt.Errorf("run %s still running after %s", run.ID, timeout)
+				}
+				if pendingRetry(run) && told != run.ID {
+					told = run.ID
+					fmt.Fprintf(os.Stderr, "run %s: %s failed (%s); trying again in %s\n", run.ID, attemptLabel(run), dash(run.Error),
+						time.Until(*run.RetryAt).Round(time.Second))
 				}
 				select {
 				case <-cmd.Context().Done():
@@ -880,11 +894,18 @@ the run failed.`,
 				if err != nil {
 					return err
 				}
+				next := run
 				for _, r := range runs {
 					if r.ID == run.ID {
-						run = r
+						next = r
 					}
 				}
+				for _, r := range runs { // the next attempt, once it started
+					if r.RetryOf == first && r.Attempt == run.Attempt+1 {
+						next = r
+					}
+				}
+				run = next
 			}
 			if run.Output != "" {
 				fmt.Print(run.Output)
@@ -892,14 +913,18 @@ the run failed.`,
 					fmt.Println()
 				}
 			}
+			attempt := ""
+			if a := attemptLabel(run); a != "" {
+				attempt = ", " + a
+			}
 			if run.Status != "success" {
-				msg := fmt.Sprintf("run %s: %s (exit code %d)", run.ID, run.Status, run.ExitCode)
+				msg := fmt.Sprintf("run %s: %s (exit code %d%s)", run.ID, run.Status, run.ExitCode, attempt)
 				if run.Error != "" {
 					msg += ": " + run.Error
 				}
 				return errors.New(msg)
 			}
-			fmt.Fprintf(os.Stderr, "run %s: success\n", run.ID)
+			fmt.Fprintf(os.Stderr, "run %s: success%s\n", run.ID, strings.Replace(attempt, ",", " at", 1))
 			return nil
 		},
 	}
@@ -912,7 +937,7 @@ func jobRunsCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:     "runs NAME",
-		Short:   "List a job's latest runs (the last 50)",
+		Short:   "List a job's runs (as many as it keeps: history_limit, 50 by default)",
 		Example: `  llmflow infra jobs runs backup`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -925,16 +950,64 @@ func jobRunsCmd() *cobra.Command {
 				return err
 			}
 			return render(output, runs, func(t *table) {
-				t.head("RUN", "STATUS", "EXIT", "TRIGGER", "STARTED", "TOOK", "ERROR")
+				t.head("RUN", "STATUS", "ATTEMPT", "EXIT", "TRIGGER", "STARTED", "TOOK", "ERROR")
+				waiting := waitingRetries(runs)
 				for _, r := range runs {
 					start := r.StartedAt
-					t.row(r.ID, r.Status, fmt.Sprint(r.ExitCode), r.Trigger, ago(r.StartedAt), took(&start, r.FinishedAt), dash(r.Error))
+					t.row(r.ID, runStatus(r, waiting[r.ID]), dash(attemptLabel(r)), fmt.Sprint(r.ExitCode), r.Trigger, ago(r.StartedAt), took(&start, r.FinishedAt), dash(r.Error))
 				}
 			})
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	return cmd
+}
+
+// attemptLabel is "attempt 2/4" for a run of a job with retries, else "".
+func attemptLabel(r domain.JobRun) string {
+	if r.Attempts <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("attempt %d/%d", r.Attempt, r.Attempts)
+}
+
+// pendingRetry tells whether a failed attempt is (or was) to be tried
+// again: the server clears the retry time when the retry is dropped (a
+// stop, a restart), and a newer run is the next attempt once it started.
+// On the newest run of a job it means the run waits for its next attempt.
+func pendingRetry(r domain.JobRun) bool {
+	return r.Status == "error" && r.RetryAt != nil
+}
+
+// waitingRetries finds the failed attempts that wait for their next one:
+// a retry time and no later attempt of the same run yet.
+func waitingRetries(runs []domain.JobRun) map[string]bool {
+	root := func(r domain.JobRun) string {
+		if r.RetryOf != "" {
+			return r.RetryOf
+		}
+		return r.ID
+	}
+	seen := map[string]bool{}
+	for _, r := range runs {
+		seen[fmt.Sprintf("%s/%d", root(r), r.Attempt)] = true
+	}
+	out := map[string]bool{}
+	for _, r := range runs {
+		if pendingRetry(r) && !seen[fmt.Sprintf("%s/%d", root(r), r.Attempt+1)] {
+			out[r.ID] = true
+		}
+	}
+	return out
+}
+
+// runStatus is a run's status, "retrying" for a failed attempt that
+// waits for its next one (see waitingRetries).
+func runStatus(r domain.JobRun, waiting bool) string {
+	if waiting {
+		return "retrying"
+	}
+	return r.Status
 }
 
 // pickRun returns the run with this id, or the latest one.
@@ -1040,14 +1113,19 @@ func jobStopCmd() *cobra.Command {
 				return err
 			}
 			stopped := 0
+			waiting := waitingRetries(runs)
 			for _, r := range runs {
-				if r.Status != "running" || (len(args) == 2 && r.ID != args[1] && !strings.HasPrefix(r.ID, args[1])) {
+				if r.Status != "running" && !waiting[r.ID] || (len(args) == 2 && r.ID != args[1] && !strings.HasPrefix(r.ID, args[1])) {
 					continue
 				}
 				if err := c.Do(cmd.Context(), "POST", c.ws("/jobs/"+url.PathEscape(args[0])+"/runs/"+url.PathEscape(r.ID)+"/stop"), nil, nil); err != nil {
 					return err
 				}
-				fmt.Printf("%s: run %s stopped\n", args[0], r.ID)
+				if waiting[r.ID] {
+					fmt.Printf("%s: run %s will not be tried again\n", args[0], r.ID)
+				} else {
+					fmt.Printf("%s: run %s stopped\n", args[0], r.ID)
+				}
 				stopped++
 			}
 			if stopped == 0 {

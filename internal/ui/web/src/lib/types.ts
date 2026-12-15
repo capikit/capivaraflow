@@ -169,10 +169,14 @@ export interface Job {
 	network: string; memoryMb?: number; cpus?: number; schedule?: string; paused?: boolean; timeoutSec: number; updatedAt: string;
 	secretEnv?: Record<string, SecretRef>; files?: ConfigFile[];
 	stopSignal?: string; stopTimeoutSec?: number; logMaxSizeMb?: number; logMaxFiles?: number;
+	/** retries: tries again after a failure; concurrency: skip | queue | replace (scheduled runs); historyLimit: runs kept. */
+	retries?: number; concurrency?: 'skip' | 'queue' | 'replace'; historyLimit?: number;
 }
 export interface JobRun {
 	id: string; jobId: string; trigger: string; status: 'running' | 'success' | 'error'; exitCode: number; error?: string;
 	output?: string; startedAt: string; finishedAt?: string;
+	/** attempt n of attempts (retries + 1); retryOf: the first attempt; retryAt: when a failed attempt is tried again. */
+	attempt?: number; attempts?: number; retryOf?: string; retryAt?: string;
 }
 export interface JobView extends Job { running: number; nextRun?: string; lastRun?: JobRun }
 export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }

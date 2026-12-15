@@ -1,6 +1,14 @@
 // @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
 import { describe, expect, it } from 'bun:test';
-import { joinArgs, splitArgs, serviceFromForm, serviceToForm } from './resources.js';
+import {
+	joinArgs,
+	splitArgs,
+	serviceFromForm,
+	serviceToForm,
+	jobFromForm,
+	jobToForm
+} from './resources.js';
+import { attempt, pendingRetry, runState, waitingRetries } from './jobs.js';
 
 describe('command lines', () => {
 	it('splits on spaces and keeps quoted words together', () => {
@@ -126,5 +134,47 @@ describe('application form', () => {
 		const back = serviceToForm({ ...(off as any), status: undefined });
 		expect(back.progressDeadlineSec).toBe(120);
 		expect(back.autoRollback).toBe(false);
+	});
+});
+
+describe('job form', () => {
+	it('keeps retries, concurrency and the kept runs, leaving the defaults out', () => {
+		const j = jobFromForm({
+			name: 'n',
+			image: 'alpine',
+			retries: '3',
+			concurrency: 'queue',
+			historyLimit: '10'
+		});
+		expect([j.retries, j.concurrency, j.historyLimit]).toEqual([3, 'queue', 10]);
+		const plain = jobFromForm({ name: 'n', image: 'alpine' });
+		expect([plain.retries, plain.concurrency, plain.historyLimit]).toEqual([0, 'skip', undefined]);
+		const v = jobToForm({ ...(j as any), historyLimit: 50, retries: 0 });
+		expect([v.retries, v.concurrency, v.historyLimit]).toEqual([undefined, 'queue', undefined]);
+	});
+});
+
+describe('job runs', () => {
+	const run: any = {
+		id: 'r',
+		jobId: 'j',
+		trigger: 'manual',
+		status: 'error',
+		exitCode: 1,
+		startedAt: ''
+	};
+	it('shows the attempt of a job with retries only', () => {
+		expect(attempt({ ...run, attempt: 2, attempts: 4 })).toEqual({ n: 2, total: 4 });
+		expect(attempt({ ...run, attempt: 1, attempts: 1 })).toBeNull();
+	});
+	it('shows a failed attempt as retrying until its next attempt starts', () => {
+		const retryAt = '2026-01-01T00:00:00Z';
+		const first = { ...run, id: 'a', attempt: 1, attempts: 3, retryAt };
+		const second = { ...run, id: 'b', attempt: 2, attempts: 3, retryOf: 'a', retryAt };
+		expect(pendingRetry(first, true)).toBe(true);
+		expect([...waitingRetries([first])]).toEqual(['a']);
+		expect([...waitingRetries([second, first])]).toEqual(['b']);
+		expect(runState(first, true).label).toBe('Retrying');
+		expect(runState(first, false).label).toBe('Failed');
 	});
 });

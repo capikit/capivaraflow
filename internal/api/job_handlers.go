@@ -83,7 +83,8 @@ func (s *Server) saveJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: action, Target: out.Name, TargetName: out.Name, ProjectID: out.ProjectID,
-		Details: withSecrets(map[string]any{"image": out.Image, "schedule": out.Schedule}, out.Secrets())})
+		Details: withSecrets(map[string]any{"image": out.Image, "schedule": out.Schedule, "retries": out.Retries,
+			"concurrency": out.Concurrency, "historyLimit": out.HistoryLimit}, out.Secrets())})
 	writeJSON(w, http.StatusOK, s.jobView(r, out))
 }
 
@@ -124,7 +125,7 @@ func (s *Server) jobRuns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	runs, err := s.Store.JobRuns(r.Context(), j.ID, 50)
+	runs, err := s.Store.JobRuns(r.Context(), j.ID, j.HistoryLimit)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -133,12 +134,16 @@ func (s *Server) jobRuns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopJobRun(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.loadJob(w, r); !ok || s.Infra.Jobs == nil {
+	j, ok := s.loadJob(w, r)
+	if !ok || s.Infra.Jobs == nil {
 		return
 	}
-	if err := s.Infra.Jobs.Stop(r.Context(), chi.URLParam(r, "run")); err != nil {
+	run := chi.URLParam(r, "run")
+	if err := s.Infra.Jobs.Stop(r.Context(), run); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.auditEvent(r, domain.AuditEvent{Action: "infra.job.run.stop", Target: j.Name, TargetName: j.Name, ProjectID: j.ProjectID,
+		Details: map[string]any{"run": run}})
 	w.WriteHeader(http.StatusNoContent)
 }

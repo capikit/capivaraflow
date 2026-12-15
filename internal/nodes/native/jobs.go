@@ -27,7 +27,8 @@ func jobNode() nodes.Node {
 		},
 		AgentHints: `Runs a job defined on the Infrastructure page (create it with the infra tools or ctl apply, kind: job). ` +
 			`Use jobs for heavy or long work in a container (render a video, transcode audio, run a script with its own image) and share files through volumes. ` +
-			`Output: {"job","run","status":"success|error|running","exitCode","output" (end of its logs),"error"}. ` +
+			`When waiting, a job with retries is tried again after failures and the step gets the final attempt. ` +
+			`Output: {"job","run","status":"success|error|running","exitCode","output" (end of its logs),"error","attempt","attempts"}. ` +
 			`Example: {"job":"render-video","env":{"VIDEO_ID":"{{ $json.id }}"}}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		runner, err := c.Jobs()
@@ -56,7 +57,7 @@ func jobNode() nodes.Node {
 			wait, _ := c.Bool("wait", i)
 			var run domain.JobRun
 			if wait {
-				ctx, cancel := context.WithTimeout(c.Ctx(), time.Duration(j.TimeoutSec)*time.Second+time.Minute)
+				ctx, cancel := context.WithTimeout(c.Ctx(), j.MaxDuration()+time.Minute) // every attempt and the waits between them
 				defer cancel()
 				run, err = runner.Run(ctx, j, "workflow", env)
 			} else {
@@ -70,7 +71,7 @@ func jobNode() nodes.Node {
 				return nil, fmt.Errorf("job %s failed: %s\n%s", j.Name, run.Error, lastLines(run.Output, 20))
 			}
 			return []domain.Item{{"job": j.Name, "run": run.ID, "status": run.Status, "exitCode": run.ExitCode,
-				"output": run.Output, "error": run.Error}}, nil
+				"output": run.Output, "error": run.Error, "attempt": run.Attempt, "attempts": run.Attempts}}, nil
 		})
 		if err != nil {
 			return nil, err

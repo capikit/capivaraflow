@@ -637,10 +637,47 @@ export function jobSpecs(
 		network,
 		{ name: 'memoryMb', label: 'Memory limit (MB)', type: 'number' },
 		{ name: 'cpus', label: 'CPU limit', type: 'number', placeholder: '1' },
+		...jobPolicyFields,
 		...lifecycleFields,
 		registryField(registries)
 	];
 }
+
+const policyGroup = 'When it fails or overlaps';
+
+/** jobPolicyFields: retries, overlapping scheduled runs and kept history. */
+const jobPolicyFields: ParamSpec[] = [
+	{
+		name: 'retries',
+		label: 'Retries after a failure',
+		type: 'number',
+		placeholder: '0',
+		group: policyGroup,
+		description: 'job.retries.help'
+	},
+	{
+		name: 'concurrency',
+		label: 'If a scheduled run finds one still running',
+		type: 'options',
+		default: 'skip',
+		noExpr: true,
+		group: policyGroup,
+		description: 'job.concurrency.help',
+		options: [
+			{ value: 'skip', label: 'Skip the new run' },
+			{ value: 'queue', label: 'Start it when the current one ends' },
+			{ value: 'replace', label: 'Stop the current one and start the new' }
+		]
+	},
+	{
+		name: 'historyLimit',
+		label: 'Runs kept',
+		type: 'number',
+		placeholder: '50',
+		group: policyGroup,
+		description: 'job.historyLimit.help'
+	}
+];
 
 export function jobToForm(j?: Job, projectId = ''): Values {
 	if (!j) return { projectId, network: 'private', timeoutSec: 3600 };
@@ -657,6 +694,9 @@ export function jobToForm(j?: Job, projectId = ''): Values {
 		network: j.network,
 		memoryMb: j.memoryMb || undefined,
 		cpus: j.cpus || undefined,
+		retries: j.retries || undefined,
+		concurrency: j.concurrency || 'skip',
+		historyLimit: j.historyLimit && j.historyLimit !== 50 ? j.historyLimit : undefined,
 		...lifecycleToForm(j)
 	};
 }
@@ -676,6 +716,9 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 		network: v.network ?? 'private',
 		memoryMb: num(v.memoryMb),
 		cpus: num(v.cpus),
+		retries: num(v.retries) ?? 0,
+		concurrency: v.concurrency || 'skip',
+		historyLimit: num(v.historyLimit),
 		...lifecycleFromForm(v)
 	};
 }

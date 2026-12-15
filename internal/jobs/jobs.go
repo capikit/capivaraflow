@@ -24,9 +24,6 @@ import (
 // LabelJob marks a job's containers.
 const LabelJob = "io.llmflow.job"
 
-// keepRuns is how many runs of each job are remembered.
-const keepRuns = 50
-
 // maxOutput is how much of a run's output is kept, from its end.
 const maxOutput = 64 << 10
 
@@ -48,17 +45,21 @@ type Runner struct {
 
 	mu      sync.Mutex
 	cron    *cron.Cron
-	entries map[string]scheduled // by job id
-	running map[string]string    // run id → container id
-	active  map[string]int       // job id → runs in progress
+	entries map[string]scheduled       // by job id
+	running map[string]string          // run id → container id
+	chains  map[string]map[*chain]bool // job id → runs in progress (with their retries)
+	byRun   map[string]*chain          // run id of any attempt → its chain
+	queued  map[string]bool            // job id → a scheduled run waits (concurrency queue)
 
 	// config reads the connections jobs take values from.
 	config *runconfig.Resolver
 
-	// events records what runs do (nil records nothing); stopped holds the
-	// ids of runs stopped by hand.
-	events  *events.Recorder
-	stopped sync.Map
+	// events records what runs do (nil records nothing).
+	events *events.Recorder
+
+	// backoff and after time the waits between attempts; tests shorten them.
+	backoff func(failed int) time.Duration
+	after   func(time.Duration) <-chan time.Time
 }
 
 // UseConfig lets jobs take variables and files from connections.
@@ -69,10 +70,50 @@ type scheduled struct {
 	entry cron.EntryID
 }
 
+// Why a chain was stopped.
+const (
+	stopByHand   = "hand"
+	stopReplaced = "replaced"
+)
+
+// A chain is one run of a job with its attempts: it ends with the first
+// success, the last failed attempt allowed, or a stop. Like the pods of a
+// Kubernetes Job, every attempt is its own run, linked to the first.
+type chain struct {
+	runs   []string // ids of its attempts, the current one last (guarded by Runner.mu)
+	cancel chan struct{}
+	done   chan struct{}
+	once   sync.Once
+	reason string // set once, before cancel is closed
+}
+
+func newChain(first string) *chain {
+	return &chain{runs: []string{first}, cancel: make(chan struct{}), done: make(chan struct{})}
+}
+
+// stop ends the chain: the current attempt is stopped and no other starts.
+func (c *chain) stop(reason string) {
+	c.once.Do(func() {
+		c.reason = reason
+		close(c.cancel)
+	})
+}
+
+// stopped tells why the chain was stopped, or "" when it was not.
+func (c *chain) stopped() string {
+	select {
+	case <-c.cancel:
+		return c.reason
+	default:
+		return ""
+	}
+}
+
 // New builds a runner; Start turns the schedules on.
 func New(store Store, eng container.Engine, log *slog.Logger) *Runner {
 	return &Runner{store: store, eng: eng, log: log, cron: cron.New(), entries: map[string]scheduled{},
-		running: map[string]string{}, active: map[string]int{}}
+		running: map[string]string{}, chains: map[string]map[*chain]bool{}, byRun: map[string]*chain{},
+		queued: map[string]bool{}, backoff: domain.JobBackoff, after: time.After}
 }
 
 // Start marks runs interrupted by a restart as failed, loads the schedules
@@ -132,25 +173,6 @@ func (r *Runner) Sync(ctx context.Context) {
 	}
 }
 
-// scheduledRun starts a run unless one is already in progress.
-func (r *Runner) scheduledRun(workspaceID, jobID string) {
-	ctx := context.Background()
-	j, err := r.store.Job(ctx, workspaceID, jobID)
-	if err != nil || j.Paused || j.Schedule == "" {
-		return
-	}
-	r.mu.Lock()
-	busy := r.active[j.ID] > 0
-	r.mu.Unlock()
-	if busy {
-		r.log.Info("jobs: skipped a scheduled run, the previous one still runs", "job", j.Name)
-		return
-	}
-	if _, err := r.Launch(ctx, j, "schedule", nil); err != nil {
-		r.log.Warn("jobs: scheduled run", "job", j.Name, "error", err)
-	}
-}
-
 // Get finds a job by id or name.
 func (r *Runner) Get(ctx context.Context, workspaceID, idOrName string) (domain.Job, error) {
 	return r.store.Job(ctx, workspaceID, idOrName)
@@ -162,8 +184,8 @@ func (r *Runner) Launch(ctx context.Context, j domain.Job, trigger string, env m
 	return run, err
 }
 
-// Run starts a run and waits for it to finish or for ctx to end (the run
-// keeps going in the background then).
+// Run starts a run and waits for its final outcome, after any retries, or
+// for ctx to end (the run keeps going in the background then).
 func (r *Runner) Run(ctx context.Context, j domain.Job, trigger string, env map[string]string) (domain.JobRun, error) {
 	run, done, err := r.begin(ctx, j, trigger, env)
 	if err != nil {
@@ -178,47 +200,62 @@ func (r *Runner) Run(ctx context.Context, j domain.Job, trigger string, env map[
 }
 
 func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env map[string]string) (domain.JobRun, <-chan domain.JobRun, error) {
-	run, err := r.store.SaveJobRun(ctx, domain.JobRun{JobID: j.ID, WorkspaceID: j.WorkspaceID, Trigger: trigger, Status: "running"})
+	run, err := r.store.SaveJobRun(ctx, domain.JobRun{JobID: j.ID, WorkspaceID: j.WorkspaceID, Trigger: trigger, Status: "running",
+		Attempt: 1, Attempts: j.Retries + 1})
 	if err != nil {
 		return run, nil, err
 	}
+	ch := newChain(run.ID)
 	r.mu.Lock()
-	r.active[j.ID]++
+	if r.chains[j.ID] == nil {
+		r.chains[j.ID] = map[*chain]bool{}
+	}
+	r.chains[j.ID][ch] = true
+	r.byRun[run.ID] = ch
 	r.mu.Unlock()
 	done := make(chan domain.JobRun, 1)
-	go func() { done <- r.execute(j, run, env) }()
+	go func() { done <- r.attempts(j, ch, run, env) }()
 	return run, done, nil
 }
 
-// Stop ends a run in progress.
+// Stop ends a run in progress, with its job's grace period, or one waiting
+// to be tried again: no other attempt starts after a stop. Any attempt's
+// id stops the run it belongs to.
 func (r *Runner) Stop(ctx context.Context, runID string) error {
 	r.mu.Lock()
-	id, ok := r.running[runID]
+	ch, ok := r.byRun[runID]
 	r.mu.Unlock()
 	if !ok {
 		return domain.ErrNotFound
 	}
-	r.stopped.Store(runID, true)
+	return r.stopChain(ctx, ch, stopByHand)
+}
+
+// stopChain stops a chain's current attempt and keeps others from starting.
+func (r *Runner) stopChain(ctx context.Context, ch *chain, reason string) error {
+	ch.stop(reason)
+	r.mu.Lock()
+	id, running := r.running[ch.runs[len(ch.runs)-1]]
+	r.mu.Unlock()
+	if !running {
+		return nil // waiting to be tried again, or not started yet: it ends by itself
+	}
 	return r.eng.Stop(ctx, id, -1) // the job's grace period
 }
 
-// execute runs the container to completion and records the outcome.
-func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]string) domain.JobRun {
+// execute runs one attempt's container to completion and records the
+// outcome.
+func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[string]string) domain.JobRun {
 	defer func() {
 		r.mu.Lock()
-		r.active[j.ID]--
-		if r.active[j.ID] <= 0 {
-			delete(r.active, j.ID)
-		}
 		delete(r.running, run.ID)
 		r.mu.Unlock()
-		r.stopped.Delete(run.ID)
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(j.TimeoutSec)*time.Second)
 	defer cancel()
 	timedOut := false
 	finish := func(status string, code int, msg, output string) domain.JobRun {
-		r.noteFinished(j, run, status, msg, timedOut)
+		r.noteFinished(j, run, status, msg, timedOut, ch.stopped())
 		t := time.Now().UTC()
 		run.Status, run.ExitCode, run.Error, run.Output, run.FinishedAt = status, code, msg, tailString(output, maxOutput), &t
 		saved, err := r.store.SaveJobRun(context.Background(), run)
@@ -226,8 +263,11 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 			r.log.Warn("jobs: save run", "job", j.Name, "error", err)
 			saved = run
 		}
-		_ = r.store.PruneJobRuns(context.Background(), j.ID, keepRuns)
+		_ = r.store.PruneJobRuns(context.Background(), j.ID, historyLimit(j))
 		details := map[string]any{"trigger": run.Trigger, "exitCode": code}
+		if run.Attempts > 1 {
+			details["attempt"], details["attempts"] = run.Attempt, run.Attempts
+		}
 		if names := j.Secrets(); len(names) > 0 {
 			details["secrets"] = names // names only, never values
 		}
@@ -245,6 +285,9 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 	if err := runconfig.Apply(ctx, r.config, j.WorkspaceID, runconfig.OfJob(j), &spec); err != nil {
 		return finish("error", -1, "configuration: "+err.Error(), "")
 	}
+	if ch.stopped() != "" {
+		return finish("error", -1, "stopped before it started", "")
+	}
 	info, err := r.eng.Run(ctx, spec)
 	if err != nil {
 		return finish("error", -1, "start: "+err.Error(), "")
@@ -252,8 +295,15 @@ func (r *Runner) execute(j domain.Job, run domain.JobRun, extra map[string]strin
 	r.mu.Lock()
 	r.running[run.ID] = info.ID
 	r.mu.Unlock()
-	r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started a run (%s)", run.Trigger)
 	defer r.eng.Remove(context.Background(), info.ID, true)
+	if ch.stopped() != "" { // stopped while the container started
+		_ = r.eng.Stop(context.Background(), info.ID, -1)
+	}
+	if run.Attempt > 1 {
+		r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started attempt %d/%d (%s)", run.Attempt, run.Attempts, run.Trigger)
+	} else {
+		r.events.Normal(events.ForJob(j), domain.ReasonStarted, "Started a run (%s)", run.Trigger)
+	}
 	code, werr := r.eng.Wait(ctx, info.ID)
 	lines, _ := r.eng.Logs(context.Background(), info.ID, 2000)
 	var b strings.Builder
@@ -294,11 +344,19 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 	return s
 }
 
-// Running reports how many runs of a job are in progress.
+// Running reports how many runs of a job are in progress, a run waiting to
+// be tried again included.
 func (r *Runner) Running(jobID string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.active[jobID]
+	return len(r.chains[jobID])
+}
+
+func historyLimit(j domain.Job) int {
+	if j.HistoryLimit > 0 {
+		return j.HistoryLimit
+	}
+	return domain.DefaultJobHistory
 }
 
 // Next reports when the schedule starts the job next, if it has one.
