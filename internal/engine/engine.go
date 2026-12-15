@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -80,6 +81,8 @@ type Engine struct {
 	wait   map[string][]chan struct{}
 	flow   flowState
 	wg     sync.WaitGroup
+	// draining: start no more executions (see Drain).
+	draining atomic.Bool
 }
 
 // New creates an engine.
@@ -126,6 +129,10 @@ func (e *Engine) Start(ctx context.Context) {
 				case <-ctx.Done():
 					return
 				case id := <-e.queue:
+					if e.Draining() {
+						// It stays queued in the database for the next start.
+						continue
+					}
 					e.execute(ctx, id)
 				}
 			}

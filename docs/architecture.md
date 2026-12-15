@@ -91,6 +91,27 @@ Nothing runs as a separate service.
 Live progress is published on the event bus and streamed to the editor by SSE. If the
 process stops while executions are running, they are marked failed on the next start.
 
+### Stopping without cutting work short (`engine/drain.go`, `app.drain`, `app/inherit.go`)
+
+A restart (an update, a changed setting) loses nothing that can finish:
+
+- **Drain.** On SIGTERM the engine starts no more executions (`Engine.Drain`) and the
+  server waits for the ones running and for the assistant's answers under way, up to
+  `exec.drain_timeout` (10 minutes; `0` stops at once), while it keeps answering
+  requests. Schedules, webhooks and forms that arrive meanwhile are saved as queued and
+  run when the server is back (`Start` queues them again). What a caller would wait for
+  (a test run, the assistant, a webhook that answers with the run's output) is refused
+  with `503 restarting` and `Retry-After`. `GET /health` says `draining` and how many
+  executions are left. A second signal, or the limit, cuts what is still running (failed
+  as interrupted on the next start). An execution paused in a wait step is not waited
+  for: waits live in memory and still end with the process.
+- **Ports that stay open.** As a service, the ports belong to `capivaraflow.socket`,
+  not to the process (socket activation: `LISTEN_FDS`, taken by `listen` in
+  `app/inherit.go` for the panel's port and the public ones). During the seconds
+  between the old process and the new one a connection waits in the port's queue and is
+  answered by the new process, instead of being refused. Without a service manager
+  capivaraflow opens the ports itself, as before.
+
 ### Check runs (`Execution.Check`, `domain/plan.go`)
 
 A run started with `check: true` changes nothing and answers with a plan, like

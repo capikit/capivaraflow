@@ -415,7 +415,7 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
 		StartNode: in.StartNode, TriggerData: in.TriggerData, Check: in.Check, CreatedBy: userFrom(r).ID}
-	if err := s.Engine.Submit(r.Context(), ex); err != nil {
+	if err := s.Engine.SubmitNow(r.Context(), ex); err != nil {
 		s.fail(w, r, err)
 		return
 	}

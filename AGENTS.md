@@ -126,7 +126,7 @@ internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaul
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
-internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows)
+internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
@@ -156,7 +156,7 @@ internal/backup         backups of the whole server (tar.gz: SQLite database, us
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
 modules/                official node modules (one folder per module; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi service install`
-internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, master key; idempotent) and starts/stops/uninstalls it
+internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on every push/PR) and releases (Linux amd64/arm64 binaries on v* tags)
 docs/                   documentation for humans and agents
 ```

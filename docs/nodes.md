@@ -176,7 +176,7 @@ later) and `Links` (the run's resume and approval addresses).
 | `core.feed` | Read a news feed: RSS 2.0, RSS 1.0 and Atom (`encoding/xml`), limit, only entries after a date |
 | `trigger.feed` | On new feed entries: checks a feed every N minutes and starts a run with the entries not seen before (kept in `trigger_states`) |
 
-Waits live in memory: a restart ends them (the run fails as interrupted), and one pause
+Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause
 lasts at most 30 days.
 
 ## Connections (credential types)

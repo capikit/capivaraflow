@@ -52,3 +52,18 @@ func TestWriteIfChanged(t *testing.T) {
 		t.Fatal(fi.Mode())
 	}
 }
+
+func TestSocketFile(t *testing.T) {
+	s := string(Default.SocketFile([]string{"127.0.0.1:7731", ":80", "[::1]:443", "bad"}))
+	for _, want := range []string{"ListenStream=127.0.0.1:7731\n", "ListenStream=80\n", "ListenStream=[::1]:443\n", "WantedBy=sockets.target"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("socket unit lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Count(s, "ListenStream=") != 3 {
+		t.Errorf("an address that is not one was kept:\n%s", s)
+	}
+	if !strings.Contains(string(Default.UnitFile(true, false)), "Wants=network-online.target capivaraflow.socket") {
+		t.Error("the service does not ask for its socket unit")
+	}
+}

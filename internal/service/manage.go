@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -25,9 +26,9 @@ func (l Layout) Uninstall(ctx context.Context, purge bool, out io.Writer) error 
 		say("Stopping capivaraflow and its containers, removing the service")
 		// Stopping leaves containers running (KillMode=process); end them too.
 		_ = run(ctx, "systemctl", "kill", "--kill-who=all", "capivaraflow.service")
-		_ = run(ctx, "systemctl", "disable", "--now", "capivaraflow.service", "capivaraflow-update.path")
+		_ = run(ctx, "systemctl", "disable", "--now", "capivaraflow.service", "capivaraflow.socket", "capivaraflow-update.path")
 	}
-	for _, f := range []string{l.Unit(), l.UpdatePath(), l.UpdateUnit(), OldProfile} {
+	for _, f := range []string{l.Unit(), l.Socket(), l.UpdatePath(), l.UpdateUnit(), OldProfile} {
 		_ = os.Remove(f)
 	}
 	if HasSystemd() {
@@ -74,7 +75,12 @@ func Systemctl(ctx context.Context, args ...string) error {
 	if !HasSystemd() {
 		return ErrNoSystemd
 	}
-	cmd := exec.CommandContext(ctx, "systemctl", append(args, "capivaraflow.service")...)
+	units := []string{"capivaraflow.service"}
+	if len(args) > 0 && args[0] == "stop" {
+		// Its ports too, or the next connection would start it again.
+		units = append(units, "capivaraflow.socket")
+	}
+	cmd := exec.CommandContext(ctx, "systemctl", append(args, units...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
@@ -82,6 +88,46 @@ func Systemctl(ctx context.Context, args ...string) error {
 // Endpoint is where the installed service listens, as the service sees its
 // settings (config.yaml with capivaraflow.env on top), for health checks.
 func (l Layout) Endpoint(ctx context.Context) string {
+	vals := l.settings(ctx)
+	host, port, scheme := vals["CAPIVARAFLOW_ADDRESS"], vals["CAPIVARAFLOW_PORT"], "http"
+	if vals["CAPIVARAFLOW_TLS_CERT_FILE"] != "" {
+		scheme = "https"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	if port == "" {
+		port = "7731"
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return scheme + "://" + host + ":" + port
+}
+
+// Listens gives the addresses the installed service listens on: its own
+// port and the public ones for routes, when they are set.
+func (l Layout) Listens(ctx context.Context) []string {
+	vals := l.settings(ctx)
+	port := vals["CAPIVARAFLOW_PORT"]
+	if port == "" {
+		port = "7731"
+	}
+	out := []string{net.JoinHostPort(vals["CAPIVARAFLOW_ADDRESS"], port)}
+	http, https := vals["CAPIVARAFLOW_HTTP_ADDR"], vals["CAPIVARAFLOW_HTTPS_ADDR"]
+	if vals["CAPIVARAFLOW_ACME_ENABLED"] == "true" && http == "" && https == "" {
+		http, https = ":80", ":443"
+	}
+	for _, a := range []string{http, https} {
+		if a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// settings reads the installed service's settings (CAPIVARAFLOW_* names).
+func (l Layout) settings(ctx context.Context) map[string]string {
 	env := []string{"PATH=" + os.Getenv("PATH")}
 	if f, err := os.Open(l.EnvFile()); err == nil {
 		sc := bufio.NewScanner(f)
@@ -102,20 +148,7 @@ func (l Layout) Endpoint(ctx context.Context) string {
 			vals[k] = strings.Trim(v, `"'`)
 		}
 	}
-	host, port, scheme := vals["CAPIVARAFLOW_ADDRESS"], vals["CAPIVARAFLOW_PORT"], "http"
-	if vals["CAPIVARAFLOW_TLS_CERT_FILE"] != "" {
-		scheme = "https"
-	}
-	if host == "" || host == "0.0.0.0" || host == "::" {
-		host = "127.0.0.1"
-	}
-	if port == "" {
-		port = "7731"
-	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	return scheme + "://" + host + ":" + port
+	return vals
 }
 
 func validName(k string) bool {

@@ -82,6 +82,7 @@ var Keys = []Key{
 
 	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
 	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},
+	{Name: "exec.drain_timeout", Default: "10m", Help: "when the server is asked to stop (a restart, an update): how long it waits for running executions and assistant answers to finish before cutting them; 0 stops at once", Kind: "duration"},
 
 	{Name: "llm.default_model", Default: "", Help: "model the assistant uses when none is chosen, e.g. claude-sonnet-5-5"},
 	{Name: "llm.anthropic_api_key", Default: "", Help: "or ANTHROPIC_API_KEY; prefer the environment file for keys", Secret: true},

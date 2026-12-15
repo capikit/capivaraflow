@@ -7,6 +7,8 @@ package service
 
 import (
 	"bytes"
+	"net"
+	"strings"
 	"text/template"
 )
 
@@ -30,6 +32,7 @@ func (l Layout) Home() string          { return l.Prefix + "/home" }
 func (l Layout) UpdateRequest() string { return l.Data() + "/update/request" }
 func (l Layout) Unit() string          { return l.Units + "/capivaraflow.service" }
 func (l Layout) UpdatePath() string    { return l.Units + "/capivaraflow-update.path" }
+func (l Layout) Socket() string        { return l.Units + "/capivaraflow.socket" }
 func (l Layout) UpdateUnit() string    { return l.Units + "/capivaraflow-update.service" }
 
 // Master key locations: encrypted by systemd-creds, or root-only on systemd
@@ -52,8 +55,8 @@ type unitData struct {
 var unitTmpl = template.Must(template.New("unit").Parse(`[Unit]
 Description=capivaraflow automation platform
 Documentation=https://github.com/iagobragadasilva/capivaraflow
-After=network-online.target
-Wants=network-online.target
+After=network-online.target capivaraflow.socket
+Wants=network-online.target capivaraflow.socket
 
 [Service]
 Type=simple
@@ -73,7 +76,9 @@ RestartSec=3
 # Containers outlive capivaraflow restarts and upgrades and are adopted again, as with
 # containerd: stopping the service stops only capivaraflow itself.
 KillMode=process
-TimeoutStopSec=30
+# On stop capivaraflow first lets running executions finish (exec.drain_timeout,
+# 10 minutes unless changed); this is the most systemd waits for that.
+TimeoutStopSec=900
 # Lets capivaraflow enforce container memory, CPU and process limits (cgroup v2).
 Delegate=yes
 LimitNOFILE=65536
@@ -150,6 +155,42 @@ func (l Layout) UnitFile(encrypted, publicPorts bool) []byte {
 		d.CapLine = capOn
 	}
 	return render(unitTmpl, d)
+}
+
+// The ports belong to this unit, not to the service: while capivaraflow
+// restarts (an update) they stay open, and whoever connects in those
+// seconds waits for the new process instead of being refused.
+var socketTmpl = template.Must(template.New("socket").Parse(`[Unit]
+Description=capivaraflow ports, kept open across restarts
+
+[Socket]
+{{range .Listen}}ListenStream={{.}}
+{{end}}Backlog=4096
+NoDelay=yes
+
+[Install]
+WantedBy=sockets.target
+`))
+
+// SocketFile renders capivaraflow.socket for the addresses capivaraflow
+// listens on ("host:port" or ":port").
+func (l Layout) SocketFile(addrs []string) []byte {
+	var listen []string
+	for _, a := range addrs {
+		host, port, err := net.SplitHostPort(a)
+		if err != nil || port == "" {
+			continue
+		}
+		switch {
+		case host == "":
+			listen = append(listen, port)
+		case strings.Contains(host, ":"):
+			listen = append(listen, "["+host+"]:"+port)
+		default:
+			listen = append(listen, host+":"+port)
+		}
+	}
+	return render(socketTmpl, struct{ Listen []string }{listen})
 }
 
 func (l Layout) UpdatePathFile() []byte { return render(updatePathTmpl, l) }

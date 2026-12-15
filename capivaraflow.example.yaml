@@ -86,6 +86,8 @@ exec:
   timeout: 30m
   # days execution history is kept
   retention_days: 30
+  # when the server is asked to stop (a restart, an update): how long it waits for running executions and assistant answers to finish before cutting them; 0 stops at once
+  drain_timeout: 10m
 
 # AI models from the environment (providers can also be added in Settings, encrypted in the database)
 llm:

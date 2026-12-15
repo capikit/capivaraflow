@@ -197,6 +197,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	if !validEffort(opts.Effort) {
 		return domain.Invalid("effort", "use off, low, medium, high or max")
 	}
+	if a.eng != nil && a.eng.Draining() {
+		return domain.ErrUnavailable
+	}
 	a.mu.Lock()
 	if _, busy := a.runs[conv.ID]; busy {
 		a.mu.Unlock()
@@ -252,6 +255,13 @@ func (a *Agent) Stop(convID string) {
 		}
 	}
 	a.mu.Unlock()
+}
+
+// Answering counts the conversations the assistant is answering right now.
+func (a *Agent) Answering() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.runs)
 }
 
 func (a *Agent) finishRun(convID string) {

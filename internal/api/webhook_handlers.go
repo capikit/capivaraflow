@@ -137,7 +137,13 @@ func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *doma
 		defer forget()
 		answer = ch
 	}
-	if err := s.Engine.Submit(context.Background(), ex); err != nil {
+	// A request that waits for the run is refused while the server drains;
+	// one answered at once is queued and runs after the restart.
+	submit := s.Engine.Submit
+	if respond == "lastNode" || respond == "respondNode" {
+		submit = s.Engine.SubmitNow
+	}
+	if err := submit(context.Background(), ex); err != nil {
 		s.fail(w, r, err)
 		return
 	}

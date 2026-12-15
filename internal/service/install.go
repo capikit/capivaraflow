@@ -44,6 +44,8 @@ type Installer struct {
 	Layout
 	Options
 	changed bool
+	// socketChanged: capivaraflow.socket is new or lists other ports.
+	socketChanged bool
 }
 
 func (in *Installer) say(format string, a ...any) {
@@ -95,8 +97,21 @@ func (in *Installer) Install(ctx context.Context, self string) error {
 	if err := run(ctx, "systemctl", "enable", "capivaraflow.service"); err != nil {
 		return err
 	}
-	if in.changed || run(ctx, "systemctl", "is-active", "--quiet", "capivaraflow.service") != nil {
+	_ = run(ctx, "systemctl", "enable", "capivaraflow.socket")
+	if in.socketChanged {
+		// The ports change hands: the service lets go of them, the socket
+		// unit takes them, and the service gets them back from it.
 		in.say("Starting capivaraflow")
+		_ = run(ctx, "systemctl", "stop", "capivaraflow.service")
+		if err := run(ctx, "systemctl", "restart", "capivaraflow.socket"); err != nil {
+			in.warn("the ports are not kept open across restarts (capivaraflow.socket did not start): %v", err)
+		}
+		if err := run(ctx, "systemctl", "start", "capivaraflow.service"); err != nil {
+			return err
+		}
+	} else if in.changed || run(ctx, "systemctl", "is-active", "--quiet", "capivaraflow.service") != nil {
+		in.say("Starting capivaraflow")
+		_ = run(ctx, "systemctl", "start", "capivaraflow.socket")
 		if err := run(ctx, "systemctl", "restart", "capivaraflow.service"); err != nil {
 			return err
 		}
@@ -392,11 +407,15 @@ func (in *Installer) units(ctx context.Context, encrypted bool) error {
 	old, _ := os.ReadFile(in.Unit())
 	public := in.PublicPorts || HasPublicPorts(old)
 	any := false
+	oldSocket, _ := os.ReadFile(in.Socket())
+	socket := in.SocketFile(in.Listens(ctx))
+	in.socketChanged = !bytes.Equal(oldSocket, socket)
 	for _, f := range []struct {
 		path string
 		data []byte
 	}{
 		{in.Unit(), in.UnitFile(encrypted, public)},
+		{in.Socket(), socket},
 		{in.UpdatePath(), in.UpdatePathFile()},
 		{in.UpdateUnit(), in.UpdateUnitFile()},
 	} {

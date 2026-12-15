@@ -573,7 +573,7 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 	}
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: "execution.start", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant"})
-	if err := r.a.eng.Submit(r.ctx, ex); err != nil {
+	if err := r.a.eng.SubmitNow(r.ctx, ex); err != nil {
 		return nil, err
 	}
 	r.a.bus.Publish(r.topic, "agent.execution", map[string]any{"executionId": ex.ID})

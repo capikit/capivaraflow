@@ -106,7 +106,7 @@ func (a *App) publicServers(handler http.Handler) ([]*http.Server, error) {
 
 // listenPublic binds addr and serves h on it, over TLS with tlsCfg.
 func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*http.Server, error) {
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listen(addr)
 	if err != nil {
 		if errors.Is(err, syscall.EACCES) {
 			return nil, fmt.Errorf("listen on %s: %w (ports below 1024 need CAP_NET_BIND_SERVICE; the installer can grant it)", addr, err)

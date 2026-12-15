@@ -193,6 +193,7 @@ checkout it uses the build next to it (`dist/capivaraflow`). It is POSIX `sh`, a
 | `/opt/capivaraflow/data/` | database, files, images, containers (`capivaraflow`, `0750`) |
 | `/opt/capivaraflow/home/` | `HOME` of the service user, for CLI tools such as Codex and OpenCode (log in to them as that user) |
 | `/etc/systemd/system/capivaraflow.service` | the unit |
+| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings on each `service install`, so run it again after changing a port |
 | `/etc/systemd/system/capivaraflow-update.{path,service}` | installs updates approved in the app (root) |
 | `/etc/credstore.encrypted/capivaraflow.master_key` | the master key, encrypted by `systemd-creds` |
 
@@ -277,7 +278,11 @@ administrator approves it:
    version newer than the installed one, downloads the binary for this platform, checks
    its SHA-256 against `SHA256SUMS` and that it reports the version, keeps the binary it
    replaces as `capivaraflow.previous`, replaces it atomically and restarts capivaraflow.
-   Containers keep running.
+   Containers keep running. The restart cuts nothing short: the old server first lets
+   running executions and assistant answers finish (up to `exec.drain_timeout`, 10
+   minutes), queues what arrives meanwhile for the new one, and the ports stay open
+   through `capivaraflow.socket`, so requests made in those seconds wait instead of
+   failing (see "Stopping without cutting work short" in architecture.md).
 5. The new server applies its database migrations on start (`auto_migrate`). The
    updater asks `/api/v1/health` for up to two minutes: when the new version does not
    answer, it puts `capivaraflow.previous` back and restarts again, so the server is not left

@@ -33,7 +33,9 @@ type Config struct {
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
-	DockerHost        string // unix:///var/run/docker.sock or tcp://host:2375
+	// DrainTimeout is how long a stop waits for running work to finish.
+	DrainTimeout time.Duration
+	DockerHost   string // unix:///var/run/docker.sock or tcp://host:2375
 	// ContainerEngine runs capivaraflow's own containers (Code languages,
 	// container nodes, services): auto | builtin | docker | off.
 	ContainerEngine string
@@ -215,6 +217,7 @@ func Load(v *viper.Viper) *Config {
 		LogLevel:          v.GetString("log.level"),
 		ExecTimeout:       v.GetDuration("exec.timeout"),
 		ExecRetentionDays: v.GetInt("exec.retention_days"),
+		DrainTimeout:      v.GetDuration("exec.drain_timeout"),
 		DockerHost:        v.GetString("docker_host"),
 		ContainerEngine:   v.GetString("container_engine"),
 		ImageGCHigh:       v.GetInt("containers.image_gc_high"),

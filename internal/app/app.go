@@ -16,9 +16,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"capivaraflow/internal/agent"
@@ -243,7 +245,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
-func (a *App) Run(ctx context.Context) error {
+func (a *App) Run(sig context.Context) error {
+	// sig ends when the server is asked to stop. Its parts run on a context
+	// of their own, so they keep working while it drains (see drain): the
+	// schedules still queue their runs, requests are still answered.
+	ctx, stopAll := context.WithCancel(context.WithoutCancel(sig))
+	defer stopAll()
 	defer a.Store.Close()
 	defer a.UserData.Close()
 	spa, err := ui.NewSPA()
@@ -340,13 +347,13 @@ func (a *App) Run(ctx context.Context) error {
 	go a.DNSCert.Run(ctx)
 	// Without a certificate of its own, capivaraflow's port answers HTTP and
 	// HTTPS: the DNS certificate, when there is one, serves the second.
-	var mainLn net.Listener
+	mainLn, err := listen(srv.Addr)
+	if err != nil {
+		stopEngine()
+		return fmt.Errorf("listen on %s: %w", srv.Addr, err)
+	}
 	if certs == nil {
-		ln, err := net.Listen("tcp", srv.Addr)
-		if err != nil {
-			stopEngine()
-			return fmt.Errorf("listen on %s: %w", srv.Addr, err)
-		}
+		ln := mainLn
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: a.DNSCert.GetCertificate, NextProtos: []string{"h2", "http/1.1"}}
 		mainLn = newDualListener(ln, srv.TLSConfig)
 	}
@@ -359,7 +366,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.Log.Info("capivaraflow is running", "url", scheme+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
 		var err error
 		if certs != nil {
-			err = srv.ListenAndServeTLS("", "")
+			err = srv.ServeTLS(mainLn, "", "")
 		} else {
 			err = srv.Serve(mainLn)
 		}
@@ -369,11 +376,13 @@ func (a *App) Run(ctx context.Context) error {
 		close(errCh)
 	}()
 	select {
-	case <-ctx.Done():
+	case <-sig.Done():
 	case err := <-errCh:
 		stopEngine()
 		return err
 	}
+	a.drain()
+	stopAll()
 	a.Log.Info("shutting down")
 	shutCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -491,3 +500,43 @@ func containerNote(e container.Engine) string {
 // backupSetting is the instance setting holding the backup schedule and
 // retention chosen in the panel.
 const backupSetting = "backup"
+
+// drain is the first part of stopping: the engine starts no more
+// executions (what arrives stays queued for the next start) and the server
+// waits for the executions and assistant answers under way, up to
+// exec.drain_timeout, while it goes on answering requests. A restart or an
+// update then cuts nothing short that could finish in that time. A second
+// signal ends the wait at once.
+func (a *App) drain() {
+	a.Engine.Drain()
+	busy := func() (int, int) { return a.Engine.Busy(), a.Agent.Answering() }
+	ex, conv := busy()
+	if ex+conv == 0 || a.Cfg.DrainTimeout <= 0 {
+		return
+	}
+	a.Log.Info("stopping: waiting for running work to finish", "executions", ex, "conversations", conv, "limit", a.Cfg.DrainTimeout.String())
+	ctx, cancel := context.WithTimeout(context.Background(), a.Cfg.DrainTimeout)
+	defer cancel()
+	again := make(chan os.Signal, 1)
+	signal.Notify(again, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(again)
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-again:
+			ex, conv = busy()
+			a.Log.Warn("stopping now: asked again", "executions cut", ex, "conversations cut", conv)
+			return
+		case <-ctx.Done():
+			ex, conv = busy()
+			a.Log.Warn("stopping: the wait reached its limit", "executions cut", ex, "conversations cut", conv)
+			return
+		case <-t.C:
+			if ex, conv = busy(); ex+conv == 0 {
+				a.Log.Info("stopping: nothing is running any more")
+				return
+			}
+		}
+	}
+}

@@ -372,7 +372,12 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "database": s.Store.Driver()})
+	out := map[string]any{"status": "ok", "version": s.Version, "database": s.Store.Driver()}
+	if s.Engine != nil && s.Engine.Draining() {
+		// About to restart: finishing what runs, starting nothing new.
+		out["status"], out["running"] = "draining", s.Engine.Busy()
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- middleware -------------------------------------------------------------
@@ -639,6 +644,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, llm.ErrNoProvider):
 		writeError(w, http.StatusConflict, "no_provider", err.Error())
+	case errors.Is(err, domain.ErrUnavailable):
+		w.Header().Set("Retry-After", "30")
+		writeError(w, http.StatusServiceUnavailable, "restarting", err.Error())
 	case errors.Is(err, domain.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "not allowed")
 	case errors.Is(err, domain.ErrUnauthorized):

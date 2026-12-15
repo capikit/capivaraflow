@@ -20,6 +20,9 @@ var (
 	ErrForbidden    = errors.New("forbidden")
 	ErrUnauthorized = errors.New("unauthorized")
 	ErrInvalid      = errors.New("invalid input")
+	// ErrUnavailable: the server is about to restart (an update, for one) and takes
+	// no new work that someone would wait for; trying again shortly works.
+	ErrUnavailable = errors.New("the server is restarting; try again in a moment")
 )
 
 // ValidationError describes why an input was rejected.

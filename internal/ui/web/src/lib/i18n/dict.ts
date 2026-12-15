@@ -402,6 +402,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Ask the assistant': ['Ask the assistant', 'Pedir ao assistente', 'Pedir al asistente'],
 	'Current password': ['Current password', 'Senha atual', 'Contraseña actual'],
 	'New password': ['New password', 'Nova senha', 'Nueva contraseña'],
+	'error.restarting': ['The server is restarting. Try again in a moment.', 'O servidor está reiniciando. Tente de novo em instantes.', 'El servidor se está reiniciando. Inténtalo de nuevo en un momento.'],
 	'error.generic': ['Something went wrong. Check the server logs.', 'Algo deu errado. Verifique os logs do servidor.', 'Algo salió mal. Revisa los registros del servidor.'],
 	'Agent stopped': ['Stopped by you', 'Interrompido por você', 'Detenido por ti'],
 	'tool.search_node_types': ['Looked up nodes', 'Consultou os nós', 'Consultó nodos'],
