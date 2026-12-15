@@ -54,3 +54,22 @@
 /* Alignment reaches the things that are not plain text. */
 .app-block[data-align='center'] :is(.app-row, [data-slot='card-header']) { justify-content: center; justify-items: center; }
 .app-block[data-align='right'] :is(.app-row, [data-slot='card-header']) { justify-content: flex-end; justify-items: end; }
+
+/* Vertical alignment: where the content sits inside the block's box. Most
+   blocks are a column (so it is the main axis); rows align across. */
+.app-block[data-valign='top'] { --app-valign: flex-start; }
+.app-block[data-valign='middle'] { --app-valign: center; }
+.app-block[data-valign='bottom'] { --app-valign: flex-end; }
+.app-block[data-valign] > .app-inner > :not(.app-row, img, video) {
+	display: flex;
+	flex-direction: column;
+	justify-content: var(--app-valign);
+}
+.app-block[data-valign] > .app-inner > .app-row { align-items: var(--app-valign); }
+
+/* Text weight. */
+.app-block[data-weight='normal'] { --app-weight: 400; }
+.app-block[data-weight='medium'] { --app-weight: 500; }
+.app-block[data-weight='bold'] { --app-weight: 700; }
+.app-block[data-weight],
+.app-block[data-weight] :is(h2, p, li, a, [data-slot='card-title'], [data-slot='button']) { font-weight: var(--app-weight); }

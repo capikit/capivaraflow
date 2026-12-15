@@ -171,7 +171,7 @@
 {:else if block.type === 'text'}
 	<div class="prose-app h-full overflow-auto text-pretty">{@html markdown(p.text ?? '')}</div>
 {:else if block.type === 'divider'}
-	<div class="flex h-full items-center"><Separator /></div>
+	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
 	<div class="h-full" aria-hidden="true"></div>
 {:else if block.type === 'card'}

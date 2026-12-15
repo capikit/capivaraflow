@@ -82,7 +82,7 @@
 					}
 				: undefined}
 		>
-			<div class={cn('mx-auto', widthClass(sec.style), pad, sec.style?.padding === undefined || sec.style?.padding === null ? 'py-5' : '')}>
+			<div class={cn('mx-auto w-full', widthClass(sec.style), pad, sec.style?.padding === undefined || sec.style?.padding === null ? 'py-5' : '')}>
 				{#if editable && !sec.blocks.length}
 					<button
 						class="flex h-24 w-full items-center justify-center gap-2 rounded-[var(--radius-panel)] border border-dashed text-sm text-muted-foreground hover:bg-ring/8 hover:text-foreground"

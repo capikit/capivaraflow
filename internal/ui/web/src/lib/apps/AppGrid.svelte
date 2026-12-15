@@ -41,7 +41,9 @@
 		'data-plain': b.style?.frame === 'plain' || (boxed(b.style) && b.style?.frame !== 'card') ? '' : undefined,
 		'data-card': b.style?.frame === 'card' && bare.includes(b.type) && !boxed(b.style) ? '' : undefined,
 		'data-size': b.style?.size || undefined,
-		'data-align': b.style?.align || undefined
+		'data-align': b.style?.align || undefined,
+		'data-valign': b.style?.valign || undefined,
+		'data-weight': b.style?.weight || undefined
 	});
 	// Stacked on phones, blocks that fill their box keep a height; the rest
 	// (text, numbers, forms) take the height of their content.
@@ -134,7 +136,7 @@
 			{...attrs(b)}
 			data-block={b.id}
 		>
-			<div class="size-full overflow-hidden">
+			<div class="app-inner size-full overflow-hidden">
 				<BlockView {slug} block={b} {version} {query} />
 			</div>
 			{#if editable}

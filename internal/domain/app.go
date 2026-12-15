@@ -51,7 +51,10 @@ type AppStyle struct {
 	Radius     *int     `json:"radius,omitempty"`     // px
 	Border     string   `json:"border,omitempty"`     // hex colour of a 1 px border
 	Shadow     string   `json:"shadow,omitempty"`     // "" | sm | md | lg
-	Align      string   `json:"align,omitempty"`      // "" | left | center | right
+	Align      string   `json:"align,omitempty"`      // horizontal: "" | left | center | right
+	VAlign     string   `json:"valign,omitempty"`     // vertical, inside the block's box or the section's height: "" | top | middle | bottom
+	Weight     string   `json:"weight,omitempty"`     // text weight: "" | normal | medium | bold
+	MinHeight  *int     `json:"minHeight,omitempty"`  // section: px it is at least tall (0–1200)
 	Size       string   `json:"size,omitempty"`       // text size: "" | sm | lg | xl
 	Frame      string   `json:"frame,omitempty"`      // block: "" (its usual look) | card | plain
 	Width      string   `json:"width,omitempty"`      // section: "" (page width) | narrow | wide | full
@@ -194,10 +197,14 @@ func (st *AppStyle) normalize() error {
 	if err := pxRange("style", st.Radius, 48); err != nil {
 		return err
 	}
+	if err := pxRange("style", st.MinHeight, 1200); err != nil {
+		return err
+	}
 	for _, e := range []error{
 		oneOf("style", st.Shadow, "sm", "md", "lg"), oneOf("style", st.Align, "left", "center", "right"),
 		oneOf("style", st.Size, "sm", "lg", "xl"), oneOf("style", st.Frame, "card", "plain"),
 		oneOf("style", st.Width, "narrow", "wide", "full"),
+		oneOf("style", st.VAlign, "top", "middle", "bottom"), oneOf("style", st.Weight, "normal", "medium", "bold"),
 	} {
 		if e != nil {
 			return e
@@ -448,7 +455,7 @@ const AppGuide = `Apps are screens built from blocks; never write HTML in a Code
 An app: {name, slug (lowercase-with-dashes: its name in files and routes, unique in the workspace; the app opens at /apps/<id>, and a route gives it a public address), access ("internal": signed-in members, the default; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
 A page: {title, path, sections: [{name, style, blocks}], filters, refresh}. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.
 theme (whole app): {accent, background, surface (cards), text: hex colours; mode: light|dark ("" follows the visitor); font and headingFont: sans|serif|rounded|mono; radius: 0–24}.
-style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right; hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full, and on blocks size: sm|lg|xl (text) and frame: card|plain.
+style (on a section or a block, all optional): {background, color, border: hex; image (https://… or /path) with overlay 0–90 (darkens it); padding (px: above and below a section, inside a block); radius; shadow: sm|md|lg; align: left|center|right (horizontal); valign: top|middle|bottom (vertical: where the content sits inside the block's box, or inside a section with minHeight); weight: normal|medium|bold (text); hide: [phone|tablet|desktop]}, plus on sections width: narrow|wide|full and minHeight (px, up to 1200), and on blocks size: sm|lg|xl (text) and frame: card|plain. To centre a title both ways: style {align: center, valign: middle}.
 filters (controls at the top of a page; each narrows every data block whose table has the column): [{label, kind: period (column defaults to created_at; default: today|7d|30d|90d|year|all), select (column; options: [..] or table to take the values from), search (column)}]. refresh: seconds between data reads (10, 30, 60, 300, 900; -1 never; 0 = every minute).
 Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 px; place blocks so they do not overlap (on phones they stack in reading order). Blocks and their props:
 - heading {text, subtitle}

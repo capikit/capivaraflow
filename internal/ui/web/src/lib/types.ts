@@ -226,7 +226,8 @@ export type AppAccess = 'internal' | 'public';
 /** Styling a section or a block takes on top of the app's theme; every field is optional. */
 export interface AppStyle {
 	background?: string; color?: string; image?: string; overlay?: number; padding?: number; radius?: number; border?: string;
-	shadow?: '' | 'sm' | 'md' | 'lg'; align?: '' | 'left' | 'center' | 'right'; size?: '' | 'sm' | 'lg' | 'xl';
+	shadow?: '' | 'sm' | 'md' | 'lg'; align?: '' | 'left' | 'center' | 'right'; valign?: '' | 'top' | 'middle' | 'bottom';
+	weight?: '' | 'normal' | 'medium' | 'bold'; minHeight?: number; size?: '' | 'sm' | 'lg' | 'xl';
 	frame?: '' | 'card' | 'plain'; width?: '' | 'narrow' | 'wide' | 'full'; hide?: AppDevice[];
 }
 export type AppDevice = 'phone' | 'tablet' | 'desktop';

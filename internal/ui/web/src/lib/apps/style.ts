@@ -70,10 +70,15 @@ function surface(st: AppStyle): string[] {
 	return css;
 }
 
+const VALIGN: Record<string, string> = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
+
 export function sectionStyle(st: AppStyle | undefined): string {
 	if (!st) return '';
 	const css = surface(st);
 	if (st.padding !== undefined && st.padding !== null) css.push(`padding-block: ${st.padding}px`);
+	// A section with a height of its own is a column, so its content can sit
+	// at the top, the middle or the bottom of it.
+	if (st.minHeight) css.push(`min-height: ${st.minHeight}px`, 'display: flex', 'flex-direction: column', `justify-content: ${VALIGN[st.valign ?? ''] ?? 'flex-start'}`);
 	return css.join('; ');
 }
 

@@ -28,17 +28,18 @@ func TestAppNormalize(t *testing.T) {
 
 func TestAppNormalizeRejects(t *testing.T) {
 	for name, a := range map[string]App{
-		"no name":               {},
-		"bad slug":              {Name: "x", Slug: "Not OK"},
-		"bad access":            {Name: "x", Access: "world"},
-		"bad block":             {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "html"}}}}},
-		"same path":             {Name: "x", Pages: []AppPage{{Title: "a"}, {Title: "b"}}},
-		"invalid path":          {Name: "x", Pages: []AppPage{{Path: "a b"}}},
-		"css in a colour":       {Name: "x", Theme: AppTheme{Accent: "red; background: url(x)"}},
-		"script in a picture":   {Name: "x", Pages: []AppPage{{Sections: []AppSection{{Style: AppStyle{Image: `https://x/a.png");}body{display:none`}}}}}},
-		"unknown shadow":        {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{Shadow: "huge"}}}}}},
-		"filter without column": {Name: "x", Pages: []AppPage{{Filters: []AppFilter{{Kind: "select"}}}}},
-		"odd refresh":           {Name: "x", Pages: []AppPage{{Refresh: 7}}},
+		"no name":                    {},
+		"bad slug":                   {Name: "x", Slug: "Not OK"},
+		"bad access":                 {Name: "x", Access: "world"},
+		"bad block":                  {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "html"}}}}},
+		"same path":                  {Name: "x", Pages: []AppPage{{Title: "a"}, {Title: "b"}}},
+		"invalid path":               {Name: "x", Pages: []AppPage{{Path: "a b"}}},
+		"css in a colour":            {Name: "x", Theme: AppTheme{Accent: "red; background: url(x)"}},
+		"script in a picture":        {Name: "x", Pages: []AppPage{{Sections: []AppSection{{Style: AppStyle{Image: `https://x/a.png");}body{display:none`}}}}}},
+		"unknown vertical alignment": {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{VAlign: "center"}}}}}},
+		"unknown shadow":             {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{Shadow: "huge"}}}}}},
+		"filter without column":      {Name: "x", Pages: []AppPage{{Filters: []AppFilter{{Kind: "select"}}}}},
+		"odd refresh":                {Name: "x", Pages: []AppPage{{Refresh: 7}}},
 	} {
 		if err := a.Normalize(); err == nil {
 			t.Errorf("%s: expected an error", name)

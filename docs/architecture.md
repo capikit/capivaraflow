@@ -882,7 +882,8 @@ address), served by the embedded UI.
 - Looks are data, never CSS: the app has a `theme` (`AppTheme`: colours, light or dark,
   fonts, corner radius) and every section and block an optional `style` (`AppStyle`:
   background, text colour, picture with a dark overlay, padding, corners, border,
-  shadow, alignment, text size, frame, and the screens it is hidden on).
+  shadow, horizontal and vertical alignment, text size and weight, frame, a
+  section's minimum height, and the screens it is hidden on).
   `App.Normalize` only lets hex colours and plain `https://` or `/` addresses
   through, so the values can be written into a style attribute as they are.
 - An app saved before sections existed is read as one section per page

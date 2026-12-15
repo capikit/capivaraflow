@@ -373,9 +373,9 @@ pages:
       - { label: City, kind: select, column: city, table: orders }
     sections:
       - name: Hero
-        style: { background: "#111827", color: "#ffffff", padding: 64, width: full }
+        style: { background: "#111827", color: "#ffffff", padding: 64, width: full, minHeight: 420, valign: middle }
         blocks:
-          - { type: heading, x: 0, y: 0, w: 12, h: 3, with: { text: Hello }, style: { align: center, size: xl } }
+          - { type: heading, x: 0, y: 0, w: 12, h: 3, with: { text: Hello }, style: { align: center, valign: middle, weight: bold, size: xl } }
       - blocks:
           - { type: gauge, x: 0, y: 0, w: 4, h: 5, with: { table: orders, op: count, max: 100 } }
 `)
@@ -393,7 +393,7 @@ pages:
 	}
 	p := b.Pages[0]
 	if len(p.Sections) != 2 || p.Sections[0].Style.Width != "full" || *p.Sections[0].Style.Padding != 64 ||
-		p.Sections[0].Blocks[0].Style.Size != "xl" || b.Theme.HeadingFont != "serif" || *b.Theme.Radius != 4 ||
+		p.Sections[0].Blocks[0].Style.Size != "xl" || p.Sections[0].Blocks[0].Style.VAlign != "middle" || *p.Sections[0].Style.MinHeight != 420 || b.Theme.HeadingFont != "serif" || *b.Theme.Radius != 4 ||
 		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" {
 		t.Fatalf("round trip lost data:\n%s", out)
 	}

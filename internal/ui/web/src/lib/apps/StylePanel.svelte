@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AlignLeft, AlignCenter, AlignRight, Smartphone, Tablet, Monitor, ClipboardCopy, ClipboardPaste } from '@lucide/svelte';
+	import { AlignLeft, AlignCenter, AlignRight, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, Smartphone, Tablet, Monitor, ClipboardCopy, ClipboardPaste } from '@lucide/svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -22,7 +22,7 @@
 	const px = (v: string, max: number) => (v.trim() === '' || isNaN(+v) ? undefined : Math.min(max, Math.max(0, Math.round(+v))));
 </script>
 
-{#snippet choice(key: 'shadow' | 'size' | 'frame' | 'width', options: [string, string][])}
+{#snippet choice(key: 'shadow' | 'size' | 'frame' | 'width' | 'weight', options: [string, string][])}
 	<ToggleGroup.Root type="single" variant="outline" size="sm" class="w-full" value={style[key] ?? ''} onValueChange={(v) => set(key, (v ?? '') as any)}>
 		{#each options as [value, label] (value)}
 			<ToggleGroup.Item {value} class="min-w-0 flex-1 px-1.5 text-xs">{t(label)}</ToggleGroup.Item>
@@ -77,18 +77,39 @@
 		<Field.FieldLabel>{t('Shadow')}</Field.FieldLabel>
 		{@render choice('shadow', [['', 'None'], ['sm', 'Soft'], ['md', 'Medium'], ['lg', 'Strong']])}
 	</Field.Field>
-	<Field.Field>
-		<Field.FieldLabel>{t('Alignment')}</Field.FieldLabel>
-		<ToggleGroup.Root type="single" variant="outline" size="sm" class="w-full" value={style.align ?? ''} onValueChange={(v) => set('align', (v ?? '') as AppStyle['align'])}>
-			<ToggleGroup.Item value="left" class="flex-1" aria-label={t('Left')}><AlignLeft /></ToggleGroup.Item>
-			<ToggleGroup.Item value="center" class="flex-1" aria-label={t('Centre')}><AlignCenter /></ToggleGroup.Item>
-			<ToggleGroup.Item value="right" class="flex-1" aria-label={t('Right')}><AlignRight /></ToggleGroup.Item>
-		</ToggleGroup.Root>
-	</Field.Field>
+	<div class="grid grid-cols-2 gap-3">
+		<Field.Field>
+			<Field.FieldLabel>{t('Horizontal')}</Field.FieldLabel>
+			<ToggleGroup.Root type="single" variant="outline" size="sm" class="w-full" value={style.align ?? ''} onValueChange={(v) => set('align', (v ?? '') as AppStyle['align'])}>
+				<ToggleGroup.Item value="left" class="flex-1" aria-label={t('Left')}><AlignLeft /></ToggleGroup.Item>
+				<ToggleGroup.Item value="center" class="flex-1" aria-label={t('Centre')}><AlignCenter /></ToggleGroup.Item>
+				<ToggleGroup.Item value="right" class="flex-1" aria-label={t('Right')}><AlignRight /></ToggleGroup.Item>
+			</ToggleGroup.Root>
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel>{t('Vertical')}</Field.FieldLabel>
+			<ToggleGroup.Root type="single" variant="outline" size="sm" class="w-full" value={style.valign ?? ''} onValueChange={(v) => set('valign', (v ?? '') as AppStyle['valign'])}>
+				<ToggleGroup.Item value="top" class="flex-1" aria-label={t('Top')}><AlignVerticalJustifyStart /></ToggleGroup.Item>
+				<ToggleGroup.Item value="middle" class="flex-1" aria-label={t('Middle')}><AlignVerticalJustifyCenter /></ToggleGroup.Item>
+				<ToggleGroup.Item value="bottom" class="flex-1" aria-label={t('Bottom')}><AlignVerticalJustifyEnd /></ToggleGroup.Item>
+			</ToggleGroup.Root>
+		</Field.Field>
+	</div>
+	{#if kind === 'section'}
+		<Field.Field>
+			<Field.FieldLabel for="st-minh">{t('Minimum height')}</Field.FieldLabel>
+			<Input id="st-minh" type="number" min="0" max="1200" step="20" class="h-8" placeholder="px" value={style.minHeight ?? ''} onchange={(e) => set('minHeight', px(e.currentTarget.value, 1200) || undefined)} />
+			<Field.FieldDescription>{t('style.minHeight.help')}</Field.FieldDescription>
+		</Field.Field>
+	{/if}
 	{#if kind === 'block'}
 		<Field.Field>
 			<Field.FieldLabel>{t('Text size')}</Field.FieldLabel>
 			{@render choice('size', [['sm', 'Small'], ['', 'Normal'], ['lg', 'Large'], ['xl', 'Huge']])}
+		</Field.Field>
+		<Field.Field>
+			<Field.FieldLabel>{t('Text weight')}</Field.FieldLabel>
+			{@render choice('weight', [['', 'Usual'], ['normal', 'Regular'], ['medium', 'Medium'], ['bold', 'Bold']])}
 		</Field.Field>
 		<Field.Field>
 			<Field.FieldLabel>{t('Frame')}</Field.FieldLabel>
