@@ -539,7 +539,10 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	}
 	desc := typ.Descriptor()
 	ports := nodes.OutputsFor(desc, node)
-	if len(node.PinnedData) > 0 {
+	// Pinned data is sample data for building and testing: it stands in for
+	// the step in runs of the draft only. A published version runs for real,
+	// or a pin left from a test would answer every run with the sample.
+	if len(node.PinnedData) > 0 && ex.VersionID == nil {
 		return nodes.Result{firstOr(ports, "main"): node.PinnedData}, nil
 	}
 	if node.Disabled {

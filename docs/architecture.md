@@ -58,7 +58,8 @@ Nothing runs as a separate service.
   Folder and project deletes refuse when they are not empty.
 - **Workflow**: has a draft `Graph` and published `Version`s. Triggers only run the
   published version. `active` toggles its triggers.
-- **Graph**: `Nodes` (id, type, name, params, position, disabled, pinned data) and
+- **Graph**: `Nodes` (id, type, name, params, position, disabled, pinned data: sample
+  output that stands in for the step in runs of the draft only, never in a published version) and
   `Edges` (source and port, target and port). Edits go through **patches**
   (`domain/patch.go`: `add_node`, `update_node`, `move_node`, `remove_node`, `connect`,
   `disconnect`). The UI and the agent use the same patch API, so every change is
