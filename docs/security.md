@@ -144,11 +144,11 @@ The choices that matter for safety:
   for `tls.*`, because the local `address:port` may still be plain HTTP).
 
 
-## HTTPS on a private network (DNS challenge)
+## Domain and HTTPS through DNS (DNS challenge)
 
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
-certificate. Settings → *HTTPS on a private network* (`llmflow ctl https`,
+certificate. Settings → *Domain and HTTPS* (`llmflow ctl https`,
 `/api/v1/https`; instance administrators) does it through DNS instead:
 
 - The administrator has an account at a DNS service llmflow can write to: **DuckDNS**

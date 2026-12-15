@@ -589,7 +589,7 @@ account key and certificate in `data_dir/acme`. The router takes the manager as
 `TLSOptions.Private`: covered hosts get that certificate, are left out of the HTTP-01
 requests, and the name itself is one llmflow's pages answer at. `app.dualListener` makes
 llmflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
-See [security.md](security.md#https-on-a-private-network-dns-challenge).
+See [security.md](security.md#domain-and-https-through-dns-dns-challenge).
 
 ### Jobs (`internal/jobs`)
 

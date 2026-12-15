@@ -477,7 +477,7 @@
 			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
 			{@render section(t('Updates'), t('update.body'), updatePanel)}
 			{#snippet httpsPanel()}<HttpsPanel />{/snippet}
-			{@render section(t('HTTPS on a private network'), t('https.body'), httpsPanel, 'https')}
+			{@render section(t('Domain and HTTPS'), t('https.body'), httpsPanel, 'https')}
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
