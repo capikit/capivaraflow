@@ -174,6 +174,13 @@ how many changes a real run would make, each step with what it would do (actions
 translated through `plan.action.*`), the steps that could not be checked, and *Run for
 real*. Clicking a step's name selects it on the canvas.
 
+## Connections
+
+The Connections page lists, creates, changes and deletes connections. `CredentialForm`
+serves both: with `edit` it loads `GET /credentials/{id}` (what is not secret filled in,
+secrets as a mask), keeps the type, and saves with `PATCH`; a mask sent back keeps the
+saved secret, so only what the person retypes is replaced.
+
 ## Updates and errors
 
 - `internal/ui` serves `index.html` and `_app/version.json` with `no-cache` and build chunks

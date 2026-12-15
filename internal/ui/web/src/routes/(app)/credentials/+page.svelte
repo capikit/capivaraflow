@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
-	import { Plus, Trash2, KeyRound } from '@lucide/svelte';
+	import { Plus, Trash2, KeyRound, Pencil } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
 	import { session, wsPath, can } from '#lib/session.svelte.js';
@@ -15,6 +15,7 @@
 
 	let list = $state<Credential[] | null>(null);
 	let open = $state(false);
+	let editing = $state<Credential | null>(null);
 	const load = async () => (list = await api.get<Credential[]>(wsPath('/credentials')));
 	onMount(load);
 	const ct = (name: string) => session.credentialTypes.find((c) => c.name === name);
@@ -58,6 +59,7 @@
 							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span></div>
 						</div>
 						{#if can('credentials')}
+							<Button variant="ghost" size="icon-sm" onclick={() => (editing = c)} aria-label={t('Edit')}><Pencil /></Button>
 							<Button variant="ghost" size="icon-sm" onclick={() => remove(c)} aria-label={t('Delete')}><Trash2 /></Button>
 						{/if}
 					</li>
@@ -72,6 +74,17 @@
 		<Dialog.Header><Dialog.Title>{t('New connection')}</Dialog.Title><Dialog.Description>{t('cred.secure')}</Dialog.Description></Dialog.Header>
 		{#if open}
 			<CredentialForm note={false} oncreated={() => { open = false; load(); }} oncancel={() => (open = false)} />
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={!!editing} onOpenChange={(o) => { if (!o) editing = null; }}>
+	<Dialog.Content class="flex max-h-[min(90dvh,48rem)] flex-col sm:max-w-lg">
+		<Dialog.Header><Dialog.Title>{t('cred.edit.title', { name: editing?.name ?? '' })}</Dialog.Title><Dialog.Description>{t('cred.secure')}</Dialog.Description></Dialog.Header>
+		{#if editing}
+			{#key editing.id}
+				<CredentialForm note={false} edit={editing} oncreated={() => { editing = null; load(); }} oncancel={() => (editing = null)} />
+			{/key}
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

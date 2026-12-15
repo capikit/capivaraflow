@@ -298,6 +298,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'empty.executions': ['No executions yet. They appear here when a workflow runs.', 'Nenhuma execução ainda. Elas aparecem aqui quando um fluxo roda.', 'Aún no hay ejecuciones. Aparecen aquí cuando un flujo se ejecuta.'],
 	'empty.credentials': ['No connections yet. The assistant asks for one when a workflow needs it, or add one now.', 'Nenhuma conexão ainda. O assistente pede quando um fluxo precisar, ou adicione agora.', 'Aún no hay conexiones. El asistente pide una cuando un flujo la necesita, o añádela ahora.'],
 	'cred.secure': ['Values are encrypted and never shown to the assistant.', 'Os valores são criptografados e nunca são mostrados ao assistente.', 'Los valores se cifran y nunca se muestran al asistente.'],
+	'cred.edit.title': ['Change {name}', 'Alterar {name}', 'Cambiar {name}'],
+	'cred.edit.secrets': ['Secret values are not shown. Leave them as they are to keep what is saved, or type a new value to replace it.', 'Os valores secretos não são exibidos. Deixe como estão para manter o que está salvo, ou digite um novo valor para trocar.', 'Los valores secretos no se muestran. Déjalos como están para conservar lo guardado, o escribe un valor nuevo para reemplazarlo.'],
 	'Type': ['Type', 'Tipo', 'Tipo'],
 	'Created': ['Created', 'Criado', 'Creado'],
 	'AI providers': ['AI providers', 'Provedores de IA', 'Proveedores de IA'],
