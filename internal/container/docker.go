@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"llmflow/internal/docker"
+	"llmflow/internal/oci"
 )
 
 // Docker runs llmflow's containers on a Docker daemon instead of the
@@ -32,7 +33,23 @@ func (d Docker) EnsureImage(ctx context.Context, image string, auth Auth, always
 	if auth.Username != "" {
 		a = map[string]string{"username": auth.Username, "password": auth.Password}
 	}
-	return d.C.PullImage(ctx, image, a)
+	err := d.C.PullImage(ctx, image, a)
+	if err != nil && dockerDenied(err) {
+		return fmt.Errorf("%w (%w)", err, oci.ErrUnauthorized)
+	}
+	return err
+}
+
+// dockerDenied tells a pull the registry refused from other failures; the
+// daemon only says so in words ("pull access denied", "unauthorized").
+func dockerDenied(err error) bool {
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"unauthorized", "access denied", "denied:", "docker login", "authentication required"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d Docker) spec(s Spec) docker.ContainerSpec {

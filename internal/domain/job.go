@@ -11,14 +11,17 @@ import (
 // schedule, or from a workflow. A Kubernetes Job or CronJob, simplified.
 // Volumes let several jobs (and services) share files.
 type Job struct {
-	ID          string            `json:"id"`
-	WorkspaceID string            `json:"workspaceId"`
-	ProjectID   string            `json:"projectId"`
-	Name        string            `json:"name"`
-	Image       string            `json:"image"`
-	Command     []string          `json:"command,omitempty"`
-	Env         map[string]string `json:"env,omitempty"`
-	Volumes     []ServiceVolume   `json:"volumes,omitempty"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	ProjectID   string `json:"projectId"`
+	Name        string `json:"name"`
+	Image       string `json:"image"`
+	// Registry: the registry connection to pull Image with, as for
+	// applications; empty picks the one for the image's registry.
+	Registry string            `json:"registry,omitempty"`
+	Command  []string          `json:"command,omitempty"`
+	Env      map[string]string `json:"env,omitempty"`
+	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
 	// Network: "private" is the workspace's network (internet, and the
 	// workspace's applications by name); "isolated" has no network at all;
 	// "host" shares the server's network.
@@ -63,6 +66,7 @@ func (j *Job) Normalize() error {
 	if j.Image = strings.TrimSpace(j.Image); j.Image == "" {
 		return Invalid("image", "set the image, e.g. alpine:3.20")
 	}
+	j.Registry = strings.TrimSpace(j.Registry)
 	if j.Network == "" {
 		j.Network = "private"
 	}

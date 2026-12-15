@@ -11,6 +11,7 @@ import (
 	"llmflow/internal/domain"
 	"llmflow/internal/infra"
 	"llmflow/internal/oci"
+	"llmflow/internal/runconfig"
 	"llmflow/internal/store"
 )
 
@@ -18,6 +19,8 @@ import (
 type imageBuilder struct {
 	engine *container.Native
 	store  *store.Store
+	// config gives base images the workspace's registry logins.
+	config *runconfig.Resolver
 }
 
 func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noCache bool, log func(string)) (infra.BuildOutcome, error) {
@@ -51,18 +54,20 @@ func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noC
 			return infra.BuildOutcome{}, fmt.Errorf("%s is not a folder of volume %s", c.Path, c.Volume)
 		}
 	}
-	res, err := b.engine.Build(ctx, container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args, NoCache: noCache, Log: log})
+	logins := b.config.BuildLogins(ctx, def.WorkspaceID)
+	res, err := b.engine.Build(ctx, container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args, NoCache: noCache,
+		Auth: logins.Auth, Log: log})
 	if err != nil {
-		return infra.BuildOutcome{Steps: res.Steps, Cached: res.Cached}, err
+		return infra.BuildOutcome{Steps: res.Steps, Cached: res.Cached}, logins.Explain(err)
 	}
 	return infra.BuildOutcome{ImageID: res.Image.ID, Steps: res.Steps, Cached: res.Cached}, nil
 }
 
 // builderFor returns an image builder when the engine can build (the
 // built-in one; Docker builds are not driven by llmflow).
-func builderFor(engine container.Engine, st *store.Store) infra.ImageBuilder {
+func builderFor(engine container.Engine, st *store.Store, cfg *runconfig.Resolver) infra.ImageBuilder {
 	if n, ok := engine.(*container.Native); ok && n != nil {
-		return imageBuilder{engine: n, store: st}
+		return imageBuilder{engine: n, store: st, config: cfg}
 	}
 	return nil
 }

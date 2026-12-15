@@ -24,6 +24,20 @@ const (
 	maxManifestSize = 4 << 20
 )
 
+// ErrUnauthorized means the registry refused the pull: the image is
+// private (or does not exist, which registries often answer the same way)
+// and the login is missing or wrong.
+var ErrUnauthorized = errors.New("the registry refused access")
+
+// denied wraps a 401 or 403 answer so callers can tell it with errors.Is.
+func denied(registry, status string) error {
+	return fmt.Errorf("registry %s: %s: %w", registry, status, ErrUnauthorized)
+}
+
+func refused(code int) bool {
+	return code == http.StatusUnauthorized || code == http.StatusForbidden
+}
+
 // Auth is a registry login (from a connection). Empty means anonymous.
 type Auth struct {
 	Username string
@@ -137,7 +151,7 @@ func (c *client) login(ctx context.Context, challenge string) error {
 	switch strings.ToLower(scheme) {
 	case "basic":
 		if c.auth.Username == "" {
-			return fmt.Errorf("registry %s needs a login", c.ref.Registry)
+			return fmt.Errorf("registry %s needs a login: %w", c.ref.Registry, ErrUnauthorized)
 		}
 		c.mu.Lock()
 		c.basic = true
@@ -177,6 +191,9 @@ func (c *client) login(ctx context.Context, challenge string) error {
 		return err
 	}
 	defer res.Body.Close()
+	if refused(res.StatusCode) {
+		return fmt.Errorf("registry %s: login failed (%s): %w", c.ref.Registry, res.Status, ErrUnauthorized)
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("registry %s: login failed (%s)", c.ref.Registry, res.Status)
 	}
@@ -239,6 +256,9 @@ func (c *client) manifest(ctx context.Context) (Manifest, string, error) {
 		if res.StatusCode == http.StatusNotFound {
 			return Manifest{}, "", fmt.Errorf("image %s not found", c.ref.Short())
 		}
+		if refused(res.StatusCode) {
+			return Manifest{}, "", denied(c.ref.Registry, res.Status)
+		}
 		if res.StatusCode != http.StatusOK {
 			return Manifest{}, "", fmt.Errorf("registry %s: %s", c.ref.Registry, res.Status)
 		}
@@ -299,6 +319,10 @@ func (c *client) blob(ctx context.Context, digest string) (io.ReadCloser, error)
 	res, err := c.do(ctx, http.MethodGet, c.base()+"/blobs/"+digest, nil)
 	if err != nil {
 		return nil, err
+	}
+	if refused(res.StatusCode) {
+		res.Body.Close()
+		return nil, denied(c.ref.Registry, res.Status)
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()

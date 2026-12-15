@@ -310,7 +310,11 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if time.Now().Before(st.nextTry) {
 			return nil
 		}
-		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image); err != nil {
+		login, err := o.config.RegistryLogin(ctx, svc.WorkspaceID, svc.Image, svc.Registry)
+		if err != nil {
+			return fmt.Errorf("registry login: %w", err)
+		}
+		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image, login); err != nil {
 			return err
 		}
 		for i := len(current); i < desired; i++ {

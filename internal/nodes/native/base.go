@@ -86,7 +86,7 @@ func Credentials() []nodes.CredentialType {
 		{Name: "dockerHost", DisplayName: "Docker host", Icon: "box", Fields: []nodes.ParamSpec{
 			{Name: "host", Label: "Address", Type: nodes.TString, Placeholder: "unix:///var/run/docker.sock", Description: "unix:///path/to/docker.sock or tcp://host:2375. Access to a Docker daemon is equivalent to root on its host."}}},
 		{Name: "dockerRegistry", DisplayName: "Container registry", Icon: "layers", Fields: []nodes.ParamSpec{
-			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub."},
+			{Name: "server", Label: "Registry", Type: nodes.TString, Placeholder: "ghcr.io", Description: "Empty means Docker Hub. Applications, jobs and image builds of this workspace pull images from this registry with this login by themselves."},
 			s("username", "Username"), secret("password", "Password or token")}, Secret: []string{"password"}},
 		{Name: "telegramApi", DisplayName: "Telegram bot", Icon: "send", Fields: []nodes.ParamSpec{secret("token", "Bot token")}, Secret: []string{"token"}},
 		{Name: "slackWebhook", DisplayName: "Slack incoming webhook", Icon: "message-square", Fields: []nodes.ParamSpec{secret("url", "Webhook URL")}, Secret: []string{"url"}},

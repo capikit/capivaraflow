@@ -30,6 +30,7 @@ import (
 type Application struct {
 	Application string              `yaml:"application"`
 	Image       string              `yaml:"image"`
+	Registry    string              `yaml:"registry,omitempty"`
 	Command     []string            `yaml:"command,omitempty"`
 	Replicas    *int                `yaml:"replicas,omitempty"`
 	Ports       []Port              `yaml:"ports,omitempty"`
@@ -148,6 +149,7 @@ type RouteTarget struct {
 type JobFile struct {
 	Job       string              `yaml:"job"`
 	Image     string              `yaml:"image"`
+	Registry  string              `yaml:"registry,omitempty"`
 	Command   []string            `yaml:"command,omitempty"`
 	Env       map[string]EnvValue `yaml:"env,omitempty"`
 	Volumes   []Volume            `yaml:"volumes,omitempty"`
@@ -205,7 +207,7 @@ func ParseApplication(data []byte) (domain.Service, error) {
 	if err := decodeStrict(data, "application", &f); err != nil {
 		return domain.Service{}, err
 	}
-	s := domain.Service{Name: f.Application, Image: f.Image, Command: f.Command, Replicas: 1, Volumes: volumesIn(f.Volumes),
+	s := domain.Service{Name: f.Application, Image: f.Image, Registry: f.Registry, Command: f.Command, Replicas: 1, Volumes: volumesIn(f.Volumes),
 		Network: f.Network, Restart: f.Restart, MemoryMB: f.MemoryMB, CPUs: f.CPUs, Stopped: f.Stopped, Lifecycle: f.Lifecycle.in(),
 		RolloutPolicy: domain.RolloutPolicy{ProgressDeadlineSec: f.ProgressDeadline, AutoRollback: f.AutoRollback}}
 	s.Env, s.SecretEnv = envIn(f.Env)
@@ -244,7 +246,7 @@ func ParseApplication(data []byte) (domain.Service, error) {
 // ExportApplication writes an application as a file.
 func ExportApplication(s domain.Service) ([]byte, error) {
 	r := s.Replicas
-	f := Application{Application: s.Name, Image: s.Image, Command: s.Command, Replicas: &r, Env: envOut(s.Env, s.SecretEnv), Volumes: volumesOut(s.Volumes),
+	f := Application{Application: s.Name, Image: s.Image, Registry: s.Registry, Command: s.Command, Replicas: &r, Env: envOut(s.Env, s.SecretEnv), Volumes: volumesOut(s.Volumes),
 		Network: s.Network, Restart: s.Restart, MemoryMB: s.MemoryMB, CPUs: s.CPUs, Stopped: s.Stopped, Lifecycle: lifecycleOut(s.Lifecycle),
 		ProgressDeadline: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback}
 	f.Files = filesOut(s.Files)
@@ -307,7 +309,7 @@ func ParseJob(data []byte) (domain.Job, error) {
 	if err := decodeStrict(data, "job", &f); err != nil {
 		return domain.Job{}, err
 	}
-	j := domain.Job{Name: f.Job, Image: f.Image, Command: f.Command, Volumes: volumesIn(f.Volumes), Network: f.Network,
+	j := domain.Job{Name: f.Job, Image: f.Image, Registry: f.Registry, Command: f.Command, Volumes: volumesIn(f.Volumes), Network: f.Network,
 		MemoryMB: f.MemoryMB, CPUs: f.CPUs, Schedule: f.Schedule, Paused: f.Paused, TimeoutSec: f.Timeout, Lifecycle: f.Lifecycle.in()}
 	j.Env, j.SecretEnv = envIn(f.Env)
 	j.Files = filesIn(f.Files)
@@ -319,7 +321,7 @@ func ParseJob(data []byte) (domain.Job, error) {
 
 // ExportJob writes a job as a file.
 func ExportJob(j domain.Job) ([]byte, error) {
-	f := JobFile{Job: j.Name, Image: j.Image, Command: j.Command, Env: envOut(j.Env, j.SecretEnv), Volumes: volumesOut(j.Volumes), Network: j.Network,
+	f := JobFile{Job: j.Name, Image: j.Image, Registry: j.Registry, Command: j.Command, Env: envOut(j.Env, j.SecretEnv), Volumes: volumesOut(j.Volumes), Network: j.Network,
 		MemoryMB: j.MemoryMB, CPUs: j.CPUs, Schedule: j.Schedule, Paused: j.Paused, Timeout: j.TimeoutSec, Lifecycle: lifecycleOut(j.Lifecycle)}
 	f.Files = filesOut(j.Files)
 	return encode(f)
@@ -399,6 +401,7 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
 
   application: web                # name
   image: nginx:1.27-alpine        # required
+  registry: ghcr-deploy           # optional; see PRIVATE IMAGES (usually not needed)
   command: [nginx, -g, "daemon off;"]   # optional, replaces the image's command
   replicas: 2                     # copies running at once (default 1)
   ports:
@@ -479,6 +482,7 @@ JOB: a container that runs until it finishes
 
   job: render-video
   image: ghcr.io/me/render:1
+  registry: ghcr-deploy           # optional; see PRIVATE IMAGES
   command: [python, render.py]
   env: { QUALITY: high }
   volumes: [{ source: videos, target: /work }]
@@ -521,6 +525,21 @@ CONFIGURATION AND SECRETS (applications and jobs)
   copies one by one. Only workspace owners and admins (who manage
   connections) can add a reference; a connection in use cannot be deleted or
   renamed. Files hold at most 1 MB of text together; use a volume for more.
+
+PRIVATE IMAGES (applications, jobs and image builds)
+
+  Add a "Container registry" connection (server, username, password or token)
+  to the workspace: images from that registry are then pulled with its login,
+  with nothing to write in the file. docker.io, index.docker.io and an empty
+  server all mean Docker Hub; a port is part of the host (localhost:5000).
+  When two connections are for the same registry the first by name is used;
+  pick one instead with:
+
+  registry: ghcr-deploy           # optional: the connection to pull image with
+
+  It must be a registry connection for the image's registry (a login is never
+  sent to another one), and it cannot be deleted while in use. A pull the
+  registry refuses says which host needs a connection.
 
 IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
 

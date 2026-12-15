@@ -231,6 +231,9 @@ func describeService(s serviceView) {
 	field := func(k, v string) { fmt.Printf("%-16s%s\n", k+":", v) }
 	field("Name", s.Name)
 	field("Image", s.Image)
+	if s.Registry != "" {
+		field("Registry", s.Registry)
+	}
 	if len(s.Command) > 0 {
 		field("Command", strings.Join(s.Command, " "))
 	}
@@ -313,6 +316,9 @@ func jobDescribeCmd() *cobra.Command {
 			field := func(k, v string) { fmt.Printf("%-16s%s\n", k+":", v) }
 			field("Name", j.Name)
 			field("Image", j.Image)
+			if j.Registry != "" {
+				field("Registry", j.Registry)
+			}
 			if len(j.Command) > 0 {
 				field("Command", strings.Join(j.Command, " "))
 			}

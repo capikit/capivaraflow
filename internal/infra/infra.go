@@ -90,6 +90,9 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
 		return svc, false, err
 	}
+	if err := m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry); err != nil {
+		return svc, false, err
+	}
 	svc.ID, svc.ProjectID = "", m.defaultProject(ctx, svc.WorkspaceID, svc.ProjectID)
 	return m.Orch.Apply(ctx, svc)
 }
@@ -159,6 +162,9 @@ func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error)
 		return j, err
 	}
 	if err := m.checkSecrets(ctx, j.WorkspaceID, before, j.Secrets(), runconfig.OfJob(j)); err != nil {
+		return j, err
+	}
+	if err := m.checkRegistry(ctx, j.WorkspaceID, j.Image, j.Registry); err != nil {
 		return j, err
 	}
 	j.ID, j.ProjectID = "", m.defaultProject(ctx, j.WorkspaceID, j.ProjectID)
@@ -231,6 +237,9 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 			if err := m.checkSecrets(ctx, ws, cur.Secrets(), svc.Secrets(), runconfig.Of(svc)); err != nil {
 				return res, err
 			}
+			if err := m.checkRegistry(ctx, ws, svc.Image, svc.Registry); err != nil {
+				return res, err
+			}
 		}
 		if exists && cur.SameDesired(svc) || dryRun {
 			return done(exists, exists && cur.SameDesired(svc))
@@ -266,6 +275,9 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		same := exists && sameExport(manifest.ExportJob, cur, j)
 		if dryRun && !same {
 			if err := m.checkSecrets(ctx, ws, cur.Secrets(), j.Secrets(), runconfig.OfJob(j)); err != nil {
+				return res, err
+			}
+			if err := m.checkRegistry(ctx, ws, j.Image, j.Registry); err != nil {
 				return res, err
 			}
 		}

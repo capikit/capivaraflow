@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"llmflow/internal/crypto"
 	"llmflow/internal/domain"
+	"llmflow/internal/runconfig"
 	"llmflow/internal/store"
 )
 
@@ -39,6 +41,48 @@ func TestApplyAfterRestartIsUnchanged(t *testing.T) {
 	}
 	if res, err := m.Apply(ctx, "ws", "u", file, true); err != nil || res.Action != "unchanged" {
 		t.Fatalf("apply the export after a restart: %+v %v", res, err)
+	}
+}
+
+// An explicit registry connection is checked when saving, kept in the file
+// and recorded as in use, so it cannot be deleted from under the job.
+func TestJobRegistryReference(t *testing.T) {
+	m, st := setup(t)
+	ctx := context.Background()
+	vault := crypto.TestVault()
+	m.Config = runconfig.New(st, vault)
+	for _, c := range []struct{ name, typ, server string }{{"ghcr", runconfig.RegistryType, "ghcr.io"}, {"db", "postgres", ""}} {
+		enc, _ := vault.EncryptJSON(ctx, "ws", map[string]any{"server": c.server, "username": "u", "password": "p"})
+		if err := st.CreateCredential(ctx, &domain.Credential{WorkspaceID: "ws", Name: c.name, Type: c.typ, Data: enc}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, want := range map[string]string{
+		"job: a\nimage: ghcr.io/me/a\nregistry: missing\n": "no connection named",
+		"job: a\nimage: ghcr.io/me/a\nregistry: db\n":      "not a container registry login",
+		"job: a\nimage: quay.io/me/a\nregistry: ghcr\n":    "is a login for ghcr.io",
+	} {
+		for _, dry := range []bool{true, false} {
+			if _, err := m.Apply(ctx, "ws", "u", []byte(file), dry); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("%q (dry run %v): %v, want %q", file, dry, err, want)
+			}
+		}
+	}
+	file := []byte("job: a\nimage: ghcr.io/me/a\nregistry: ghcr\n")
+	if res, err := m.Apply(ctx, "ws", "u", file, false); err != nil || res.Action != "created" {
+		t.Fatalf("apply: %+v %v", res, err)
+	}
+	if uses, _ := st.CredentialUses(ctx, "ws", "ghcr"); len(uses) != 1 || uses[0].Name != "a" {
+		t.Fatalf("references: %+v", uses)
+	}
+	if out, err := m.Export(ctx, "ws", "job", "a"); err != nil || !strings.Contains(string(out), "registry: ghcr\n") {
+		t.Fatalf("export: %s %v", out, err)
+	}
+	if res, err := m.Apply(ctx, "ws", "u", []byte("job: a\nimage: ghcr.io/me/a\n"), false); err != nil || res.Action != "updated" {
+		t.Fatalf("drop the registry: %+v %v", res, err)
+	}
+	if uses, _ := st.CredentialUses(ctx, "ws", "ghcr"); len(uses) != 0 {
+		t.Fatalf("references after dropping it: %+v", uses)
 	}
 }
 

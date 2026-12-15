@@ -106,13 +106,9 @@ func (r *Resolver) values(ctx context.Context, ws string, c Config) (map[string]
 	}
 	out := map[string]map[string]any{}
 	for n, meta := range creds {
-		full, err := r.store.Credential(ctx, ws, meta.ID)
+		data, err := r.decrypt(ctx, ws, meta)
 		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", n, err)
-		}
-		data := map[string]any{}
-		if err := r.vault.DecryptJSON(ctx, full.WorkspaceID, full.Data, &data); err != nil {
-			return nil, fmt.Errorf("connection %q cannot be decrypted", n)
+			return nil, err
 		}
 		out[n] = data
 	}
