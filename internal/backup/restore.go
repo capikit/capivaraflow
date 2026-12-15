@@ -69,7 +69,7 @@ func destination(name, dataDir, volumesDir string) (string, error) {
 	switch {
 	case clean == "manifest.json":
 		return "", nil
-	case clean == "llmflow.db" || top == "userdata" || top == "acme" || top == "modules":
+	case clean == "llmflow.db" || top == "userdata" || top == "acme" || top == "modules" || top == "media":
 		return filepath.Join(dataDir, filepath.FromSlash(clean)), nil
 	case top == "volumes" && rest != "":
 		if volumesDir == "" {

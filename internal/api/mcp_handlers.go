@@ -102,6 +102,9 @@ func mcpTools() []mcpTool {
 		{Name: "list_connections", Title: "List connections", Annotations: read,
 			Description: "Lists saved connections (credentials) by name and type, to refer to them in workflow files. Secrets are never shown.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "list_media", Title: "List uploaded pictures", Annotations: read,
+			Description: "Lists the pictures uploaded to the workspace for its apps: name, type, size and the url to put in an image block, a card or a background.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "list_tables", Title: "List data tables", Annotations: read,
 			Description: "Lists the tables of the workspace's own data (kept apart from llmflow's database): name, columns with types, row count.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
@@ -487,6 +490,12 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(pick(list, []string{"id", "name", "description", "workflows"})), nil
+	case "list_media":
+		var list []map[string]any
+		if err := c.call("GET", c.wsPath("/media"), nil, &list); err != nil {
+			return "", err
+		}
+		return jsonText(pick(list, []string{"name", "type", "size", "url"})), nil
 	case "list_tables":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/tables"), nil, &list); err != nil {

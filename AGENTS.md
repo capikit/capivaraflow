@@ -120,6 +120,7 @@ internal/engine         workflow executor (queue, workers, readiness scheduling;
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
+internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image

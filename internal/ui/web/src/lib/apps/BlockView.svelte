@@ -24,6 +24,7 @@
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
+	import TableBlock from './TableBlock.svelte';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
 	// for their data; it reads only what the block was set up to show.
@@ -36,17 +37,21 @@
 	);
 	let data = $state<any>(null);
 	let error = $state('');
-	$effect(() => {
-		// Reload when the block's settings or the version (a save, a refresh) change.
-		void JSON.stringify(p);
-		void version;
-		if (!needsData) return;
+	function load() {
 		appData(slug, block.id, query)
 			.then((d) => {
 				data = d;
 				error = '';
 			})
 			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
+	}
+	$effect(() => {
+		// Reload when the block's settings or the version (a save, a refresh) change.
+		void JSON.stringify(p);
+		void version;
+		void query;
+		if (!needsData) return;
+		load();
 	});
 
 	function num(v: unknown) {
@@ -404,33 +409,10 @@
 		<Card.Content class="min-h-0 flex-1 overflow-auto px-2">
 			{#if error}{@render problem()}{:else if !data}<Skeleton
 					class="h-24 w-full"
-				/>{:else if !data.rows.length}
+				/>{:else if !data.rows.length && !data.can?.includes('add')}
 				{@render notice(t('No rows yet'))}
 			{:else}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							{#each data.columns as c (c.name)}<Table.Head
-									class={c.type === 'number' ? 'text-right' : ''}
-								>
-									{c.name}
-								</Table.Head>{/each}
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each data.rows as r (r.id)}
-							<Table.Row>
-								{#each data.columns as c (c.name)}
-									<Table.Cell
-										class={c.type === 'number' ? 'text-right tabular-nums' : 'max-w-72 truncate'}
-									>
-										{show(c.type as ColumnType, r[c.name])}
-									</Table.Cell>
-								{/each}
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
+				<TableBlock {slug} block={block.id} {data} onchanged={load} />
 			{/if}
 		</Card.Content>
 	</Card.Root>

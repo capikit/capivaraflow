@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"llmflow/internal/media"
 	"llmflow/internal/userdata"
 	"log/slog"
 	"strings"
@@ -91,8 +92,17 @@ type Agent struct {
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
 	mcpURL string
 	data   *userdata.Store // the workspaces' tables; nil: none
-	infra  Infra           // applications, routes and jobs; nil: none
+	media  MediaLister
+	infra  Infra // applications, routes and jobs; nil: none
 }
+
+// MediaLister lists the pictures a workspace uploaded for its apps.
+type MediaLister interface {
+	List(ctx context.Context, workspaceID string) ([]media.Item, error)
+}
+
+// SetMedia gives the assistant the workspaces' pictures.
+func (a *Agent) SetMedia(m MediaLister) { a.media = m }
 
 // SetUserData gives the assistant the workspaces' tables.
 func (a *Agent) SetUserData(d *userdata.Store) { a.data = d }

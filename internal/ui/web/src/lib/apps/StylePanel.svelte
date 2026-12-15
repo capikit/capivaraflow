@@ -8,6 +8,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppDevice, AppStyle } from '#lib/types.js';
 	import ColorField from './ColorField.svelte';
+	import MediaPicker from '#lib/media/MediaPicker.svelte';
 	import { clip } from './clipboard.svelte.js';
 
 	// How one section or one block looks, on top of the app's theme. Every
@@ -41,7 +42,7 @@
 	</Field.Field>
 	<Field.Field>
 		<Field.FieldLabel for="st-image">{t('Background picture')}</Field.FieldLabel>
-		<Input id="st-image" class="h-8 text-xs" placeholder="https://…" value={style.image ?? ''} onchange={(e) => set('image', e.currentTarget.value.trim())} />
+		<MediaPicker id="st-image" value={style.image ?? ''} onchange={(v) => set('image', v)} />
 		{#if style.image}
 			<div class="flex items-center gap-2 text-xs text-muted-foreground">
 				<label for="st-overlay" class="shrink-0">{t('Darken')}</label>

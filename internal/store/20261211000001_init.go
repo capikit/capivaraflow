@@ -20,7 +20,7 @@ func init() {
 			(*executionRow)(nil), (*nodeRunRow)(nil),
 			(*credentialRow)(nil), (*credentialRefRow)(nil), (*providerRow)(nil), (*dataKeyRow)(nil),
 			(*conversationRow)(nil), (*messageRow)(nil),
-			(*appRow)(nil),
+			(*appRow)(nil), (*mediaRow)(nil),
 			(*serviceRow)(nil), (*serviceRevisionRow)(nil), (*routeRow)(nil),
 			(*jobRow)(nil), (*jobRunRow)(nil), (*volumeRow)(nil),
 			(*imageBuildRow)(nil), (*infraEventRow)(nil),
@@ -57,6 +57,7 @@ func init() {
 			// An app's short name is unique inside its workspace only: one
 			// workspace must not learn another's app names.
 			{(*appRow)(nil), "idx_apps_ws_slug", true, []string{"workspace_id", "slug"}},
+			{(*mediaRow)(nil), "idx_media_ws", false, []string{"workspace_id", "created_at"}},
 			{(*serviceRow)(nil), "idx_services_ws_name", true, []string{"workspace_id", "name"}},
 			{(*serviceRevisionRow)(nil), "idx_service_revisions_number", true, []string{"service_id", "number"}},
 			{(*routeRow)(nil), "idx_routes_ws_name", true, []string{"workspace_id", "name"}},

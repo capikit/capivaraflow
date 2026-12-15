@@ -11,3 +11,10 @@ export const submitForm = (slug: string, block: string, values: Record<string, u
 	api.post<{ ok: boolean; message?: string; output?: string }>(base(slug, block) + '/submit', { values });
 export const pressButton = (slug: string, block: string) =>
 	api.post<{ ok: boolean; message?: string; output?: string }>(base(slug, block) + '/press', {});
+
+// Rows of an editable table block. The server only lets workspace members
+// do what the block's author turned on, on the block's own columns.
+export const addRow = (slug: string, block: string, values: Record<string, unknown>) => api.post<{ id: number; shown: boolean }>(base(slug, block) + '/rows', { values });
+export const editRow = (slug: string, block: string, id: number, values: Record<string, unknown>) =>
+	api.patch<{ id: number; shown: boolean }>(base(slug, block) + '/rows/' + id, { values });
+export const deleteRow = (slug: string, block: string, id: number) => api.del(base(slug, block) + '/rows/' + id);

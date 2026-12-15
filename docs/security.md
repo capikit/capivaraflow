@@ -129,6 +129,15 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
+- **Uploaded pictures** (`internal/media`): only PNG, JPEG, GIF and WebP, recognised by
+  their first bytes, never by the name or type the sender gave; no SVG or HTML, which
+  would run scripts on llmflow's own address. A picture is served with the type found
+  at upload, `nosniff` and the API's `default-src 'none'` policy. Its address has 128
+  random bits and answers anyone who has it (public apps need that): do not upload
+  what must stay private. Editors upload and delete; 10 MB a picture, 500 MB a workspace.
+- **Editable tables in apps** change rows only for signed-in members of the app's
+  workspace, only what the block's author turned on, only the block's columns and only
+  rows its conditions show; visitors of a public app cannot write through them.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of llmflow's own address were removed). An application behind a route never receives or sets the
   `llmflow_session` cookie. A workspace cannot route an address of llmflow itself (an IP,

@@ -265,7 +265,10 @@ export const BLOCKS: BlockKind[] = [
 			},
 			...sortBy,
 			limit(50),
-			where
+			where,
+			{ name: 'edit', label: 'People can change the values', type: 'boolean', description: 'block.table.edit.help' },
+			{ name: 'add', label: 'People can add rows', type: 'boolean' },
+			{ name: 'remove', label: 'People can delete rows', type: 'boolean' }
 		]
 	},
 	{
@@ -387,7 +390,7 @@ export const BLOCKS: BlockKind[] = [
 			{
 				name: 'url',
 				label: 'Image address',
-				type: 'string',
+				type: 'image',
 				required: true,
 				placeholder: 'https://…'
 			},
@@ -456,7 +459,7 @@ export const BLOCKS: BlockKind[] = [
 			{ name: 'eyebrow', label: 'Small text above', type: 'string' },
 			{ name: 'title', label: 'Title', type: 'string', required: true },
 			{ name: 'text', label: 'Text', type: 'string', multiline: true, description: 'block.text.help' },
-			{ name: 'image', label: 'Picture address', type: 'string', placeholder: 'https://…' },
+			{ name: 'image', label: 'Picture address', type: 'image', placeholder: 'https://…' },
 			{ name: 'link', label: 'Opens the address', type: 'string', placeholder: 'https://… or /page' },
 			{ name: 'linkLabel', label: 'Link text', type: 'string' }
 		]

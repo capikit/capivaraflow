@@ -10,6 +10,7 @@
 	import CodeStudio, { type StudioContext } from './CodeStudio.svelte';
 	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
 	import TablePicker from '#lib/workspace/TablePicker.svelte';
+	import MediaPicker from '#lib/media/MediaPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -132,6 +133,8 @@
 		<WorkflowPicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
 	{:else if spec.type === 'table'}
 		<TablePicker id="p-{spec.name}" value={str} {readonly} onchange={(v) => onchange(v)} />
+	{:else if spec.type === 'image'}
+		<MediaPicker id="p-{spec.name}" value={str} placeholder={spec.placeholder} onchange={(v) => onchange(v === '' ? undefined : v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
 		<div class="group/code relative">
 			<CodeEditor

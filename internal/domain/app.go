@@ -456,13 +456,13 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - stat {label, table, op: count|sum|avg|min|max|latest, column (not for count), prefix, suffix, decimals, spark (true: a small line with the latest values of column), thresholds: [{from, color: good|warn|bad|accent}] (the number takes the colour of the highest "from" it reached), where}
 - gauge {label, table, op, column, min, max, prefix, suffix, decimals, thresholds, where} a half circle filled from min to max
 - chart {title, table, kind: line|area|bar|pie, x (column for the horizontal axis or the slices), y (value column), op: ""|count|sum|avg|min|max (combine rows grouped by x; "" draws one point per row), series (a column: one line or bar colour per value, up to 8; needs op), stacked (bar and area), limit, where}
-- table {title, table, columns ("a, b, c"; empty = all), sort, desc, limit, where}
+- table {title, table, columns ("a, b, c"; empty = all), sort, desc, limit, where, edit (true: workspace members change a value by clicking its cell), add (true: they add rows), remove (true: they delete rows); signed-out visitors of a public app always get it read-only}
 - list {title, table, titleColumn, subtitle, meta, sort, desc, limit, where}
 - form {title, fields: [{label, column (lower_snake_case), type: text|long|email|number|date|boolean, required}], table (each answer becomes a row; table and columns are created when missing), workflow (id of a published workflow that starts with trigger.called; it receives the answers as the item; a "message" field in its output is shown), submit, success}
 - button {label, link (an address: the button is then a link) or workflow (published, starts with trigger.called), variant: default|outline|secondary|ghost, big, confirm, success}
 - card {eyebrow, title, text (Markdown), image, link, linkLabel}
 - spacer {} empty room
-- image {url, alt, fit: cover|contain}
+- image {url (https://… or the url of an uploaded picture, see list_media), alt, fit: cover|contain}
 - video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works).
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.

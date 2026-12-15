@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"llmflow/internal/container"
+	"llmflow/internal/media"
 	"llmflow/internal/orchestrator"
 	"llmflow/internal/userdata"
 	"log/slog"
@@ -64,6 +65,8 @@ type Deps struct {
 	Modules *modules.Manager
 	// UserData keeps the workspaces' tables (nil: no tables).
 	UserData *userdata.Store
+	// Media keeps the pictures workspaces upload for their apps.
+	Media *media.Library
 	// ContainerNote explains limits that are not enforced.
 	ContainerNote string
 	// Closing is closed when the server shuts down, so live event streams end
@@ -147,11 +150,15 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/cli-auth/poll", s.pollCLIAuth)
 
 		// Apps as their visitors see them; each handler checks access itself.
+		r.Get("/media/{id}", s.serveMedia) // by its unguessable id; public apps show pictures to visitors
 		r.Get("/apps/{app}", s.serveApp)
 		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
 		r.Get("/apps/{app}/filters/{filter}/options", s.filterOptions)
 		r.Get("/apps/{app}/blocks/{block}/file", s.blockFile)
 		r.Post("/apps/{app}/blocks/{block}/submit", s.submitForm)
+		r.Post("/apps/{app}/blocks/{block}/rows", s.addBlockRow)
+		r.Patch("/apps/{app}/blocks/{block}/rows/{row}", s.editBlockRow)
+		r.Delete("/apps/{app}/blocks/{block}/rows/{row}", s.deleteBlockRow)
 		r.Post("/apps/{app}/blocks/{block}/press", s.pressButton)
 		// Hosted forms and approval pages; public, checked by the handlers.
 		r.Get("/forms/*", s.getForm)
@@ -320,6 +327,9 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/events", s.need(domain.ActView, s.objectEvents(domain.EventKindJob, "jid")))
 					r.Post("/runs/{run}/stop", s.need(domain.ActEdit, s.stopJobRun))
 				})
+				r.Get("/media", s.need(domain.ActView, s.listMedia))
+				r.Post("/media", s.need(domain.ActEdit, s.uploadMedia))
+				r.Delete("/media/{id}", s.need(domain.ActEdit, s.deleteMedia))
 				r.Get("/volumes", s.need(domain.ActView, s.listVolumes))
 				r.Delete("/volumes/{vol}", s.need(domain.ActEdit, s.deleteVolume))
 				r.Get("/containers", s.need(domain.ActView, s.listContainers))

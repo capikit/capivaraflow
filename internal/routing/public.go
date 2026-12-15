@@ -273,11 +273,11 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 }
 
 // appPath reports whether p is one llmflow serves itself for an app route:
-// the app page, its data API and the shared assets.
+// the app page, its data API, uploaded pictures and the shared assets.
 func appPath(id, p string) bool {
 	page := "/apps/" + id
 	return p == page || strings.HasPrefix(p, page+"/") || strings.HasPrefix(p, "/api/v1/apps/"+id+"/") ||
-		p == "/api/v1/apps/"+id || strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
+		p == "/api/v1/apps/"+id || strings.HasPrefix(p, "/api/v1/media/") || strings.HasPrefix(p, "/_app/") || p == "/favicon.svg"
 }
 
 // PublicTLSConfig is the TLS configuration of the public HTTPS listener; it

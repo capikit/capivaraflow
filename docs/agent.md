@@ -28,6 +28,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
 | `run_workflow`, `get_execution` | test and inspect |
 | `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call` |
+| `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table (blocked in plan mode); `table.insert`/`table.upsert` can also create it |
 | `list_apps`, `get_app`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |

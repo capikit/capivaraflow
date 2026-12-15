@@ -185,6 +185,8 @@ command that does the same. Infrastructure is in the `llmflow infra` table below
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
+| apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `ctl media [upload\|rm]` |
+| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `ctl tables rows insert\|update\|rm` (the table itself) |
 | activity log, CSV | `GET /audit[?format=csv]` | `ctl audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `ctl logs -f`, `ctl assistant ask` (polling) |
 

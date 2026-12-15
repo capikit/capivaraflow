@@ -1,0 +1,117 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"llmflow/internal/domain"
+)
+
+// An editable table block changes rows only for members of the workspace,
+// only what its author turned on, only its columns and only rows it shows;
+// and what comes back never carries the columns it hides.
+func TestEditableTableBlock(t *testing.T) {
+	f := ctlServer(t)
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ctlOK(t, "apply", "-f", write("t.yaml", "table: products\ncolumns:\n  - { name: name, type: text }\n  - { name: price, type: number }\n  - { name: cost, type: number }\n"))
+	ctlOK(t, "tables", "rows", "insert", "products", "--set", "name=Chair", "--set", "price=120", "--set", "cost=70")
+	ctlOK(t, "tables", "rows", "insert", "products", "--set", "name=Hidden", "--set", "price=-5")
+	ctlOK(t, "apply", "-f", write("a.yaml", `app: Stock
+slug: stock
+access: public
+pages:
+  - title: Stock
+    blocks:
+      - { type: table, x: 0, y: 0, w: 12, h: 6, with: { table: products, columns: "name, price", edit: true, add: true, where: [{ column: price, op: gte, value: 0 }] } }
+`))
+	apps, err := f.st.ListApps(t.Context(), f.ws)
+	if err != nil || len(apps) != 1 {
+		t.Fatalf("apps: %v %v", apps, err)
+	}
+	block := apps[0].Pages[0].Sections[0].Blocks[0].ID
+	base := f.server + "/api/v1/apps/" + apps[0].ID + "/blocks/" + block
+	stranger := &domain.User{Email: "other@example.com", Name: "Other"}
+	if err := f.st.CreateUser(t.Context(), stranger); err != nil {
+		t.Fatal(err)
+	}
+	member, outsider := os.Getenv("LLMFLOW_TOKEN"), f.key(t, stranger.ID, "other")
+
+	call := func(token, method, path, body string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, base+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "llmflow")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var buf bytes.Buffer
+		buf.ReadFrom(res.Body)
+		return res.StatusCode, buf.String()
+	}
+	rights := func(token string) any {
+		_, body := call(token, "GET", "/data", "")
+		var d map[string]any
+		json.Unmarshal([]byte(body), &d)
+		return d["can"]
+	}
+	if got := rights(""); got != nil {
+		t.Errorf("a visitor was offered %v", got)
+	}
+	if got := rights(outsider); got != nil {
+		t.Errorf("someone from outside the workspace was offered %v", got)
+	}
+	if got, _ := json.Marshal(rights(member)); string(got) != `["edit","add"]` {
+		t.Errorf("a member was offered %s", got)
+	}
+
+	for _, who := range []string{"", outsider} {
+		for _, c := range [][3]string{{"PATCH", "/rows/1", `{"values":{"price":1}}`}, {"POST", "/rows", `{"values":{"name":"x"}}`}} {
+			if code, body := call(who, c[0], c[1], c[2]); code != http.StatusForbidden {
+				t.Errorf("%s %s by a non-member: %d %s", c[0], c[1], code, body)
+			}
+		}
+	}
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"PATCH", "/rows/1", `{"values":{"cost":1}}`, http.StatusBadRequest}, // a column the block does not show
+		{"PATCH", "/rows/1", `{"values":{"id":9}}`, http.StatusBadRequest},   // what llmflow fills in
+		{"PATCH", "/rows/2", `{"values":{"price":3}}`, http.StatusNotFound},  // a row its conditions hide
+		{"DELETE", "/rows/1", ``, http.StatusForbidden},                      // deleting was not turned on
+		{"POST", "/rows", `{"values":{"name":"x","cost":1}}`, http.StatusBadRequest},
+		{"PATCH", "/rows/1", `{"values":{"price":150}}`, http.StatusOK},
+		{"POST", "/rows", `{"values":{"name":"Table","price":300}}`, http.StatusCreated},
+	} {
+		code, body := call(member, c.method, c.path, c.body)
+		if code != c.want {
+			t.Errorf("%s %s %s: %d %s, want %d", c.method, c.path, c.body, code, body, c.want)
+		}
+		if strings.Contains(body, "cost") && code < 300 {
+			t.Errorf("the answer carries a hidden column: %s", body)
+		}
+	}
+	// A saved row the conditions hide is said so, not shown.
+	if code, body := call(member, "POST", "/rows", `{"values":{"name":"No price"}}`); code != http.StatusCreated || !strings.Contains(body, `"shown":false`) {
+		t.Errorf("a row outside the conditions: %d %s", code, body)
+	}
+	out := ctlOK(t, "tables", "rows", "ls", "products")
+	has(t, out, "Chair", "150", "70", "Hidden", "-5", "Table", "300")
+}

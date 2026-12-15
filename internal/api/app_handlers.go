@@ -232,7 +232,7 @@ func pickColumns(row userdata.Row, cols []string) userdata.Row {
 
 // blockData answers the data a block shows, read from the table it is bound to.
 func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.openApp(w, r)
+	a, user, ok := s.openApp(w, r)
 	if !ok {
 		return
 	}
@@ -253,6 +253,13 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
+	}
+	// What this person may change in an editable table: the page draws the
+	// controls from it, and the row handlers check it again.
+	if b.Type == "table" && s.mayEditRows(r, a, user) {
+		if can := rowRights(b); len(can) > 0 {
+			out["can"] = can
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

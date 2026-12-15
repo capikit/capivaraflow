@@ -140,7 +140,7 @@ var nameRe = regexp.MustCompile(`^llmflow-\d{8}-\d{6}(-\d+)?\.tar\.gz$`)
 func ValidName(name string) bool { return nameRe.MatchString(name) }
 
 // copied lists the data_dir folders a backup carries besides databases.
-var copied = []string{"acme", "modules"}
+var copied = []string{"acme", "modules", "media"}
 
 // Create makes a backup now and waits for it.
 func (m *Manager) Create(ctx context.Context, trigger string) (Info, error) {

@@ -914,6 +914,21 @@ address), served by the embedded UI.
 - A chart with a `series` column is grouped twice (`userdata.Store.AggregateSeries`,
   at most 8 series); a stat with `spark` also gets its latest 40 values.
 
+- **Pictures** come from an address or from the workspace's media library
+  (`internal/media`, table `media`, files in `data_dir/media/<workspace>/<id>`): PNG,
+  JPEG, GIF or WebP up to 10 MB, 500 MB per workspace, told by the file's first bytes.
+  `GET`/`POST /workspaces/{ws}/media` and `DELETE …/media/{id}` manage them
+  (`llmflow ctl media`, `list_media` for the assistant and MCP); `GET /media/{id}`
+  serves one to anyone who has its address (the id is 128 random bits), also on an
+  app route's own domain. The editor's picture fields open the library
+  (`lib/media/MediaPicker.svelte`). Backups carry the folder.
+- An **editable table** block (`edit`, `add`, `remove` in its settings) lets workspace
+  members change rows in place (`api/app_rows.go`: `POST …/blocks/{block}/rows`,
+  `PATCH`/`DELETE …/rows/{row}`; `lib/apps/TableBlock.svelte`). Each right is the
+  author's choice; a change reaches only the block's table, its columns and the rows its
+  conditions show; and a signed-out visitor of a public app always gets the table
+  read-only. The data answer carries `can` for the caller.
+
 - Access is the author's choice: `internal` (signed-in members of the workspace) or
   `public` (anyone).
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server

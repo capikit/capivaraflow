@@ -19,7 +19,7 @@ const compactBelow = 24576
 var compactTools = map[string]bool{
 	"search_node_types": true, "get_node_type": true, "get_workflow": true, "apply_patch": true,
 	"set_workflow_info": true, "run_workflow": true, "get_execution": true, "ask_user": true,
-	"list_credentials": true, "list_tables": true, "create_table": true,
+	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true,
 }
 
 const compactPrompt = `You build automations in llmflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.

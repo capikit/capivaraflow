@@ -106,6 +106,8 @@ func (r *run) baseTools() []llm.Tool {
 		{Name: "request_credential", Description: "Ask the user to create a credential of a given type in a secure form. Returns its id when created.",
 			Schema: obj(map[string]any{"type": str("credential type, e.g. telegramApi, httpBearer, ssh"), "name": str("suggested name"),
 				"reason": str("why it is needed, in the user's language")}, "type", "reason")},
+		{Name: "list_media", Description: "List the pictures uploaded to this workspace for its apps (name, type, size, url). Put a picture's url in an image block, a card's image or a background image. People upload pictures in the app editor.",
+			Schema: obj(map[string]any{})},
 		{Name: "list_tables", Description: "List the tables of this workspace's data (name, columns with types, row count). Workflows keep data there with the table.* steps; apps show it.",
 			Schema: obj(map[string]any{})},
 		{Name: "create_table", Description: "Create a table in this workspace's data. Columns: name (lower_snake_case) and type (text, number, boolean, date, json). Every row also gets id, created_at and updated_at. table.insert / table.upsert can also create it on their first run.",
@@ -168,6 +170,7 @@ func (r *run) allHandlers() map[string]handler {
 		"request_credential": r.requestCredential,
 		"fetch_url":          r.fetchURL,
 		"list_tables":        r.listTables,
+		"list_media":         r.listMedia,
 		"create_table":       r.createTable,
 		"query_table":        r.queryTable,
 		"list_apps":          r.listApps,
@@ -203,6 +206,21 @@ func (r *run) listTables(map[string]any) (any, error) {
 		out = append(out, map[string]any{"name": t.Name, "columns": t.Columns, "rows": t.Rows})
 	}
 	return map[string]any{"tables": out}, nil
+}
+
+func (r *run) listMedia(map[string]any) (any, error) {
+	if r.a.media == nil {
+		return map[string]any{"pictures": []any{}}, nil
+	}
+	list, err := r.a.media.List(r.ctx, r.wsID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, m := range list {
+		out = append(out, map[string]any{"name": m.Name, "type": m.Type, "size": m.Size, "url": m.URL})
+	}
+	return map[string]any{"pictures": out}, nil
 }
 
 func (r *run) createTable(in map[string]any) (any, error) {
