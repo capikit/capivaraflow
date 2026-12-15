@@ -9,7 +9,10 @@ import {
 	MousePointerClick,
 	Image,
 	Clapperboard,
-	Minus
+	Minus,
+	Gauge,
+	PanelTop,
+	MoveVertical
 } from '@lucide/svelte';
 import type { ParamSpec } from '#lib/types.js';
 
@@ -22,6 +25,8 @@ export interface BlockKind {
 	label: string;
 	description: string;
 	icon: any;
+	/** Where it shows in the add menu. */
+	group: 'basic' | 'data' | 'input';
 	size: { w: number; h: number };
 	props: Record<string, unknown>;
 	settings: ParamSpec[];
@@ -63,6 +68,27 @@ const where: ParamSpec = {
 		{ name: 'value', label: 'Value', type: 'string' }
 	]
 };
+const thresholds: ParamSpec = {
+	name: 'thresholds',
+	label: 'Colour by value',
+	type: 'collection',
+	description: 'block.thresholds.help',
+	fields: [
+		{ name: 'from', label: 'From', type: 'number' },
+		{
+			name: 'color',
+			label: 'Colour',
+			type: 'options',
+			default: 'good',
+			options: [
+				{ value: 'good', label: 'Good' },
+				{ value: 'warn', label: 'Attention' },
+				{ value: 'bad', label: 'Bad' },
+				{ value: 'accent', label: 'Accent' }
+			]
+		}
+	]
+};
 const ops = [
 	{ value: 'count', label: 'Count rows' },
 	{ value: 'sum', label: 'Sum' },
@@ -77,6 +103,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Heading',
 		description: 'block.heading',
 		icon: Heading,
+		group: 'basic',
 		size: { w: 12, h: 2 },
 		props: { text: 'Title' },
 		settings: [
@@ -89,6 +116,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Text',
 		description: 'block.text',
 		icon: Text,
+		group: 'basic',
 		size: { w: 6, h: 3 },
 		props: { text: '' },
 		settings: [
@@ -106,6 +134,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Number',
 		description: 'block.stat',
 		icon: Hash,
+		group: 'data',
 		size: { w: 3, h: 3 },
 		props: { label: 'Total', op: 'count' },
 		settings: [
@@ -127,6 +156,41 @@ export const BLOCKS: BlockKind[] = [
 			{ name: 'prefix', label: 'Before the number', type: 'string', placeholder: 'R$ ' },
 			{ name: 'suffix', label: 'After the number', type: 'string', placeholder: ' %' },
 			{ name: 'decimals', label: 'Decimal places', type: 'number', default: 2 },
+			{ name: 'spark', label: 'Small line with the latest values', type: 'boolean', showIf: { op: ['latest', 'sum', 'avg', 'min', 'max'] } },
+			thresholds,
+			where
+		]
+	},
+	{
+		type: 'gauge',
+		label: 'Gauge',
+		description: 'block.gauge',
+		icon: Gauge,
+		group: 'data',
+		size: { w: 4, h: 5 },
+		props: { label: 'Progress', op: 'count', min: 0, max: 100 },
+		settings: [
+			{ name: 'label', label: 'Label', type: 'string' },
+			table,
+			{
+				name: 'op',
+				label: 'Show',
+				type: 'options',
+				default: 'count',
+				options: [{ value: 'latest', label: 'Latest value' }, ...ops]
+			},
+			{
+				name: 'column',
+				label: 'Column',
+				type: 'string',
+				showIf: { op: ['latest', 'sum', 'avg', 'min', 'max'] }
+			},
+			{ name: 'min', label: 'Start of the scale', type: 'number', default: 0 },
+			{ name: 'max', label: 'End of the scale', type: 'number', default: 100 },
+			{ name: 'prefix', label: 'Before the number', type: 'string' },
+			{ name: 'suffix', label: 'After the number', type: 'string', placeholder: ' %' },
+			{ name: 'decimals', label: 'Decimal places', type: 'number', default: 0 },
+			thresholds,
 			where
 		]
 	},
@@ -135,6 +199,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Chart',
 		description: 'block.chart',
 		icon: ChartLine,
+		group: 'data',
 		size: { w: 6, h: 7 },
 		props: { kind: 'line' },
 		settings: [
@@ -167,6 +232,15 @@ export const BLOCKS: BlockKind[] = [
 				options: [{ value: '', label: 'Each row is a point' }, ...ops]
 			},
 			{ name: 'y', label: 'Value column', type: 'string', placeholder: 'price' },
+			{
+				name: 'series',
+				label: 'One colour per value of',
+				type: 'string',
+				placeholder: 'category',
+				description: 'block.series.help',
+				showIf: { kind: ['line', 'area', 'bar'] }
+			},
+			{ name: 'stacked', label: 'Stack the series', type: 'boolean', showIf: { kind: ['area', 'bar'] } },
 			limit(100),
 			where
 		]
@@ -176,6 +250,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Table',
 		description: 'block.table',
 		icon: Table2,
+		group: 'data',
 		size: { w: 12, h: 8 },
 		props: {},
 		settings: [
@@ -198,6 +273,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'List',
 		description: 'block.list',
 		icon: List,
+		group: 'data',
 		size: { w: 6, h: 8 },
 		props: {},
 		settings: [
@@ -216,6 +292,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Form',
 		description: 'block.form',
 		icon: ClipboardList,
+		group: 'input',
 		size: { w: 6, h: 8 },
 		props: {
 			fields: [{ column: 'name', label: 'Name', type: 'text', required: true }],
@@ -263,11 +340,32 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Button',
 		description: 'block.button',
 		icon: MousePointerClick,
+		group: 'basic',
 		size: { w: 3, h: 2 },
 		props: { label: 'Run' },
 		settings: [
 			{ name: 'label', label: 'Text', type: 'string', required: true },
-			{ name: 'workflow', label: 'Workflow to run', type: 'workflow', required: true },
+			{
+				name: 'link',
+				label: 'Opens the address',
+				type: 'string',
+				placeholder: 'https://… or /page',
+				description: 'block.button.link.help'
+			},
+			{ name: 'workflow', label: 'Workflow to run', type: 'workflow' },
+			{
+				name: 'variant',
+				label: 'Look',
+				type: 'options',
+				default: 'default',
+				options: [
+					{ value: 'default', label: 'Filled' },
+					{ value: 'outline', label: 'Outlined' },
+					{ value: 'secondary', label: 'Soft' },
+					{ value: 'ghost', label: 'Text only' }
+				]
+			},
+			{ name: 'big', label: 'Large', type: 'boolean' },
 			{
 				name: 'confirm',
 				label: 'Ask before running',
@@ -282,6 +380,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Image',
 		description: 'block.image',
 		icon: Image,
+		group: 'basic',
 		size: { w: 4, h: 5 },
 		props: {},
 		settings: [
@@ -310,6 +409,7 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Video',
 		description: 'block.video',
 		icon: Clapperboard,
+		group: 'basic',
 		size: { w: 4, h: 10 },
 		props: {},
 		settings: [
@@ -339,10 +439,44 @@ export const BLOCKS: BlockKind[] = [
 		label: 'Divider',
 		description: 'block.divider',
 		icon: Minus,
+		group: 'basic',
+		size: { w: 12, h: 1 },
+		props: {},
+		settings: []
+	},
+	{
+		type: 'card',
+		label: 'Card',
+		description: 'block.card',
+		icon: PanelTop,
+		group: 'basic',
+		size: { w: 4, h: 6 },
+		props: { title: 'Title', text: '' },
+		settings: [
+			{ name: 'eyebrow', label: 'Small text above', type: 'string' },
+			{ name: 'title', label: 'Title', type: 'string', required: true },
+			{ name: 'text', label: 'Text', type: 'string', multiline: true, description: 'block.text.help' },
+			{ name: 'image', label: 'Picture address', type: 'string', placeholder: 'https://…' },
+			{ name: 'link', label: 'Opens the address', type: 'string', placeholder: 'https://… or /page' },
+			{ name: 'linkLabel', label: 'Link text', type: 'string' }
+		]
+	},
+	{
+		type: 'spacer',
+		label: 'Space',
+		description: 'block.spacer',
+		icon: MoveVertical,
+		group: 'basic',
 		size: { w: 12, h: 1 },
 		props: {},
 		settings: []
 	}
+];
+
+export const BLOCK_GROUPS: { id: BlockKind['group']; label: string }[] = [
+	{ id: 'basic', label: 'Content' },
+	{ id: 'data', label: 'Data' },
+	{ id: 'input', label: 'Input' }
 ];
 
 export const blockKind = (type: string) => BLOCKS.find((b) => b.type === type);

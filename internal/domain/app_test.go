@@ -14,7 +14,10 @@ func TestAppNormalize(t *testing.T) {
 	if a.Slug != "painel-de-cotacoes" || a.Access != AppInternal {
 		t.Fatalf("slug/access = %q/%q", a.Slug, a.Access)
 	}
-	bs := a.Pages[0].Blocks
+	bs := a.Pages[0].AllBlocks()
+	if len(a.Pages[0].Sections) != 1 || a.Pages[0].Blocks != nil {
+		t.Fatalf("blocks were not moved into one section: %+v", a.Pages[0])
+	}
 	if bs[0].ID == "" || bs[0].X != 6 || bs[0].H != 2 || bs[0].Props == nil {
 		t.Fatalf("block 0 not fixed: %+v", bs[0])
 	}
@@ -25,12 +28,17 @@ func TestAppNormalize(t *testing.T) {
 
 func TestAppNormalizeRejects(t *testing.T) {
 	for name, a := range map[string]App{
-		"no name":      {},
-		"bad slug":     {Name: "x", Slug: "Not OK"},
-		"bad access":   {Name: "x", Access: "world"},
-		"bad block":    {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "html"}}}}},
-		"same path":    {Name: "x", Pages: []AppPage{{Title: "a"}, {Title: "b"}}},
-		"invalid path": {Name: "x", Pages: []AppPage{{Path: "a b"}}},
+		"no name":               {},
+		"bad slug":              {Name: "x", Slug: "Not OK"},
+		"bad access":            {Name: "x", Access: "world"},
+		"bad block":             {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "html"}}}}},
+		"same path":             {Name: "x", Pages: []AppPage{{Title: "a"}, {Title: "b"}}},
+		"invalid path":          {Name: "x", Pages: []AppPage{{Path: "a b"}}},
+		"css in a colour":       {Name: "x", Theme: AppTheme{Accent: "red; background: url(x)"}},
+		"script in a picture":   {Name: "x", Pages: []AppPage{{Sections: []AppSection{{Style: AppStyle{Image: `https://x/a.png");}body{display:none`}}}}}},
+		"unknown shadow":        {Name: "x", Pages: []AppPage{{Blocks: []AppBlock{{Type: "text", Style: AppStyle{Shadow: "huge"}}}}}},
+		"filter without column": {Name: "x", Pages: []AppPage{{Filters: []AppFilter{{Kind: "select"}}}}},
+		"odd refresh":           {Name: "x", Pages: []AppPage{{Refresh: 7}}},
 	} {
 		if err := a.Normalize(); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -56,10 +64,44 @@ func TestAppBlockIDsAreUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	for _, b := range a.Pages[0].Blocks {
+	for _, b := range a.Pages[0].AllBlocks() {
 		if seen[b.ID] {
 			t.Fatalf("duplicate block id %q", b.ID)
 		}
 		seen[b.ID] = true
+	}
+}
+
+// Sections keep their blocks apart, a block is found with its page (whose
+// filters apply to it), and an app stored before sections existed is read
+// as one section.
+func TestAppSectionsFiltersAndUpgrade(t *testing.T) {
+	pad := 24
+	a := App{Name: "Shop", Theme: AppTheme{Accent: "#0a84c6", Mode: "dark", Font: "serif"}, Pages: []AppPage{{Title: "Home",
+		Filters: []AppFilter{{Label: "When", Kind: "period"}, {Label: "City", Kind: "select", Column: "city", Options: []string{"A", "B"}}},
+		Sections: []AppSection{
+			{Name: "Hero", Style: AppStyle{Background: "#111827", Color: "#fff", Padding: &pad, Width: "full", Hide: []string{"phone"}},
+				Blocks: []AppBlock{{Type: "heading"}}},
+			{Blocks: []AppBlock{{Type: "gauge"}, {Type: "card", Style: AppStyle{Frame: "plain", Align: "center"}}}},
+		}}}}
+	if err := a.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	p := a.Pages[0]
+	if p.Filters[0].Column != "created_at" || p.Filters[0].Default != "30d" || p.Filters[0].ID == "" || p.Filters[0].ID == p.Filters[1].ID {
+		t.Fatalf("filters: %+v", p.Filters)
+	}
+	if p.Sections[0].ID == "" || p.Sections[0].ID == p.Sections[1].ID || len(p.AllBlocks()) != 3 {
+		t.Fatalf("sections: %+v", p.Sections)
+	}
+	b, page, ok := a.Block(p.Sections[1].Blocks[1].ID)
+	if !ok || b.Type != "card" || len(page.Filters) != 2 {
+		t.Fatalf("block lookup: %+v %v", b, ok)
+	}
+	old := App{Pages: []AppPage{{ID: "p1", Blocks: []AppBlock{{ID: "x", Type: "text"}, {ID: "x", Type: "text"}}}}}
+	old.Upgrade()
+	bs := old.Pages[0].AllBlocks()
+	if len(old.Pages[0].Sections) != 1 || len(bs) != 2 || bs[0].ID == bs[1].ID || old.Pages[0].Blocks != nil {
+		t.Fatalf("upgrade: %+v", old.Pages[0])
 	}
 }

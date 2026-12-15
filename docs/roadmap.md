@@ -54,8 +54,15 @@ a container.
 ### 4. Apps
 
 Done: apps served at `/apps/<id>` (internal or public), the block catalogue, the
-visual editor, bindings to tables and workflows, the assistant's page tools.
+visual editor, bindings to tables and workflows, the assistant's page tools. Pages are
+made of sections with their own style; the app has a theme; the editor has a layers
+outline, a style tab, phone/tablet/desktop preview with per-screen hiding, undo/redo,
+copy/paste and ready-made sections; dashboards have page filters (period, choice,
+search), a refresh interval, gauges, stacked series, sparklines and colour limits.
 
+- Different sizes and positions per screen (today a block can only be hidden on one).
+- Dragging a block from one section to another (today: copy and paste).
+- Uploading pictures (today a picture is an address).
 - Custom blocks.
 - Eject to a standalone SvelteKit project.
 

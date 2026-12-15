@@ -57,7 +57,7 @@
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		}
 	}
-	const blocks = (a: App) => a.pages.reduce((n, p) => n + p.blocks.length, 0);
+	const blocks = (a: App) => a.pages.reduce((n, p) => n + (p.sections ?? []).reduce((m, s) => m + s.blocks.length, 0), 0);
 </script>
 
 <svelte:head><title>{t('Apps')} · llmflow</title></svelte:head>

@@ -2,7 +2,9 @@ package manifest
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -48,29 +50,69 @@ func Kind(data []byte) (string, error) {
 
 // App is an app file.
 type App struct {
-	App         string    `yaml:"app"`
-	Slug        string    `yaml:"slug,omitempty"`
-	Access      string    `yaml:"access,omitempty"`
-	Description string    `yaml:"description,omitempty"`
-	Accent      string    `yaml:"accent,omitempty"`
-	Pages       []AppPage `yaml:"pages"`
+	App         string         `yaml:"app"`
+	Slug        string         `yaml:"slug,omitempty"`
+	Access      string         `yaml:"access,omitempty"`
+	Description string         `yaml:"description,omitempty"`
+	Accent      string         `yaml:"accent,omitempty"`
+	Theme       map[string]any `yaml:"theme,omitempty"`
+	Pages       []AppPage      `yaml:"pages"`
 }
 
-// AppPage is a page of an app file.
+// AppPage is a page of an app file: blocks directly (one plain section), or
+// sections with their own style.
 type AppPage struct {
-	Title  string     `yaml:"title"`
-	Path   string     `yaml:"path,omitempty"`
-	Blocks []AppBlock `yaml:"blocks"`
+	Title    string           `yaml:"title"`
+	Path     string           `yaml:"path,omitempty"`
+	Refresh  int              `yaml:"refresh,omitempty"`
+	Filters  []map[string]any `yaml:"filters,omitempty"`
+	Blocks   []AppBlock       `yaml:"blocks,omitempty"`
+	Sections []AppSection     `yaml:"sections,omitempty"`
+}
+
+// AppSection is a band of a page in an app file.
+type AppSection struct {
+	Name   string         `yaml:"name,omitempty"`
+	Style  map[string]any `yaml:"style,omitempty"`
+	Blocks []AppBlock     `yaml:"blocks"`
 }
 
 // AppBlock is a block of an app file; With holds its settings.
 type AppBlock struct {
-	Type string         `yaml:"type"`
-	X    int            `yaml:"x"`
-	Y    int            `yaml:"y"`
-	W    int            `yaml:"w"`
-	H    int            `yaml:"h"`
-	With map[string]any `yaml:"with,omitempty"`
+	Type  string         `yaml:"type"`
+	X     int            `yaml:"x"`
+	Y     int            `yaml:"y"`
+	W     int            `yaml:"w"`
+	H     int            `yaml:"h"`
+	With  map[string]any `yaml:"with,omitempty"`
+	Style map[string]any `yaml:"style,omitempty"`
+}
+
+// loose turns a YAML map into a domain value through JSON, refusing keys the
+// value does not have so a typo is reported instead of ignored.
+func loose(what string, in any, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return fmt.Errorf("%s: %s", what, strings.TrimPrefix(err.Error(), "json: "))
+	}
+	return nil
+}
+
+// tight is the reverse: a domain value as the map written to the file, nil
+// when it says nothing.
+func tight(in any) map[string]any {
+	b, _ := json.Marshal(in)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	if len(m) == 0 {
+		return nil
+	}
+	return m
 }
 
 // ParseApp reads an app file.
@@ -81,11 +123,59 @@ func ParseApp(data []byte) (domain.App, error) {
 	if err := dec.Decode(&f); err != nil {
 		return domain.App{}, fmt.Errorf("app file: %w", err)
 	}
-	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description, Theme: domain.AppTheme{Accent: f.Accent}}
+	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description}
+	if f.Theme != nil {
+		if err := loose("theme", jsonSafe(f.Theme), &a.Theme); err != nil {
+			return domain.App{}, err
+		}
+	}
+	if f.Accent != "" {
+		a.Theme.Accent = f.Accent
+	}
+	n := 0
+	blocks := func(in []AppBlock) ([]domain.AppBlock, error) {
+		out := []domain.AppBlock{}
+		for _, b := range in {
+			n++
+			nb := domain.AppBlock{ID: fmt.Sprintf("b%d", n), Type: b.Type, X: b.X, Y: b.Y, W: b.W, H: b.H, Props: jsonSafe(b.With)}
+			if b.Style != nil {
+				if err := loose("style of a "+b.Type+" block", jsonSafe(b.Style), &nb.Style); err != nil {
+					return nil, err
+				}
+			}
+			out = append(out, nb)
+		}
+		return out, nil
+	}
 	for _, p := range f.Pages {
-		page := domain.AppPage{Title: p.Title, Path: p.Path, Blocks: []domain.AppBlock{}}
-		for i, b := range p.Blocks {
-			page.Blocks = append(page.Blocks, domain.AppBlock{ID: fmt.Sprintf("b%d", i+1), Type: b.Type, X: b.X, Y: b.Y, W: b.W, H: b.H, Props: jsonSafe(b.With)})
+		page := domain.AppPage{Title: p.Title, Path: p.Path, Refresh: p.Refresh}
+		for _, fl := range p.Filters {
+			var df domain.AppFilter
+			if err := loose("filter", jsonSafe(fl), &df); err != nil {
+				return domain.App{}, err
+			}
+			page.Filters = append(page.Filters, df)
+		}
+		n = 0
+		if len(p.Blocks) > 0 {
+			bs, err := blocks(p.Blocks)
+			if err != nil {
+				return domain.App{}, err
+			}
+			page.Sections = append(page.Sections, domain.AppSection{ID: "s0", Blocks: bs})
+		}
+		for i, sec := range p.Sections {
+			bs, err := blocks(sec.Blocks)
+			if err != nil {
+				return domain.App{}, err
+			}
+			ds := domain.AppSection{ID: fmt.Sprintf("s%d", i+1), Name: sec.Name, Blocks: bs}
+			if sec.Style != nil {
+				if err := loose("style of section "+sec.Name, jsonSafe(sec.Style), &ds.Style); err != nil {
+					return domain.App{}, err
+				}
+			}
+			page.Sections = append(page.Sections, ds)
 		}
 		a.Pages = append(a.Pages, page)
 	}
@@ -97,15 +187,32 @@ func ParseApp(data []byte) (domain.App, error) {
 
 // ExportApp writes an app as a file.
 func ExportApp(a domain.App) ([]byte, error) {
-	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Accent: a.Theme.Accent}
-	for _, p := range a.Pages {
-		page := AppPage{Title: p.Title, Path: p.Path, Blocks: []AppBlock{}}
-		for _, b := range p.Blocks {
+	f := App{App: a.Name, Slug: a.Slug, Access: a.Access, Description: a.Description, Theme: tight(a.Theme)}
+	blocks := func(in []domain.AppBlock) []AppBlock {
+		out := []AppBlock{}
+		for _, b := range in {
 			with := b.Props
 			if len(with) == 0 {
 				with = nil
 			}
-			page.Blocks = append(page.Blocks, AppBlock{Type: b.Type, X: b.X, Y: b.Y, W: b.W, H: b.H, With: with})
+			out = append(out, AppBlock{Type: b.Type, X: b.X, Y: b.Y, W: b.W, H: b.H, With: with, Style: tight(b.Style)})
+		}
+		return out
+	}
+	for _, p := range a.Pages {
+		page := AppPage{Title: p.Title, Path: p.Path, Refresh: p.Refresh}
+		for _, fl := range p.Filters {
+			m := tight(fl)
+			delete(m, "id")
+			page.Filters = append(page.Filters, m)
+		}
+		// One plain section is written as the page's blocks.
+		if len(p.Sections) == 1 && p.Sections[0].Name == "" && tight(p.Sections[0].Style) == nil {
+			page.Blocks = blocks(p.Sections[0].Blocks)
+		} else {
+			for _, sec := range p.Sections {
+				page.Sections = append(page.Sections, AppSection{Name: sec.Name, Style: tight(sec.Style), Blocks: blocks(sec.Blocks)})
+			}
 		}
 		f.Pages = append(f.Pages, page)
 	}
@@ -185,16 +292,27 @@ var AppReference = `App files (llmflow ctl apply -f app.yaml):
   slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today
+  theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }
   pages:
     - title: Quotes
       path: ""                 # "" is the home page; others are /apps/<id>/<path>
-      blocks:
-        - type: stat
-          x: 0                 # column 0-11
-          y: 0                 # row (40 px each)
-          w: 4                 # width in columns, 1-12
-          h: 3                 # height in rows
-          with: { label: Dollar, table: quotes, op: latest, column: price }
+      refresh: 30              # seconds between data reads
+      filters:
+        - { label: Period, kind: period }
+        - { label: Coin, kind: select, column: coin, table: quotes }
+      sections:                # bands one under the other; or just "blocks:" for one
+        - name: Opening
+          style: { background: "#0f1a30", color: "#ffffff", padding: 64, width: narrow }
+          blocks:
+            - { type: heading, x: 0, y: 0, w: 12, h: 3, with: { text: Quotes }, style: { align: center, size: xl } }
+        - blocks:
+            - type: stat
+              x: 0             # column 0-11
+              y: 0             # row (40 px each), counted inside the section
+              w: 4             # width in columns, 1-12
+              h: 3             # height in rows
+              with: { label: Dollar, table: quotes, op: latest, column: price }
+              style: { shadow: md }
 
 Applying replaces the app that has the same slug. Export one with:
 llmflow ctl export --app quotes

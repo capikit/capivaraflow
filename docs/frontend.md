@@ -215,12 +215,29 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - `lib/apps/blocks.ts` is the block catalog: icon, default size and props, and the
   settings as `ParamSpec`s, so `BlockSettings` draws them with `ParamField` like a
   step's parameters.
-- `lib/apps/AppGrid.svelte` lays blocks on the grid (drag to move, corner to resize,
-  arrows to nudge; `settle` pushes overlapping blocks down). On phones it renders
-  one column in reading order instead.
+- `lib/apps/AppPageView.svelte` draws one page (filters, then sections) for visitors
+  and for the editor alike; it measures its own width to decide between phone,
+  tablet and desktop, which is how the editor's screen preview works (the canvas is
+  just made narrower).
+- `lib/apps/AppGrid.svelte` lays a section's blocks on the grid (drag to move, corner
+  to resize, arrows to nudge; `settle` pushes overlapping blocks down). On phones it
+  renders one column in reading order instead.
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
-  and Field. The editor saves half a second after each change and bumps a version,
-  which makes blocks reload their data.
+  and Field; the gauge and the small line under a number are plain SVG.
+- `lib/apps/style.ts` turns the theme and a style into CSS (`themeStyle`,
+  `sectionStyle`, `blockStyle`); `apps.css` holds what a style attribute cannot
+  (frames, text sizes, the series colours). An app's page is wrapped in `.app-root`;
+  the `.light` class forces the light theme inside a dark panel (see `layout.css`).
+- The editor (`routes/(app)/apps/[slug]/edit`) has the layers outline on the left
+  (`Layers`), the canvas in the middle and the inspector on the right: Content
+  (`BlockSettings`) and Style (`StylePanel`) for a block, name and style for a
+  section, title, refresh and filters (`PageSettings`) for the page. The theme
+  (`ThemePanel`, with presets) is in the app settings sheet. `history.svelte.ts`
+  keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
+  style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
+  Ctrl+V, Ctrl+D, Delete.
+- The editor saves half a second after each change (or by hand, see autosave) and
+  bumps a version, which makes blocks reload their data.
 
 ## Infrastructure page
 

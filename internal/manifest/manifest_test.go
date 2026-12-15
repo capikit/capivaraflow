@@ -233,7 +233,7 @@ pages:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Slug != "quotes" || a.Access != "public" || a.Pages[0].Blocks[0].Props["column"] != "price" {
+	if a.Slug != "quotes" || a.Access != "public" || a.Pages[0].AllBlocks()[0].Props["column"] != "price" {
 		t.Fatalf("parsed %+v", a)
 	}
 	out, err := ExportApp(a)
@@ -244,7 +244,7 @@ pages:
 	if err != nil {
 		t.Fatalf("re-parse: %v\n%s", err, out)
 	}
-	if len(b.Pages[0].Blocks) != 1 || b.Pages[0].Blocks[0].W != 4 {
+	if len(b.Pages[0].AllBlocks()) != 1 || b.Pages[0].AllBlocks()[0].W != 4 {
 		t.Fatalf("round trip lost data:\n%s", out)
 	}
 	if _, err := ParseApp([]byte("app: X\npages: [{title: A, blocks: [{type: html}]}]")); err == nil {
@@ -357,5 +357,47 @@ context: { volume: sources, path: video }
 	}
 	if _, err := ParseImage([]byte("image: x\n")); err == nil {
 		t.Fatal("an image without recipe or Dockerfile was accepted")
+	}
+}
+
+// Sections, styles, the theme and filters survive a file round trip, and a
+// key that does not exist is reported.
+func TestAppFileSectionsRoundTrip(t *testing.T) {
+	src := []byte(`app: Shop
+theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 4 }
+pages:
+  - title: Home
+    refresh: 30
+    filters:
+      - { label: Period, kind: period }
+      - { label: City, kind: select, column: city, table: orders }
+    sections:
+      - name: Hero
+        style: { background: "#111827", color: "#ffffff", padding: 64, width: full }
+        blocks:
+          - { type: heading, x: 0, y: 0, w: 12, h: 3, with: { text: Hello }, style: { align: center, size: xl } }
+      - blocks:
+          - { type: gauge, x: 0, y: 0, w: 4, h: 5, with: { table: orders, op: count, max: 100 } }
+`)
+	a, err := ParseApp(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExportApp(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseApp(out)
+	if err != nil {
+		t.Fatalf("re-parse: %v\n%s", err, out)
+	}
+	p := b.Pages[0]
+	if len(p.Sections) != 2 || p.Sections[0].Style.Width != "full" || *p.Sections[0].Style.Padding != 64 ||
+		p.Sections[0].Blocks[0].Style.Size != "xl" || b.Theme.HeadingFont != "serif" || *b.Theme.Radius != 4 ||
+		p.Refresh != 30 || len(p.Filters) != 2 || p.Filters[1].Table != "orders" {
+		t.Fatalf("round trip lost data:\n%s", out)
+	}
+	if _, err := ParseApp([]byte("app: X\npages: [{title: A, sections: [{style: {colour: red}, blocks: []}]}]")); err == nil {
+		t.Fatal("an unknown style key was accepted")
 	}
 }

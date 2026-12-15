@@ -8,7 +8,8 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { cn } from '#lib/utils.js';
-	import AppGrid from '#lib/apps/AppGrid.svelte';
+	import AppPageView from '#lib/apps/AppPageView.svelte';
+	import { themeClass, themeStyle } from '#lib/apps/style.js';
 	import { appHref } from '#lib/apps/mount.js';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
@@ -30,9 +31,12 @@
 		app ? (app.pages.find((p) => p.path === (page.params.page ?? '')) ?? null) : null
 	);
 
-	// Data blocks refresh every minute while the page is open.
+	// Data blocks are read again while the page is open: every minute, or as
+	// often as the page says (refresh, in seconds; -1 never).
 	$effect(() => {
-		const id = setInterval(() => document.visibilityState === 'visible' && version++, 60_000);
+		const every = current?.refresh ?? 0;
+		if (every < 0) return;
+		const id = setInterval(() => document.visibilityState === 'visible' && version++, (every || 60) * 1000);
 		return () => clearInterval(id);
 	});
 </script>
@@ -46,12 +50,7 @@
 	{#if app?.description}<meta name="description" content={app.description} />{/if}
 </svelte:head>
 
-<div
-	class="min-h-dvh bg-background"
-	style={app?.theme.accent
-		? `--primary: ${app.theme.accent}; --ring: ${app.theme.accent}`
-		: undefined}
->
+<div class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
 	{#if missing}
 		<Empty.Root class="min-h-dvh">
 			<Empty.Header>
@@ -107,9 +106,9 @@
 				</div>
 			</div>
 		</header>
-		<main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+		<main class="pb-8">
 			{#if current}
-				<AppGrid slug={app.id} blocks={current.blocks} {version} />
+				<AppPageView slug={app.id} page={current} {version} />
 			{:else}
 				<Empty.Root>
 					<Empty.Header><Empty.Title>{t('Page not found')}</Empty.Title></Empty.Header>

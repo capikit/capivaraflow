@@ -20,7 +20,7 @@ func (r *run) listApps(map[string]any) (any, error) {
 	for _, a := range list {
 		blocks := 0
 		for _, p := range a.Pages {
-			blocks += len(p.Blocks)
+			blocks += len(p.AllBlocks())
 		}
 		out = append(out, map[string]any{"id": a.ID, "name": a.Name, "slug": a.Slug, "address": "/apps/" + a.ID,
 			"access": a.Access, "pages": len(a.Pages), "blocks": blocks})
@@ -68,7 +68,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 		Action: action, Target: out.ID, TargetName: out.Name, Via: "assistant", Details: map[string]any{"slug": out.Slug, "access": out.Access}})
 	blocks := 0
 	for _, p := range out.Pages {
-		blocks += len(p.Blocks)
+		blocks += len(p.AllBlocks())
 	}
 	return map[string]any{"saved": out.Slug, "id": out.ID, "address": "/apps/" + out.ID, "editor": "/apps/" + out.ID + "/edit",
 		"access": out.Access, "pages": len(out.Pages), "blocks": blocks}, nil

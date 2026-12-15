@@ -21,7 +21,7 @@ func TestBlockData(t *testing.T) {
 	}
 	get := func(typ string, props map[string]any) map[string]any {
 		t.Helper()
-		out, err := blockData(ctx, st, "ws", domain.AppBlock{Type: typ, Props: props})
+		out, err := blockData(ctx, st, "ws", domain.AppBlock{Type: typ, Props: props}, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", typ, err)
 		}
@@ -43,7 +43,7 @@ func TestBlockData(t *testing.T) {
 	if len(pts) != 2 {
 		t.Errorf("grouped points = %v", pts)
 	}
-	if _, err := blockData(ctx, st, "ws", domain.AppBlock{Type: "table", Props: map[string]any{"table": "quotes", "columns": []any{"nope"}}}); err == nil {
+	if _, err := blockData(ctx, st, "ws", domain.AppBlock{Type: "table", Props: map[string]any{"table": "quotes", "columns": []any{"nope"}}}, nil); err == nil {
 		t.Error("unknown column accepted")
 	}
 }

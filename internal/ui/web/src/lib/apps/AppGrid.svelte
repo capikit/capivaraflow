@@ -3,7 +3,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { AppBlock } from '#lib/types.js';
 	import BlockView from './BlockView.svelte';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { blockStyle, boxed, hiddenOn } from './style.js';
+	import type { AppDevice } from '#lib/types.js';
 	import { ROW, GAP, settle, reading } from './layout.js';
 
 	// A page of blocks on a 12-column grid; on phones the blocks stack in
@@ -15,18 +16,41 @@
 		editable = false,
 		selected = $bindable(''),
 		version = 0,
+		query = '',
+		device = 'desktop',
 		onchange
-	}: { slug: string; blocks: AppBlock[]; editable?: boolean; selected?: string; version?: number; onchange?: (b: AppBlock[]) => void } = $props();
+	}: {
+		slug: string;
+		blocks: AppBlock[];
+		editable?: boolean;
+		selected?: string;
+		version?: number;
+		/** The page's filter values, sent with each data request. */
+		query?: string;
+		/** The kind of screen the page is drawn for: phones stack the blocks. */
+		device?: AppDevice;
+		onchange?: (b: AppBlock[]) => void;
+	} = $props();
 
-	const phone = new IsMobile();
+	// Visitors do not get the blocks hidden on their screen; the editor shows
+	// them faded, so they can still be selected.
+	const visible = (b: AppBlock) => editable || !hiddenOn(b.style, device);
+	// Blocks that normally have no card around them.
+	const bare = ['heading', 'text', 'button', 'image', 'video', 'divider', 'spacer'];
+	const attrs = (b: AppBlock) => ({
+		'data-plain': b.style?.frame === 'plain' || (boxed(b.style) && b.style?.frame !== 'card') ? '' : undefined,
+		'data-card': b.style?.frame === 'card' && bare.includes(b.type) && !boxed(b.style) ? '' : undefined,
+		'data-size': b.style?.size || undefined,
+		'data-align': b.style?.align || undefined
+	});
 	// Stacked on phones, blocks that fill their box keep a height; the rest
 	// (text, numbers, forms) take the height of their content.
 	const sized = ['chart', 'table', 'list', 'image'];
 	let grid = $state<HTMLElement>();
 	let drag = $state<{ id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: AppBlock; now: AppBlock } | null>(null);
 
-	const shown = $derived(drag ? blocks.map((b) => (b.id === drag!.id ? drag!.now : b)) : blocks);
-	const rows = $derived(Math.max(8, ...shown.map((b) => b.y + b.h)) + (editable ? 4 : 0));
+	const shown = $derived((drag ? blocks.map((b) => (b.id === drag!.id ? drag!.now : b)) : blocks).filter(visible));
+	const rows = $derived(Math.max(editable ? 3 : 1, ...shown.map((b) => b.y + b.h)) + (editable && drag ? 3 : 0));
 
 	function start(e: PointerEvent, b: AppBlock, mode: 'move' | 'resize') {
 		if (!editable || e.button !== 0) return;
@@ -67,16 +91,17 @@
 	}
 </script>
 
-{#if phone.current}
+{#if device === 'phone'}
 <!-- Phones: one column in reading order. -->
 <div class="flex flex-col gap-3">
-	{#each reading(blocks) as b (b.id)}
+	{#each reading(blocks.filter(visible)) as b (b.id)}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
-			class={cn('relative', editable && 'rounded-[var(--radius-panel)] outline-offset-4', editable && selected === b.id && 'outline-2 outline-primary')}
-			style={sized.includes(b.type) ? `height: ${Math.min(b.h, 9) * ROW + (Math.min(b.h, 9) - 1) * 12}px` : undefined}
+			class={cn('app-block relative', editable && 'outline-offset-2', editable && selected === b.id && 'outline-2 outline-ring', editable && hiddenOn(b.style, device) && 'opacity-35')}
+			style="{sized.includes(b.type) || b.type === 'gauge' ? `height: ${Math.min(b.h, 9) * ROW + (Math.min(b.h, 9) - 1) * 12}px;` : b.type === 'spacer' ? `height: ${b.h * 20}px;` : ''} {blockStyle(b.style)}"
+			{...attrs(b)}
 		>
-			<BlockView {slug} block={b} {version} />
+			<BlockView {slug} block={b} {version} {query} />
 			{#if editable}
 				<button class="absolute inset-0 cursor-pointer" aria-label={t('Select block')} onclick={() => (selected = b.id)}></button>
 			{/if}
@@ -98,19 +123,21 @@
 	{#each shown as b (b.id)}
 		<div
 			class={cn(
-				'group/block relative min-w-0',
-				editable && 'rounded-[var(--radius-panel)] outline-offset-4',
-				editable && selected === b.id && 'outline-2 outline-primary',
+				'app-block group/block relative min-w-0',
+				editable && 'outline-offset-2',
+				editable && selected === b.id && 'outline-2 outline-ring',
+				editable && hiddenOn(b.style, device) && 'opacity-35',
 				drag?.id === b.id && 'z-10 opacity-90'
 			)}
-			style="grid-column: {b.x + 1} / span {b.w}; grid-row: {b.y + 1} / span {b.h}"
+			style="grid-column: {b.x + 1} / span {b.w}; grid-row: {b.y + 1} / span {b.h}; {blockStyle(b.style)}"
+			{...attrs(b)}
 		>
 			<div class="size-full overflow-hidden">
-				<BlockView {slug} block={b} {version} />
+				<BlockView {slug} block={b} {version} {query} />
 			</div>
 			{#if editable}
 				<div
-					class="absolute inset-0 cursor-move rounded-[var(--radius-panel)] hover:bg-primary/5"
+					class="absolute inset-0 cursor-move hover:bg-ring/8"
 					role="button"
 					tabindex="0"
 					aria-label={t('Block {type}: drag to move, arrows to nudge, Shift+arrows to resize', { type: b.type })}
@@ -119,7 +146,7 @@
 					onfocus={() => (selected = b.id)}
 				></div>
 				<div
-					class={cn('absolute -right-1.5 -bottom-1.5 size-3.5 cursor-se-resize rounded-sm border-2 border-primary bg-background opacity-0 group-hover/block:opacity-100', selected === b.id && 'opacity-100')}
+					class={cn('absolute -right-1.5 -bottom-1.5 z-10 size-3.5 cursor-se-resize rounded-sm border-2 border-ring bg-background opacity-0 group-hover/block:opacity-100', selected === b.id && 'opacity-100')}
 					role="presentation"
 					onpointerdown={(e) => start(e, b, 'resize')}
 				></div>

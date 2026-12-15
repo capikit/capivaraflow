@@ -1,0 +1,56 @@
+/* The look of an app's page, for visitors and in the editor alike. */
+.app-root {
+	/* Series colours that stay apart from each other (the first is the accent). */
+	--chart-1: var(--ring);
+	--chart-2: #b8457e;
+	--chart-3: #c8642a;
+	--chart-4: #6a55a8;
+	--chart-5: #4d6485;
+	--chart-6: #c79a1e;
+	--chart-7: #8c5a3c;
+	--chart-8: #d98bb4;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: var(--font-sans);
+}
+.dark .app-root:not(.light),
+.app-root.dark {
+	--chart-1: var(--ring);
+	--chart-2: #e07fb0;
+	--chart-3: #e58650;
+	--chart-4: #9a86d6;
+	--chart-5: #8fa6c9;
+	--chart-6: #e3b93c;
+	--chart-7: #c08a68;
+	--chart-8: #f0b3d0;
+}
+
+/* A block that draws its own box, or was set to "plain", has no card inside. */
+.app-block[data-plain] [data-slot='card'] {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	padding-block: 0;
+}
+.app-block[data-plain] [data-slot='card'] > * {
+	padding-inline: 0;
+}
+/* The reverse: a card around blocks that normally have none. */
+.app-block[data-card] {
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+	padding: 16px;
+}
+
+/* Text sizes. */
+.app-block[data-size='sm'] { font-size: 0.875rem; }
+.app-block[data-size='lg'] { font-size: 1.125rem; }
+.app-block[data-size='xl'] { font-size: 1.3rem; }
+.app-block[data-size='sm'] :is(h2, [data-slot='card-title'].app-figure) { font-size: 1.35rem; }
+.app-block[data-size='lg'] :is(h2, [data-slot='card-title'].app-figure) { font-size: 2.6rem; line-height: 1.08; }
+.app-block[data-size='xl'] :is(h2, [data-slot='card-title'].app-figure) { font-size: clamp(2.4rem, 5.2vw, 4rem); line-height: 1.04; }
+
+/* Alignment reaches the things that are not plain text. */
+.app-block[data-align='center'] :is(.app-row, [data-slot='card-header']) { justify-content: center; justify-items: center; }
+.app-block[data-align='right'] :is(.app-row, [data-slot='card-header']) { justify-content: flex-end; justify-items: end; }

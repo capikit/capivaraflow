@@ -26,11 +26,11 @@
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
 	// for their data; it reads only what the block was set up to show.
-	let { slug, block, version = 0 }: { slug: string; block: AppBlock; version?: number } = $props();
+	let { slug, block, version = 0, query = '' }: { slug: string; block: AppBlock; version?: number; query?: string } = $props();
 	const p = $derived(block.props ?? {});
 
 	const needsData = $derived(
-		(['stat', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
+		(['stat', 'gauge', 'chart', 'table', 'list'].includes(block.type) && !!p.table) ||
 			(block.type === 'video' && !!p.volume && (!!p.file || !!p.table))
 	);
 	let data = $state<any>(null);
@@ -40,7 +40,7 @@
 		void JSON.stringify(p);
 		void version;
 		if (!needsData) return;
-		appData(slug, block.id)
+		appData(slug, block.id, query)
 			.then((d) => {
 				data = d;
 				error = '';
@@ -64,17 +64,58 @@
 			y: typeof pt.y === 'number' ? pt.y : Number(pt.y)
 		}))
 	);
-	const chartConfig = $derived({
-		y: { label: p.title || p.y || t('Value'), color: 'var(--chart-1)' }
-	} satisfies Chart.ChartConfig);
-	const series = $derived([{ key: 'y', label: chartConfig.y.label, color: chartConfig.y.color }]);
-	const pieColors = [
-		'var(--chart-1)',
-		'var(--chart-2)',
-		'var(--chart-3)',
-		'var(--chart-4)',
-		'var(--chart-5)'
-	];
+	const palette = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
+	// With a series column, each of its values is a line or a bar colour: the
+	// points {x, y, s} become one row per x with a field per series.
+	const seriesNames = $derived((data?.series ?? []) as string[]);
+	const rows = $derived.by(() => {
+		if (!seriesNames.length) return points as Record<string, any>[];
+		const byX = new Map<string, Record<string, any>>();
+		((data?.points ?? []) as { x: any; y: any; s: string }[]).forEach((pt) => {
+			const key = String(pt.x);
+			const x = typeof pt.x === 'string' && /^\d{4}-\d\d-\d\dT/.test(pt.x) ? new Date(pt.x) : pt.x;
+			const row = byX.get(key) ?? { x, ...Object.fromEntries(seriesNames.map((_, i) => ['s' + i, 0])) };
+			row['s' + seriesNames.indexOf(pt.s)] = typeof pt.y === 'number' ? pt.y : Number(pt.y);
+			byX.set(key, row);
+		});
+		return [...byX.values()];
+	});
+	const series = $derived(
+		seriesNames.length
+			? seriesNames.map((name, i) => ({ key: 's' + i, label: name, color: palette[i % palette.length] }))
+			: [{ key: 'y', label: p.title || p.y || t('Value'), color: 'var(--chart-1)' }]
+	);
+	const chartConfig = $derived(Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) satisfies Chart.ChartConfig);
+	const pieColors = palette;
+
+	// Numbers and gauges: the colour of the highest limit the value reached.
+	const TONE: Record<string, string> = { good: 'var(--success)', warn: 'var(--warning)', bad: 'var(--destructive)', accent: 'var(--primary)' };
+	const tone = $derived.by(() => {
+		const v = Number(data?.value);
+		if (!Array.isArray(p.thresholds) || !Number.isFinite(v)) return '';
+		let hit: { from: number; color: string } | undefined;
+		for (const th of p.thresholds as { from: any; color: string }[]) {
+			const from = Number(th.from);
+			if (Number.isFinite(from) && v >= from && (!hit || from >= hit.from)) hit = { from, color: th.color };
+		}
+		return hit ? (TONE[hit.color] ?? '') : '';
+	});
+	// The small line under a number: its latest values, left to right.
+	const spark = $derived.by(() => {
+		const vals = ((data?.spark ?? []) as any[]).map(Number).filter(Number.isFinite);
+		if (vals.length < 2) return '';
+		const min = Math.min(...vals);
+		const span = Math.max(...vals) - min || 1;
+		return vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(2)},${(26 - ((v - min) / span) * 24).toFixed(2)}`).join(' ');
+	});
+	// Gauges: how far the value is between min and max, 0–100.
+	const filled = $derived.by(() => {
+		const min = Number(p.min ?? 0);
+		const max = Number(p.max ?? 100);
+		const v = Number(data?.value);
+		if (!Number.isFinite(v) || max <= min) return 0;
+		return Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
+	});
 
 	// Forms.
 	let values = $state<Record<string, any>>({});
@@ -131,6 +172,28 @@
 	<div class="prose-app h-full overflow-auto text-pretty">{@html markdown(p.text ?? '')}</div>
 {:else if block.type === 'divider'}
 	<div class="flex h-full items-center"><Separator /></div>
+{:else if block.type === 'spacer'}
+	<div class="h-full" aria-hidden="true"></div>
+{:else if block.type === 'card'}
+	<Card.Root class="h-full gap-3 overflow-hidden {p.image ? 'pt-0' : ''}">
+		{#if p.image}
+			<img src={p.image} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
+		{/if}
+		<Card.Header>
+			{#if p.eyebrow}<Card.Description>{p.eyebrow}</Card.Description>{/if}
+			<Card.Title class="font-display text-lg">{p.title}</Card.Title>
+		</Card.Header>
+		{#if p.text || p.link}
+			<Card.Content class="flex flex-col gap-3">
+				{#if p.text}<div class="prose-app text-pretty text-muted-foreground">{@html markdown(p.text)}</div>{/if}
+				{#if p.link}
+					<div class="app-row flex">
+						<a href={p.link} class="text-sm font-medium text-primary underline-offset-4 hover:underline">{p.linkLabel || t('Open')}</a>
+					</div>
+				{/if}
+			</Card.Content>
+		{/if}
+	</Card.Root>
 {:else if block.type === 'image'}
 	{#if p.url}
 		<img
@@ -169,10 +232,22 @@
 		</figure>
 	{/if}
 {:else if block.type === 'button'}
-	<div class="flex h-full items-center">
-		<Button class="w-full sm:w-auto" onclick={press} disabled={pressing || !p.workflow}>
-			{#if pressing}<Spinner data-icon="inline-start" />{/if}{p.label || t('Run')}
-		</Button>
+	<div class="app-row flex h-full items-center">
+		{#if p.link}
+			<Button href={p.link} variant={p.variant || 'default'} size={p.big ? 'lg' : 'default'} class="w-full sm:w-auto">
+				{p.label || t('Open')}
+			</Button>
+		{:else}
+			<Button
+				variant={p.variant || 'default'}
+				size={p.big ? 'lg' : 'default'}
+				class="w-full sm:w-auto"
+				onclick={press}
+				disabled={pressing || !p.workflow}
+			>
+				{#if pressing}<Spinner data-icon="inline-start" />{/if}{p.label || t('Run')}
+			</Button>
+		{/if}
 	</div>
 {:else if block.type === 'form'}
 	<Card.Root class="h-full overflow-auto">
@@ -232,11 +307,56 @@
 		<Card.Header>
 			<Card.Description>{p.label || p.table}</Card.Description>
 			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-9 w-24" />{:else}
-				<Card.Title class="font-display text-3xl tabular-nums">
+				<Card.Title class="app-figure font-display text-3xl tabular-nums" style={tone ? `color: ${tone}` : undefined}>
 					{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}
 				</Card.Title>
 			{/if}
 		</Card.Header>
+		{#if spark}
+			<svg viewBox="0 0 100 28" preserveAspectRatio="none" class="mt-1 h-9 w-full px-6" aria-hidden="true">
+				<polyline
+					points={spark}
+					fill="none"
+					stroke={tone || 'var(--chart-1)'}
+					stroke-width="2"
+					stroke-linejoin="round"
+					stroke-linecap="round"
+					vector-effect="non-scaling-stroke"
+				/>
+			</svg>
+		{/if}
+	</Card.Root>
+{:else if block.type === 'gauge'}
+	<Card.Root class="h-full justify-center gap-1 py-4">
+		<Card.Content class="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-4">
+			{#if error}{@render problem()}{:else if !data}<Skeleton class="h-24 w-40" />{:else}
+				<div class="relative w-full max-w-64">
+					<svg viewBox="0 0 200 108" class="w-full" role="img" aria-label={`${p.label || p.table}: ${num(data.value)}`}>
+						<path d="M 14 100 A 86 86 0 0 1 186 100" fill="none" stroke="var(--muted)" stroke-width="14" stroke-linecap="round" />
+						<path
+							d="M 14 100 A 86 86 0 0 1 186 100"
+							fill="none"
+							stroke={tone || 'var(--chart-1)'}
+							stroke-width="14"
+							stroke-linecap="round"
+							pathLength="100"
+							stroke-dasharray="{filled} 100"
+							class="transition-[stroke-dasharray] duration-500 motion-reduce:transition-none"
+						/>
+					</svg>
+					<div class="absolute inset-x-0 bottom-0 text-center">
+						<div class="app-figure font-display text-2xl font-semibold tabular-nums">
+							{p.prefix ?? ''}{num(data.value)}{p.suffix ?? ''}
+						</div>
+					</div>
+				</div>
+				<div class="flex w-full max-w-64 justify-between text-xs text-muted-foreground tabular-nums">
+					<span>{num(Number(p.min ?? 0))}</span>
+					<span class="truncate px-2 text-sm text-foreground">{p.label || p.table}</span>
+					<span>{num(Number(p.max ?? 100))}</span>
+				</div>
+			{/if}
+		</Card.Content>
 	</Card.Root>
 {:else if block.type === 'chart'}
 	<Card.Root class="h-full gap-2 py-4">
@@ -253,15 +373,23 @@
 							{#snippet tooltip()}<Chart.Tooltip hideLabel />{/snippet}
 						</PieChart>
 					{:else if p.kind === 'bar'}
-						<BarChart data={points} x="x" xScale={scaleBand().padding(0.25)} axis="x" {series}>
+						<BarChart
+							data={rows}
+							x="x"
+							xScale={scaleBand().padding(0.25)}
+							axis="x"
+							{series}
+							seriesLayout={p.stacked ? 'stack' : 'group'}
+							legend={seriesNames.length > 0}
+						>
 							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
 						</BarChart>
 					{:else if p.kind === 'area'}
-						<AreaChart data={points} x="x" axis="x" {series}>
+						<AreaChart data={rows} x="x" axis="x" {series} seriesLayout={p.stacked ? 'stack' : 'overlap'} legend={seriesNames.length > 0}>
 							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
 						</AreaChart>
 					{:else}
-						<LineChart data={points} x="x" axis="x" {series}>
+						<LineChart data={rows} x="x" axis="x" {series} legend={seriesNames.length > 0}>
 							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
 						</LineChart>
 					{/if}

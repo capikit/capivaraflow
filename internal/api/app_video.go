@@ -68,7 +68,7 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, ok := a.Block(chi.URLParam(r, "block"))
+	b, _, ok := a.Block(chi.URLParam(r, "block"))
 	if !ok || b.Type != "video" {
 		writeError(w, http.StatusNotFound, "not_found", "this block does not exist")
 		return

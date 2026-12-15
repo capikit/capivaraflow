@@ -5,7 +5,9 @@
 @import '@fontsource-variable/ibm-plex-sans';
 @import '@xyflow/svelte/dist/base.css';
 
-@custom-variant dark (&:is(.dark *));
+/* .light forces the light theme on a part of the page (an app with its own
+   theme), even when the rest is dark. */
+@custom-variant dark (&:is(.dark *):not(.light *));
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
@@ -26,7 +28,8 @@
  * Radii follow hierarchy: modules (steps, rows) are nearly square, panels
  * softer. Light is the default; dark is the same cabinet at night.
  */
-:root {
+:root,
+.light {
 	color-scheme: light;
 	--font-ui: 'IBM Plex Sans Variable';
 	--font-head: 'IBM Plex Sans Variable';
@@ -91,7 +94,9 @@
 	--layer-apps: #9a86d6;
 	--layer-infra: #8fa6c9;
 }
-:root {
+:root,
+.dark,
+.light {
 	/* Step categories wear their layer's wire colour. */
 	--cat-trigger: var(--layer-flow);
 	--cat-logic: var(--layer-flow);
@@ -102,7 +107,12 @@
 	--cat-infra: var(--layer-infra);
 }
 
-:root {
+/* Repeated wherever the base colours can change (a forced theme, an app's
+   own colours), so these follow them. */
+:root,
+.dark,
+.light,
+.app-root {
 	--card-foreground: var(--foreground);
 	--popover-foreground: var(--foreground);
 	--secondary-foreground: var(--foreground);

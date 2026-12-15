@@ -223,11 +223,24 @@ export type DataRow = Record<string, unknown> & { id: number; created_at: string
 
 /** A low-code app: pages of blocks bound to tables and workflows. */
 export type AppAccess = 'internal' | 'public';
-export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any> }
-export interface AppPage { id: string; title: string; path: string; blocks: AppBlock[] }
+/** Styling a section or a block takes on top of the app's theme; every field is optional. */
+export interface AppStyle {
+	background?: string; color?: string; image?: string; overlay?: number; padding?: number; radius?: number; border?: string;
+	shadow?: '' | 'sm' | 'md' | 'lg'; align?: '' | 'left' | 'center' | 'right'; size?: '' | 'sm' | 'lg' | 'xl';
+	frame?: '' | 'card' | 'plain'; width?: '' | 'narrow' | 'wide' | 'full'; hide?: AppDevice[];
+}
+export type AppDevice = 'phone' | 'tablet' | 'desktop';
+export interface AppTheme {
+	accent?: string; mode?: '' | 'light' | 'dark'; background?: string; surface?: string; text?: string;
+	font?: string; headingFont?: string; radius?: number;
+}
+export interface AppBlock { id: string; type: string; x: number; y: number; w: number; h: number; props: Record<string, any>; style?: AppStyle }
+export interface AppSection { id: string; name?: string; style?: AppStyle; blocks: AppBlock[] }
+export interface AppFilter { id: string; label: string; kind: 'period' | 'select' | 'search'; column: string; options?: string[]; table?: string; default?: string }
+export interface AppPage { id: string; title: string; path: string; sections: AppSection[]; filters?: AppFilter[]; refresh?: number }
 export interface App {
 	id: string; workspaceId: string; projectId?: string; name: string; slug: string; description?: string;
-	access: AppAccess; theme: { accent?: string; dark?: boolean }; pages: AppPage[]; createdAt: string; updatedAt: string;
+	access: AppAccess; theme: AppTheme; pages: AppPage[]; createdAt: string; updatedAt: string;
 }
 /** An app as its visitors receive it. */
 export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean }

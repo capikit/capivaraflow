@@ -1081,6 +1081,59 @@ func (s *Store) Aggregate(ctx context.Context, ws, name, fn, column, groupBy str
 	return out, rows.Err()
 }
 
+// AggregateSeries is Aggregate grouped twice: by groupBy (a chart's
+// horizontal axis) and by seriesBy (one line or bar colour per value). It
+// answers rows of {group, series, value}, ordered by group.
+func (s *Store) AggregateSeries(ctx context.Context, ws, name, fn, column, groupBy, seriesBy string, where []Filter) ([]map[string]any, error) {
+	db, _, err := s.open(ws)
+	if err != nil {
+		return nil, err
+	}
+	t, err := getTable(ctx, db, name, false)
+	if err != nil {
+		return nil, err
+	}
+	var expr string
+	switch fn {
+	case "count":
+		expr = "COUNT(*)"
+	case "sum", "avg", "min", "max":
+		if _, ok := t.column(column); !ok {
+			return nil, fmt.Errorf("table %s has no column %q", name, column)
+		}
+		expr = strings.ToUpper(fn) + "(" + quote(column) + ")"
+	default:
+		return nil, fmt.Errorf("unknown aggregate %q (count, sum, avg, min, max)", fn)
+	}
+	gcol, ok := t.column(groupBy)
+	if !ok {
+		return nil, fmt.Errorf("table %s has no column %q", name, groupBy)
+	}
+	scol, ok := t.column(seriesBy)
+	if !ok {
+		return nil, fmt.Errorf("table %s has no column %q", name, seriesBy)
+	}
+	cond, args, err := t.where(where)
+	if err != nil {
+		return nil, err
+	}
+	g, sr := quote(groupBy), quote(seriesBy)
+	rows, err := db.QueryContext(ctx, `SELECT `+g+`, `+sr+`, `+expr+` FROM `+physical(name)+cond+` GROUP BY `+g+`, `+sr+` ORDER BY `+g+`, `+sr+` LIMIT 2000`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []map[string]any
+	for rows.Next() {
+		var gv, sv, v any
+		if err := rows.Scan(&gv, &sv, &v); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"group": decode(gcol.Type, gv), "series": decode(scol.Type, sv), "value": decode(Number, v)})
+	}
+	return out, rows.Err()
+}
+
 func byIDs(ctx context.Context, db queryer, t Table, ids []int64) ([]Row, error) {
 	if len(ids) == 0 {
 		return []Row{}, nil

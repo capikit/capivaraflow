@@ -871,11 +871,31 @@ llmflow's database either.
 
 ## Apps
 
-An app (`domain.App`, table `apps`) is a set of pages, each a 12-column grid of
-blocks: heading, text, stat, chart, table, list, form, button, image, divider. Blocks
-are bound to the workspace's tables and to workflows; nobody writes HTML. The panel
-manages apps under `/workspaces/{ws}/apps`; visitors open them at `/apps/<id>`
-(the slug is unique in the instance), served by the embedded UI.
+An app (`domain.App`, table `apps`) is a set of pages. A page is a stack of
+**sections** (bands with their own background, width and spacing), and each section
+is a 12-column grid of **blocks**: heading, text, card, button, image, video, divider,
+spacer, stat, gauge, chart, table, list, form. Blocks are bound to the workspace's
+tables and to workflows; nobody writes HTML. The panel manages apps under
+`/workspaces/{ws}/apps`; visitors open them at `/apps/<id>` (or at a route's own
+address), served by the embedded UI.
+
+- Looks are data, never CSS: the app has a `theme` (`AppTheme`: colours, light or dark,
+  fonts, corner radius) and every section and block an optional `style` (`AppStyle`:
+  background, text colour, picture with a dark overlay, padding, corners, border,
+  shadow, alignment, text size, frame, and the screens it is hidden on).
+  `App.Normalize` only lets hex colours and plain `https://` or `/` addresses
+  through, so the values can be written into a style attribute as they are.
+- An app saved before sections existed is read as one section per page
+  (`App.Upgrade`, called by the store); `blocks` straight on a page is still accepted
+  on the way in.
+- A page can have **filters** (`AppFilter`: a period, a choice, a search). The page
+  sends what the visitor picked as `?f.<filterId>=value` with each data request and
+  the server (`pageFilters`) turns it into table filters, only for blocks whose table
+  has the filter's column and only with values the filter allows.
+  `GET /apps/{app}/filters/{filter}/options` lists a choice filter's values when they
+  come from a table. `refresh` on the page says how often the data is read again.
+- A chart with a `series` column is grouped twice (`userdata.Store.AggregateSeries`,
+  at most 8 series); a stat with `spark` also gets its latest 40 values.
 
 - Access is the author's choice: `internal` (signed-in members of the workspace) or
   `public` (anyone).

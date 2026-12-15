@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -235,7 +236,7 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, ok := a.Block(chi.URLParam(r, "block"))
+	b, page, ok := a.Block(chi.URLParam(r, "block"))
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "this block does not exist")
 		return
@@ -248,7 +249,7 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := blockData(r.Context(), st, a.WorkspaceID, b)
+	out, err := blockData(r.Context(), st, a.WorkspaceID, b, pageFilters(r, st, a.WorkspaceID, page, propStr(b.Props, "table")))
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
@@ -256,22 +257,145 @@ func (s *Server) blockData(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock) (map[string]any, error) {
+// pageFilters turns the values a visitor chose in the page's filters into
+// conditions for one table. A filter only counts for a table that has its
+// column, and a visitor can only choose what the author declared: a period
+// from the list, one of a select's choices, a search on that one column.
+func pageFilters(r *http.Request, st *userdata.Store, ws string, page domain.AppPage, table string) []userdata.Filter {
+	if table == "" || len(page.Filters) == 0 {
+		return nil
+	}
+	t, err := st.GetTable(r.Context(), ws, table)
+	if err != nil {
+		return nil
+	}
+	types := map[string]userdata.ColumnType{"created_at": userdata.Date, "updated_at": userdata.Date}
+	for _, c := range t.Columns {
+		types[c.Name] = c.Type
+	}
+	var out []userdata.Filter
+	for _, f := range page.Filters {
+		typ, ok := types[f.Column]
+		if !ok {
+			continue
+		}
+		v := strings.TrimSpace(r.URL.Query().Get("f." + f.ID))
+		if v == "" {
+			v = f.Default
+		}
+		if v == "" {
+			continue
+		}
+		switch f.Kind {
+		case "period":
+			if from, ok := periodStart(v, time.Now()); ok && typ == userdata.Date {
+				out = append(out, userdata.Filter{Column: f.Column, Op: "gte", Value: from.UTC().Format(time.RFC3339)})
+			}
+		case "select":
+			if len(f.Options) > 0 && !slices.Contains(f.Options, v) {
+				continue
+			}
+			out = append(out, userdata.Filter{Column: f.Column, Op: "eq", Value: v})
+		case "search":
+			if len(v) > 100 {
+				v = v[:100]
+			}
+			out = append(out, userdata.Filter{Column: f.Column, Op: "contains", Value: v})
+		}
+	}
+	return out
+}
+
+// periodStart is where a period filter's value begins ("all" has no start).
+func periodStart(v string, now time.Time) (time.Time, bool) {
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch v {
+	case "today":
+		return day, true
+	case "7d":
+		return day.AddDate(0, 0, -6), true
+	case "30d":
+		return day.AddDate(0, 0, -29), true
+	case "90d":
+		return day.AddDate(0, 0, -89), true
+	case "year":
+		return time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location()), true
+	}
+	return time.Time{}, false
+}
+
+// filterOptions answers the choices of a select filter that reads them from
+// a table: the distinct values of its column.
+func (s *Server) filterOptions(w http.ResponseWriter, r *http.Request) {
+	a, _, ok := s.openApp(w, r)
+	if !ok {
+		return
+	}
+	id := chi.URLParam(r, "filter")
+	for _, p := range a.Pages {
+		for _, f := range p.Filters {
+			if f.ID != id {
+				continue
+			}
+			if len(f.Options) > 0 || f.Kind != "select" || f.Table == "" {
+				writeJSON(w, http.StatusOK, map[string]any{"options": f.Options})
+				return
+			}
+			st, ok := s.tables(w)
+			if !ok {
+				return
+			}
+			res, err := st.Aggregate(r.Context(), a.WorkspaceID, f.Table, "count", "", f.Column, nil)
+			if err != nil {
+				s.tableFail(w, r, err)
+				return
+			}
+			opts := []string{}
+			for _, g := range res {
+				if g["group"] != nil && fmt.Sprint(g["group"]) != "" && len(opts) < 200 {
+					opts = append(opts, fmt.Sprint(g["group"]))
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"options": opts})
+			return
+		}
+	}
+	writeError(w, http.StatusNotFound, "not_found", "this filter does not exist")
+}
+
+func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, extra []userdata.Filter) (map[string]any, error) {
 	p := b.Props
 	table := propStr(p, "table")
 	if table == "" {
 		return map[string]any{"empty": true}, nil
 	}
-	where := propFilters(p)
+	where := append(propFilters(p), extra...)
 	sortCol := propStr(p, "sort")
 	var sorts []userdata.Sort
 	if sortCol != "" {
 		sorts = []userdata.Sort{{Column: sortCol, Desc: propBool(p, "desc")}}
 	}
 	switch b.Type {
-	case "stat":
+	case "stat", "gauge":
 		op := propStr(p, "op")
 		col := propStr(p, "column")
+		// spark: the column's latest values, oldest first, for the small line
+		// under a number.
+		spark := func(out map[string]any) (map[string]any, error) {
+			if b.Type != "stat" || !propBool(p, "spark") || col == "" {
+				return out, nil
+			}
+			rows, _, err := st.Select(ctx, ws, table, userdata.Query{Where: where, Sort: []userdata.Sort{{Column: "id", Desc: true}}, Limit: 40})
+			if err != nil {
+				return nil, err
+			}
+			vals := make([]any, 0, len(rows))
+			for i := len(rows) - 1; i >= 0; i-- {
+				vals = append(vals, rows[i][col])
+			}
+			out["spark"] = vals
+			return out, nil
+		}
 		if op == "" || op == "latest" {
 			if op == "" && col == "" {
 				op = "count"
@@ -283,7 +407,7 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 				if len(rows) == 0 {
 					return map[string]any{"value": nil}, nil
 				}
-				return map[string]any{"value": rows[0][col], "at": rows[0]["updated_at"]}, nil
+				return spark(map[string]any{"value": rows[0][col], "at": rows[0]["updated_at"]})
 			}
 		}
 		res, err := st.Aggregate(ctx, ws, table, op, col, "", where)
@@ -294,11 +418,40 @@ func blockData(ctx context.Context, st *userdata.Store, ws string, b domain.AppB
 		if len(res) > 0 {
 			v = res[0]["value"]
 		}
-		return map[string]any{"value": v}, nil
+		return spark(map[string]any{"value": v})
 	case "chart":
 		x, y, op := propStr(p, "x"), propStr(p, "y"), propStr(p, "op")
 		if x == "" {
 			return nil, fmt.Errorf("choose the column for the horizontal axis")
+		}
+		// series: one line or bar colour per value of another column.
+		if by := propStr(p, "series"); by != "" && propStr(p, "kind") != "pie" {
+			if op == "" {
+				op = "sum"
+				if y == "" {
+					op = "count"
+				}
+			}
+			res, err := st.AggregateSeries(ctx, ws, table, op, y, x, by, where)
+			if err != nil {
+				return nil, err
+			}
+			names := []string{}
+			pts := make([]map[string]any, 0, len(res))
+			for _, g := range res {
+				name := fmt.Sprint(g["series"])
+				if g["series"] == nil || name == "" {
+					name = "—"
+				}
+				if !slices.Contains(names, name) {
+					if len(names) == 8 { // more would not be readable
+						continue
+					}
+					names = append(names, name)
+				}
+				pts = append(pts, map[string]any{"x": g["group"], "y": g["value"], "s": name})
+			}
+			return map[string]any{"points": pts, "series": names}, nil
 		}
 		if op != "" {
 			res, err := st.Aggregate(ctx, ws, table, op, y, x, where)
@@ -378,7 +531,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, ok := a.Block(chi.URLParam(r, "block"))
+	b, _, ok := a.Block(chi.URLParam(r, "block"))
 	if !ok || b.Type != "form" {
 		writeError(w, http.StatusNotFound, "not_found", "this form does not exist")
 		return
@@ -462,7 +615,7 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, ok := a.Block(chi.URLParam(r, "block"))
+	b, _, ok := a.Block(chi.URLParam(r, "block"))
 	if !ok || b.Type != "button" {
 		writeError(w, http.StatusNotFound, "not_found", "this button does not exist")
 		return
