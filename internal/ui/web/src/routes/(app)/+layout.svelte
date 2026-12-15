@@ -96,8 +96,8 @@
 		},
 		{
 			href: '/executions',
-			label: 'Executions',
-			desc: 'nav.executions.d',
+			label: 'History',
+			desc: 'nav.history.d',
 			icon: History,
 			match: (p) => p.startsWith('/executions')
 		},

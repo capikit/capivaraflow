@@ -78,7 +78,8 @@
 
 	function icon(e: AuditEvent) {
 		const a = e.action;
-		if (a.startsWith('infra.')) return a.includes('container') ? Box : Server;
+		if (a.endsWith('.delete') || a.endsWith('.removed') || a.endsWith('.deleted')) return Trash2;
+		if (a.startsWith('infra.') || a.startsWith('route.') || a.startsWith('image.')) return a.includes('container') ? Box : Server;
 		if (a === 'execution.start') return Play;
 		if (a === 'execution.stop') return Square;
 		if (a.endsWith('.delete') || a.endsWith('.removed')) return Trash2;
@@ -100,7 +101,8 @@
 	function what(e: AuditEvent): string {
 		const key = 'audit.' + e.action;
 		const s = t(key);
-		return s === key ? e.action : s;
+		// An action with no wording yet still reads as a sentence.
+		return s === key ? t('audit.other', { action: e.action.replace(/^infra\./, '').replace(/[._]/g, ' ') }) : s;
 	}
 	// Extra facts worth reading without opening the details.
 	function facts(e: AuditEvent): string[] {

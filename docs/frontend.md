@@ -39,7 +39,7 @@ src/
     node-meta.ts           icon and category colour per node
     editor/                editor state and components
     workspace/             WorkflowCard, NameDialog, MoveDialog, WorkflowPicker, folder helpers
-    audit/                 ActivityLog: audit timeline of a project or workspace, filters, CSV export
+    audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
 ```
 
 ## Phones and small screens

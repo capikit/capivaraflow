@@ -2,7 +2,6 @@
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
-	import ActivityLog from '#lib/audit/ActivityLog.svelte';
 	import UpdatePanel from '#lib/update/UpdatePanel.svelte';
 	import BackupsPanel from '#lib/backup/BackupsPanel.svelte';
 	import ManifestsPanel from '#lib/manifests/ManifestsPanel.svelte';
@@ -444,13 +443,6 @@
 			{/if}
 		{/snippet}
 		{@render section(t('Members'), '', membersList)}
-
-		{#if can('members')}
-			{#snippet activity()}
-				<ActivityLog />
-			{/snippet}
-			{@render section(t('Activity'), t('activity.workspace.body'), activity)}
-		{/if}
 
 		{#if session.user?.isAdmin}
 			{#snippet usersList()}

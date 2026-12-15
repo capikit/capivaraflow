@@ -12,6 +12,16 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { History } from '@lucide/svelte';
+	import { page as route } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { can } from '#lib/session.svelte.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import ActivityLog from '#lib/audit/ActivityLog.svelte';
+
+	// The workspace's history: what ran (executions) and what people, the
+	// assistant and workflows did (activity). The view is in the address, so a
+	// link can point at either.
+	const view = $derived(route.url.searchParams.get('view') === 'activity' && can('members') ? 'activity' : 'runs');
 
 	let list = $state<ExecutionSummary[] | null>(null);
 	let status = $state('');
@@ -35,16 +45,23 @@
 			: '';
 </script>
 
-<svelte:head><title>{t('Executions')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('History')} · llmflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
 		<header class="flex flex-wrap items-end justify-between gap-4">
-			<h1
-				class="page-title"
-			>
-				{t('Executions')}
-			</h1>
+			<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+				<h1 class="page-title">{t('History')}</h1>
+				{#if can('members')}
+					<Tabs.Root value={view} onValueChange={(v) => goto(v === 'activity' ? '?view=activity' : '?', { replaceState: true })}>
+						<Tabs.List>
+							<Tabs.Trigger value="runs">{t('Executions')}</Tabs.Trigger>
+							<Tabs.Trigger value="activity">{t('Activity')}</Tabs.Trigger>
+						</Tabs.List>
+					</Tabs.Root>
+				{/if}
+			</div>
+			{#if view === 'runs'}
 			<ToggleGroup.Root
 				type="single"
 				variant="outline"
@@ -61,9 +78,13 @@
 					<ToggleGroup.Item value={s}>{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
+			{/if}
 		</header>
 
-		{#if list === null}
+		{#if view === 'activity'}
+			<p class="mt-2 text-sm text-muted-foreground">{t('history.activity.body')}</p>
+			<div class="mt-5"><ActivityLog /></div>
+		{:else if list === null}
 			<Skeleton class="mt-6 h-40 rounded-xl" />
 		{:else if !list.length}
 			<Empty.Root class="mt-8 border border-dashed">
