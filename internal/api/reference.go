@@ -53,6 +53,8 @@ var reference = []endpoint{
 	{"Workspaces", "POST", "/workspaces/{ws}/members", "manageMembers", "add a member {email, role}"},
 	{"Workspaces", "PATCH", "/workspaces/{ws}/members/{userId}", "manageMembers", "change a member's role"},
 	{"Workspaces", "DELETE", "/workspaces/{ws}/members/{userId}", "manageMembers", "remove a member"},
+	{"Workspaces", "GET", "/workspaces/{ws}/quota", "view", "the workspace's quota (CPUs, memory, replicas of its applications; 0 = no cap) and what is in use"},
+	{"Workspaces", "PUT", "/workspaces/{ws}/quota", "person", "set the workspace's quota; all zero removes it (instance administrators)"},
 	{"Catalog", "GET", "/credential-types", "signedIn", "kinds of connection and their fields"},
 	{"Catalog", "GET", "/node-types", "signedIn", "every node type: parameters, ports, hints"},
 	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider and whether each is available"},

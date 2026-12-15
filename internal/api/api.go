@@ -166,6 +166,8 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
 				r.Delete("/members/{userId}", s.need(domain.ActManageMembers, s.removeMember))
+				r.Get("/quota", s.need(domain.ActView, s.getQuota))
+				r.Put("/quota", s.signedIn(s.setQuota))
 
 				r.Get("/projects", s.need(domain.ActView, s.listProjects))
 				r.Post("/projects", s.need(domain.ActEdit, s.createProject))

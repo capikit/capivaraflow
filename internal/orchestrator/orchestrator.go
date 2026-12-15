@@ -576,11 +576,53 @@ func (o *Orchestrator) audit(svc domain.Service, action, target string, details 
 
 // Apply stores the desired state and starts reconciling it.
 func (o *Orchestrator) Apply(ctx context.Context, svc domain.Service) (domain.Service, bool, error) {
+	if err := o.checkQuota(ctx, svc); err != nil {
+		return svc, false, err
+	}
 	out, changed, err := o.store.SaveService(ctx, svc)
 	if err == nil && changed {
 		o.Kick()
 	}
 	return out, changed, err
+}
+
+// quotaStore is implemented by stores that keep workspace quotas.
+type quotaStore interface {
+	Quota(ctx context.Context, ws string) (domain.Quota, error)
+}
+
+// checkQuota refuses a definition that would take the workspace's
+// applications over its quota (domain.Quota). Every way of changing an
+// application (form, file, scale, workflow node) comes through Apply.
+func (o *Orchestrator) checkQuota(ctx context.Context, svc domain.Service) error {
+	qs, ok := o.store.(quotaStore)
+	if !ok {
+		return nil
+	}
+	q, err := qs.Quota(ctx, svc.WorkspaceID)
+	if err != nil || q.Empty() {
+		return err
+	}
+	// A rollback brings back a definition that ran before: never refused
+	// for a missing limit, only for growing past the cap.
+	if !domain.IsRollback(ctx) && svc.Replicas > 0 {
+		if err := q.NeedsLimits("application", svc.CPUs, svc.MemoryMB); err != nil {
+			return err
+		}
+	}
+	list, err := o.store.Services(ctx, svc.WorkspaceID, "")
+	if err != nil {
+		return err
+	}
+	var before, others domain.Usage
+	for _, s := range list {
+		u := domain.ServiceUsage(s)
+		before = before.Add(u)
+		if s.Name != svc.Name {
+			others = others.Add(u)
+		}
+	}
+	return q.Allow(before, others.Add(domain.ServiceUsage(svc)))
 }
 
 // Remove deletes a service; its containers and ports go on the next pass.

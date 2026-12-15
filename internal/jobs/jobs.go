@@ -50,6 +50,7 @@ type Runner struct {
 	chains  map[string]map[*chain]bool // job id → runs in progress (with their retries)
 	byRun   map[string]*chain          // run id of any attempt → its chain
 	queued  map[string]bool            // job id → a scheduled run waits (concurrency queue)
+	inUse   map[string]jobUse          // run id → its share of the workspace's quota
 
 	// config reads the connections jobs take values from.
 	config *runconfig.Resolver
@@ -274,6 +275,11 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 		r.audit(j, "infra.job.run."+status, details)
 		return saved
 	}
+	release, err := r.admit(ctx, j, run.ID)
+	if err != nil {
+		return finish("error", -1, err.Error(), "")
+	}
+	defer release()
 	login, err := r.config.RegistryLogin(ctx, j.WorkspaceID, j.Image, j.Registry)
 	if err != nil {
 		return finish("error", -1, "registry login: "+err.Error(), "")

@@ -1350,6 +1350,7 @@ func workspacesCmd() *cobra.Command {
 		},
 	}
 	outputFlag(cmd, &output)
+	cmd.AddCommand(quotaCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use:     "create NAME",
 		Short:   "Create a workspace (you own it)",

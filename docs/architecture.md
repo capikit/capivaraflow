@@ -635,6 +635,27 @@ and `POST /images/pull` use it. `oci` wraps 401/403 answers in `oci.ErrUnauthori
 host needs a connection or which connection's login to check. Changing `registry`
 does not change the spec hash: it replaces no replica.
 
+### Workspace quotas (`domain/quota.go`, `infra/quota.go`)
+
+Workspaces already separate infrastructure the way Kubernetes namespaces do (names,
+networks, DNS, permissions). A quota is the ResourceQuota part: an instance
+administrator caps the CPUs, memory and replicas a workspace's applications and
+running jobs may use in all (`PUT /workspaces/{ws}/quota`, `llmflow ctl workspaces
+quota`, the bar on the Infrastructure page). An application counts its limits times its
+replicas; with a CPU or memory cap every application and job needs that limit.
+
+- `Orchestrator.Apply` checks it, so every way of changing an application (form,
+  file, scale, rollback, workflow node) is covered. A change that does not grow a
+  capped amount is always allowed, so a workspace over a lowered quota can still
+  shrink; a rollback is never refused for a missing limit.
+- Saving a job refuses one without the capped limits or bigger than the whole quota.
+  At run time `jobs.Runner.admit` reserves the run's share (one replica plus its
+  limits) next to the applications and the other runs in progress; a run that does
+  not fit fails at once with the reason and, with retries, is tried after the back-off.
+- Applications made before the quota without a limit are listed as not counted
+  (`unlimited`) until they get one. Quotas live in `workspace_quotas` (one row per
+  capped workspace) and every change is audited (`workspace.quota`).
+
 ### Volumes
 
 A volume source that is a name (not an absolute path) is a named volume. The first

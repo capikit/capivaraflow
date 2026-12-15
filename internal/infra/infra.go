@@ -169,6 +169,9 @@ func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error)
 	if err := j.Normalize(); err != nil {
 		return j, err
 	}
+	if err := m.checkJobQuota(ctx, j); err != nil {
+		return j, err
+	}
 	if err := m.checkSecrets(ctx, j.WorkspaceID, before, j.Secrets(), runconfig.OfJob(j)); err != nil {
 		return j, err
 	}

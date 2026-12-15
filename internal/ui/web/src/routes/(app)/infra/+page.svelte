@@ -36,6 +36,7 @@
 	import ContainersPanel from '#lib/infra/ContainersPanel.svelte';
 	import ImagesPanel from '#lib/infra/ImagesPanel.svelte';
 	import LogsSheet from '#lib/infra/LogsSheet.svelte';
+	import QuotaBar from '#lib/infra/QuotaBar.svelte';
 	import { fail } from '#lib/infra/actions.js';
 
 	// The infrastructure of this workspace, apart from workflows: applications
@@ -68,6 +69,7 @@
 	let projects = $state<ParamOption[]>([]);
 	let apps = $state<ParamOption[]>([]);
 	let logs = $state({ open: false, title: '', path: '' });
+	let loads = $state(0);
 
 	const serviceOptions = $derived((services ?? []).map((s) => ({ value: s.name, label: s.name })));
 	const volumeOptions = $derived((volumes ?? []).map((v) => ({ value: v.name, label: v.name })));
@@ -86,6 +88,7 @@
 			]);
 			// Usage is extra: without it the page still works.
 			usage = await api.get<UsageReport>(wsPath('/infra/usage')).catch(() => null);
+			loads++;
 		} catch (e) {
 			fail(e);
 		}
@@ -131,6 +134,8 @@
 				<Alert.Description>{t(status.limitsNote)}</Alert.Description>
 			</Alert.Root>
 		{/if}
+
+		{#if status?.engine}<QuotaBar refresh={loads} />{/if}
 
 		<Tabs.Root
 			value={tab}

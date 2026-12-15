@@ -137,6 +137,9 @@ Workspace roles and their actions (`domain/user.go`):
 | viewer | ✓ | | | | |
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
+
+Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
+only by instance administrators, so a workspace's owner cannot raise its own cap.
 ## Audit trail and logs
 
 Every action with an effect is written to the audit log (`audit_log`,

@@ -18,6 +18,8 @@ Depth before breadth:
 
 ## Done
 
+- Workspace quotas (Kubernetes ResourceQuota): CPUs, memory and replicas per
+  workspace, enforced for applications and job runs, set by instance administrators.
 - Backups of the whole server (k3s etcd-snapshot style): one `.tar.gz` with the SQLite
   database, the workspaces' tables, named volumes, certificates and modules, on a cron
   schedule (newest N kept) or on demand from Settings, `llmflow ctl backups` or the API;
