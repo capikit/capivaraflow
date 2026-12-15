@@ -75,6 +75,24 @@ pace that follows the backlog, so providers that send whole answers (Codex CLI) 
 read like a live chat; a message that arrives while the page is open keeps revealing
 from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 
+## Motion
+
+Nothing snaps: what opens, closes or takes the place of something else moves there in
+140 to 220 ms, and only as an answer to what the person did. The timings are CSS
+variables in `layout.css` (`--motion-fast`, `--motion`, `--motion-ease`) and the same
+numbers in `lib/motion.ts`. What is already covered, so new screens get it for free:
+
+- pages cross-fade on navigation (`pageFade` in the root layout, View Transitions);
+- shadcn dialogs, sheets, menus and popovers animate on their own; tab contents and
+  collapsibles do through `layout.css`; colours of anything pressable ease in;
+- a strip or form that opens pushing the page uses `transition:reveal`; something that
+  shows in place uses `in:show`; content swapped by an `{#if}` takes the `appear` class;
+- a resizable pane opened by a button glides: put `pane-glide` on its group while it
+  moves (see `glideAssistant` in the editor), never while it is dragged.
+
+`prefers-reduced-motion` switches all of it off. Do not add entrance animations to
+whole lists or decorative loops.
+
 ## Editor
 
 `editor/editor.svelte.ts` holds the editor state (`ed`): workflow, graph, selection,

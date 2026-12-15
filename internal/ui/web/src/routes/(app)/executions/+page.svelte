@@ -82,8 +82,8 @@
 		</header>
 
 		{#if view === 'activity'}
-			<p class="mt-2 text-sm text-muted-foreground">{t('history.activity.body')}</p>
-			<div class="mt-5"><ActivityLog /></div>
+			<p class="appear mt-2 text-sm text-muted-foreground">{t('history.activity.body')}</p>
+			<div class="appear mt-5"><ActivityLog /></div>
 		{:else if list === null}
 			<Skeleton class="mt-6 h-40 rounded-xl" />
 		{:else if !list.length}

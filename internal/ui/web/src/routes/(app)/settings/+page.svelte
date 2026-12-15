@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reveal } from '#lib/motion.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
@@ -252,7 +253,7 @@
 			</div>
 			{#if can('workspace')}
 				{#if showProv}
-					<form class="mt-4 rounded-xl border p-4" onsubmit={addProvider}>
+					<form transition:reveal class="mt-4 rounded-xl border p-4" onsubmit={addProvider}>
 						<Field.Group class="gap-4">
 							<div class="grid gap-4 sm:grid-cols-2">
 								<Field.Field>

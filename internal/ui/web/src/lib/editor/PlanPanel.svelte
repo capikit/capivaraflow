@@ -6,6 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { editorUI } from './context';
+	import { reveal } from '#lib/motion.js';
 
 	const { ed } = editorUI();
 	let dismissed = $state('');
@@ -24,7 +25,7 @@
 </script>
 
 {#if ex}
-	<section class="shrink-0 border-b bg-card text-[14px]" aria-label={t('plan.title')}>
+	<section transition:reveal class="shrink-0 border-b bg-card text-[14px]" aria-label={t('plan.title')}>
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
 			<ListChecks class="size-4 shrink-0 text-muted-foreground" />
 			<div class="min-w-0 flex-1">

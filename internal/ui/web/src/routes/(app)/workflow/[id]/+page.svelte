@@ -48,6 +48,7 @@
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
 	import { guardUnsaved } from '#lib/autosave.svelte.js';
+	import { reveal, show } from '#lib/motion.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
@@ -78,6 +79,17 @@
 	// The assistant's pane can be folded away to give the canvas the whole width.
 	let assistantPane: ReturnType<typeof Resizable.Pane> | undefined = $state();
 	let assistantHidden = $state(false);
+	// Opened or closed by a button, the assistant glides; while it does, the
+	// panes ease their width (dragging the divider stays direct).
+	let gliding = $state(false);
+	let glideTimer: ReturnType<typeof setTimeout> | undefined;
+	function glideAssistant(open: boolean) {
+		gliding = true;
+		clearTimeout(glideTimer);
+		glideTimer = setTimeout(() => (gliding = false), 320);
+		if (open) assistantPane?.expand();
+		else assistantPane?.collapse();
+	}
 	// Where the workflow lives, for the breadcrumb.
 	let where = $state<{
 		project: { id: string; name: string };
@@ -204,13 +216,14 @@
 
 	{#snippet showAssistant()}
 		{#if assistantHidden && !mobile.current}
+			<span in:show={{ delay: 120 }} class="inline-flex">
 			<Tip text={t('Show assistant')}>
 				{#snippet trigger(tip)}<Button
 						{...tip}
 						variant="outline"
 						size="sm"
 						class="bg-card"
-						onclick={() => assistantPane?.expand()}
+						onclick={() => glideAssistant(true)}
 						aria-label={t('Show assistant')}
 					>
 						<Sparkles data-icon="inline-start" class="text-agent" />{t('Assistant')}{#if ed.busy}<span
@@ -218,6 +231,7 @@
 							></span>{/if}
 					</Button>{/snippet}
 			</Tip>
+			</span>
 		{/if}
 	{/snippet}
 	{#if empty}
@@ -500,6 +514,7 @@
 		</header>
 		{#if idle}
 			<div
+				transition:reveal
 				class="flex shrink-0 items-center gap-2.5 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-2 text-[14px]"
 				role="status"
 			>
@@ -561,7 +576,7 @@
 		{:else}
 			<Resizable.PaneGroup
 				direction="horizontal"
-				class="min-h-0 flex-1"
+				class={gliding ? 'pane-glide min-h-0 flex-1' : 'min-h-0 flex-1'}
 				autoSaveId="llmflow.editor.v2"
 			>
 				<Resizable.Pane
@@ -575,7 +590,10 @@
 					onCollapse={() => (assistantHidden = true)}
 					onExpand={() => (assistantHidden = false)}
 				>
-					<AgentPanel bind:this={panel} onhide={() => assistantPane?.collapse()} />
+					<!-- while it glides the panel keeps its width, so the text does not re-wrap on the way -->
+					<div class={gliding ? 'h-full min-w-[300px]' : 'h-full'}>
+						<AgentPanel bind:this={panel} onhide={() => glideAssistant(false)} />
+					</div>
 				</Resizable.Pane>
 				<Resizable.Handle class={assistantHidden ? 'hidden' : ''} />
 				<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
