@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"llmflow/internal/autodeploy"
@@ -259,7 +260,23 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("start scheduler: %w", err)
 	}
 	go a.maintenance(ctx)
-	if err := a.Backups.Start(a.Cfg.BackupSchedule); err != nil {
+	// What an administrator chose in the panel wins over the configuration
+	// file, which only gives the values a new server starts with.
+	schedule := a.Cfg.BackupSchedule
+	if raw, err := a.Store.Setting(ctx, backupSetting); err == nil {
+		var set backup.Settings
+		if json.Unmarshal([]byte(raw), &set) == nil && set.Validate() == nil {
+			schedule, a.Backups.Keep, a.Backups.KeepDays = set.Schedule, set.Keep, set.KeepDays
+		}
+	}
+	a.Backups.Persist = func(ctx context.Context, set backup.Settings) error {
+		raw, err := json.Marshal(set)
+		if err != nil {
+			return err
+		}
+		return a.Store.SetSetting(ctx, backupSetting, string(raw))
+	}
+	if err := a.Backups.Start(schedule); err != nil {
 		a.Log.Warn("backups are not scheduled", "error", err)
 	}
 	defer a.Backups.Stop()
@@ -277,7 +294,7 @@ func (a *App) Run(ctx context.Context) error {
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
-		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, BackupSchedule: a.Cfg.BackupSchedule, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
+		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins})
 	handler := a.Routes.Wrap(apiSrv.Handler())
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API
@@ -431,3 +448,7 @@ func containerNote(e container.Engine) string {
 	}
 	return ""
 }
+
+// backupSetting is the instance setting holding the backup schedule and
+// retention chosen in the panel.
+const backupSetting = "backup"

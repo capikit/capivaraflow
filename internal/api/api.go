@@ -66,8 +66,7 @@ type Deps struct {
 	// Updates reports new releases and asks for them to be installed.
 	Updates *update.Checker
 	// Backups makes copies of the whole server (nil: not available).
-	Backups        *backup.Manager
-	BackupSchedule string
+	Backups *backup.Manager
 	// Manifests applies the manifests folder (nil: turned off).
 	Manifests *autodeploy.Watcher
 	// MCP serves /mcp for external agents; MCPOrigins lists browser origins
@@ -169,6 +168,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/manifests", s.listManifests)
 			r.Get("/backups", s.listBackups)
 			r.Post("/backups", s.createBackup)
+			r.Put("/backups/settings", s.saveBackupSettings)
 			r.Get("/backups/{name}", s.downloadBackup)
 			r.Delete("/backups/{name}", s.deleteBackup)
 			r.Get("/modules", s.listModules)

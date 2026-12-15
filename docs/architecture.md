@@ -831,8 +831,12 @@ k3s etcd snapshot: `manifest.json` first, then a consistent copy of the SQLite d
 (they are pulled or built again) and so is the master key: secrets stay sealed by it.
 With Postgres or MySQL the manifest says `database: external` and that database is
 backed up with its own tools. Backups run in the background, one at a time, written to
-`.<name>.partial` and renamed when complete, on the cron in `backup.schedule` (newest
-`backup.keep` kept, in `backup.dir`, default `data_dir/backups`). Restoring is offline
+`.<name>.partial` and renamed when complete, on a schedule, in `backup.dir` (default `data_dir/backups`). The schedule
+and the retention (newest N, at most D days; the newest backup always stays) are
+`backup.Settings`: an administrator changes them while the server runs (Settings >
+Backups, `PUT /backups/settings`, `llmflow ctl backups settings`), they are kept as an
+instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
+what a new server starts with. Restoring is offline
 (`llmflow backup restore FILE`): it refuses while the server answers, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
 data directory and never following symlinks.

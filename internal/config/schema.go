@@ -57,8 +57,8 @@ var Keys = []Key{
 
 	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for llmflow ctl on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
 	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
-	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off"},
-	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one"},
+	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or llmflow ctl backups settings change it afterwards"},
+	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},
 	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (applications' and jobs' data)"},
 

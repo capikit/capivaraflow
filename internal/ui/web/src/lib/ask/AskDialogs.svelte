@@ -14,7 +14,7 @@
 		if (p) text = p.value;
 	});
 
-	function done(v: boolean | string | null) {
+	function done(v: boolean | 'alt' | string | null) {
 		const cur = asking.current;
 		asking.current = null;
 		cur?.resolve(v as never);
@@ -30,6 +30,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel onclick={() => done(false)}>{t('Cancel')}</AlertDialog.Cancel>
+			{#if c?.alt}<Button variant="outline" onclick={() => done('alt')}>{c.alt}</Button>{/if}
 			<AlertDialog.Action variant={c?.destructive ? 'destructive' : 'default'} onclick={() => done(true)}>{c?.action}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

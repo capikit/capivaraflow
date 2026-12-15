@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, onDestroy } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -34,6 +34,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import SaveControl from '#lib/components/SaveControl.svelte';
+	import { autosave, guardUnsaved } from '#lib/autosave.svelte.js';
 	import AppGrid from '#lib/apps/AppGrid.svelte';
 	import BlockSettings from '#lib/apps/BlockSettings.svelte';
 	import { BLOCKS, blockKind } from '#lib/apps/blocks.js';
@@ -46,9 +48,18 @@
 	let pageId = $state('');
 	let selected = $state('');
 	let version = $state(0);
-	let status = $state<'saved' | 'saving' | 'error'>('saved');
+	let status = $state<'saved' | 'saving' | 'unsaved' | 'error'>('saved');
 	let settingsOpen = $state(false);
 	const wide = new MediaQuery('min-width: 1024px');
+
+	const unsavedNow = () => status === 'unsaved' || status === 'error';
+	const unguard = guardUnsaved(unsavedNow, save);
+	const warn = (e: BeforeUnloadEvent) => unsavedNow() && e.preventDefault();
+	window.addEventListener('beforeunload', warn);
+	onDestroy(() => {
+		unguard();
+		window.removeEventListener('beforeunload', warn);
+	});
 
 	onMount(async () => {
 		try {
@@ -66,12 +77,18 @@
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function changed() {
-		status = 'saving';
 		clearTimeout(timer);
+		if (!autosave.on) {
+			status = 'unsaved';
+			return;
+		}
+		status = 'saving';
 		timer = setTimeout(save, 500);
 	}
 	async function save() {
 		if (!app) return;
+		clearTimeout(timer);
+		status = 'saving';
 		try {
 			const out = await api.put<App>(wsPath(`/apps/${app.id}`), $state.snapshot(app));
 			app.slug = out.slug;
@@ -192,14 +209,14 @@
 			<Badge variant="secondary" class="hidden sm:inline-flex">
 				{#if app.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t('Members only')}{/if}
 			</Badge>
-			<span
-				class="hidden items-center gap-1 text-xs text-muted-foreground sm:flex"
-				aria-live="polite"
-			>
-				{#if status === 'saving'}<Spinner />{t('Saving…')}{:else if status === 'saved'}<Check
-						class="size-3.5"
-					/>{t('Saved')}{:else}{t('Not saved')}{/if}
-			</span>
+			{#if editable}
+				<SaveControl
+					unsaved={status === 'unsaved' || status === 'error'}
+					saving={status === 'saving'}
+					failed={status === 'error'}
+					onsave={save}
+				/>
+			{/if}
 			<div class="ml-auto flex items-center gap-1.5">
 				{#if editable}
 					<DropdownMenu.Root>
@@ -356,7 +373,7 @@
 		<Sheet.Content class="overflow-y-auto">
 			<Sheet.Header>
 				<Sheet.Title>{t('App settings')}</Sheet.Title>
-				<Sheet.Description>{t('apps.settings.help')}</Sheet.Description>
+				<Sheet.Description>{t(autosave.on ? 'apps.settings.help' : 'apps.settings.help.manual')}</Sheet.Description>
 			</Sheet.Header>
 			<Field.FieldGroup class="px-4 pb-6">
 				<Field.Field>

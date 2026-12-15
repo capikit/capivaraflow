@@ -22,6 +22,7 @@
 		ListChecks,
 		Settings2
 	} from '@lucide/svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -43,6 +44,8 @@
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
 	import PlanPanel from '#lib/editor/PlanPanel.svelte';
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
+	import SaveControl from '#lib/components/SaveControl.svelte';
+	import { guardUnsaved } from '#lib/autosave.svelte.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
@@ -69,6 +72,10 @@
 	let heroText = $state('');
 	let canvas: Canvas | undefined = $state();
 	let panel: AgentPanel | undefined = $state();
+	let inspector: NodeInspector | undefined = $state();
+	// The assistant's pane can be folded away to give the canvas the whole width.
+	let assistantPane: ReturnType<typeof Resizable.Pane> | undefined = $state();
+	let assistantHidden = $state(false);
 	// Where the workflow lives, for the breadcrumb.
 	let where = $state<{
 		project: { id: string; name: string };
@@ -115,7 +122,15 @@
 	// A reload does not destroy components; keep the undo history anyway.
 	const keep = () => ed.saveHistory();
 	window.addEventListener('pagehide', keep);
+	const unguard = guardUnsaved(
+		() => ed.unsaved,
+		() => ed.save()
+	);
+	const warn = (e: BeforeUnloadEvent) => ed.unsaved && e.preventDefault();
+	window.addEventListener('beforeunload', warn);
 	onDestroy(() => {
+		unguard();
+		window.removeEventListener('beforeunload', warn);
 		window.removeEventListener('pagehide', keep);
 		ed.destroy();
 	});
@@ -185,8 +200,29 @@
 		<Canvas bind:this={canvas} />
 	</SvelteFlowProvider>
 
-	{#if !empty}
+	{#snippet showAssistant()}
+		{#if assistantHidden && !mobile.current}
+			<Tip text={t('Show assistant')}>
+				{#snippet trigger(tip)}<Button
+						{...tip}
+						variant="outline"
+						size="sm"
+						class="bg-card"
+						onclick={() => assistantPane?.expand()}
+						aria-label={t('Show assistant')}
+					>
+						<Sparkles data-icon="inline-start" class="text-agent" />{t('Assistant')}{#if ed.busy}<span
+								class="agent-breathe size-2 rounded-full bg-agent"
+							></span>{/if}
+					</Button>{/snippet}
+			</Tip>
+		{/if}
+	{/snippet}
+	{#if empty}
+		<div class="absolute top-3 left-3 z-10 flex gap-1.5">{@render showAssistant()}</div>
+	{:else}
 		<div class="absolute top-3 left-3 z-10 flex gap-1.5">
+			{@render showAssistant()}
 			<Tip text={t('Fit view')}>
 				{#snippet trigger(tip)}<Button
 						variant="outline"
@@ -355,6 +391,8 @@
 			{#if editable}
 				<!-- editing the canvas -->
 				<div class="hidden items-center gap-0.5 sm:mr-2 sm:flex">
+					<SaveControl unsaved={ed.unsaved} saving={ed.saving} onsave={() => ed.save()} />
+					<span class="mx-1 h-5 w-px bg-border"></span>
 					<Tip text={`${t('Undo')} (Ctrl+Z)`}>
 						{#snippet trigger(tip)}<Button
 								variant="ghost"
@@ -530,20 +568,39 @@
 				class="min-h-0 flex-1"
 				autoSaveId="llmflow.editor.v2"
 			>
-				<Resizable.Pane order={1} defaultSize={28} minSize={20} maxSize={45}>
-					<AgentPanel bind:this={panel} />
+				<Resizable.Pane
+					order={1}
+					defaultSize={28}
+					minSize={20}
+					maxSize={45}
+					collapsible
+					collapsedSize={0}
+					bind:this={assistantPane}
+					onCollapse={() => (assistantHidden = true)}
+					onExpand={() => (assistantHidden = false)}
+				>
+					<AgentPanel bind:this={panel} onhide={() => assistantPane?.collapse()} />
 				</Resizable.Pane>
-				<Resizable.Handle />
+				<Resizable.Handle class={assistantHidden ? 'hidden' : ''} />
 				<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
 					{@render stage()}
 				</Resizable.Pane>
-				{#if ed.openNode}
-					<Resizable.Handle />
-					<Resizable.Pane order={3} defaultSize={30} minSize={22} maxSize={50}>
-						<NodeInspector />
-					</Resizable.Pane>
-				{/if}
 			</Resizable.PaneGroup>
+			<Dialog.Root
+				open={!!ed.openNode}
+				onOpenChange={(o) => {
+					if (!o) inspector?.close();
+				}}
+			>
+				<Dialog.Content
+					showCloseButton={false}
+					class="flex h-[min(86dvh,860px)] w-[min(1240px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+					aria-describedby={undefined}
+				>
+					<Dialog.Title class="sr-only">{t('Edit')}</Dialog.Title>
+					<NodeInspector bind:this={inspector} wide />
+				</Dialog.Content>
+			</Dialog.Root>
 		{/if}
 	</div>
 

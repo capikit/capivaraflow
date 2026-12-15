@@ -2,10 +2,12 @@ package backup
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // fakeSnap copies files instead of running VACUUM INTO.
@@ -123,5 +125,46 @@ func TestNamesAndPaths(t *testing.T) {
 	}
 	if d, _ := destination("volumes/site/a", "/d", "/v"); d != "/v/site/a" {
 		t.Fatal(d)
+	}
+}
+
+// Settings changed while running take effect at once and are remembered;
+// retention by age never deletes the newest backup.
+func TestConfigureAndRetentionByAge(t *testing.T) {
+	dir := t.TempDir()
+	var saved Settings
+	m := &Manager{Dir: dir, Keep: 7, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Persist: func(_ context.Context, s Settings) error { saved = s; return nil }}
+	defer m.Stop()
+	if err := m.Configure(context.Background(), Settings{Schedule: "every day", Keep: 3}); err == nil {
+		t.Fatal("a schedule that is not cron was accepted")
+	}
+	if err := m.Configure(context.Background(), Settings{Schedule: " 30 2 * * 0 ", Keep: 0, KeepDays: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Schedule != "30 2 * * 0" || saved.KeepDays != 10 || m.Next().IsZero() {
+		t.Fatalf("saved %+v, next %v", saved, m.Next())
+	}
+	if err := m.Configure(context.Background(), Settings{KeepDays: 10}); err != nil || !m.Next().IsZero() {
+		t.Fatalf("turning the schedule off: %v, next %v", err, m.Next())
+	}
+	now := time.Now()
+	for _, days := range []int{40, 20, 15, 3} {
+		at := now.AddDate(0, 0, -days)
+		name := filepath.Join(dir, "llmflow-"+at.Format("20060102-150405")+".tar.gz")
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(name, at, at)
+	}
+	m.prune()
+	list, _ := m.List()
+	if len(list) != 1 {
+		t.Fatalf("after pruning by age: %d backups, want the 3-day-old one", len(list))
+	}
+	os.Chtimes(filepath.Join(dir, list[0].Name), now.AddDate(0, 0, -90), now.AddDate(0, 0, -90))
+	m.prune()
+	if list, _ = m.List(); len(list) != 1 {
+		t.Fatal("the only backup was deleted for being old")
 	}
 }

@@ -80,17 +80,27 @@ patches to the API; moves are batched.
 
 | Region | Component |
 |---|---|
-| Header | name, status badge, executions menu, add step, test run, active switch, publish |
-| Left pane | `AgentPanel.svelte`: chat with the assistant, mode toggle, model menu, subagent blocks, interaction cards |
+| Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, executions menu |
+| Left pane | `AgentPanel.svelte` (it folds away with the button in its header and comes back with the "Assistant" button on the canvas; a collapsible `Resizable.Pane`, so the choice is kept): chat with the assistant, mode toggle, model menu, subagent blocks, interaction cards |
 | Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour, a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" re-lays the graph in columns by depth, each step at the mean height of what feeds it shifted by the output it comes from, so branches get their own lanes (`ed.tidy()`, grid `LAYOUT` shared with the server). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps lying wholly on it (Alt moves it alone) |
-| Right pane | `NodeInspector.svelte`: opens on node click; tabs Parameters / Node settings; Input / Output data below (`DataView.svelte`) |
+| Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. Phones show it full screen, stacked |
 | Dialog | `NodePalette.svelte`: command palette to add steps, with a tab per layer (Automations, Infrastructure) and Integrations grouped by product; typing searches every tab. The Code step is listed once per language (JavaScript, Python, Go…), each adding `core.code` with that language and its starter code |
 | Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas and Assistant); each step shows its summary and where its outputs go, and opens full screen |
+
+Saving: `lib/autosave.svelte.ts` holds the person's choice (per browser, on by
+default) and `guardUnsaved()`, which asks before leaving with unsaved changes (save and
+leave, leave without saving, stay) and binds `Ctrl+S`. With auto-save on, every edit is
+a `POST …/patch` the server saves. With it off the same call carries `dryRun` and the
+graph on the canvas, the server answers the result without saving, and `ed.save()`
+sends the whole graph (`PUT …/graph`); testing, publishing and writing to the assistant
+save first, because they work on the saved draft. The app editor uses the same switch
+and button. An editor that saves must use `SaveControl` and `guardUnsaved`, not its own.
 
 Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 - `Tab` opens the palette;
 - `Enter` opens the selected node;
-- `Escape` closes the inspector;
+- `Escape` closes the step window;
+- `Ctrl+S` saves (with auto-save off);
 - `Ctrl+Enter` runs the workflow;
 - `Ctrl+Z` undoes, `Ctrl+Shift+Z` / `Ctrl+Y` redoes.
 
@@ -194,6 +204,7 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - the system workspace shows as "System" in the workspace switcher (administrators) and
   its Infrastructure page explains what it is; only there the route form offers
   "llmflow's panel" as a target;
+- rail links are sized to the rail (`grid-cols-[minmax(0,1fr)]`): a tooltip is placed against its trigger's box, so a trigger wider than what is visible throws the tooltip far away;
 - one action, one button: a list's "New …" button is hidden while its empty state
   already offers the same action;
 - `routes/(app)/apps` lists apps; `routes/(app)/apps/[slug]/edit` is the full-screen

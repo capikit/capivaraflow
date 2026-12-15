@@ -135,7 +135,9 @@
 
 	function onnodeclick({ node }: { node: Node }) {
 		if (isNote(node.id)) return;
-		ed.openNode = node.id;
+		// A step opens in a window: with a mouse that takes a double click (or
+		// Enter), so a single click only selects; a touch opens it at once.
+		if (matchMedia('(pointer: coarse)').matches) ed.openNode = node.id;
 	}
 
 	/** Adds a note framing the selected steps, or one in the middle of the view. */

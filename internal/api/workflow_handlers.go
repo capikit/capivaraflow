@@ -224,8 +224,30 @@ func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
 func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Operations []domain.PatchOp `json:"operations"`
+		// DryRun applies the operations to Graph (or to the saved draft when
+		// absent) and answers the result without saving: the editor uses it
+		// while auto-save is off, so the rules of a patch live in one place.
+		DryRun bool          `json:"dryRun"`
+		Graph  *domain.Graph `json:"graph"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if in.DryRun {
+		wf, ok := s.loadWorkflow(w, r)
+		if !ok {
+			return
+		}
+		base := wf.Graph
+		if in.Graph != nil {
+			base = in.Graph.Clone()
+		}
+		next, res, err := domain.ApplyPatch(base, in.Operations)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"revision": wf.Revision, "graph": next, "created": res.CreatedNodeIDs})
 		return
 	}
 	for attempt := 0; attempt < 3; attempt++ {

@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+
+	"llmflow/internal/domain"
 )
 
 // Format is the version of the archive layout.
@@ -66,9 +68,12 @@ type Snapshotter interface {
 
 // Manager makes, lists and deletes backups, and runs the schedule.
 type Manager struct {
-	DataDir    string
-	Dir        string // where backups are written
-	Keep       int
+	DataDir  string
+	Dir      string // where backups are written
+	Keep     int    // newest backups kept (0: no limit by count)
+	KeepDays int    // days a backup is kept (0: no limit by age)
+	// Persist remembers settings changed while running (Configure).
+	Persist    func(ctx context.Context, s Settings) error
 	Volumes    bool
 	VolumesDir string // built-in engine's named volumes; empty when none
 	Driver     string // db.driver
@@ -81,9 +86,10 @@ type Manager struct {
 	mu   sync.Mutex // one backup at a time
 	cron *cron.Cron
 
-	state sync.Mutex
-	since time.Time // when the backup being made started (zero: none)
-	last  string    // why the last backup failed ("" when it worked)
+	state    sync.Mutex
+	since    time.Time // when the backup being made started (zero: none)
+	last     string    // why the last backup failed ("" when it worked)
+	schedule string
 }
 
 // Status says whether a backup is being made and how the last one ended.
@@ -395,26 +401,84 @@ func (m *Manager) Delete(name string) error {
 	return os.Remove(p)
 }
 
-// prune keeps the newest Keep backups.
+// prune deletes the backups past Keep and those older than KeepDays. The
+// newest one always stays, whatever its age.
 func (m *Manager) prune() {
 	list, err := m.List()
-	if err != nil || m.Keep <= 0 {
+	if err != nil {
 		return
 	}
-	for _, b := range list[min(m.Keep, len(list)):] {
+	set := m.Settings()
+	for i, b := range list {
+		if i == 0 {
+			continue
+		}
+		old := set.KeepDays > 0 && time.Since(b.Created) > time.Duration(set.KeepDays)*24*time.Hour
+		if !old && (set.Keep <= 0 || i < set.Keep) {
+			continue
+		}
 		if err := os.Remove(filepath.Join(m.Dir, b.Name)); err != nil {
 			m.Log.Warn("could not delete an old backup", "name", b.Name, "error", err)
 		}
 	}
 }
 
-// Start runs scheduled backups until Stop.
-func (m *Manager) Start(schedule string) error {
-	if strings.TrimSpace(schedule) == "" {
+// Settings is what an administrator chooses about scheduled backups.
+type Settings struct {
+	Schedule string `json:"schedule"` // cron, server time; empty: off
+	Keep     int    `json:"keep"`     // newest backups kept; 0: no limit by count
+	KeepDays int    `json:"keepDays"` // days a backup is kept; 0: no limit by age
+}
+
+// Validate refuses a schedule that is not cron and limits that make no sense.
+func (s Settings) Validate() error {
+	if strings.TrimSpace(s.Schedule) != "" {
+		if _, err := cron.ParseStandard(s.Schedule); err != nil {
+			return &domain.ValidationError{Field: "schedule", Message: "not a valid schedule (cron: minute hour day month weekday): " + err.Error()}
+		}
+	}
+	if s.Keep < 0 || s.Keep > 1000 {
+		return &domain.ValidationError{Field: "keep", Message: "keep between 1 and 1000 backups, or 0 for no limit"}
+	}
+	if s.KeepDays < 0 || s.KeepDays > 3650 {
+		return &domain.ValidationError{Field: "keepDays", Message: "keep backups between 1 and 3650 days, or 0 for no limit"}
+	}
+	return nil
+}
+
+// Settings reports the schedule and retention in use.
+func (m *Manager) Settings() Settings {
+	m.state.Lock()
+	defer m.state.Unlock()
+	return Settings{Schedule: m.schedule, Keep: m.Keep, KeepDays: m.KeepDays}
+}
+
+// Configure changes the schedule and retention at once, while the server
+// runs, and remembers them (Persist) so they survive a restart.
+func (m *Manager) Configure(ctx context.Context, set Settings) error {
+	set.Schedule = strings.TrimSpace(set.Schedule)
+	if err := set.Validate(); err != nil {
+		return err
+	}
+	if m.Persist != nil {
+		if err := m.Persist(ctx, set); err != nil {
+			return err
+		}
+	}
+	return m.apply(set)
+}
+
+func (m *Manager) apply(set Settings) error {
+	m.Stop()
+	m.state.Lock()
+	m.schedule, m.Keep, m.KeepDays = set.Schedule, set.Keep, set.KeepDays
+	m.cron = nil
+	m.state.Unlock()
+	if set.Schedule == "" {
 		return nil
 	}
-	m.cron = cron.New()
-	_, err := m.cron.AddFunc(schedule, func() {
+	c := cron.New()
+	_, err := c.AddFunc(set.Schedule, func() {
 		if err := m.Begin("schedule", nil); err != nil {
 			m.Log.Warn("scheduled backup skipped", "error", err)
 		}
@@ -422,16 +486,28 @@ func (m *Manager) Start(schedule string) error {
 	if err != nil {
 		return fmt.Errorf("backup.schedule: %w", err)
 	}
-	m.cron.Start()
+	c.Start()
+	m.state.Lock()
+	m.cron = c
+	m.state.Unlock()
 	return nil
+}
+
+// Start runs scheduled backups until Stop, with the retention already set
+// on the manager.
+func (m *Manager) Start(schedule string) error {
+	return m.apply(Settings{Schedule: strings.TrimSpace(schedule), Keep: m.Keep, KeepDays: m.KeepDays})
 }
 
 // Next is when the next scheduled backup runs (zero when off).
 func (m *Manager) Next() time.Time {
-	if m.cron == nil {
+	m.state.Lock()
+	c := m.cron
+	m.state.Unlock()
+	if c == nil {
 		return time.Time{}
 	}
-	for _, e := range m.cron.Entries() {
+	for _, e := range c.Entries() {
 		return e.Next
 	}
 	return time.Time{}
@@ -439,8 +515,11 @@ func (m *Manager) Next() time.Time {
 
 // Stop ends the schedule.
 func (m *Manager) Stop() {
-	if m.cron != nil {
-		<-m.cron.Stop().Done()
+	m.state.Lock()
+	c := m.cron
+	m.state.Unlock()
+	if c != nil {
+		<-c.Stop().Done()
 	}
 }
 

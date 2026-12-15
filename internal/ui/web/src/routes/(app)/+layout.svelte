@@ -315,11 +315,11 @@
 				<Logo class="size-8 shrink-0" />
 				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">llmflow</span>
 			</a>
-			<nav class="grid gap-1" aria-label={t('Layers')}>
+			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
 			</nav>
 			<div class="my-3 border-t"></div>
-			<nav class="grid gap-1" aria-label={t('Tools')}>
+			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Tools')}>
 				{#each tools as item}{@render railLink(item)}{/each}
 			</nav>
 			<div class="flex-1"></div>

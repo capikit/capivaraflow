@@ -10,13 +10,15 @@
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import Tip from '#lib/components/Tip.svelte';
+	import BackupSchedule from './BackupSchedule.svelte';
+	import { parseSchedule } from './schedule.js';
 
 	// Backups of the whole server (administrators): made on a schedule or now,
 	// downloaded, deleted. Restoring needs the server stopped, so the panel
 	// explains the command instead of offering a button.
 	type Backup = { name: string; size: number; created: string; manifest?: { trigger: string; volumes?: string[] } };
 	type State = {
-		backups: Backup[]; dir: string; schedule: string; next?: string; keep: number; volumes: boolean; database: 'included' | 'external';
+		backups: Backup[]; dir: string; schedule: string; next?: string; keep: number; keepDays: number; volumes: boolean; database: 'included' | 'external';
 		running: boolean; since?: string; lastError?: string;
 	};
 
@@ -74,16 +76,30 @@
 		return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
 	}
 
-	// The common schedules in words; anything else as the cron line itself.
+	// The schedule in words; anything unusual as the cron line itself.
 	function scheduleText(cron: string) {
-		const m = cron.trim().match(/^(\d{1,2}) (\d{1,2}) \* \* (\*|\d)$/);
-		if (!m) return t('backup.schedule.cron', { cron });
-		const time = `${m[2].padStart(2, '0')}:${m[1].padStart(2, '0')}`;
-		return m[3] === '*' ? t('backup.schedule.daily', { time }) : t('backup.schedule.weekly', { time, day: weekday(+m[3]) });
+		const p = parseSchedule(cron);
+		switch (p.every) {
+			case 'hours':
+				return t('backup.schedule.hours', { n: p.hours });
+			case 'day':
+				return t('backup.schedule.daily', { time: p.time });
+			case 'week':
+				return t('backup.schedule.weekly', { time: p.time, day: weekday(p.weekday) });
+			case 'month':
+				return t('backup.schedule.monthly', { time: p.time, day: p.day });
+		}
+		return t('backup.schedule.cron', { cron });
 	}
 	function weekday(d: number) {
 		// 2023-01-01 was a Sunday (cron day 0).
 		return new Date(2023, 0, 1 + (d % 7)).toLocaleDateString(undefined, { weekday: 'long' });
+	}
+	function retention(st: State) {
+		if (st.keep > 0 && st.keepDays > 0) return t('backup.keep.both', { n: st.keep, days: st.keepDays });
+		if (st.keep > 0) return t('backup.keep', { n: st.keep });
+		if (st.keepDays > 0) return t('backup.keep.days', { days: st.keepDays });
+		return t('backup.keep.all');
 	}
 </script>
 
@@ -97,7 +113,7 @@
 			<p class="min-w-60 flex-1 text-[13px] text-muted-foreground">
 				{s.schedule ? scheduleText(s.schedule) : t('backup.schedule.off')}
 				{#if s.next}· {t('backup.next', { when: relTime(s.next) })}{/if}
-				· {t('backup.keep', { n: s.keep })}
+				· {retention(s)}
 				<br />
 				{t('backup.where', { dir: s.dir })}
 			</p>
@@ -110,6 +126,7 @@
 		{:else if s.lastError}
 			<p class="mt-3 text-[13px] text-destructive" role="status">{t('backup.failed', { error: s.lastError })}</p>
 		{/if}
+		<BackupSchedule schedule={s.schedule} keep={s.keep} keepDays={s.keepDays} onsaved={(out) => (s = out)} />
 		{#if s.database === 'external'}
 			<p class="mt-3 text-[13px] text-warning">{t('backup.external')}</p>
 		{/if}

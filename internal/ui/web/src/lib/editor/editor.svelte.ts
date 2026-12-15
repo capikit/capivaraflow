@@ -5,6 +5,7 @@ import { api, ApiError, subscribe } from '#lib/api.js';
 import { session, wsPath, nodeType } from '#lib/session.svelte.js';
 import { outputsOf } from '#lib/node-meta.js';
 import { t } from '#lib/i18n/index.svelte.js';
+import { autosave } from '#lib/autosave.svelte.js';
 import type {
 	AgentEffort, AgentMode, ChatMessage, ContextInfo, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
@@ -175,12 +176,26 @@ export class Editor {
 		return $state.snapshot(this.graph) as Graph;
 	}
 
+	/** Changes made with auto-save off that the server does not have yet. */
+	unsaved = $state(false);
+	saving = $state(false);
+
+	/**
+	 * Applies patch operations. With auto-save on the server saves them; with
+	 * it off the server only works out the result (dryRun) from the graph on
+	 * the canvas, which stays here until save().
+	 */
 	patch(ops: PatchOp[], before: Graph = this.snapshot()): Promise<{ created?: Record<string, string> } | undefined> {
 		const run = async () => {
 			this.inflight++;
 			try {
-				const res = await api.post<{ revision: number; graph: Graph; created?: Record<string, string> }>(this.path('/patch'), { operations: ops });
-				this.revision = res.revision;
+				const hold = !autosave.on || this.unsaved;
+				const res = await api.post<{ revision: number; graph: Graph; created?: Record<string, string> }>(
+					this.path('/patch'),
+					hold ? { operations: ops, dryRun: true, graph: this.snapshot() } : { operations: ops }
+				);
+				if (hold) this.unsaved = true;
+				else this.revision = res.revision;
 				this.remember(before);
 				this.graph = res.graph;
 				this.graphVersion++;
@@ -277,6 +292,30 @@ export class Editor {
 		this.patch(ops, before);
 	}
 
+	/** Sends the graph on the canvas to the server (auto-save off, or Ctrl+S). */
+	save(): Promise<void> {
+		this.flushMoves();
+		const run = async () => {
+			if (!this.unsaved) return;
+			this.inflight++;
+			this.saving = true;
+			try {
+				const res = await api.put<{ revision: number; graph: Graph }>(this.path('/graph'), { revision: this.revision, graph: this.snapshot() });
+				this.revision = res.revision;
+				this.unsaved = false;
+				if (this.wf) this.wf.updatedAt = new Date().toISOString();
+			} catch (e) {
+				toast.error(e instanceof ApiError && e.status === 409 ? t('save.conflict') : e instanceof ApiError ? e.message : t('error.generic'));
+			} finally {
+				this.saving = false;
+				this.inflight--;
+			}
+		};
+		const p = this.queue.then(run, run);
+		this.queue = p;
+		return p;
+	}
+
 	undo() {
 		this.step(this.past, this.future);
 	}
@@ -292,6 +331,13 @@ export class Editor {
 			const target = from.pop();
 			if (!target) return;
 			const current = this.snapshot();
+			if (!autosave.on || this.unsaved) {
+				to.push(current);
+				this.graph = target;
+				this.graphVersion++;
+				this.unsaved = true;
+				return;
+			}
 			this.inflight++;
 			try {
 				const res = await api.put<{ revision: number; graph: Graph }>(this.path('/graph'), { revision: this.revision, graph: target });
@@ -393,7 +439,8 @@ export class Editor {
 	/** Runs the draft; check: change nothing and show what would change. */
 	async run(startNode?: string, check = false) {
 		this.flushMoves();
-		await this.queue;
+		await this.save();
+		if (this.unsaved) return;
 		try {
 			this.running = true;
 			this.live = {};
@@ -428,7 +475,8 @@ export class Editor {
 
 	async publish() {
 		this.flushMoves();
-		await this.queue;
+		await this.save();
+		if (this.unsaved) return;
 		try {
 			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), {});
 			if (this.wf) {
@@ -463,6 +511,8 @@ export class Editor {
 	}
 
 	async send(text: string) {
+		// The assistant edits the saved draft: give it what is on the canvas.
+		await this.save();
 		this.agentError = '';
 		localStorage.setItem('llmflow.mode', this.mode);
 		try {
@@ -535,6 +585,12 @@ export class Editor {
 				if (d.revision <= this.revision) break;
 				this.revision = d.revision;
 				if (!this.inflight) this.remember(this.snapshot());
+				// Someone else (the assistant, a teammate) saved while changes
+				// here were waiting: theirs is shown, ours stays one undo away.
+				if (!this.inflight && this.unsaved) {
+					this.unsaved = false;
+					toast.info(t('save.replaced'));
+				}
 				const before = new Set(this.graph.nodes.map((n) => n.id));
 				const beforeEdges = new Set(this.graph.edges.map((e) => e.id));
 				this.graph = d.graph;

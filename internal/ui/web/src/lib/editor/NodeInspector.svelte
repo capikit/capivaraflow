@@ -34,6 +34,8 @@
 
 	// A docked inspector: configuration on top, the data flowing through the
 	// node underneath, so input fields can be dragged straight into parameters.
+	// wide: shown in a window of its own, so configuration and data sit side by side.
+	let { wide = false }: { wide?: boolean } = $props();
 	const { ed } = editorUI();
 	const editable = can('edit');
 
@@ -146,7 +148,7 @@
 </script>
 
 {#if n}
-	<aside class="flex h-full min-h-0 flex-col border-l bg-card" aria-label={n.name}>
+	<aside class="flex h-full min-h-0 flex-col bg-card {wide ? '' : 'border-l'}" aria-label={n.name}>
 		<header class="flex items-start gap-3 border-b px-4 pt-3.5 pb-3">
 			<span
 				class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg"
@@ -169,8 +171,12 @@
 			<Button size="icon-sm" variant="ghost" onclick={close} aria-label={t('Close')}><X /></Button>
 		</header>
 
-		<Resizable.PaneGroup direction="vertical" class="min-h-0 flex-1" autoSaveId="llmflow.inspector">
-			<Resizable.Pane defaultSize={58} minSize={25} class="flex flex-col">
+		<Resizable.PaneGroup
+			direction={wide ? 'horizontal' : 'vertical'}
+			class="min-h-0 flex-1"
+			autoSaveId={wide ? 'llmflow.inspector.wide' : 'llmflow.inspector'}
+		>
+			<Resizable.Pane defaultSize={wide ? 54 : 58} minSize={wide ? 32 : 25} class="flex flex-col">
 				<Tabs.Root bind:value={tab} class="flex min-h-0 flex-1 flex-col gap-0">
 					<div class="flex items-center gap-2 border-b px-3">
 						<Tabs.List variant="line">
@@ -289,8 +295,8 @@
 			</Resizable.Pane>
 			<Resizable.Handle />
 			<Resizable.Pane
-				defaultSize={42}
-				minSize={15}
+				defaultSize={wide ? 46 : 42}
+				minSize={wide ? 24 : 15}
 				class="flex flex-col overflow-hidden bg-muted/30"
 			>
 				<Tabs.Root bind:value={dataTab} class="flex min-h-0 min-w-0 flex-1 flex-col gap-0">

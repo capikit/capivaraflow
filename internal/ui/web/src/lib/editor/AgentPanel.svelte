@@ -21,7 +21,8 @@
 		Zap,
 		Layers,
 		ChevronDown,
-		RotateCw
+		RotateCw,
+		PanelLeftClose
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -40,6 +41,8 @@
 	import ContextMeter from './ContextMeter.svelte';
 
 	const { ed } = editorUI();
+	// onhide: set when the panel can be folded away (the desktop editor).
+	let { onhide }: { onhide?: () => void } = $props();
 	const editable = can('edit');
 	let text = $state('');
 	let scroller: HTMLDivElement | undefined = $state();
@@ -365,6 +368,18 @@
 		</span>
 		<span class="text-sm font-semibold">{t('Assistant')}</span>
 		<div class="flex-1"></div>
+		{#if onhide}
+			<Tip text={t('Hide assistant')}>
+				{#snippet trigger(tip)}<button
+						{...tip}
+						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
+						onclick={onhide}
+						aria-label={t('Hide assistant')}
+					>
+						<PanelLeftClose class="size-4" />
+					</button>{/snippet}
+			</Tip>
+		{/if}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
 				class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"

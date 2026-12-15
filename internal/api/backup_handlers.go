@@ -32,6 +32,7 @@ type backupList struct {
 	Schedule string        `json:"schedule"`
 	Next     *time.Time    `json:"next,omitempty"`
 	Keep     int           `json:"keep"`
+	KeepDays int           `json:"keepDays"`
 	Volumes  bool          `json:"volumes"`
 	Database string        `json:"database"` // included | external
 	backup.Status
@@ -46,7 +47,8 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := backupList{Backups: list, Dir: s.Backups.Dir, Schedule: s.BackupSchedule, Keep: s.Backups.Keep,
+	set := s.Backups.Settings()
+	out := backupList{Backups: list, Dir: s.Backups.Dir, Schedule: set.Schedule, Keep: set.Keep, KeepDays: set.KeepDays,
 		Volumes: s.Backups.Volumes && s.Backups.VolumesDir != "", Database: "external", Status: s.Backups.Status()}
 	if s.Backups.Driver == "sqlite" {
 		out.Database = "included"
@@ -69,6 +71,26 @@ func (s *Server) createBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "instance.backup.create"})
 	writeJSON(w, http.StatusAccepted, s.Backups.Status())
+}
+
+// saveBackupSettings changes when backups are made and how long they are
+// kept; it takes effect at once and survives a restart.
+func (s *Server) saveBackupSettings(w http.ResponseWriter, r *http.Request) {
+	if !s.adminOnly(w, r) {
+		return
+	}
+	var in backup.Settings
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.Backups.Configure(r.Context(), in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	set := s.Backups.Settings()
+	s.auditEvent(r, domain.AuditEvent{Action: "instance.backup.settings",
+		Details: map[string]any{"schedule": set.Schedule, "keep": set.Keep, "keepDays": set.KeepDays}})
+	s.listBackups(w, r)
 }
 
 func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request) {

@@ -44,8 +44,8 @@ func backupsCmd() *cobra.Command {
 		Short:   "Backups of the whole server (administrators)",
 		Long: `Lists the server's backups: its database (SQLite), the workspaces' tables,
 named volumes, certificates and installed modules, in one .tar.gz each. They
-are made on the schedule in backup.schedule (03:00 every day by default) and
-the newest backup.keep are kept.
+are made on a schedule (03:00 every day on a new server) and old ones are
+deleted by count and by age; change both with llmflow ctl backups settings.
 
 Restoring needs the server stopped: download a backup, stop llmflow and run
 llmflow backup restore FILE on the server (see llmflow backup restore --help).`,
@@ -64,6 +64,7 @@ llmflow backup restore FILE on the server (see llmflow backup restore --help).`,
 				Schedule string       `json:"schedule"`
 				Next     *time.Time   `json:"next"`
 				Keep     int          `json:"keep"`
+				KeepDays int          `json:"keepDays"`
 				Database string       `json:"database"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/backups", nil, &out); err != nil {
@@ -86,7 +87,7 @@ llmflow backup restore FILE on the server (see llmflow backup restore --help).`,
 						sched += " (next " + out.Next.Local().Format("2006-01-02 15:04") + ")"
 					}
 				}
-				fmt.Printf("\nKept in %s; schedule %s; the newest %d are kept.\n", out.Dir, sched, out.Keep)
+				fmt.Printf("\nKept in %s; schedule %s; %s.\n", out.Dir, sched, retentionText(out.Keep, out.KeepDays))
 				if out.Database == "external" {
 					fmt.Println("The database is Postgres or MySQL: back it up with its own tools (pg_dump, mysqldump).")
 				}
@@ -94,7 +95,7 @@ llmflow backup restore FILE on the server (see llmflow backup restore --help).`,
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(backupCreateCmd(), backupDownloadCmd(), backupDeleteCmd())
+	cmd.AddCommand(backupCreateCmd(), backupDownloadCmd(), backupDeleteCmd(), backupSettingsCmd())
 	return cmd
 }
 
@@ -213,4 +214,87 @@ func backupDeleteCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// retentionText says in words which backups are kept.
+func retentionText(keep, days int) string {
+	switch {
+	case keep > 0 && days > 0:
+		return fmt.Sprintf("the newest %d are kept, none for more than %d days", keep, days)
+	case keep > 0:
+		return fmt.Sprintf("the newest %d are kept", keep)
+	case days > 0:
+		return fmt.Sprintf("kept for %d days", days)
+	}
+	return "all are kept (no limit)"
+}
+
+func backupSettingsCmd() *cobra.Command {
+	var schedule string
+	var keep, days int
+	var off bool
+	cmd := &cobra.Command{
+		Use:   "settings",
+		Short: "Show or change when backups are made and how long they are kept",
+		Long: `Without flags, shows the schedule and the retention. With flags, changes
+them at once (no restart) and the server remembers them.
+
+The schedule is cron in the server's time: minute hour day month weekday.
+A backup is deleted when it is past the count (--keep) or older than
+--keep-days; 0 turns that limit off. The newest backup is never deleted.`,
+		Example: `  llmflow ctl backups settings
+  llmflow ctl backups settings --schedule "30 2 * * *"      # every day at 02:30
+  llmflow ctl backups settings --schedule "0 4 * * 0" --keep-days 60 --keep 0
+  llmflow ctl backups settings --off`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var cur struct {
+				Schedule string     `json:"schedule"`
+				Next     *time.Time `json:"next"`
+				Keep     int        `json:"keep"`
+				KeepDays int        `json:"keepDays"`
+			}
+			if err := c.Do(cmd.Context(), "GET", "/backups", nil, &cur); err != nil {
+				return err
+			}
+			f := cmd.Flags()
+			if f.Changed("schedule") || f.Changed("keep") || f.Changed("keep-days") || off {
+				in := map[string]any{"schedule": cur.Schedule, "keep": cur.Keep, "keepDays": cur.KeepDays}
+				if f.Changed("schedule") {
+					in["schedule"] = schedule
+				}
+				if off {
+					in["schedule"] = ""
+				}
+				if f.Changed("keep") {
+					in["keep"] = keep
+				}
+				if f.Changed("keep-days") {
+					in["keepDays"] = days
+				}
+				cur.Next = nil
+				if err := c.Do(cmd.Context(), "PUT", "/backups/settings", in, &cur); err != nil {
+					return err
+				}
+			}
+			sched := "off"
+			if cur.Schedule != "" {
+				sched = cur.Schedule
+				if cur.Next != nil {
+					sched += " (next " + cur.Next.Local().Format("2006-01-02 15:04") + ")"
+				}
+			}
+			fmt.Printf("Schedule: %s\nRetention: %s\n", sched, retentionText(cur.Keep, cur.KeepDays))
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&schedule, "schedule", "", "when to make backups (cron, server time)")
+	cmd.Flags().BoolVar(&off, "off", false, "turn scheduled backups off")
+	cmd.Flags().IntVar(&keep, "keep", 0, "newest backups kept (0: no limit by count)")
+	cmd.Flags().IntVar(&days, "keep-days", 0, "days a backup is kept (0: no limit by age)")
+	return cmd
 }
