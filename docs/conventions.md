@@ -6,7 +6,8 @@ Use Conventional Commits in English, in the form `type(scope): summary`:
 - keep the summary in the imperative and under ~72 characters;
 - use the body to explain the why;
 - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
-- breaking changes take `!` and a `BREAKING CHANGE:` footer.
+- no `!` or `BREAKING CHANGE:` before v1 (no release yet, nothing is promised); from v1
+  on, a breaking change takes them.
 
 Commit small working steps and push. Update the docs in the same commit when
 behaviour, commands or architecture change.

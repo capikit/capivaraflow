@@ -46,7 +46,8 @@ is an integration reached through a Docker host connection. The vision and how e
   - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
   - scopes: package or area (`agent`, `engine`, `crypto`, `ui`, `editor`, `nodes`, `api`, `store`, `cli`, `docs`);
   - body explains the why;
-  - a breaking change takes `!` and a `BREAKING CHANGE:` footer.
+  - no `!` or `BREAKING CHANGE:` before v1: until the first release nothing is promised,
+    so changes are just `feat`/`fix`/`refactor` (from v1 on, a breaking change takes them).
 - **No copying n8n** (or any other product): take ideas only, never their UI,
   names, layout or code. This is a legal concern. Node names, screens and terms must be
   our own. Existing exception kept by the owner's choice: the `{{ $json }}` expression
