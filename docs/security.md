@@ -99,6 +99,16 @@ Authentication is in [`internal/auth`](../internal/auth):
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password, add users or install updates (`signedIn` routes).
 - `secure_cookies` turns on by itself when llmflow serves HTTPS (`tls.*`).
+- Terminal sign-in (`llmflow ctl login URL`, `/cli-auth`): the terminal gets a short code
+  to show and a 256-bit secret; a person signed in to the panel sees the code, the
+  machine's name and IP, and authorizes it. The new key is handed out once, only to the
+  holder of the secret, and never reaches the page. Requests live 10 minutes, in memory,
+  at most 200 at a time, and starting one is rate-limited per IP. As with any device
+  code, a person could be tricked into authorizing someone else's code: the page says to
+  authorize only a login you just started.
+- `data_dir/ctl.yaml` (`ctl_file`, on by default) holds an administrator's API key, like
+  k3s.yaml: anyone who can read it acts as that administrator. It is `0600` in the
+  service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `llmflow user create`.

@@ -18,6 +18,8 @@ Depth before breadth:
 
 ## Done
 
+- `llmflow ctl` without copying keys: on the server it reads `data_dir/ctl.yaml` (like
+  k3s.yaml); elsewhere `llmflow ctl login URL` signs in through the browser.
 - Manifests folder (k3s style): YAML files in `data_dir/manifests` (a subfolder per
   workspace) applied through the API when they change.
 - Workspace quotas (Kubernetes ResourceQuota): CPUs, memory and replicas per

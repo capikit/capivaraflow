@@ -43,7 +43,7 @@ aparecem para o administrador no app, que aprova a atualização em Configuraç�
 ### Pelo terminal (`llmflow ctl`)
 
 ```bash
-llmflow ctl login --server https://llmflow.exemplo.com   # com uma chave de API (Configurações)
+llmflow ctl login https://llmflow.exemplo.com            # abre o navegador; no próprio servidor nem precisa
 llmflow ctl list workflows
 llmflow ctl run "Cotações em reais"
 llmflow ctl export "Cotações em reais" > cotacoes.yaml   # workflow como arquivo, para o git

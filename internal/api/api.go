@@ -81,10 +81,15 @@ type Server struct {
 	Deps
 	router     http.Handler // set by Handler; the MCP endpoint calls the API through it
 	appLimiter *rateLimiter // public app forms and buttons
+	cliLimiter *rateLimiter // terminal sign-in requests
+	cli        cliRequests
 }
 
 // New creates the API server.
-func New(d Deps) *Server { return &Server{Deps: d, appLimiter: newRateLimiter(20)} }
+func New(d Deps) *Server {
+	return &Server{Deps: d, appLimiter: newRateLimiter(20), cliLimiter: newRateLimiter(10),
+		cli: cliRequests{byID: map[string]*cliRequest{}}}
+}
 
 const sessionCookie = "llmflow_session"
 
@@ -122,6 +127,9 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/setup", s.setupStatus)
 		r.Post("/setup", s.setup)
 		r.Post("/auth/login", s.login)
+		// A terminal asks to sign in; a person authorizes it in the panel.
+		r.Post("/cli-auth", s.startCLIAuth)
+		r.Post("/cli-auth/poll", s.pollCLIAuth)
 
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/apps/{slug}", s.serveApp)
@@ -145,6 +153,8 @@ func (s *Server) Handler() http.Handler {
 			// A key cannot mint keys, change the password, add users or
 			// install updates: those need a person signed in to the panel.
 			r.Post("/api-keys", s.signedIn(s.createAPIKey))
+			r.Get("/cli-auth/{code}", s.signedIn(s.getCLIAuth))
+			r.Post("/cli-auth/{code}", s.signedIn(s.answerCLIAuth))
 			r.Delete("/api-keys/{id}", s.signedIn(s.deleteAPIKey))
 			r.Get("/users", s.listUsers)
 			r.Get("/update", s.updateStatus)

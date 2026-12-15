@@ -8,16 +8,37 @@ The `llmflow` binary has two kinds of commands:
 | Client | `llmflow ctl ...`, `llmflow infra ...` | anywhere | a server's REST API, with an API key |
 
 `ctl` never reads the server's config file, so anyone can use it from a laptop or a CI
-job. It is a thin client: everything it does goes through `/api/v1`, with the same
+job (on the server itself it can read the server's `ctl.yaml`, below). It is a thin client: everything it does goes through `/api/v1`, with the same
 permissions as the panel (the API key acts as the user who created it).
 
 ## Connecting
 
-Create an API key in the panel (Settings > API keys), then:
+On the machine where the server runs, nothing is needed, like `kubectl` on a k3s node:
+the server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address
+and an API key of its first administrator, and `llmflow ctl` uses it when you have no
+login of your own. It looks in `$LLMFLOW_DATA_DIR`, `./data` and `/opt/llmflow/data`
+(there, run it as the service's user: `sudo -u llmflow llmflow ctl ...`). To use the
+same access from another machine, copy that file to `~/.config/llmflow/ctl.yaml` and
+change `server`. The key is listed in Settings > API keys as "This server's ctl.yaml";
+a revoked one is replaced at the next start, unless `ctl_file: false`.
+
+From anywhere else, sign in through the browser, like `gh auth login`:
 
 ```bash
-llmflow ctl login --server https://llmflow.example.com   # asks for the key, without echo
-echo "$KEY" | llmflow ctl login --server https://llmflow.example.com --workspace Marketing
+llmflow ctl login https://llmflow.example.com
+```
+
+It prints a code and opens the panel's "Sign in a terminal" page; check the code and
+press Authorize. The terminal then gets its own API key ("Terminal: <machine>",
+revocable in Settings > API keys) for the workspace chosen there. With no browser on
+that machine, open the printed address on any device. The request lasts 10 minutes, and
+only the terminal that started it can collect the key (it holds a secret the page
+never sees).
+
+For scripts, pipe a key made in Settings > API keys, or use the environment:
+
+```bash
+echo "$KEY" | llmflow ctl login https://llmflow.example.com --workspace Marketing
 ```
 
 The login is saved in `~/.config/llmflow/ctl.yaml` (`0600`; `$LLMFLOW_CTL_CONFIG` names

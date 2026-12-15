@@ -36,6 +36,8 @@ docker_host: unix:///var/run/docker.sock
 container_engine: auto
 # host environment variables workflows may read as $env
 allowed_env: []
+# write data_dir/ctl.yaml, an administrator's API key for llmflow ctl on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings
+ctl_file: true
 
 # HTTPS. With a certificate and key llmflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies
 tls:

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,6 +29,20 @@ type Settings struct {
 	Workspace string `yaml:"workspace"`
 	// Insecure skips TLS certificate checks (self-signed test servers only).
 	Insecure bool `yaml:"insecure,omitempty"`
+	// From is the file the login was read from (not saved).
+	From string `yaml:"-"`
+}
+
+// serverFiles are where an llmflow server on this machine writes its
+// ctl.yaml (ctl_file): with LLMFLOW_DATA_DIR, the default ./data, and the
+// folder install.sh uses. Like kubectl on a k3s node, llmflow ctl uses it
+// when there is no login of your own.
+func serverFiles() []string {
+	var out []string
+	if d := os.Getenv("LLMFLOW_DATA_DIR"); d != "" {
+		out = append(out, filepath.Join(d, "ctl.yaml"))
+	}
+	return append(out, filepath.Join("data", "ctl.yaml"), "/opt/llmflow/data/ctl.yaml")
 }
 
 // SettingsFile is where the login is kept (readable by its owner only).
@@ -51,6 +66,24 @@ func Load() (Settings, error) {
 			if err := yaml.Unmarshal(data, &s); err != nil {
 				return s, fmt.Errorf("%s: %w", f, err)
 			}
+			s.From = f
+		}
+	}
+	var denied string
+	if s.Token == "" && os.Getenv("LLMFLOW_CTL_CONFIG") == "" && os.Getenv("LLMFLOW_TOKEN") == "" {
+		for _, f := range serverFiles() {
+			data, err := os.ReadFile(f)
+			if errors.Is(err, fs.ErrPermission) && denied == "" {
+				denied = f
+			}
+			if err != nil {
+				continue
+			}
+			var srv Settings
+			if yaml.Unmarshal(data, &srv) == nil && srv.Token != "" {
+				s, s.From = srv, f
+				break
+			}
 		}
 	}
 	if v := os.Getenv("LLMFLOW_SERVER"); v != "" {
@@ -63,7 +96,10 @@ func Load() (Settings, error) {
 		s.Workspace = v
 	}
 	if s.Server == "" || s.Token == "" {
-		return s, errors.New("not logged in: run llmflow ctl login --server URL (or set LLMFLOW_SERVER and LLMFLOW_TOKEN)")
+		if denied != "" {
+			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run llmflow ctl login URL, or sudo -u llmflow llmflow ctl ...", denied)
+		}
+		return s, errors.New("not logged in: run llmflow ctl login URL (it opens the browser), or set LLMFLOW_SERVER and LLMFLOW_TOKEN")
 	}
 	return s, nil
 }

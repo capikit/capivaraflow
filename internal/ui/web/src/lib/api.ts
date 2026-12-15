@@ -19,7 +19,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 		const e = data?.error ?? {};
 		if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/setup')) {
 			if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/setup')) {
-				location.href = '/login?next=' + encodeURIComponent(location.pathname);
+				location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
 			}
 		}
 		throw new ApiError(res.status, e.code ?? 'error', e.message ?? res.statusText, e.field, data);

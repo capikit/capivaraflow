@@ -79,29 +79,56 @@ type workspace struct {
 func loginCmd() *cobra.Command {
 	var s Settings
 	var wsName string
+	var withToken bool
 	cmd := &cobra.Command{
-		Use:   "login",
-		Short: "Connect to a server with an API key",
-		Long: `Connect to a server with an API key and remember it for the next commands.
-Create the key in the panel (Settings > API keys). The token is asked for
-without echo, or read from standard input when piped:
+		Use:   "login [SERVER]",
+		Short: "Sign in to a server (opens the browser)",
+		Long: `Signs this terminal in to an llmflow server and remembers it for the next
+commands. It shows a code and opens the panel in the browser: check the code
+and press Authorize there, and the terminal gets its own API key (revocable in
+Settings > API keys). Without a browser here, open the address it prints on any
+device.
 
-  echo "$TOKEN" | llmflow ctl login --server https://llmflow.example.com
+On the server itself no login is needed: llmflow ctl reads the server's
+data_dir/ctl.yaml (see ctl_file), like kubectl on a k3s node.
+
+For scripts, pipe an API key instead (or set LLMFLOW_SERVER and LLMFLOW_TOKEN):
+
+  echo "$TOKEN" | llmflow ctl login https://llmflow.example.com
 
 The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
-		Example: `  llmflow ctl login --server https://llmflow.example.com
-  llmflow ctl login --server http://localhost:7731 --workspace Marketing`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if s.Server == "" {
-				return errors.New("--server is required")
+		Example: `  llmflow ctl login https://llmflow.example.com
+  llmflow ctl login http://localhost:7731 --workspace Marketing
+  llmflow ctl login https://llmflow.example.com --with-token   # type an API key`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				s.Server = args[0]
 			}
-			if s.Token == "" {
-				tok, err := readToken()
-				if err != nil {
-					return err
+			if s.Server == "" {
+				return errors.New("name the server: llmflow ctl login https://llmflow.example.com")
+			}
+			if !strings.Contains(s.Server, "://") {
+				s.Server = "https://" + s.Server
+				if isLocal(s.Server) {
+					s.Server = "http://" + strings.TrimPrefix(s.Server, "https://")
 				}
-				s.Token = tok
+			}
+			approvedWS := ""
+			if s.Token == "" {
+				if withToken || !term.IsTerminal(int(os.Stdin.Fd())) {
+					tok, err := readToken()
+					if err != nil {
+						return err
+					}
+					s.Token = tok
+				} else {
+					tok, ws, _, err := browserLogin(cmd.Context(), s)
+					if err != nil {
+						return err
+					}
+					s.Token, approvedWS = tok, ws
+				}
 			}
 			c, err := NewClient(s)
 			if err != nil {
@@ -121,6 +148,11 @@ The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
 				return errors.New("this account belongs to no workspace")
 			}
 			chosen := me.Workspaces[0]
+			for _, w := range me.Workspaces {
+				if w.ID == approvedWS {
+					chosen = w
+				}
+			}
 			if wsName != "" {
 				found := false
 				for _, w := range me.Workspaces {
@@ -147,8 +179,9 @@ The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://llmflow.example.com")
-	cmd.Flags().StringVar(&s.Token, "token", "", "API key (prefer typing it when asked, so it stays out of the shell history)")
+	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://llmflow.example.com (or give it as the argument)")
+	cmd.Flags().StringVar(&s.Token, "token", "", "API key instead of the browser (prefer --with-token, so it stays out of the shell history)")
+	cmd.Flags().BoolVar(&withToken, "with-token", false, "type or pipe an API key instead of signing in through the browser")
 	cmd.Flags().StringVar(&wsName, "workspace", "", "workspace to use (default: your first)")
 	cmd.Flags().BoolVar(&s.Insecure, "insecure", false, "do not check the TLS certificate (self-signed test servers only)")
 	return cmd

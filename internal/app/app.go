@@ -278,6 +278,7 @@ func (a *App) Run(ctx context.Context) error {
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API
 	}
+	go a.keepCtlFile(ctx, certs != nil)
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
 		Handler:           handler,
