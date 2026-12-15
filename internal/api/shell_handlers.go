@@ -83,6 +83,10 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close(websocket.StatusPolicyViolation, "")
 		return
 	}
+	if start.Rows == 0 || start.Cols == 0 {
+		// A caller with no window of its own (a script): the usual size.
+		start.Rows, start.Cols = 24, 80
+	}
 	cmd := start.Cmd
 	if len(cmd) == 0 {
 		cmd = defaultShell
