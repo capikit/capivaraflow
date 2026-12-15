@@ -299,8 +299,8 @@
 /* Movement: short, and always an answer to what the person did. The timings
    are the same as in lib/motion.ts. */
 :root {
-	--motion-fast: 140ms;
-	--motion: 220ms;
+	--motion-fast: 220ms;
+	--motion: 380ms;
 	--motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @layer base {

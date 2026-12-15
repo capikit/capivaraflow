@@ -78,7 +78,7 @@ from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 ## Motion
 
 Nothing snaps: what opens, closes or takes the place of something else moves there in
-140 to 220 ms, and only as an answer to what the person did. The timings are CSS
+220 to 380 ms, and only as an answer to what the person did. The timings are CSS
 variables in `layout.css` (`--motion-fast`, `--motion`, `--motion-ease`) and the same
 numbers in `lib/motion.ts`. What is already covered, so new screens get it for free:
 

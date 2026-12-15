@@ -164,11 +164,11 @@
 				class="flex w-full min-w-0 items-center gap-2.5 rounded-md p-2 text-left whitespace-nowrap transition-colors hover:bg-accent focus-visible:outline-2 data-[state=open]:bg-accent"
 			>
 				{@render avatar()}
-				<span class="min-w-0 flex-1 transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">
+				<span class="min-w-0 flex-1 transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">
 					<span class="block truncate text-sm font-medium">{session.user?.name}</span>
 					<span class="block truncate text-xs text-muted-foreground">{workspace?.system ? t('ws.system') : workspace?.name}</span>
 				</span>
-				<ChevronsUpDown class="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}" />
+				<ChevronsUpDown class="size-4 shrink-0 text-muted-foreground transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}" />
 			</DropdownMenu.Trigger>
 		{:else}
 			<DropdownMenu.Trigger class="rounded-md focus-visible:outline-2" aria-label={session.user?.name}>
@@ -301,7 +301,7 @@
 						class="size-[18px] shrink-0"
 						style={item.layer && active ? `color: var(--layer-${item.layer})` : ''}
 					/>
-					<span class="truncate transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t(item.label)}</span>
+					<span class="truncate transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t(item.label)}</span>
 				</a>{/snippet}
 		</Tip>
 	{/snippet}
@@ -311,7 +311,7 @@
 		<!-- Collapsing only changes the width: icons keep a fixed inset (centred in
 		     the narrow rail) and names fade, so nothing moves while it animates. -->
 		<aside
-			class="hidden shrink-0 flex-col overflow-hidden border-r bg-background px-2.5 py-3 transition-[width] duration-200 motion-reduce:transition-none md:flex {wide ? 'w-60' : 'w-[68px]'}"
+			class="hidden shrink-0 flex-col overflow-hidden border-r bg-background px-2.5 py-3 transition-[width] duration-[380ms] motion-reduce:transition-none md:flex {wide ? 'w-60' : 'w-[68px]'}"
 		>
 			<a
 				href="/"
@@ -319,7 +319,7 @@
 				aria-label="llmflow"
 			>
 				<Logo class="size-8 shrink-0" />
-				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">llmflow</span>
+				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">llmflow</span>
 			</a>
 			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
@@ -338,7 +338,7 @@
 						class="mb-2 flex h-9 items-center gap-3 rounded-md px-[15px] text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					>
 						{#if wide}<PanelLeftClose class="size-[18px] shrink-0" />{:else}<PanelLeftOpen class="size-[18px] shrink-0" />{/if}<span
-							class="truncate transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t('Collapse')}</span
+							class="truncate transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t('Collapse')}</span
 						>
 					</button>{/snippet}
 			</Tip>

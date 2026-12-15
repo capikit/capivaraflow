@@ -4,8 +4,8 @@ import { slide, fade, type SlideParams, type FadeParams } from 'svelte/transitio
 // Movement in llmflow is short and answers what the person just did: things
 // slide or fade into place instead of snapping. Who asked the system for less
 // motion gets none. The same timings live in layout.css (--motion*).
-export const FAST = 140;
-export const BASE = 220;
+export const FAST = 220;
+export const BASE = 380;
 
 function calm(): boolean {
 	return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

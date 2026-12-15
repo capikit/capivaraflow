@@ -86,7 +86,7 @@
 	function glideAssistant(open: boolean) {
 		gliding = true;
 		clearTimeout(glideTimer);
-		glideTimer = setTimeout(() => (gliding = false), 320);
+		glideTimer = setTimeout(() => (gliding = false), 520);
 		if (open) assistantPane?.expand();
 		else assistantPane?.collapse();
 	}
@@ -216,7 +216,7 @@
 
 	{#snippet showAssistant()}
 		{#if assistantHidden && !mobile.current}
-			<span in:show={{ delay: 120 }} class="inline-flex">
+			<span in:show={{ delay: 240 }} class="inline-flex">
 			<Tip text={t('Show assistant')}>
 				{#snippet trigger(tip)}<Button
 						{...tip}
