@@ -34,7 +34,7 @@
 						>
 							<StatusDot status={ex.status} />
 							<span class="flex-1">{t('status.' + ex.status)}</span>
-							<span class="text-xs text-muted-foreground">{t('mode.' + ex.mode)}</span>
+							<span class="text-xs text-muted-foreground">{ex.check ? t('Check run') : t('mode.' + ex.mode)}</span>
 							<span class="w-20 text-right text-xs text-muted-foreground">{relTime(ex.createdAt)}</span>
 						</button>
 					</li>

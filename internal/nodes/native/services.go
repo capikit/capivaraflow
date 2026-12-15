@@ -19,6 +19,7 @@ func serviceNode() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "service.manage", DisplayName: "Service", Category: "infra", Icon: "server", Risk: nodes.RiskDestructive,
 		Description: "Keeps an application running on this server: N copies of an image on a stable port, restarted when they fail and updated without downtime.",
+		Check:       true,
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"get": nodes.RiskRead, "list": nodes.RiskRead, "logs": nodes.RiskRead,
 			"apply": nodes.RiskWrite, "restart": nodes.RiskWrite, "stop": nodes.RiskWrite, "start": nodes.RiskWrite,
@@ -90,9 +91,10 @@ func serviceNode() nodes.Node {
 			// Revisions this step makes say they came from its workflow.
 			ctx := domain.WithRevisionInfo(c.Ctx(), domain.RevisionInfo{Source: domain.RevisionWorkflow, Actor: c.WorkflowID()})
 			wait, _ := c.Bool("wait", i)
+			check := c.Check()
 			ready := func(s domain.Service, action string, changed bool) ([]domain.Item, error) {
 				st := svcs.Status(s)
-				if wait && changed {
+				if wait && changed && !check {
 					wctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 					defer cancel()
 					if st, err = svcs.WaitReady(wctx, s); err != nil {
@@ -116,6 +118,24 @@ func serviceNode() nodes.Node {
 					s.Stopped, s.SecretEnv, s.Files, s.Registry = cur.Stopped, cur.SecretEnv, cur.Files, cur.Registry
 					s.Health, s.Lifecycle, s.RolloutPolicy = cur.Health, cur.Lifecycle, cur.RolloutPolicy
 				}
+				if check {
+					// The comparison Apply makes, without saving.
+					if err := s.Normalize(); err != nil {
+						return nil, err
+					}
+					if getErr != nil {
+						item := domain.Item{"name": name, "image": s.Image, "replicas": s.Replicas, "changed": true, "action": "created"}
+						return []domain.Item{item}, nil
+					}
+					s.ID, s.CreatedAt, s.CreatedBy, s.RestartedAt = cur.ID, cur.CreatedAt, cur.CreatedBy, cur.RestartedAt
+					if s.ProjectID == "" {
+						s.ProjectID = cur.ProjectID
+					}
+					if cur.SameDesired(s) {
+						return ready(cur, "unchanged", false)
+					}
+					return ready(cur, "updated", true)
+				}
 				saved, changed, err := svcs.Apply(ctx, s)
 				if err != nil {
 					return nil, err
@@ -130,6 +150,11 @@ func serviceNode() nodes.Node {
 				}
 				return ready(saved, action, changed)
 			case "remove":
+				if check {
+					_, err := svcs.Get(ctx, ws, name)
+					here := err == nil
+					return []domain.Item{{"name": name, "changed": here, "action": map[bool]string{true: "removed", false: "absent"}[here]}}, nil
+				}
 				gone, err := svcs.Remove(ctx, ws, name)
 				if err != nil {
 					return nil, err
@@ -165,6 +190,9 @@ func serviceNode() nodes.Node {
 				}
 				return []domain.Item{{"name": name, "logs": strings.Join(text, "\n"), "lines": len(lines)}}, nil
 			case "restart":
+				if check {
+					return ready(s, "restarted", true)
+				}
 				s, err := svcs.Restart(ctx, ws, name)
 				if err != nil {
 					return nil, err
@@ -175,6 +203,9 @@ func serviceNode() nodes.Node {
 				stop := op == "stop"
 				if s.Stopped == stop {
 					return ready(s, "unchanged", false)
+				}
+				if check {
+					return ready(s, map[bool]string{true: "stopped", false: "started"}[stop], true)
 				}
 				s.Stopped = stop
 				saved, _, err := svcs.Apply(ctx, s)

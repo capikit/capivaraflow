@@ -81,8 +81,9 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"name": str("new name"), "description": str("one-paragraph description")})},
 		{Name: "pin_data", Description: "Pin sample output items on a node (usually a webhook trigger) so tests use them instead of running the node. Pass an empty list to unpin.",
 			Schema: obj(map[string]any{"node": str("node id or name"), "items": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "node", "items")},
-		{Name: "run_workflow", Description: "Execute the current draft and wait for the result (up to 5 minutes). Returns status, the error if any, and for each node its status, item counts and a sample of its output. Nodes with side effects may need the user's approval.",
+		{Name: "run_workflow", Description: "Execute the current draft and wait for the result (up to 5 minutes). Returns status, the error if any, and for each node its status, item counts and a sample of its output. Nodes with side effects may need the user's approval. With check=true nothing is changed and no approval is needed: steps that only read run, infrastructure steps (containers, applications, jobs, HTTP calls that are not GET) report what they would do in \"plan\", and other steps with side effects are skipped; use it to preview an infrastructure workflow before running it for real.",
 			Schema: obj(map[string]any{"startNode": str("optional trigger node id or name to start from"),
+				"check":       map[string]any{"type": "boolean", "description": "check run: change nothing and return a plan"},
 				"triggerData": map[string]any{"type": "object", "description": "optional data for the trigger output item"}})},
 		{Name: "get_execution", Description: "Inspect the items a node received and produced in a past execution (up to 20 items).",
 			Schema: obj(map[string]any{"executionId": str("execution id"), "node": str("node id or name")}, "executionId", "node")},
@@ -527,8 +528,9 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 		return nil, errors.New("the workflow is empty")
 	}
 	risk, risky := riskOf(r.a.eng.Registry(), wf.Graph)
+	check, _ := in["check"].(bool)
 	needApproval := risk == nodes.RiskDestructive || (risk == nodes.RiskWrite && r.opts.Mode != domain.AgentAuto)
-	if needApproval {
+	if needApproval && !check { // a check run changes nothing
 		ans, err := r.ask("run", map[string]any{"risk": risk, "nodes": risky,
 			"summary": "The agent wants to run the workflow. These nodes have real side effects."})
 		if err != nil {
@@ -542,7 +544,7 @@ func (r *run) runWorkflow(in map[string]any) (any, error) {
 			return nil, errors.New(msg)
 		}
 	}
-	ex := &domain.Execution{WorkspaceID: r.wsID, WorkflowID: wf.ID, Mode: domain.ModeAgent, Graph: wf.Graph, CreatedBy: r.user.ID}
+	ex := &domain.Execution{WorkspaceID: r.wsID, WorkflowID: wf.ID, Mode: domain.ModeAgent, Graph: wf.Graph, Check: check, CreatedBy: r.user.ID}
 	if sn := s(in, "startNode"); sn != "" {
 		if n := wf.Graph.Node(sn); n != nil {
 			ex.StartNode = n.ID
@@ -599,6 +601,9 @@ func summarizeExecution(ex domain.Execution) map[string]any {
 		runs = append(runs, m)
 	}
 	out := map[string]any{"executionId": ex.ID, "status": ex.Status, "nodes": runs}
+	if ex.Check {
+		out["check"], out["plan"] = true, domain.PlanOf(ex)
+	}
 	if ex.Error != "" {
 		out["error"] = ex.Error
 	}

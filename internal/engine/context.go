@@ -34,6 +34,7 @@ func (c *nodeContext) Ctx() context.Context             { return c.ctx }
 func (c *nodeContext) Node() domain.Node                { return c.node }
 func (c *nodeContext) WorkspaceID() string              { return c.ex.WorkspaceID }
 func (c *nodeContext) ExecutionID() string              { return c.ex.ID }
+func (c *nodeContext) Check() bool                      { return c.ex.Check }
 func (c *nodeContext) TriggerData() map[string]any      { return c.ex.TriggerData }
 func (c *nodeContext) Inputs() map[string][]domain.Item { return c.in }
 func (c *nodeContext) LLM() nodes.LLM                   { return c.eng.llm }

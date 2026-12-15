@@ -44,6 +44,11 @@ type Execution struct {
 	Graph       Graph          `json:"graph"`
 	TriggerData map[string]any `json:"triggerData,omitempty"`
 	StartNode   string         `json:"startNode,omitempty"`
+	// Check makes the run a rehearsal: steps that only read run as usual,
+	// steps that change something report what they would do without doing
+	// it, and the rest are skipped. Plan is what it found (see PlanOf).
+	Check bool       `json:"check,omitempty"`
+	Plan  []PlanStep `json:"plan,omitempty"`
 	// Input, when set, replaces TriggerData as the start items. It is used
 	// for workflows called by other workflows and is not persisted.
 	Input      []Item     `json:"-"`
@@ -72,4 +77,13 @@ type NodeRun struct {
 	FinishedAt  *time.Time        `json:"finishedAt"`
 	DurationMs  int64             `json:"durationMs"`
 	Logs        []LogLine         `json:"logs,omitempty"`
+	// Check, in a check run: "planned" (the step said what it would
+	// change) or "skipped" (it changes things and cannot say; not run).
+	Check string `json:"check,omitempty"`
 }
+
+// How a step took part in a check run.
+const (
+	CheckPlanned = "planned"
+	CheckSkipped = "skipped"
+)

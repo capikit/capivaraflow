@@ -382,6 +382,7 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		StartNode   string         `json:"startNode"`
 		TriggerData map[string]any `json:"triggerData"`
+		Check       bool           `json:"check"` // a check run: change nothing, answer with a plan
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 5<<20)).Decode(&in)
 	if len(wf.Graph.Nodes) == 0 {
@@ -389,13 +390,13 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ex := &domain.Execution{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeManual, Graph: wf.Graph,
-		StartNode: in.StartNode, TriggerData: in.TriggerData, CreatedBy: userFrom(r).ID}
+		StartNode: in.StartNode, TriggerData: in.TriggerData, Check: in.Check, CreatedBy: userFrom(r).ID}
 	if err := s.Engine.Submit(r.Context(), ex); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "execution.start", Target: wf.ID, TargetName: wf.Name, WorkflowID: wf.ID,
-		ProjectID: wf.ProjectID, ExecutionID: ex.ID, Details: map[string]any{"startNode": in.StartNode}})
+		ProjectID: wf.ProjectID, ExecutionID: ex.ID, Details: map[string]any{"startNode": in.StartNode, "check": in.Check}})
 	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": ex.ID})
 }
 

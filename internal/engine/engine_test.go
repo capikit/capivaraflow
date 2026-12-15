@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,5 +101,92 @@ func TestFailingNode(t *testing.T) {
 	res, _ := eng.Wait(context.Background(), "", ex.ID)
 	if res.Status != domain.StatusError || res.Error == "" {
 		t.Fatalf("expected error, got %s %q", res.Status, res.Error)
+	}
+}
+
+// testNode is a step type made for a test.
+type testNode struct {
+	d    nodes.Descriptor
+	exec func(c nodes.Context) (nodes.Result, error)
+}
+
+func (n testNode) Descriptor() nodes.Descriptor                  { return n.d }
+func (n testNode) Execute(c nodes.Context) (nodes.Result, error) { return n.exec(c) }
+
+func TestCheckRunChangesNothing(t *testing.T) {
+	eng, _ := setup(t)
+	var wrote, applied atomic.Int32
+	eng.Registry().Register(
+		// Changes things and cannot say what beforehand: skipped.
+		testNode{nodes.Descriptor{Type: "test.write", Risk: nodes.RiskWrite, Inputs: []string{"main"}, Outputs: []string{"main"}},
+			func(c nodes.Context) (nodes.Result, error) {
+				wrote.Add(1)
+				return nodes.Main([]domain.Item{{"wrote": true}}), nil
+			}},
+		// Honours check runs: says what it would do.
+		testNode{nodes.Descriptor{Type: "test.ensure", Risk: nodes.RiskWrite, Check: true, Inputs: []string{"main"}, Outputs: []string{"main"}},
+			func(c nodes.Context) (nodes.Result, error) {
+				if !c.Check() {
+					applied.Add(1)
+				}
+				return nodes.Main([]domain.Item{
+					{"name": "web", "changed": true, "action": "created"},
+					{"name": "db", "changed": false, "action": "unchanged"}}), nil
+			}},
+	)
+	g, _, err := domain.ApplyPatch(domain.Graph{}, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "s", Type: "core.set", Name: "Read", Params: map[string]any{
+			"fields": []any{map[string]any{"name": "host", "value": "a"}}}},
+		{Op: "add_node", ID: "w", Type: "test.write", Name: "Write"},
+		{Op: "add_node", ID: "a", Type: "core.approval", Name: "Approve", Params: map[string]any{"message": "ok?"}},
+		{Op: "add_node", ID: "e", Type: "test.ensure", Name: "Ensure"},
+		{Op: "connect", Source: "t", Target: "s"},
+		{Op: "connect", Source: "s", Target: "w"},
+		{Op: "connect", Source: "w", Target: "a"},
+		{Op: "connect", Source: "a", SourcePort: "approved", Target: "e"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(check bool) domain.Execution {
+		ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g, Check: check}
+		if err := eng.Submit(context.Background(), ex); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		res, err := eng.Wait(ctx, "ws", ex.ID)
+		if err != nil {
+			t.Fatal(err) // a real run would stay at the approval; a check run does not wait
+		}
+		return res
+	}
+	res := run(true)
+	if res.Status != domain.StatusSuccess || !res.Check {
+		t.Fatalf("check run: %s %s", res.Status, res.Error)
+	}
+	if wrote.Load() != 0 || applied.Load() != 0 {
+		t.Fatalf("a check run changed things: wrote %d, applied %d", wrote.Load(), applied.Load())
+	}
+	byName := map[string]domain.PlanStep{}
+	for _, st := range res.Plan {
+		byName[st.NodeName] = st
+	}
+	if len(res.Plan) != 2 || byName["Write"].Status != "skipped" {
+		for _, nr := range res.NodeRuns {
+			t.Logf("%s %s check=%q err=%s", nr.NodeName, nr.Status, nr.Check, nr.Error)
+		}
+		t.Fatalf("plan: %+v", res.Plan)
+	}
+	en := byName["Ensure"]
+	if en.Status != "change" || len(en.Changes) != 1 || en.Changes[0].Action != "created" || en.Changes[0].Target != "web" || en.Unchanged != 1 {
+		t.Errorf("Ensure: %+v", en)
+	}
+	// The skipped step passed its input on, so the steps after it were checked.
+	for _, nr := range res.NodeRuns {
+		if nr.NodeName == "Write" && (nr.Check != domain.CheckSkipped || len(nr.Output["main"]) != 1 || nr.Output["main"][0]["host"] != "a") {
+			t.Errorf("Write: %+v", nr)
+		}
 	}
 }

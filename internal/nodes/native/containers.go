@@ -23,6 +23,7 @@ func ctrContainer() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "container.manage", DisplayName: "Container", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive,
 		Description: "Runs and manages llmflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.",
+		Check:       true,
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "get": nodes.RiskRead, "logs": nodes.RiskRead,
 			"run": nodes.RiskWrite, "start": nodes.RiskWrite, "stop": nodes.RiskWrite, "restart": nodes.RiskWrite,
@@ -109,6 +110,22 @@ func ctrContainer() nodes.Node {
 			}
 			if op != "get" && op != "logs" && info.Labels[container.LabelWorkspace] != c.WorkspaceID() {
 				return nil, fmt.Errorf("container %s does not belong to this workspace", name)
+			}
+			if c.Check() {
+				// Say what would happen, touch nothing.
+				plan := func(action string, changed bool) ([]domain.Item, error) {
+					return []domain.Item{{"name": name, "id": info.ID, "image": info.Image, "state": info.State, "changed": changed, "action": action}}, nil
+				}
+				switch op {
+				case "start":
+					return plan(map[bool]string{true: "unchanged", false: "started"}[info.Running()], !info.Running())
+				case "stop":
+					return plan(map[bool]string{true: "stopped", false: "unchanged"}[info.Running()], info.Running())
+				case "restart":
+					return plan("restarted", true)
+				case "remove":
+					return plan("removed", true)
+				}
 			}
 			result := func(action string, changed bool) []domain.Item {
 				if changed {
@@ -245,6 +262,9 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 		auth.Username, auth.Password = str(cred["username"]), str(cred["password"])
 	}
 	pull, _ := c.Raw("pull").(string)
+	if c.Check() {
+		return planOwnContainer(c, eng, s, hash, pull == "always")
+	}
 	if err := eng.EnsureImage(ctx, s.Image, auth, pull == "always", func(f string, a ...any) { c.Log(f, a...) }); err != nil {
 		return nil, err
 	}
@@ -297,10 +317,46 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	return []domain.Item{item}, nil
 }
 
+// planOwnContainer is runOwnContainer in a check run: it compares what is
+// asked with what exists and downloads nothing, so an image that would be
+// downloaded again (pull "always") counts as a possible change of image.
+func planOwnContainer(c nodes.Context, eng container.Engine, s container.Spec, hash string, pullAlways bool) ([]domain.Item, error) {
+	item := domain.Item{"name": s.Name, "image": s.Image, "changed": true, "action": "created"}
+	cur, err := eng.Inspect(c.Ctx(), s.Name)
+	switch {
+	case errors.Is(err, container.ErrNotFound):
+	case err != nil:
+		return nil, err
+	case cur.Labels[container.LabelManaged] != "true":
+		return nil, fmt.Errorf("a container named %q exists but was not created by llmflow; pick another name", s.Name)
+	case cur.Labels[container.LabelWorkspace] != c.WorkspaceID():
+		return nil, fmt.Errorf("container %q belongs to another workspace", s.Name)
+	default:
+		item = toItem(cur)
+		imgID := ownImageID(c, eng, s.Image)
+		switch {
+		case cur.Labels[container.LabelSpec] != hash || (imgID != "" && cur.ImageID != "" && !sameID(cur.ImageID, imgID)):
+			item["changed"], item["action"] = true, "recreated"
+		case !cur.Running():
+			item["changed"], item["action"] = true, "started"
+		default:
+			item["changed"], item["action"] = false, "unchanged"
+			if pullAlways {
+				item["detail"] = "recreated if the image has a newer version"
+			}
+		}
+	}
+	if item["changed"] == true && ownImageID(c, eng, s.Image) == "" {
+		item["detail"] = "the image is downloaded first"
+	}
+	return []domain.Item{item}, nil
+}
+
 func ctrImage() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "container.image", DisplayName: "Container image", Category: "infra", Icon: "layers", Risk: nodes.RiskDestructive,
 		Description: "Downloads, lists and removes the images llmflow's containers run from.",
+		Check:       true,
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "pull": nodes.RiskWrite, "remove": nodes.RiskDestructive}},
 		Params: []nodes.ParamSpec{
@@ -339,6 +395,10 @@ func ctrImage() nodes.Node {
 				if !container.ImageAllowed(eng, ref, c.WorkspaceID()) {
 					return nil, fmt.Errorf("image %s is not this workspace's to remove", ref)
 				}
+				if c.Check() {
+					here := ownImageID(c, eng, ref) != ""
+					return []domain.Item{{"image": ref, "changed": here, "action": map[bool]string{true: "removed", false: "absent"}[here]}}, nil
+				}
 				err := eng.RemoveImage(c.Ctx(), ref)
 				if errors.Is(err, container.ErrNotFound) {
 					return []domain.Item{{"image": ref, "changed": false}}, nil
@@ -354,6 +414,13 @@ func ctrImage() nodes.Node {
 				return nil, err
 			} else if cred != nil {
 				auth.Username, auth.Password = str(cred["username"]), str(cred["password"])
+			}
+			if c.Check() {
+				item := domain.Item{"image": ref, "changed": true, "action": "downloaded"}
+				if ownImageID(c, eng, ref) != "" {
+					item["detail"] = "only if the registry has a newer version"
+				}
+				return []domain.Item{item}, nil
 			}
 			if err := eng.EnsureImage(c.Ctx(), ref, auth, true, func(f string, a ...any) { c.Log(f, a...) }); err != nil {
 				return nil, err

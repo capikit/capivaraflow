@@ -222,6 +222,18 @@ func (c *nodeContext) Respond(r nodes.HTTPResponse) bool {
 
 func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	e := c.eng
+	if c.ex.Check {
+		// A check run waits for nobody: time has passed, the call came,
+		// the person approved, so the plan covers what follows.
+		c.Log("check run: not waiting (%s)", req.Kind)
+		switch req.Kind {
+		case "time":
+			return nodes.WaitAnswer{}, nodes.ErrWaitTimeout
+		case "approval":
+			return nodes.WaitAnswer{Data: map[string]any{"decision": "approved", "comment": "check run"}}, nil
+		}
+		return nodes.WaitAnswer{Data: map[string]any{"check": true}}, nil
+	}
 	w := &waitEntry{Wait: Wait{ID: domain.NewID(), ExecutionID: c.ex.ID, WorkspaceID: c.ex.WorkspaceID, WorkflowID: c.ex.WorkflowID,
 		NodeID: c.node.ID, NodeName: c.node.Name, Kind: req.Kind, Info: req.Info, CreatedAt: time.Now().UTC()}, ch: make(chan map[string]any, 1)}
 	if w.Info == nil {
@@ -389,7 +401,7 @@ func contains(list []string, s string) bool {
 // failed. Only runs of published versions (triggers, not tests) call it,
 // and a failing error workflow does not call another one.
 func (e *Engine) callErrorWorkflow(ex *domain.Execution, runs []domain.NodeRun, runErr error) {
-	if ex.VersionID == nil || ex.Mode == domain.ModeError || ex.WorkflowID == "" {
+	if ex.VersionID == nil || ex.Mode == domain.ModeError || ex.WorkflowID == "" || ex.Check {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

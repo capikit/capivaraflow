@@ -31,6 +31,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table (blocked in plan mode); `table.insert`/`table.upsert` can also create it |
 | `list_apps`, `get_app`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
+| `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |
 | `list_infra`, `get_infra`, `apply_infra`, `run_job`, `get_job_runs`, `check_route` | see and change applications, routes and jobs through YAML files (`internal/infra.Manager`, the same path as the API and `ctl apply`). `apply_infra` checks the file with a dry run first, does nothing when it is unchanged, and otherwise asks the user to approve the change (an `infra` interaction showing the YAML) unless the conversation is in auto mode; `run_job` asks the same way. Both are blocked in plan mode. `check_route` sends a GET through the router in-process, as a visitor would |
 | `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
 | `ask_user` | structured questions with options |

@@ -390,13 +390,14 @@ export class Editor {
 
 	// --- execution -------------------------------------------------------------
 
-	async run(startNode?: string) {
+	/** Runs the draft; check: change nothing and show what would change. */
+	async run(startNode?: string, check = false) {
 		this.flushMoves();
 		await this.queue;
 		try {
 			this.running = true;
 			this.live = {};
-			const res = await api.post<{ executionId: string }>(this.path('/run'), startNode ? { startNode } : {});
+			const res = await api.post<{ executionId: string }>(this.path('/run'), { ...(startNode ? { startNode } : {}), ...(check ? { check: true } : {}) });
 			this.trackExecution(res.executionId);
 		} catch (e) {
 			this.running = false;
@@ -586,7 +587,7 @@ export class Editor {
 				if (d.executionId === this.trackedExecution) {
 					this.running = false;
 					this.showExecution(d.executionId).then((ex) => {
-						if (ex.status === 'error' && ex.error && ex.mode === 'manual') toast.error(ex.error);
+						if (ex.status === 'error' && ex.error && ex.mode === 'manual' && !ex.check) toast.error(ex.error);
 					});
 				}
 				break;

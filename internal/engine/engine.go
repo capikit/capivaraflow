@@ -493,6 +493,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 
 	logs := &logBuffer{}
 	var branch []domain.NodeRun
+	run.Check = e.checkPart(ex, node)
 	out, err := e.callNode(ctx, ex, node, in, outputs, logs, &branch)
 	end := time.Now()
 	run.Logs = logs.lines()
@@ -528,6 +529,12 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 		return nodes.Result{firstOr(ports, "main"): node.PinnedData}, nil
 	}
 	if node.Disabled {
+		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
+	}
+	if e.checkPart(ex, node) == domain.CheckSkipped {
+		// It changes things and cannot say what: its input goes on, so the
+		// steps after it are still checked.
+		logs.add("check run: this step was not run")
 		return nodes.Result{firstOr(ports, "main"): in["main"]}, nil
 	}
 	nc := &nodeContext{ctx: ctx, eng: e, ex: ex, node: node, desc: desc, in: in, outputs: outputs, logs: logs, branch: branch}
@@ -569,6 +576,27 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 		out = nodes.Result{}
 	}
 	return out, err
+}
+
+// checkPart tells how a step takes part in a check run: steps that only
+// read run as usual (""), steps that change things say what they would do
+// when they honour check mode ("planned") and are skipped otherwise.
+func (e *Engine) checkPart(ex *domain.Execution, node domain.Node) string {
+	if !ex.Check || node.Disabled || len(node.PinnedData) > 0 {
+		return ""
+	}
+	typ, ok := e.reg.Get(node.Type)
+	if !ok {
+		return ""
+	}
+	desc := typ.Descriptor()
+	switch {
+	case nodes.RiskFor(desc, node).Level() == 0 && !desc.Check:
+		return ""
+	case desc.Check:
+		return domain.CheckPlanned
+	}
+	return domain.CheckSkipped
 }
 
 func safeExecute(n nodes.Node, c nodes.Context) (out nodes.Result, err error) {

@@ -21,7 +21,7 @@ func trunc(s string) string {
 func (r *executionRow) toDomain() domain.Execution {
 	return domain.Execution{ID: r.ID, WorkspaceID: r.WorkspaceID, WorkflowID: r.WorkflowID, VersionID: r.VersionID,
 		Status: domain.ExecStatus(r.Status), Mode: domain.ExecMode(r.Mode), Graph: r.Graph, TriggerData: r.TriggerData,
-		StartNode: r.StartNode, Error: r.Error, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		StartNode: r.StartNode, Check: r.CheckRun, Error: r.Error, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
 		StartedAt: r.StartedAt, FinishedAt: r.FinishedAt}
 }
 
@@ -36,7 +36,7 @@ func (s *Store) CreateExecution(ctx context.Context, e *domain.Execution) error 
 	}
 	_, err := s.db.NewInsert().Model(&executionRow{ID: e.ID, WorkspaceID: e.WorkspaceID, WorkflowID: e.WorkflowID,
 		VersionID: e.VersionID, Status: string(e.Status), Mode: string(e.Mode), Graph: e.Graph, TriggerData: e.TriggerData,
-		StartNode: e.StartNode, CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt}).Exec(ctx)
+		StartNode: e.StartNode, CheckRun: e.Check, CreatedBy: e.CreatedBy, CreatedAt: e.CreatedAt}).Exec(ctx)
 	return err
 }
 
@@ -66,7 +66,7 @@ func (s *Store) SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error {
 		}
 		rows[i] = nodeRunRow{ID: r.ID, ExecutionID: r.ExecutionID, NodeID: r.NodeID, NodeName: r.NodeName,
 			Status: string(r.Status), Input: r.Input, Output: r.Output, Error: trunc(r.Error),
-			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt, DurationMs: r.DurationMs, Logs: r.Logs}
+			StartedAt: r.StartedAt.UTC(), FinishedAt: r.FinishedAt, DurationMs: r.DurationMs, Logs: r.Logs, CheckPart: r.Check}
 	}
 	_, err := s.db.NewInsert().Model(&rows).Exec(ctx)
 	return err
@@ -90,8 +90,9 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	for _, nr := range runs {
 		e.NodeRuns = append(e.NodeRuns, domain.NodeRun{ID: nr.ID, ExecutionID: nr.ExecutionID, NodeID: nr.NodeID,
 			NodeName: nr.NodeName, Status: domain.ExecStatus(nr.Status), Input: nr.Input, Output: nr.Output,
-			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs, Logs: nr.Logs})
+			Error: nr.Error, StartedAt: nr.StartedAt, FinishedAt: nr.FinishedAt, DurationMs: nr.DurationMs, Logs: nr.Logs, Check: nr.CheckPart})
 	}
+	e.Plan = domain.PlanOf(e)
 	return e, nil
 }
 
@@ -111,6 +112,7 @@ type ExecutionSummary struct {
 	WorkflowName string     `json:"workflowName"`
 	Status       string     `json:"status"`
 	Mode         string     `json:"mode"`
+	Check        bool       `json:"check,omitempty" bun:"check_run"`
 	Error        string     `json:"error,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	StartedAt    *time.Time `json:"startedAt"`
@@ -124,7 +126,7 @@ func (s *Store) ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execut
 	}
 	var rows []ExecutionSummary
 	q := s.db.NewSelect().TableExpr("executions AS e").
-		ColumnExpr("e.id, e.workflow_id, e.status, e.mode, e.error, e.created_at, e.started_at, e.finished_at").
+		ColumnExpr("e.id, e.workflow_id, e.status, e.mode, e.check_run, e.error, e.created_at, e.started_at, e.finished_at").
 		ColumnExpr("COALESCE(w.name, '') AS workflow_name").
 		Join("LEFT JOIN workflows AS w ON w.id = e.workflow_id").
 		Where("e.workspace_id = ?", f.WorkspaceID).Order("e.created_at DESC").Limit(int64(f.Limit))

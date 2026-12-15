@@ -131,8 +131,14 @@ type Descriptor struct {
 	Credentials   []string `json:"credentials,omitempty"`
 	// AgentHints are usage notes and examples shown to the agent only.
 	AgentHints string `json:"agentHints,omitempty"`
-	Source     string `json:"source"` // core | native | manifest | script | mcp
-	Disabled   bool   `json:"disabled,omitempty"`
+	// Check says the step honours check runs: it is called with
+	// Context.Check() true and must then change nothing, returning the
+	// items it would return with "changed" and "action" telling what it
+	// would do. Steps that change things and do not set it are skipped in
+	// a check run.
+	Check    bool   `json:"check,omitempty"`
+	Source   string `json:"source"` // core | native | manifest | script | mcp
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 // Result maps output port names to items.
@@ -170,6 +176,9 @@ type Context interface {
 	Node() domain.Node
 	WorkspaceID() string
 	ExecutionID() string
+	// Check reports a check run: change nothing, say what would change
+	// (see Descriptor.Check).
+	Check() bool
 	TriggerData() map[string]any
 
 	// Input returns items on the "main" input; Inputs returns every port.

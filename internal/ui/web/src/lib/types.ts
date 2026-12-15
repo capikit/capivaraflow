@@ -32,9 +32,15 @@ export interface NodeRun {
 export interface Execution {
 	id: string; workflowId: string; status: ExecStatus; mode: string; graph: Graph; error?: string;
 	createdAt: string; startedAt: string | null; finishedAt: string | null; nodeRuns?: NodeRun[]; triggerData?: Item;
+	/** A check run changed nothing; plan is what it would change. */
+	check?: boolean; plan?: PlanStep[];
+}
+export interface PlanStep {
+	nodeId: string; nodeName: string; status: 'change' | 'none' | 'skipped' | 'error';
+	changes?: { action: string; target?: string; detail?: string }[]; unchanged?: number; error?: string;
 }
 export interface ExecutionSummary {
-	id: string; workflowId: string; workflowName: string; status: ExecStatus; mode: string; error?: string;
+	id: string; workflowId: string; workflowName: string; status: ExecStatus; mode: string; error?: string; check?: boolean;
 	createdAt: string; startedAt: string | null; finishedAt: string | null;
 }
 export interface ParamOption { value: string; label: string }

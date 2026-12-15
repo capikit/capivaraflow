@@ -12,7 +12,7 @@ Depth before breadth:
 1. **Container engine maturity**: what runc, Podman and Moby do by default, studied
    from their source and written our own way.
 2. **Infrastructure at k3s maturity**: applications that stay up the way they would on
-   Kubernetes, then more than one machine.
+   Kubernetes, on one server.
 3. **Workflows, the main product**: many ready, specialist nodes with rich options, so
    the assistant assembles pieces instead of writing code.
 4. **Apps**: escape hatches.
@@ -34,11 +34,9 @@ private registries, and images kept to the workspaces that may have them.
 Done: applications (replicas, probes, rolling updates, rollback, restart with
 back-off, secrets and files), routes with TLS (own certificates and ACME), jobs
 (schedule, retries, concurrency policy), volumes, events, quotas, backups, the
-manifests folder, `apply` with a dry run, service install through `llmflow service`.
+manifests folder, `apply` with a dry run, check runs of workflows with a plan (what
+each infrastructure step would change), service install through `llmflow service`.
 
-- A plan view in executions for steps that check before they apply.
-- **More than one machine** (the largest item): workers that join the control plane
-  over mTLS, scheduling by labels, high availability, WireGuard between hosts.
 - Nodes for external Kubernetes clusters, Helm and kubectl.
 
 ### 3. Workflows
@@ -61,6 +59,13 @@ visual editor, bindings to tables and workflows, the assistant's page tools.
 
 - Custom blocks.
 - Eject to a standalone SvelteKit project.
+
+### Later, when it is needed
+
+Not planned now (owner, 2026-12-14): llmflow runs on one server for one team.
+
+- More than one machine: workers that join the control plane over mTLS, scheduling by
+  labels, high availability, WireGuard between hosts.
 
 ### Known gaps
 

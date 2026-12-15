@@ -91,6 +91,30 @@ Nothing runs as a separate service.
 Live progress is published on the event bus and streamed to the editor by SSE. If the
 process stops while executions are running, they are marked failed on the next start.
 
+### Check runs (`Execution.Check`, `domain/plan.go`)
+
+A run started with `check: true` changes nothing and answers with a plan, like
+`ansible --check` or `terraform plan`. `Engine.checkPart` decides for each step:
+
+- steps that only read (`nodes.RiskFor` is `read`) run as usual, so data flows;
+- steps whose descriptor sets `Check` are called with `Context.Check()` true: they
+  compare what is asked with what exists and return the items they would return, with
+  `changed` and `action`, without doing it (containers, images, applications, jobs;
+  HTTP calls send GET/HEAD/OPTIONS and only announce the others, without the query
+  string). Their step run is marked `planned`;
+- other steps with side effects (Code in a container, SSH, messages, tables, SQL
+  writes, Docker) are not called: their input goes on unchanged and the step run is
+  marked `skipped`, the way Ansible skips modules without check support. Steps after
+  them that need their real output may fail the check; that is reported, not hidden.
+
+Pauses do not wait (time has passed, the approval is taken as given), called
+workflows are checked too, and error workflows are not started. `domain.PlanOf`
+reads the plan from the step runs (per step: `change` with its changes, `none`,
+`skipped` or `error`) and the store attaches it to the execution it returns, so the
+API, `llmflow ctl run --check`, the assistant's `run_workflow` (`check: true`, no
+approval needed) and the editor's plan panel show the same thing. A check run is an
+ordinary execution in the history, flagged `check`.
+
 ### Steering a run (`engine/flow.go`, `nodes.Flow`)
 
 Steps that steer the run itself reach the engine through the optional interface

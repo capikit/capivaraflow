@@ -28,6 +28,16 @@ type Node interface {
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
 
+## Check runs
+
+A step that changes something outside llmflow and can tell beforehand what it would
+change sets `Check: true` in its descriptor. In a check run (`c.Check()` is true) it
+must change nothing and return the items it would return, each with `changed` (bool)
+and `action` (what it would do: `created`, `removed`...); the plan shows them with the
+item's `name`, `image`, `table`, `job` or `url` as the target and `detail` as a note.
+A step with side effects that does not set `Check` is simply not called in a check run.
+Steps that only read need nothing: they run as usual.
+
 ## Native node or module?
 
 Compile a node into llmflow only when it needs what a module cannot reach: the engine,

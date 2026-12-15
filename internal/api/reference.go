@@ -97,7 +97,7 @@ var reference = []endpoint{
 	{"Workflows", "PUT", "/workspaces/{ws}/workflows/{id}/graph", "edit", "replace the draft graph {graph, revision}"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/patch", "edit", "change the draft with patch operations"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/publish", "edit", "publish the draft as the running version"},
-	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData}"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}; check: change nothing, the execution then carries a plan"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/versions", "view", "published versions"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/versions/{vid}/restore", "edit", "make an old version the draft"},
 	{"Assistant", "POST", "/workspaces/{ws}/interactions/{iid}", "edit", "answer an assistant request {approved, answers, message}"},

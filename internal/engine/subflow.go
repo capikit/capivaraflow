@@ -38,7 +38,7 @@ func (e *Engine) callWorkflow(ctx context.Context, parent *domain.Execution, wor
 		return nil, fmt.Errorf("workflow %q not found in this workspace", workflowID)
 	}
 	child := &domain.Execution{WorkspaceID: parent.WorkspaceID, WorkflowID: wf.ID, Mode: domain.ModeSubflow,
-		CreatedBy: parent.CreatedBy, Status: domain.StatusRunning,
+		CreatedBy: parent.CreatedBy, Status: domain.StatusRunning, Check: parent.Check,
 		TriggerData: map[string]any{"calledBy": parent.WorkflowID, "parentExecutionId": parent.ID}}
 	switch {
 	case wf.PublishedVersionID != nil:

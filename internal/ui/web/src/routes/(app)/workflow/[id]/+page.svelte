@@ -19,6 +19,7 @@
 		Workflow as WorkflowIcon,
 		ListOrdered,
 		CircleAlert,
+		ListChecks,
 		Settings2
 	} from '@lucide/svelte';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
@@ -40,6 +41,7 @@
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
+	import PlanPanel from '#lib/editor/PlanPanel.svelte';
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
@@ -411,6 +413,18 @@
 								</span>
 							</Button>{/snippet}
 					</Tip>
+					<Tip text={t('check.tip')}>
+						{#snippet trigger(tip)}<Button
+								variant="ghost"
+								size="icon-sm"
+								onclick={() => ed.run(undefined, true)}
+								disabled={empty}
+								{...tip}
+								aria-label={t('Check run')}
+							>
+								<ListChecks />
+							</Button>{/snippet}
+					</Tip>
 				{/if}
 				{#if published}
 					<Tip text={ed.wf?.active ? t('active.on.hint') : t('active.off.hint')}>
@@ -465,6 +479,7 @@
 
 			</div>
 		{/if}
+		<PlanPanel />
 
 		{#if mobile.current}
 			<div class="relative min-h-0 flex-1">

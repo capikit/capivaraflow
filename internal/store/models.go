@@ -100,6 +100,7 @@ type executionRow struct {
 	Graph         domain.Graph   `bun:",type:json"`
 	TriggerData   map[string]any `bun:",type:json"`
 	StartNode     string         `bun:",notnull,type:varchar(64),default:''"`
+	CheckRun      bool           `bun:"check_run,notnull"`
 	Error         string         `bun:",notnull,type:text"`
 	CreatedBy     string         `bun:",notnull,type:varchar(64),default:''"`
 	CreatedAt     time.Time      `bun:",notnull"`
@@ -121,6 +122,7 @@ type nodeRunRow struct {
 	FinishedAt    *time.Time               `bun:",nullzero"`
 	DurationMs    int64                    `bun:",notnull,default:0"`
 	Logs          []domain.LogLine         `bun:",type:json"`
+	CheckPart     string                   `bun:"check_part,notnull,type:varchar(16)"`
 }
 
 type credentialRow struct {

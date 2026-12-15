@@ -54,7 +54,7 @@ remote host. The client never follows a redirect to another host with the token.
 | `login`, `logout` | connect, forget the saved login |
 | `list workflows\|executions\|projects\|connections\|tables\|apps\|applications\|routes\|jobs\|types` | `--project`, `--workflow`, `--failed`, `--limit`, `-o table\|json\|yaml` |
 | `show workflow NAME`, `show execution ID`, `show table NAME` | details, or a data table's rows; `-o json\|yaml` |
-| `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout` |
+| `run WORKFLOW` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) |
 | `logs EXECUTION` | each step; `--step NAME` for its full input and output, `-f` to follow |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind application\|route\|job NAME` | the workflow, app or infrastructure resource as a YAML file (`-o file`) |
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`) and jobs (`job:`) images (`image:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |

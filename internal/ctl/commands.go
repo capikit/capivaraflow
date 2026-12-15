@@ -714,6 +714,62 @@ type execution struct {
 	StartedAt  *time.Time `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`
 	NodeRuns   []nodeRun  `json:"nodeRuns"`
+	Check      bool       `json:"check,omitempty"`
+	Plan       []planStep `json:"plan,omitempty"`
+}
+
+// planStep is what one step of a check run would do (domain.PlanStep).
+type planStep struct {
+	NodeName string `json:"nodeName"`
+	Status   string `json:"status"`
+	Changes  []struct {
+		Action string `json:"action"`
+		Target string `json:"target"`
+		Detail string `json:"detail"`
+	} `json:"changes,omitempty"`
+	Unchanged int    `json:"unchanged,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// printPlan shows a check run the way "terraform plan" or "ansible
+// --check" would: what would change, step by step, then the totals.
+func printPlan(ex execution) {
+	fmt.Fprintf(os.Stderr, "Check run %s: %s. Nothing was changed.\n", ex.ID, ex.Status)
+	if ex.Error != "" {
+		fmt.Fprintf(os.Stderr, "Error: %s\n", ex.Error)
+	}
+	changes, skipped := 0, 0
+	for _, st := range ex.Plan {
+		switch st.Status {
+		case "change":
+			fmt.Printf("%s\n", st.NodeName)
+			for _, c := range st.Changes {
+				line := "  ~ " + c.Action
+				if c.Target != "" {
+					line += "  " + c.Target
+				}
+				if c.Detail != "" {
+					line += "  (" + c.Detail + ")"
+				}
+				fmt.Println(line)
+				changes++
+			}
+			if st.Unchanged > 0 {
+				fmt.Printf("  = %d already as asked\n", st.Unchanged)
+			}
+		case "none":
+			fmt.Printf("%s\n  = already as asked\n", st.NodeName)
+		case "skipped":
+			fmt.Printf("%s\n  ? not run: it changes things and cannot say what beforehand\n", st.NodeName)
+			skipped++
+		case "error":
+			fmt.Printf("%s\n  ! %s\n", st.NodeName, st.Error)
+		}
+	}
+	if len(ex.Plan) == 0 {
+		fmt.Println("No step of this workflow changes anything.")
+	}
+	fmt.Printf("\nPlan: %d to change, %d not checked.\n", changes, skipped)
 }
 
 func finished(status string) bool {
@@ -727,17 +783,23 @@ func (c *Client) execution(ctx context.Context, id string) (execution, error) {
 
 func runCmd() *cobra.Command {
 	var data, dataFile, output string
-	var noWait bool
+	var noWait, check bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use:   "run WORKFLOW",
 		Short: "Run a workflow and show what each step did",
 		Long: `Runs the workflow's current draft, as the Run button does, waits for it to
 finish and shows each step. The command fails when the execution fails, so it
-can gate a CI job. Data for the trigger comes from --data or --data-file.`,
+can gate a CI job. Data for the trigger comes from --data or --data-file.
+
+With --check nothing is changed: steps that only read run as usual, steps
+that manage containers, applications, jobs or send HTTP calls say what they
+would do, and other steps with side effects are not run. The plan is shown
+instead of the result.`,
 		Example: `  llmflow ctl run "Daily report"
   llmflow ctl run "New customer" --data '{"email": "ana@example.com"}'
-  llmflow ctl run "Import" --data-file input.json --no-wait`,
+  llmflow ctl run "Import" --data-file input.json --no-wait
+  llmflow ctl run "Deploy the shop" --check        # what would change`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -764,6 +826,9 @@ can gate a CI job. Data for the trigger comes from --data or --data-file.`,
 				}
 				body["triggerData"] = td
 			}
+			if check {
+				body["check"] = true
+			}
 			var started struct {
 				ExecutionID string `json:"executionId"`
 			}
@@ -783,6 +848,8 @@ can gate a CI job. Data for the trigger comes from --data or --data-file.`,
 				if err := render(output, ex, nil); err != nil {
 					return err
 				}
+			} else if ex.Check {
+				printPlan(ex)
 			} else {
 				printResult(ex)
 			}
@@ -795,6 +862,7 @@ can gate a CI job. Data for the trigger comes from --data or --data-file.`,
 	cmd.Flags().StringVar(&data, "data", "", "trigger data, a JSON object")
 	cmd.Flags().StringVar(&dataFile, "data-file", "", "file with the trigger data (- for standard input)")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "start it and print the execution id")
+	cmd.Flags().BoolVar(&check, "check", false, "change nothing and show what the run would change")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
 	return cmd

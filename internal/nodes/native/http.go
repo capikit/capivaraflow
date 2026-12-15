@@ -19,7 +19,7 @@ import (
 
 func httpRequest() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "http.request", DisplayName: "HTTP call", Category: "http", Icon: "globe", Risk: nodes.RiskWrite,
+		Type: "http.request", DisplayName: "HTTP call", Category: "http", Icon: "globe", Risk: nodes.RiskWrite, Check: true,
 		Description: "Calls any REST API or web page.",
 		Credentials: []string{"httpBearer", "httpHeader", "httpBasic", "httpQuery"},
 		Params: []nodes.ParamSpec{
@@ -103,6 +103,12 @@ func httpRequest() nodes.Node {
 			switch credType {
 			case "httpQuery":
 				q.Set(credString(cred, "name"), credString(cred, "value"))
+			}
+			if m := strings.ToUpper(method); c.Check() && m != "" && m != http.MethodGet && m != http.MethodHead && m != http.MethodOptions {
+				// Reading goes ahead in a check run; a call that may change
+				// something on the other side is only announced. The address
+				// is shown without its query, which may hold a key.
+				return []domain.Item{{"url": u.Scheme + "://" + u.Host + u.Path, "method": m, "changed": true, "action": m + " request"}}, nil
 			}
 			u.RawQuery = q.Encode()
 			req, err := http.NewRequestWithContext(c.Ctx(), method, u.String(), body)

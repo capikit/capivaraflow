@@ -111,6 +111,12 @@ parameter can take its language from a sibling parameter (`languageFrom`), and
 switching language swaps in that language's starter code (`languageDefaults`)
 unless the user already wrote their own.
 
+The check button beside *Test run* starts a check run (`ed.run(undefined, true)`).
+When the execution shown is one, `lib/editor/PlanPanel.svelte` sits under the top bar:
+how many changes a real run would make, each step with what it would do (actions are
+translated through `plan.action.*`), the steps that could not be checked, and *Run for
+real*. Clicking a step's name selects it on the canvas.
+
 ## Updates and errors
 
 - `internal/ui` serves `index.html` and `_app/version.json` with `no-cache` and build chunks

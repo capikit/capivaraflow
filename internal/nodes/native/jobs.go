@@ -15,7 +15,7 @@ import (
 // Infrastructure page) and, by default, waits for it to finish.
 func jobNode() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "job.run", DisplayName: "Run job", Category: "infra", Icon: "play", Risk: nodes.RiskWrite,
+		Type: "job.run", DisplayName: "Run job", Category: "infra", Icon: "play", Risk: nodes.RiskWrite, Check: true,
 		Description: "Runs one of this workspace's jobs (a container that works until it finishes) and passes on its result.",
 		Params: []nodes.ParamSpec{
 			{Name: "job", Label: "Job", Type: nodes.TString, Placeholder: "render-video", Required: true,
@@ -53,6 +53,9 @@ func jobNode() nodes.Node {
 			env, err := keyValues(c, "env", i)
 			if err != nil {
 				return nil, err
+			}
+			if c.Check() {
+				return []domain.Item{{"job": j.Name, "image": j.Image, "changed": true, "action": "run"}}, nil
 			}
 			wait, _ := c.Bool("wait", i)
 			var run domain.JobRun
