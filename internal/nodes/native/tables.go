@@ -209,8 +209,11 @@ func tableQuery() nodes.Node {
 			{Name: "limit", Label: "At most", Type: nodes.TNumber, Default: 100, ShowIf: map[string][]string{"operation": {"rows"}}},
 			{Name: "perItem", Label: "Once per input item", Type: nodes.TBoolean, NoExpr: true,
 				Description: "Off: one query, with the first item's values in the conditions."},
+			{Name: "output", Label: "Give the rows as", Type: nodes.TOptions, Default: "items", NoExpr: true, ShowIf: map[string][]string{"operation": {"rows"}},
+				Options:     []nodes.Option{{Value: "items", Label: "One item per row"}, {Value: "list", Label: "One item with the list"}},
+				Description: "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty."},
 		},
-		AgentHints: `Outputs one item per row (operation rows), or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
+		AgentHints: `With output "list" the step always gives ONE item {"rows":[...],"count":n}, also when nothing matches: use it when the next steps must run even with no row (a chat history that may be empty: {{ $json.rows.map(r => r.role + ": " + r.content).join("\n") }}). Otherwise: Outputs one item per row (operation rows), and with no row the steps after it do not run; or {"value"} / one {"group","value"} per group for count/sum/avg/min/max. Filter values may use expressions. Runs once (perItem off, the default) or once per input item (perItem on, e.g. a lookup per item).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {
@@ -256,6 +259,13 @@ func tableQuery() nodes.Node {
 		}
 		if err != nil {
 			return nil, err
+		}
+		if op == "rows" && str(c.Raw("output")) == "list" {
+			rows := make([]any, len(out))
+			for i, r := range out {
+				rows[i] = map[string]any(r)
+			}
+			return nodes.Main([]domain.Item{{"rows": rows, "count": len(rows)}}), nil
 		}
 		return nodes.Main(out), nil
 	})

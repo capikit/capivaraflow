@@ -3298,5 +3298,21 @@
   "A chat ID; empty accepts every chat that writes to the bot.": [
     "Um ID de chat; vazio aceita qualquer chat que escreva para o bot.",
     "Un ID de chat; vacío acepta cualquier chat que escriba al bot."
+  ],
+  "Give the rows as": [
+    "Entregar as linhas como",
+    "Entregar las filas como"
+  ],
+  "One item per row": [
+    "Um item por linha",
+    "Un elemento por fila"
+  ],
+  "One item with the list": [
+    "Um item com a lista",
+    "Un elemento con la lista"
+  ],
+  "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
+    "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
+    "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
   ]
 }
