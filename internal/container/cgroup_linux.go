@@ -128,3 +128,39 @@ func (cg *cgroups) remove(id string) {
 	}
 	_ = os.Remove(filepath.Join(cg.base, "c-"+id[:12]))
 }
+
+// read takes a reading of a container's group: cpu.stat usage_usec,
+// memory.current minus the inactive file cache, and the limits set on it.
+func (cg *cgroups) read(id string) (rawUsage, bool) {
+	if cg.base == "" || len(id) < 12 {
+		return rawUsage{}, false
+	}
+	dir := filepath.Join(cg.base, "c-"+id[:12])
+	f, err := os.Open(filepath.Join(dir, "cpu.stat"))
+	if err != nil {
+		return rawUsage{}, false
+	}
+	cpu := parseFlatKeyed(f)
+	f.Close()
+	usec, ok := cpu["usage_usec"]
+	if !ok {
+		return rawUsage{}, false
+	}
+	raw := rawUsage{cpuUsec: usec}
+	if b, err := os.ReadFile(filepath.Join(dir, "memory.current")); err == nil {
+		cur, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+		var stat map[string]uint64
+		if f, err := os.Open(filepath.Join(dir, "memory.stat")); err == nil {
+			stat = parseFlatKeyed(f)
+			f.Close()
+		}
+		raw.memory = workingSet(cur, stat)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "memory.max")); err == nil {
+		raw.memLimit, _ = strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64) // "max": 0
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "cpu.max")); err == nil {
+		raw.cpuLimit = parseCPUMax(string(b))
+	}
+	return raw, true
+}

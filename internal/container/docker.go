@@ -259,3 +259,28 @@ func (d Docker) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	}
 	return res.ExitCode, nil
 }
+
+// dockerUsage keeps the previous CPU readings of Docker containers (the
+// engine value is copied around, so the samples live here).
+var dockerUsage usageSampler
+
+// Usage measures running containers with the daemon's one-shot stats.
+// Limits are not reported: Docker gives the host's memory when there is none.
+func (d Docker) Usage(ctx context.Context, ids []string) ([]Usage, error) {
+	names := map[string]string{}
+	var measured []string
+	for _, id := range ids {
+		info, err := d.Inspect(ctx, id)
+		if err == nil && info.Running() {
+			names[info.ID] = info.Name
+			measured = append(measured, info.ID)
+		}
+	}
+	return dockerUsage.measure(ctx, measured, names, func(id string) (rawUsage, bool) {
+		st, err := d.C.ContainerStats(ctx, id)
+		if err != nil {
+			return rawUsage{}, false
+		}
+		return rawUsage{cpuUsec: st.CPUNanos / 1000, memory: st.Memory}, true
+	}), nil
+}

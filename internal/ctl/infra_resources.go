@@ -337,6 +337,7 @@ they are "application:" (see: llmflow ctl explain application).`,
 		Example: `  llmflow infra apps
   llmflow infra apps status web --wait
   llmflow infra apps scale web 3
+  llmflow infra apps top
   llmflow infra apps logs web --tail 50
   llmflow infra apps get web > web.yaml`,
 		Args: cobra.NoArgs,
@@ -376,6 +377,7 @@ they are "application:" (see: llmflow ctl explain application).`,
 		appScaleCmd(),
 		appHistoryCmd(),
 		appRollbackCmd(),
+		topCmd(true),
 	)
 	return cmd
 }

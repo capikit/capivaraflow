@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"llmflow/internal/container"
 	"llmflow/internal/domain"
 	"llmflow/internal/events"
 	"llmflow/internal/jobs"
@@ -44,6 +45,13 @@ type Manager struct {
 	// Recorder keeps the event history of applications, jobs and routes;
 	// nil lists none.
 	Recorder *events.Recorder
+
+	// Engine runs the containers (usage, image collection); nil when
+	// containers are unavailable.
+	Engine container.Engine
+	// ImageGC is the automatic image collection policy.
+	ImageGC ImageGC
+	imageGC imageGCState
 }
 
 // Result says what an apply did.

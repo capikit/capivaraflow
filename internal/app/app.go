@@ -201,7 +201,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	sch := scheduler.New(st, eng, log)
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
-	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec}
+	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
+		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval}}
+	if n, ok := ctrs.(*container.Native); ok && n != nil {
+		n.BeforePull = im.BeforePull(log)
+	}
 	if err := st.FailBuildingImages(context.Background()); err != nil {
 		log.Warn("image builds", "err", err)
 	}
@@ -253,6 +257,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.Log.Warn("backups are not scheduled", "error", err)
 	}
 	defer a.Backups.Stop()
+	a.Infra.StartImageGC(ctx, a.Log)
 
 	closing := make(chan struct{})
 	handler := a.Routes.Wrap(api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,

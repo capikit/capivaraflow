@@ -182,7 +182,21 @@ export interface ContainerInfo {
 	engine: string; limited: boolean; note?: string;
 }
 export interface ContainerLog { time: string; stream: string; text: string }
-export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string }
+export interface ImageInfo { id: string; tags: string[]; sizeMb: number; created: string; lastUsed?: string; inUse?: boolean }
+/** What a running container uses now (GET /infra/usage); cpuPercent 100 is one core. */
+export interface ContainerUsage {
+	id: string; name: string; cpuPercent: number; memoryBytes: number; memoryLimitBytes?: number; cpuLimit?: number;
+}
+/** An application's copies summed. */
+export interface AppUsage {
+	id: string; name: string; replicas: number; cpuPercent: number; memoryBytes: number; memoryLimitBytes?: number;
+}
+export interface UsageReport { available: boolean; note?: string; containers: ContainerUsage[]; applications: AppUsage[] }
+/** POST /images/prune. */
+export interface PruneResult {
+	removed: { id: string; tags: string[]; sizeMb: number; lastUsed: string }[];
+	freedMb: number; diskBefore: number; diskAfter: number; skipped?: string;
+}
 /** An image llmflow builds, used as local/<name>. */
 export interface ImageBuild {
 	id: string; projectId: string; name: string; recipe?: string; dockerfile?: string;

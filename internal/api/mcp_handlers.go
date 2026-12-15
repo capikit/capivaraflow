@@ -129,7 +129,7 @@ func mcpTools() []mcpTool {
 			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
 		{Name: "list_infra", Title: "List applications, routes and jobs", Annotations: read,
-			Description: "Lists the workspace's infrastructure: applications (with ready copies), routes (address and target) and jobs (schedule and last run).",
+			Description: "Lists the workspace's infrastructure: applications (with ready copies and their CPU and memory use), routes (address and target) and jobs (schedule and last run).",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "get_infra", Title: "Get an application, route or job as YAML", Annotations: read,
 			Description: "Returns an application, route or job as its YAML file, ready to change and apply again.",
@@ -526,14 +526,31 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if err := c.call("GET", c.wsPath("/jobs"), nil, &jobs); err != nil {
 			return "", err
 		}
+		// What the applications use now, when the engine can measure it.
+		var usage struct {
+			Applications []struct {
+				Name        string  `json:"name"`
+				CPUPercent  float64 `json:"cpuPercent"`
+				MemoryBytes int64   `json:"memoryBytes"`
+			} `json:"applications"`
+		}
+		used := map[string]string{}
+		if c.call("GET", c.wsPath("/infra/usage"), nil, &usage) == nil {
+			for _, u := range usage.Applications {
+				used[u.Name] = fmt.Sprintf("cpu %.0f%%, memory %.0f MB", u.CPUPercent, float64(u.MemoryBytes)/(1<<20))
+			}
+		}
 		for _, x := range apps {
 			if st, ok := x["status"].(map[string]any); ok {
 				x["ready"] = fmt.Sprintf("%v/%v", st["ready"], st["desired"])
 				x["restarts"], x["lastError"] = st["restarts"], st["lastError"]
 			}
+			if u, ok := used[fmt.Sprint(x["name"])]; ok {
+				x["usage"] = u
+			}
 		}
 		return jsonText(map[string]any{
-			"applications": pick(apps, []string{"name", "image", "replicas", "stopped", "ready", "restarts", "lastError"}),
+			"applications": pick(apps, []string{"name", "image", "replicas", "stopped", "ready", "restarts", "lastError", "usage"}),
 			"routes":       pick(routes, []string{"name", "host", "path", "service", "port", "app", "stripPath", "tls", "tlsStatus"}),
 			"jobs":         pick(jobs, []string{"name", "image", "schedule", "paused", "running", "nextRun", "lastRun"}),
 		}), nil

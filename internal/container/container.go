@@ -237,6 +237,11 @@ type ImageInfo struct {
 	Tags    []string  `json:"tags"`
 	SizeMB  float64   `json:"sizeMb"`
 	Created time.Time `json:"created"`
+	// LastUsed is when a container last started from the image (or when it
+	// was stored); the built-in engine only.
+	LastUsed *time.Time `json:"lastUsed,omitempty"`
+	// InUse says a container (running or not) was made from it.
+	InUse bool `json:"inUse,omitempty"`
 }
 
 // SplitLogs separates the streams of a run.

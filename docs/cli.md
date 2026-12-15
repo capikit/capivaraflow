@@ -291,6 +291,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
 | `infra apps history NAME` | the application's revisions (`GET /services/{id}/revisions`): number (`*` current), when, who, source (form, cli, yaml, workflow, assistant, restart, rollback, auto-rollback), rollout state, image, what changed; `-o json\|yaml` with each full definition |
 | `infra apps rollback NAME [--to N]` | bring back an earlier revision (default the one before) as a new revision (`POST /services/{id}/rollback {"revision": N}`); copies and stopped state stay; `--wait` |
+| `infra apps top` | CPU (percent of one core) and memory each running application uses, its copies summed (`GET /infra/usage`); needs cgroups delegated to llmflow or the Docker engine; `-o json\|yaml` |
 | `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
 | `infra apps describe NAME` | like `kubectl describe`: the definition (image, copies, ports, volumes, checks, limits), the live state (each copy, ports, last error) and the last 30 events, oldest first (`GET /services/{id}`, `GET /services/{id}/events`) |
 | `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
@@ -303,9 +304,10 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra jobs stop NAME [RUN]` | stop the runs in progress (or one) |
 | `infra jobs pause\|resume NAME` | keep the schedule from starting runs, or let it again |
 | `infra jobs describe NAME` | the definition, the last 5 runs and the last 30 events (`GET /jobs/{id}/events`) |
-| `infra events` | the workspace's events (`GET /infra/events`): last seen, type, reason, object, count, message, oldest first; `--warnings`, `--kind application\|job\|route`, `--limit`, `-o json\|yaml`; `-w`/`--watch` keeps printing new and updated events (polls with `?since=`) |
+| `infra events` | the workspace's events (`GET /infra/events`): last seen, type, reason, object, count, message, oldest first; `--warnings`, `--kind application\|job\|route\|image`, `--limit`, `-o json\|yaml`; `-w`/`--watch` keeps printing new and updated events (polls with `?since=`) |
 | `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
 | `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`; the built-in engine keeps the last 3 files of 10 MiB, older lines are dropped), stop (the image's `STOPSIGNAL`, else SIGTERM, then a kill after 10 seconds), start, remove |
+| `infra containers top` | CPU and memory of each running container, with its limits |
 | `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on (no interactive terminal) |
 | `infra images` | the server's images (shared by every workspace) |
 | `infra images pull IMAGE` | download an image |
@@ -314,6 +316,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
 | `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |
 | `infra images rm IMAGE` | remove an image (instance administrators) |
+| `infra images prune` | remove every image no container uses and no application, job or image definition names (instance administrators; `POST /images/prune`). The server also does it on its own, least recently used first, when the disk is above `containers.image_gc_high` |
 | `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
 | `infra networks` | the workspace's networks, with each container's address |
 

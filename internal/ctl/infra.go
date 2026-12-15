@@ -36,12 +36,14 @@ Applications, routes, jobs and images can also be kept as YAML files:
 "llmflow ctl explain application".`,
 		Example: `  llmflow infra apps
   llmflow infra apps status web --wait
+  llmflow infra apps top
   llmflow infra jobs run backup --wait
   llmflow infra apply -f web.yaml
   llmflow infra containers
   llmflow infra containers logs web-1a2b
   llmflow infra images build -t video-tools ./video
   llmflow infra images pull python:3.12-slim
+  llmflow infra images prune
   llmflow infra volumes
   llmflow infra networks`,
 		Annotations:  annotations,
@@ -114,7 +116,7 @@ func containersCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&all, "all", "a", false, "also stopped containers")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(containerLogsCmd(), containerExecCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd())
+	cmd.AddCommand(containerLogsCmd(), containerExecCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd(), topCmd(false))
 	return cmd
 }
 
@@ -337,7 +339,7 @@ Images llmflow builds are named local/NAME and can be kept as definitions
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd(),
+	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imagePruneCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd(),
 		imageStopBuildCmd(), imageRemoveBuildCmd())
 	return cmd
 }
