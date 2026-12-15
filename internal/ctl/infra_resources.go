@@ -363,6 +363,7 @@ they are "application:" (see: capi ctl explain application).`,
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	cmd.AddCommand(appShellCmd())
 	cmd.AddCommand(
 		getCmd("application", "Print an application as YAML (or JSON with its state)", func(ctx context.Context, c *Client, n string) (any, error) {
 			return c.service(ctx, n)

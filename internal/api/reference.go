@@ -198,6 +198,7 @@ var reference = []endpoint{
 	{"Containers", "GET", "/workspaces/{ws}/containers", "view", "containers"},
 	{"Containers", "DELETE", "/workspaces/{ws}/containers/{cid}", "edit", "remove a container"},
 	{"Containers", "POST", "/workspaces/{ws}/containers/{cid}/exec", "edit", "run a command in a container {cmd, env, stdin, user, workDir}"},
+	{"Containers", "GET", "/workspaces/{ws}/containers/{cid}/shell", "edit", "a terminal in a running container, over a WebSocket: first a text message {cmd (none: a shell), user, rows, cols}; then binary messages are the keys typed and the screen, text {type: resize, rows, cols} follows the window, and the server ends with {type: exit, code} or {type: error, message}. Not for read-only keys; closed after 30 minutes with nothing typed"},
 	{"Containers", "GET", "/workspaces/{ws}/containers/{cid}/logs", "view", "logs of a container"},
 	{"Containers", "POST", "/workspaces/{ws}/containers/{cid}/{action:stop|start}", "edit", "stop or start a container"},
 	{"Containers", "GET", "/workspaces/{ws}/image-builds", "view", "saved image definitions"},

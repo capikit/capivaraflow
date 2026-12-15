@@ -9,8 +9,7 @@
 		ScrollText,
 		Server,
 		Square,
-		Trash2
-	} from '@lucide/svelte';
+		Trash2, SquareTerminal } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -37,14 +36,19 @@
 		projects,
 		usage = null,
 		reload,
-		onlogs
+		onlogs,
+		onshell
 	}: {
 		services: ServiceView[] | null;
 		projects: ParamOption[];
 		usage?: UsageReport | null;
 		reload: () => unknown;
 		onlogs: (title: string, path: string) => void;
+		onshell: (title: string, container: string) => void;
 	} = $props();
+
+	// The copy a terminal opens in: the first one running.
+	const running = (s: ServiceView) => s.status.replicas?.find((r) => r.state === 'running');
 
 	// The connections env values and files can come from, and the registry
 	// logins images can be pulled with (names only).
@@ -163,6 +167,11 @@
 									<DropdownMenu.Item onclick={() => edit(s)}>
 										<Pencil />{t('Edit')}
 									</DropdownMenu.Item>
+									{#if running(s)}
+										<DropdownMenu.Item onclick={() => onshell(s.name, running(s)!.id)}>
+											<SquareTerminal />{t('Terminal')}
+										</DropdownMenu.Item>
+									{/if}
 									<DropdownMenu.Item
 										onclick={() =>
 											act(

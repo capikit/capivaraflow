@@ -309,6 +309,10 @@ sheet) drawing `SpecForm`, the same field specs and `ParamField` controls that s
 app blocks use. `lib/infra/resources.ts` holds each resource's fields and the
 conversion between the resource and the form values (tested with `bun test`).
 Shared actions with toasts and confirmations are in `lib/infra/actions.ts`.
+`TerminalSheet` is a terminal in a running container (the Terminal item of an
+application's menu and the button of a running container, for people who may edit): an
+xterm.js screen joined to `GET /containers/{id}/shell` by a WebSocket that lives only
+while the sheet is open.
 
 ## The tour for new people
 

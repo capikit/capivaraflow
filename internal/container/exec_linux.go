@@ -29,6 +29,8 @@ type execRequest struct {
 	WorkDir string   `json:"workDir,omitempty"`
 	UID     int      `json:"uid"`
 	GID     int      `json:"gid"`
+	// TTY: the three files are one terminal, which becomes the command's own.
+	TTY bool `json:"tty,omitempty"`
 }
 
 var (
@@ -72,6 +74,14 @@ func serveExec(c *net.UnixConn, cfg initConfig, raw string, fds []int) {
 		wd = "/"
 	}
 	attr := &syscall.SysProcAttr{Setpgid: true}
+	if req.TTY {
+		// A session of its own with the terminal as its controlling one, so
+		// the shell has job control and Ctrl-C reaches what runs in it.
+		attr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+		if !hasEnv(env, "TERM") {
+			env = append(env, "TERM=xterm-256color")
+		}
+	}
 	if req.UID != 0 || req.GID != 0 {
 		attr.Credential = &syscall.Credential{Uid: uint32(req.UID), Gid: uint32(req.GID), Groups: []uint32{}, NoSetGroups: !cfg.MappedIDs}
 	}
@@ -106,6 +116,15 @@ func serveExec(c *net.UnixConn, cfg initConfig, raw string, fds []int) {
 	case <-gone:
 		_ = syscall.Kill(-proc.Pid, syscall.SIGKILL)
 	}
+}
+
+func hasEnv(env []string, key string) bool {
+	for _, kv := range env {
+		if strings.HasPrefix(kv, key+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeEnv(base, extra []string) []string {
@@ -155,7 +174,7 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	if len(e.Cmd) == 0 {
 		return -1, errors.New("give a command to run")
 	}
-	req := execRequest{Cmd: e.Cmd, WorkDir: e.WorkDir}
+	req := execRequest{Cmd: e.Cmd, WorkDir: e.WorkDir, TTY: e.TTY}
 	for k, v := range e.Env {
 		req.Env = append(req.Env, k+"="+v)
 	}
@@ -163,6 +182,9 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 		return -1, err
 	}
 	raw, _ := json.Marshal(req)
+	if e.TTY {
+		return n.execTTY(ctx, c, raw, e)
+	}
 
 	inR, inW, err := os.Pipe()
 	if err != nil {
@@ -234,6 +256,11 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 		outR.Close()
 		errR.Close()
 	}
+	return execAnswer(ctx, c, line, rerr)
+}
+
+// execAnswer reads how init says the command ended.
+func execAnswer(ctx context.Context, c *native, line string, rerr error) (int, error) {
 	if ctx.Err() != nil {
 		return -1, ctx.Err()
 	}

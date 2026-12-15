@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Box, Play, ScrollText, Square, Trash2 } from '@lucide/svelte';
+	import { Box, Play, ScrollText, Square, SquareTerminal, Trash2 } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import type { ContainerInfo, ContainerUsage, UsageReport } from '#lib/types.js';
@@ -19,12 +19,14 @@
 		containers,
 		usage = null,
 		reload,
-		onlogs
+		onlogs,
+		onshell
 	}: {
 		containers: ContainerInfo[] | null;
 		usage?: UsageReport | null;
 		reload: () => unknown;
 		onlogs: (title: string, path: string) => void;
+		onshell: (title: string, container: string) => void;
 	} = $props();
 
 	const roles: Record<string, string> = { service: 'Application', job: 'Job', code: 'Code run' };
@@ -76,6 +78,21 @@
 			</Button>
 		{/snippet}
 	</Tip>
+	{#if can('edit') && c.state === 'running'}
+		<Tip text={t('Terminal')}>
+			{#snippet trigger(tip)}
+				<Button
+					{...tip}
+					size="icon-sm"
+					variant="ghost"
+					aria-label={t('Terminal')}
+					onclick={() => onshell(c.name, c.id)}
+				>
+					<SquareTerminal />
+				</Button>
+			{/snippet}
+		</Tip>
+	{/if}
 	{#if can('edit') && !managed(c)}
 		{#if c.state === 'running'}
 			<Tip text={t('Stop')}>

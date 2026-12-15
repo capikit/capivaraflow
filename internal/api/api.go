@@ -344,6 +344,7 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/logs", s.need(domain.ActView, s.containerLogs))
 					r.Post("/{action:stop|start}", s.need(domain.ActEdit, s.containerAction))
 					r.Post("/exec", s.need(domain.ActEdit, s.execContainer))
+					r.Get("/shell", s.need(domain.ActEdit, s.shellContainer))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteContainer))
 				})
 				r.Get("/networks", s.need(domain.ActView, s.listNetworks))

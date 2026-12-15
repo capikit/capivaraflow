@@ -308,6 +308,10 @@ it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on w
 - people: workflow create/edit/save/move/delete, publish, activate, restore, run, stop;
   projects and folders; connections; members; sign-in;
 - the assistant: each change it applies to a workflow and each run it starts;
+- terminals opened in containers (`infra.container.shell`: who, which container, the
+  command and user asked for; what is typed is not recorded). A terminal needs the edit
+  role, is refused to read-only keys and to pages of another origin, and closes after
+  30 minutes with nothing typed;
 - workflows: every infrastructure change a node makes (`infra.*`: containers created,
   recreated, started, stopped, removed, commands executed, images pulled, networks and
   volumes created or removed, SSH and local shell commands). Nodes call

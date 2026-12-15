@@ -304,6 +304,15 @@ services) through `container.Engine`. Two implementations, picked by `container_
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
+  **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` over a WebSocket,
+  `capi infra apps shell`, `capi infra containers exec -it`, the Terminal button of the
+  Infrastructure page): the engine opens a pseudo-terminal, keeps the master and sends
+  init the other end as the command's three files; init starts the command as the leader
+  of a new session with that terminal as its controlling one, so a shell has job control
+  and Ctrl-C reaches what runs in it. The WebSocket carries keys and the screen as binary
+  messages and window sizes as text. It needs the edit role, refuses read-only keys and
+  pages of another origin, is audited (`infra.container.shell`) and closes after 30
+  minutes with nothing typed. Built-in engine only.
   **Signals and stopping** (`init_linux.go`, `signals/`): init passes every signal it
   gets to the workload's process alone, as tini (`docker --init`) and catatonit
   (`podman --init`) do, so a daemon's master decides what its workers get (nginx's

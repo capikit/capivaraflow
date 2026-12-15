@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -549,4 +550,58 @@ func TestSignalsReachWorkloadOnly(t *testing.T) {
 	if string(b) != "terminated\n" || got.ExitCode != 128+15 {
 		t.Fatalf("the child saw %q; the workload ended with %d", b, got.ExitCode)
 	}
+}
+
+// A command run with a terminal has one of the size asked for, leads its
+// own session, gets what is typed and gives its exit code.
+func TestExecWithATerminal(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := n.Run(ctx, Spec{Name: "box", Image: "test/app:1", Cmd: []string{"/bin/app", "serve", "8080"}}); err != nil {
+		t.Fatal(err)
+	}
+	inR, inW := io.Pipe()
+	var out lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		code, err := n.Exec(ctx, "box", ExecSpec{Cmd: []string{"/bin/app", "tty"}, TTY: true, Rows: 30, Cols: 100, Stdin: inR, Stdout: &out})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- code
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), "terminal:") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(out.String(), "terminal: true 30x100 session leader: true") {
+		t.Fatalf("first line: %q", out.String())
+	}
+	_, _ = inW.Write([]byte("hello\r"))
+	select {
+	case code := <-done:
+		if code != 3 || !strings.Contains(out.String(), "got: hello") {
+			t.Fatalf("code %d, output %q", code, out.String())
+		}
+	case <-ctx.Done():
+		t.Fatalf("the command did not end; output %q", out.String())
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

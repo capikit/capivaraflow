@@ -174,20 +174,37 @@ func containerLogsCmd() *cobra.Command {
 func containerExecCmd() *cobra.Command {
 	var env []string
 	var workDir, user string
+	var tty, interactive bool
 	cmd := &cobra.Command{
 		Use:   "exec CONTAINER -- COMMAND [ARGS...]",
 		Short: "Run a command inside a running container",
 		Long: `Run a command inside a running container, in its files and network, and
 print what it writes. The command exits with the command's exit code. Input
-piped to capivaraflow is passed to the command; there is no interactive terminal.`,
+piped to capivaraflow is passed to the command. With -it the command gets a
+terminal joined to this one, as a shell or an editor needs (keys go as they
+are typed; closed after 30 minutes with nothing typed).`,
 		Example: `  capi infra containers exec web-1a2b -- ls -la /app
   capi infra containers exec db-9f3c -u postgres -- psql -c 'select 1'
-  echo 'print(1+1)' | capi infra containers exec tools-1 -- python3 -`,
+  echo 'print(1+1)' | capi infra containers exec tools-1 -- python3 -
+  capi infra containers exec -it web-1a2b -- sh`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
 				return err
+			}
+			if tty {
+				if workDir != "" || len(env) > 0 {
+					return errors.New("-t does not take --workdir or --env; set them in the shell")
+				}
+				code, err := c.terminal(cmd.Context(), args[0], args[1:], user)
+				if err != nil {
+					return err
+				}
+				if code != 0 {
+					os.Exit(code)
+				}
+				return nil
 			}
 			body := map[string]any{"cmd": args[1:], "workDir": workDir, "user": user}
 			if len(env) > 0 {
@@ -241,6 +258,8 @@ piped to capivaraflow is passed to the command; there is no interactive terminal
 	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, KEY=VALUE (repeatable)")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in (default: the container's)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
+	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "give the command a terminal joined to this one")
+	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "keep input open (implied by -t; here so that -it works)")
 	return cmd
 }
 

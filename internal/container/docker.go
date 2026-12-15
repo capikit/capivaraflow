@@ -244,6 +244,9 @@ func (d Docker) RemoveVolume(ctx context.Context, name string) error {
 
 // Exec runs a command in a running container (no stdin through Docker).
 func (d Docker) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
+	if e.TTY {
+		return -1, fmt.Errorf("a terminal in a container needs capivaraflow's built-in engine")
+	}
 	if e.Stdin != nil {
 		return -1, fmt.Errorf("sending input to a command needs capivaraflow's built-in engine")
 	}

@@ -36,6 +36,7 @@
 	import ContainersPanel from '#lib/infra/ContainersPanel.svelte';
 	import ImagesPanel from '#lib/infra/ImagesPanel.svelte';
 	import LogsSheet from '#lib/infra/LogsSheet.svelte';
+	import TerminalSheet from '#lib/infra/TerminalSheet.svelte';
 	import QuotaBar from '#lib/infra/QuotaBar.svelte';
 	import { fail } from '#lib/infra/actions.js';
 
@@ -69,6 +70,7 @@
 	let projects = $state<ParamOption[]>([]);
 	let apps = $state<ParamOption[]>([]);
 	let logs = $state({ open: false, title: '', path: '' });
+	let shell = $state({ open: false, title: '', container: '' });
 	let loads = $state(0);
 
 	const serviceOptions = $derived((services ?? []).map((s) => ({ value: s.name, label: s.name })));
@@ -105,6 +107,8 @@
 		return () => clearInterval(timer);
 	});
 	const showLogs = (title: string, path: string) => (logs = { open: true, title, path });
+	const showShell = (title: string, container: string) =>
+		(shell = { open: true, title, container });
 </script>
 
 <svelte:head><title>{t('Infrastructure')} · capivaraflow</title></svelte:head>
@@ -153,7 +157,7 @@
 				</Tabs.List>
 			</div>
 			<Tabs.Content value="services" class="mt-5">
-				<ServicesPanel {services} {projects} {usage} reload={load} onlogs={showLogs} />
+				<ServicesPanel {services} {projects} {usage} reload={load} onlogs={showLogs} onshell={showShell} />
 			</Tabs.Content>
 			<Tabs.Content value="routes" class="mt-5">
 				<RoutesPanel {routes} {projects} services={serviceOptions} {apps} reload={load} />
@@ -165,7 +169,7 @@
 				<VolumesPanel {volumes} reload={load} />
 			</Tabs.Content>
 			<Tabs.Content value="containers" class="mt-5">
-				<ContainersPanel {containers} {usage} reload={load} onlogs={showLogs} />
+				<ContainersPanel {containers} {usage} reload={load} onlogs={showLogs} onshell={showShell} />
 			</Tabs.Content>
 			<Tabs.Content value="images" class="mt-5">
 				<ImagesPanel {images} {builds} volumes={volumeOptions} reload={load} />
@@ -175,3 +179,4 @@
 </div>
 
 <LogsSheet bind:open={logs.open} title={logs.title} path={logs.path} />
+<TerminalSheet bind:open={shell.open} title={shell.title} container={shell.container} />

@@ -67,6 +67,13 @@ type ExecSpec struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	Stderr io.Writer
+	// TTY gives the command a terminal of its own, as a shell needs: what it
+	// writes, errors included, comes out of Stdout, and keys typed into Stdin
+	// reach it as they are (Ctrl-C, arrows). Rows and Cols are the terminal's
+	// first size; each {rows, cols} sent on Resize changes it.
+	TTY        bool
+	Rows, Cols uint16
+	Resize     <-chan [2]uint16
 }
 
 // Execer runs commands in running containers. It returns the exit code.

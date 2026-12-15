@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/andybalholm/cascadia v1.3.3
 	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
+	github.com/coder/websocket v1.8.16
 	github.com/dop251/goja v0.0.0-20261211211448-69b1258aead8
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-sql-driver/mysql v1.11.0

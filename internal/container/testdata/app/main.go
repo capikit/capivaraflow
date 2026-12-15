@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"net"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 func main() {
@@ -106,6 +108,12 @@ func main() {
 		}
 	case "exit":
 		os.Exit(7)
+	case "tty": // says whether it has a terminal and its size, then echoes one line typed into it
+		rows, cols, err := termSize()
+		fmt.Printf("terminal: %v %dx%d session leader: %v\n", err == nil, rows, cols, sessionLeader())
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Printf("got: %s\n", strings.TrimSpace(line))
+		os.Exit(3)
 	case "exists": // exists <file>: exit code 1 when it is missing (a health check)
 		if _, err := os.Stat(os.Args[2]); err != nil {
 			os.Exit(1)
@@ -216,4 +224,19 @@ func main() {
 			fmt.Println(line)
 		}
 	}
+}
+
+// termSize asks the terminal on stdin for its size; an error means stdin is
+// not a terminal.
+func termSize() (rows, cols uint16, err error) {
+	var ws struct{ Row, Col, X, Y uint16 }
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, 0, syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&ws))); e != 0 {
+		return 0, 0, e
+	}
+	return ws.Row, ws.Col, nil
+}
+
+func sessionLeader() bool {
+	sid, _, _ := syscall.Syscall(syscall.SYS_GETSID, 0, 0, 0)
+	return int(sid) == os.Getpid()
 }
