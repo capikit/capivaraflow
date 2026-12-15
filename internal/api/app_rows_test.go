@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"llmflow/internal/auth"
 	"llmflow/internal/domain"
 )
 
@@ -114,4 +116,46 @@ pages:
 	}
 	out := ctlOK(t, "tables", "rows", "ls", "products")
 	has(t, out, "Chair", "150", "70", "Hidden", "-5", "Table", "300")
+}
+
+// The first-visit tour is remembered per account.
+func TestWelcomedIsKept(t *testing.T) {
+	f := ctlServer(t)
+	// The profile is changed by the person, signed in, not by an API key.
+	cookie := "welcome-session"
+	if err := f.st.CreateSession(t.Context(), auth.HashToken(cookie), f.admin.ID, "test", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	me := func(method, body string) map[string]any {
+		t.Helper()
+		req, _ := http.NewRequest(method, f.server+"/api/v1/auth/me", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "llmflow")
+		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s /auth/me: %d", method, res.StatusCode)
+		}
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		if u, ok := out["user"].(map[string]any); ok {
+			return u
+		}
+		return out
+	}
+	if me("GET", "")["welcomed"] != false {
+		t.Fatal("a new account starts as already welcomed")
+	}
+	me("PATCH", `{"welcomed":true}`)
+	if u := me("GET", ""); u["welcomed"] != true || u["name"] != "Admin" {
+		t.Fatalf("after the tour: %v", u)
+	}
+	me("PATCH", `{"name":"Ana"}`)
+	if u := me("GET", ""); u["welcomed"] != true || u["name"] != "Ana" {
+		t.Fatalf("changing the name lost it: %v", u)
+	}
 }

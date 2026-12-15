@@ -21,7 +21,8 @@
 		LayoutDashboard,
 		PanelLeftClose,
 		PanelLeftOpen,
-		UserRound
+		UserRound,
+		Compass
 	} from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
@@ -32,6 +33,8 @@
 	import Logo from '../Logo.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import { updates } from '#lib/update/updates.svelte.js';
+	import Welcome from '#lib/welcome/Welcome.svelte';
+	import { welcome, welcomeIfNew } from '#lib/welcome/welcome.svelte.js';
 
 	let { children } = $props();
 
@@ -45,6 +48,8 @@
 		if ((await setup).needed) return goto('/setup', { replaceState: true });
 		await sess;
 		if (session.user?.isAdmin) updates.load();
+		// A first visit starts with the tour (not over a page opened directly in an editor).
+		if (!inEditor) welcomeIfNew();
 	});
 
 	// Sections. Layers (each with its wire colour) come first; the tools that
@@ -204,6 +209,7 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onclick={() => goto('/settings#profile')}><UserRound />{t('Profile and password')}</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => (welcome.open = true)}><Compass />{t('Tour of llmflow')}</DropdownMenu.Item>
 				<DropdownMenu.Item onclick={toggleMode}>
 					{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
 					{mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
@@ -434,3 +440,4 @@
 {/if}
 
 <AskDialogs />
+<Welcome />

@@ -60,7 +60,7 @@ var reference = []endpoint{
 	{"Account", "POST", "/auth/login", "public", "sign in; sets the session cookie"},
 	{"Account", "POST", "/auth/logout", "signedIn", "sign out"},
 	{"Account", "GET", "/auth/me", "signedIn", "the signed-in user"},
-	{"Account", "PATCH", "/auth/me", "person", "change your name, language or password"},
+	{"Account", "PATCH", "/auth/me", "person", "change your name, language or password, or mark the first-visit tour as seen (welcomed)"},
 	{"Workspaces", "GET", "/workspaces", "signedIn", "workspaces you belong to"},
 	{"Workspaces", "POST", "/workspaces", "signedIn", "create a workspace {name}"},
 	{"Workspaces", "GET", "/workspaces/{ws}/audit", "manageMembers", "audit log"},

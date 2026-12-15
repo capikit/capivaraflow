@@ -20,6 +20,7 @@ type userRow struct {
 	PasswordHash  string    `bun:",notnull,type:varchar(255)"`
 	IsAdmin       bool      `bun:",notnull,default:false"`
 	Locale        string    `bun:",notnull,type:varchar(16),default:'en'"`
+	Welcomed      bool      `bun:",notnull,default:false"`
 	CreatedAt     time.Time `bun:",notnull"`
 }
 

@@ -168,6 +168,7 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name            *string `json:"name"`
 		Locale          *string `json:"locale"`
+		Welcomed        *bool   `json:"welcomed"`
 		CurrentPassword string  `json:"currentPassword"`
 		NewPassword     string  `json:"newPassword"`
 	}
@@ -180,6 +181,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Locale != nil {
 		u.Locale = *in.Locale
+	}
+	if in.Welcomed != nil {
+		u.Welcomed = *in.Welcomed
 	}
 	if in.NewPassword != "" {
 		if !auth.CheckPassword(u.PasswordHash, in.CurrentPassword) {

@@ -12,7 +12,7 @@ import (
 
 func (r *userRow) toDomain() domain.User {
 	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash,
-		IsAdmin: r.IsAdmin, Locale: r.Locale, CreatedAt: r.CreatedAt}
+		IsAdmin: r.IsAdmin, Locale: r.Locale, Welcomed: r.Welcomed, CreatedAt: r.CreatedAt}
 }
 
 // CountUsers returns how many users exist (0 means setup is pending).
@@ -77,7 +77,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 func (s *Store) UpdateUser(ctx context.Context, u domain.User) error {
 	_, err := s.db.NewUpdate().Model((*userRow)(nil)).
 		Set("name = ?", u.Name).Set("locale = ?", u.Locale).
-		Set("is_admin = ?", u.IsAdmin).Set("password_hash = ?", u.PasswordHash).
+		Set("is_admin = ?", u.IsAdmin).Set("password_hash = ?", u.PasswordHash).Set("welcomed = ?", u.Welcomed).
 		Where("id = ?", u.ID).Exec(ctx)
 	return err
 }

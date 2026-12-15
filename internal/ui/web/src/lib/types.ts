@@ -1,5 +1,5 @@
 export type Role = 'owner' | 'admin' | 'editor' | 'viewer';
-export interface User { id: string; email: string; name: string; isAdmin: boolean; locale: string; createdAt: string }
+export interface User { id: string; email: string; name: string; isAdmin: boolean; locale: string; welcomed: boolean; createdAt: string }
 export interface Invite { id: string; label: string; createdAt: string; expiresAt: string; usedAt?: string; usedBy?: string }
 export interface Workspace { id: string; name: string; role: Role; createdAt?: string; system?: boolean }
 export interface Position { x: number; y: number }

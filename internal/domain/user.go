@@ -4,13 +4,16 @@ import "time"
 
 // User is a person who can sign in.
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	Name         string    `json:"name"`
-	PasswordHash string    `json:"-"`
-	IsAdmin      bool      `json:"isAdmin"`
-	Locale       string    `json:"locale"`
-	CreatedAt    time.Time `json:"createdAt"`
+	ID           string `json:"id"`
+	Email        string `json:"email"`
+	Name         string `json:"name"`
+	PasswordHash string `json:"-"`
+	IsAdmin      bool   `json:"isAdmin"`
+	Locale       string `json:"locale"`
+	// Welcomed: the person has seen (or skipped) the tour shown on the
+	// first visit.
+	Welcomed  bool      `json:"welcomed"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Workspace groups workflows, credentials and conversations.

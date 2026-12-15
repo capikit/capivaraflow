@@ -263,3 +263,13 @@ app blocks use. `lib/infra/resources.ts` holds each resource's fields and the
 conversion between the resource and the form values (tested with `bun test`).
 Shared actions with toasts and confirmations are in `lib/infra/actions.ts`.
 
+## The tour for new people
+
+`lib/welcome/Welcome.svelte` is a dialog of six steps (what llmflow is, automations, data
+and apps, infrastructure, the assistant, where to begin), each drawn with the product's
+own pieces and its layer's wire colour. The app layout opens it on a person's first visit
+(`user.welcomed` is false; never over an editor) and the account menu opens it again
+("Tour of llmflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
+is per account, not per browser. The last step offers what the person can actually do:
+connect an AI provider (workspace admins, when there is none), create a first automation
+(editors) or just look around. Texts are `welcome.*` in `dict.ts`.
