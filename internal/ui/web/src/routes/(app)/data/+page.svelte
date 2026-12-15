@@ -605,7 +605,7 @@
 					<Input
 						id="table-name"
 						bind:value={newName}
-						placeholder="quotes"
+						placeholder={t('table.example')}
 						required
 						autocomplete="off"
 					/>

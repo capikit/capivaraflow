@@ -52,7 +52,7 @@
 		</div>
 		<div class="grid gap-2">
 			<Label for="ws">{t('Workspace name')}</Label>
-			<Input id="ws" placeholder="Ops" bind:value={f.workspace} />
+			<Input id="ws" placeholder={t('setup.ws.example')} bind:value={f.workspace} />
 		</div>
 		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 		<Button type="submit" size="lg" disabled={busy}>{t('Create account')}</Button>

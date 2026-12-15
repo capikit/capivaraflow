@@ -18,7 +18,10 @@
 		Settings,
 		Ellipsis,
 		Database,
-		LayoutDashboard
+		LayoutDashboard,
+		PanelLeftClose,
+		PanelLeftOpen,
+		UserRound
 	} from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
@@ -51,6 +54,8 @@
 		href: string;
 		label: string;
 		short?: string;
+		/** dict key of a one-line description, shown in the tooltip */
+		desc: string;
 		icon: any;
 		layer?: string;
 		match: (p: string) => boolean;
@@ -59,6 +64,7 @@
 		{
 			href: '/',
 			label: 'Automations',
+			desc: 'nav.flow.d',
 			icon: Workflow,
 			layer: 'flow',
 			match: (p) => p === '/' || p.startsWith('/project/')
@@ -66,6 +72,7 @@
 		{
 			href: '/data',
 			label: 'Data',
+			desc: 'nav.data.d',
 			icon: Database,
 			layer: 'data',
 			match: (p) => p.startsWith('/data')
@@ -73,6 +80,7 @@
 		{
 			href: '/apps',
 			label: 'Apps',
+			desc: 'nav.apps.d',
 			icon: LayoutDashboard,
 			layer: 'apps',
 			match: (p) => p.startsWith('/apps')
@@ -80,6 +88,7 @@
 		{
 			href: '/infra',
 			label: 'Infrastructure',
+			desc: 'nav.infra.d',
 			short: 'Infra',
 			icon: Server,
 			layer: 'infra',
@@ -88,18 +97,21 @@
 		{
 			href: '/executions',
 			label: 'Executions',
+			desc: 'nav.executions.d',
 			icon: History,
 			match: (p) => p.startsWith('/executions')
 		},
 		{
 			href: '/credentials',
 			label: 'Connections',
+			desc: 'nav.connections.d',
 			icon: Plug,
 			match: (p) => p.startsWith('/credentials')
 		},
 		{
 			href: '/settings',
 			label: 'Settings',
+			desc: 'nav.settings.d',
 			icon: Settings,
 			match: (p) => p.startsWith('/settings')
 		}
@@ -113,6 +125,15 @@
 	const inEditor = $derived(
 		page.url.pathname.startsWith('/workflow/') || /^\/apps\/[^/]+\/edit$/.test(page.url.pathname)
 	);
+	// The rail is either narrow (icons) or wide (icons and names); the choice
+	// is kept per browser. Without one, wide screens start wide.
+	let wide = $state(
+		localStorage.getItem('llmflow.rail') ? localStorage.getItem('llmflow.rail') === 'wide' : window.innerWidth >= 1024
+	);
+	function toggleRail() {
+		wide = !wide;
+		localStorage.setItem('llmflow.rail', wide ? 'wide' : 'narrow');
+	}
 	const workspace = $derived(session.workspaces.find((w) => w.id === session.wsId));
 
 	async function logout() {
@@ -129,32 +150,63 @@
 	);
 </script>
 
-{#snippet userMenu()}
+{#snippet userMenu(inRail: boolean)}
 	<DropdownMenu.Root>
-		<DropdownMenu.Trigger
-			class="rounded-md focus-visible:outline-2"
-			aria-label={session.user?.name}
+		{#if inRail}
+			<!-- The rail: the whole row (who and which workspace) opens the menu. -->
+			<DropdownMenu.Trigger
+				aria-label={session.user?.name}
+				class="flex w-full min-w-0 items-center gap-2.5 rounded-md p-2 text-left whitespace-nowrap transition-colors hover:bg-accent focus-visible:outline-2 data-[state=open]:bg-accent"
+			>
+				{@render avatar()}
+				<span class="min-w-0 flex-1 transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">
+					<span class="block truncate text-sm font-medium">{session.user?.name}</span>
+					<span class="block truncate text-xs text-muted-foreground">{workspace?.name}</span>
+				</span>
+				<ChevronsUpDown class="size-4 shrink-0 text-muted-foreground transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}" />
+			</DropdownMenu.Trigger>
+		{:else}
+			<DropdownMenu.Trigger class="rounded-md focus-visible:outline-2" aria-label={session.user?.name}>
+				{@render avatar()}
+			</DropdownMenu.Trigger>
+		{/if}
+		<!-- Narrow rail: beside the rail, never over it; phones: below the bar. -->
+		<DropdownMenu.Content
+			side={!inRail ? 'bottom' : wide ? 'top' : 'right'}
+			align={!inRail ? 'end' : wide ? 'start' : 'end'}
+			sideOffset={!inRail ? 6 : wide ? 8 : 18}
+			class={inRail && wide ? 'w-(--bits-dropdown-menu-anchor-width) min-w-56' : 'w-60'}
 		>
-			<Avatar.Root class="size-8 rounded-md">
-				<Avatar.Fallback
-					class="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground"
-				>
-					{initials}
-				</Avatar.Fallback>
-			</Avatar.Root>
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end" class="w-60">
 			<DropdownMenu.Group>
 				<DropdownMenu.Label class="font-normal">
 					<div class="font-medium">{session.user?.name}</div>
 					<div class="truncate text-xs text-muted-foreground">{session.user?.email}</div>
 				</DropdownMenu.Label>
 			</DropdownMenu.Group>
+			{#if session.workspaces.length > 1}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Group>
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger><ChevronsUpDown /><span class="flex-1 truncate">{workspace?.name}</span></DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent>
+							<DropdownMenu.Group>
+								{#each session.workspaces as w}
+									<DropdownMenu.Item onclick={() => switchWorkspace(w.id)}>
+										<span class="flex-1 truncate">{w.name}</span>
+										{#if w.id === session.wsId}<Check />{/if}
+									</DropdownMenu.Item>
+								{/each}
+							</DropdownMenu.Group>
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
+				</DropdownMenu.Group>
+			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
+				<DropdownMenu.Item onclick={() => goto('/settings#profile')}><UserRound />{t('Profile and password')}</DropdownMenu.Item>
 				<DropdownMenu.Item onclick={toggleMode}>
 					{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
-					{mode.current === 'dark' ? t('Light') : t('Dark')}
+					{mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
 				</DropdownMenu.Item>
 				<DropdownMenu.Sub>
 					<DropdownMenu.SubTrigger><Languages />{t('Language')}</DropdownMenu.SubTrigger>
@@ -176,6 +228,14 @@
 			</DropdownMenu.Group>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
+{/snippet}
+
+{#snippet avatar()}
+	<Avatar.Root class="size-8 shrink-0 rounded-md">
+		<Avatar.Fallback class="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
+			{initials}
+		</Avatar.Fallback>
+	</Avatar.Root>
 {/snippet}
 
 {#if inEditor}
@@ -214,13 +274,15 @@
 
 	{#snippet railLink(item: NavItem)}
 		{@const active = item.match(page.url.pathname)}
-		<Tip text={t(item.label)} side="right">
+		<!-- Narrow: the name and what the section is for; wide: the name is
+		     already there, so only what it is for. -->
+		<Tip text={wide ? t(item.desc) : `${t(item.label)}\n${t(item.desc)}`} side="right">
 			{#snippet trigger(tip)}<a
 					href={item.href}
 					aria-label={t(item.label)}
 					aria-current={active ? 'page' : undefined}
 					{...tip}
-					class="group/link relative flex h-10 items-center gap-3 rounded-md px-3 text-[15px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--node-shadow)] md:justify-center md:px-0 lg:justify-start lg:px-3"
+					class="group/link relative flex h-10 items-center gap-3 rounded-md px-[15px] text-[15px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--node-shadow)]"
 				>
 					{#if item.layer}
 						<!-- the layer's wire: a short coloured lead on the left edge -->
@@ -233,25 +295,25 @@
 						class="size-[18px] shrink-0"
 						style={item.layer && active ? `color: var(--layer-${item.layer})` : ''}
 					/>
-					<span class="truncate md:hidden lg:inline">{t(item.label)}</span>
+					<span class="truncate transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t(item.label)}</span>
 				</a>{/snippet}
 		</Tip>
 	{/snippet}
 
 	<div class="flex h-dvh overflow-hidden">
 		<!-- Tablets and up: a rail on the left (icons only until there is room for labels). -->
+		<!-- Collapsing only changes the width: icons keep a fixed inset (centred in
+		     the narrow rail) and names fade, so nothing moves while it animates. -->
 		<aside
-			class="hidden w-[68px] shrink-0 flex-col border-r bg-background px-2.5 py-3 md:flex lg:w-60"
+			class="hidden shrink-0 flex-col overflow-hidden border-r bg-background px-2.5 py-3 transition-[width] duration-200 motion-reduce:transition-none md:flex {wide ? 'w-60' : 'w-[68px]'}"
 		>
 			<a
 				href="/"
-				class="mb-5 flex h-9 items-center gap-2.5 px-1.5 md:justify-center lg:justify-start"
+				class="mb-5 flex h-9 items-center gap-2.5 px-2 whitespace-nowrap"
 				aria-label="llmflow"
 			>
 				<Logo class="size-8 shrink-0" />
-				<span class="font-display text-[19px] font-semibold tracking-tight md:hidden lg:inline">
-					llmflow
-				</span>
+				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">llmflow</span>
 			</a>
 			<nav class="grid gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
@@ -261,9 +323,21 @@
 				{#each tools as item}{@render railLink(item)}{/each}
 			</nav>
 			<div class="flex-1"></div>
-			<div class="flex items-center gap-2 border-t pt-3 md:flex-col lg:flex-row">
-				{@render userMenu()}
-				<div class="hidden min-w-0 flex-1 lg:block">{@render workspaceSwitch(false)}</div>
+			<Tip text={wide ? t('Collapse sidebar') : t('Expand sidebar')} side="right">
+				{#snippet trigger(tip)}<button
+						{...tip}
+						onclick={toggleRail}
+						aria-label={wide ? t('Collapse sidebar') : t('Expand sidebar')}
+						aria-expanded={wide}
+						class="mb-2 flex h-9 items-center gap-3 rounded-md px-[15px] text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					>
+						{#if wide}<PanelLeftClose class="size-[18px] shrink-0" />{:else}<PanelLeftOpen class="size-[18px] shrink-0" />{/if}<span
+							class="truncate transition-opacity duration-200 motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t('Collapse')}</span
+						>
+					</button>{/snippet}
+			</Tip>
+			<div class="border-t pt-3">
+				{@render userMenu(true)}
 			</div>
 		</aside>
 
@@ -276,7 +350,7 @@
 				</a>
 				<div class="min-w-0 flex-1"></div>
 				{@render workspaceSwitch(true)}
-				{@render userMenu()}
+				{@render userMenu(false)}
 			</header>
 			{#if updates.notice && !page.url.pathname.startsWith('/settings')}
 				<div
@@ -315,7 +389,7 @@
 			<!-- Phones: the main sections in a bottom bar, within thumb reach. -->
 			<nav
 				class="grid shrink-0 grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
-				aria-label="Main"
+				aria-label={t('Main sections')}
 			>
 				{#each phoneBar as item}
 					{@const active = item.match(page.url.pathname)}

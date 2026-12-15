@@ -103,17 +103,20 @@
 									<Item.Media variant="icon" class="text-layer-apps">
 										<LayoutDashboard />
 									</Item.Media>
-									<Item.Content class="min-w-0">
-										<Item.Title class="truncate">{a.name}</Item.Title>
+									<Item.Content class="min-w-32 flex-1">
+										<Item.Title class="block w-full truncate">{a.name}</Item.Title>
 										<Item.Description class="truncate">
 											/apps/{a.slug} · {t('{n} blocks', { n: blocks(a) })} · {relTime(a.updatedAt)}
 										</Item.Description>
 									</Item.Content>
 									<Item.Actions>
-										<Badge variant={a.access === 'public' ? 'default' : 'secondary'}>
-											{#if a.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t(
-													'Members only'
-												)}{/if}
+										<!-- Phones: the access is the icon alone, so the name keeps its room. -->
+										<Badge
+											variant={a.access === 'public' ? 'default' : 'secondary'}
+											aria-label={a.access === 'public' ? t('Public') : t('Members only')}
+										>
+											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Public')}</span>{:else}<Lock
+												/><span class="hidden sm:inline">{t('Members only')}</span>{/if}
 										</Badge>
 										<Tip text={t('Open app')}>
 											{#snippet trigger(tip)}<a

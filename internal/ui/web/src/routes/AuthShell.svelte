@@ -54,8 +54,8 @@
 					<rect width="180" height="64" rx="12" fill="var(--card)" stroke="var(--agent)" stroke-width="1.5" />
 					<rect x="14" y="16" width="32" height="32" rx="8" fill="var(--cat-communication)" opacity=".14" />
 					<circle cx="30" cy="32" r="6" fill="var(--cat-communication)" />
-					<text x="58" y="29" font-size="11.5" font-weight="600" fill="var(--foreground)">Alert the team</text>
-					<text x="58" y="45" font-size="9.5" fill="var(--agent-foreground)">added by the assistant</text>
+					<text x="58" y="29" font-size="11.5" font-weight="600" fill="var(--foreground)">{t('auth.art.step')}</text>
+					<text x="58" y="45" font-size="9.5" fill="var(--agent-foreground)">{t('auth.art.by')}</text>
 				</g>
 			</svg>
 		</div>

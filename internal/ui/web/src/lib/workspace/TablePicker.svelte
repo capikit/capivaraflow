@@ -34,7 +34,7 @@
 			list={listId}
 			disabled={readonly}
 			{value}
-			placeholder="quotes"
+			placeholder={t('table.example')}
 			autocomplete="off"
 			spellcheck="false"
 			onchange={(e) => onchange(e.currentTarget.value.trim())}

@@ -215,7 +215,7 @@
 							/>
 							<Input
 								class={cn(String(row.value ?? '').includes('{{') && exprCls)}
-								placeholder="value"
+								placeholder={t('value')}
 								disabled={readonly}
 								value={row.value ?? ''}
 								onchange={(e) => setRow(i, 'value', e.currentTarget.value)}

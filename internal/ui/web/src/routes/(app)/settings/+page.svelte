@@ -172,8 +172,10 @@
 
 <svelte:head><title>{t('Settings')} · llmflow</title></svelte:head>
 
-{#snippet section(title: string, body: string, content: import('svelte').Snippet)}
+{#snippet section(title: string, body: string, content: import('svelte').Snippet, id?: string)}
 	<section
+		{id}
+		class:scroll-mt-6={!!id}
 		class="grid gap-6 border-t py-10 first:border-t-0 first:pt-0 md:grid-cols-[220px_minmax(0,1fr)]"
 	>
 		<div>
@@ -378,7 +380,7 @@
 				</Field.Group>
 			</form>
 		{/snippet}
-		{@render section(t('Profile'), session.user?.email ?? '', profileForm)}
+		{@render section(t('Profile'), session.user?.email ?? '', profileForm, 'profile')}
 
 		{#snippet membersList()}
 			<ul class="divide-y rounded-xl border bg-card">

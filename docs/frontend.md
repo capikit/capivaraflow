@@ -22,7 +22,11 @@ src/
     Logo.svelte            the brand mark: four layer wires on a bus bar, amber lamp
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
-    (app)/+layout.svelte   top navigation bar; the editor route renders full screen
+    (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
+                           button and kept per browser; only the width animates, icons keep a
+                           fixed inset. Tooltips say what each section is for (nav.*.d). The
+                           account row opens the user menu (profile, mode, language, workspace,
+                           sign out). Phones: top bar and bottom bar. The editor renders full screen
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
