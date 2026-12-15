@@ -19,7 +19,7 @@ src/
     +layout.svelte         ModeWatcher (system light/dark)
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
-    Logo.svelte            the brand mark: four layer wires on a bus bar, amber lamp
+    Logo.svelte            the brand mark: "Lf" leaning forward, the f's bar in sky blue
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
@@ -130,13 +130,20 @@ real*. Clicking a step's name selects it on the canvas.
 
 ## Visual identity and tokens
 
-One identity, the control cabinet, with a light (default) and a dark mode:
-- galvanised grey plates (`--background`, `--card`), graphite ink (`--foreground`), and a
-  graphite primary button;
+One identity, the control cabinet, with a light (default) and a dark mode. No green
+(owner's choice): greys lean blue, and green only ever means "it worked" (`--success`).
+- brushed steel plates with a cool cast (`--background`, `--card`), night-blue ink
+  (`--foreground`), and a night-blue primary button;
 - **wire colours tell the layers apart** everywhere (navigation, palette, steps):
-  `--layer-flow` (automations, orange), `--layer-data` (teal), `--layer-apps` (violet),
-  `--layer-infra` (steel blue); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
-- `--agent` is the amber indicator lamp: only what the AI is doing uses it;
+  `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
+  `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
+- `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
+- the logo is "Lf" leaning forward on a night-blue tile, the f's bar in sky blue
+  (`routes/Logo.svelte`, drawn with `--primary`, `--primary-foreground` and
+  `--brand-accent` so it inverts in dark mode). `static/favicon.svg` and
+  `lib/assets/favicon.svg` are the same drawing with fixed colours (`#0b1220`,
+  `#38bdf8`); the PNG icons (`icon-192`, `icon-512`, `apple-touch-icon`) are
+  full-bleed squares made by `python3 scripts/render-icons.py static` (numpy only);
 - type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
   JetBrains Mono for code only;
 - radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and

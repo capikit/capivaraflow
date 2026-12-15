@@ -408,7 +408,7 @@
 							id="a-accent"
 							type="color"
 							class="w-14 p-1"
-							value={app.theme.accent || '#2f6f4f'}
+							value={app.theme.accent || '#0a84c6'}
 							onchange={(e) => {
 								app!.theme.accent = e.currentTarget.value;
 								changed();
