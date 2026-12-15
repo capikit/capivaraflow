@@ -51,7 +51,7 @@ func All() []nodes.Node {
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(), jobNode(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
-	}, tableNodes()...), sqlNodes()...)
+	}, append(tableNodes(), sshModules()...)...), sqlNodes()...)
 }
 
 // Credentials returns the credential types used by native nodes.

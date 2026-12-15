@@ -42,12 +42,11 @@ each infrastructure step would change), service install through `llmflow service
 ### 3. Workflows
 
 Done: triggers (manual, schedule, webhook, form, feed, called, error), flow control,
-data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command,
+data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
 containers, applications and jobs, Docker, AWX and Jenkins; code in any language in
 a container.
 
 - Many more specialist nodes.
-- Idempotent SSH modules: file/template, package, service, user, cron, firewall.
 - CI: git webhook trigger, build jobs, artifacts.
 - Drag and drop between folders; connections and variables scoped to a project.
 - Per-workflow packages for Code steps.

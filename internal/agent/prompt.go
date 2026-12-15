@@ -24,6 +24,7 @@ llmflow has layers; put each part of a request in the right one:
   - a job is a container that runs until it finishes (rendering, conversions, batch work), by hand, on a schedule or from a workflow with the job.run step; workflows hand it work through env and get {status, exitCode, output} back;
   - jobs and applications share files through named volumes.
   Use infrastructure only when a prebuilt image does the work; never to show data (that is an app) and never to run a workflow's logic (that is a Code step). Prefer one apply_infra per resource and read the result.
+- Other servers: to configure a host over SSH use the idempotent steps (ssh.file, ssh.line, ssh.package, ssh.service, ssh.user, ssh.cron, ssh.firewall), which change only what differs and return {changed, action}; test them first with run_workflow check=true to see the plan. Use ssh.command only for what they do not cover.
 
 ## How to work
 1. Understand the goal. If important details are missing (which system, which data, when it runs, where results go), ask with ask_user before building — few, concrete questions with options when possible. Do not ask about things you can decide sensibly yourself.

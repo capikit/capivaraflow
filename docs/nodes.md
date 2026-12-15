@@ -193,3 +193,18 @@ The `Descriptor.Source` field anticipates more node origins:
 - **mcp**: tools from external MCP servers.
 
 The engine treats all sources the same way. See [roadmap.md](roadmap.md).
+
+## SSH modules
+
+`internal/nodes/native/sshmodules.go` holds the steps that bring a host to a described
+state (`ssh.file`, `ssh.line`, `ssh.package`, `ssh.service`, `ssh.user`, `ssh.cron`,
+`ssh.firewall`). Each is an `sshModule`: its parameters, a `vars` function that validates
+them into shell variables, and a POSIX shell `body`. The program travels on the
+connection's standard input (`sh -s`, or `sudo -n sh -s`), never on a command line. The
+body uses three helpers: `change <action>` (something differs), `note <text>` (detail)
+and `run <command>` (skipped in a check run); its last line is the result. Every module
+returns `{host, name, changed, action, detail, output}` and sets `Check: true`, so a
+check run shows the plan. To add one, write the `sshModule`, list it in `sshModules()`,
+add its texts to `nodes.json` and a test that runs the body in a local shell with
+stand-in tools (`sshmodules_internal_test.go`). `ssh.firewall` and `ssh.user` are only
+tested by reading: they need root and the real tools.

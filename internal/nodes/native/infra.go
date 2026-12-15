@@ -48,16 +48,13 @@ func sshCommand() nodes.Node {
 				return nil, err
 			}
 			host, _ := c.String("host", i)
-			if host == "" {
-				host = credString(cred, "host")
-			}
 			res, err := runSSH(c.Ctx(), cred, host, cmd, timeout)
 			if err != nil {
 				return nil, err
 			}
-			c.Audit("infra.ssh.command", host, map[string]any{"command": truncate(cmd, 500), "exitCode": res["exitCode"]})
+			c.Audit("infra.ssh.command", str(res["host"]), map[string]any{"command": truncate(cmd, 500), "exitCode": res["exitCode"]})
 			if failOnErr && res["exitCode"].(int) != 0 {
-				return nil, fmt.Errorf("command exited with %d on %s: %s", res["exitCode"], host, truncate(res["stderr"].(string), 400))
+				return nil, fmt.Errorf("command exited with %d on %s: %s", res["exitCode"], res["host"], truncate(res["stderr"].(string), 400))
 			}
 			return []domain.Item{res}, nil
 		})
@@ -69,6 +66,29 @@ func sshCommand() nodes.Node {
 }
 
 func runSSH(ctx context.Context, cred map[string]any, host, command string, timeout time.Duration) (domain.Item, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client, host, err := dialSSH(ctx, cred, host)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	stdout, stderr, exit, err := sshExec(ctx, client, command, nil)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("command timed out on %s", host)
+		}
+		return nil, err
+	}
+	return domain.Item{"host": host, "stdout": stdout, "stderr": stderr, "exitCode": exit}, nil
+}
+
+// dialSSH connects with an SSH connection's login; host overrides the
+// connection's (host or host:port). It returns the host without the port.
+func dialSSH(ctx context.Context, cred map[string]any, host string) (*ssh.Client, string, error) {
+	if host == "" {
+		host = credString(cred, "host")
+	}
 	port := credString(cred, "port")
 	if port == "" || port == "0" {
 		port = "22"
@@ -88,7 +108,7 @@ func runSSH(ctx context.Context, cred map[string]any, host, command string, time
 			signer, err = ssh.ParsePrivateKey([]byte(key))
 		}
 		if err != nil {
-			return nil, fmt.Errorf("invalid private key: %w", err)
+			return nil, host, fmt.Errorf("invalid private key: %w", err)
 		}
 		auths = append(auths, ssh.PublicKeys(signer))
 	}
@@ -105,27 +125,32 @@ func runSSH(ctx context.Context, cred map[string]any, host, command string, time
 		}
 	}
 	cfg := &ssh.ClientConfig{User: credString(cred, "username"), Auth: auths, HostKeyCallback: hostKeyCb, Timeout: 15 * time.Second}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	d := net.Dialer{Timeout: 15 * time.Second}
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w", host, err)
+		return nil, host, fmt.Errorf("connect to %s: %w", host, err)
 	}
 	sc, chans, reqs, err := ssh.NewClientConn(conn, net.JoinHostPort(host, port), cfg)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("ssh handshake with %s: %w", host, err)
+		return nil, host, fmt.Errorf("ssh handshake with %s: %w", host, err)
 	}
-	client := ssh.NewClient(sc, chans, reqs)
-	defer client.Close()
+	return ssh.NewClient(sc, chans, reqs), host, nil
+}
+
+// sshExec runs one command on an open connection, with stdin when given,
+// until it ends or ctx does.
+func sshExec(ctx context.Context, client *ssh.Client, command string, stdin []byte) (string, string, int, error) {
 	sess, err := client.NewSession()
 	if err != nil {
-		return nil, err
+		return "", "", 0, err
 	}
 	defer sess.Close()
 	var stdout, stderr bytes.Buffer
 	sess.Stdout, sess.Stderr = &limitWriter{b: &stdout}, &limitWriter{b: &stderr}
+	if stdin != nil {
+		sess.Stdin = bytes.NewReader(stdin)
+	}
 	done := make(chan error, 1)
 	go func() { done <- sess.Run(command) }()
 	exit := 0
@@ -133,17 +158,16 @@ func runSSH(ctx context.Context, cred map[string]any, host, command string, time
 	case err := <-done:
 		if err != nil {
 			var ee *ssh.ExitError
-			if errors.As(err, &ee) {
-				exit = ee.ExitStatus()
-			} else {
-				return nil, err
+			if !errors.As(err, &ee) {
+				return "", "", 0, err
 			}
+			exit = ee.ExitStatus()
 		}
 	case <-ctx.Done():
 		_ = sess.Signal(ssh.SIGKILL)
-		return nil, fmt.Errorf("command timed out on %s", host)
+		return "", "", 0, ctx.Err()
 	}
-	return domain.Item{"host": host, "stdout": stdout.String(), "stderr": stderr.String(), "exitCode": exit}, nil
+	return stdout.String(), stderr.String(), exit, nil
 }
 
 type limitWriter struct{ b *bytes.Buffer }

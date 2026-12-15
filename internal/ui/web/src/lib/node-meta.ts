@@ -5,7 +5,8 @@ import {
 	Banknote, Puzzle, Database, Cloud, Calendar, FileText, Bell, ShoppingCart, Users, ChartLine, GitPullRequest,
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
 	Sheet, Braces, FilePlus, FileInput,
-	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss
+	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss,
+	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
@@ -14,6 +15,7 @@ const icons: Record<string, Component<any>> = {
 	'arrow-up-down': ArrowUpDown, 'circle-dashed': CircleDashed, clock: Clock, code: Code, filter: Filter,
 	'git-branch': GitBranch, globe: Globe, group: Group, hammer: Hammer, 'key-round': KeyRound, 'list-end': ListEnd,
 	mail: Mail, merge: Merge, 'message-square': MessageSquare, 'pen-line': PenLine, play: Play, send: Send,
+	'file-cog': FileCog, 'text-cursor-input': TextCursorInput, package: Package, activity: Activity, 'user-cog': UserCog, 'brick-wall': BrickWall,
 	server: Server, sparkles: Sparkles, split: Split, terminal: Terminal, timer: Timer, ungroup: Ungroup,
 	webhook: Webhook, workflow: Workflow, 'list-filter': ListFilter, layers: Layers, 'corner-down-right': CornerDownRight, network: Network, 'hard-drive': HardDrive,
 	// Data shaping and formats.

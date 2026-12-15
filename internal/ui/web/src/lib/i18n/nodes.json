@@ -51,6 +51,10 @@
     "Um trecho de caminho",
     "Un segmento de ruta"
   ],
+  "A regular expression. Empty: the line is added at the end when it is not there.": [
+    "Uma expressão regular. Vazio: a linha é acrescentada no fim quando não existe.",
+    "Una expresión regular. Vacío: la línea se añade al final cuando no existe."
+  ],
   "A table of this workspace's data (the Data page).": [
     "Uma tabela dos dados deste workspace (a página Dados).",
     "Una tabla de los datos de este espacio (la página Datos)."
@@ -94,6 +98,10 @@
   "AWX: launch job template": [
     "AWX: iniciar job template",
     "AWX: lanzar job template"
+  ],
+  "Absent": [
+    "Ausente",
+    "Ausente"
   ],
   "Accept loose quotes": [
     "Aceitar aspas soltas",
@@ -195,6 +203,14 @@
     "Permitir várias categorias",
     "Permitir varias categorías"
   ],
+  "Allowed": [
+    "Liberada",
+    "Permitida"
+  ],
+  "Also delete the home folder": [
+    "Apagar também a pasta pessoal",
+    "Borrar también la carpeta personal"
+  ],
   "Also rename by pattern": [
     "Também renomear por padrão",
     "También renombrar por patrón"
@@ -222,6 +238,10 @@
   "Amount": [
     "Quantidade",
     "Cantidad"
+  ],
+  "An address or network. Empty: from anywhere.": [
+    "Um endereço ou rede. Vazio: de qualquer lugar.",
+    "Una dirección o red. Vacío: desde cualquier lugar."
   ],
   "An attribute": [
     "Um atributo",
@@ -274,6 +294,10 @@
   "Ask for approval": [
     "Pedir aprovação",
     "Pedir aprobación"
+  ],
+  "At boot": [
+    "Na inicialização",
+    "Al arrancar"
   ],
   "At most": [
     "No máximo",
@@ -523,6 +547,10 @@
     "Contêineres na mesma rede se acessam pelo nome do contêiner.",
     "Los contenedores de la misma red se alcanzan por el nombre del contenedor."
   ],
+  "Content": [
+    "Conteúdo",
+    "Contenido"
+  ],
   "Content field": [
     "Campo do conteúdo",
     "Campo del contenido"
@@ -582,6 +610,10 @@
   "Cron expression": [
     "Expressão cron",
     "Expresión cron"
+  ],
+  "Crontab of": [
+    "Crontab de",
+    "Crontab de"
   ],
   "Current date and time": [
     "Data e hora atuais",
@@ -687,6 +719,10 @@
     "Volume Docker",
     "Volumen Docker"
   ],
+  "Does not start with the host": [
+    "Não inicia com o servidor",
+    "No se inicia con el servidor"
+  ],
   "Dot path of the content. Empty: the whole item (JSON and CSV) or nothing.": [
     "Caminho com pontos até o conteúdo. Vazio: o item inteiro (JSON e CSV) ou nada.",
     "Ruta con puntos al contenido. Vacío: el elemento entero (JSON y CSV) o nada."
@@ -774,6 +810,10 @@
   "Empty: hash, hmac, random, uuid or result.": [
     "Vazio: hash, hmac, random, uuid ou result.",
     "Vacío: hash, hmac, random, uuid o result."
+  ],
+  "Empty: the connection's user. Another user needs sudo.": [
+    "Vazio: o usuário da conexão. Outro usuário precisa de sudo.",
+    "Vacío: el usuario de la conexión. Otro usuario necesita sudo."
   ],
   "Empty: the object's single key, or root.": [
     "Vazio: a única chave do objeto, ou root.",
@@ -895,6 +935,10 @@
     "Tipo de arquivo",
     "Tipo de archivo"
   ],
+  "File with this content": [
+    "Arquivo com este conteúdo",
+    "Archivo con este contenido"
+  ],
   "Files": [
     "Arquivos",
     "Archivos"
@@ -918,6 +962,10 @@
   "Focus on decisions and deadlines.": [
     "Foque em decisões e prazos.",
     "Céntrate en decisiones y plazos."
+  ],
+  "Folder": [
+    "Pasta",
+    "Carpeta"
   ],
   "For an amount of time": [
     "Por um tempo",
@@ -983,6 +1031,10 @@
     "Ir para um endereço",
     "Ir a una dirección"
   ],
+  "Group": [
+    "Grupo",
+    "Grupo"
+  ],
   "Group and summarize": [
     "Agrupar e resumir",
     "Agrupar y resumir"
@@ -994,6 +1046,10 @@
   "Group into one": [
     "Agrupar em um",
     "Agrupar en uno"
+  ],
+  "Groups": [
+    "Grupos",
+    "Grupos"
   ],
   "Groups items by fields and computes totals, averages, counts and lists per group: one item out per group.": [
     "Agrupa itens por campos e calcula totais, médias, contagens e listas por grupo: um item de saída por grupo.",
@@ -1095,6 +1151,10 @@
     "Quantos itens passam pelas etapas do lote de cada vez (1 = um por um).",
     "Cuántos elementos pasan por los pasos del lote cada vez (1 = uno por uno)."
   ],
+  "How this entry is found again.": [
+    "É como esta entrada é encontrada de novo.",
+    "Así se vuelve a encontrar esta entrada."
+  ],
   "ISO 8601 (2026-03-01T14:30:00Z)": [
     "ISO 8601 (2026-03-01T14:30:00Z)",
     "ISO 8601 (2026-03-01T14:30:00Z)"
@@ -1146,6 +1206,14 @@
   "Input pattern": [
     "Padrão de entrada",
     "Patrón de entrada"
+  ],
+  "Installed": [
+    "Instalados",
+    "Instalados"
+  ],
+  "Installs or removes system packages with the host's own package manager.": [
+    "Instala ou remove pacotes do sistema com o gerenciador de pacotes do próprio servidor.",
+    "Instala o quita paquetes del sistema con el gestor de paquetes del propio servidor."
   ],
   "Instead of a result field.": [
     "Em vez de um campo de resultado.",
@@ -1255,6 +1323,18 @@
     "Manter os outros campos do item",
     "Conservar los demás campos del elemento"
   ],
+  "Keeps a file or folder on a host as described: its content, permissions and owner.": [
+    "Mantém um arquivo ou pasta num servidor como descrito: conteúdo, permissões e dono.",
+    "Mantiene un archivo o carpeta en un servidor como se describe: contenido, permisos y propietario."
+  ],
+  "Keeps a systemd service running or stopped, and on or off at boot.": [
+    "Mantém um serviço do systemd rodando ou parado, e ligado ou não na inicialização.",
+    "Mantiene un servicio de systemd en marcha o detenido, y activado o no al arrancar."
+  ],
+  "Keeps a user account on a host: its shell, groups and the SSH keys allowed to sign in.": [
+    "Mantém uma conta de usuário num servidor: shell, grupos e as chaves SSH que podem entrar.",
+    "Mantiene una cuenta de usuario en un servidor: shell, grupos y las claves SSH que pueden entrar."
+  ],
   "Keeps an application running on this server: N copies of an image on a stable port, restarted when they fail and updated without downtime.": [
     "Mantém uma aplicação rodando neste servidor: N cópias de uma imagem em uma porta fixa, reiniciadas quando falham e atualizadas sem parar o serviço.",
     "Mantiene una aplicación en marcha en este servidor: N copias de una imagen en un puerto estable, reiniciadas cuando fallan y actualizadas sin cortes."
@@ -1262,6 +1342,10 @@
   "Keeps line breaks, Markdown, HTML tags, placeholders, code and links as they are.": [
     "Mantém quebras de linha, Markdown, tags HTML, placeholders, código e links como estão.",
     "Conserva saltos de línea, Markdown, etiquetas HTML, marcadores, código y enlaces tal como están."
+  ],
+  "Keeps one entry in a user's crontab on a host, found again by its name.": [
+    "Mantém uma entrada no crontab de um usuário num servidor, encontrada de novo pelo nome.",
+    "Mantiene una entrada en el crontab de un usuario en un servidor, que se vuelve a encontrar por su nombre."
   ],
   "Keeps one item of each set of items that are the same, compared on all fields or on chosen ones.": [
     "Mantém um item de cada grupo de itens iguais, comparando todos os campos ou os escolhidos.",
@@ -1331,6 +1415,10 @@
     "Inicia um job template do AWX / Ansible Automation Platform e pode esperar por ele.",
     "Lanza un job template de AWX / Ansible Automation Platform y puede esperarlo."
   ],
+  "Leave as it is": [
+    "Deixar como está",
+    "Dejar como está"
+  ],
   "Leave empty to collect whole items.": [
     "Deixe vazio para juntar os itens inteiros.",
     "Déjalo vacío para reunir los elementos enteros."
@@ -1358,6 +1446,10 @@
   "Limit (hosts)": [
     "Limite (hosts)",
     "Límite (hosts)"
+  ],
+  "Line": [
+    "Linha",
+    "Línea"
   ],
   "List": [
     "Listar",
@@ -1418,6 +1510,10 @@
   "Make a file": [
     "Criar um arquivo",
     "Crear un archivo"
+  ],
+  "Makes sure a file has (or does not have) one line, without touching the rest of it.": [
+    "Garante que um arquivo tem (ou não tem) uma linha, sem mexer no resto.",
+    "Garantiza que un archivo tiene (o no tiene) una línea, sin tocar el resto."
   ],
   "Makes this workflow a reusable step: other workflows run it with the Call workflow block.": [
     "Torna este fluxo uma etapa reutilizável: outros fluxos o executam com o bloco Chamar fluxo.",
@@ -1534,6 +1630,10 @@
   "Name or id. For Run it identifies the container, so running again updates it instead of creating another.": [
     "Nome ou id. Em Executar ele identifica o contêiner, então executar de novo o atualiza em vez de criar outro.",
     "Nombre o id. En Ejecutar identifica el contenedor, así que ejecutar de nuevo lo actualiza en lugar de crear otro."
+  ],
+  "Needs sudo without a password for the connection's user.": [
+    "Precisa de sudo sem senha para o usuário da conexão.",
+    "Necesita sudo sin contraseña para el usuario de la conexión."
   ],
   "Network": [
     "Rede",
@@ -1655,6 +1755,10 @@
     "Só entradas publicadas depois de",
     "Solo entradas publicadas después de"
   ],
+  "Only from": [
+    "Somente de",
+    "Solo desde"
+  ],
   "Only inside": [
     "Só dentro de",
     "Solo dentro de"
@@ -1686,6 +1790,10 @@
   "Only when it fails": [
     "Só quando falhar",
     "Solo cuando falle"
+  ],
+  "Opens or closes a port in the host's firewall (ufw or firewalld).": [
+    "Abre ou fecha uma porta no firewall do servidor (ufw ou firewalld).",
+    "Abre o cierra un puerto en el firewall del servidor (ufw o firewalld)."
   ],
   "Operation": [
     "Operação",
@@ -1759,6 +1867,14 @@
     "Padrão de saída",
     "Patrón de salida"
   ],
+  "Owner": [
+    "Dono",
+    "Propietario"
+  ],
+  "Packages": [
+    "Pacotes",
+    "Paquetes"
+  ],
   "Paragraphs": [
     "Parágrafos",
     "Párrafos"
@@ -1782,6 +1898,10 @@
   "Passes items through unchanged. Useful as a placeholder or end marker.": [
     "Repassa os itens sem alteração. Útil para reservar um lugar ou marcar um fim.",
     "Deja pasar los elementos sin cambios. Útil para reservar un lugar o marcar un final."
+  ],
+  "PasswordAuthentication no": [
+    "PasswordAuthentication no",
+    "PasswordAuthentication no"
   ],
   "Path": [
     "Caminho",
@@ -1815,6 +1935,10 @@
     "Período",
     "Período"
   ],
+  "Permissions": [
+    "Permissões",
+    "Permisos"
+  ],
   "Placeholder": [
     "Texto de exemplo",
     "Texto de ejemplo"
@@ -1822,6 +1946,10 @@
   "Plain text": [
     "Texto simples",
     "Texto plano"
+  ],
+  "Port": [
+    "Porta",
+    "Puerto"
   ],
   "Ports": [
     "Portas",
@@ -1843,6 +1971,10 @@
     "Publica uma mensagem por um webhook de entrada.",
     "Publica un mensaje a través de un webhook entrante."
   ],
+  "Present": [
+    "Presente",
+    "Presente"
+  ],
   "Private (with internet)": [
     "Privada (com internet)",
     "Privada (con internet)"
@@ -1858,6 +1990,10 @@
   "Provider": [
     "Provedor",
     "Proveedor"
+  ],
+  "Public keys, one per line.": [
+    "Chaves públicas, uma por linha.",
+    "Claves públicas, una por línea."
   ],
   "Published ports": [
     "Portas publicadas",
@@ -1979,9 +2115,17 @@
     "Redirecionar para um endereço",
     "Redirigir a una dirección"
   ],
+  "Refresh the package list first": [
+    "Atualizar a lista de pacotes antes",
+    "Actualizar la lista de paquetes antes"
+  ],
   "Reject button": [
     "Botão de rejeitar",
     "Botón de rechazar"
+  ],
+  "Reloaded": [
+    "Recarregado",
+    "Recargado"
   ],
   "Remove": [
     "Remover",
@@ -2002,6 +2146,10 @@
   "Remove rows": [
     "Remover linhas",
     "Eliminar filas"
+  ],
+  "Removed": [
+    "Removidos",
+    "Quitados"
   ],
   "Removes the rows that match.": [
     "Remove as linhas que atendem às condições.",
@@ -2027,6 +2175,10 @@
     "Substituir por",
     "Reemplazar por"
   ],
+  "Replaces lines matching": [
+    "Substitui as linhas que casam com",
+    "Reemplaza las líneas que coinciden con"
+  ],
   "Required": [
     "Obrigatório",
     "Obligatorio"
@@ -2046,6 +2198,10 @@
   "Restart policy": [
     "Política de reinício",
     "Política de reinicio"
+  ],
+  "Restarted": [
+    "Reiniciado",
+    "Reiniciado"
   ],
   "Result as": [
     "Resultado como",
@@ -2079,6 +2235,10 @@
     "Linhas em que",
     "Filas donde"
   ],
+  "Rule removed": [
+    "Regra removida",
+    "Regla quitada"
+  ],
   "Rules": [
     "Regras",
     "Reglas"
@@ -2086,6 +2246,10 @@
   "Run (create or update)": [
     "Executar (criar ou atualizar)",
     "Ejecutar (crear o actualizar)"
+  ],
+  "Run as administrator (sudo)": [
+    "Rodar como administrador (sudo)",
+    "Ejecutar como administrador (sudo)"
   ],
   "Run as user": [
     "Executar como usuário",
@@ -2106,6 +2270,10 @@
   "Run once for each item": [
     "Executar uma vez para cada item",
     "Ejecutar una vez por cada elemento"
+  ],
+  "Running": [
+    "Rodando",
+    "En marcha"
   ],
   "Runs": [
     "Executa",
@@ -2159,13 +2327,49 @@
     "SHA-1 (legado)",
     "SHA-1 (heredado)"
   ],
+  "SSH keys allowed to sign in": [
+    "Chaves SSH que podem entrar",
+    "Claves SSH que pueden entrar"
+  ],
+  "SSH: file": [
+    "SSH: arquivo",
+    "SSH: archivo"
+  ],
+  "SSH: firewall rule": [
+    "SSH: regra de firewall",
+    "SSH: regla de firewall"
+  ],
+  "SSH: line in a file": [
+    "SSH: linha em um arquivo",
+    "SSH: línea en un archivo"
+  ],
+  "SSH: packages": [
+    "SSH: pacotes",
+    "SSH: paquetes"
+  ],
   "SSH: run command": [
     "SSH: executar comando",
     "SSH: ejecutar comando"
   ],
+  "SSH: scheduled command": [
+    "SSH: comando agendado",
+    "SSH: comando programado"
+  ],
+  "SSH: system service": [
+    "SSH: serviço do sistema",
+    "SSH: servicio del sistema"
+  ],
+  "SSH: user account": [
+    "SSH: conta de usuário",
+    "SSH: cuenta de usuario"
+  ],
   "Save the response as a file": [
     "Salvar a resposta como arquivo",
     "Guardar la respuesta como archivo"
+  ],
+  "Schedule": [
+    "Agenda",
+    "Horario"
   ],
   "Second": [
     "Segundo",
@@ -2351,6 +2555,14 @@
     "Inicia este fluxo quando uma execução de outro fluxo falha, se aquele fluxo indicar este como fluxo de erro nas configurações.",
     "Inicia este flujo cuando falla una ejecución de otro flujo, si ese flujo indica este como su flujo de error en su configuración."
   ],
+  "Starts with the host": [
+    "Inicia com o servidor",
+    "Se inicia con el servidor"
+  ],
+  "State": [
+    "Estado",
+    "Estado"
+  ],
   "Status code": [
     "Código de status",
     "Código de estado"
@@ -2370,6 +2582,10 @@
   "Stop with error": [
     "Parar com erro",
     "Detener con error"
+  ],
+  "Stopped": [
+    "Parado",
+    "Detenido"
   ],
   "Stops the model after this many rounds of tool calls.": [
     "Para o modelo depois de tantas rodadas de chamadas de ferramentas.",
@@ -2398,6 +2614,10 @@
   "Sunday": [
     "Domingo",
     "Domingo"
+  ],
+  "System account (no sign-in, no home)": [
+    "Conta de sistema (sem login, sem pasta pessoal)",
+    "Cuenta de sistema (sin inicio de sesión, sin carpeta personal)"
   ],
   "System instructions": [
     "Instruções de sistema",
@@ -2519,6 +2739,14 @@
     "O conteúdo do token, como um objeto JSON.",
     "El contenido del token, como un objeto JSON."
   ],
+  "The user is added to these; other groups are kept.": [
+    "O usuário é adicionado a estes; os outros grupos são mantidos.",
+    "El usuario se añade a estos; los demás grupos se mantienen."
+  ],
+  "The whole file. Expressions are filled in, so this works as a template.": [
+    "O arquivo inteiro. As expressões são preenchidas, então funciona como modelo.",
+    "El archivo entero. Las expresiones se rellenan, así que funciona como plantilla."
+  ],
   "Time (14:30:00)": [
     "Hora (14:30:00)",
     "Hora (14:30:00)"
@@ -2638,6 +2866,10 @@
   "Useful to respect the rate limits of an outside service.": [
     "Útil para respeitar os limites de uso de um serviço externo.",
     "Útil para respetar los límites de uso de un servicio externo."
+  ],
+  "User": [
+    "Usuário",
+    "Usuario"
   ],
   "Valid for (seconds)": [
     "Válido por (segundos)",
@@ -2847,6 +3079,10 @@
     "Você atende clientes de uma padaria. Confira o estoque antes de prometer qualquer coisa.",
     "Atiendes a clientes de una panadería. Revisa el stock antes de prometer nada."
   ],
+  "^#?PasswordAuthentication ": [
+    "^#?PasswordAuthentication ",
+    "^#?PasswordAuthentication "
+  ],
   "at least": [
     "pelo menos",
     "al menos"
@@ -2906,6 +3142,10 @@
   "same as the list field": [
     "igual ao campo da lista",
     "igual que el campo de la lista"
+  ],
+  "ssh-ed25519 AAAA... name": [
+    "ssh-ed25519 AAAA... nome",
+    "ssh-ed25519 AAAA... nombre"
   ],
   "starts with": [
     "começa com",
