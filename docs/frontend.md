@@ -220,7 +220,7 @@ See [conventions.md](conventions.md#frontend). The short version:
 ## Loading
 
 - The embedded server sends text assets gzipped (compressed once at start, `internal/ui/ui.go`); `_app/immutable` files are cached for a year.
-- The app frame (rail, bars) draws at once; pages render once the session is in, which takes two requests (`/auth/me`, then node types, connection types and providers together).
+- Nothing of the panel is drawn for someone who is not signed in: the app frame (rail, bars) waits for `/auth/me` to answer with a user, and the session kept in memory is cleared when the frame starts and on sign-out. Pages render once the catalogs are in too (node types, connection types and providers, asked together). This is tidiness, not the protection: every route of the API checks the session and the role on the server, whatever the page shows.
 - The editor warns when a workflow started by a schedule or a web call is not published or not active, with the button that fixes it.
 
 ## Right-click menus

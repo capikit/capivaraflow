@@ -30,9 +30,18 @@ export function wsPath(p: string) {
 	return `/workspaces/${session.wsId}${p}`;
 }
 
+/** Forgets who was signed in, so nothing of the last session is drawn again. */
+export function clearSession() {
+	session.user = null;
+	session.workspaces = [];
+	session.wsId = '';
+	session.providers = [];
+	session.loaded = false;
+}
+
 export async function loadSession() {
 	// Two round trips instead of four: who is signed in, then everything that
-	// depends on it at once. The page draws its frame meanwhile.
+	// depends on it at once. Nothing of the panel is drawn before the first answers.
 	const me = await api.get<{ user: User; workspaces: Workspace[] }>('/auth/me');
 	session.user = me.user;
 	session.workspaces = me.workspaces;

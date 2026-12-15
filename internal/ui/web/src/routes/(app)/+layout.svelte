@@ -26,7 +26,7 @@
 	} from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
-	import { session, loadSession, switchWorkspace } from '#lib/session.svelte.js';
+	import { session, loadSession, clearSession, switchWorkspace } from '#lib/session.svelte.js';
 	import { t, locales, setLocale, i18n } from '#lib/i18n/index.svelte.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
@@ -41,6 +41,9 @@
 	onMount(async () => {
 		// Ask whether the instance still needs its first account while loading
 		// the session, instead of one after the other.
+		// Start from nothing: whoever was signed in before in this tab is not
+		// shown while the server is asked again.
+		clearSession();
 		const setup = api.get<{ needed: boolean }>('/setup').catch(() => ({ needed: false }));
 		const sess = loadSession().catch(() => {
 			/* api() redirects to /login on 401 */
@@ -143,6 +146,7 @@
 
 	async function logout() {
 		await api.post('/auth/logout').catch(() => {});
+		clearSession();
 		goto('/login', { replaceState: true });
 	}
 	const initials = $derived(
@@ -251,7 +255,9 @@
 			{@render children()}
 		{/key}
 	{/if}
-{:else}
+{:else if session.user}
+	<!-- Nothing of the panel is drawn for a visitor who is not signed in: the
+	     frame waits for the server to say who this is. -->
 	{#snippet workspaceSwitch(compact: boolean)}
 		{#if session.workspaces.length > 1}
 			<DropdownMenu.Root>
@@ -385,7 +391,7 @@
 				</div>
 			{/if}
 			<main class="min-h-0 flex-1 overflow-hidden">
-				<!-- The frame draws at once; the page follows as soon as the session is in. -->
+				<!-- The frame draws once the user is known; the page follows with the catalogs. -->
 				{#if session.loaded}
 					{#key session.wsId}
 						{@render children()}
