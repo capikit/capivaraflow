@@ -278,11 +278,12 @@
 											onValueChange={(v) => ed.updateNode(n.id, { retryOnFail: Number(v) })}
 										>
 											<Select.Trigger id="retry" class="w-full">
-												{(n.retryOnFail ?? 0) === 0 ? t('node.retry.0') : t('node.retry.n', { n: n.retryOnFail ?? 0 })}
+												{(n.retryOnFail ?? 0) === 0 ? t('node.retry.0') : n.retryOnFail === 1 ? t('node.retry.1') : t('node.retry.n', { n: n.retryOnFail ?? 0 })}
 											</Select.Trigger>
 											<Select.Content>
 												<Select.Item value="0">{t('node.retry.0')}</Select.Item>
-												{#each [1, 2, 3, 4] as k}
+												<Select.Item value="1">{t('node.retry.1')}</Select.Item>
+												{#each [2, 3, 4] as k}
 													<Select.Item value={String(k)}>{t('node.retry.n', { n: k })}</Select.Item>
 												{/each}
 											</Select.Content>

@@ -407,6 +407,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'chat.asked.skipped': ['you skipped the questions', 'você pulou as perguntas', 'omitiste las preguntas'],
 	'node.retry': ['If it fails, try again', 'Se falhar, tentar de novo', 'Si falla, volver a intentar'],
 	'node.retry.0': ['Do not try again', 'Não tentar de novo', 'No volver a intentar'],
+	'node.retry.1': ['Once more', 'Mais uma vez', 'Una vez más'],
 	'node.retry.n': ['Up to {n} more times', 'Até mais {n} vezes', 'Hasta {n} veces más'],
 	'node.retry.d': ['For services that fail now and then. It waits a little longer before each new try.', 'Para serviços que falham de vez em quando. Espera um pouco mais antes de cada nova tentativa.', 'Para servicios que fallan de vez en cuando. Espera un poco más antes de cada nuevo intento.'],
 	'node.continue': ['Go on if it still fails', 'Continuar se ainda falhar', 'Continuar si aún falla'],
