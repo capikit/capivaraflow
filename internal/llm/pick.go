@@ -25,7 +25,24 @@ var preferred = []string{
 // clearly something other than a chat model. Empty when nothing fits. The
 // list is expected sorted, so the choice is the same on every call.
 func PickModel(models []string) string {
-	var chat []string
+	chat := ChatModels(models)
+	for _, fam := range preferred {
+		for _, m := range chat {
+			if strings.Contains(strings.ToLower(m), fam) {
+				return m
+			}
+		}
+	}
+	if len(chat) > 0 {
+		return chat[0]
+	}
+	return ""
+}
+
+// ChatModels leaves out of a catalogue the models that clearly do not hold
+// a conversation, so a list to choose from shows only what can answer.
+func ChatModels(models []string) []string {
+	chat := make([]string, 0, len(models))
 	for _, m := range models {
 		low := strings.ToLower(m)
 		ok := true
@@ -39,15 +56,5 @@ func PickModel(models []string) string {
 			chat = append(chat, m)
 		}
 	}
-	for _, fam := range preferred {
-		for _, m := range chat {
-			if strings.Contains(strings.ToLower(m), fam) {
-				return m
-			}
-		}
-	}
-	if len(chat) > 0 {
-		return chat[0]
-	}
-	return ""
+	return chat
 }

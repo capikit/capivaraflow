@@ -123,6 +123,10 @@ func (o *OpenAICompat) Models(ctx context.Context) ([]string, error) {
 		out = append(out, m.ID)
 	}
 	sort.Strings(out)
+	if o.listed() {
+		// A hosted catalogue mixes in embeddings, filters and speech models.
+		out = ChatModels(out)
+	}
 	return out, nil
 }
 

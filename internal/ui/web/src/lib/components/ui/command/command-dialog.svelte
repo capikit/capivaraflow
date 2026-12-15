@@ -33,10 +33,15 @@
 		<Dialog.Description>{description}</Dialog.Description>
 	</Dialog.Header>
 	<Dialog.Content
-		class={cn("rounded-xl! top-1/3 translate-y-0 overflow-hidden p-0", className)}
+		class={cn(
+			// Starts near the top and never passes the bottom of the window: the
+			// list inside shrinks and scrolls instead.
+			"rounded-xl! top-[10dvh] flex max-h-[calc(90dvh_-_1rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0",
+			className
+		)}
 		{showCloseButton}
 		{portalProps}
 	>
-		<Command {...restProps} bind:value bind:ref {children} />
+		<Command {...restProps} bind:value bind:ref {children} class="min-h-0" />
 	</Dialog.Content>
 </Dialog.Root>
