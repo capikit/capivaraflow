@@ -19,7 +19,7 @@ src/
     +layout.svelte         ModeWatcher (system light/dark)
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
-    Logo.svelte            the brand mark: a capybara's head above sky-blue water
+    Logo.svelte            the brand mark: a capybara in the water on a night-blue badge
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
@@ -193,15 +193,10 @@ One identity, the control cabinet, with a light (default) and a dark mode. No gr
   `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
-- the logo is a capybara's head above the water on a night-blue tile, the water in sky
-  blue (`routes/Logo.svelte`, drawn with `--primary`, `--primary-foreground` and
-  `--brand-accent` so it inverts in dark mode). `static/favicon.svg` and
-  `lib/assets/favicon.svg` are the same drawing with fixed colours (`#0b1220`,
-  `#38bdf8`); the PNG icons (`icon-192`, `icon-512`, `apple-touch-icon`) are that
-  drawing on a full-bleed square;
-- the mascot is the whole capybara, resting in the water with a tangerine on its head
-  (`lib/assets/mascot.svg`, also `docs/images/mascot.svg` for the README). It appears
-  where people arrive (sign-in, setup, invites), not inside the working screens;
+- the logo is a capybara standing in sky-blue water on a round night-blue badge, an
+  illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`).
+  `static/favicon.svg`, `lib/assets/favicon.svg`, the PNG icons (`icon-192`, `icon-512`,
+  `apple-touch-icon`) and `docs/images/logo.png` are the same picture in other sizes;
 - type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
   JetBrains Mono for code only;
 - radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and

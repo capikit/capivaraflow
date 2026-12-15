@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/mascot.svg" width="260" alt="A capybara resting in the water with a tangerine on its head">
+<img src="docs/images/logo.png" width="140" alt="capivaraflow">
 
 # capivaraflow
 
