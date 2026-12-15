@@ -23,14 +23,34 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      # The caches CI saved on main: a tag builds a commit CI already built,
+      # so almost nothing is compiled or tested again.
+      - name: Restore the Go caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-
+      - name: Restore the built web interface
+        id: web-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: internal/ui/web/build
+          key: web-${{ hashFiles('internal/ui/web/**') }}
       - uses: oven-sh/setup-bun@v2
       - name: Build the web interface
+        if: steps.web-cache.outputs.cache-hit != 'true'
         run: make web
       - name: Test
         run: |
           go vet ./...
           go test ./...
-          cd internal/ui/web && bun run check
+          cd internal/ui/web && bun install --frozen-lockfile && bun run check
       - name: Build binaries
         run: make release VERSION=${{ github.ref_name }}
       - name: Check the Linux binary reports its version

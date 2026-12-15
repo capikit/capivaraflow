@@ -309,6 +309,12 @@ GitHub Actions:
   for a pre-release): tests, `make release`, a check that the binary reports the tag,
   then `gh release create` with generated notes and the binaries. The installer and the
   updater download from these releases.
+- Both are kept short by caches: Go's build and test cache and the modules (saved on
+  `main` after every CI run, so only what changed is compiled and tested again; a tag
+  reuses them), and the built web interface (rebuilt only when `internal/ui/web`
+  changes). `svelte-check` runs in a job of its own beside the Go one. A change that
+  touches only `docs/`, Markdown files or `LICENSE` does not run CI. A run right after
+  a change to `go.sum`, or one that touches most packages, is the slow one.
 
 To release: `git tag v1.2.3 && git push origin v1.2.3`. Pre-releases are not offered as
 updates. Version tags follow semver; commit types drive the generated notes.

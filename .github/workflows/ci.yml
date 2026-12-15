@@ -1,10 +1,17 @@
-# Tests every push to main and every pull request.
+# Tests every push to main and every pull request. Changes that touch only
+# documentation do not run it.
+#
+# Kept fast by three caches: Go's build and test cache (saved on main after
+# every run, so only what changed is compiled and tested again), the Go
+# modules, and the built web interface (rebuilt only when its sources change).
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**.md", "LICENSE"]
   pull_request:
+    paths-ignore: ["docs/**", "**.md", "LICENSE"]
 
 permissions:
   contents: read
@@ -21,8 +28,28 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      - name: Restore the Go caches
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-
+      - name: Restore the built web interface
+        id: web-cache
+        uses: actions/cache@v6
+        with:
+          path: internal/ui/web/build
+          key: web-${{ hashFiles('internal/ui/web/**') }}
       - uses: oven-sh/setup-bun@v2
+        if: steps.web-cache.outputs.cache-hit != 'true'
       - name: Build the web interface
+        if: steps.web-cache.outputs.cache-hit != 'true'
         run: make web
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -32,9 +59,24 @@ jobs:
         run: go test ./...
       - name: Test concurrency (race detector)
         run: go test -race ./internal/agent ./internal/engine ./internal/orchestrator
-      - name: Type-check the web interface
-        run: cd internal/ui/web && bun run check
       - name: Check the installer
         run: sh -n deploy/install.sh && shellcheck -S warning deploy/install.sh
       - name: Build the release binaries (Linux amd64, arm64)
         run: make release VERSION=ci-${{ github.sha }}
+      - name: Save the Go caches
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # Runs beside the Go job, so it adds no time to the run.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Type-check the web interface
+        run: cd internal/ui/web && bun install --frozen-lockfile && bun run check
