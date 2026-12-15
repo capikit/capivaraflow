@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
 )
 
 func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
@@ -20,7 +20,7 @@ func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
 }
 
 // listAllRoutes lists the routes of every workspace, the system one
-// included, for instance administrators (llmflow infra routes -A).
+// included, for instance administrators (capi infra routes -A).
 func (s *Server) listAllRoutes(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
 		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators see every workspace")

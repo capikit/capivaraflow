@@ -11,46 +11,46 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/backup"
+	"capivaraflow/internal/backup"
 )
 
 // backupCmd restores a backup on this machine. Making, listing and
-// downloading backups go through the running server (llmflow ctl backups).
+// downloading backups go through the running server (capi ctl backups).
 func (c *cli) backupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "backup",
-		Short: "Restore a backup of this server (make them with llmflow ctl backups)",
+		Short: "Restore a backup of this server (make them with capi ctl backups)",
 	}
 	var yes bool
 	restore := &cobra.Command{
 		Use:   "restore FILE",
-		Short: "Put a backup back into data_dir (llmflow must be stopped)",
-		Long: `Restores a backup made by llmflow (Settings > Backups, or llmflow ctl backups):
+		Short: "Put a backup back into data_dir (capivaraflow must be stopped)",
+		Long: `Restores a backup made by capivaraflow (Settings > Backups, or capi ctl backups):
 the database (SQLite), the workspaces' tables, the named volumes it holds,
 certificates and installed modules.
 
-Stop llmflow first (sudo systemctl stop llmflow). What the backup replaces is
+Stop capivaraflow first (sudo systemctl stop capivaraflow). What the backup replaces is
 moved to data_dir/before-restore-<time>, not deleted, so a restore can be undone
 by moving it back. Volumes the backup does not hold stay as they are.
 
-Connections and AI keys stay encrypted in the backup: start llmflow with the
+Connections and AI keys stay encrypted in the backup: start capivaraflow with the
 same master key it had when the backup was made. With Postgres or MySQL the
 database is not in the backup; restore it with that database's own tools.`,
-		Example: `  sudo systemctl stop llmflow
-  sudo -u llmflow llmflow backup restore /opt/llmflow/data/backups/llmflow-20261214-030000.tar.gz
-  sudo systemctl start llmflow`,
+		Example: `  sudo systemctl stop capivaraflow
+  sudo -u capivaraflow capivaraflow backup restore /opt/capivaraflow/data/backups/capivaraflow-20261214-030000.tar.gz
+  sudo systemctl start capivaraflow`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := c.config()
 			if conn, err := net.DialTimeout("tcp", net.JoinHostPort(cfg.Address, cfg.Port), time.Second); err == nil {
 				conn.Close()
-				return fmt.Errorf("llmflow is running on %s:%s: stop it first (sudo systemctl stop llmflow)", cfg.Address, cfg.Port)
+				return fmt.Errorf("capivaraflow is running on %s:%s: stop it first (sudo systemctl stop capivaraflow)", cfg.Address, cfg.Port)
 			}
 			man, err := backup.ReadManifest(args[0])
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Backup made %s by llmflow %s (%s).\n", man.Created.Local().Format("2006-01-02 15:04"), man.Version, man.Trigger)
+			fmt.Printf("Backup made %s by capivaraflow %s (%s).\n", man.Created.Local().Format("2006-01-02 15:04"), man.Version, man.Trigger)
 			fmt.Printf("It replaces, in %s:\n", cfg.DataDir)
 			if man.Database == "included" {
 				fmt.Println("  - the database")
@@ -75,7 +75,7 @@ database is not in the backup; restore it with that database's own tools.`,
 				}
 				return err
 			}
-			fmt.Printf("Restored. What was there before is in %s.\nStart llmflow with the same master key as when the backup was made.\n", aside)
+			fmt.Printf("Restored. What was there before is in %s.\nStart capivaraflow with the same master key as when the backup was made.\n", aside)
 			return nil
 		},
 	}

@@ -11,12 +11,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/llm"
-	"llmflow/internal/nodes"
-	"llmflow/internal/store"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/store"
 )
 
 func (s *Server) nodeTypes(w http.ResponseWriter, r *http.Request) {

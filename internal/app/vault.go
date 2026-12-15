@@ -6,12 +6,12 @@ import (
 	"log/slog"
 	"os"
 
-	"llmflow/internal/config"
-	"llmflow/internal/crypto"
-	"llmflow/internal/store"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/store"
 )
 
-// OpenVault builds the secret vault from LLMFLOW_MASTER_KEY, checks that the
+// OpenVault builds the secret vault from CAPIVARAFLOW_MASTER_KEY, checks that the
 // key matches this database and, once, moves secrets sealed by the old
 // single-key vault (data_dir/secret.key) into envelope encryption.
 func OpenVault(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*crypto.Vault, error) {

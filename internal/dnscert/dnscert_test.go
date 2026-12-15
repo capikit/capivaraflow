@@ -26,7 +26,7 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 )
 
-// fakeProvider records what llmflow writes at the DNS service.
+// fakeProvider records what capivaraflow writes at the DNS service.
 type fakeProvider struct {
 	mu      sync.Mutex
 	ip, txt string

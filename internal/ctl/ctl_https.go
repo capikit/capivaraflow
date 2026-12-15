@@ -81,19 +81,19 @@ func httpsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "https",
 		Short: "HTTPS on a private network, with a certificate proved through DNS (administrators)",
-		Long: `Gives llmflow a certificate browsers trust when the server is only reachable
+		Long: `Gives capivaraflow a certificate browsers trust when the server is only reachable
 inside a private network. The name comes from a DNS service you have a free
-account on (DuckDNS or deSEC); llmflow points it at this server's private
+account on (DuckDNS or deSEC); capivaraflow points it at this server's private
 address and proves it to the CA by writing a DNS record there, so nothing has
 to be reachable from the internet. The certificate also covers the names
 right under it (shop.my-home.duckdns.org), for routes and apps.
 
 The name only works where the private address is reachable: on the same
 network or through a VPN.`,
-		Example: `  llmflow ctl https
-  llmflow ctl https set --provider duckdns --domain my-home
-  llmflow ctl https renew
-  llmflow ctl https off`,
+		Example: `  capi ctl https
+  capi ctl https set --provider duckdns --domain my-home
+  capi ctl https renew
+  capi ctl https off`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -121,9 +121,9 @@ func httpsSetCmd() *cobra.Command {
 your account at the DNS service is asked on the terminal without echo, or
 read from --token-file (- is standard input); it is kept sealed on the
 server. Changing only the address keeps the saved token.`,
-		Example: `  llmflow ctl https set --provider duckdns --domain my-home
-  llmflow ctl https set --provider desec --domain my-home.dedyn.io --token-file token.txt
-  llmflow ctl https set --provider duckdns --domain my-home --ip 192.168.0.10`,
+		Example: `  capi ctl https set --provider duckdns --domain my-home
+  capi ctl https set --provider desec --domain my-home.dedyn.io --token-file token.txt
+  capi ctl https set --provider duckdns --domain my-home --ip 192.168.0.10`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -189,7 +189,7 @@ func httpsRenewCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "renew",
 		Short:   "Request the certificate again now",
-		Example: `  llmflow ctl https renew`,
+		Example: `  capi ctl https renew`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -199,7 +199,7 @@ func httpsRenewCmd() *cobra.Command {
 			if err := c.Do(cmd.Context(), "POST", "/https/renew", nil, nil); err != nil {
 				return err
 			}
-			fmt.Println("Requested; llmflow ctl https shows the result in a minute or two.")
+			fmt.Println("Requested; capi ctl https shows the result in a minute or two.")
 			return nil
 		},
 	}
@@ -209,7 +209,7 @@ func httpsOffCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "off",
 		Short:   "Turn it off: forgets the token and deletes the certificate",
-		Example: `  llmflow ctl https off`,
+		Example: `  capi ctl https off`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
 )
 
 const sessionTTL = 30 * 24 * time.Hour
@@ -151,7 +151,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 // workspacesOf lists the workspaces a user is a member of and, for an
-// instance administrator, llmflow's own workspace last.
+// instance administrator, capivaraflow's own workspace last.
 func (s *Server) workspacesOf(ctx context.Context, u domain.User) ([]domain.WorkspaceWithRole, error) {
 	wss, err := s.Store.UserWorkspaces(ctx, u.ID)
 	if err != nil {

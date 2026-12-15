@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/crypto"
+	"capivaraflow/internal/crypto"
 )
 
 // dataKeyRow is a workspace data key, wrapped by the master key.

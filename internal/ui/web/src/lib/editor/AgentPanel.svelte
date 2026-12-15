@@ -94,7 +94,7 @@
 		if (providerId) next[role] = { providerId, model: '' };
 		else delete next[role];
 		ed.subagentModels = next;
-		localStorage.setItem('llmflow.subagents', JSON.stringify(next));
+		localStorage.setItem('capivaraflow.subagents', JSON.stringify(next));
 	}
 	const visible = $derived(
 		ed.messages.filter((m) =>
@@ -159,7 +159,7 @@
 	}
 	function setMode(m: AgentMode) {
 		ed.mode = m;
-		localStorage.setItem('llmflow.mode', m);
+		localStorage.setItem('capivaraflow.mode', m);
 	}
 	// Local model files carry their quantization (qwen3.5-4b-ud-q4_k_xl);
 	// the bar shows the model's name, the menu the full one.
@@ -169,7 +169,7 @@
 	const efforts: AgentEffort[] = ['', 'off', 'low', 'medium', 'high', 'max'];
 	function setEffort(e: AgentEffort) {
 		ed.effort = e;
-		localStorage.setItem('llmflow.effort', e);
+		localStorage.setItem('capivaraflow.effort', e);
 	}
 	// Models of each provider, loaded when its submenu opens.
 	let models = $state<Record<string, string[] | 'loading' | 'error'>>({});
@@ -212,8 +212,8 @@
 	function setProvider(id: string, model = '') {
 		ed.providerId = id;
 		ed.model = model;
-		localStorage.setItem('llmflow.provider', id);
-		localStorage.setItem('llmflow.model', model);
+		localStorage.setItem('capivaraflow.provider', id);
+		localStorage.setItem('capivaraflow.model', model);
 	}
 </script>
 

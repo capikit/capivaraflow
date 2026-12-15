@@ -12,9 +12,9 @@
 ## First run
 
 ```bash
-make build                                   # frontend + dist/llmflow
-./dist/llmflow keygen > /tmp/dev.key         # a development master key
-./dist/llmflow serve --data-dir data --master-key-file /tmp/dev.key
+make build                                   # frontend + dist/capivaraflow
+./dist/capivaraflow keygen > /tmp/dev.key         # a development master key
+./dist/capivaraflow serve --data-dir data --master-key-file /tmp/dev.key
 ```
 
 Then:
@@ -28,26 +28,26 @@ same data directory, a different key is rejected at startup.
 
 ## Configuration
 
-Precedence: flags, then environment variables (`LLMFLOW_*`), then the YAML file,
+Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then the YAML file,
 then defaults. No file is required. The file is looked up as `--config`,
-`$LLMFLOW_CONFIG`, `./llmflow.yaml`, the user config dir, `/etc/llmflow/llmflow.yaml`,
-then `config.yaml` in the install folder of the binary (`/opt/llmflow/config.yaml`
-for `/opt/llmflow/bin/llmflow`, so admin commands on a server need no flag).
+`$CAPIVARAFLOW_CONFIG`, `./capivaraflow.yaml`, the user config dir, `/etc/capivaraflow/capivaraflow.yaml`,
+then `config.yaml` in the install folder of the binary (`/opt/capivaraflow/config.yaml`
+for `/opt/capivaraflow/bin/capivaraflow`, so admin commands on a server need no flag).
 
 | Command | Does |
 |---|---|
-| `llmflow config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |
-| `llmflow config validate [file]` | unknown keys (with a suggestion) are warnings; wrong types, ports, durations and values are errors, with the line |
-| `llmflow config show [-o yaml\|json\|env]` | the settings in effect, secrets masked |
-| `llmflow config example` | the commented file with the defaults |
+| `capi config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |
+| `capi config validate [file]` | unknown keys (with a suggestion) are warnings; wrong types, ports, durations and values are errors, with the line |
+| `capi config show [-o yaml\|json\|env]` | the settings in effect, secrets masked |
+| `capi config example` | the commented file with the defaults |
 
 Every key, its default and its help live in one list, `internal/config/schema.go`:
 add a key there and the example, `init` and `validate` follow. The repository's
-[llmflow.example.yaml](../llmflow.example.yaml) is generated from it
-(`go run . config example > llmflow.example.yaml`; a test fails when it is stale).
+[capivaraflow.example.yaml](../capivaraflow.example.yaml) is generated from it
+(`go run . config example > capivaraflow.example.yaml`; a test fails when it is stale).
 `serve` validates its file on start: errors stop it, unknown keys are logged.
 
-HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and llmflow serves HTTPS itself
+HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and capivaraflow serves HTTPS itself
 (TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
 without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`.
 
@@ -57,7 +57,7 @@ route domain; see [architecture.md](architecture.md#public-listeners-and-automat
 ```yaml
 http_addr: ":80"          # ACME HTTP-01, redirects to HTTPS, routes with tls: off
 https_addr: ":443"        # routes over HTTPS (both are the default once acme.enabled is set)
-public_host: flow.example.com   # optional: llmflow's own pages on the public listeners
+public_host: flow.example.com   # optional: capivaraflow's own pages on the public listeners
 acme:
   enabled: true           # accepts the CA's subscriber agreement
   email: ops@example.com  # optional contact
@@ -67,21 +67,21 @@ acme:
 
 Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. Ports
 below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
-ports behind a port forward. `--http-addr` and `--https-addr` (or `LLMFLOW_HTTP_ADDR`,
-`LLMFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
+ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_HTTP_ADDR`,
+`CAPIVARAFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
 behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is on the
-*Routes* tab, in `GET /routes` (`tlsStatus`) and in `llmflow ctl list routes`.
+*Routes* tab, in `GET /routes` (`tlsStatus`) and in `capi ctl list routes`.
 
 | Setting | Default |
 |---|---|
 | Address and port | `127.0.0.1:7731` |
 | Data directory | `data/` |
-| Database | SQLite at `data/llmflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
-| Master key | `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file` |
+| Database | SQLite at `data/capivaraflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
+| Master key | `CAPIVARAFLOW_MASTER_KEY`, `CAPIVARAFLOW_MASTER_KEY_FILE` or `--master-key-file` |
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
 | Image cleanup (built-in engine) | `containers.image_gc_high` (85) and `image_gc_low` (80): disk use in percent at which unused images are removed and where it stops; `image_gc_interval` (5m); high 0 turns it off |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
-| Extra Code languages | `code_runtimes` list in `llmflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
+| Extra Code languages | `code_runtimes` list in `capivaraflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 
 ## Frontend loop
 
@@ -110,9 +110,9 @@ Testing conventions:
   as an image and run real containers: no network or Docker needed, only unprivileged
   user namespaces. Test binaries that start containers handle `__container-init` in
   `TestMain`, because the engine re-executes the running binary as the container's init.
-- **Docker tests** run against a real daemon only when `LLMFLOW_TEST_DOCKER_IMAGE` names
+- **Docker tests** run against a real daemon only when `CAPIVARAFLOW_TEST_DOCKER_IMAGE` names
   an image already present locally (nothing is downloaded), e.g.
-  `LLMFLOW_TEST_DOCKER_IMAGE=ubuntu:24.04 go test ./...`. `LLMFLOW_TEST_DOCKER_HOST`
+  `CAPIVARAFLOW_TEST_DOCKER_IMAGE=ubuntu:24.04 go test ./...`. `CAPIVARAFLOW_TEST_DOCKER_HOST`
   picks another daemon.
 - **Vault tests**: `crypto.TestVault()` gives a vault with a random key and in-memory
   key storage.
@@ -132,8 +132,8 @@ is recreated after a schema change.
 Use bun's query builder (`NewCreateTable`, `NewCreateIndex`…) so the DDL works on
 every dialect; for MySQL, skip `IfNotExists` on indexes. After v1, changes become new
 files `<YYYYMMDDHHMMSS>_<name>.go` and an applied migration is never edited. Commands:
-- `llmflow migrate` applies pending migrations;
-- `llmflow migrate status` lists them.
+- `capi migrate` applies pending migrations;
+- `capi migrate status` lists them.
 
 ## Commits
 
@@ -154,95 +154,95 @@ behaviour, commands or architecture change.
 Installing is two separate things:
 
 1. `deploy/install.sh` puts the **binary** on the machine, and nothing else. As root it
-   goes to `/opt/llmflow/bin/llmflow` with a link at `/usr/local/bin/llmflow` (on the
-   `PATH` at once, `sudo` included); as a user, to `~/.llmflow/bin` with a link in
-   `~/.local/bin`. That is all a laptop needs for `llmflow ctl`.
-2. `llmflow service install` (in `internal/service`) sets the binary up as a **systemd
+   goes to `/opt/capivaraflow/bin/capivaraflow` with a link at `/usr/local/bin/capi` (on the
+   `PATH` at once, `sudo` included); as a user, to `~/.capivaraflow/bin` with a link in
+   `~/.local/bin`. That is all a laptop needs for `capi ctl`.
+2. `capi service install` (in `internal/service`) sets the binary up as a **systemd
    service**. `install.sh --server` runs it after placing the binary, and an earlier
    server (its unit exists) is upgraded as one without the flag.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 curl -fsSL .../install.sh | sudo sh -s -- --server --port 8000 --address 0.0.0.0
-sudo llmflow service install --public-ports       # the same, from a binary already here
+sudo capi service install --public-ports       # the same, from a binary already here
 ```
 
 The binary owns the service so the units always match it, an offline machine needs only
-the binary (`scp` it, then `sudo ./llmflow service install`), and the setup is Go with
+the binary (`scp` it, then `sudo ./capivaraflow service install`), and the setup is Go with
 tests instead of bash. The service commands are `install`, `uninstall [--purge]`,
 `start`, `stop`, `restart`, `enable`, `disable`, `status` (systemd's view plus whether
 `/api/v1/health` answers) and `logs [-f] [-n N]` (journalctl).
 
 Without systemd (a plain `ubuntu:24.04` container, where `/run/systemd/system` does not
 exist) `service install` refuses with a hint and `install.sh --server` installs the
-binary and prints the same hint: run `llmflow serve` in the foreground and let the
+binary and prints the same hint: run `capi serve` in the foreground and let the
 container runtime restart it.
 
-Without `--binary` the script downloads `llmflow_linux_<amd64|arm64>` from the latest
+Without `--binary` the script downloads `capivaraflow_linux_<amd64|arm64>` from the latest
 release (or `--version vX.Y.Z`) and checks it against the release's `SHA256SUMS`; from a
-checkout it uses the build next to it (`dist/llmflow`). It is POSIX `sh`, and runs from a
+checkout it uses the build next to it (`dist/capivaraflow`). It is POSIX `sh`, and runs from a
 `main` function called on its last line, so a download cut short never runs half of it.
-`LLMFLOW_REPO` and `LLMFLOW_DOWNLOAD_URL` point it at a fork or a mirror.
+`CAPIVARAFLOW_REPO` and `CAPIVARAFLOW_DOWNLOAD_URL` point it at a fork or a mirror.
 
 | Path | What |
 |---|---|
-| `/opt/llmflow/bin/llmflow` | the binary, root-owned, replaced atomically on upgrade |
-| `/usr/local/bin/llmflow` | a link to it, the only file on the `PATH` outside `/opt/llmflow` (replaces the old `/etc/profile.d/llmflow.sh`, removed on upgrade) |
-| `/opt/llmflow/config.yaml` | settings, `root:llmflow 0640`, written once by `llmflow config init` with every key commented (`--address`, `--port`, `--docker` of `service install` set its first values) |
-| `/opt/llmflow/llmflow.env` | secrets and overrides as `LLMFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:llmflow 0640`, read by the unit with `EnvironmentFile=` |
-| `/opt/llmflow/data/` | database, files, images, containers (`llmflow`, `0750`) |
-| `/opt/llmflow/home/` | `HOME` of the service user, for CLI tools such as Codex and OpenCode (log in to them as that user) |
-| `/etc/systemd/system/llmflow.service` | the unit |
-| `/etc/systemd/system/llmflow-update.{path,service}` | installs updates approved in the app (root) |
-| `/etc/credstore.encrypted/llmflow.master_key` | the master key, encrypted by `systemd-creds` |
+| `/opt/capivaraflow/bin/capivaraflow` | the binary, root-owned, replaced atomically on upgrade |
+| `/usr/local/bin/capi` | a link to it, the only file on the `PATH` outside `/opt/capivaraflow` (replaces the old `/etc/profile.d/capivaraflow.sh`, removed on upgrade) |
+| `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi config init` with every key commented (`--address`, `--port`, `--docker` of `service install` set its first values) |
+| `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` |
+| `/opt/capivaraflow/data/` | database, files, images, containers (`capivaraflow`, `0750`) |
+| `/opt/capivaraflow/home/` | `HOME` of the service user, for CLI tools such as Codex and OpenCode (log in to them as that user) |
+| `/etc/systemd/system/capivaraflow.service` | the unit |
+| `/etc/systemd/system/capivaraflow-update.{path,service}` | installs updates approved in the app (root) |
+| `/etc/credstore.encrypted/capivaraflow.master_key` | the master key, encrypted by `systemd-creds` |
 
-- The master key is generated by `llmflow keygen` and piped straight into
+- The master key is generated by `capi keygen` and piped straight into
   `systemd-creds encrypt`, so it never touches disk in clear text. The unit loads it with
-  `LoadCredentialEncrypted=` and llmflow reads it through `LLMFLOW_MASTER_KEY_FILE`.
+  `LoadCredentialEncrypted=` and capivaraflow reads it through `CAPIVARAFLOW_MASTER_KEY_FILE`.
   On systemd older than 250 it falls back to a root-only `/etc/credstore/` file and
   warns. The encrypted key is bound to the machine: back it up with
-  `systemd-creds decrypt --name=master_key /etc/credstore.encrypted/llmflow.master_key -`.
-- The service runs as the system user `llmflow` with `Delegate=yes`, so the built-in
+  `systemd-creds decrypt --name=master_key /etc/credstore.encrypted/capivaraflow.master_key -`.
+- The service runs as the system user `capivaraflow` with `Delegate=yes`, so the built-in
   container engine enforces memory, CPU and process limits. `KillMode=process` keeps
   containers running across restarts and upgrades (they are adopted again);
-  `llmflow service uninstall` ends them.
+  `capi service uninstall` ends them.
 - Hardening keeps rootless containers working: `PrivateTmp`, `ProtectSystem=full`,
   `ProtectHome`, writes only to `data/` and `home/`. No `RestrictNamespaces` or system
   call filter, since containers need user namespaces and mounts, and no
   `NoNewPrivileges`, since the setuid helpers `newuidmap`/`newgidmap` give containers
   their users (as with rootless Podman).
 - `--public-ports` adds `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the unit, so the
-  service (still the `llmflow` user) can listen on :80 and :443 for routes with
+  service (still the `capivaraflow` user) can listen on :80 and :443 for routes with
   automatic HTTPS (`http_addr`, `https_addr`). Without it the line stays commented; once
-  granted it is kept on later runs. The capability is inherited by processes llmflow
+  granted it is kept on later runs. The capability is inherited by processes capivaraflow
   starts, so a container with `network: host` could also bind low ports.
 - It installs those helpers (package `uidmap`, or `shadow-utils`/`shadow` elsewhere)
-  and gives the `llmflow` user 65536 ids in `/etc/subuid` and `/etc/subgid`, the first
+  and gives the `capivaraflow` user 65536 ids in `/etc/subuid` and `/etc/subgid`, the first
   free range from 100000. Containers then have users 0..65535 (`USER postgres`, apt's
   `_apt` work); without them they still run, with root as their only user.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
   AppArmor profile that allows user namespaces for the binary.
-- The service runs `/opt/llmflow/bin/llmflow serve --config /opt/llmflow/config.yaml`.
-  To change a setting, edit `config.yaml` (or put secrets in `llmflow.env`), check it
-  with `sudo llmflow config validate` and `sudo llmflow service restart`.
+- The service runs `/opt/capivaraflow/bin/capivaraflow serve --config /opt/capivaraflow/config.yaml`.
+  To change a setting, edit `config.yaml` (or put secrets in `capivaraflow.env`), check it
+  with `sudo capi config validate` and `sudo capi service restart`.
   On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
   admin commands need no `--config`.
-- Installs from before this layout had `llmflow.yaml`; the installer renames it.
+- Installs from before this layout had `capivaraflow.yaml`; the installer renames it.
 - It is idempotent: running it again changes only what differs (the binary, the units,
-  the AppArmor profile), keeps config, data and key, and restarts llmflow only when
-  something changed. `llmflow service uninstall` removes the service and the binary and
+  the AppArmor profile), keeps config, data and key, and restarts capivaraflow only when
+  something changed. `capi service uninstall` removes the service and the binary and
   keeps data; `--purge` asks to type "delete" on the terminal (or takes `--yes`) and
-  deletes `/opt/llmflow`, the key, the user and its id ranges: nothing else is left.
+  deletes `/opt/capivaraflow`, the key, the user and its id ranges: nothing else is left.
 
 It was tested in an Ubuntu 24.04 container with systemd: install, a Python Code block in
 the built-in engine with limits enforced, a piped (`curl | bash`) download checked
 against `SHA256SUMS`, a tampered binary refused, a second run that changed nothing, an
-update approved through the API and installed by `llmflow-update`, uninstall and purge. systemd credentials do
+update approved through the API and installed by `capivaraflow-update`, uninstall and purge. systemd credentials do
 not work inside Docker, so that test loaded the key from a file instead.
-After the split into `install.sh` and `llmflow service`, both were tested again in
+After the split into `install.sh` and `capi service`, both were tested again in
 Ubuntu 24.04 containers: without systemd (binary only as root and as a user, `--server`
 falling back to the hint, uninstall), and with systemd (`--server`, a second run that
-changed nothing, `start`/`stop`/`status`/`logs`, `llmflow ctl` on the server through
+changed nothing, `start`/`stop`/`status`/`logs`, `capi ctl` on the server through
 `ctl.yaml`, and `uninstall --purge` leaving nothing behind).
 
 ## Commit identity
@@ -268,19 +268,19 @@ administrator approves it:
 
 1. The server makes a backup of everything (trigger `update`, listed in Backups); if
    the backup fails, nothing is installed.
-2. The app writes the version to `LLMFLOW_UPDATE_REQUEST_FILE`
-   (`/opt/llmflow/data/update/request`, set by the installer's unit). Without that
+2. The app writes the version to `CAPIVARAFLOW_UPDATE_REQUEST_FILE`
+   (`/opt/capivaraflow/data/update/request`, set by the installer's unit). Without that
    variable it only reports the release and shows the install command.
-3. `llmflow-update.path` sees the file and starts `llmflow-update.service` as root, which
-   runs `llmflow update --request FILE --restart llmflow.service`.
+3. `capivaraflow-update.path` sees the file and starts `capivaraflow-update.service` as root, which
+   runs `capi update --request FILE --restart capivaraflow.service`.
 4. That command accepts only a small regular file (no symlinks) holding a release
    version newer than the installed one, downloads the binary for this platform, checks
    its SHA-256 against `SHA256SUMS` and that it reports the version, keeps the binary it
-   replaces as `llmflow.previous`, replaces it atomically and restarts llmflow.
+   replaces as `capivaraflow.previous`, replaces it atomically and restarts capivaraflow.
    Containers keep running.
 5. The new server applies its database migrations on start (`auto_migrate`). The
    updater asks `/api/v1/health` for up to two minutes: when the new version does not
-   answer, it puts `llmflow.previous` back and restarts again, so the server is not left
+   answer, it puts `capivaraflow.previous` back and restarts again, so the server is not left
    down. Either way it writes how it ended beside the request (`update/result`), which
    `GET /api/v1/update` returns as `last`.
 6. The page polls `/api/v1/health` and reloads when the new version answers; after a
@@ -288,17 +288,17 @@ administrator approves it:
 
 The rollback covers the binary. Data is not restored on its own: if a release changed
 the database before failing and the previous version cannot read it, restore the backup
-from step 1 with `llmflow backup restore`.
+from step 1 with `capi backup restore`.
 
-By hand: `llmflow update` prints the installed and latest release;
-`sudo llmflow update --install latest` installs it over the running binary.
+By hand: `capi update` prints the installed and latest release;
+`sudo capi update --install latest` installs it over the running binary.
 
 ## Releases
 
-`make build` produces `dist/llmflow`; the version comes from `git describe`
-(`-X llmflow/internal/app.Version`). `make release` (after `make web`) cross-compiles
-`dist/release/llmflow_linux_amd64` and `llmflow_linux_arm64`, plus `SHA256SUMS`: releases
-are Linux only, where llmflow runs as a service. No C toolchain is needed; other targets
+`make build` produces `dist/capivaraflow`; the version comes from `git describe`
+(`-X capivaraflow/internal/app.Version`). `make release` (after `make web`) cross-compiles
+`dist/release/capivaraflow_linux_amd64` and `capivaraflow_linux_arm64`, plus `SHA256SUMS`: releases
+are Linux only, where capivaraflow runs as a service. No C toolchain is needed; other targets
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
 GitHub Actions:

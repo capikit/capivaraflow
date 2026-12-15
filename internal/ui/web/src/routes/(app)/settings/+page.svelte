@@ -174,7 +174,7 @@
 	const kindName = (k: string) => kinds.find((x) => x.kind === k)?.name ?? k;
 </script>
 
-<svelte:head><title>{t('Settings')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Settings')} · capivaraflow</title></svelte:head>
 
 {#snippet section(title: string, body: string, content: import('svelte').Snippet, id?: string)}
 	<section

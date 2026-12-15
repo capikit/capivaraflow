@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // A restart drops the retry time of a failed attempt whose next attempt

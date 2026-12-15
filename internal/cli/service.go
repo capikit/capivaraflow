@@ -12,34 +12,34 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"llmflow/internal/service"
+	"capivaraflow/internal/service"
 )
 
-// serviceCmd installs and manages llmflow as a systemd service, so the
+// serviceCmd installs and manages capivaraflow as a systemd service, so the
 // install script only has to put the binary on the machine.
 func serviceCmd() *cobra.Command {
 	l := service.Default
 	root := &cobra.Command{
 		Annotations: map[string]string{noConfig: "1"},
 		Use:         "service",
-		Short:       "Install and manage llmflow as a systemd service",
-		Long: `Runs llmflow as a system service under /opt/llmflow: everything it needs lives in
+		Short:       "Install and manage capivaraflow as a systemd service",
+		Long: `Runs capivaraflow as a system service under /opt/capivaraflow: everything it needs lives in
 that folder, plus the systemd units, the master key in /etc/credstore.encrypted and
-the link /usr/local/bin/llmflow. "uninstall --purge" removes all of it.
+the link /usr/local/bin/capi. "uninstall --purge" removes all of it.
 
-A machine that only uses llmflow ctl needs none of this. Without systemd (a plain
-container image), run llmflow serve in the foreground instead.`,
+A machine that only uses capi ctl needs none of this. Without systemd (a plain
+container image), run capi serve in the foreground instead.`,
 	}
 	var o service.Options
 	install := &cobra.Command{
 		Use:   "install",
 		Short: "Install or upgrade the service (idempotent)",
-		Long: `Copies this binary to /opt/llmflow/bin, creates the llmflow user, writes
-config.yaml and llmflow.env once, creates the master key (encrypted by systemd-creds),
-writes the systemd units and starts llmflow. Run it again after replacing the binary:
-it changes only what differs and restarts llmflow only then.`,
-		Example: `  sudo llmflow service install
-  sudo llmflow service install --address 0.0.0.0 --port 8000 --public-ports`,
+		Long: `Copies this binary to /opt/capivaraflow/bin, creates the capivaraflow user, writes
+config.yaml and capivaraflow.env once, creates the master key (encrypted by systemd-creds),
+writes the systemd units and starts capivaraflow. Run it again after replacing the binary:
+it changes only what differs and restarts capivaraflow only then.`,
+		Example: `  sudo capi service install
+  sudo capi service install --address 0.0.0.0 --port 8000 --public-ports`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			self, err := os.Executable()
@@ -59,15 +59,15 @@ it changes only what differs and restarts llmflow only then.`,
 			}
 			base := l.Endpoint(cmd.Context())
 			if !service.Healthy(cmd.Context(), base, 30*time.Second) {
-				return errors.New("llmflow did not answer yet; see: llmflow service logs")
+				return errors.New("capivaraflow did not answer yet; see: capivaraflow service logs")
 			}
-			fmt.Printf(`==> llmflow is running: %s
+			fmt.Printf(`==> capivaraflow is running: %s
     On a fresh install, open it to create the first administrator.
 
     Settings:  %s
     Secrets:   %s
-    After editing either:  sudo llmflow config validate && sudo llmflow service restart
-    Logs:      llmflow service logs -f
+    After editing either:  sudo capi config validate && sudo capi service restart
+    Logs:      capi service logs -f
 
     Back up %s and the master key; without the key the data cannot be read.
 `, base, l.Config(), l.EnvFile(), l.Data())
@@ -105,14 +105,14 @@ it changes only what differs and restarts llmflow only then.`,
 			return l.Uninstall(cmd.Context(), purge, cmd.OutOrStdout())
 		},
 	}
-	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/llmflow (data, config), the master key and the llmflow user")
+	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capivaraflow user")
 	uninstall.Flags().BoolVar(&yes, "yes", false, "do not ask before --purge")
 
 	simple := func(use, short string, args ...string) *cobra.Command {
 		return &cobra.Command{Use: use, Short: short, Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				if !l.Installed() {
-					return errors.New("the service is not installed: sudo llmflow service install")
+					return errors.New("the service is not installed: sudo capi service install")
 				}
 				return service.Systemctl(cmd.Context(), args...)
 			}}
@@ -123,7 +123,7 @@ it changes only what differs and restarts llmflow only then.`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !l.Installed() {
-				fmt.Println("The service is not installed (sudo llmflow service install).")
+				fmt.Println("The service is not installed (sudo capi service install).")
 				return nil
 			}
 			_ = service.Systemctl(cmd.Context(), "status", "--no-pager", "--lines=0")
@@ -142,7 +142,7 @@ it changes only what differs and restarts llmflow only then.`,
 		Short: "The service's log (journalctl)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			args := []string{"-u", "llmflow.service", "-u", "llmflow-update.service", "--no-pager", "-n", strconv.Itoa(lines)}
+			args := []string{"-u", "capivaraflow.service", "-u", "capivaraflow-update.service", "--no-pager", "-n", strconv.Itoa(lines)}
 			if follow {
 				args = append(args, "-f")
 			}
@@ -155,11 +155,11 @@ it changes only what differs and restarts llmflow only then.`,
 	logs.Flags().IntVarP(&lines, "lines", "n", 50, "how many recent lines")
 
 	root.AddCommand(install, uninstall,
-		simple("start", "Start llmflow", "start"),
-		simple("stop", "Stop llmflow (its containers keep running and are adopted again)", "stop"),
-		simple("restart", "Restart llmflow", "restart"),
-		simple("enable", "Start llmflow at boot", "enable"),
-		simple("disable", "Do not start llmflow at boot", "disable"),
+		simple("start", "Start capivaraflow", "start"),
+		simple("stop", "Stop capivaraflow (its containers keep running and are adopted again)", "stop"),
+		simple("restart", "Restart capivaraflow", "restart"),
+		simple("enable", "Start capivaraflow at boot", "enable"),
+		simple("disable", "Do not start capivaraflow at boot", "disable"),
 		status, logs)
 	return root
 }

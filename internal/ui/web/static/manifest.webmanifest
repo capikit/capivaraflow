@@ -1,6 +1,6 @@
 {
-  "name": "llmflow",
-  "short_name": "llmflow",
+  "name": "capivaraflow",
+  "short_name": "capivaraflow",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

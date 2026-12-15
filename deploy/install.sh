@@ -1,33 +1,33 @@
 #!/bin/sh
-# Installs the llmflow binary, and with --server sets it up as a system service.
+# Installs the capivaraflow binary, and with --server sets it up as a system service.
 # Safe to run again (it upgrades).
 #
-#   curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 #   curl -fsSL .../install.sh | sudo sh                    # for every user of the machine
 #   curl -fsSL .../install.sh | sudo sh -s -- --server     # a server: binary + systemd service
 #   curl -fsSL .../install.sh | sudo sh -s -- --server --address 0.0.0.0 --port 8000
-#   ./install.sh --binary dist/llmflow                     # a local build
+#   ./install.sh --binary dist/capivaraflow                     # a local build
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 #
 # Where it goes, always in one folder:
-#   as root:     /opt/llmflow/bin/llmflow, linked from /usr/local/bin/llmflow
-#   as a user:   ~/.llmflow/bin/llmflow, linked from ~/.local/bin/llmflow
+#   as root:     /opt/capivaraflow/bin/capivaraflow, linked from /usr/local/bin/capi
+#   as a user:   ~/.capivaraflow/bin/capivaraflow, linked from ~/.local/bin/capi
 #
-# Only the binary: llmflow ctl and llmflow infra are enough to manage servers.
-# --server then runs "llmflow service install", which keeps everything else in
-# /opt/llmflow too (config, data, the service user's home) plus the systemd
-# units and the master key; "llmflow service uninstall --purge" removes it all.
+# Only the binary: capi ctl and capi infra are enough to manage servers.
+# --server then runs "capi service install", which keeps everything else in
+# /opt/capivaraflow too (config, data, the service user's home) plus the systemd
+# units and the master key; "capi service uninstall --purge" removes it all.
 # A machine without systemd (a plain container image) gets the binary and a hint
-# to run "llmflow serve" in the foreground.
+# to run "capi serve" in the foreground.
 #
 # Everything runs from main, called on the last line, so a download cut short by
 # "curl | sh" never runs half a script.
 set -eu
 
-REPO="${LLMFLOW_REPO:-iagobragadasilva/llmflow}"
+REPO="${CAPIVARAFLOW_REPO:-iagobragadasilva/capivaraflow}"
 # Releases come from GitHub; a mirror serving the same paths can stand in.
-DOWNLOAD_URL="${LLMFLOW_DOWNLOAD_URL:-https://github.com}"
-UNIT=/etc/systemd/system/llmflow.service
+DOWNLOAD_URL="${CAPIVARAFLOW_DOWNLOAD_URL:-https://github.com}"
+UNIT=/etc/systemd/system/capivaraflow.service
 
 BINARY="" VERSION=latest SERVER=0 UNINSTALL=0 TMP="" PREFIX="" LINK=""
 SERVICE_ARGS=""
@@ -39,22 +39,22 @@ cleanup() { if [ -n "$TMP" ]; then rm -rf "$TMP"; fi; }
 
 usage() {
 	cat <<'EOF'
-Install or upgrade llmflow. Without options only the binary is installed
-(enough for llmflow ctl); --server also runs it as a systemd service.
+Install or upgrade capivaraflow. Without options only the binary is installed
+(enough for capi ctl); --server also runs it as a systemd service.
 
-  curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+  curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
   curl -fsSL .../install.sh | sudo sh -s -- --server [service options]
 
   --version VERSION   release to install (default: the latest)
   --binary PATH       install this binary instead of downloading a release
   --server            also install the service (needs root and systemd); the same as
-                      running "sudo llmflow service install" afterwards
-  --uninstall         remove the binary; on a server, use "sudo llmflow service uninstall"
+                      running "sudo capi service install" afterwards
+  --uninstall         remove the binary; on a server, use "sudo capi service uninstall"
 
-Service options, with --server (see "llmflow service install --help"):
+Service options, with --server (see "capi service install --help"):
   --address ADDR      listen address on first install (default 127.0.0.1)
   --port PORT         port on first install (default 7731)
-  --docker            run llmflow's containers on Docker
+  --docker            run capivaraflow's containers on Docker
   --public-ports      let the service listen on ports 80 and 443 for routes with automatic HTTPS
   --no-start          install without starting the service
 EOF
@@ -67,7 +67,7 @@ fetch() { # fetch URL FILE
 	elif command -v wget >/dev/null; then
 		wget -q -O "$2" "$1"
 	else
-		die "curl or wget is needed to download llmflow."
+		die "curl or wget is needed to download capivaraflow."
 	fi
 }
 
@@ -82,9 +82,9 @@ download_release() {
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;
-	*) die "there is no llmflow release for $(uname -m); build it from source and pass --binary." ;;
+	*) die "there is no capivaraflow release for $(uname -m); build it from source and pass --binary." ;;
 	esac
-	asset="llmflow_linux_$arch"
+	asset="capivaraflow_linux_$arch"
 	if [ "$VERSION" = latest ]; then
 		base="$DOWNLOAD_URL/$REPO/releases/latest/download"
 	else
@@ -101,25 +101,25 @@ download_release() {
 	BINARY="$TMP/$asset"
 }
 
-# place: root installs for everyone in /opt/llmflow, a user in ~/.llmflow.
+# place: root installs for everyone in /opt/capivaraflow, a user in ~/.capivaraflow.
 place() {
 	if [ "$(id -u)" -eq 0 ]; then
-		PREFIX=/opt/llmflow LINK=/usr/local/bin/llmflow
+		PREFIX=/opt/capivaraflow LINK=/usr/local/bin/capi
 	else
-		PREFIX="$HOME/.llmflow" LINK="$HOME/.local/bin/llmflow"
+		PREFIX="$HOME/.capivaraflow" LINK="$HOME/.local/bin/capi"
 	fi
 }
 
 install_binary() {
 	"$BINARY" version >/dev/null 2>&1 || die "$BINARY does not run on this machine (wrong architecture?)."
 	new="$("$BINARY" version 2>/dev/null | head -n1)"
-	dst="$PREFIX/bin/llmflow"
+	dst="$PREFIX/bin/capivaraflow"
 	mkdir -p "$PREFIX/bin"
 	if [ -f "$dst" ] && cmp -s "$BINARY" "$dst"; then
-		say "llmflow $new is already installed at $dst"
+		say "capivaraflow $new is already installed at $dst"
 	else
 		old="$("$dst" version 2>/dev/null | head -n1 || true)"
-		if [ -n "$old" ]; then say "Installing llmflow $new at $dst (replacing $old)"; else say "Installing llmflow $new at $dst"; fi
+		if [ -n "$old" ]; then say "Installing capivaraflow $new at $dst (replacing $old)"; else say "Installing capivaraflow $new at $dst"; fi
 		# Atomic replace, so an upgrade never leaves half a file.
 		cp "$BINARY" "$dst.new"
 		chmod 0755 "$dst.new"
@@ -129,10 +129,10 @@ install_binary() {
 	if [ -L "$LINK" ] || [ ! -e "$LINK" ]; then
 		ln -sfn "$dst" "$LINK"
 	else
-		warn "$LINK is another file; left it alone (llmflow is at $dst)"
+		warn "$LINK is another file; left it alone (capivaraflow is at $dst)"
 	fi
-	# Earlier installers put /opt/llmflow/bin on the PATH this way.
-	if [ "$(id -u)" -eq 0 ] && [ -f /etc/profile.d/llmflow.sh ]; then rm -f /etc/profile.d/llmflow.sh; fi
+	# Earlier installers put /opt/capivaraflow/bin on the PATH this way.
+	if [ "$(id -u)" -eq 0 ] && [ -f /etc/profile.d/capivaraflow.sh ]; then rm -f /etc/profile.d/capivaraflow.sh; fi
 	case ":$PATH:" in
 	*":$(dirname "$LINK"):"*) ;;
 	*) warn "$(dirname "$LINK") is not on your PATH; add it, or run $dst" ;;
@@ -142,12 +142,12 @@ install_binary() {
 uninstall() {
 	place
 	if [ "$(id -u)" -eq 0 ] && [ -f "$UNIT" ]; then
-		die "llmflow runs as a service here: sudo llmflow service uninstall [--purge]"
+		die "capivaraflow runs as a service here: sudo capi service uninstall [--purge]"
 	fi
 	if [ -L "$LINK" ]; then rm -f "$LINK"; fi
 	rm -rf "${PREFIX:?}/bin"
 	rmdir "$PREFIX" 2>/dev/null || true
-	say "Removed llmflow from $PREFIX"
+	say "Removed capivaraflow from $PREFIX"
 }
 
 main() {
@@ -159,14 +159,14 @@ main() {
 		--uninstall) UNINSTALL=1 ;;
 		--address | --port) SERVICE_ARGS="$SERVICE_ARGS $1 ${2:?}"; SERVER=1; shift ;;
 		--docker | --public-ports | --no-start) SERVICE_ARGS="$SERVICE_ARGS $1"; SERVER=1 ;;
-		--purge | --yes) die "$1 is now: sudo llmflow service uninstall $1" ;;
+		--purge | --yes) die "$1 is now: sudo capi service uninstall $1" ;;
 		-h | --help) usage ;;
 		*) warn "unknown option $1"; usage 1 ;;
 		esac
 		shift
 	done
 
-	[ "$(uname -s)" = Linux ] || die "llmflow releases are for Linux; elsewhere build it from source."
+	[ "$(uname -s)" = Linux ] || die "capivaraflow releases are for Linux; elsewhere build it from source."
 	trap cleanup EXIT
 
 	if [ "$UNINSTALL" -eq 1 ]; then
@@ -183,7 +183,7 @@ main() {
 	# unless a version is asked for. Under "curl | sh" there is no script file.
 	if [ -z "$BINARY" ] && [ "$VERSION" = latest ] && [ -f "$0" ]; then
 		here="$(cd "$(dirname "$0")" && pwd)"
-		for c in "$here/llmflow" "$here/../dist/llmflow"; do
+		for c in "$here/capivaraflow" "$here/../dist/capivaraflow"; do
 			if [ -f "$c" ]; then BINARY="$c"; break; fi
 		done
 	fi
@@ -194,18 +194,18 @@ main() {
 	install_binary
 
 	if [ "$SERVER" -eq 0 ]; then
-		say "Done. Connect to a server with: llmflow ctl login https://your-server"
-		[ "$(id -u)" -ne 0 ] || echo "    To run a server here: sudo llmflow service install"
+		say "Done. Connect to a server with: capi ctl login https://your-server"
+		[ "$(id -u)" -ne 0 ] || echo "    To run a server here: sudo capi service install"
 		return
 	fi
 	if [ ! -d /run/systemd/system ]; then
 		warn "this machine is not running systemd (a container?), so no service was installed."
-		echo "    Run llmflow in the foreground and let the container runtime restart it:"
-		echo "    LLMFLOW_MASTER_KEY_FILE=/path/to/key llmflow serve --address 0.0.0.0"
+		echo "    Run capivaraflow in the foreground and let the container runtime restart it:"
+		echo "    CAPIVARAFLOW_MASTER_KEY_FILE=/path/to/key capi serve --address 0.0.0.0"
 		return
 	fi
 	# shellcheck disable=SC2086 # the options are words on purpose
-	"$PREFIX/bin/llmflow" service install $SERVICE_ARGS
+	"$PREFIX/bin/capivaraflow" service install $SERVICE_ARGS
 }
 
 main "$@"

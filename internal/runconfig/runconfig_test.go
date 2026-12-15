@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
 )
 
 type fakeStore struct{ creds []domain.Credential }

@@ -30,7 +30,7 @@
 	} = $props();
 
 	const can = $derived(new Set(data.can ?? []));
-	// What llmflow fills in itself, and JSON, are not typed into a cell.
+	// What capivaraflow fills in itself, and JSON, are not typed into a cell.
 	const writable = (c: Col) => !['id', 'created_at', 'updated_at'].includes(c.name) && c.type !== 'json';
 	const inputType = (c: Col) => (c.type === 'number' ? 'number' : c.type === 'date' ? 'datetime-local' : 'text');
 

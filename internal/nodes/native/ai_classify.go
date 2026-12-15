@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // category is one choice of the classify and sentiment steps.

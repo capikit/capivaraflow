@@ -25,7 +25,7 @@ behaviour, commands or architecture change.
 - Pass `context.Context` through every I/O call; nodes use `c.Ctx()`.
 - Concurrency: goroutines plus channels or mutexes. Run `-race` on packages that
   spawn goroutines.
-- The CLI uses cobra; configuration uses viper (flags, env `LLMFLOW_*`, yaml, defaults).
+- The CLI uses cobra; configuration uses viper (flags, env `CAPIVARAFLOW_*`, yaml, defaults).
   Secrets are never part of the configuration file.
 - Dependencies need a permissive license and a good reason. Prefer the standard
   library and mature, maintained libraries.
@@ -80,7 +80,7 @@ rules:
 
 ### Visual identity
 
-llmflow has its own look:
+capivaraflow has its own look:
 - the flow runs left to right (inputs on the left edge, outputs on the right);
 - the assistant sits on the left (it can be folded away) and a step opens in a
   centred window with its settings beside its data;

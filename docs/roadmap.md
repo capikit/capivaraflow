@@ -35,7 +35,7 @@ Done: applications (replicas, probes, rolling updates, rollback, restart with
 back-off, secrets and files), routes with TLS (own certificates, ACME, and a DNS-proved wildcard certificate for servers on a private network), jobs
 (schedule, retries, concurrency policy), volumes, events, quotas, backups, the
 manifests folder, `apply` with a dry run, check runs of workflows with a plan (what
-each infrastructure step would change), service install through `llmflow service`.
+each infrastructure step would change), service install through `capi service`.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
 
@@ -68,7 +68,7 @@ search), a refresh interval, gauges, stacked series, sparklines and colour limit
 - Eject to a standalone SvelteKit project.
 
 #Sharing a server: apps open by id and get their public address from a route, a route's
-address belongs to one workspace, llmflow's own workspace ("system") holds the panel's
+address belongs to one workspace, capivaraflow's own workspace ("system") holds the panel's
 route, and accounts come from single-use invite links. An app behind a route is shown
 at the route's own address (domain or path), its pages under it. Still open: a
 members-only app on its own domain has nowhere to sign in (cookies are per host), and there is
@@ -76,14 +76,14 @@ no disk or execution quota per workspace.
 
 ## Later, when it is needed
 
-Not planned now (2026-12-14): llmflow runs on one server for one team.
+Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 
 - More than one machine: workers that join the control plane over mTLS, scheduling by
   labels, high availability, WireGuard between hosts.
 
 ### Known gaps
 
-- Postgres and MySQL as llmflow's own database need verification against live
+- Postgres and MySQL as capivaraflow's own database need verification against live
   servers.
 - Node display names are English in the API (the interface translates the catalogue).
 - Data key rotation per workspace is supported by the format but has no command.
@@ -95,7 +95,7 @@ Not planned now (2026-12-14): llmflow runs on one server for one team.
 
 - End-to-end scenarios built by the assistant (a video factory with a results panel).
 - Running in production.
-- Then the first tag and release; maybe a Docker image and Helm chart of llmflow.
+- Then the first tag and release; maybe a Docker image and Helm chart of capivaraflow.
 
 ## Done, by area
 
@@ -107,11 +107,11 @@ Not planned now (2026-12-14): llmflow runs on one server for one team.
   Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI.
 - **Accounts**: multi-user, workspaces, RBAC, API keys, audit log, per-project
   activity; envelope-encrypted vault with the master key from the environment.
-- **Data**: each workspace's own tables (a database apart from llmflow's), external
-  SQL databases; SQLite, Postgres and MySQL for llmflow itself through bun.
+- **Data**: each workspace's own tables (a database apart from capivaraflow's), external
+  SQL databases; SQLite, Postgres and MySQL for capivaraflow itself through bun.
 - **Interface**: own visual identity with three themes; i18n en/pt-BR/es; editor
   undo/redo; embedded code editor.
-- **Operations**: `deploy/install.sh` installs the binary, `llmflow service` runs the
-  systemd service; updates approved in the app; `llmflow ctl` with `data_dir/ctl.yaml`
+- **Operations**: `deploy/install.sh` installs the binary, `capi service` runs the
+  systemd service; updates approved in the app; `capi ctl` with `data_dir/ctl.yaml`
   on the server and browser sign-in elsewhere; backups and offline restore; manifests
   folder; MCP server.

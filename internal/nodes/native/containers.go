@@ -9,20 +9,20 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/oci"
 )
 
-// Container nodes manage llmflow's own containers: the built-in engine runs
+// Container nodes manage capivaraflow's own containers: the built-in engine runs
 // them without Docker (or Docker does, when the server is set up so). Like
 // the Docker nodes they are idempotent and report changed/action.
 
 func ctrContainer() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "container.manage", DisplayName: "Container", Category: "infra", Icon: "box", Risk: nodes.RiskDestructive,
-		Description: "Runs and manages llmflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.",
+		Description: "Runs and manages capivaraflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.",
 		Check:       true,
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "get": nodes.RiskRead, "logs": nodes.RiskRead,
@@ -58,9 +58,9 @@ func ctrContainer() nodes.Node {
 			{Name: "includeStopped", Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
 		Credentials: []string{"dockerRegistry"},
-		AgentHints: `llmflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
-			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by llmflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
-			`Volumes: a plain name is a persistent volume kept by llmflow; an absolute path binds a server directory, and network "host" is the server's own: both only in the system workspace (administrators), since they reach the server itself. ` +
+		AgentHints: `capivaraflow's own containers (built-in engine, no Docker needed). "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it runs. ` +
+			`network "private" (default): the workspace's network, with internet access, where applications and jobs are reached by name; published ports are forwarded by capivaraflow; "isolated": no network at all; "host": shares the server's network (listens on server ports directly). ` +
+			`Volumes: a plain name is a persistent volume kept by capivaraflow; an absolute path binds a server directory, and network "host" is the server's own: both only in the system workspace (administrators), since they reach the server itself. ` +
 			`Output for run/start/stop/restart/remove: {"name","id","image","state","changed","action"} with action created|recreated|started|unchanged|stopped|restarted|removed|absent. ` +
 			`list: one item per container. logs: {"name","stdout","stderr","lines"}. ` +
 			`Example: {"operation":"run","name":"web","image":"nginx:1.27-alpine","ports":[{"host":8080,"container":80}]}.`,
@@ -287,7 +287,7 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	action := "created"
 	if cur, err := eng.Inspect(ctx, name); err == nil {
 		if cur.Labels[container.LabelManaged] != "true" {
-			return nil, fmt.Errorf("a container named %q exists but was not created by llmflow; pick another name", name)
+			return nil, fmt.Errorf("a container named %q exists but was not created by capivaraflow; pick another name", name)
 		}
 		if cur.Labels[container.LabelWorkspace] != c.WorkspaceID() {
 			return nil, fmt.Errorf("container %q belongs to another workspace", name)
@@ -342,7 +342,7 @@ func planOwnContainer(c nodes.Context, eng container.Engine, s container.Spec, h
 	case err != nil:
 		return nil, err
 	case cur.Labels[container.LabelManaged] != "true":
-		return nil, fmt.Errorf("a container named %q exists but was not created by llmflow; pick another name", s.Name)
+		return nil, fmt.Errorf("a container named %q exists but was not created by capivaraflow; pick another name", s.Name)
 	case cur.Labels[container.LabelWorkspace] != c.WorkspaceID():
 		return nil, fmt.Errorf("container %q belongs to another workspace", s.Name)
 	default:
@@ -369,7 +369,7 @@ func planOwnContainer(c nodes.Context, eng container.Engine, s container.Spec, h
 func ctrImage() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "container.image", DisplayName: "Container image", Category: "infra", Icon: "layers", Risk: nodes.RiskDestructive,
-		Description: "Downloads, lists and removes the images llmflow's containers run from.",
+		Description: "Downloads, lists and removes the images capivaraflow's containers run from.",
 		Check:       true,
 		RiskBy: &nodes.RiskBy{Param: "operation", Values: map[string]nodes.Risk{
 			"list": nodes.RiskRead, "pull": nodes.RiskWrite, "remove": nodes.RiskDestructive}},

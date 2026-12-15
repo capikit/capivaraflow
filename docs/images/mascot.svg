@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 170" role="img" aria-label="A capybara resting in the water with a tangerine on its head">
+	<ellipse cx="150" cy="62" rx="10" ry="9" fill="#8a6549"/>
+	<path d="M24 140c0-44 36-66 88-64 26 1 40 8 52 16v48z" fill="#a47e5c"/>
+	<path d="M136 140V88a28 28 0 0 1 28-28h36a16 16 0 0 1 16 16v36a28 28 0 0 1-28 28z" fill="#b8906a"/>
+	<path d="M186 60h14a16 16 0 0 1 16 16v30h-18a12 12 0 0 1-12-12z" fill="#c9a27c"/>
+	<path d="M164 86q7-7 14 0" fill="none" stroke="#3a2a1e" stroke-width="3.2" stroke-linecap="round"/>
+	<ellipse cx="206" cy="79" rx="2.6" ry="3.6" fill="#6b4c36"/>
+	<path d="M192 106q4 4 9 2" fill="none" stroke="#6b4c36" stroke-width="2.6" stroke-linecap="round"/>
+	<circle cx="174" cy="47" r="14" fill="#f59e0b"/>
+	<circle cx="169" cy="42" r="3.2" fill="#fcd34d"/>
+	<path d="M174 34v-5" stroke="#6b4c36" stroke-width="3" stroke-linecap="round"/>
+	<path d="M0 132q15-11 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v38H0z" fill="#38bdf8"/>
+	<path d="M0 148q15-9 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0v22H0z" fill="#0ea5e9"/>
+</svg>

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // The SSH modules bring a host to a described state: each one looks at what
@@ -42,7 +42,7 @@ func moduleScript(vars map[string]string, check bool, body string) string {
 change() { if [ "$changed" = 0 ]; then changed=1; action=$1; fi; }
 note() { if [ -z "$detail" ]; then detail=$1; else detail="$detail, $1"; fi; }
 run() { if [ "$CHECK" = 0 ]; then "$@"; fi; }
-finish() { printf '\n::llmflow %s %s %s\n' "$changed" "$action" "$detail"; exit 0; }
+finish() { printf '\n::capivaraflow %s %s %s\n' "$changed" "$action" "$detail"; exit 0; }
 `)
 	b.WriteString(body)
 	b.WriteString("\nfinish\n")
@@ -66,7 +66,7 @@ func sortedKeys(m map[string]string) []string {
 
 // moduleResult reads what a module answered.
 func moduleResult(stdout, stderr string, exit int) (changed bool, action, detail, output string, err error) {
-	idx := strings.LastIndex(stdout, "\n::llmflow ")
+	idx := strings.LastIndex(stdout, "\n::capivaraflow ")
 	if exit != 0 || idx < 0 {
 		msg := strings.TrimSpace(stderr)
 		if msg == "" {
@@ -77,7 +77,7 @@ func moduleResult(stdout, stderr string, exit int) (changed bool, action, detail
 		}
 		return false, "", "", "", fmt.Errorf("exit code %d: %s", exit, truncate(msg, 600))
 	}
-	line := strings.TrimSpace(stdout[idx+len("\n::llmflow "):])
+	line := strings.TrimSpace(stdout[idx+len("\n::capivaraflow "):])
 	parts := strings.SplitN(line, " ", 3)
 	if len(parts) < 2 {
 		return false, "", "", "", errors.New("the host answered something unexpected")
@@ -313,7 +313,7 @@ directory)
   fi
   if [ "$changed" = 1 ] && [ "$CHECK" = 0 ]; then
     d=$(dirname -- "$P"); mkdir -p -- "$d"
-    t=$(mktemp "$d/.llmflow.XXXXXX")
+    t=$(mktemp "$d/.capivaraflow.XXXXXX")
     printf %s "$B64" | base64 -d > "$t"
     if [ -f "$P" ]; then chmod "$(stat -c %a "$P")" "$t"; chown "$(stat -c %u:%g "$P")" "$t" 2>/dev/null || true; else chmod 644 "$t"; fi
     mv -f -- "$t" "$P"
@@ -572,9 +572,9 @@ if [ -n "$KEYS" ]; then
       mkdir -p "$home/.ssh"; printf '%s\n' "$k" >> "$f"
       chmod 700 "$home/.ssh"; chmod 600 "$f"; chown -R "$N:" "$home/.ssh"
     fi
-  done <<LLMFLOW_KEYS
+  done <<CAPIVARAFLOW_KEYS
 $KEYS
-LLMFLOW_KEYS
+CAPIVARAFLOW_KEYS
 fi`,
 	}
 }
@@ -583,7 +583,7 @@ func sshCronModule() sshModule {
 	return sshModule{
 		typ: "ssh.cron", name: "SSH: scheduled command", icon: "calendar-clock",
 		description: "Keeps one entry in a user's crontab on a host, found again by its name.",
-		hints:       `"schedule" is the five cron fields ("0 3 * * *"). The entry is kept under a "# llmflow:<name>" comment; other entries are left alone.`,
+		hints:       `"schedule" is the five cron fields ("0 3 * * *"). The entry is kept under a "# capivaraflow:<name>" comment; other entries are left alone.`,
 		params: []nodes.ParamSpec{
 			{Name: "name", Label: "Name", Type: nodes.TString, Required: true, Placeholder: "nightly-backup", Description: "How this entry is found again."},
 			stateParam("present", optPresent, optAbsent),
@@ -616,7 +616,7 @@ func sshCronModule() sshModule {
 		},
 		body: `if ! command -v crontab >/dev/null 2>&1; then echo "this host has no crontab" >&2; exit 3; fi
 ct() { if [ -n "$CUSER" ]; then crontab -u "$CUSER" "$@"; else crontab "$@"; fi; }
-mark="# llmflow:$N"
+mark="# capivaraflow:$N"
 cur=$(ct -l 2>/dev/null || true)
 had=0; if printf '%s\n' "$cur" | grep -qxF "$mark"; then had=1; fi
 rest=$(printf '%s\n' "$cur" | awk -v m="$mark" '$0 == m { skip = 1; next } skip { skip = 0; next } { print }')

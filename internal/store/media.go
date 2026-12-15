@@ -8,8 +8,8 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/media"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/media"
 )
 
 // mediaRow is the record of a picture a workspace uploaded (internal/media

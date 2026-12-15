@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/runconfig"
 )
 
 // A job gets a variable from a connection and a config file; a missing

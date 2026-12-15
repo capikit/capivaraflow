@@ -1,10 +1,10 @@
 package script
 
 import (
+	"capivaraflow/internal/container"
 	"context"
 	"encoding/json"
 	"io"
-	"llmflow/internal/container"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/docker"
+	"capivaraflow/internal/docker"
 )
 
 // runHarness runs a wrapped-protocol harness with a local interpreter, the
@@ -77,7 +77,7 @@ func TestPythonRunnerFileMode(t *testing.T) {
 }
 
 func TestMergeRuntimes(t *testing.T) {
-	rs, err := MergeRuntimes([]Runtime{{ID: "python", Image: "python:3.12-slim", Cmd: []string{"python3", "-I", "/llmflow/runner.py", "{input}", "{file}"}, Protocol: "wrapped", File: "main.py"},
+	rs, err := MergeRuntimes([]Runtime{{ID: "python", Image: "python:3.12-slim", Cmd: []string{"python3", "-I", "/capivaraflow/runner.py", "{input}", "{file}"}, Protocol: "wrapped", File: "main.py"},
 		{ID: "lua", Image: "nickblah/lua", Cmd: []string{"lua", "{file}"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -106,11 +106,11 @@ func TestMain(m *testing.M) {
 // locally (nothing is downloaded): Docker directly, and the built-in engine
 // after importing the image with "docker save".
 func TestContainerRunner(t *testing.T) {
-	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
+	img := os.Getenv("CAPIVARAFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
-		t.Skip("set LLMFLOW_TEST_DOCKER_IMAGE to an image present locally")
+		t.Skip("set CAPIVARAFLOW_TEST_DOCKER_IMAGE to an image present locally")
 	}
-	cli, err := docker.New(os.Getenv("LLMFLOW_TEST_DOCKER_HOST"))
+	cli, err := docker.New(os.Getenv("CAPIVARAFLOW_TEST_DOCKER_HOST"))
 	must(t, err)
 	t.Run("docker", func(t *testing.T) { runnerCase(t, container.Docker{C: cli}, img, "nobody") })
 	t.Run("builtin", func(t *testing.T) {
@@ -135,7 +135,7 @@ func runnerCase(t *testing.T, eng container.Engine, img, user string) {
 	rt := Runtime{ID: "sh", Label: "Shell", Image: img, File: "main.sh", Cmd: []string{"sh", "{file}"}}
 	var logs []string
 	v, err := r.Run(context.Background(), rt,
-		`echo "items: $(cat /llmflow/input.json | head -c 20)" >&2; whoami >&2; (getent hosts example.com >/dev/null 2>&1 && echo net >&2) || echo nonet >&2; echo '[{"json":{"ok":true}}]'`,
+		`echo "items: $(cat /capivaraflow/input.json | head -c 20)" >&2; whoami >&2; (getent hosts example.com >/dev/null 2>&1 && echo net >&2) || echo nonet >&2; echo '[{"json":{"ok":true}}]'`,
 		PythonRequest{Items: []map[string]any{{"a": 1.0}}}, nil, func(s string) { logs = append(logs, s) })
 	must(t, err)
 	b, _ := json.Marshal(v)

@@ -174,7 +174,7 @@
 		<Resizable.PaneGroup
 			direction={wide ? 'horizontal' : 'vertical'}
 			class="min-h-0 flex-1"
-			autoSaveId={wide ? 'llmflow.inspector.wide' : 'llmflow.inspector'}
+			autoSaveId={wide ? 'capivaraflow.inspector.wide' : 'capivaraflow.inspector'}
 		>
 			<Resizable.Pane defaultSize={wide ? 54 : 58} minSize={wide ? 32 : 25} class="flex flex-col">
 				<Tabs.Root bind:value={tab} class="flex min-h-0 flex-1 flex-col gap-0">

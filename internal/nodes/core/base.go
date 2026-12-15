@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // fn adapts a descriptor and a function into a nodes.Node.

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/userdata"
 )
 
 // Table steps read and write the workspace's own data (see package userdata):

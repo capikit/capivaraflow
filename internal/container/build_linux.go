@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/build"
-	"llmflow/internal/container/signals"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/oci"
 )
 
 // stageState is what a stage has built so far.
@@ -267,7 +267,7 @@ func (n *Native) run(ctx context.Context, r BuildRequest, st *stageState, s buil
 	rootfs := &oci.Image{ID: "build-" + key[:12], Config: st.cfg, Lowers: lowers}
 	c, err := n.create(ctx, Spec{Image: "build:" + key[:12], Entrypoint: argv, Env: env, User: st.cfg.Config.User,
 		WorkDir: st.cfg.Config.WorkingDir, Hostname: "build", Network: r.Network, Mounts: mounts,
-		Labels: map[string]string{"llmflow.build": "1"}, rootfs: rootfs})
+		Labels: map[string]string{"capivaraflow.build": "1"}, rootfs: rootfs})
 	if err != nil {
 		return false, err
 	}

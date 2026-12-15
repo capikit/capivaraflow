@@ -55,7 +55,7 @@
 				const res = await fetch('/api/v1' + wsPath('/media'), {
 					method: 'POST',
 					credentials: 'same-origin',
-					headers: { 'X-Requested-With': 'llmflow' },
+					headers: { 'X-Requested-With': 'capivaraflow' },
 					body
 				});
 				const data = await res.json().catch(() => ({}));

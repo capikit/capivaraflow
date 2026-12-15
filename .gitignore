@@ -9,7 +9,7 @@ internal/ui/web/build/*
 !internal/ui/web/build/.gitkeep
 
 # Runtime local
-llmflow.yaml
+capivaraflow.yaml
 *.db
 *.db-wal
 *.db-shm

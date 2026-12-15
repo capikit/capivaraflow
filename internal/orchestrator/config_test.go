@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/runconfig"
 )
 
 // An application reads a connection field as a secret file; editing the

@@ -3,23 +3,23 @@
 package agent
 
 import (
+	"capivaraflow/internal/media"
+	"capivaraflow/internal/userdata"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"llmflow/internal/media"
-	"llmflow/internal/userdata"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/llm"
-	"llmflow/internal/nodes"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/store"
 )
 
 // Providers resolves the model used for a workspace (llm.Manager).

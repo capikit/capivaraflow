@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
-// An application behind a route never sees or sets llmflow's own session
-// cookie, and no workspace takes an address of llmflow itself.
+// An application behind a route never sees or sets capivaraflow's own session
+// cookie, and no workspace takes an address of capivaraflow itself.
 func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Set-Cookie", SessionCookie+"=stolen; Path=/")
@@ -21,7 +21,7 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 		io.WriteString(w, "backend cookies="+r.Header.Get("Cookie"))
 	}))
 	defer backend.Close()
-	llmflow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "llmflow") })
+	capivaraflow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "capivaraflow") })
 	rr := New(routes{
 		{Name: "shop", WorkspaceID: "w1", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
 		{Name: "grab-ip", WorkspaceID: "w1", Host: "192.168.0.10", Path: "/", Service: "web", Port: 80},
@@ -32,7 +32,7 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	if err := rr.Reload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	h := rr.Wrap(llmflow)
+	h := rr.Wrap(capivaraflow)
 	get := func(url string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", url, nil)
 		req.AddCookie(&http.Cookie{Name: SessionCookie, Value: "secret"})
@@ -52,7 +52,7 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 		t.Fatal("a route with its own domain was sandboxed")
 	}
 	for _, u := range []string{"http://192.168.0.10/", "http://home.duckdns.org/"} {
-		if got := get(u).Body.String(); got != "llmflow" {
+		if got := get(u).Body.String(); got != "capivaraflow" {
 			t.Fatalf("%s was handed to a workspace: %q", u, got)
 		}
 	}

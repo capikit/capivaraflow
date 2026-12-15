@@ -60,7 +60,7 @@
 	const blocks = (a: App) => a.pages.reduce((n, p) => n + (p.sections ?? []).reduce((m, s) => m + s.blocks.length, 0), 0);
 </script>
 
-<svelte:head><title>{t('Apps')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Apps')} · capivaraflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">

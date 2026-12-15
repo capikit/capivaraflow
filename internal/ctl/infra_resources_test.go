@@ -22,9 +22,9 @@ func TestKindOf(t *testing.T) {
 
 func TestOwnerOf(t *testing.T) {
 	for want, ct := range map[string]containerInfo{
-		"application web-api": {Name: "web-api-3f2a1", Labels: map[string]string{"io.llmflow.service": "id"}},
+		"application web-api": {Name: "web-api-3f2a1", Labels: map[string]string{"io.capivaraflow.service": "id"}},
 		"job backup":          {Name: "backup-9c", Labels: map[string]string{labelJob: "id"}},
-		"workflow":            {Name: "code-1", Labels: map[string]string{"io.llmflow.workflow": "wf"}},
+		"workflow":            {Name: "code-1", Labels: map[string]string{"io.capivaraflow.workflow": "wf"}},
 		"-":                   {Name: "other"},
 	} {
 		if got := ownerOf(ct); got != want {

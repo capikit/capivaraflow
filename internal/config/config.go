@@ -1,10 +1,10 @@
 // Package config loads runtime configuration with viper. Values come from,
-// in order of precedence: command-line flags, LLMFLOW_* environment
-// variables, a YAML config file (llmflow.yaml) and the defaults below.
+// in order of precedence: command-line flags, CAPIVARAFLOW_* environment
+// variables, a YAML config file (capivaraflow.yaml) and the defaults below.
 package config
 
 import (
-	"llmflow/internal/script"
+	"capivaraflow/internal/script"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +34,7 @@ type Config struct {
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
 	DockerHost        string // unix:///var/run/docker.sock or tcp://host:2375
-	// ContainerEngine runs llmflow's own containers (Code languages,
+	// ContainerEngine runs capivaraflow's own containers (Code languages,
 	// container nodes, services): auto | builtin | docker | off.
 	ContainerEngine string
 	// ImageGCHigh and ImageGCLow are the disk use (percent) at which the
@@ -67,14 +67,14 @@ type Config struct {
 	UpdateAPIURL      string
 	UpdateDownloadURL string
 
-	// TLSCertFile and TLSKeyFile make llmflow serve HTTPS itself.
+	// TLSCertFile and TLSKeyFile make capi serve HTTPS itself.
 	TLSCertFile string
 	TLSKeyFile  string
 
 	// HTTPAddr and HTTPSAddr are the public listeners for routes (:80, :443).
 	HTTPAddr  string
 	HTTPSAddr string
-	// PublicHost is llmflow's own domain on the public listeners.
+	// PublicHost is capivaraflow's own domain on the public listeners.
 	PublicHost string
 	// ACMEEnabled requests certificates for routes with tls auto.
 	ACMEEnabled   bool
@@ -94,7 +94,7 @@ type Config struct {
 	// LegalOperator and LegalContact name who runs the server, in its terms
 	// of use and privacy notice.
 	LegalOperator, LegalContact string
-	// CtlFile writes data_dir/ctl.yaml for llmflow ctl on the server.
+	// CtlFile writes data_dir/ctl.yaml for capi ctl on the server.
 	CtlFile bool
 	// ManifestsDir is the folder applied automatically ("" when turned off).
 	ManifestsDir  string
@@ -113,34 +113,34 @@ func New() *viper.Viper {
 	for _, k := range Keys {
 		v.SetDefault(k.Name, k.Default)
 	}
-	v.SetEnvPrefix("LLMFLOW")
+	v.SetEnvPrefix("CAPIVARAFLOW")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 	// Conventional provider variables work too.
-	_ = v.BindEnv("llm.anthropic_api_key", "LLMFLOW_LLM_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
-	_ = v.BindEnv("llm.openai_api_key", "LLMFLOW_LLM_OPENAI_API_KEY", "OPENAI_API_KEY")
-	_ = v.BindEnv("llm.openai_base_url", "LLMFLOW_LLM_OPENAI_BASE_URL", "OPENAI_BASE_URL")
-	_ = v.BindEnv("llm.ollama_base_url", "LLMFLOW_LLM_OLLAMA_BASE_URL", "OLLAMA_BASE_URL")
-	_ = v.BindEnv("llm.nvidia_api_key", "LLMFLOW_LLM_NVIDIA_API_KEY", "NVIDIA_API_KEY")
-	_ = v.BindEnv("llm.default_model", "LLMFLOW_LLM_DEFAULT_MODEL", "LLMFLOW_DEFAULT_MODEL")
+	_ = v.BindEnv("llm.anthropic_api_key", "CAPIVARAFLOW_LLM_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+	_ = v.BindEnv("llm.openai_api_key", "CAPIVARAFLOW_LLM_OPENAI_API_KEY", "OPENAI_API_KEY")
+	_ = v.BindEnv("llm.openai_base_url", "CAPIVARAFLOW_LLM_OPENAI_BASE_URL", "OPENAI_BASE_URL")
+	_ = v.BindEnv("llm.ollama_base_url", "CAPIVARAFLOW_LLM_OLLAMA_BASE_URL", "OLLAMA_BASE_URL")
+	_ = v.BindEnv("llm.nvidia_api_key", "CAPIVARAFLOW_LLM_NVIDIA_API_KEY", "NVIDIA_API_KEY")
+	_ = v.BindEnv("llm.default_model", "CAPIVARAFLOW_LLM_DEFAULT_MODEL", "CAPIVARAFLOW_DEFAULT_MODEL")
 	return v
 }
 
-// ReadFile loads configFile, or searches for llmflow.yaml in the current
-// directory, the user config directory and /etc/llmflow, then config.yaml in
-// the install prefix of the binary (/opt/llmflow/config.yaml). A missing file is
+// ReadFile loads configFile, or searches for capivaraflow.yaml in the current
+// directory, the user config directory and /etc/capivaraflow, then config.yaml in
+// the install prefix of the binary (/opt/capivaraflow/config.yaml). A missing file is
 // only an error when it was named explicitly.
 func ReadFile(v *viper.Viper, configFile string) error {
 	if configFile == "" {
 		// Look for the file by its full name: viper's own search also accepts a
-		// file called just "llmflow", which is the binary itself when it is run
-		// from its own folder (./llmflow serve).
+		// file called just "capivaraflow", which is the binary itself when it is run
+		// from its own folder (./capivaraflow serve).
 		dirs := []string{"."}
 		if dir, err := os.UserConfigDir(); err == nil {
-			dirs = append(dirs, filepath.Join(dir, "llmflow"))
+			dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
 		}
-		dirs = append(dirs, "/etc/llmflow")
-		// An installed binary (<prefix>/bin/llmflow) finds <prefix>/config.yaml,
+		dirs = append(dirs, "/etc/capivaraflow")
+		// An installed binary (<prefix>/bin/capivaraflow) finds <prefix>/config.yaml,
 		// so admin commands on the server need no --config.
 		if exe, err := os.Executable(); err == nil {
 			if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {
@@ -149,7 +149,7 @@ func ReadFile(v *viper.Viper, configFile string) error {
 		}
 	search:
 		for _, d := range dirs {
-			for _, name := range []string{"llmflow.yaml", "llmflow.yml", "config.yaml"} {
+			for _, name := range []string{"capivaraflow.yaml", "capivaraflow.yml", "config.yaml"} {
 				if name == "config.yaml" && d != dirs[len(dirs)-1] {
 					continue
 				}
@@ -173,10 +173,10 @@ func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("port", "7731", "port to listen on")
 	fs.String("data-dir", "data", "directory for the SQLite database and files")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
-	fs.String("container-engine", "auto", "engine for llmflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
+	fs.String("container-engine", "auto", "engine for capivaraflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("http-addr", "", "public HTTP listener for routes, e.g. :80")
 	fs.String("https-addr", "", "public HTTPS listener for routes, e.g. :443")
-	fs.String("master-key-file", "", "file holding the master key (default: $LLMFLOW_MASTER_KEY or $LLMFLOW_MASTER_KEY_FILE)")
+	fs.String("master-key-file", "", "file holding the master key (default: $CAPIVARAFLOW_MASTER_KEY or $CAPIVARAFLOW_MASTER_KEY_FILE)")
 	_ = v.BindPFlag("address", fs.Lookup("address"))
 	_ = v.BindPFlag("port", fs.Lookup("port"))
 	_ = v.BindPFlag("data_dir", fs.Lookup("data-dir"))
@@ -289,7 +289,7 @@ func Load(v *viper.Viper) *Config {
 		cfg.ExecRetentionDays = 30
 	}
 	if cfg.DBDSN == "" && cfg.DBDriver == "sqlite" {
-		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "llmflow.db") +
+		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "capivaraflow.db") +
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
 	}
 	return cfg

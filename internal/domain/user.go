@@ -21,11 +21,11 @@ type Workspace struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
-	// System marks llmflow's own workspace (see SystemWorkspaceID).
+	// System marks capivaraflow's own workspace (see SystemWorkspaceID).
 	System bool `json:"system,omitempty"`
 }
 
-// SystemWorkspaceID is the workspace of llmflow itself, as kube-system is a
+// SystemWorkspaceID is the workspace of capivaraflow itself, as kube-system is a
 // cluster's own namespace: it holds what serves the instance (the route of
 // the panel) and what its administrators run for everyone. It has no
 // members: every instance administrator is its owner, and nobody else sees

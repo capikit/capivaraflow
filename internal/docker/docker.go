@@ -1,5 +1,5 @@
 // Package docker is a small client for the Docker Engine API, enough for
-// llmflow's infrastructure nodes: containers, images, networks, volumes,
+// capivaraflow's infrastructure nodes: containers, images, networks, volumes,
 // exec and logs. It talks HTTP over the daemon's unix socket (or TCP) with
 // the standard library, so the binary needs no Docker SDK.
 package docker
@@ -21,12 +21,12 @@ import (
 	"time"
 )
 
-// Labels llmflow puts on everything it creates, so it can tell its own
+// Labels capivaraflow puts on everything it creates, so it can tell its own
 // resources apart from the rest of the host.
 const (
-	LabelManaged   = "io.llmflow.managed"
-	LabelWorkspace = "io.llmflow.workspace"
-	LabelWorkflow  = "io.llmflow.workflow"
+	LabelManaged   = "io.capivaraflow.managed"
+	LabelWorkspace = "io.capivaraflow.workspace"
+	LabelWorkflow  = "io.capivaraflow.workflow"
 )
 
 // ErrNotFound is returned when the daemon answers 404.

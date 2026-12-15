@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ImageBuild is an image llmflow builds itself, from a recipe (llmflow's
+// ImageBuild is an image capivaraflow builds itself, from a recipe (capivaraflow's
 // YAML: what the image needs) or a Dockerfile, with the files of a volume
 // as build context. Applications and jobs use it as local/<name>.
 type ImageBuild struct {
@@ -52,7 +52,7 @@ type BuildContext struct {
 // context folder.
 func (b ImageBuild) FromContext() bool { return b.Context != nil && b.Context.Dockerfile != "" }
 
-// ImagePrefix names the images llmflow builds.
+// ImagePrefix names the images capivaraflow builds.
 const ImagePrefix = "local/"
 
 // Tag is the image name applications and jobs use.

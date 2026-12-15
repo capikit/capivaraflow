@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
 )
 
 // A replica that fails its liveness check is stopped with its grace period

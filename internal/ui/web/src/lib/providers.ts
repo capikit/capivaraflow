@@ -1,6 +1,6 @@
 // Providers come in two groups: official APIs that need only a key (or a
 // local server address), and coding tools installed on the server that
-// llmflow adapts (their own login, plan and agent loop).
+// capivaraflow adapts (their own login, plan and agent loop).
 import type { Provider, ProviderAccess } from '#lib/types.js';
 
 export const ACCESS_GROUPS: { access: ProviderAccess; title: string; hint: string }[] = [

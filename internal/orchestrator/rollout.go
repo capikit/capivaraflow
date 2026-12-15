@@ -4,7 +4,7 @@ package orchestrator
 // controller: a revision's rollout progresses while new replicas become
 // ready; it fails when none does for the progress deadline
 // (progressDeadlineSeconds) or when its replicas keep crashing. Kubernetes
-// only reports the failure; llmflow then also goes back to the newest
+// only reports the failure; capivaraflow then also goes back to the newest
 // revision that completed (unless autoRollback is off), which stops the
 // rollout: the old replicas match the restored definition again and the
 // failed new ones are retired as outdated.
@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // CrashLoopRestarts is how many restarts of a revision's replicas during

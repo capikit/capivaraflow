@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/runconfig"
-	"llmflow/internal/store"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/store"
 )
 
 func setup(t *testing.T) (*Manager, *store.Store) {

@@ -31,7 +31,7 @@ type Mount struct {
 	ReadOnly bool   `json:"readOnly,omitempty"`
 }
 
-// ContainerSpec is what llmflow can ask for when creating a container.
+// ContainerSpec is what capivaraflow can ask for when creating a container.
 type ContainerSpec struct {
 	Name          string            `json:"name"`
 	Image         string            `json:"image"`

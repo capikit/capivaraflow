@@ -5,15 +5,15 @@ import (
 	"errors"
 	"strings"
 
-	"llmflow/internal/api"
-	"llmflow/internal/ctl"
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/api"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 // applyManifest applies one document of the manifests folder in a
 // workspace through the server's own API, as the workspace's owner, the
-// way llmflow ctl apply --publish does.
+// way capi ctl apply --publish does.
 func applyManifest(ctx context.Context, st *store.Store, srv *api.Server, ws domain.Workspace, data []byte) (string, error) {
 	members, err := st.ListMembers(ctx, ws.ID)
 	if err != nil {

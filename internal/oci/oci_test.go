@@ -97,9 +97,9 @@ func TestLayersCannotEscapeRoot(t *testing.T) {
 // TestImportDockerSave imports a local Docker image when one is named; it
 // never downloads anything.
 func TestImportDockerSave(t *testing.T) {
-	image := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
+	image := os.Getenv("CAPIVARAFLOW_TEST_DOCKER_IMAGE")
 	if image == "" {
-		t.Skip("set LLMFLOW_TEST_DOCKER_IMAGE to a local image")
+		t.Skip("set CAPIVARAFLOW_TEST_DOCKER_IMAGE to a local image")
 	}
 	tarPath := filepath.Join(t.TempDir(), "img.tar")
 	if out, err := exec.Command("docker", "save", "-o", tarPath, image).CombinedOutput(); err != nil {

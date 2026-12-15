@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 func llmNode() nodes.Node {

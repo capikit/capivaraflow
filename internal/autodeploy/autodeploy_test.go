@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type call struct{ ws, doc string }

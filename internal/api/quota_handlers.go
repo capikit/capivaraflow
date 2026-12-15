@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // A workspace's quota: members see it with its usage; only instance

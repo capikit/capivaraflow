@@ -14,10 +14,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container"
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/ctl"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/store"
 )
 
 func TestMain(m *testing.M) {

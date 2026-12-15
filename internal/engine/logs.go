@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Limits keep a chatty node from filling the database.

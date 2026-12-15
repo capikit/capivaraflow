@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // auditNode stands in for an infrastructure node.

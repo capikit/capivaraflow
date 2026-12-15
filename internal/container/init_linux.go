@@ -18,10 +18,10 @@ import (
 	"time"
 	"unsafe"
 
-	"llmflow/internal/oci"
+	"capivaraflow/internal/oci"
 )
 
-// InitArg is the hidden first argument that turns the llmflow binary into a
+// InitArg is the hidden first argument that turns the capivaraflow binary into a
 // container's init process (PID 1 inside the container).
 const InitArg = "__container-init"
 
@@ -96,7 +96,7 @@ func InitMain(dir string) {
 	}
 	code, err := runInit(dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "llmflow container init:", err)
+		fmt.Fprintln(os.Stderr, "capivaraflow container init:", err)
 		if code == 0 {
 			code = 125
 		}
@@ -176,7 +176,7 @@ func runInit(dir string) (int, error) {
 		return 125, fmt.Errorf("harden: %w", err)
 	}
 	if scErr != nil {
-		logf.write("stderr", "llmflow: running without a system call filter: "+scErr.Error())
+		logf.write("stderr", "capivaraflow: running without a system call filter: "+scErr.Error())
 	}
 	return supervise(cfg, logf, exitf)
 }
@@ -507,7 +507,7 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 	if !strings.Contains(prog, "/") {
 		p, err := exec.LookPath(prog)
 		if err != nil {
-			logf.write("stderr", fmt.Sprintf("llmflow: %s: command not found", prog))
+			logf.write("stderr", fmt.Sprintf("capivaraflow: %s: command not found", prog))
 			fmt.Fprintf(exitf, "127")
 			return 127, nil
 		}
@@ -537,7 +537,7 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 	outW.Close()
 	errW.Close()
 	if err != nil {
-		logf.write("stderr", "llmflow: start "+cfg.Args[0]+": "+err.Error())
+		logf.write("stderr", "capivaraflow: start "+cfg.Args[0]+": "+err.Error())
 		fmt.Fprintf(exitf, "126")
 		return 126, nil
 	}

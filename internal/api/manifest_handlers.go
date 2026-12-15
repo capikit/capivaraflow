@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/manifest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/manifest"
 )
 
 // catalog gives the manifest package the step types and the workspace's

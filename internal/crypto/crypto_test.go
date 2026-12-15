@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"llmflow/internal/crypto"
+	"capivaraflow/internal/crypto"
 )
 
 func key(t *testing.T) []byte {

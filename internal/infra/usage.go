@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sort"
 
-	"llmflow/internal/container"
-	"llmflow/internal/orchestrator"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/orchestrator"
 )
 
 // UsageReport is what a workspace's running containers use now, like
@@ -35,7 +35,7 @@ type AppUsage struct {
 // their text (lib/i18n/dict.ts): change them there too.
 const (
 	noteNoContainers = "containers are unavailable on this server"
-	noteNoUsage      = "resource usage needs cgroups delegated to llmflow"
+	noteNoUsage      = "resource usage needs cgroups delegated to capivaraflow"
 )
 
 // Usage measures the workspace's running containers.

@@ -263,7 +263,7 @@
 		const res = await fetch('/api/v1' + wsPath(`/tables/${current.name}/import`), {
 			method: 'POST',
 			credentials: 'same-origin',
-			headers: { 'Content-Type': 'text/csv', 'X-Requested-With': 'llmflow' },
+			headers: { 'Content-Type': 'text/csv', 'X-Requested-With': 'capivaraflow' },
 			body: f
 		});
 		const data = await res.json().catch(() => ({}));
@@ -278,7 +278,7 @@
 		(name === 'id' ? 'number' : name.endsWith('_at') ? 'date' : undefined);
 </script>
 
-<svelte:head><title>{t('Data')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Data')} · capivaraflow</title></svelte:head>
 
 {#snippet rowMenu(r: DataRow)}
 	<ContextMenu.Content class="w-52">

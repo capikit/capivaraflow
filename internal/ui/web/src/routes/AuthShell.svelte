@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Logo from './Logo.svelte';
+	import mascot from '#lib/assets/mascot.svg';
 	import { t } from '#lib/i18n/index.svelte.js';
 	let { title, body, children }: { title: string; body: string; children: Snippet } = $props();
 </script>
@@ -11,9 +12,10 @@
 	<main class="flex flex-col justify-between px-6 py-8 sm:px-12">
 		<div class="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
 			<Logo class="size-7" />
-			llmflow
+			capivaraflow
 		</div>
 		<div class="mx-auto w-full max-w-sm py-12">
+			<img src={mascot} alt="" class="mb-7 h-24 w-auto rounded-lg" />
 			<h1 class="font-display text-[30px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
 			<p class="mt-2 text-muted-foreground text-pretty">{body}</p>
 			<div class="mt-8">{@render children()}</div>

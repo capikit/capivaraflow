@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // Feeds: RSS 2.0, RSS 1.0 (RDF) and Atom, read with encoding/xml. Tags
@@ -202,7 +202,7 @@ func FetchFeed(ctx context.Context, url string) (Feed, error) {
 	if err != nil {
 		return Feed{}, err
 	}
-	req.Header.Set("User-Agent", "llmflow feed reader")
+	req.Header.Set("User-Agent", "capivaraflow feed reader")
 	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5")
 	res, err := feedClient.Do(req)
 	if err != nil {

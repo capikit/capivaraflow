@@ -36,9 +36,9 @@ export async function loadSession() {
 	const me = await api.get<{ user: User; workspaces: Workspace[] }>('/auth/me');
 	session.user = me.user;
 	session.workspaces = me.workspaces;
-	const saved = localStorage.getItem('llmflow.ws');
+	const saved = localStorage.getItem('capivaraflow.ws');
 	session.wsId = me.workspaces.find((w) => w.id === saved)?.id ?? me.workspaces[0]?.id ?? '';
-	if (me.user.locale && !localStorage.getItem('llmflow.locale') && ['en', 'pt-BR', 'es'].includes(me.user.locale)) {
+	if (me.user.locale && !localStorage.getItem('capivaraflow.locale') && ['en', 'pt-BR', 'es'].includes(me.user.locale)) {
 		setLocale(me.user.locale as Locale);
 	}
 	await Promise.all([loadCatalog(), loadProviders()]);
@@ -88,7 +88,7 @@ export async function loadProviders() {
 
 export function switchWorkspace(id: string) {
 	session.wsId = id;
-	localStorage.setItem('llmflow.ws', id);
+	localStorage.setItem('capivaraflow.ws', id);
 	loadProviders();
 }
 

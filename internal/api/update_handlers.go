@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // updateStatus tells instance administrators whether a newer release exists.
@@ -21,7 +21,7 @@ func (s *Server) updateStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // requestUpdate asks the system updater to install a release the
-// administrator approved. llmflow restarts when it is installed.
+// administrator approved. capivaraflow restarts when it is installed.
 func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
 		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")

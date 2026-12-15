@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 const (
@@ -61,7 +61,7 @@ type Manager struct {
 	Log      *slog.Logger
 	// Fetch downloads an archive (replaced in tests).
 	Fetch func(ctx context.Context, url string) ([]byte, error)
-	// Reserved reports whether a module id is a prefix of llmflow's own
+	// Reserved reports whether a module id is a prefix of capivaraflow's own
 	// step types (http, table...), so a module never mixes with them.
 	Reserved func(module string) bool
 
@@ -107,7 +107,7 @@ func (m *Manager) load(dir string) error {
 		return fmt.Errorf("folder %s holds module %s", filepath.Base(dir), man.Module)
 	}
 	if m.Reserved != nil && m.Reserved(man.Module) {
-		return fmt.Errorf("module name %s is used by llmflow's own steps", man.Module)
+		return fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
 	}
 	in := &installed{info: infoOf(man)}
 	var ns []nodes.Node
@@ -415,7 +415,7 @@ func download(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "llmflow")
+	req.Header.Set("User-Agent", "capivaraflow")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

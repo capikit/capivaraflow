@@ -19,8 +19,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 var hashAlgorithms = []nodes.Option{

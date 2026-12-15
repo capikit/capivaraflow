@@ -10,7 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Routes and jobs: the infrastructure resources besides services.
@@ -295,7 +295,7 @@ func (s *Store) JobRuns(ctx context.Context, jobID string, limit int) ([]domain.
 // FailRunningJobRuns marks runs left "running" by a previous process as failed.
 func (s *Store) FailRunningJobRuns(ctx context.Context) error {
 	t := now()
-	_, err := s.db.NewUpdate().Model((*jobRunRow)(nil)).Set("status = ?", "error").Set("error = ?", "llmflow stopped while the job ran").
+	_, err := s.db.NewUpdate().Model((*jobRunRow)(nil)).Set("status = ?", "error").Set("error = ?", "capivaraflow stopped while the job ran").
 		Set("finished_at = ?", t).Where("status = ?", "running").Exec(ctx)
 	if err != nil {
 		return err

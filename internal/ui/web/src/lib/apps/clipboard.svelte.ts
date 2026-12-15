@@ -2,7 +2,7 @@ import type { AppBlock, AppStyle } from '#lib/types.js';
 
 // What was copied in the app editor: a block (Ctrl+C) or a style. Blocks are
 // also kept in the browser, so one can be pasted into another app.
-const KEY = 'llmflow.app.clipboard';
+const KEY = 'capivaraflow.app.clipboard';
 
 function stored(): AppBlock | null {
 	try {

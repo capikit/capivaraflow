@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/store"
 )
 
 func run(t *testing.T, eng *engine.Engine, ex *domain.Execution) domain.Execution {

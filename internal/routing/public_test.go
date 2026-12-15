@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
-// selfSigned is llmflow's own certificate (tls.cert_file) in tests.
+// selfSigned is capivaraflow's own certificate (tls.cert_file) in tests.
 func selfSigned(t *testing.T, names ...string) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "llmflow manual"}, DNSNames: names,
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "capivaraflow manual"}, DNSNames: names,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -59,10 +59,10 @@ func TestAutoHostsAndPolicy(t *testing.T) {
 		"shop.example.com":      true,
 		"old.example.com":       true, // no tls field: auto
 		"promo.example.com":     true,
-		"flow.example.com":      true, // llmflow's own public host
+		"flow.example.com":      true, // capivaraflow's own public host
 		"plain.example.com":     false,
 		"intranet.corp.example": false,
-		"a.covered.example":     false, // llmflow's own certificate covers it
+		"a.covered.example":     false, // capivaraflow's own certificate covers it
 		"evil.example.com":      false,
 	} {
 		if got := certs.Allowed(host); got != want {
@@ -78,8 +78,8 @@ func TestGetCertificatePicksSource(t *testing.T) {
 
 	for _, host := range []string{"a.covered.example", "intranet.corp.example"} {
 		c, err := r.GetCertificate(&tls.ClientHelloInfo{ServerName: host})
-		if err != nil || c.Leaf.Subject.CommonName != "llmflow manual" {
-			t.Errorf("%s should use llmflow's own certificate: %v", host, err)
+		if err != nil || c.Leaf.Subject.CommonName != "capivaraflow manual" {
+			t.Errorf("%s should use capivaraflow's own certificate: %v", host, err)
 		}
 	}
 	// Without a manual certificate an unknown name gets nothing.
@@ -88,7 +88,7 @@ func TestGetCertificatePicksSource(t *testing.T) {
 		t.Error("an unknown name must get no certificate")
 	}
 	if _, err := r2.GetCertificate(&tls.ClientHelloInfo{ServerName: "intranet.corp.example"}); err == nil {
-		t.Error("tls manual without llmflow's certificate has nothing to serve")
+		t.Error("tls manual without capivaraflow's certificate has nothing to serve")
 	}
 }
 
@@ -106,10 +106,10 @@ func TestPublicHTTP(t *testing.T) {
 		{"POST", "http://old.example.com/form", 308, "https://old.example.com/form", ""},
 		{"GET", "http://flow.example.com/", 308, "https://flow.example.com/", ""},
 		{"GET", "http://plain.example.com/a", 200, "", "served plain.example.com/a"},
-		// tls manual without llmflow's certificate: no redirect into a TLS error.
+		// tls manual without capivaraflow's certificate: no redirect into a TLS error.
 		{"GET", "http://intranet.corp.example/", 200, "", "served intranet.corp.example/"},
 		{"GET", "http://evil.example.com/", 404, "", ""},
-		{"GET", "http://promo.example.com/login", 404, "", ""}, // llmflow's pages stay off route domains
+		{"GET", "http://promo.example.com/login", 404, "", ""}, // capivaraflow's pages stay off route domains
 		{"GET", "http://anything.example.com/promo", 404, "", ""},
 		// HTTP-01: unknown hosts are refused by the policy, allowed ones look up their token.
 		{"GET", "http://evil.example.com/.well-known/acme-challenge/tok", 403, "", ""},
@@ -145,7 +145,7 @@ func TestPublicHTTPS(t *testing.T) {
 	for url, code := range map[string]int{
 		"https://shop.example.com/anything":      200,
 		"https://flow.example.com/login":         200,
-		"https://flow.example.com/promo":         200, // path routes live beside llmflow
+		"https://flow.example.com/promo":         200, // path routes live beside capivaraflow
 		"https://promo.example.com/sale":         200,
 		"https://promo.example.com/apps/landing": 200, // the app page behind an app route
 		"https://promo.example.com/_app/x.js":    200,
@@ -217,7 +217,7 @@ func (f fakePrivate) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, err
 func (fakePrivate) CertStatus() domain.CertStatus { return domain.CertStatus{State: "issued"} }
 
 // The DNS certificate serves its name and the names right under it, and its
-// name is one llmflow's own pages answer at; other names are untouched.
+// name is one capivaraflow's own pages answer at; other names are untouched.
 func TestPrivateCertificate(t *testing.T) {
 	want := &tls.Certificate{}
 	r := &Router{}
@@ -235,7 +235,7 @@ func TestPrivateCertificate(t *testing.T) {
 		t.Fatalf("names asked from the CA over HTTP: %v", got)
 	}
 	if !r.publicAllowed(httptest.NewRequest("GET", "https://home.duckdns.org/settings", nil)) {
-		t.Fatal("llmflow's pages are not served at the DNS name")
+		t.Fatal("capivaraflow's pages are not served at the DNS name")
 	}
 	if st := r.TLSStatus(domain.Route{Host: "shop.home.duckdns.org"}); st == nil || st.State != "issued" {
 		t.Fatalf("route status: %+v", st)

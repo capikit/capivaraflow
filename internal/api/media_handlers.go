@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/media"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/media"
 )
 
 // The media library: pictures a workspace uploads to use in its apps
@@ -51,7 +51,7 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// serveMedia answers a picture's bytes. The type is the one llmflow found in
+// serveMedia answers a picture's bytes. The type is the one capivaraflow found in
 // the file when it was uploaded, never one the browser guesses.
 func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 	it, f, err := s.Media.Open(r.Context(), chi.URLParam(r, "id"))

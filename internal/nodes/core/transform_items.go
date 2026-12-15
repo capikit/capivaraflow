@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // splitList turns a list inside each item into one item per element. It

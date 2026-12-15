@@ -13,8 +13,8 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 // Store is what the scheduler reads.

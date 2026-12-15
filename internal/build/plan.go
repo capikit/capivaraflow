@@ -1,5 +1,5 @@
 // Package build turns image recipes into build plans: a Dockerfile, for
-// projects that already have one, or llmflow's YAML recipe, which the
+// projects that already have one, or capivaraflow's YAML recipe, which the
 // assistant and the interface write. Both become the same Plan, which the
 // container engine runs (see container.Native.Build).
 package build

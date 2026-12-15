@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"llmflow/internal/build"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/oci"
 )
 
 // importLayers stores an image of plain layer tars (bottom first) under
@@ -156,7 +156,7 @@ func TestLayerEdgeCases(t *testing.T) {
 		}
 	}
 	res, _ = n.RunOnce(ctx, Spec{Image: "test/layers:1", Cmd: []string{"/bin/app", "ls", "/data/su", "/opq", "/data/dev", "/abs"}})
-	suid := "-rwxr-xr-x" // the files' owner is the llmflow user: no set-ID
+	suid := "-rwxr-xr-x" // the files' owner is the capivaraflow user: no set-ID
 	if n.ids.Multi() {
 		suid = "urwxr-xr-x"
 	}

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // AppGuide teaches a model how to describe an app; the MCP endpoint uses

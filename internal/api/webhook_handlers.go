@@ -1,20 +1,20 @@
 package api
 
 import (
+	"capivaraflow/internal/gitevent"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"llmflow/internal/gitevent"
 	"net/http"
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/scheduler"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/scheduler"
 )
 
 func fmtAny(v any) string {
@@ -199,7 +199,7 @@ func writeAnswer(w http.ResponseWriter, a nodes.HTTPResponse) {
 		}
 		w.Header().Set(k, v)
 	}
-	// A workflow's page is served from llmflow's own origin; the sandbox
+	// A workflow's page is served from capivaraflow's own origin; the sandbox
 	// gives it an origin of its own, so its scripts cannot act as the
 	// signed-in member who opens it.
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")

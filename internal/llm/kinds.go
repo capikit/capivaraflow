@@ -2,13 +2,13 @@ package llm
 
 import "os/exec"
 
-// Access says how llmflow reaches a provider's models.
+// Access says how capivaraflow reaches a provider's models.
 const (
 	// AccessAPI providers are official HTTP APIs: an API key (or a local
 	// server address) is all they need.
 	AccessAPI = "api"
 	// AccessCLI providers drive a coding tool installed on the server (its
-	// own login, plan and agent loop); llmflow only adapts it.
+	// own login, plan and agent loop); capivaraflow only adapts it.
 	AccessCLI = "cli"
 )
 
@@ -26,7 +26,7 @@ type KindInfo struct {
 	Installed *bool `json:"installed,omitempty"`
 }
 
-// Kinds lists the provider kinds llmflow supports, official APIs first.
+// Kinds lists the provider kinds capivaraflow supports, official APIs first.
 var Kinds = []KindInfo{
 	{Kind: "anthropic", Name: "Claude (Anthropic)", Access: AccessAPI, Key: "required", BaseURL: "none", ModelHint: "claude-opus-5-5"},
 	{Kind: "openai", Name: "OpenAI", Access: AccessAPI, Key: "required", BaseURL: "none"},

@@ -1,20 +1,20 @@
 package engine
 
 import (
+	"capivaraflow/internal/userdata"
 	"context"
 	"errors"
 	"fmt"
-	"llmflow/internal/userdata"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/docker"
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 // nodeContext implements nodes.Context for one node execution.
@@ -306,8 +306,8 @@ func (c *nodeContext) ProjectID() string {
 
 // Docker connects to the daemon named by the step's Docker connection (type
 // dockerHost). Without one it uses the local socket, which works only when
-// the operating system lets the llmflow user reach it: access is granted by
-// the connection or by the host, not by an llmflow switch.
+// the operating system lets the capivaraflow user reach it: access is granted by
+// the connection or by the host, not by an capivaraflow switch.
 func (c *nodeContext) Docker() (*docker.Client, error) {
 	host := ""
 	if typ, data, err := c.Credential(); err != nil {

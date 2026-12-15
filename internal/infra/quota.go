@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // QuotaView is a workspace's quota and what its applications use of it.

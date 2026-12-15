@@ -1,7 +1,7 @@
-// Package dnscert gives llmflow a trusted HTTPS certificate on a private
+// Package dnscert gives capivaraflow a trusted HTTPS certificate on a private
 // network. A server nobody can reach from the internet cannot answer the
 // CA's HTTP or TLS challenges, so the name is proved through DNS instead
-// (ACME DNS-01): llmflow writes a TXT record at a DNS service the
+// (ACME DNS-01): capivaraflow writes a TXT record at a DNS service the
 // administrator has an account on, and the CA reads it there. The name's
 // address record points at the server's private address, which is all a
 // browser on the same network needs.
@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// The DNS services llmflow can write to.
+// The DNS services capivaraflow can write to.
 const (
 	DuckDNS = "duckdns"
 	DeSEC   = "desec"

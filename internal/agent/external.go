@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"llmflow/internal/llm"
+	"capivaraflow/internal/llm"
 )
 
 // External agents (the Codex and OpenCode CLIs) run their own loop and
@@ -138,8 +138,8 @@ func (a *Agent) handleRPC(b *mcpBinding, m rpcMsg) map[string]any {
 		return rpcResult(m.ID, map[string]any{
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "llmflow", "version": "1"},
-			"instructions":    "Tools of the llmflow workflow builder. They act on the workflow open in the user's editor.",
+			"serverInfo":      map[string]any{"name": "capivaraflow", "version": "1"},
+			"instructions":    "Tools of the capivaraflow workflow builder. They act on the workflow open in the user's editor.",
 		})
 	case "ping":
 		return rpcResult(m.ID, map[string]any{})
@@ -205,7 +205,7 @@ func randID() string {
 func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error {
 	r.extKind = info.Kind
 	if r.a.mcpURL == "" {
-		return fmt.Errorf("%s cannot reach llmflow's tools: the MCP URL is not configured", info.Kind)
+		return fmt.Errorf("%s cannot reach capivaraflow's tools: the MCP URL is not configured", info.Kind)
 	}
 	hist, err := r.history()
 	if err != nil {
@@ -254,7 +254,7 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 const externalNote = `
 
 ## Tools
-Your tools come from the "llmflow" MCP server. They are the only tools you have: there is no shell or file system to work with.`
+Your tools come from the "capivaraflow" MCP server. They are the only tools you have: there is no shell or file system to work with.`
 
 // externalPrompt picks the session to resume and the text to send. A new
 // session receives the visible transcript so far; a resumed one only the

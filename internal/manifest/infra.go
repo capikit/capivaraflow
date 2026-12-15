@@ -2,12 +2,12 @@ package manifest
 
 import (
 	"bytes"
+	"capivaraflow/internal/build"
 	"fmt"
-	"llmflow/internal/build"
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Infrastructure files: an application, a route or a job. Like the other
@@ -341,7 +341,7 @@ func ExportJob(j domain.Job) ([]byte, error) {
 	return encode(f)
 }
 
-// ImageFile is an image llmflow builds.
+// ImageFile is an image capivaraflow builds.
 type ImageFile struct {
 	Image      string            `yaml:"image"`
 	Recipe     *build.Recipe     `yaml:"recipe,omitempty"`
@@ -408,11 +408,11 @@ func ExportImage(b domain.ImageBuild) ([]byte, error) {
 const InfraReference = `INFRASTRUCTURE FILES
 
 Applications, routes and jobs can be kept as YAML files and applied with
-"llmflow ctl apply -f FILE" (also the MCP apply tool). Applying the same file
+"capi ctl apply -f FILE" (also the MCP apply tool). Applying the same file
 again changes nothing; a changed file updates the resource in place. The first
 key names the kind and the resource (lowercase letters, digits and dashes).
 
-APPLICATION: a service llmflow keeps running (restarts, rolling updates)
+APPLICATION: a service capivaraflow keeps running (restarts, rolling updates)
 
   application: web                # name
   image: nginx:1.27-alpine        # required
@@ -450,7 +450,7 @@ APPLICATION: a service llmflow keeps running (restarts, rolling updates)
                                   # revision that worked; false keeps it (failed)
 
   Every change to what the copies run is a numbered revision (the last 10 are
-  kept): "llmflow infra apps history web", "llmflow infra apps rollback web".
+  kept): "capi infra apps history web", "capi infra apps rollback web".
 
   Health checks, in full (each optional; like Kubernetes probes):
 
@@ -488,8 +488,8 @@ ROUTE: gives an application or an app an address
 
   Point the domain's DNS to this server. tls applies to the public listeners
   (http_addr, https_addr): auto gets a certificate from the ACME CA when
-  acme.enabled is set (llmflow's own certificate is used instead when it
-  covers the domain), manual always uses llmflow's certificate (tls.cert_file),
+  acme.enabled is set (capivaraflow's own certificate is used instead when it
+  covers the domain), manual always uses capivaraflow's certificate (tls.cert_file),
   off serves plain HTTP without a redirect. HTTP requests to auto and manual
   routes are redirected to HTTPS. Every route needs a host: a domain of your
   own, or a name under the server's (shop.<name>) when the server has one
@@ -570,7 +570,7 @@ PRIVATE IMAGES (applications, jobs and image builds)
   sent to another one), and it cannot be deleted while in use. A pull the
   registry refuses says which host needs a connection.
 
-IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
+IMAGE: an image capivaraflow builds, used by applications and jobs as local/NAME
 
   image: video-tools              # used as image: local/video-tools
   recipe:                         # what the image needs (or dockerfile: | ...)

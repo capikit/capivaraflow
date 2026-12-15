@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func TestRunsShareTheWorkspaceQuota(t *testing.T) {

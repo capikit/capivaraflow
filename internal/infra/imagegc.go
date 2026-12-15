@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/build"
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // ImageGC is the automatic image collection policy (the kubelet's image
@@ -31,8 +31,8 @@ const imageGCMinAge = 10 * time.Minute
 // beforePullEvery bounds the disk checks before pulls.
 const beforePullEvery = 30 * time.Second
 
-// ErrNoImageGC means the engine's images are not collected by llmflow.
-var ErrNoImageGC = fmt.Errorf("removing unused images needs llmflow's built-in container engine")
+// ErrNoImageGC means the engine's images are not collected by capivaraflow.
+var ErrNoImageGC = fmt.Errorf("removing unused images needs capivaraflow's built-in container engine")
 
 type imageGCState struct {
 	mu        sync.Mutex

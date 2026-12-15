@@ -1,8 +1,8 @@
 package jobs
 
 import (
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // UseEvents makes the runner record what runs do as events of their job.

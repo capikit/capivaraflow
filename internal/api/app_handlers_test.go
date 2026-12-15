@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 func TestBlockData(t *testing.T) {

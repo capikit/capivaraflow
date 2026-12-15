@@ -1,11 +1,11 @@
 # Command line
 
-The `llmflow` binary has two kinds of commands:
+The `capivaraflow` binary, on the PATH as `capi`, has two kinds of commands:
 
 | Kind | Commands | Runs | Talks to |
 |---|---|---|---|
 | Server administration | `serve`, `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `update`, `service` | on the server | its config file and database |
-| Client | `llmflow ctl ...`, `llmflow infra ...` | anywhere | a server's REST API, with an API key |
+| Client | `capi ctl ...`, `capi infra ...` | anywhere | a server's REST API, with an API key |
 
 `ctl` never reads the server's config file, so anyone can use it from a laptop or a CI
 job (on the server itself it can read the server's `ctl.yaml`, below). It is a thin client: everything it does goes through `/api/v1`, with the same
@@ -15,17 +15,17 @@ permissions as the panel (the API key acts as the user who created it).
 
 On the machine where the server runs, nothing is needed, like `kubectl` on a k3s node:
 the server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address
-and an API key of its first administrator, and `llmflow ctl` uses it when you have no
-login of your own. It looks in `$LLMFLOW_DATA_DIR`, `./data` and `/opt/llmflow/data`
-(there, run it as the service's user: `sudo -u llmflow llmflow ctl ...`). To use the
-same access from another machine, copy that file to `~/.config/llmflow/ctl.yaml` and
+and an API key of its first administrator, and `capi ctl` uses it when you have no
+login of your own. It looks in `$CAPIVARAFLOW_DATA_DIR`, `./data` and `/opt/capivaraflow/data`
+(there, run it as the service's user: `sudo -u capivaraflow capi ctl ...`). To use the
+same access from another machine, copy that file to `~/.config/capivaraflow/ctl.yaml` and
 change `server`. The key is listed in Settings > API keys as "This server's ctl.yaml";
 a revoked one is replaced at the next start, unless `ctl_file: false`.
 
 From anywhere else, sign in through the browser, like `gh auth login`:
 
 ```bash
-llmflow ctl login https://llmflow.example.com
+capi ctl login https://capivaraflow.example.com
 ```
 
 It prints a code and opens the panel's "Sign in a terminal" page; check the code and
@@ -38,12 +38,12 @@ never sees).
 For scripts, pipe a key made in Settings > API keys, or use the environment:
 
 ```bash
-echo "$KEY" | llmflow ctl login https://llmflow.example.com --workspace Marketing
+echo "$KEY" | capi ctl login https://capivaraflow.example.com --workspace Marketing
 ```
 
-The login is saved in `~/.config/llmflow/ctl.yaml` (`0600`; `$LLMFLOW_CTL_CONFIG` names
-another file). In CI and scripts, set `LLMFLOW_SERVER`, `LLMFLOW_TOKEN` and optionally
-`LLMFLOW_WORKSPACE` instead; they win over the file. `--insecure` skips certificate
+The login is saved in `~/.config/capivaraflow/ctl.yaml` (`0600`; `$CAPIVARAFLOW_CTL_CONFIG` names
+another file). In CI and scripts, set `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and optionally
+`CAPIVARAFLOW_WORKSPACE` instead; they win over the file. `--insecure` skips certificate
 checks for self-signed test servers, and `login` warns about plain `http://` to a
 remote host. The client never follows a redirect to another host with the token.
 
@@ -61,13 +61,13 @@ remote host. The client never follows a redirect to another host with the token.
 | `delete workflow NAME` | asks to type the name, or `--yes` |
 | `explain workflow\|app\|table\|application\|image\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 | `https`, `https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `https renew`, `https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument |
-| `backups`, `backups create\|download NAME\|delete NAME`, `backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with llmflow stopped: `llmflow backup restore FILE` |
+| `backups`, `backups create\|download NAME\|delete NAME`, `backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi backup restore FILE` |
 | `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids.
 
-## Resources from the terminal: `llmflow ctl NOUN`
+## Resources from the terminal: `capi ctl NOUN`
 
 Besides the verbs above, `ctl` has a noun group for every kind of thing the panel
 manages outside infrastructure (`internal/ctl/ctl_resources.go`, `ctl_data.go`,
@@ -138,29 +138,29 @@ uses API keys, therefore has no command for them:
 |---|---|
 | create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
 | install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
-| create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `llmflow user create` / `llmflow user invite` on the server |
-| change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `llmflow user` on the server |
-| install an update (`POST /update`) | panel, or `llmflow update` on the server |
+| create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi user create` / `capi user invite` on the server |
+| change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi user` on the server |
+| install an update (`POST /update`) | panel, or `capi update` on the server |
 
 Invites follow the same rule: making one needs a person (Settings in the panel, or
-`llmflow user invite --for NAME --days 7` on the server, which prints the link's path);
-`llmflow ctl invites` lists them and `llmflow ctl invites rm ID` cancels one.
+`capi user invite --for NAME --days 7` on the server, which prints the link's path);
+`capi ctl invites` lists them and `capi ctl invites rm ID` cancels one.
 
-`llmflow infra routes -A` lists the routes of every workspace, llmflow's own (the
+`capi infra routes -A` lists the routes of every workspace, capivaraflow's own (the
 system workspace, which holds the panel's route) included; instance administrators only.
 
 ## Parity: panel action, REST endpoint, command
 
 Every action of the panel, by the endpoint it calls (`internal/ui/web/src`), and the
-command that does the same. Infrastructure is in the `llmflow infra` table below.
+command that does the same. Infrastructure is in the `capi infra` table below.
 
 | Panel action | REST | Command |
 |---|---|---|
-| sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `ctl login`/`logout` (API key); `llmflow user` |
+| sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `ctl login`/`logout` (API key); `capi user` |
 | profile, password | `GET`/`PATCH /auth/me` | `ctl whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
-| users | `GET`/`POST /users` | `ctl users`; create: panel or `llmflow user` |
-| updates | `GET`/`POST /update` | `llmflow update` (server) |
+| users | `GET`/`POST /users` | `ctl users`; create: panel or `capi user` |
+| updates | `GET`/`POST /update` | `capi update` (server) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |
@@ -194,7 +194,7 @@ command that does the same. Infrastructure is in the `llmflow infra` table below
 
 A file that starts with `app:` describes an app; applying it replaces the app with
 the same slug. One that starts with `table:` creates the table or adds the columns it
-lacks, never removing anything. `llmflow ctl explain app` and `explain table` print
+lacks, never removing anything. `capi ctl explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files
@@ -203,12 +203,12 @@ Files that start with `application:`, `route:`, `job:` or `image:` describe infr
 (`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
 `internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
 resource with that name is created or updated in place, and applying the same file again
-changes nothing. `llmflow ctl explain application` prints the four formats. A route with a
+changes nothing. `capi ctl explain application` prints the four formats. A route with a
 host takes `tls: auto | manual | off` (default `auto`, left out of exports); `ctl list
 routes` shows each route's certificate state (the `tlsStatus` of `GET /routes`: `issued`
 with its expiry, `pending`, `error` with the CA's message, `manual`, `off`, or `disabled`
 when `acme.enabled` is off). An `image:`
-file is built in the background when its definition changed; `llmflow infra images
+file is built in the background when its definition changed; `capi infra images
 builds NAME` shows the status and the build log.
 
 ### Health checks, stopping and logs
@@ -329,11 +329,11 @@ registry: ghcr-deploy     # optional: which registry connection to pull with
 - A pull the registry refuses (401/403) fails with an event that names the host to add
   a connection for, or the connection whose login to check.
 
-## Infrastructure from the terminal: `llmflow infra`
+## Infrastructure from the terminal: `capi infra`
 
-`llmflow infra` does from the terminal everything the Infrastructure page does:
+`capi infra` does from the terminal everything the Infrastructure page does:
 applications, routes, jobs, image definitions, containers, images, volumes and
-networks, with the login of `llmflow ctl` and only through the REST API
+networks, with the login of `capi ctl` and only through the REST API
 (`internal/ctl/infra.go`, `internal/ctl/infra_resources.go`). Every subcommand has
 `--help` with examples. Resources are found by name (or id).
 
@@ -348,7 +348,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
 | `infra apps history NAME` | the application's revisions (`GET /services/{id}/revisions`): number (`*` current), when, who, source (form, cli, yaml, workflow, assistant, restart, rollback, auto-rollback), rollout state, image, what changed; `-o json\|yaml` with each full definition |
 | `infra apps rollback NAME [--to N]` | bring back an earlier revision (default the one before) as a new revision (`POST /services/{id}/rollback {"revision": N}`); copies and stopped state stay; `--wait` |
-| `infra apps top` | CPU (percent of one core) and memory each running application uses, its copies summed (`GET /infra/usage`); needs cgroups delegated to llmflow or the Docker engine; `-o json\|yaml` |
+| `infra apps top` | CPU (percent of one core) and memory each running application uses, its copies summed (`GET /infra/usage`); needs cgroups delegated to capivaraflow or the Docker engine; `-o json\|yaml` |
 | `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
 | `infra apps describe NAME` | like `kubectl describe`: the definition (image, copies, ports, volumes, checks, limits), the live state (each copy, ports, last error) and the last 30 events, oldest first (`GET /services/{id}`, `GET /services/{id}/events`) |
 | `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
@@ -380,7 +380,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 ## Workflow files
 
 `internal/manifest` converts between a workflow and a short YAML file. The format is
-explained in full by `llmflow ctl explain workflow` (the text is `manifest.Reference`).
+explained in full by `capi ctl explain workflow` (the text is `manifest.Reference`).
 
 ```yaml
 workflow: Daily dollar rate

@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
-	"llmflow/internal/crypto"
+	"capivaraflow/internal/crypto"
 )
 
 func TestVaultCacheSealsFiles(t *testing.T) {

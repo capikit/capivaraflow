@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
 )
 
 // infraStatus tells the UI what this server can run.

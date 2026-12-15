@@ -3,9 +3,9 @@ package orchestrator
 import (
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // Events: what the control loop did to an application, for its event

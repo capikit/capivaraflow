@@ -1,6 +1,6 @@
 // Package modules loads node modules: integrations described by a
 // module.yaml (and optional JavaScript), installed at run time instead of
-// compiled into llmflow. A module's steps run either as a declarative HTTP
+// compiled into capivaraflow. A module's steps run either as a declarative HTTP
 // request built from their settings or as a sandboxed script; both reach
 // only the hosts the module declares.
 package modules
@@ -14,7 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/nodes"
 )
 
 // Manifest is a module.yaml.

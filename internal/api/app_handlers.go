@@ -12,9 +12,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // Apps are pages of blocks bound to tables and workflows (domain.App). The
@@ -108,7 +108,7 @@ func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, do
 		writeError(w, http.StatusNotFound, "not_found", "this app does not exist")
 		return a, domain.User{}, false
 	}
-	if r.Method != http.MethodGet && r.Header.Get("X-Requested-With") != "llmflow" {
+	if r.Method != http.MethodGet && r.Header.Get("X-Requested-With") != "capivaraflow" {
 		writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
 		return a, domain.User{}, false
 	}

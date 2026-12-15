@@ -5,7 +5,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Configuration in application and job files: env values may come from a

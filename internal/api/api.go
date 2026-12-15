@@ -4,14 +4,14 @@
 package api
 
 import (
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/media"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/userdata"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"llmflow/internal/container"
-	"llmflow/internal/media"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/userdata"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,22 +21,22 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/auth"
-	"llmflow/internal/autodeploy"
-	"llmflow/internal/backup"
-	"llmflow/internal/crypto"
-	"llmflow/internal/dnscert"
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/infra"
-	"llmflow/internal/llm"
-	"llmflow/internal/modules"
-	"llmflow/internal/routing"
-	"llmflow/internal/scheduler"
-	"llmflow/internal/store"
-	"llmflow/internal/update"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/autodeploy"
+	"capivaraflow/internal/backup"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/dnscert"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/modules"
+	"capivaraflow/internal/routing"
+	"capivaraflow/internal/scheduler"
+	"capivaraflow/internal/store"
+	"capivaraflow/internal/update"
 )
 
 // Deps are the collaborators of the API.
@@ -53,7 +53,7 @@ type Deps struct {
 	Version       string
 	SPA           http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
-	// front of llmflow; only they, and this machine itself, are believed
+	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).
 	TrustedProxies []string
 	// Containers and Orchestrator are nil when containers are unavailable.
@@ -135,7 +135,7 @@ func (s *Server) Handler() http.Handler {
 	r.HandleFunc("/webhook-resume/{exec}/{token}", s.resumeWebhook)
 	// Tools for external agents (Codex); authenticated by a per-turn token.
 	r.HandleFunc("/api/mcp/agent", s.Agent.ServeMCP)
-	// Control of llmflow for external agents (Claude Code, Codex, ...),
+	// Control of capivaraflow for external agents (Claude Code, Codex, ...),
 	// authenticated with API keys that have the mcp scope.
 	r.HandleFunc("/mcp", s.serveMCP)
 
@@ -429,7 +429,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to continue")
 			return
 		}
-		if viaCookie && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-Requested-With") != "llmflow" {
+		if viaCookie && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("X-Requested-With") != "capivaraflow" {
 			writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
 			return
 		}
@@ -494,7 +494,7 @@ func scopeName(scope string) string {
 	if scope == "mcp" {
 		return "MCP (AI agents)"
 	}
-	return "the REST API and llmflow ctl"
+	return "the REST API and capi ctl"
 }
 
 func userFrom(r *http.Request) domain.User {

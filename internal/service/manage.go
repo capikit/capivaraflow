@@ -13,19 +13,19 @@ import (
 	"time"
 )
 
-// Uninstall stops llmflow and its containers and removes the service and the
+// Uninstall stops capivaraflow and its containers and removes the service and the
 // binary. purge also deletes Prefix (data, config), the master key and the
-// user: everything llmflow put on the machine.
+// user: everything capivaraflow put on the machine.
 func (l Layout) Uninstall(ctx context.Context, purge bool, out io.Writer) error {
 	if os.Geteuid() != 0 {
-		return errors.New("run as root: sudo llmflow service uninstall")
+		return errors.New("run as root: sudo capi service uninstall")
 	}
 	say := func(f string, a ...any) { fmt.Fprintf(out, "==> "+f+"\n", a...) }
 	if HasSystemd() {
-		say("Stopping llmflow and its containers, removing the service")
+		say("Stopping capivaraflow and its containers, removing the service")
 		// Stopping leaves containers running (KillMode=process); end them too.
-		_ = run(ctx, "systemctl", "kill", "--kill-who=all", "llmflow.service")
-		_ = run(ctx, "systemctl", "disable", "--now", "llmflow.service", "llmflow-update.path")
+		_ = run(ctx, "systemctl", "kill", "--kill-who=all", "capivaraflow.service")
+		_ = run(ctx, "systemctl", "disable", "--now", "capivaraflow.service", "capivaraflow-update.path")
 	}
 	for _, f := range []string{l.Unit(), l.UpdatePath(), l.UpdateUnit(), OldProfile} {
 		_ = os.Remove(f)
@@ -69,18 +69,18 @@ func (l Layout) Uninstall(ctx context.Context, purge bool, out io.Writer) error 
 // Installed reports whether the service unit exists.
 func (l Layout) Installed() bool { return exists(l.Unit()) }
 
-// Systemctl runs systemctl on llmflow.service, showing its output.
+// Systemctl runs systemctl on capivaraflow.service, showing its output.
 func Systemctl(ctx context.Context, args ...string) error {
 	if !HasSystemd() {
 		return ErrNoSystemd
 	}
-	cmd := exec.CommandContext(ctx, "systemctl", append(args, "llmflow.service")...)
+	cmd := exec.CommandContext(ctx, "systemctl", append(args, "capivaraflow.service")...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
 
 // Endpoint is where the installed service listens, as the service sees its
-// settings (config.yaml with llmflow.env on top), for health checks.
+// settings (config.yaml with capivaraflow.env on top), for health checks.
 func (l Layout) Endpoint(ctx context.Context) string {
 	env := []string{"PATH=" + os.Getenv("PATH")}
 	if f, err := os.Open(l.EnvFile()); err == nil {
@@ -102,8 +102,8 @@ func (l Layout) Endpoint(ctx context.Context) string {
 			vals[k] = strings.Trim(v, `"'`)
 		}
 	}
-	host, port, scheme := vals["LLMFLOW_ADDRESS"], vals["LLMFLOW_PORT"], "http"
-	if vals["LLMFLOW_TLS_CERT_FILE"] != "" {
+	host, port, scheme := vals["CAPIVARAFLOW_ADDRESS"], vals["CAPIVARAFLOW_PORT"], "http"
+	if vals["CAPIVARAFLOW_TLS_CERT_FILE"] != "" {
 		scheme = "https"
 	}
 	if host == "" || host == "0.0.0.0" || host == "::" {

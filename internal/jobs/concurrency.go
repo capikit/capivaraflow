@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // scheduledRun starts a scheduled run. While another run of the job is in

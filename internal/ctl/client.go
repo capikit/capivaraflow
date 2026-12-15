@@ -1,4 +1,4 @@
-// Package ctl is `llmflow ctl`, the command-line client of an llmflow
+// Package ctl is `capi ctl`, the command-line client of an capivaraflow
 // server. It talks only to the REST API, with an API key, so it works from
 // any machine and needs nothing from the server's own files.
 package ctl
@@ -22,7 +22,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Settings is what `llmflow ctl login` saves.
+// Settings is what `capi ctl login` saves.
 type Settings struct {
 	Server    string `yaml:"server"`
 	Token     string `yaml:"token"`
@@ -33,32 +33,32 @@ type Settings struct {
 	From string `yaml:"-"`
 }
 
-// serverFiles are where an llmflow server on this machine writes its
-// ctl.yaml (ctl_file): with LLMFLOW_DATA_DIR, the default ./data, and the
-// folder install.sh uses. Like kubectl on a k3s node, llmflow ctl uses it
+// serverFiles are where an capivaraflow server on this machine writes its
+// ctl.yaml (ctl_file): with CAPIVARAFLOW_DATA_DIR, the default ./data, and the
+// folder install.sh uses. Like kubectl on a k3s node, capi ctl uses it
 // when there is no login of your own.
 func serverFiles() []string {
 	var out []string
-	if d := os.Getenv("LLMFLOW_DATA_DIR"); d != "" {
+	if d := os.Getenv("CAPIVARAFLOW_DATA_DIR"); d != "" {
 		out = append(out, filepath.Join(d, "ctl.yaml"))
 	}
-	return append(out, filepath.Join("data", "ctl.yaml"), "/opt/llmflow/data/ctl.yaml")
+	return append(out, filepath.Join("data", "ctl.yaml"), "/opt/capivaraflow/data/ctl.yaml")
 }
 
 // SettingsFile is where the login is kept (readable by its owner only).
 func SettingsFile() (string, error) {
-	if f := os.Getenv("LLMFLOW_CTL_CONFIG"); f != "" {
+	if f := os.Getenv("CAPIVARAFLOW_CTL_CONFIG"); f != "" {
 		return f, nil
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "llmflow", "ctl.yaml"), nil
+	return filepath.Join(dir, "capivaraflow", "ctl.yaml"), nil
 }
 
-// Load reads the saved login, then lets LLMFLOW_SERVER, LLMFLOW_TOKEN and
-// LLMFLOW_WORKSPACE override it (for CI and scripts).
+// Load reads the saved login, then lets CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN and
+// CAPIVARAFLOW_WORKSPACE override it (for CI and scripts).
 func Load() (Settings, error) {
 	var s Settings
 	if f, err := SettingsFile(); err == nil {
@@ -70,7 +70,7 @@ func Load() (Settings, error) {
 		}
 	}
 	var denied string
-	if s.Token == "" && os.Getenv("LLMFLOW_CTL_CONFIG") == "" && os.Getenv("LLMFLOW_TOKEN") == "" {
+	if s.Token == "" && os.Getenv("CAPIVARAFLOW_CTL_CONFIG") == "" && os.Getenv("CAPIVARAFLOW_TOKEN") == "" {
 		for _, f := range serverFiles() {
 			data, err := os.ReadFile(f)
 			if errors.Is(err, fs.ErrPermission) && denied == "" {
@@ -86,20 +86,20 @@ func Load() (Settings, error) {
 			}
 		}
 	}
-	if v := os.Getenv("LLMFLOW_SERVER"); v != "" {
+	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" {
 		s.Server = v
 	}
-	if v := os.Getenv("LLMFLOW_TOKEN"); v != "" {
+	if v := os.Getenv("CAPIVARAFLOW_TOKEN"); v != "" {
 		s.Token = v
 	}
-	if v := os.Getenv("LLMFLOW_WORKSPACE"); v != "" {
+	if v := os.Getenv("CAPIVARAFLOW_WORKSPACE"); v != "" {
 		s.Workspace = v
 	}
 	if s.Server == "" || s.Token == "" {
 		if denied != "" {
-			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run llmflow ctl login URL, or sudo llmflow ctl ...", denied)
+			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run capi ctl login URL, or sudo capi ctl ...", denied)
 		}
-		return s, errors.New("not logged in: run llmflow ctl login URL (it opens the browser), or set LLMFLOW_SERVER and LLMFLOW_TOKEN")
+		return s, errors.New("not logged in: run capi ctl login URL (it opens the browser), or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN")
 	}
 	return s, nil
 }
@@ -134,7 +134,7 @@ type Client struct {
 func NewClient(s Settings) (*Client, error) {
 	u, err := url.Parse(strings.TrimRight(s.Server, "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("server must be a URL such as https://llmflow.example.com, got %q", s.Server)
+		return nil, fmt.Errorf("server must be a URL such as https://capivaraflow.example.com, got %q", s.Server)
 	}
 	s.Server = u.String()
 	tr := http.DefaultTransport.(*http.Transport).Clone()
@@ -162,7 +162,7 @@ type APIError struct {
 func (e *APIError) Error() string {
 	switch e.Status {
 	case http.StatusUnauthorized:
-		return "the server refused the token: run llmflow ctl login again"
+		return "the server refused the token: run capi ctl login again"
 	case http.StatusForbidden:
 		return "not allowed: " + e.Message
 	}
@@ -193,7 +193,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("User-Agent", "llmflow-ctl")
+	req.Header.Set("User-Agent", "capivaraflow-ctl")
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
@@ -251,7 +251,7 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("User-Agent", "llmflow-ctl")
+	req.Header.Set("User-Agent", "capivaraflow-ctl")
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
@@ -282,5 +282,5 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 // NewInProcess builds a client whose requests never leave the process: rt
 // serves them (the server's own router, which knows who they act as).
 func NewInProcess(workspace string, rt http.RoundTripper) *Client {
-	return &Client{Settings: Settings{Server: "http://llmflow.internal", Workspace: workspace}, http: &http.Client{Transport: rt}}
+	return &Client{Settings: Settings{Server: "http://capivaraflow.internal", Workspace: workspace}, http: &http.Client{Transport: rt}}
 }

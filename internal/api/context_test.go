@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // A workspace without an AI provider is an ordinary state: asking how full
@@ -19,7 +19,7 @@ func TestContextWithoutProvider(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+os.Getenv("LLMFLOW_TOKEN"))
+		req.Header.Set("Authorization", "Bearer "+os.Getenv("CAPIVARAFLOW_TOKEN"))
 		req.Header.Set("Content-Type", "application/json")
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {

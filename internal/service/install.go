@@ -16,10 +16,10 @@ import (
 )
 
 // ErrNoSystemd is returned on machines without systemd running, such as a
-// plain container image: there llmflow runs in the foreground (llmflow serve).
-var ErrNoSystemd = errors.New(`this machine is not running systemd (a container?), so llmflow cannot be installed as a service.
+// plain container image: there capivaraflow runs in the foreground (capi serve).
+var ErrNoSystemd = errors.New(`this machine is not running systemd (a container?), so capivaraflow cannot be installed as a service.
 Run it in the foreground instead and let the container runtime restart it:
-  LLMFLOW_MASTER_KEY_FILE=/path/to/key llmflow serve --address 0.0.0.0`)
+  CAPIVARAFLOW_MASTER_KEY_FILE=/path/to/key capi serve --address 0.0.0.0`)
 
 // HasSystemd reports whether systemd is the running init (sd_booted).
 func HasSystemd() bool {
@@ -27,7 +27,7 @@ func HasSystemd() bool {
 	return err == nil && fi.IsDir()
 }
 
-// Options are the choices of llmflow service install. Address, Port and
+// Options are the choices of capivaraflow service install. Address, Port and
 // Docker only shape the first config.yaml; PublicPorts is kept once granted.
 type Options struct {
 	Address     string
@@ -39,7 +39,7 @@ type Options struct {
 }
 
 // Installer sets up or upgrades the service. Running it again changes only
-// what differs, and restarts llmflow only then.
+// what differs, and restarts capivaraflow only then.
 type Installer struct {
 	Layout
 	Options
@@ -57,7 +57,7 @@ func (in *Installer) warn(format string, a ...any) {
 // Install runs every step; self is the running binary, copied into Prefix.
 func (in *Installer) Install(ctx context.Context, self string) error {
 	if os.Geteuid() != 0 {
-		return errors.New("run as root: sudo llmflow service install")
+		return errors.New("run as root: sudo capi service install")
 	}
 	if !HasSystemd() {
 		return ErrNoSystemd
@@ -85,23 +85,23 @@ func (in *Installer) Install(ctx context.Context, self string) error {
 	if err := in.units(ctx, encrypted); err != nil {
 		return err
 	}
-	if err := run(ctx, "systemctl", "enable", "--now", "llmflow-update.path"); err != nil {
-		in.warn("could not start llmflow-update.path; updates approved in the app will not install: %v", err)
+	if err := run(ctx, "systemctl", "enable", "--now", "capivaraflow-update.path"); err != nil {
+		in.warn("could not start capivaraflow-update.path; updates approved in the app will not install: %v", err)
 	}
 	if in.NoStart {
-		in.say("Installed. Start it with: sudo llmflow service start")
+		in.say("Installed. Start it with: sudo capi service start")
 		return nil
 	}
-	if err := run(ctx, "systemctl", "enable", "llmflow.service"); err != nil {
+	if err := run(ctx, "systemctl", "enable", "capivaraflow.service"); err != nil {
 		return err
 	}
-	if in.changed || run(ctx, "systemctl", "is-active", "--quiet", "llmflow.service") != nil {
-		in.say("Starting llmflow")
-		if err := run(ctx, "systemctl", "restart", "llmflow.service"); err != nil {
+	if in.changed || run(ctx, "systemctl", "is-active", "--quiet", "capivaraflow.service") != nil {
+		in.say("Starting capivaraflow")
+		if err := run(ctx, "systemctl", "restart", "capivaraflow.service"); err != nil {
 			return err
 		}
 	} else {
-		in.say("Nothing changed; llmflow keeps running.")
+		in.say("Nothing changed; capivaraflow keeps running.")
 	}
 	return nil
 }
@@ -110,7 +110,7 @@ func (in *Installer) ensureUser(ctx context.Context) error {
 	if _, err := user.Lookup(in.User); err != nil {
 		in.say("Creating the system user %s", in.User)
 		if err := run(ctx, "useradd", "--system", "--user-group", "--home-dir", in.Home(), "--no-create-home",
-			"--shell", "/usr/sbin/nologin", "--comment", "llmflow service", in.User); err != nil {
+			"--shell", "/usr/sbin/nologin", "--comment", "capi service", in.User); err != nil {
 			return err
 		}
 		in.changed = true
@@ -144,7 +144,7 @@ func (in *Installer) ensureUser(ctx context.Context) error {
 	return nil
 }
 
-// copyBinary puts this binary at Prefix/bin/llmflow, atomically.
+// copyBinary puts this binary at Prefix/bin/capivaraflow, atomically.
 func (in *Installer) copyBinary(self string) error {
 	dst := in.Bin()
 	if same(self, dst) {
@@ -175,7 +175,7 @@ func (in *Installer) link(context.Context) error {
 		return nil
 	}
 	if fi, err := os.Lstat(in.Link); err == nil && fi.Mode()&os.ModeSymlink == 0 {
-		in.warn("%s is another file; left it alone (llmflow is at %s)", in.Link, in.Bin())
+		in.warn("%s is another file; left it alone (capivaraflow is at %s)", in.Link, in.Bin())
 		return nil
 	}
 	_ = os.Remove(in.Link)
@@ -187,11 +187,11 @@ func (in *Installer) writeConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Installs before the rename to config.yaml used llmflow.yaml.
+	// Installs before the rename to config.yaml used capivaraflow.yaml.
 	if _, err := os.Stat(in.Config()); errors.Is(err, os.ErrNotExist) {
-		if _, err := os.Stat(in.Prefix + "/llmflow.yaml"); err == nil {
-			in.say("Renaming %s/llmflow.yaml to %s", in.Prefix, in.Config())
-			if err := os.Rename(in.Prefix+"/llmflow.yaml", in.Config()); err != nil {
+		if _, err := os.Stat(in.Prefix + "/capivaraflow.yaml"); err == nil {
+			in.say("Renaming %s/capivaraflow.yaml to %s", in.Prefix, in.Config())
+			if err := os.Rename(in.Prefix+"/capivaraflow.yaml", in.Config()); err != nil {
 				return err
 			}
 			in.changed = true
@@ -206,8 +206,8 @@ func (in *Installer) writeConfig(ctx context.Context) error {
 			engine = "docker"
 		}
 		cmd := exec.CommandContext(ctx, in.Bin(), "config", "init", "-o", in.Config())
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LLMFLOW_ADDRESS=" + in.Address,
-			"LLMFLOW_PORT=" + strconv.Itoa(in.Port), "LLMFLOW_DATA_DIR=" + in.Data(), "LLMFLOW_CONTAINER_ENGINE=" + engine}
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "CAPIVARAFLOW_ADDRESS=" + in.Address,
+			"CAPIVARAFLOW_PORT=" + strconv.Itoa(in.Port), "CAPIVARAFLOW_DATA_DIR=" + in.Data(), "CAPIVARAFLOW_CONTAINER_ENGINE=" + engine}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("config init: %v: %s", err, out)
 		}
@@ -227,12 +227,12 @@ func (in *Installer) writeConfig(ctx context.Context) error {
 		in.changed = true
 	}
 	if out, err := exec.CommandContext(ctx, in.Bin(), "config", "validate", in.Config()).CombinedOutput(); err != nil {
-		in.warn("%s\nfix %s, then: sudo llmflow service restart", strings.TrimSpace(string(out)), in.Config())
+		in.warn("%s\nfix %s, then: sudo capi service restart", strings.TrimSpace(string(out)), in.Config())
 	}
 	return nil
 }
 
-// masterKey creates the key once, piped straight from llmflow keygen into
+// masterKey creates the key once, piped straight from capi keygen into
 // systemd-creds, so it never touches the disk in clear text.
 func (in *Installer) masterKey(ctx context.Context) (encrypted bool, err error) {
 	if exists(KeyEncrypted) {
@@ -297,7 +297,7 @@ func (in *Installer) appArmor(ctx context.Context) {
 		return
 	}
 	if wrote {
-		in.say("Allowing user namespaces for llmflow (AppArmor profile)")
+		in.say("Allowing user namespaces for capivaraflow (AppArmor profile)")
 		if err := run(ctx, "apparmor_parser", "-r", AppArmor); err != nil {
 			in.warn("could not load the AppArmor profile; containers may not start: %v", err)
 		}
@@ -422,7 +422,7 @@ func WriteIfChanged(file string, data []byte, mode os.FileMode) (bool, error) {
 	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, data) {
 		return false, nil
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(file), ".llmflow-install.*")
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".capivaraflow-install.*")
 	if err != nil {
 		return false, err
 	}

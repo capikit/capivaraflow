@@ -7,8 +7,8 @@ const chunkFailure = /dynamically imported module|Importing a module script fail
 
 export const handleError: HandleClientError = ({ error }) => {
 	const message = error instanceof Error ? error.message : String(error);
-	if (chunkFailure.test(message) && !sessionStorage.getItem('llmflow.reloaded')) {
-		sessionStorage.setItem('llmflow.reloaded', '1');
+	if (chunkFailure.test(message) && !sessionStorage.getItem('capivaraflow.reloaded')) {
+		sessionStorage.setItem('capivaraflow.reloaded', '1');
 		location.reload();
 		return { message: 'reloading' };
 	}

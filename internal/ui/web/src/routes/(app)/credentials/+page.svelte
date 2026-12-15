@@ -27,7 +27,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('Credentials')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Credentials')} · capivaraflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">

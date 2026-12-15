@@ -12,10 +12,10 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/container/signals"
+	"capivaraflow/internal/container/signals"
 )
 
-// Recipe is llmflow's image recipe: what an image needs, not how to
+// Recipe is capivaraflow's image recipe: what an image needs, not how to
 // install it. It is simpler for people and models to write and check than
 // a Dockerfile, and becomes the same Plan.
 type Recipe struct {

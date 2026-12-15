@@ -91,7 +91,7 @@
 		]
 	};
 
-	function llmflowCompletions(lang: string) {
+	function capivaraflowCompletions(lang: string) {
 		return (ctx: CompletionContext) => {
 			const word = ctx.matchBefore(/[\w$.]*/);
 			if (!word || (word.from === word.to && !ctx.explicit)) return null;
@@ -106,7 +106,7 @@
 		// Our globals first, then the language's own suggestions.
 		switch (lang) {
 			case 'python':
-				return [python(), indentUnit.of('    '), autocompletion({ override: [llmflowCompletions('python'), pyLocal, pyGlobal] })];
+				return [python(), indentUnit.of('    '), autocompletion({ override: [capivaraflowCompletions('python'), pyLocal, pyGlobal] })];
 			case 'json':
 				return [json(), linter(jsonParseLinter()), autocompletion()];
 			case 'go':
@@ -122,7 +122,7 @@
 			case 'plain':
 				return [autocompletion()];
 			default:
-				return [javascript(), autocompletion({ override: [llmflowCompletions('javascript'), jsLocal, completeFromList(jsSnippets)] })];
+				return [javascript(), autocompletion({ override: [capivaraflowCompletions('javascript'), jsLocal, completeFromList(jsSnippets)] })];
 		}
 	}
 

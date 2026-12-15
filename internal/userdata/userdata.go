@@ -1,7 +1,7 @@
 // Package userdata keeps the data users store from their workflows and apps:
 // tables of rows, in an SQLite file per workspace under <data_dir>/userdata.
 //
-// It is deliberately apart from llmflow's own database (users, workflows,
+// It is deliberately apart from capivaraflow's own database (users, workflows,
 // executions): a user's rows never land there, and the file of a workspace is
 // complete on its own (its table definitions live in it), so it can be backed
 // up, exported or removed separately.
@@ -146,7 +146,7 @@ func (s *Store) open(ws string) (*sql.DB, *sync.Mutex, error) {
 		return nil, nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS _llmflow_tables (
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS _capivaraflow_tables (
 		name TEXT PRIMARY KEY, columns TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 		db.Close()
 		return nil, nil, fmt.Errorf("open user data: %w", err)
@@ -226,7 +226,7 @@ func (s *Store) ListTables(ctx context.Context, ws string) ([]Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT name, columns, created_at, updated_at FROM _llmflow_tables ORDER BY name`)
+	rows, err := db.QueryContext(ctx, `SELECT name, columns, created_at, updated_at FROM _capivaraflow_tables ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *Store) GetTable(ctx context.Context, ws, name string) (Table, error) {
 }
 
 func getTable(ctx context.Context, db queryer, name string, count bool) (Table, error) {
-	t, err := scanTable(db.QueryRowContext(ctx, `SELECT name, columns, created_at, updated_at FROM _llmflow_tables WHERE name = ?`, name))
+	t, err := scanTable(db.QueryRowContext(ctx, `SELECT name, columns, created_at, updated_at FROM _capivaraflow_tables WHERE name = ?`, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, fmt.Errorf("table %q: %w", name, ErrNotFound)
 	}
@@ -301,7 +301,7 @@ func checkColumns(cols []Column) error {
 			return err
 		}
 		if isSystem(c.Name) {
-			return fmt.Errorf("column %q is added by llmflow", c.Name)
+			return fmt.Errorf("column %q is added by capivaraflow", c.Name)
 		}
 		if !validType(c.Type) {
 			return fmt.Errorf("column %q: type must be text, number, boolean, date or json (got %q)", c.Name, c.Type)
@@ -348,7 +348,7 @@ func (s *Store) CreateTable(ctx context.Context, ws, name string, cols []Column)
 	}
 	b, _ := json.Marshal(cols)
 	ts := now()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO _llmflow_tables (name, columns, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, string(b), ts, ts); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO _capivaraflow_tables (name, columns, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, string(b), ts, ts); err != nil {
 		return Table{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -435,7 +435,7 @@ func (s *Store) AlterTable(ctx context.Context, ws, name string, ch Change) (Tab
 		cols = append(cols, c)
 	}
 	b, _ := json.Marshal(cols)
-	if _, err := tx.ExecContext(ctx, `UPDATE _llmflow_tables SET columns = ?, updated_at = ? WHERE name = ?`, string(b), now(), name); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE _capivaraflow_tables SET columns = ?, updated_at = ? WHERE name = ?`, string(b), now(), name); err != nil {
 		return Table{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -463,7 +463,7 @@ func (s *Store) DropTable(ctx context.Context, ws, name string) error {
 	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+physical(name)); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM _llmflow_tables WHERE name = ?`, name); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM _capivaraflow_tables WHERE name = ?`, name); err != nil {
 		return err
 	}
 	return tx.Commit()

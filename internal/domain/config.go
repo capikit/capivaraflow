@@ -13,7 +13,7 @@ import (
 )
 
 // Configuration and secrets of applications and jobs, the way ConfigMaps
-// and Secrets serve Kubernetes pods, reduced to what llmflow needs:
+// and Secrets serve Kubernetes pods, reduced to what capivaraflow needs:
 //
 //   - an environment variable can take its value from one field of a
 //     connection (SecretRef); the value is read from the vault when a

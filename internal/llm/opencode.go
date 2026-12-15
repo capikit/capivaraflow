@@ -18,11 +18,11 @@ import (
 
 // OpenCode drives the OpenCode CLI ("opencode run"), so any model the user
 // has signed in to there (subscriptions, local models, other gateways) can
-// power llmflow. Like Codex, OpenCode runs its own agent loop and reaches
-// llmflow's tools through the MCP server. Each run starts a private OpenCode
-// server (--standalone) with a project config written by llmflow: a "llmflow"
-// agent whose system prompt is llmflow's, every built-in tool denied, and only
-// the llmflow MCP tools allowed.
+// power capivaraflow. Like Codex, OpenCode runs its own agent loop and reaches
+// capivaraflow's tools through the MCP server. Each run starts a private OpenCode
+// server (--standalone) with a project config written by capivaraflow: a "capivaraflow"
+// agent whose system prompt is capivaraflow's, every built-in tool denied, and only
+// the capivaraflow MCP tools allowed.
 type OpenCode struct {
 	bin   string
 	model string
@@ -62,9 +62,9 @@ func (o *OpenCode) Models(ctx context.Context) ([]string, error) {
 // sessions find their project again.
 func (o *OpenCode) workdir(instructions, mcpURL string) (string, error) {
 	o.once.Do(func() {
-		d, err := os.MkdirTemp("", "llmflow-opencode-")
+		d, err := os.MkdirTemp("", "capivaraflow-opencode-")
 		if err != nil {
-			d = filepath.Join(os.TempDir(), "llmflow-opencode")
+			d = filepath.Join(os.TempDir(), "capivaraflow-opencode")
 		}
 		o.base = d
 	})
@@ -72,20 +72,20 @@ func (o *OpenCode) workdir(instructions, mcpURL string) (string, error) {
 	dir := filepath.Join(o.base, hex.EncodeToString(sum[:8]))
 	cfg := map[string]any{
 		"$schema":       "https://opencode.ai/config.json",
-		"default_agent": "llmflow",
+		"default_agent": "capivaraflow",
 		"agents": map[string]any{
-			"llmflow": map[string]any{"description": "llmflow assistant", "mode": "primary", "system": instructions},
+			"capivaraflow": map[string]any{"description": "capivaraflow assistant", "mode": "primary", "system": instructions},
 		},
-		// Last matching rule wins: deny everything, then allow llmflow's tools.
+		// Last matching rule wins: deny everything, then allow capivaraflow's tools.
 		"permissions": []map[string]string{
 			{"action": "*", "resource": "*", "effect": "deny"},
-			{"action": "llmflow_*", "resource": "*", "effect": "allow"},
+			{"action": "capivaraflow_*", "resource": "*", "effect": "allow"},
 		},
 	}
 	if mcpURL != "" {
-		cfg["mcp"] = map[string]any{"servers": map[string]any{"llmflow": map[string]any{
+		cfg["mcp"] = map[string]any{"servers": map[string]any{"capivaraflow": map[string]any{
 			"type": "remote", "url": mcpURL, "oauth": false, "codemode": false,
-			"headers": map[string]string{"Authorization": "Bearer {env:LLMFLOW_MCP_TOKEN}"},
+			"headers": map[string]string{"Authorization": "Bearer {env:CAPIVARAFLOW_MCP_TOKEN}"},
 			"timeout": map[string]int{"startup": 30000, "execution": 7200000},
 		}}}
 	}
@@ -112,7 +112,7 @@ func (o *OpenCode) Turn(ctx context.Context, t ExternalTurn, onEvent func(Extern
 	if err != nil {
 		return ExternalResult{}, fmt.Errorf("opencode: %w", err)
 	}
-	args := []string{"run", "--standalone", "--format", "json", "--agent", "llmflow", "--title", "llmflow", "--archived"}
+	args := []string{"run", "--standalone", "--format", "json", "--agent", "capivaraflow", "--title", "capivaraflow", "--archived"}
 	if t.SessionID != "" {
 		args = append(args, "--session", t.SessionID)
 	}
@@ -128,7 +128,7 @@ func (o *OpenCode) Turn(ctx context.Context, t ExternalTurn, onEvent func(Extern
 	cmd := exec.CommandContext(ctx, o.bin, args...)
 	cmd.Dir = dir
 	// OpenCode finds its project from $PWD rather than the process directory.
-	cmd.Env = append(os.Environ(), "PWD="+dir, "LLMFLOW_MCP_TOKEN="+t.MCPToken)
+	cmd.Env = append(os.Environ(), "PWD="+dir, "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

@@ -28,7 +28,7 @@ func browserLogin(ctx context.Context, s Settings) (token, workspace, user strin
 		Interval  int    `json:"interval"`
 	}
 	if err := c.Do(ctx, "POST", "/cli-auth", map[string]any{"name": host}, &start); err != nil {
-		return "", "", "", fmt.Errorf("the server did not start a sign-in (is it llmflow, at this address?): %w", err)
+		return "", "", "", fmt.Errorf("the server did not start a sign-in (is it capivaraflow, at this address?): %w", err)
 	}
 	link := c.Server + start.Path
 	fmt.Fprintf(os.Stderr, "Confirm the code %s in the browser to sign in:\n\n  %s\n\n", start.Code, link)
@@ -69,7 +69,7 @@ func browserLogin(ctx context.Context, s Settings) (token, workspace, user strin
 			return "", "", "", errors.New("the sign-in was refused in the browser")
 		}
 	}
-	return "", "", "", errors.New("nobody answered in 10 minutes; run llmflow ctl login again")
+	return "", "", "", errors.New("nobody answered in 10 minutes; run capi ctl login again")
 }
 
 // openBrowser tries to open link in the desktop's browser; false when there

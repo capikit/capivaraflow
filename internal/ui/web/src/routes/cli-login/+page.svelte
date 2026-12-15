@@ -11,7 +11,7 @@
 	import AuthShell from '../AuthShell.svelte';
 	import type { User, Workspace } from '#lib/types.js';
 
-	// A terminal asked to sign in (llmflow ctl login URL) and opened this page.
+	// A terminal asked to sign in (capi ctl login URL) and opened this page.
 	// The person compares the code with the one in the terminal and authorizes
 	// it: the terminal then receives its own API key, never this page.
 	type Request = { code: string; name: string; ip: string; createdAt: string; expiresAt: string };
@@ -27,7 +27,7 @@
 	onMount(async () => {
 		try {
 			me = await api.get<{ user: User; workspaces: Workspace[] }>('/auth/me');
-			const saved = localStorage.getItem('llmflow.ws');
+			const saved = localStorage.getItem('capivaraflow.ws');
 			ws = me.workspaces.find((w) => w.id === saved)?.id ?? me.workspaces[0]?.id ?? '';
 			req = await api.get<Request>(`/cli-auth/${encodeURIComponent(code)}`);
 		} catch (e) {
@@ -49,7 +49,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('cli.title')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('cli.title')} · capivaraflow</title></svelte:head>
 
 <AuthShell title={t('cli.title')} body={t('cli.body')}>
 	{#if done === 'approved'}

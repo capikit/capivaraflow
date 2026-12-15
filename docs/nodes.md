@@ -17,7 +17,7 @@ type Node interface {
 | `Type` | stable id, `<family>.<action>` (`http.request`, `ssh.command`). Never rename a published type; add a new version instead |
 | `DisplayName`, `Description` | our own wording, never copied from other products |
 | `Category` | `trigger`, `logic`, `data`, `ai`, `infra`, `communication`, `http`. Drives grouping |
-| `Layer` | `flow`, `data`, `apps` or `infra`: the part of llmflow the step belongs to, shown by its wire colour and palette tab. Empty: `infra` for the infra category, `flow` otherwise |
+| `Layer` | `flow`, `data`, `apps` or `infra`: the part of capivaraflow the step belongs to, shown by its wire colour and palette tab. Empty: `infra` for the infra category, `flow` otherwise |
 | `Product` | Only for integrations with an outside product (`Docker`, `Telegram`, `Jenkins`, `AWX`): the palette lists them under Integrations by product. The rest of the interface never names other products |
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
@@ -30,7 +30,7 @@ type Node interface {
 
 ## Check runs
 
-A step that changes something outside llmflow and can tell beforehand what it would
+A step that changes something outside capivaraflow and can tell beforehand what it would
 change sets `Check: true` in its descriptor. In a check run (`c.Check()` is true) it
 must change nothing and return the items it would return, each with `changed` (bool)
 and `action` (what it would do: `created`, `removed`...); the plan shows them with the
@@ -40,7 +40,7 @@ Steps that only read need nothing: they run as usual.
 
 ## Native node or module?
 
-Compile a node into llmflow only when it needs what a module cannot reach: the engine,
+Compile a node into capivaraflow only when it needs what a module cannot reach: the engine,
 containers, the user's tables, SSH, or several outputs. An integration that calls a web
 API with a secret is a **module** ([modules.md](modules.md)): a `module.yaml` in
 `modules/`, installed at run time, which keeps the binary small.
@@ -110,7 +110,7 @@ How they stay reliable with small models (`ai_kit.go`):
 `ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI
 and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
 characters each. `TestAILocalModel` runs the steps against a real server when
-`LLMFLOW_TEST_LLM_URL` and `LLMFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
+`CAPIVARAFLOW_TEST_LLM_URL` and `CAPIVARAFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
 
 ## Built-in data nodes
 

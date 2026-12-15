@@ -55,13 +55,13 @@ func TestOpenCodeConfig(t *testing.T) {
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Agents["llmflow"].System != "be helpful" {
+	if cfg.Agents["capivaraflow"].System != "be helpful" {
 		t.Errorf("system prompt: %+v", cfg.Agents)
 	}
-	if n := len(cfg.Permissions); n != 2 || cfg.Permissions[0]["effect"] != "deny" || cfg.Permissions[1]["action"] != "llmflow_*" {
+	if n := len(cfg.Permissions); n != 2 || cfg.Permissions[0]["effect"] != "deny" || cfg.Permissions[1]["action"] != "capivaraflow_*" {
 		t.Errorf("permissions: %+v", cfg.Permissions)
 	}
-	if s := cfg.MCP.Servers["llmflow"]; s.URL == "" || s.Headers["Authorization"] != "Bearer {env:LLMFLOW_MCP_TOKEN}" {
+	if s := cfg.MCP.Servers["capivaraflow"]; s.URL == "" || s.Headers["Authorization"] != "Bearer {env:CAPIVARAFLOW_MCP_TOKEN}" {
 		t.Errorf("mcp: %+v", cfg.MCP)
 	}
 	if again, _ := o.workdir("be helpful", "http://127.0.0.1:1/api/mcp/agent"); again != dir {

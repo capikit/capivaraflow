@@ -10,22 +10,22 @@ import (
 
 	"golang.org/x/crypto/acme"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // TLSOptions configures the public listeners (http_addr and https_addr).
 type TLSOptions struct {
-	// Manual serves llmflow's own certificate (tls.cert_file); nil without one.
+	// Manual serves capivaraflow's own certificate (tls.cert_file); nil without one.
 	Manual func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	// ACME issues certificates for routes with tls auto; nil when automatic
 	// HTTPS is off.
 	ACME *Certs
 	// Private is the certificate proved through DNS for a name on a private
 	// network and the names right under it; nil without one. Its name is
-	// also one llmflow's own pages answer at.
+	// also one capivaraflow's own pages answer at.
 	Private PrivateCerts
-	// UIHost is llmflow's own domain on the public listeners; empty keeps
-	// llmflow's pages off them (they stay on address:port).
+	// UIHost is capivaraflow's own domain on the public listeners; empty keeps
+	// capivaraflow's pages off them (they stay on address:port).
 	UIHost string
 	// HTTPS reports whether the public HTTPS listener runs, and HTTPSPort is
 	// its port (443 leaves it out of redirects).
@@ -48,7 +48,7 @@ func (r *Router) private(host string) bool {
 	return r.tls.Private != nil && r.tls.Private.Covers(host)
 }
 
-// ui reports whether host is one llmflow's own pages answer at on the
+// ui reports whether host is one capivaraflow's own pages answer at on the
 // public listeners. Called with r.mu held.
 func (r *Router) ui(host string) bool {
 	return host != "" && (host == r.tls.UIHost || (r.tls.Private != nil && host == r.tls.Private.Domain()))
@@ -75,7 +75,7 @@ func (r *Router) SetTLS(o TLSOptions) {
 }
 
 // autoHosts are the hosts allowed to get an ACME certificate: every route
-// with tls auto and llmflow's public host. Called with r.mu held.
+// with tls auto and capivaraflow's public host. Called with r.mu held.
 func (r *Router) autoHosts() []string {
 	seen := map[string]bool{}
 	var out []string
@@ -94,7 +94,7 @@ func (r *Router) autoHosts() []string {
 	return out
 }
 
-// manualCovers reports whether llmflow's own certificate is valid for host;
+// manualCovers reports whether capivaraflow's own certificate is valid for host;
 // it is then preferred over requesting one.
 func (r *Router) manualCovers(host string) bool {
 	leaf := r.manualLeaf()
@@ -113,8 +113,8 @@ func (r *Router) manualLeaf() *x509.Certificate {
 }
 
 // GetCertificate picks the certificate for a public HTTPS handshake: the
-// ACME certificate of an allowed host, else llmflow's own certificate. A
-// name that no route or llmflow claims gets no certificate at all.
+// ACME certificate of an allowed host, else capivaraflow's own certificate. A
+// name that no route or capivaraflow claims gets no certificate at all.
 func (r *Router) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	r.mu.RLock()
 	o := r.tls
@@ -138,7 +138,7 @@ func (r *Router) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, e
 	return nil, errors.New("no certificate for this name: set acme.enabled or tls.cert_file")
 }
 
-// hostMode tells whether host belongs to a route or to llmflow, and how its
+// hostMode tells whether host belongs to a route or to capivaraflow, and how its
 // HTTPS is served. A host with several routes is auto unless they all say
 // otherwise. Called with r.mu held.
 func (r *Router) hostMode(host string) (string, bool) {
@@ -169,10 +169,10 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 	r.mu.RUnlock()
 	manual := func() *domain.CertStatus {
 		if leaf == nil {
-			return &domain.CertStatus{State: "error", Error: "llmflow has no certificate of its own (tls.cert_file)"}
+			return &domain.CertStatus{State: "error", Error: "capivaraflow has no certificate of its own (tls.cert_file)"}
 		}
 		if err := leaf.VerifyHostname(rt.Host); err != nil {
-			return &domain.CertStatus{State: "error", Error: "llmflow's certificate does not cover " + rt.Host}
+			return &domain.CertStatus{State: "error", Error: "capivaraflow's certificate does not cover " + rt.Host}
 		}
 		nb, na := leaf.NotBefore, leaf.NotAfter
 		return &domain.CertStatus{State: "manual", Issuer: leaf.Issuer.CommonName, NotBefore: &nb, NotAfter: &na}
@@ -200,8 +200,8 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 }
 
 // PublicHTTPS serves the public HTTPS listener: requests for route hosts and
-// llmflow's own host go to next (llmflow's handler wrapped by the router);
-// any other name gets 404, so llmflow's pages are not reachable under a
+// capivaraflow's own host go to next (capivaraflow's handler wrapped by the router);
+// any other name gets 404, so capivaraflow's pages are not reachable under a
 // route's domain or an unknown one.
 func (r *Router) PublicHTTPS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -250,7 +250,7 @@ func (r *Router) PublicHTTP(next http.Handler) http.Handler {
 }
 
 // publicAllowed reports whether a request on a public listener is for
-// llmflow's host, a route, or an asset an app route needs.
+// capivaraflow's host, a route, or an asset an app route needs.
 func (r *Router) publicAllowed(req *http.Request) bool {
 	host := normHost(req.Host)
 	r.mu.RLock()
@@ -272,7 +272,7 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 	return false
 }
 
-// appPath reports whether p is one llmflow serves itself for an app route:
+// appPath reports whether p is one capivaraflow serves itself for an app route:
 // the app page, its data API, uploaded pictures and the shared assets.
 func appPath(id, p string) bool {
 	page := "/apps/" + id

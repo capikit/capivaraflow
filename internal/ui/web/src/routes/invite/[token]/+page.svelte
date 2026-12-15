@@ -42,7 +42,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('invite.title')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('invite.title')} · capivaraflow</title></svelte:head>
 
 {#if status === 'closed'}
 	<AuthShell title={t('invite.closed.title')} body={t('invite.closed.body')}>

@@ -9,8 +9,8 @@ import (
 	"path"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // Files travel inside items as a field holding a file object:

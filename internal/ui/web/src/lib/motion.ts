@@ -1,7 +1,7 @@
 import { cubicInOut } from 'svelte/easing';
 import { slide, fade, type SlideParams, type FadeParams } from 'svelte/transition';
 
-// Movement in llmflow is short and answers what the person just did: things
+// Movement in capivaraflow is short and answers what the person just did: things
 // slide or fade into place instead of snapping. Who asked the system for less
 // motion gets none. The same timings live in layout.css (--motion*).
 export const FAST = 220;

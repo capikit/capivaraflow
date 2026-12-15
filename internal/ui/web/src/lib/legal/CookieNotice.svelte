@@ -8,7 +8,7 @@
 
 	// Shown once per browser, and again when the notice changes. It informs:
 	// the only cookie is the one that keeps the session, so nothing is asked.
-	const KEY = 'llmflow.cookies';
+	const KEY = 'capivaraflow.cookies';
 	let open = $state(false);
 	onMount(() => (open = localStorage.getItem(KEY) !== LEGAL_VERSION));
 	const ok = () => (localStorage.setItem(KEY, LEGAL_VERSION), (open = false));

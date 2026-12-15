@@ -3,7 +3,7 @@ package ctl
 import (
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // httpsState sums up a route's certificate for a table cell: "-" without a

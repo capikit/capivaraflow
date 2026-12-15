@@ -14,7 +14,7 @@
 	import { buildState } from './images.js';
 	import { imageFromForm, imageSpecs, imageToForm, type Values } from './resources.js';
 
-	// Images llmflow builds from a recipe or a Dockerfile. Applications and
+	// Images capivaraflow builds from a recipe or a Dockerfile. Applications and
 	// jobs use them as local/<name>.
 	let {
 		builds,

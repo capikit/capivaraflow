@@ -25,7 +25,7 @@ import (
 	"runtime"
 	"testing"
 
-	"llmflow/internal/container"
+	"capivaraflow/internal/container"
 )
 
 // Image is the test image's name.

@@ -95,7 +95,7 @@
 		if (e.actor === 'agent')
 			return e.userName ? t('audit.agentFor', { name: e.userName }) : t('Assistant');
 		if (e.actor === 'workflow') return t('audit.byWorkflow');
-		if (e.actor === 'system') return 'llmflow';
+		if (e.actor === 'system') return 'capivaraflow';
 		return e.userName || t('audit.someone');
 	}
 	function what(e: AuditEvent): string {

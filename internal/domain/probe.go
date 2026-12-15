@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"llmflow/internal/container/signals"
+	"capivaraflow/internal/container/signals"
 )
 
 // Probe is one health check of an application's replicas, the way a
@@ -28,7 +28,7 @@ type Probe struct {
 }
 
 // Probe defaults. The period matches the orchestrator's own pace; the
-// timeout is the one llmflow always used for its readiness check.
+// timeout is the one capivaraflow always used for its readiness check.
 const (
 	DefaultProbePeriod   = 5
 	DefaultProbeTimeout  = 3

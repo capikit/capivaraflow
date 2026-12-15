@@ -7,11 +7,11 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/nodes"
 )
 
 // Reference explains the manifest format, field by field
-// (`llmflow ctl explain workflow`).
+// (`capi ctl explain workflow`).
 const Reference = `WORKFLOW FILE
 
 A workflow is a list of steps. Steps run in the order they are written: each
@@ -43,8 +43,8 @@ one passes its result to the step below it.
 STEP FIELDS
 
   name                unique name, used by next: and shown on the canvas
-  type                the step type; list them with: llmflow ctl explain types
-  with                the step's settings; see: llmflow ctl explain <type>
+  type                the step type; list them with: capi ctl explain types
+  with                the step's settings; see: capi ctl explain <type>
                       Text may use expressions: {{ $json.field }}
   connection          name of a saved connection (credentials stay on the server)
   next                where the result goes, when it is not the step below (see BRANCHES)
@@ -89,9 +89,9 @@ NOTES ON THE CANVAS
 Positions on the canvas are worked out automatically. Secrets never appear in
 the file: they stay in connections, and secret settings keep their saved value.
 
-  llmflow ctl export "Daily dollar rate" > rate.yaml
-  llmflow ctl apply -f rate.yaml              # create or update the draft
-  llmflow ctl apply -f rate.yaml --publish    # and publish it
+  capi ctl export "Daily dollar rate" > rate.yaml
+  capi ctl apply -f rate.yaml              # create or update the draft
+  capi ctl apply -f rate.yaml --publish    # and publish it
 `
 
 // ExplainTypes lists step types by category.
@@ -108,7 +108,7 @@ func ExplainTypes(ds []nodes.Descriptor) string {
 		byCat[d.Category] = append(byCat[d.Category], d)
 	}
 	var b strings.Builder
-	b.WriteString("STEP TYPES (details: llmflow ctl explain <type>)\n")
+	b.WriteString("STEP TYPES (details: capi ctl explain <type>)\n")
 	for _, c := range cats {
 		fmt.Fprintf(&b, "\n%s\n", strings.ToUpper(c[:1])+c[1:])
 		list := byCat[c]

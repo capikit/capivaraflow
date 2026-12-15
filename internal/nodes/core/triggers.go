@@ -1,8 +1,8 @@
 package core
 
 import (
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 func passTrigger(c nodes.Context) (nodes.Result, error) {

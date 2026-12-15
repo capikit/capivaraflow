@@ -14,7 +14,7 @@
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
 
-	// An app as its visitors see it, outside the llmflow panel. Internal apps
+	// An app as its visitors see it, outside the capivaraflow panel. Internal apps
 	// need a signed-in member (the API sends others to the sign-in page).
 	let app = $state<PublicApp | null>(null);
 	let missing = $state('');
@@ -45,7 +45,7 @@
 	<title
 		>{current && app && current.title !== app.name
 			? `${current.title} · ${app.name}`
-			: (app?.name ?? 'llmflow')}</title
+			: (app?.name ?? 'capivaraflow')}</title
 	>
 	{#if app?.description}<meta name="description" content={app.description} />{/if}
 </svelte:head>

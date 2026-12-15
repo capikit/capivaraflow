@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
 )
 
 // Store is what the resolver needs from persistence.

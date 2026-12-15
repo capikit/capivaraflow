@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"llmflow/internal/container/signals"
+	"capivaraflow/internal/container/signals"
 )
 
 var known = map[string]bool{"FROM": true, "RUN": true, "COPY": true, "ADD": true, "ENV": true, "WORKDIR": true, "USER": true,
@@ -15,7 +15,7 @@ var known = map[string]bool{"FROM": true, "RUN": true, "COPY": true, "ADD": true
 	"VOLUME": true, "HEALTHCHECK": true, "MAINTAINER": true, "ONBUILD": true}
 
 // ParseDockerfile reads a Dockerfile. Supported: every instruction except
-// ONBUILD; HEALTHCHECK and VOLUME are accepted and ignored (llmflow's
+// ONBUILD; HEALTHCHECK and VOLUME are accepted and ignored (capivaraflow's
 // applications declare their own health checks and volumes).
 func ParseDockerfile(src []byte) (Plan, error) {
 	lines, err := logicalLines(src)

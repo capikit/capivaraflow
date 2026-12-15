@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/llm"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/llm"
 )
 
 func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request) {

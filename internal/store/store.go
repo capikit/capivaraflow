@@ -20,7 +20,7 @@ import (
 	"github.com/uptrace/bun/driver/pgdriver"
 	"github.com/uptrace/bun/driver/sqliteshim"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Store is the database gateway. Methods are grouped by entity in files.

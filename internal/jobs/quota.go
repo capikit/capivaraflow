@@ -3,7 +3,7 @@ package jobs
 import (
 	"context"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // quotaStore is implemented by stores that keep workspace quotas.

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 func telegramSend() nodes.Node {
@@ -197,7 +197,7 @@ func sendMail(ctx context.Context, cred map[string]any, to []string, subject, te
 	if err != nil {
 		return err
 	}
-	boundary := "llmflow-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	boundary := "capivaraflow-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	var b strings.Builder
 	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: =?UTF-8?B?%s?=\r\nMIME-Version: 1.0\r\n", from, strings.Join(to, ", "),
 		base64.StdEncoding.EncodeToString([]byte(subject)))

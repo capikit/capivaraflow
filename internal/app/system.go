@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"log/slog"
 
-	"llmflow/internal/config"
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
-// systemWorkspace makes sure llmflow's own workspace exists and settles the
+// systemWorkspace makes sure capivaraflow's own workspace exists and settles the
 // panel's domain. The domain lives in the "panel" route of that workspace,
 // where administrators see and change it like any other route; public_host
 // in the configuration only seeds it the first time. A change of the
-// route's domain is served at once, and links llmflow writes (webhook
+// route's domain is served at once, and links capivaraflow writes (webhook
 // addresses) follow it from the next start.
 func systemWorkspace(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) error {
 	if err := st.EnsureSystemWorkspace(ctx); err != nil {

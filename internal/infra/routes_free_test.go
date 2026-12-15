@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 // A route's address belongs to one workspace: another cannot take the same
@@ -43,7 +43,7 @@ func TestRouteAddressBelongsToOneWorkspace(t *testing.T) {
 	if err := save("b", "site", "shop.example.com", "/other"); err == nil {
 		t.Fatal("another workspace took a path on a domain in use")
 	}
-	// A route always has a domain: a path on llmflow's own address would
+	// A route always has a domain: a path on capivaraflow's own address would
 	// share the panel's origin.
 	if err := save("a", "local", "", "/shop"); err == nil {
 		t.Fatal("a route without a domain was saved")

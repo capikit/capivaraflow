@@ -15,18 +15,18 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/infra"
-	"llmflow/internal/jobs"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/routing"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/jobs"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/routing"
+	"capivaraflow/internal/store"
 )
 
 // eventsCLIServer serves the infrastructure and event routes of the real
-// API (without sign-in), with an event recorder, and points `llmflow
+// API (without sign-in), with an event recorder, and points `capivaraflow
 // infra` at it. It returns the server's base URL for direct requests.
 func eventsCLIServer(t *testing.T) string {
 	t.Helper()
@@ -69,15 +69,15 @@ func eventsCLIServer(t *testing.T) string {
 	})
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	t.Setenv("LLMFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
-	t.Setenv("LLMFLOW_SERVER", srv.URL)
-	t.Setenv("LLMFLOW_TOKEN", "t")
-	t.Setenv("LLMFLOW_WORKSPACE", "ws")
+	t.Setenv("CAPIVARAFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "t")
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "ws")
 	return srv.URL + "/api/v1/workspaces/ws"
 }
 
 // Events are in the REST API (per object and per workspace, with filters)
-// and in `llmflow infra events` and the describe commands.
+// and in `capi infra events` and the describe commands.
 func TestInfraEventsAPIAndCLI(t *testing.T) {
 	base := eventsCLIServer(t)
 	file := filepath.Join(t.TempDir(), "infra.yaml")

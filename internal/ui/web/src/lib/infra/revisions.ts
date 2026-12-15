@@ -17,7 +17,7 @@ export function revisionState(r: ServiceRevision, current = true): { tone: Tone;
 /** revisionWho is who made a revision, for display ('' when unknown). */
 export function revisionWho(r: ServiceRevision): string {
 	if (r.actorName) return r.actorName;
-	if (r.actor === 'system') return 'llmflow';
+	if (r.actor === 'system') return 'capivaraflow';
 	return '';
 }
 

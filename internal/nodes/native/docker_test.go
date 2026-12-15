@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/docker"
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
-	"llmflow/internal/script"
-	"llmflow/internal/store"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
 )
 
 func TestRiskByOperation(t *testing.T) {
@@ -37,14 +37,14 @@ func TestRiskByOperation(t *testing.T) {
 }
 
 // TestDockerContainerIdempotent needs a daemon and an image already present
-// locally (LLMFLOW_TEST_DOCKER_IMAGE); nothing is downloaded. The steps have
+// locally (CAPIVARAFLOW_TEST_DOCKER_IMAGE); nothing is downloaded. The steps have
 // no Docker host connection, so they use the local socket.
 func TestDockerContainerIdempotent(t *testing.T) {
-	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
+	img := os.Getenv("CAPIVARAFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
-		t.Skip("set LLMFLOW_TEST_DOCKER_IMAGE to an image present locally")
+		t.Skip("set CAPIVARAFLOW_TEST_DOCKER_IMAGE to an image present locally")
 	}
-	cli, err := docker.New(os.Getenv("LLMFLOW_TEST_DOCKER_HOST"))
+	cli, err := docker.New(os.Getenv("CAPIVARAFLOW_TEST_DOCKER_HOST"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestDockerContainerIdempotent(t *testing.T) {
 	defer func() { cancel(); eng.Stop() }()
 	eng.Start(ctx)
 
-	name := "llmflow-node-test-" + time.Now().Format("150405")
+	name := "capivaraflow-node-test-" + time.Now().Format("150405")
 	t.Cleanup(func() {
 		cli.RemoveContainer(context.Background(), name, true, false)
 		cli.RemoveNetwork(context.Background(), name)

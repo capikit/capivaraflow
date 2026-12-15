@@ -42,7 +42,7 @@ func main() {
 		fmt.Println("fork:", strings.TrimSpace(string(out)), errno(err))
 	case "facts":
 		h, _ := os.Hostname()
-		_, statErr := os.Stat("/tmp/llmflow-test-host-only")
+		_, statErr := os.Stat("/tmp/capivaraflow-test-host-only")
 		in, _ := os.ReadFile("/data/in.txt")
 		_, dialErr := net.DialTimeout("tcp", "1.1.1.1:53", time.Second)
 		fmt.Printf("pid=%d uid=%d host=%s hostfs=%v in=%s net=%v env=%s\n", os.Getpid(), os.Getuid(), h, statErr == nil, in, dialErr == nil, os.Getenv("GREETING"))

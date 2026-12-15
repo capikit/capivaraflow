@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func invitesCmd() *cobra.Command {
@@ -19,9 +19,9 @@ func invitesCmd() *cobra.Command {
 		Long: `An invite is a link that lets one person create their own account, with a
 workspace of their own. No e-mail is sent: the administrator hands the link
 over. Making one needs a person: in the panel (Settings), or on the server
-with "llmflow user invite".`,
-		Example: `  llmflow ctl invites
-  llmflow ctl invites rm 01a2...`,
+with "capi user invite".`,
+		Example: `  capi ctl invites
+  capi ctl invites rm 01a2...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

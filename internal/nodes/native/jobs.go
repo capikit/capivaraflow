@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // The Run job node starts one of the workspace's jobs (defined on the

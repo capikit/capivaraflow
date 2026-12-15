@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// Service is a long-running workload llmflow keeps in its desired state, a
+// Service is a long-running workload capivaraflow keeps in its desired state, a
 // simplified Kubernetes Deployment plus Service: N replicas of an image,
 // restarted when they fail, replaced one by one when the spec changes, and
-// reachable on stable ports that llmflow balances across the replicas.
+// reachable on stable ports that capivaraflow balances across the replicas.
 type Service struct {
 	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceId"`
@@ -256,9 +256,9 @@ func desiredView(s Service) any {
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server
-// itself: its folders (a container's root is the llmflow user there, so it
-// would read llmflow's database and other workspaces' files) and its network
-// (llmflow's own API and every port on 127.0.0.1). An empty workspace is a
+// itself: its folders (a container's root is the capivaraflow user there, so it
+// would read capivaraflow's database and other workspaces' files) and its network
+// (capivaraflow's own API and every port on 127.0.0.1). An empty workspace is a
 // definition not yet placed in one.
 func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 	if workspaceID == "" || workspaceID == SystemWorkspaceID {

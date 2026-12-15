@@ -13,17 +13,17 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/ctl"
-	"llmflow/internal/infra"
-	"llmflow/internal/jobs"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/routing"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/jobs"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/routing"
+	"capivaraflow/internal/store"
 )
 
 // infraCLIServer serves the workspace infrastructure routes of the real
-// API (without sign-in) over the built-in engine, and points `llmflow infra`
+// API (without sign-in) over the built-in engine, and points `capi infra`
 // at it.
 func infraCLIServer(t *testing.T) {
 	t.Helper()
@@ -80,13 +80,13 @@ func infraCLIServer(t *testing.T) {
 	})
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	t.Setenv("LLMFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
-	t.Setenv("LLMFLOW_SERVER", srv.URL)
-	t.Setenv("LLMFLOW_TOKEN", "t")
-	t.Setenv("LLMFLOW_WORKSPACE", "ws")
+	t.Setenv("CAPIVARAFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_TOKEN", "t")
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", "ws")
 }
 
-// infraCLI runs `llmflow infra ARGS...` and returns what it printed.
+// infraCLI runs `capi infra ARGS...` and returns what it printed.
 func infraCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	rd, wr, err := os.Pipe()
@@ -114,13 +114,13 @@ func mustCLI(t *testing.T, args ...string) string {
 	t.Helper()
 	out, err := infraCLI(t, args...)
 	if err != nil {
-		t.Fatalf("llmflow infra %s: %v\n%s", strings.Join(args, " "), err, out)
+		t.Fatalf("capi infra %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return out
 }
 
 // Everything the Infrastructure page does to applications, routes and jobs
-// can be done with `llmflow infra`, through the same REST API.
+// can be done with `capi infra`, through the same REST API.
 func TestInfraCLIParity(t *testing.T) {
 	infraCLIServer(t)
 	file := filepath.Join(t.TempDir(), "infra.yaml")

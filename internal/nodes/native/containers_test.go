@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
-	"llmflow/internal/script"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -32,9 +32,9 @@ func TestMain(m *testing.M) {
 // TestOwnContainerIdempotent drives the Container node on the built-in
 // engine with a local image imported through "docker save" (no download).
 func TestOwnContainerIdempotent(t *testing.T) {
-	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
+	img := os.Getenv("CAPIVARAFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
-		t.Skip("set LLMFLOW_TEST_DOCKER_IMAGE to an image present locally")
+		t.Skip("set CAPIVARAFLOW_TEST_DOCKER_IMAGE to an image present locally")
 	}
 	dir := t.TempDir()
 	ctrs, err := container.NewNative(filepath.Join(dir, "c"), slog.New(slog.NewTextHandler(io.Discard, nil)))

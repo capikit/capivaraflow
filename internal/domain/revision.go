@@ -24,7 +24,7 @@ const RevisionsKept = 10
 // Where a revision came from.
 const (
 	RevisionForm         = "form"          // the Infrastructure page
-	RevisionCLI          = "cli"           // llmflow infra / ctl
+	RevisionCLI          = "cli"           // capi infra / ctl
 	RevisionYAML         = "yaml"          // an applied file
 	RevisionWorkflow     = "workflow"      // the Service step
 	RevisionAssistant    = "assistant"     // the AI assistant

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/ctl"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/domain"
 )
 
 // The manifests folder applies files through the API in the process: it

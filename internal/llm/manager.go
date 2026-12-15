@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sync"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // ProviderStore loads configured providers.

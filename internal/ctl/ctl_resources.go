@@ -1,6 +1,6 @@
 package ctl
 
-// Noun groups of `llmflow ctl` that mirror what the panel does outside
+// Noun groups of `capi ctl` that mirror what the panel does outside
 // infrastructure: workflows, executions, the assistant's questions, data
 // tables, apps, projects and folders, connections, AI providers, members,
 // API keys, modules and the audit log. Every command calls the REST API, the
@@ -23,10 +23,10 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
-// resourceGroups are the noun groups added to `llmflow ctl`.
+// resourceGroups are the noun groups added to `capi ctl`.
 func resourceGroups() []*cobra.Command {
 	return []*cobra.Command{
 		workflowsCmd(), executionsCmd(), interactionsCmd(), waitsCmd(), assistantCmd(),
@@ -161,12 +161,12 @@ func workflowsCmd() *cobra.Command {
 		Aliases: []string{"workflow", "wf"},
 		Short:   "List workflows; create, rename, move, publish, activate, restore and delete them",
 		Long: `Workflows are found by name (any project, case-insensitive) or id. Their steps
-are edited as YAML files: llmflow ctl export NAME, then llmflow ctl apply -f FILE.`,
-		Example: `  llmflow ctl workflows
-  llmflow ctl workflows create "Daily report" --project Billing
-  llmflow ctl workflows publish "Daily report" -m "first version"
-  llmflow ctl workflows deactivate "Daily report"
-  llmflow ctl workflows versions "Daily report"`,
+are edited as YAML files: capi ctl export NAME, then capi ctl apply -f FILE.`,
+		Example: `  capi ctl workflows
+  capi ctl workflows create "Daily report" --project Billing
+  capi ctl workflows publish "Daily report" -m "first version"
+  capi ctl workflows deactivate "Daily report"
+  capi ctl workflows versions "Daily report"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"workflows"}, map[string]string{"output": output, "project": projectName})
@@ -204,8 +204,8 @@ func workflowCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create NAME",
 		Short: "Create an empty workflow (steps come from apply or the panel)",
-		Example: `  llmflow ctl workflows create "Daily report"
-  llmflow ctl workflows create Sync --project Billing --folder Imports`,
+		Example: `  capi ctl workflows create "Daily report"
+  capi ctl workflows create Sync --project Billing --folder Imports`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -236,9 +236,9 @@ func workflowEditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit NAME",
 		Short: "Change a workflow's name, description or error workflow",
-		Example: `  llmflow ctl workflows edit "Daily report" --description "Sends the dollar rate at 8:00"
-  llmflow ctl workflows edit "Daily report" --error-workflow "Alert on failures"
-  llmflow ctl workflows edit "Daily report" --error-workflow ""`,
+		Example: `  capi ctl workflows edit "Daily report" --description "Sends the dollar rate at 8:00"
+  capi ctl workflows edit "Daily report" --error-workflow "Alert on failures"
+  capi ctl workflows edit "Daily report" --error-workflow ""`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body := map[string]any{}
@@ -278,7 +278,7 @@ func workflowRenameCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "rename NAME NEW-NAME",
 		Short:   "Rename a workflow",
-		Example: `  llmflow ctl workflows rename "Daily report" "Morning report"`,
+		Example: `  capi ctl workflows rename "Daily report" "Morning report"`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return patchWorkflow(cmd, args[0], map[string]any{"name": args[1]}, "Renamed")
@@ -309,9 +309,9 @@ func workflowMoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "move NAME",
 		Short: "Move a workflow to another project or folder",
-		Example: `  llmflow ctl workflows move "Daily report" --project Billing
-  llmflow ctl workflows move "Daily report" --folder Reports
-  llmflow ctl workflows move "Daily report" --root`,
+		Example: `  capi ctl workflows move "Daily report" --project Billing
+  capi ctl workflows move "Daily report" --folder Reports
+  capi ctl workflows move "Daily report" --root`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -365,8 +365,8 @@ func workflowPublishCmd() *cobra.Command {
 		Long: `Saves the current draft as a new version, the one triggers run. By default
 the workflow is also activated (its schedules, webhooks and other triggers
 start); --no-activate only publishes.`,
-		Example: `  llmflow ctl workflows publish "Daily report" -m "send at 8:00"
-  llmflow ctl workflows publish "Daily report" --no-activate`,
+		Example: `  capi ctl workflows publish "Daily report" -m "send at 8:00"
+  capi ctl workflows publish "Daily report" --no-activate`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -402,7 +402,7 @@ func workflowActivateCmd(on bool) *cobra.Command {
 	return &cobra.Command{
 		Use:     use + " NAME",
 		Short:   short,
-		Example: fmt.Sprintf("  llmflow ctl workflows %s \"Daily report\"", use),
+		Example: fmt.Sprintf("  capi ctl workflows %s \"Daily report\"", use),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -432,7 +432,7 @@ func workflowVersionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "versions NAME",
 		Short:   "List a workflow's published versions",
-		Example: `  llmflow ctl workflows versions "Daily report"`,
+		Example: `  capi ctl workflows versions "Daily report"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -467,8 +467,8 @@ func workflowRestoreCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "restore NAME VERSION",
 		Short: "Replace the draft with a published version (publish again to run it)",
-		Example: `  llmflow ctl workflows restore "Daily report" 3
-  llmflow ctl workflows publish "Daily report" -m "back to version 3"`,
+		Example: `  capi ctl workflows restore "Daily report" 3
+  capi ctl workflows publish "Daily report" -m "back to version 3"`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -493,7 +493,7 @@ func workflowRestoreCmd() *cobra.Command {
 					return nil
 				}
 			}
-			return fmt.Errorf("%q has no version %s (see: llmflow ctl workflows versions %q)", wf.Name, args[1], wf.Name)
+			return fmt.Errorf("%q has no version %s (see: capi ctl workflows versions %q)", wf.Name, args[1], wf.Name)
 		},
 	}
 }
@@ -504,7 +504,7 @@ func workflowRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete a workflow and its executions",
-		Example: `  llmflow ctl workflows rm "Old import" --yes`,
+		Example: `  capi ctl workflows rm "Old import" --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d := deleteCmd()
@@ -529,9 +529,9 @@ func executionsCmd() *cobra.Command {
 		Use:     "executions",
 		Aliases: []string{"execution", "exec"},
 		Short:   "List executions; stop a running one",
-		Example: `  llmflow ctl executions --failed
-  llmflow ctl executions stop 0193a7c2-...
-  llmflow ctl logs 0193a7c2-...`,
+		Example: `  capi ctl executions --failed
+  capi ctl executions stop 0193a7c2-...
+  capi ctl logs 0193a7c2-...`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"executions"}, map[string]string{"output": output,
@@ -545,7 +545,7 @@ func executionsCmd() *cobra.Command {
 	cmd.AddCommand(&cobra.Command{
 		Use:     "stop ID",
 		Short:   "Stop a running execution",
-		Example: `  llmflow ctl executions stop 0193a7c2-...`,
+		Example: `  capi ctl executions stop 0193a7c2-...`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -615,11 +615,11 @@ func interactionsCmd() *cobra.Command {
 change (kind patch or infra), to run risky steps (run), to answer questions
 (question) or to create a connection (credential). These requests wait on the
 server for up to 30 minutes; answer them here or in the panel.`,
-		Example: `  llmflow ctl interactions "Daily report"
-  llmflow ctl interactions approve 0193b1...
-  llmflow ctl interactions reject 0193b1... -m "keep the old URL"
-  llmflow ctl interactions answer 0193b1... --answer format=csv --answer day=monday
-  llmflow ctl interactions approve 0193b1... --connection "Team Telegram"`,
+		Example: `  capi ctl interactions "Daily report"
+  capi ctl interactions approve 0193b1...
+  capi ctl interactions reject 0193b1... -m "keep the old URL"
+  capi ctl interactions answer 0193b1... --answer format=csv --answer day=monday
+  capi ctl interactions approve 0193b1... --connection "Team Telegram"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -755,9 +755,9 @@ func assistantCmd() *cobra.Command {
 		Use:     "assistant WORKFLOW",
 		Aliases: []string{"chat"},
 		Short:   "Talk to the AI assistant of a workflow: history, ask, stop, clear",
-		Example: `  llmflow ctl assistant "Daily report"
-  llmflow ctl assistant ask "Daily report" "Also send the euro rate" --mode ask
-  llmflow ctl assistant stop "Daily report"`,
+		Example: `  capi ctl assistant "Daily report"
+  capi ctl assistant ask "Daily report" "Also send the euro rate" --mode ask
+  capi ctl assistant stop "Daily report"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -784,7 +784,7 @@ func assistantCmd() *cobra.Command {
 				fmt.Println("(the assistant is working)")
 			}
 			if len(conv.Pending) > 0 {
-				fmt.Printf("(%d request(s) wait for you: llmflow ctl interactions %q)\n", len(conv.Pending), wf.Name)
+				fmt.Printf("(%d request(s) wait for you: capi ctl interactions %q)\n", len(conv.Pending), wf.Name)
 			}
 			var ctxInfo struct {
 				Model     string `json:"model"`
@@ -840,8 +840,8 @@ func assistantCompactCmd() *cobra.Command {
 model; recent messages stay word for word and every message stays visible.
 The assistant also does this by itself when a conversation nears the
 model's limit.`,
-		Example: `  llmflow ctl assistant compact "Daily report"
-  llmflow ctl assistant compact "Daily report" --focus "the table columns we agreed on"`,
+		Example: `  capi ctl assistant compact "Daily report"
+  capi ctl assistant compact "Daily report" --focus "the table columns we agreed on"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -863,7 +863,7 @@ model's limit.`,
 			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+"/conversation/compact"), body, nil); err != nil {
 				return err
 			}
-			fmt.Println("Summarising. See it with: llmflow ctl assistant", strconvQuote(wf.Name))
+			fmt.Println("Summarising. See it with: capi ctl assistant", strconvQuote(wf.Name))
 			return nil
 		},
 	}
@@ -883,12 +883,12 @@ func assistantAskCmd() *cobra.Command {
 		Long: `Sends a message to the workflow's assistant and waits for it to finish,
 printing its answer. When it stops to ask for approval or answers, the
 requests are printed with their ids; answer them with
-"llmflow ctl interactions approve|reject|answer ID" from another terminal.
+"capi ctl interactions approve|reject|answer ID" from another terminal.
 
 Modes: plan (talk and propose only), ask (every change needs approval), auto
 (edits the draft freely).`,
-		Example: `  llmflow ctl assistant ask "Daily report" "Send it at 9 instead of 8"
-  llmflow ctl assistant ask "Daily report" "Add error handling" --mode auto --no-wait`,
+		Example: `  capi ctl assistant ask "Daily report" "Send it at 9 instead of 8"
+  capi ctl assistant ask "Daily report" "Add error handling" --mode auto --no-wait`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -916,7 +916,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 				return err
 			}
 			if noWait {
-				fmt.Println("Sent. Read the answer with: llmflow ctl assistant", strconvQuote(wf.Name))
+				fmt.Println("Sent. Read the answer with: capi ctl assistant", strconvQuote(wf.Name))
 				return nil
 			}
 			seen := len(before.Messages) + 1 // the message just sent
@@ -942,14 +942,14 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 					id := fmt.Sprint(p["id"])
 					if !asked[id] {
 						asked[id] = true
-						fmt.Printf("The assistant waits for you (%v): %s\n  llmflow ctl interactions approve|reject|answer %s\n\n", p["kind"], interactionSummary(p), id)
+						fmt.Printf("The assistant waits for you (%v): %s\n  capi ctl interactions approve|reject|answer %s\n\n", p["kind"], interactionSummary(p), id)
 					}
 				}
 				if !conv.Busy {
 					return nil
 				}
 				if time.Now().After(deadline) {
-					return fmt.Errorf("the assistant is still working after %s; follow with: llmflow ctl assistant %s", timeout, strconvQuote(wf.Name))
+					return fmt.Errorf("the assistant is still working after %s; follow with: capi ctl assistant %s", timeout, strconvQuote(wf.Name))
 				}
 				select {
 				case <-ctx.Done():

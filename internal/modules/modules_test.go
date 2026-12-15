@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 const manifestYAML = `module: echo

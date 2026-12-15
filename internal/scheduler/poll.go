@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/store"
 )
 
 // Form is a published hosted form (a trigger.form step of an active

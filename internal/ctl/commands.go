@@ -19,30 +19,30 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/term"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/manifest"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/nodes"
 )
 
-// Command builds `llmflow ctl`. annotations marks it (and so every
+// Command builds `capi ctl`. annotations marks it (and so every
 // subcommand) as not needing the server's config file.
 func Command(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "ctl",
-		Short: "Control an llmflow server from the terminal (workflows, executions)",
-		Long: `Control an llmflow server through its REST API, from this machine or any other.
+		Short: "Control an capivaraflow server from the terminal (workflows, executions)",
+		Long: `Control an capivaraflow server through its REST API, from this machine or any other.
 
 Start by connecting with an API key (Settings > API keys in the panel):
 
-  llmflow ctl login --server https://llmflow.example.com
+  capi ctl login --server https://capivaraflow.example.com
 
-In CI and scripts, set LLMFLOW_SERVER and LLMFLOW_TOKEN instead.`,
-		Example: `  llmflow ctl list workflows
-  llmflow ctl run "Daily report"
-  llmflow ctl logs <execution>
-  llmflow ctl export "Daily report" > report.yaml
-  llmflow ctl apply -f report.yaml
-  llmflow ctl explain workflow`,
+In CI and scripts, set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN instead.`,
+		Example: `  capi ctl list workflows
+  capi ctl run "Daily report"
+  capi ctl logs <execution>
+  capi ctl export "Daily report" > report.yaml
+  capi ctl apply -f report.yaml
+  capi ctl explain workflow`,
 		Annotations:   annotations,
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -63,7 +63,7 @@ func connect() (*Client, error) {
 		return nil, err
 	}
 	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: run llmflow ctl login again")
+		return nil, errors.New("no workspace chosen: run capi ctl login again")
 	}
 	return c, nil
 }
@@ -83,30 +83,30 @@ func loginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login [SERVER]",
 		Short: "Sign in to a server (opens the browser)",
-		Long: `Signs this terminal in to an llmflow server and remembers it for the next
+		Long: `Signs this terminal in to an capivaraflow server and remembers it for the next
 commands. It shows a code and opens the panel in the browser: check the code
 and press Authorize there, and the terminal gets its own API key (revocable in
 Settings > API keys). Without a browser here, open the address it prints on any
 device.
 
-On the server itself no login is needed: llmflow ctl reads the server's
+On the server itself no login is needed: capi ctl reads the server's
 data_dir/ctl.yaml (see ctl_file), like kubectl on a k3s node.
 
-For scripts, pipe an API key instead (or set LLMFLOW_SERVER and LLMFLOW_TOKEN):
+For scripts, pipe an API key instead (or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN):
 
-  echo "$TOKEN" | llmflow ctl login https://llmflow.example.com
+  echo "$TOKEN" | capi ctl login https://capivaraflow.example.com
 
-The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
-		Example: `  llmflow ctl login https://llmflow.example.com
-  llmflow ctl login http://localhost:7731 --workspace Marketing
-  llmflow ctl login https://llmflow.example.com --with-token   # type an API key`,
+The login is kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
+		Example: `  capi ctl login https://capivaraflow.example.com
+  capi ctl login http://localhost:7731 --workspace Marketing
+  capi ctl login https://capivaraflow.example.com --with-token   # type an API key`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				s.Server = args[0]
 			}
 			if s.Server == "" {
-				return errors.New("name the server: llmflow ctl login https://llmflow.example.com")
+				return errors.New("name the server: capi ctl login https://capivaraflow.example.com")
 			}
 			if !strings.Contains(s.Server, "://") {
 				s.Server = "https://" + s.Server
@@ -179,7 +179,7 @@ The login is kept in ~/.config/llmflow/ctl.yaml, readable by you only.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://llmflow.example.com (or give it as the argument)")
+	cmd.Flags().StringVar(&s.Server, "server", "", "server address, e.g. https://capivaraflow.example.com (or give it as the argument)")
 	cmd.Flags().StringVar(&s.Token, "token", "", "API key instead of the browser (prefer --with-token, so it stays out of the shell history)")
 	cmd.Flags().BoolVar(&withToken, "with-token", false, "type or pipe an API key instead of signing in through the browser")
 	cmd.Flags().StringVar(&wsName, "workspace", "", "workspace to use (default: your first)")
@@ -284,10 +284,10 @@ func listCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list workflows|executions|projects|connections|tables|apps|applications|routes|jobs|types",
 		Short: "List workflows, executions, projects, connections, data tables, apps, infrastructure or step types",
-		Example: `  llmflow ctl list workflows
-  llmflow ctl list workflows --project Billing
-  llmflow ctl list executions --failed
-  llmflow ctl list executions --workflow "Daily report" -o json`,
+		Example: `  capi ctl list workflows
+  capi ctl list workflows --project Billing
+  capi ctl list executions --failed
+  capi ctl list executions --workflow "Daily report" -o json`,
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -555,7 +555,7 @@ func (c *Client) findWorkflow(ctx context.Context, ref string) (workflowSummary,
 	case 1:
 		return hits[0], nil
 	case 0:
-		return workflowSummary{}, fmt.Errorf("no workflow named %q (see: llmflow ctl list workflows)", ref)
+		return workflowSummary{}, fmt.Errorf("no workflow named %q (see: capi ctl list workflows)", ref)
 	}
 	var ids []string
 	for _, h := range hits {
@@ -571,9 +571,9 @@ func showCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show workflow NAME | show execution ID | show table NAME",
 		Short: "Show the details of a workflow or an execution, or the rows of a data table",
-		Example: `  llmflow ctl show workflow "Daily report"
-  llmflow ctl show execution 0193a7c2-...
-  llmflow ctl show table quotes -o json`,
+		Example: `  capi ctl show workflow "Daily report"
+  capi ctl show execution 0193a7c2-...
+  capi ctl show table quotes -o json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -667,7 +667,7 @@ func showCmd() *cobra.Command {
 					t.row("  "+n.Name, n.Type, extra)
 				}
 				t.flush()
-				fmt.Printf("\nAs a file: llmflow ctl export %q\n", wf.Name)
+				fmt.Printf("\nAs a file: capi ctl export %q\n", wf.Name)
 				return nil
 			case "execution":
 				ex, err := c.execution(ctx, args[1])
@@ -796,10 +796,10 @@ With --check nothing is changed: steps that only read run as usual, steps
 that manage containers, applications, jobs or send HTTP calls say what they
 would do, and other steps with side effects are not run. The plan is shown
 instead of the result.`,
-		Example: `  llmflow ctl run "Daily report"
-  llmflow ctl run "New customer" --data '{"email": "ana@example.com"}'
-  llmflow ctl run "Import" --data-file input.json --no-wait
-  llmflow ctl run "Deploy the shop" --check        # what would change`,
+		Example: `  capi ctl run "Daily report"
+  capi ctl run "New customer" --data '{"email": "ana@example.com"}'
+  capi ctl run "Import" --data-file input.json --no-wait
+  capi ctl run "Deploy the shop" --check        # what would change`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -874,9 +874,9 @@ func logsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "logs EXECUTION",
 		Short: "Show what each step of an execution received and returned",
-		Example: `  llmflow ctl logs 0193a7c2-...
-  llmflow ctl logs 0193a7c2-... -f               # follow until it ends
-  llmflow ctl logs 0193a7c2-... --step "Get the rate"`,
+		Example: `  capi ctl logs 0193a7c2-...
+  capi ctl logs 0193a7c2-... -f               # follow until it ends
+  capi ctl logs 0193a7c2-... --step "Get the rate"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -921,7 +921,7 @@ func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, s
 		ex, err := c.execution(ctx, id)
 		if err != nil {
 			if ctx.Err() != nil {
-				return ex, fmt.Errorf("stopped waiting; it may still be running: llmflow ctl logs %s -f", id)
+				return ex, fmt.Errorf("stopped waiting; it may still be running: capi ctl logs %s -f", id)
 			}
 			return ex, err
 		}
@@ -938,7 +938,7 @@ func (c *Client) follow(ctx context.Context, id string, timeout time.Duration, s
 		}
 		select {
 		case <-ctx.Done():
-			return ex, fmt.Errorf("stopped waiting; it may still be running: llmflow ctl logs %s -f", id)
+			return ex, fmt.Errorf("stopped waiting; it may still be running: capi ctl logs %s -f", id)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
@@ -1014,7 +1014,7 @@ func printExecution(ex execution, step string, details bool) {
 	if step != "" && !found {
 		fmt.Printf("No step named %q ran in this execution.\n", step)
 	} else if !details {
-		fmt.Printf("\nDetails of a step: llmflow ctl logs %s --step NAME\n", ex.ID)
+		fmt.Printf("\nDetails of a step: capi ctl logs %s --step NAME\n", ex.ID)
 	}
 }
 
@@ -1060,10 +1060,10 @@ func exportCmd() *cobra.Command {
 		Short: "Print a workflow, an app or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
-See the format with: llmflow ctl explain workflow`,
-		Example: `  llmflow ctl export "Daily report" > daily-report.yaml
-  llmflow ctl export "Daily report" -o daily-report.yaml
-  llmflow ctl export --kind application web -o web.yaml`,
+See the format with: capi ctl explain workflow`,
+		Example: `  capi ctl export "Daily report" > daily-report.yaml
+  capi ctl export "Daily report" -o daily-report.yaml
+  capi ctl export --kind application web -o web.yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1218,11 +1218,11 @@ nothing. --publish also publishes it and turns its triggers on.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
-never removes columns or rows). See: llmflow ctl explain app|table`,
-		Example: `  llmflow ctl apply -f daily-report.yaml
-  llmflow ctl apply -f workflows/*.yaml --publish
-  llmflow ctl apply -f daily-report.yaml --dry-run      # only check it
-  cat daily-report.yaml | llmflow ctl apply -f -`,
+never removes columns or rows). See: capi ctl explain app|table`,
+		Example: `  capi ctl apply -f daily-report.yaml
+  capi ctl apply -f workflows/*.yaml --publish
+  capi ctl apply -f daily-report.yaml --dry-run      # only check it
+  cat daily-report.yaml | capi ctl apply -f -`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if len(files) == 0 {
@@ -1272,8 +1272,8 @@ func deleteCmd() *cobra.Command {
 		Use:   "delete workflow NAME",
 		Short: "Delete a workflow",
 		Long:  "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given.",
-		Example: `  llmflow ctl delete workflow "Old import"
-  llmflow ctl delete workflow 0193a7c2-... --yes`,
+		Example: `  capi ctl delete workflow "Old import"
+  capi ctl delete workflow 0193a7c2-... --yes`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSuffix(args[0], "s") != "workflow" {
@@ -1316,12 +1316,12 @@ func explainCmd() *cobra.Command {
 		Short: "Explain the file formats and the step types",
 		Long: `Quick reference without leaving the terminal:
 
-  llmflow ctl explain workflow       the YAML format, field by field
-  llmflow ctl explain app            app files and every block
-  llmflow ctl explain table          table files
-  llmflow ctl explain application    application, route and job files
-  llmflow ctl explain types          every step type, by category
-  llmflow ctl explain http.request   one type: its settings and an example`,
+  capi ctl explain workflow       the YAML format, field by field
+  capi ctl explain app            app files and every block
+  capi ctl explain table          table files
+  capi ctl explain application    application, route and job files
+  capi ctl explain types          every step type, by category
+  capi ctl explain http.request   one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
@@ -1368,7 +1368,7 @@ func explainCmd() *cobra.Command {
 			if len(near) > 0 {
 				return fmt.Errorf("no step type %q; similar: %s", args[0], strings.Join(near, ", "))
 			}
-			return fmt.Errorf("no step type %q (see: llmflow ctl explain types)", args[0])
+			return fmt.Errorf("no step type %q (see: capi ctl explain types)", args[0])
 		},
 	}
 }
@@ -1463,9 +1463,9 @@ func apiCmd() *cobra.Command {
 		Short: "List the REST API's routes: what each does and who may call it",
 		Long: `Prints the server's API reference (GET /api/v1/reference). A filter keeps
 the routes whose group, path or description contains it.`,
-		Example: `  llmflow ctl api
-  llmflow ctl api tables
-  llmflow ctl api --json`,
+		Example: `  capi ctl api
+  capi ctl api tables
+  capi ctl api --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

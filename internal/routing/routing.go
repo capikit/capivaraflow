@@ -1,6 +1,6 @@
 // Package routing sends web requests for a route's host and path to an
-// application or to a public app, through llmflow's own HTTP server. Every
-// other request goes on to llmflow.
+// application or to a public app, through capivaraflow's own HTTP server. Every
+// other request goes on to capivaraflow.
 package routing
 
 import (
@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // Source lists every route on the server.
@@ -115,14 +115,14 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, req)
 			return
 		}
-		// A name llmflow's own pages answer at is never handed to a
+		// A name capivaraflow's own pages answer at is never handed to a
 		// workspace's route: whoever opened it would be signing in to
 		// somebody else's application.
 		if rt.WorkspaceID != domain.SystemWorkspaceID && r.PanelHost(rt.Host) {
 			next.ServeHTTP(w, req)
 			return
 		}
-		if rt.Panel { // llmflow itself answers on this domain
+		if rt.Panel { // capivaraflow itself answers on this domain
 			next.ServeHTTP(w, req)
 			return
 		}
@@ -156,7 +156,7 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 }
 
 // serveApp shows the app at the route's own address: its data and the shared
-// assets go to llmflow as they are, any other API path does not exist there,
+// assets go to capivaraflow as they are, any other API path does not exist there,
 // and every other address under the route gets the app's page (AppPage), with
 // the route's address left in the browser.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
@@ -177,10 +177,10 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	}
 }
 
-// SessionCookie is the cookie of llmflow's own sign-in. A person signed in
+// SessionCookie is the cookie of capivaraflow's own sign-in. A person signed in
 // to the panel who opens an application on the same address sends it along;
 // the application must never see it.
-const SessionCookie = "llmflow_session"
+const SessionCookie = "capivaraflow_session"
 
 func dropSessionCookie(req *http.Request) {
 	cookies := req.Cookies()
@@ -197,7 +197,7 @@ func dropSessionCookie(req *http.Request) {
 
 // OwnHost reports whether host is a name this machine has without any
 // configuration: an IP address, localhost or the machine's hostname. Those
-// reach llmflow's panel, so no workspace can take them for a route.
+// reach capivaraflow's panel, so no workspace can take them for a route.
 func OwnHost(host string) bool {
 	host = normHost(host)
 	if host == "" {
@@ -216,7 +216,7 @@ func OwnHost(host string) bool {
 	return false
 }
 
-// PanelHost reports whether llmflow's own pages answer at host: a name of
+// PanelHost reports whether capivaraflow's own pages answer at host: a name of
 // the machine itself, public_host, or the name of the DNS certificate.
 func (r *Router) PanelHost(host string) bool {
 	host = normHost(host)
@@ -241,7 +241,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			dropSessionCookie(pr.Out)
 		},
 		ModifyResponse: func(res *http.Response) error {
-			// An application never sets llmflow's own session cookie.
+			// An application never sets capivaraflow's own session cookie.
 			if cookies := res.Header.Values("Set-Cookie"); len(cookies) > 0 {
 				res.Header.Del("Set-Cookie")
 				for _, c := range cookies {
@@ -262,7 +262,7 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
 			r.log.Warn("route", "route", rt.Name, "error", err)
-			http.Error(w, "The application behind this address is not answering. Its owner can check it on llmflow's Infrastructure page.", http.StatusBadGateway)
+			http.Error(w, "The application behind this address is not answering. Its owner can check it on capivaraflow's Infrastructure page.", http.StatusBadGateway)
 		},
 	}
 }

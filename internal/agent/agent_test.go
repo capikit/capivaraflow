@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/llm"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/script"
-	"llmflow/internal/store"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
 )
 
 // scripted is a fake model that replays a fixed list of turns and records

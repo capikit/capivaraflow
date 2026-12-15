@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/store"
 )
 
 // fakeEngine plays containers that exit with scripted codes, in the order

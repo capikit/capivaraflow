@@ -8,7 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Besides workflows, a file can describe an app or a table. The top-level
@@ -286,7 +286,7 @@ func jsonValue(v any) any {
 }
 
 // AppReference explains app files.
-var AppReference = `App files (llmflow ctl apply -f app.yaml):
+var AppReference = `App files (capi ctl apply -f app.yaml):
 
   app: Quotes                  # the name
   slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
@@ -315,12 +315,12 @@ var AppReference = `App files (llmflow ctl apply -f app.yaml):
               style: { shadow: md }
 
 Applying replaces the app that has the same slug. Export one with:
-llmflow ctl export --app quotes
+capi ctl export --app quotes
 
 ` + domain.AppGuide + "\n"
 
 // TableReference explains table files.
-const TableReference = `Table files (llmflow ctl apply -f table.yaml):
+const TableReference = `Table files (capi ctl apply -f table.yaml):
 
   table: quotes                # lower_snake_case
   columns:

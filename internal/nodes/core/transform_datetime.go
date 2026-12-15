@@ -8,8 +8,8 @@ import (
 	"time"
 	_ "time/tzdata" // time zones work on hosts without a zoneinfo database
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 var dateUnits = []nodes.Option{

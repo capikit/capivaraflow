@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/llm"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/llm"
 )
 
 // Long conversations are summarised instead of cut: older turns become one
@@ -220,7 +220,7 @@ func (r *run) compact(p llm.Provider, info llm.Info, model string, window int, v
 	return r.save("user", []llm.Part{{Type: summaryPart, Text: summary, Meta: mb}}, info.Kind, model, resp.Usage)
 }
 
-const summarySystem = `You summarise a conversation between a user and an assistant that builds automations (workflows) in llmflow, so the assistant can continue the work without the original messages. Write only the summary.`
+const summarySystem = `You summarise a conversation between a user and an assistant that builds automations (workflows) in capivaraflow, so the assistant can continue the work without the original messages. Write only the summary.`
 
 func summaryAsk(transcript string, pol compactPolicy, small bool, focus string) string {
 	var b strings.Builder

@@ -131,7 +131,7 @@
 			}
 			const ex = page.url.searchParams.get('execution');
 			if (ex) ed.showExecution(ex);
-			const key = 'llmflow.prompt.' + ed.id;
+			const key = 'capivaraflow.prompt.' + ed.id;
 			const initial = sessionStorage.getItem(key);
 			if (initial) {
 				sessionStorage.removeItem(key);
@@ -215,7 +215,7 @@
 	}
 </script>
 
-<svelte:head><title>{ed.wf?.name ?? t('Workflow')} · llmflow</title></svelte:head>
+<svelte:head><title>{ed.wf?.name ?? t('Workflow')} · capivaraflow</title></svelte:head>
 <svelte:window onkeydown={onKey} />
 
 {#snippet stage()}
@@ -594,7 +594,7 @@
 			<Resizable.PaneGroup
 				direction="horizontal"
 				class={gliding ? 'pane-glide min-h-0 flex-1' : 'min-h-0 flex-1'}
-				autoSaveId="llmflow.editor.v2"
+				autoSaveId="capivaraflow.editor.v2"
 			>
 				<Resizable.Pane
 					order={1}

@@ -44,7 +44,7 @@
 		creating = true;
 		try {
 			const wf = await api.post<Workflow>(wsPath('/workflows'), { name: t('Untitled workflow') });
-			if (withPrompt) sessionStorage.setItem('llmflow.prompt.' + wf.id, withPrompt);
+			if (withPrompt) sessionStorage.setItem('capivaraflow.prompt.' + wf.id, withPrompt);
 			goto(`/workflow/${wf.id}`);
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -70,7 +70,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('Automations')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Automations')} · capivaraflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">

@@ -6,7 +6,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type inviteRow struct {

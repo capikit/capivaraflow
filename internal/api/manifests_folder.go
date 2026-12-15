@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"llmflow/internal/autodeploy"
+	"capivaraflow/internal/autodeploy"
 )
 
 // listManifests reports the manifests folder: where it is and what each

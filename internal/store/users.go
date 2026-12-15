@@ -7,7 +7,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func (r *userRow) toDomain() domain.User {
@@ -134,7 +134,7 @@ type APIKey struct {
 	Name string `json:"name"`
 	// Prefix is the start of the token, to recognise it; the rest is never stored.
 	Prefix string `json:"prefix"`
-	// Scopes lists where the key works: "api" (REST, llmflow ctl), "mcp".
+	// Scopes lists where the key works: "api" (REST, capi ctl), "mcp".
 	Scopes     []string   `json:"scopes"`
 	ReadOnly   bool       `json:"readOnly"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
@@ -247,7 +247,7 @@ func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID s
 }
 
 // UserWorkspaces lists workspaces a user belongs to with their role.
-// EnsureSystemWorkspace creates llmflow's own workspace when it is missing.
+// EnsureSystemWorkspace creates capivaraflow's own workspace when it is missing.
 func (s *Store) EnsureSystemWorkspace(ctx context.Context) error {
 	n, err := s.db.NewSelect().Model((*workspaceRow)(nil)).Where("id = ?", domain.SystemWorkspaceID).Count(ctx)
 	if err != nil || n > 0 {
@@ -270,7 +270,7 @@ func (s *Store) WorkspaceNames(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
-// SystemWorkspace is llmflow's own workspace.
+// SystemWorkspace is capivaraflow's own workspace.
 func (s *Store) SystemWorkspace(ctx context.Context) (domain.Workspace, error) {
 	var r workspaceRow
 	if err := s.db.NewSelect().Model(&r).Where("id = ?", domain.SystemWorkspaceID).Scan(ctx); err != nil {

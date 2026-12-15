@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 const (
@@ -229,7 +229,7 @@ func (n *node) do(ctx context.Context, req map[string]any) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
-	hr.Header.Set("User-Agent", "llmflow-module/"+n.m.Module)
+	hr.Header.Set("User-Agent", "capivaraflow-module/"+n.m.Module)
 	if ctype != "" {
 		hr.Header.Set("Content-Type", ctype)
 	}

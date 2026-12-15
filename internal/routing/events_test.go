@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // memEvents keeps what the recorder writes.

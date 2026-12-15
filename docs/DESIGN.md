@@ -1,13 +1,13 @@
 > **Documento histórico.** Este é o design original (pt-BR). A documentação atual, em inglês,
 > está em [docs/README.md](README.md); quando houver divergência, ela e o código prevalecem.
 
-# llmflow — Documento de Design
+# capivaraflow — Documento de Design
 
 > Status: **decisões fechadas** · Versão 0.2 · 2026-12-11
 
 ## 1. Visão
 
-O llmflow é uma plataforma de automação de processos e de infraestrutura baseada em
+O capivaraflow é uma plataforma de automação de processos e de infraestrutura baseada em
 **fluxos visuais** (no estilo n8n). A diferença é que o fluxo é **construído pela IA em
 conversa com o usuário**: a pessoa descreve o que quer, a IA faz perguntas, monta o grafo no
 canvas ao vivo, testa, lê os erros e corrige. O usuário acompanha tudo e também pode editar
@@ -35,7 +35,7 @@ automação que roda sozinha (cron, webhook, eventos).
 ## 2. Arquitetura geral
 
 ```
-                          ┌───────────────── llmflow (binário único) ─────────────────┐
+                          ┌───────────────── capivaraflow (binário único) ─────────────────┐
   Navegador ──HTTP/SSE──► │  api (chi)  ──►  services  ──►  store (bun) ──► SQLite/PG/MySQL │
                           │     │               │                                     │
   Webhooks  ────────────► │     │          ┌────┴─────┐                               │
@@ -52,18 +52,18 @@ automação que roda sozinha (cron, webhook, eventos).
 
 | Comando | Função |
 |---|---|
-| `llmflow serve` | Tudo em um processo: API, UI, scheduler e workers (padrão) |
-| `llmflow worker` | Só executa a fila. Para escala horizontal futura com Postgres/MySQL |
-| `llmflow migrate [up\|down\|status]` | Gerencia as migrations |
-| `llmflow user create --admin` | Cria o primeiro usuário pela linha de comando |
-| `llmflow version` | Mostra a versão |
+| `capi serve` | Tudo em um processo: API, UI, scheduler e workers (padrão) |
+| `capivaraflow worker` | Só executa a fila. Para escala horizontal futura com Postgres/MySQL |
+| `capi migrate [up\|down\|status]` | Gerencia as migrations |
+| `capi user create --admin` | Cria o primeiro usuário pela linha de comando |
+| `capi version` | Mostra a versão |
 
 O parsing dos subcomandos usa a biblioteca padrão (`flag`), sem framework de CLI.
 
 ## 3. Estrutura de diretórios
 
 ```
-llmflow/
+capivaraflow/
 ├── main.go                    # só chama app.Run()
 ├── Makefile
 ├── Dockerfile
@@ -71,7 +71,7 @@ llmflow/
 ├── internal/
 │   ├── app/                   # composition root: NewApp, Run, wiring de dependências
 │   ├── cli/                   # comandos cobra
-│   ├── config/                # viper: flags > env > llmflow.yaml > padrões
+│   ├── config/                # viper: flags > env > capivaraflow.yaml > padrões
 │   ├── domain/                # entidades e regras puras (sem I/O)
 │   │   ├── workflow/          # Workflow, Node, Edge, Version, validação de grafo
 │   │   ├── execution/         # Execution, NodeRun, Status
@@ -258,7 +258,7 @@ corrigir.
 - Um dispatcher alimenta um canal com tamanho limitado, consumido por um **pool de N
   workers** (goroutines), com backpressure.
 - No Postgres e no MySQL, o consumo usa `SELECT ... FOR UPDATE SKIP LOCKED`, o que permite
-  vários processos `llmflow worker`. No SQLite há um único processo, e a coordenação é feita
+  vários processos `capivaraflow worker`. No SQLite há um único processo, e a coordenação é feita
   em memória.
 - Os resultados de cada nó (`node_runs`) são gravados em lote, para não saturar o SQLite.
 - Política de retenção: purga automática de execuções antigas, configurável.
@@ -357,10 +357,10 @@ Só versões **publicadas** são ativadas pelos triggers automáticos.
 - **Envelope encryption** (como Grafana e Windmill): cada workspace tem sua chave de dados
   (AES-256-GCM), guardada no banco cifrada pela **chave mestra**. Cada valor cifrado leva o
   id da chave e fica preso ao workspace (dado associado do GCM).
-- A chave mestra vem só de `LLMFLOW_MASTER_KEY` ou `LLMFLOW_MASTER_KEY_FILE` (secrets do
-  Docker/Kubernetes); nunca é gerada nem gravada pelo llmflow. Sem ela o servidor não sobe;
+- A chave mestra vem só de `CAPIVARAFLOW_MASTER_KEY` ou `CAPIVARAFLOW_MASTER_KEY_FILE` (secrets do
+  Docker/Kubernetes); nunca é gerada nem gravada pelo capivaraflow. Sem ela o servidor não sobe;
   com a chave errada, também não (erro claro na partida).
-- `llmflow keygen` gera uma chave; `llmflow rotate-master-key` recifra só as chaves de
+- `capi keygen` gera uma chave; `capi rotate-master-key` recifra só as chaves de
   dados com uma chave mestra nova.
 - Credenciais são escopadas por workspace e podem ser compartilhadas com usuários
   específicos.
@@ -395,7 +395,7 @@ Só versões **publicadas** são ativadas pelos triggers automáticos.
 
 - ORM/query builder: **uptrace/bun**, com dialetos para SQLite, Postgres e MySQL/MariaDB.
 - SQLite via `modernc.org/sqlite` (Go puro), o que mantém `CGO_ENABLED=0`, em modo WAL.
-- Seleção por `LLMFLOW_DB_DRIVER` (`sqlite` | `postgres` | `mysql`) e `LLMFLOW_DB_DSN`.
+- Seleção por `CAPIVARAFLOW_DB_DRIVER` (`sqlite` | `postgres` | `mysql`) e `CAPIVARAFLOW_DB_DSN`.
 - **Portabilidade:** IDs UUIDv7 armazenados como texto, JSON em coluna texto/JSON (via
   bun), timestamps em UTC e nada de recurso exclusivo de um banco na camada de domínio.
 - **Migrations:** migrator do bun em Go, embutido no binário e executado automaticamente
@@ -480,8 +480,8 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 
 ## 14. Configuração e observabilidade
 
-- **Configuração:** **viper**: flags > variáveis `LLMFLOW_*` > `llmflow.yaml` > padrões
-  (exemplo em `llmflow.example.yaml`; `llmflow config` mostra o efetivo). CLI com **cobra**
+- **Configuração:** **viper**: flags > variáveis `CAPIVARAFLOW_*` > `capivaraflow.yaml` > padrões
+  (exemplo em `capivaraflow.example.yaml`; `capi config` mostra o efetivo). CLI com **cobra**
   (`serve`, `migrate [status]`, `user create`, `config`, `version`, `completion`).
   Endereço padrão: `127.0.0.1:7731`.
 - **Logs:** `log/slog` (texto em dev, JSON em produção).
@@ -535,6 +535,6 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 | Tema | Decisão |
 |---|---|
 | Licença | Privado por enquanto, **com plano de abrir o código**. Só entram dependências com licença permissiva (MIT, BSD, Apache-2.0, MPL-2.0). Nada de AGPL, SSPL ou licenças "source-available" |
-| Endereço padrão | `127.0.0.1:7731` (configurável por `LLMFLOW_ADDRESS` / `LLMFLOW_PORT`) |
+| Endereço padrão | `127.0.0.1:7731` (configurável por `CAPIVARAFLOW_ADDRESS` / `CAPIVARAFLOW_PORT`) |
 | Arquivos binários | Disco local por padrão (`data/blobs`), com S3/MinIO opcional na fase 2 |
 | Expressões | JavaScript (goja), igual ao n8n, com caminho rápido nativo para acesso a campos (ver 5.2) |

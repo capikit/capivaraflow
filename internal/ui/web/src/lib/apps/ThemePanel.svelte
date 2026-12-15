@@ -12,7 +12,7 @@
 	let { theme, onchange }: { theme: AppTheme; onchange: (th: AppTheme) => void } = $props();
 
 	const PRESETS: { name: string; theme: AppTheme }[] = [
-		{ name: 'llmflow', theme: {} },
+		{ name: 'capivaraflow', theme: {} },
 		{ name: 'Night', theme: { mode: 'dark', accent: '#38bdf8', background: '#0b1020', surface: '#141b30', text: '#e6ebf5' } },
 		{ name: 'Paper', theme: { mode: 'light', accent: '#1f3a8a', background: '#ffffff', surface: '#f5f6f8', text: '#14181f', headingFont: 'serif', radius: 4 } },
 		{ name: 'Sand', theme: { mode: 'light', accent: '#b4532a', background: '#f6f1e9', surface: '#fffaf2', text: '#2b2118', font: 'serif', headingFont: 'serif', radius: 2 } },

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
-// The Service node declares long-running services. llmflow then keeps them
+// The Service node declares long-running services. capivaraflow then keeps them
 // running on its own (restarts, rolling updates, load-balanced ports), with
 // no workflow needed after "apply": a workflow describes, the orchestrator
 // maintains.
@@ -54,7 +54,7 @@ func serviceNode() nodes.Node {
 			{Name: "wait", Label: "Wait until it is ready", Type: nodes.TBoolean, Default: true, ShowIf: showOps("apply", "restart", "start")},
 			{Name: "tail", Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
 		},
-		AgentHints: `Declares a long-running service that llmflow keeps alive by itself (restarts failed copies, rolling updates with no downtime, balances connections on the service ports). ` +
+		AgentHints: `Declares a long-running service that capivaraflow keeps alive by itself (restarts failed copies, rolling updates with no downtime, balances connections on the service ports). ` +
 			`Use it for anything that must stay up (web apps, APIs, databases); use container.manage for one-off containers. ` +
 			`"apply" is idempotent: same params = {"changed":false}. Output: {"name","image","replicas","ready","updating","endpoints":[{"address","target"}],"changed","action"}. ` +
 			`Ports: {"port": server port, "target": container port, "public": false = only this server (127.0.0.1)}. network "private" (default) is the workspace's network: internet access, and other applications reach it by its name; "isolated" has no network; "host" shares the server's network and runs one copy when it publishes ports. ` +

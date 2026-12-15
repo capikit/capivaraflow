@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 func newRecorder(t *testing.T) (*Recorder, *store.Store) {

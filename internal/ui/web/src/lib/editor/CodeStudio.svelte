@@ -52,7 +52,7 @@
 	} = $props();
 
 	const FILES: Record<string, string> = { javascript: 'main.js', python: 'main.py', go: 'main.go', ruby: 'main.rb', php: 'main.php', shell: 'main.sh', sql: 'query.sql', json: 'data.json' };
-	const KEY = 'llmflow.code';
+	const KEY = 'capivaraflow.code';
 	const saved = (() => {
 		try {
 			return JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -178,7 +178,7 @@
 		</div>
 
 		<!-- Every divider can be dragged; the sizes are remembered. -->
-		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="llmflow.code.columns">
+		<Resizable.PaneGroup direction="horizontal" class="min-h-0 flex-1" autoSaveId="capivaraflow.code.columns">
 			{#if studio && side && roomy.current}
 				<Resizable.Pane id="data" order={1} defaultSize={20} minSize={12} maxSize={45}>
 				<aside class="flex h-full flex-col">
@@ -209,7 +209,7 @@
 			{/if}
 
 			<Resizable.Pane id="code" order={2} minSize={30}>
-			<Resizable.PaneGroup direction="vertical" autoSaveId="llmflow.code.rows">
+			<Resizable.PaneGroup direction="vertical" autoSaveId="capivaraflow.code.rows">
 				<Resizable.Pane id="editor" order={1} minSize={20}>
 				{#if open}
 					<CodeEditor

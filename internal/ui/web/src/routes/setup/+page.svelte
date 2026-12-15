@@ -34,7 +34,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('setup.title')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('setup.title')} · capivaraflow</title></svelte:head>
 
 <AuthShell title={t('setup.title')} body={t('setup.body')}>
 	<form class="grid gap-5" onsubmit={submit}>

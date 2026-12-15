@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/llm"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/llm"
 )
 
 func msg(id, role string, parts ...llm.Part) domain.Message {

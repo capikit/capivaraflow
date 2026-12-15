@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/domain"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
 )
 
 func TestMain(m *testing.M) {

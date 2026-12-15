@@ -23,14 +23,14 @@ import (
 	"syscall"
 	"time"
 
-	"llmflow/internal/container/signals"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/oci"
 )
 
 // Native is the built-in engine. Every container is a set of Linux
 // namespaces (user, mount, PID, UTS, IPC and, for NetworkNone, network)
-// around an overlay of the image's root filesystem, with llmflow's own
-// binary as PID 1. It needs no root: the llmflow user becomes root inside the
+// around an overlay of the image's root filesystem, with capivaraflow's own
+// binary as PID 1. It needs no root: the capivaraflow user becomes root inside the
 // container only.
 type Native struct {
 	root   string // <data>/containers
@@ -73,10 +73,10 @@ type nativeState struct {
 var nameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
 // NewNative opens the built-in engine under root and adopts containers that
-// kept running while llmflow was down.
+// kept running while capivaraflow was down.
 func NewNative(root string, log *slog.Logger) (*Native, error) {
 	if os.Geteuid() == 0 {
-		return nil, fmt.Errorf("%w: run llmflow as a regular user (for example a dedicated \"llmflow\" system user); the built-in engine maps that user to root inside containers", ErrUnsupported)
+		return nil, fmt.Errorf("%w: run capivaraflow as a regular user (for example a dedicated \"capivaraflow\" system user); the built-in engine maps that user to root inside containers", ErrUnsupported)
 	}
 	ids, note := detectIDMap()
 	if ids.Multi() {
@@ -245,7 +245,7 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	}
 	id := newID()
 	if s.Name == "" {
-		s.Name = "llmflow-" + id[:8]
+		s.Name = "capivaraflow-" + id[:8]
 	}
 	stopSig, sigNote := stopSignal(s.StopSignal, img.Config.Config.StopSignal)
 	c := &native{Info: Info{ID: id, Name: s.Name, Image: s.Image, ImageID: img.ID, State: "created", CreatedAt: time.Now().UTC(),
@@ -354,7 +354,7 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		if filepath.IsAbs(m.Source) {
 			continue
 		}
-		// A plain name is a volume: a directory llmflow keeps for it.
+		// A plain name is a volume: a directory capivaraflow keeps for it.
 		if !nameRe.MatchString(m.Source) {
 			return fail(fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -) or give an absolute host path", m.Source))
 		}

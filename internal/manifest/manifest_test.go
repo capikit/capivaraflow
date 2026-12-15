@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
 )
 
 func catalog(t *testing.T) Catalog {
@@ -292,7 +292,7 @@ func TestInfraFiles(t *testing.T) {
 		t.Fatalf("route %+v %v", r, err)
 	}
 	if _, err := ParseRoute([]byte("route: shop\npath: /api\nto: { app: x }\n")); err == nil {
-		t.Fatal("a route on llmflow's own path should fail")
+		t.Fatal("a route on capivaraflow's own path should fail")
 	}
 	if r.TLS != "auto" {
 		t.Fatalf("a route with a host defaults to tls auto: %q", r.TLS)

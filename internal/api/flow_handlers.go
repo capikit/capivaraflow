@@ -12,11 +12,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/scheduler"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/scheduler"
 )
 
 // Paused runs (waits and approvals), hosted forms and the resume address of

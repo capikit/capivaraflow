@@ -133,11 +133,11 @@
 	// The rail is either narrow (icons) or wide (icons and names); the choice
 	// is kept per browser. Without one, wide screens start wide.
 	let wide = $state(
-		localStorage.getItem('llmflow.rail') ? localStorage.getItem('llmflow.rail') === 'wide' : window.innerWidth >= 1024
+		localStorage.getItem('capivaraflow.rail') ? localStorage.getItem('capivaraflow.rail') === 'wide' : window.innerWidth >= 1024
 	);
 	function toggleRail() {
 		wide = !wide;
-		localStorage.setItem('llmflow.rail', wide ? 'wide' : 'narrow');
+		localStorage.setItem('capivaraflow.rail', wide ? 'wide' : 'narrow');
 	}
 	const workspace = $derived(session.workspaces.find((w) => w.id === session.wsId));
 
@@ -209,7 +209,7 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onclick={() => goto('/settings#profile')}><UserRound />{t('Profile and password')}</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => (welcome.open = true)}><Compass />{t('Tour of llmflow')}</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => (welcome.open = true)}><Compass />{t('Tour of capivaraflow')}</DropdownMenu.Item>
 				<DropdownMenu.Item onclick={toggleMode}>
 					{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
 					{mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
@@ -316,10 +316,10 @@
 			<a
 				href="/"
 				class="mb-5 flex h-9 items-center gap-2.5 px-2 whitespace-nowrap"
-				aria-label="llmflow"
+				aria-label="capivaraflow"
 			>
 				<Logo class="size-8 shrink-0" />
-				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">llmflow</span>
+				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">capivaraflow</span>
 			</a>
 			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
@@ -350,9 +350,9 @@
 		<div class="flex min-w-0 flex-1 flex-col">
 			<!-- Phones: a slim top bar with the workspace and the account. -->
 			<header class="flex h-13 shrink-0 items-center gap-2 border-b bg-background px-3 md:hidden">
-				<a href="/" class="flex items-center gap-2" aria-label="llmflow">
+				<a href="/" class="flex items-center gap-2" aria-label="capivaraflow">
 					<Logo class="size-7" />
-					<span class="font-display text-[17px] font-semibold tracking-tight">llmflow</span>
+					<span class="font-display text-[17px] font-semibold tracking-tight">capivaraflow</span>
 				</a>
 				<div class="min-w-0 flex-1"></div>
 				{@render workspaceSwitch(true)}

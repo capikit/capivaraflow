@@ -12,7 +12,7 @@
 	let { children } = $props();
 	onNavigate(pageFade);
 	// The app started, so a later stale-build failure may reload again (see hooks.client.ts).
-	onMount(() => setTimeout(() => sessionStorage.removeItem('llmflow.reloaded'), 5000));
+	onMount(() => setTimeout(() => sessionStorage.removeItem('capivaraflow.reloaded'), 5000));
 	$effect(() => {
 		document.documentElement.lang = i18n.locale;
 	});

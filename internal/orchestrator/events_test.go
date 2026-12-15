@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/store"
 )
 
 // setupEvents is setup with an event recorder.

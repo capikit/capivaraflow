@@ -113,7 +113,7 @@
 	}
 </script>
 
-<svelte:head><title>{view?.project.name ?? t('Project')} · llmflow</title></svelte:head>
+<svelte:head><title>{view?.project.name ?? t('Project')} · capivaraflow</title></svelte:head>
 
 {#snippet tree(parent: string, depth: number)}
 	{#each childrenOf(folders, parent) as f (f.id)}

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/docker"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/oci"
 )
 
-// Docker runs llmflow's containers on a Docker daemon instead of the
+// Docker runs capivaraflow's containers on a Docker daemon instead of the
 // built-in engine.
 type Docker struct{ C *docker.Client }
 
@@ -245,7 +245,7 @@ func (d Docker) RemoveVolume(ctx context.Context, name string) error {
 // Exec runs a command in a running container (no stdin through Docker).
 func (d Docker) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	if e.Stdin != nil {
-		return -1, fmt.Errorf("sending input to a command needs llmflow's built-in engine")
+		return -1, fmt.Errorf("sending input to a command needs capivaraflow's built-in engine")
 	}
 	res, err := d.C.Exec(ctx, id, e.Cmd, e.WorkDir, e.User, e.Env)
 	if err != nil {

@@ -28,7 +28,7 @@
 	} = $props();
 
 	const roles: Record<string, string> = { service: 'Application', job: 'Job', code: 'Code run' };
-	const role = (c: ContainerInfo) => t(roles[c.labels?.['io.llmflow.role'] ?? ''] ?? 'Workflow');
+	const role = (c: ContainerInfo) => t(roles[c.labels?.['io.capivaraflow.role'] ?? ''] ?? 'Workflow');
 	const state = (c: ContainerInfo) =>
 		c.state === 'running'
 			? { tone: 'ok' as const, label: t('Running') }
@@ -39,7 +39,7 @@
 	const used = (c: ContainerInfo): ContainerUsage | undefined =>
 		usage?.containers.find((u) => u.id === c.id);
 	const managed = (c: ContainerInfo) =>
-		['service', 'job'].includes(c.labels?.['io.llmflow.role'] ?? '');
+		['service', 'job'].includes(c.labels?.['io.capivaraflow.role'] ?? '');
 </script>
 
 {#snippet usageCell(c: ContainerInfo)}
@@ -190,8 +190,8 @@
 							{c.image}
 						</Table.Cell>
 						<Table.Cell class="text-muted-foreground">
-							{#if c.labels?.['io.llmflow.workflow'] && !managed(c)}
-								<a class="hover:underline" href="/workflow/{c.labels['io.llmflow.workflow']}">
+							{#if c.labels?.['io.capivaraflow.workflow'] && !managed(c)}
+								<a class="hover:underline" href="/workflow/{c.labels['io.capivaraflow.workflow']}">
 									{role(c)}
 								</a>
 							{:else}

@@ -3,15 +3,15 @@
 package app
 
 import (
+	"capivaraflow/internal/autodeploy"
+	"capivaraflow/internal/backup"
+	"capivaraflow/internal/dnscert"
+	"capivaraflow/internal/domain"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"llmflow/internal/autodeploy"
-	"llmflow/internal/backup"
-	"llmflow/internal/dnscert"
-	"llmflow/internal/domain"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,35 +21,35 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/api"
-	"llmflow/internal/config"
-	"llmflow/internal/container"
-	"llmflow/internal/crypto"
-	"llmflow/internal/docker"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/events"
-	"llmflow/internal/infra"
-	"llmflow/internal/jobs"
-	"llmflow/internal/llm"
-	"llmflow/internal/media"
-	"llmflow/internal/modules"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/routing"
-	"llmflow/internal/runconfig"
-	"llmflow/internal/scheduler"
-	"llmflow/internal/script"
-	"llmflow/internal/store"
-	"llmflow/internal/ui"
-	"llmflow/internal/update"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/api"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/jobs"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/media"
+	"capivaraflow/internal/modules"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/routing"
+	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/scheduler"
+	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
+	"capivaraflow/internal/ui"
+	"capivaraflow/internal/update"
+	"capivaraflow/internal/userdata"
 )
 
-// Version is set at build time with -ldflags "-X llmflow/internal/app.Version=...".
+// Version is set at build time with -ldflags "-X capivaraflow/internal/app.Version=...".
 var Version = "dev"
 
 // App holds every long-lived component.
@@ -71,7 +71,7 @@ type App struct {
 	Routes       *routing.Router
 	Infra        *infra.Manager
 	Modules      *modules.Manager
-	// UserData keeps the workspaces' tables, apart from llmflow's database.
+	// UserData keeps the workspaces' tables, apart from capivaraflow's database.
 	UserData *userdata.Store
 	// Events records what the infrastructure layer does, per object.
 	Events *events.Recorder
@@ -337,7 +337,7 @@ func (a *App) Run(ctx context.Context) error {
 	a.privMu.Unlock()
 	a.privateListeners()
 	go a.DNSCert.Run(ctx)
-	// Without a certificate of its own, llmflow's port answers HTTP and
+	// Without a certificate of its own, capivaraflow's port answers HTTP and
 	// HTTPS: the DNS certificate, when there is one, serves the second.
 	var mainLn net.Listener
 	if certs == nil {
@@ -355,7 +355,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		a.Log.Info("llmflow is running", "url", scheme+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
+		a.Log.Info("capivaraflow is running", "url", scheme+srv.Addr, "database", a.Store.Driver(), "config", a.Cfg.File, "version", Version)
 		var err error
 		if certs != nil {
 			err = srv.ListenAndServeTLS("", "")
@@ -408,7 +408,7 @@ func (a *App) updates(ctx context.Context) *update.Checker {
 			case <-t.C:
 				k.Refresh(ctx)
 				if st := k.Status(ctx, false); st.Available {
-					a.Log.Info("a new llmflow release is available", "current", Version, "latest", st.Latest.Version)
+					a.Log.Info("a new capivaraflow release is available", "current", Version, "latest", st.Latest.Version)
 				}
 				t.Reset(12 * time.Hour)
 			}
@@ -434,7 +434,7 @@ func (a *App) maintenance(ctx context.Context) {
 	}
 }
 
-// containerEngine picks what runs llmflow's own containers. "auto" prefers
+// containerEngine picks what runs capivaraflow's own containers. "auto" prefers
 // the built-in engine (no extra software); "docker" uses the daemon at
 // docker_host.
 func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, error) {
@@ -466,7 +466,7 @@ func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, er
 	if mode == "builtin" || mode == "built-in" {
 		return nil, err
 	}
-	// Fall back to a Docker daemon the llmflow user can already reach.
+	// Fall back to a Docker daemon the capivaraflow user can already reach.
 	if dock, derr := docker.New(cfg.DockerHost); derr == nil {
 		vctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		_, verr := dock.Version(vctx)

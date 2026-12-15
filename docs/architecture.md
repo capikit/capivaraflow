@@ -1,6 +1,6 @@
 # Architecture
 
-llmflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
+capivaraflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
 - the REST API and the SvelteKit UI;
 - webhooks;
 - the scheduler;
@@ -10,7 +10,7 @@ llmflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
 Nothing runs as a separate service.
 
 ```
-                    ┌─────────────────────────── llmflow serve ───────────────────────────┐
+                    ┌─────────────────────────── capi serve ───────────────────────────┐
  browser ── HTTP ──▶│ api (chi) ──▶ domain/store ◀── engine (queue + worker goroutines)   │
    ▲   SSE ◀────────│    │              ▲                 ▲        │                       │
    │                │    ▼              │                 │        ▼                       │
@@ -111,7 +111,7 @@ Pauses do not wait (time has passed, the approval is taken as given), called
 workflows are checked too, and error workflows are not started. `domain.PlanOf`
 reads the plan from the step runs (per step: `change` with its changes, `none`,
 `skipped` or `error`) and the store attaches it to the execution it returns, so the
-API, `llmflow ctl run --check`, the assistant's `run_workflow` (`check: true`, no
+API, `capi ctl run --check`, the assistant's `run_workflow` (`check: true`, no
 approval needed) and the editor's plan panel show the same thing. A check run is an
 ordinary execution in the history, flagged `check`.
 
@@ -146,7 +146,7 @@ Steps that steer the run itself reach the engine through the optional interface
   hands the status, headers and body back (`Flow.Respond`). If the run ends without one,
   the request gets the last step's output, like `lastNode`. Answers carry
   `Content-Security-Policy: sandbox`, so an HTML page a workflow serves cannot act on
-  llmflow's origin.
+  capivaraflow's origin.
 - **Error workflows.** When a run of a published version fails, the engine queues the
   workflow named in the failed workflow's `errorWorkflowId` (its published version, else
   its draft) at its `trigger.error` step, mode `error`, with the workflow, the execution,
@@ -160,13 +160,13 @@ assistant only builds and edits workflows; humans can review and change every st
 The Code node is one block with an open-ended language list:
 - **JavaScript** runs in the goja sandbox (no network or filesystem), instantly.
 - **Container languages** (`script.Runtime`) run in a throwaway container of the
-  language's image through `script.ContainerRunner`, on llmflow's container engine
+  language's image through `script.ContainerRunner`, on capivaraflow's container engine
   (see below). Built in: Python, Node.js, Shell,
   Go, Ruby, PHP. Administrators add or override languages with `code_runtimes` in the
   configuration (id, label, image, file, cmd, protocol, editor, starter).
   - Two protocols. `wrapped`: a harness runs the code as a function body with the same
     globals as JavaScript (Python and Node.js). `stdio`: a complete program reads
-    `/llmflow/input.json` and prints JSON; stderr goes to the log (any language).
+    `/capivaraflow/input.json` and prints JSON; stderr goes to the log (any language).
   - Code and input are copied in through the API (works with a remote daemon). The
     container runs as `nobody`, with no network unless the runtime asks for it,
     512 MB and 1 CPU, a timeout, and is removed afterwards.
@@ -183,7 +183,7 @@ Expressions use JavaScript in `{{ … }}`, evaluated with
 
 ## Container engine
 
-llmflow runs its own containers (Code languages, the *Container* nodes, and later
+capivaraflow runs its own containers (Code languages, the *Container* nodes, and later
 services) through `container.Engine`. Two implementations, picked by `container_engine`
 (`auto` by default):
 
@@ -220,14 +220,14 @@ services) through `container.Engine`. Two implementations, picked by `container_
   for hard links. `RUN` layers are overlay upper directories, already in this format
   (kernel whiteouts, `user.overlay.opaque`); `userxattr` also turns off redirects and
   metacopy, so they stack as they are. Each container is:
-  - the llmflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
+  - the capivaraflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
     new user, mount, PID, UTS, IPC and (except with the `host` network) network namespaces;
   - an overlay of the image's layers (read-only lowers, given relative to the layer
     store to keep mount options short) and a per-container upper directory,
     then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
     `resolv.conf` are bind-mounted from the container's directory, so they never land
     in a layer;
-  - users mapped like rootless Podman: the llmflow user is root inside, and, when the
+  - users mapped like rootless Podman: the capivaraflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
     paused, the engine maps the range, then lets it go; init then executes itself once
@@ -266,16 +266,16 @@ services) through `container.Engine`. Two implementations, picked by `container_
       with no datagram either way (one-way flows such as logs live while they send),
       and a network holds at most 512 UDP flows at once (peers, DNS and internet);
       new flows past that are dropped;
-    - keeps networks apart: an address of another llmflow network (`10.89.0.0/16`
+    - keeps networks apart: an address of another capivaraflow network (`10.89.0.0/16`
       outside its own subnet) is refused, for TCP and UDP;
     - answers DNS on the gateway: container names, hostnames and aliases, and anything
       else from the server's resolvers;
-    - carries outbound traffic through ordinary sockets of the llmflow process, with no
+    - carries outbound traffic through ordinary sockets of the capivaraflow process, with no
       bridge, veth or iptables; the server's loopback and link-local addresses (cloud
       metadata) are refused.
-    Containers keep their address across llmflow restarts; init keeps `eth0` open and
+    Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
-  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `llmflow infra containers exec`):
+  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `capi infra containers exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
   `ctl.sock`; init, already inside the namespaces and root filesystem, starts it as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
@@ -299,8 +299,8 @@ services) through `container.Engine`. Two implementations, picked by `container_
   Kubernetes ending a pod.
   Published ports work on every network: init dials the port inside the container and
   passes the socket back over `ctl.sock`. Memory, CPU and process limits use cgroup v2
-  when llmflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
-  they are reported as not enforced. Containers keep running across llmflow restarts
+  when capivaraflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
+  they are reported as not enforced. Containers keep running across capivaraflow restarts
   and are adopted again on start.
 - **Docker** (`container.Docker`): the same operations on a Docker daemon (named networks
   become Docker networks, created on first use), used when
@@ -312,7 +312,7 @@ Data lives under `<data_dir>/containers` (`images/`, `layers/`, `run/<id>/`,
 
 ### Resource usage (`container/usage.go`, `infra/usage.go`)
 
-Like `kubectl top` (the kubelet reads cAdvisor, which reads the cgroups), llmflow
+Like `kubectl top` (the kubelet reads cAdvisor, which reads the cgroups), capivaraflow
 reads each running container's cgroup: CPU from `cpu.stat` `usage_usec`, memory as the
 working set (`memory.current` minus `inactive_file` in `memory.stat`, what the kubelet
 reports), and the limits from `memory.max` and `cpu.max`. CPU is a rate, so the
@@ -323,8 +323,8 @@ their own cgroup (a delegated cgroup, see above); otherwise `GET /infra/usage` a
 `available: false` with a note and the interface shows nothing. The Docker engine
 uses the daemon's one-shot stats (`/containers/{id}/stats?stream=false&one-shot=true`)
 with the same sampler, without limits. `infra.Manager.Usage` sums an application's
-copies (by the `io.llmflow.service` label); the Infrastructure page shows it on each
-application and in the containers tab, `llmflow infra apps top` and
+copies (by the `io.capivaraflow.service` label); the Infrastructure page shows it on each
+application and in the containers tab, `capi infra apps top` and
 `infra containers top` print it, and MCP's `list_infra` adds it to applications.
 
 ### Image collection (`container/imagegc*.go`, `infra/imagegc.go`)
@@ -345,20 +345,20 @@ row: images live in the store's files); without it, when it was stored. Each rem
 is an event (kind `image`, reason `ImageRemoved`) in every workspace with
 infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
 every unused image at once (`POST /images/prune`, the *Remove unused images* button on
-the Images tab, `llmflow infra images prune`), audited as `image.prune`. Docker keeps
+the Images tab, `capi infra images prune`), audited as `image.prune`. Docker keeps
 its own images (`docker image prune`).
 
 Applications and jobs choose `private` (the default: the workspace's network,
 `container.WorkspaceNetwork`, so they reach the internet and each other by name, an
 application by its own name for any of its copies), `isolated` or `host`. Code steps
 that ask for network access use the workspace's network too, and image builds run on
-`llmflow-build`.
+`capivaraflow-build`.
 
 ### Building images (`internal/build`, `container/build_linux.go`)
 
 The built-in engine builds images without root or a daemon. `internal/build` reads a
 Dockerfile (stages, `ARG`, heredocs, `COPY --from/--chown/--chmod`,
-`RUN --mount=type=cache`) or llmflow's YAML recipe (`from`, `packages`, `pip`, `npm`,
+`RUN --mount=type=cache`) or capivaraflow's YAML recipe (`from`, `packages`, `pip`, `npm`,
 `copy`, `files`, `run`, `user`, `stopSignal`…; entries are validated so they cannot inject shell),
 and both become the same `build.Plan`. `Native.Build` runs it:
 
@@ -386,14 +386,14 @@ Builds reach the product two ways:
   (status, image ID, the log's end, steps and cached steps) is stored on the definition.
   The image is `local/<name>:latest`; names are unique on the server since images are
   shared. Builds cut short by a restart are marked failed on start.
-- **Uploads** (`POST /images/build`, `llmflow infra images build`): the terminal sends
+- **Uploads** (`POST /images/build`, `capi infra images build`): the terminal sends
   a folder as a gzip tar (honouring `.dockerignore`) with the Dockerfile or recipe; the
   build output streams back as text and ends with a `result:` line.
 
 ## Infrastructure: applications, routes, jobs, volumes
 
 Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
-API, `llmflow ctl apply` (kinds `application`, `route`, `job`, `image`), `llmflow infra`
+API, `capi ctl apply` (kinds `application`, `route`, `job`, `image`), `capi infra`
 (every action of the page from the terminal: applications, routes, jobs, containers,
 images, volumes, apply and export; `internal/ctl/infra*.go`), the MCP tools or from
 workflows. A workflow is never needed to keep it running. Every change goes through
@@ -410,7 +410,7 @@ Kubernetes Deployment + Service. It is created from the page (`POST/PUT /service
 orchestrator keeps it running:
 
 - a control loop (every 5 s, or at once after a change) compares each application with
-  its containers (label `io.llmflow.service`, spec hash in `io.llmflow.spec`);
+  its containers (label `io.capivaraflow.service`, spec hash in `io.capivaraflow.spec`);
 - missing replicas are started; stopped ones restart per policy (`always`,
   `on-failure`, `never`) with exponential backoff, and the reason is reported;
 - health checks work like the kubelet's probes (`internal/orchestrator/probes.go`):
@@ -443,7 +443,7 @@ orchestrator keeps it running:
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
   replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
-  `infra.Manager.Rollback` (`POST /services/{id}/rollback`, `llmflow infra apps
+  `infra.Manager.Rollback` (`POST /services/{id}/rollback`, `capi infra apps
   rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
 - **rollout tracking and automatic rollback** (`internal/orchestrator/rollout.go`):
@@ -457,7 +457,7 @@ orchestrator keeps it running:
   it again and the failed new ones are retired as outdated. The status shows `rollout`
   (`progressing`, `complete`, `failed`, or `rolled-back` with the reason and the
   revision brought back);
-- each published port is a listener owned by llmflow (127.0.0.1, or all interfaces when
+- each published port is a listener owned by capivaraflow (127.0.0.1, or all interfaces when
   `public`) that spreads connections over the ready replicas
   (`container.Engine.Dial`), so replicas need no host ports of their own;
 - containers of deleted applications are removed; every action is audited (actor
@@ -496,7 +496,7 @@ short CamelCase reason, a message, a count and first/last seen times.
   for 72 h are deleted every 10 minutes. Reads flush first, so they see everything.
 - **Reading**: `GET /services/{id}/events`, `/jobs/{id}/events`, `/routes/{id}/events`
   and `GET /infra/events?kind=&type=&since=&limit=` (view role, through
-  `infra.Manager.Events`/`ObjectEvents`), `llmflow infra events [-w]`,
+  `infra.Manager.Events`/`ObjectEvents`), `capi infra events [-w]`,
   `infra apps|jobs describe`, and the *Events* section of each application card and
   of a job's runs sheet.
 
@@ -506,20 +506,20 @@ A **route** (`domain.Route`, table `routes`) sends requests for a host and a pat
 prefix to an application's container port, or to a public app. `routing.Router` wraps
 the whole HTTP handler: a matching request is proxied (`httputil.ReverseProxy` whose
 dialer is `Orchestrator.DialService`, so the application needs no published port),
-everything else goes on to llmflow. Rules:
+everything else goes on to capivaraflow. Rules:
 
 - every route has a host, and longer paths come first; a host belongs to the first
-  workspace that routed it. There are no routes on llmflow's own address: a path there
+  workspace that routed it. There are no routes on capivaraflow's own address: a path there
   would share the panel's origin, so an application's pages could act as the signed-in
   person who opens them. A server with a name from *Domain and HTTPS* gives every name
   right under it (`shop.<name>`) the same certificate;
-- an address of llmflow itself (an IP, the machine's hostname, `public_host`, the DNS
+- an address of capivaraflow itself (an IP, the machine's hostname, `public_host`, the DNS
   certificate's name) is never handed to a workspace's route;
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
 - an app route shows the app at the route's own address, with nothing redirected: the
-  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to llmflow as they
+  app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow as they
   are, any other `/api` path is a 404 there, and every other address under the route
-  gets the frontend's page with `<meta name="llmflow-app" content="<id>" data-base="<path>">`
+  gets the frontend's page with `<meta name="capivaraflow-app" content="<id>" data-base="<path>">`
   (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
   (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses
   and the app's own links stay under the route (`/prices` on a domain, `/shop/prices`
@@ -527,23 +527,23 @@ everything else goes on to llmflow. Rules:
 - each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
 
 The router reloads after each change through the API. `GET /routes/{id}/check?path=`
-(`llmflow infra routes check`, the assistant's route check) sends a test GET through the
+(`capi infra routes check`, the assistant's route check) sends a test GET through the
 router as a visitor would and returns the status and the start of the body.
 
 #### Public listeners and automatic HTTPS (`routing/public.go`, `routing/acme.go`)
 
-llmflow itself listens on `address:port` (127.0.0.1:7731 by default), which serves
-everything, routes included, with llmflow's own certificate when `tls.*` is set. For
+capivaraflow itself listens on `address:port` (127.0.0.1:7731 by default), which serves
+everything, routes included, with capivaraflow's own certificate when `tls.*` is set. For
 routes on the internet there are two more listeners, the way k3s puts Traefik on :80
 and :443 in front of its Ingress rules:
 
 - `https_addr` (e.g. `:443`): the certificate is chosen per handshake by SNI
-  (`Router.GetCertificate`): llmflow's own certificate when it covers the name (it is
+  (`Router.GetCertificate`): capivaraflow's own certificate when it covers the name (it is
   preferred, so nothing is requested), else the ACME certificate of a route with
-  `tls: auto`, else llmflow's certificate for `manual`. A name that no route claims gets
+  `tls: auto`, else capivaraflow's certificate for `manual`. A name that no route claims gets
   no certificate. Requests are served only for route hosts (paths of their routes, plus
-  the app page and assets of app routes) and for `public_host`, llmflow's own domain;
-  anything else is a 404, so llmflow's login page is not reachable under a route's
+  the app page and assets of app routes) and for `public_host`, capivaraflow's own domain;
+  anything else is a 404, so capivaraflow's login page is not reachable under a route's
   domain. The protocol list includes `acme-tls/1`, so TLS-ALPN-01 validation works with
   port 443 alone.
 - `http_addr` (e.g. `:80`): answers HTTP-01 challenges
@@ -555,7 +555,7 @@ and :443 in front of its Ingress rules:
 `golang.org/x/crypto/acme/autocert` (BSD):
 
 - **HostPolicy** allows exactly the hosts of routes with `tls: auto` and `public_host`
-  (minus those llmflow's own certificate covers). It is rebuilt on every router reload
+  (minus those capivaraflow's own certificate covers). It is rebuilt on every router reload
   and checked before autocert even for cached certificates, so a deleted route stops
   getting its certificate. Arbitrary SNI never reaches the CA (Caddy's on-demand TLS
   without an `ask` endpoint is the anti-pattern avoided here).
@@ -575,7 +575,7 @@ and :443 in front of its Ingress rules:
   requested again.
 - **Status**: `GET /routes` returns each route with `tlsStatus` (`off`, `manual`,
   `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
-  the CA's message and the next try). The Routes panel shows it as a badge, `llmflow ctl
+  the CA's message and the next try). The Routes panel shows it as a badge, `capi ctl
   list routes` in an HTTPS column, and the MCP `list_infra` tool passes it on.
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
   max-age. An application that wants it sends the header itself (the proxy passes it on).
@@ -590,8 +590,8 @@ Before telling the CA, the manager asks the zone's own name servers for the reco
 settings live in the instance setting `https.dns` (token sealed by the vault), the
 account key and certificate in `data_dir/acme`. The router takes the manager as
 `TLSOptions.Private`: covered hosts get that certificate, are left out of the HTTP-01
-requests, and the name itself is one llmflow's pages answer at. `app.dualListener` makes
-llmflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
+requests, and the name itself is one capivaraflow's pages answer at. `app.dualListener` makes
+capivaraflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
 See [security.md](security.md#domain-and-https-through-dns-dns-challenge).
 
 ### Jobs (`internal/jobs`)
@@ -616,8 +616,8 @@ exit code, error and the last 64 KB of its output; a run past `timeoutSec` (or s
 by hand) gets the job's stop signal and grace period (`stopSignal`, `stopTimeoutSec`),
 then a kill; `logMaxSizeMb`/`logMaxFiles` bound its log. Runs cut off by a restart are
 marked failed at start. The newest `historyLimit` runs of each job are kept (default
-50, at most 1000). Containers get `LLMFLOW_JOB`/`LLMFLOW_JOB_RUN` and the label
-`io.llmflow.job`.
+50, at most 1000). Containers get `CAPIVARAFLOW_JOB`/`CAPIVARAFLOW_JOB_RUN` and the label
+`io.capivaraflow.job`.
 
 Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller form
 (`jobs/retry.go`, `jobs/concurrency.go`):
@@ -659,7 +659,7 @@ ConfigMap/Secret volumes and Docker's `/run/secrets`, reduced:
   `FileModes`, written by the built-in engine into the container's upper layer before
   it starts, or copied by the Docker engine). A secret file without a folder goes to
   `/run/secrets`, mode 0400 by default; text files default to 0644.
-- The replica hash (`io.llmflow.spec`) folds in `runconfig.Digest`: the env and file
+- The replica hash (`io.capivaraflow.spec`) folds in `runconfig.Digest`: the env and file
   definitions plus each connection's id and change time (never its value). Editing a
   connection changes the digest and rolls the application, as a changed pod template
   would; applications without configuration keep their old hash.
@@ -728,7 +728,7 @@ image, as Docker does.
 Workspaces already separate infrastructure the way Kubernetes namespaces do (names,
 networks, DNS, permissions). A quota is the ResourceQuota part: an instance
 administrator caps the CPUs, memory and replicas a workspace's applications and
-running jobs may use in all (`PUT /workspaces/{ws}/quota`, `llmflow ctl workspaces
+running jobs may use in all (`PUT /workspaces/{ws}/quota`, `capi ctl workspaces
 quota`, the bar on the Infrastructure page). An application counts its limits times its
 replicas; with a CPU or memory cap every application and job needs that limit.
 
@@ -761,12 +761,12 @@ which dials the host of the step's *Docker host* connection (`dockerHost`), or t
 socket without one. Infrastructure nodes (`docker.container`, `docker.exec`,
 `docker.image`, `docker.network`, `docker.volume`) are **idempotent**:
 - `run` creates a container, or recreates it only when its spec changed (a hash of the
-  spec is kept in the `io.llmflow.spec` label), otherwise just makes sure it runs;
+  spec is kept in the `io.capivaraflow.spec` label), otherwise just makes sure it runs;
 - `ensure` creates networks and volumes only when missing;
 - every result says `changed` and `action`, so re-running a workflow is safe.
 
-Everything llmflow creates is labelled `io.llmflow.managed`, `io.llmflow.workspace`
-and `io.llmflow.workflow`. `run` refuses to replace a container llmflow did not create.
+Everything capivaraflow creates is labelled `io.capivaraflow.managed`, `io.capivaraflow.workspace`
+and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflow did not create.
 
 ## Node modules
 
@@ -835,7 +835,7 @@ with `nodes.ErrNoToolCalls` for Codex CLI and OpenCode). See [nodes.md](nodes.md
 ## Persistence
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
-code runs on SQLite (pure-Go driver, default `data/llmflow.db`, WAL mode), Postgres and
+code runs on SQLite (pure-Go driver, default `data/capivaraflow.db`, WAL mode), Postgres and
 MySQL/MariaDB. Row structs live in `models.go`. Until v1 the whole schema is one migration,
 `20261211000001_init.go`, edited in place (see [development.md](development.md)).
 
@@ -850,12 +850,12 @@ minute. Files at the top go to the oldest workspace, files in a subfolder to the
 workspace with that name or id.
 
 It does not apply anything itself: each document goes through `ctl.Apply`, the code
-behind `llmflow ctl apply --publish`, with a client whose transport is the server's own
+behind `capi ctl apply --publish`, with a client whose transport is the server's own
 router (`api.Server.InProcess`). The request carries a context value naming the user it
 acts as (the workspace's owner) and the audit log says `via: manifests`; no token
 exists, and routes that need a person signed in stay closed, as for an API key. So the
 folder has exactly the validation, permissions and audit of the API. Deleting a file
-deletes nothing. `GET /manifests` (administrators), `llmflow ctl manifests` and Settings
+deletes nothing. `GET /manifests` (administrators), `capi ctl manifests` and Settings
 show what each file did.
 
 ## Backups
@@ -870,19 +870,19 @@ backed up with its own tools. Backups run in the background, one at a time, writ
 `.<name>.partial` and renamed when complete, on a schedule, in `backup.dir` (default `data_dir/backups`). The schedule
 and the retention (newest N, at most D days; the newest backup always stays) are
 `backup.Settings`: an administrator changes them while the server runs (Settings >
-Backups, `PUT /backups/settings`, `llmflow ctl backups settings`), they are kept as an
+Backups, `PUT /backups/settings`, `capi ctl backups settings`), they are kept as an
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
 what a new server starts with. Restoring is offline
-(`llmflow backup restore FILE`): it refuses while the server answers, moves what it
+(`capi backup restore FILE`): it refuses while the server answers, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
 data directory and never following symlinks.
 
 ## User data
 
-The data users keep is not llmflow's: [`internal/userdata`](../internal/userdata) keeps
+The data users keep is not capivaraflow's: [`internal/userdata`](../internal/userdata) keeps
 it in an SQLite file per workspace, `<data_dir>/userdata/<workspace>.db`, whatever
-database llmflow itself uses. The file holds its own table definitions
-(`_llmflow_tables`), so it is complete on its own for backup, export or removal.
+database capivaraflow itself uses. The file holds its own table definitions
+(`_capivaraflow_tables`), so it is complete on its own for backup, export or removal.
 
 - A table has typed columns (`text`, `number`, `boolean`, `date` as RFC 3339, `json`)
   plus `id`, `created_at` and `updated_at`. Physical tables are `t_<name>`; names are
@@ -897,7 +897,7 @@ database llmflow itself uses. The file holds its own table definitions
 
 The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connections
 by the `postgres.query` and `mysql.query` steps; they have nothing to do with
-llmflow's database either.
+capivaraflow's database either.
 
 ## Apps
 
@@ -931,7 +931,7 @@ address), served by the embedded UI.
   (`internal/media`, table `media`, files in `data_dir/media/<workspace>/<id>`): PNG,
   JPEG, GIF or WebP up to 10 MB, 500 MB per workspace, told by the file's first bytes.
   `GET`/`POST /workspaces/{ws}/media` and `DELETE …/media/{id}` manage them
-  (`llmflow ctl media`, `list_media` for the assistant and MCP); `GET /media/{id}`
+  (`capi ctl media`, `list_media` for the assistant and MCP); `GET /media/{id}`
   serves one to anyone who has its address (the id is 128 random bits), also on an
   app route's own domain. The editor's picture fields open the library
   (`lib/media/MediaPicker.svelte`). Backups carry the folder.

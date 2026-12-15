@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // ConversationForWorkflow returns the workflow's conversation, creating it.

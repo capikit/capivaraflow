@@ -1,8 +1,8 @@
-// Package service installs llmflow as a systemd service under one folder,
-// /opt/llmflow, and manages it (llmflow service ...). It replaces what the
+// Package service installs capivaraflow as a systemd service under one folder,
+// /opt/capivaraflow, and manages it (capi service ...). It replaces what the
 // install script used to do in bash: the script now only puts the binary on
 // the machine, and the binary sets up the service, so a laptop that only
-// needs llmflow ctl gets no service, and the unit always matches the binary.
+// needs capi ctl gets no service, and the unit always matches the binary.
 package service
 
 import (
@@ -11,35 +11,35 @@ import (
 )
 
 // Layout is where everything lives. Deleting Prefix (plus the units, the key
-// and the user, which uninstall --purge does) removes llmflow completely.
+// and the user, which uninstall --purge does) removes capivaraflow completely.
 type Layout struct {
-	Prefix string // /opt/llmflow
+	Prefix string // /opt/capivaraflow
 	User   string // the service's system user
 	Units  string // /etc/systemd/system
-	Link   string // /usr/local/bin/llmflow, the one file outside Prefix on the PATH
+	Link   string // /usr/local/bin/capi, the one file outside Prefix on the PATH
 }
 
 // Default is the layout install.sh has always used.
-var Default = Layout{Prefix: "/opt/llmflow", User: "llmflow", Units: "/etc/systemd/system", Link: "/usr/local/bin/llmflow"}
+var Default = Layout{Prefix: "/opt/capivaraflow", User: "capivaraflow", Units: "/etc/systemd/system", Link: "/usr/local/bin/capi"}
 
-func (l Layout) Bin() string           { return l.Prefix + "/bin/llmflow" }
+func (l Layout) Bin() string           { return l.Prefix + "/bin/capivaraflow" }
 func (l Layout) Config() string        { return l.Prefix + "/config.yaml" }
-func (l Layout) EnvFile() string       { return l.Prefix + "/llmflow.env" }
+func (l Layout) EnvFile() string       { return l.Prefix + "/capivaraflow.env" }
 func (l Layout) Data() string          { return l.Prefix + "/data" }
 func (l Layout) Home() string          { return l.Prefix + "/home" }
 func (l Layout) UpdateRequest() string { return l.Data() + "/update/request" }
-func (l Layout) Unit() string          { return l.Units + "/llmflow.service" }
-func (l Layout) UpdatePath() string    { return l.Units + "/llmflow-update.path" }
-func (l Layout) UpdateUnit() string    { return l.Units + "/llmflow-update.service" }
+func (l Layout) Unit() string          { return l.Units + "/capivaraflow.service" }
+func (l Layout) UpdatePath() string    { return l.Units + "/capivaraflow-update.path" }
+func (l Layout) UpdateUnit() string    { return l.Units + "/capivaraflow-update.service" }
 
 // Master key locations: encrypted by systemd-creds, or root-only on systemd
 // older than 250.
 const (
-	KeyEncrypted = "/etc/credstore.encrypted/llmflow.master_key"
-	KeyPlain     = "/etc/credstore/llmflow.master_key"
-	AppArmor     = "/etc/apparmor.d/opt.llmflow.bin.llmflow"
-	// OldProfile put /opt/llmflow/bin on the PATH before the /usr/local/bin link.
-	OldProfile = "/etc/profile.d/llmflow.sh"
+	KeyEncrypted = "/etc/credstore.encrypted/capivaraflow.master_key"
+	KeyPlain     = "/etc/credstore/capivaraflow.master_key"
+	AppArmor     = "/etc/apparmor.d/opt.capivaraflow.bin.capivaraflow"
+	// OldProfile put /opt/capivaraflow/bin on the PATH before the /usr/local/bin link.
+	OldProfile = "/etc/profile.d/capivaraflow.sh"
 )
 
 const capOn = "AmbientCapabilities=CAP_NET_BIND_SERVICE"
@@ -50,8 +50,8 @@ type unitData struct {
 }
 
 var unitTmpl = template.Must(template.New("unit").Parse(`[Unit]
-Description=llmflow automation platform
-Documentation=https://github.com/iagobragadasilva/llmflow
+Description=capivaraflow automation platform
+Documentation=https://github.com/iagobragadasilva/capivaraflow
 After=network-online.target
 Wants=network-online.target
 
@@ -61,20 +61,20 @@ User={{.User}}
 Group={{.User}}
 WorkingDirectory={{.Prefix}}
 Environment=HOME={{.Home}}
-Environment=LLMFLOW_MASTER_KEY_FILE=%d/master_key
-# Updates approved in the app are written here and installed by llmflow-update.
-Environment=LLMFLOW_UPDATE_REQUEST_FILE={{.UpdateRequest}}
-# Secrets and overrides (LLMFLOW_*), kept out of config.yaml.
+Environment=CAPIVARAFLOW_MASTER_KEY_FILE=%d/master_key
+# Updates approved in the app are written here and installed by capivaraflow-update.
+Environment=CAPIVARAFLOW_UPDATE_REQUEST_FILE={{.UpdateRequest}}
+# Secrets and overrides (CAPIVARAFLOW_*), kept out of config.yaml.
 EnvironmentFile=-{{.EnvFile}}
 {{.KeyLine}}
 ExecStart={{.Bin}} serve --config {{.Config}}
 Restart=on-failure
 RestartSec=3
-# Containers outlive llmflow restarts and upgrades and are adopted again, as with
-# containerd: stopping the service stops only llmflow itself.
+# Containers outlive capivaraflow restarts and upgrades and are adopted again, as with
+# containerd: stopping the service stops only capivaraflow itself.
 KillMode=process
 TimeoutStopSec=30
-# Lets llmflow enforce container memory, CPU and process limits (cgroup v2).
+# Lets capivaraflow enforce container memory, CPU and process limits (cgroup v2).
 Delegate=yes
 LimitNOFILE=65536
 # Only this capability, and only to bind the public ports for routes; the
@@ -94,11 +94,11 @@ WantedBy=multi-user.target
 `))
 
 var updatePathTmpl = template.Must(template.New("path").Parse(`[Unit]
-Description=Install llmflow updates approved in the app
+Description=Install capivaraflow updates approved in the app
 
 [Path]
 PathExists={{.UpdateRequest}}
-Unit=llmflow-update.service
+Unit=capivaraflow-update.service
 
 [Install]
 WantedBy=multi-user.target
@@ -107,26 +107,26 @@ WantedBy=multi-user.target
 // The service user cannot replace its own binary: the app writes the approved
 // version to UpdateRequest, and this root unit installs it.
 var updateUnitTmpl = template.Must(template.New("update").Parse(`[Unit]
-Description=Install an llmflow update approved in the app
+Description=Install an capivaraflow update approved in the app
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart={{.Bin}} update --config {{.Config}} --request {{.UpdateRequest}} --restart llmflow.service
+ExecStart={{.Bin}} update --config {{.Config}} --request {{.UpdateRequest}} --restart capivaraflow.service
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
 ProtectHome=yes
 `))
 
-var appArmorTmpl = template.Must(template.New("apparmor").Parse(`# Lets llmflow's built-in container engine create user namespaces.
+var appArmorTmpl = template.Must(template.New("apparmor").Parse(`# Lets capivaraflow's built-in container engine create user namespaces.
 abi <abi/4.0>,
 include <tunables/global>
 
-profile llmflow {{.Bin}} flags=(unconfined) {
+profile capivaraflow {{.Bin}} flags=(unconfined) {
   userns,
-  include if exists <local/llmflow>
+  include if exists <local/capivaraflow>
 }
 `))
 
@@ -138,11 +138,11 @@ func render(t *template.Template, d any) []byte {
 	return b.Bytes()
 }
 
-// Unit renders llmflow.service. encrypted says where the master key is;
+// Unit renders capivaraflow.service. encrypted says where the master key is;
 // publicPorts grants binding :80/:443.
 func (l Layout) UnitFile(encrypted, publicPorts bool) []byte {
 	d := unitData{Layout: l, KeyLine: "LoadCredential=master_key:" + KeyPlain,
-		CapLine: "# " + capOn + "   (llmflow service install --public-ports to listen on :80/:443)"}
+		CapLine: "# " + capOn + "   (capi service install --public-ports to listen on :80/:443)"}
 	if encrypted {
 		d.KeyLine = "LoadCredentialEncrypted=master_key:" + KeyEncrypted
 	}
@@ -167,14 +167,14 @@ func HasPublicPorts(unit []byte) bool {
 	return false
 }
 
-// EnvTemplate is written once to llmflow.env.
-const EnvTemplate = `# Secrets for llmflow, read by the systemd service. One VARIABLE=value per line.
-# Any setting of config.yaml works here as LLMFLOW_ + the key in upper case with
-# "." as "_", and wins over the file. After editing: sudo llmflow service restart
+// EnvTemplate is written once to capivaraflow.env.
+const EnvTemplate = `# Secrets for capivaraflow, read by the systemd service. One VARIABLE=value per line.
+# Any setting of config.yaml works here as CAPIVARAFLOW_ + the key in upper case with
+# "." as "_", and wins over the file. After editing: sudo capi service restart
 #
 # ANTHROPIC_API_KEY=
 # OPENAI_API_KEY=
-# LLMFLOW_DB_DSN=postgres://llmflow:password@db.example.com:5432/llmflow
+# CAPIVARAFLOW_DB_DSN=postgres://capivaraflow:password@db.example.com:5432/capivaraflow
 #
 # The master key is not set here: it is kept encrypted by systemd-creds.
 `

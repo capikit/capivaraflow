@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func TestCallWorkflow(t *testing.T) {

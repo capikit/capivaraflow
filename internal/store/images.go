@@ -9,7 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type imageBuildRow struct {
@@ -109,7 +109,7 @@ func (s *Store) FailBuildingImages(ctx context.Context) error {
 	}
 	for _, b := range list {
 		if b.Status == "building" {
-			b.Status, b.Error = "failed", "llmflow restarted during the build"
+			b.Status, b.Error = "failed", "capivaraflow restarted during the build"
 			if _, err := s.SaveImageBuild(ctx, b); err != nil {
 				return err
 			}

@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/build"
+	"capivaraflow/internal/build"
 )
 
-// The test binary doubles as the container init, like llmflow's main.
+// The test binary doubles as the container init, like capivaraflow's main.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == InitArg {
 		InitMain(os.Args[2])
@@ -83,8 +83,8 @@ func engine(t *testing.T) *Native {
 
 func TestRunOnceIsolated(t *testing.T) {
 	n := engine(t)
-	os.WriteFile("/tmp/llmflow-test-host-only", nil, 0o600)
-	defer os.Remove("/tmp/llmflow-test-host-only")
+	os.WriteFile("/tmp/capivaraflow-test-host-only", nil, 0o600)
+	defer os.Remove("/tmp/capivaraflow-test-host-only")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -228,7 +228,7 @@ CMD ["/bin/app", "cat", "/data/a.txt", "/data/sub/b.txt", "/data/made.txt", "/da
 		t.Fatal(err)
 	}
 	var logs []string
-	req := BuildRequest{Plan: plan, Context: dir, Tag: "test/built:1", Args: map[string]string{"WHO": "llmflow"},
+	req := BuildRequest{Plan: plan, Context: dir, Tag: "test/built:1", Args: map[string]string{"WHO": "capivaraflow"},
 		Log: func(l string) { logs = append(logs, l) }}
 	res, err := n.Build(ctx, req)
 	if err != nil {
@@ -247,7 +247,7 @@ CMD ["/bin/app", "cat", "/data/a.txt", "/data/sub/b.txt", "/data/made.txt", "/da
 		}
 	}
 	envOut, _ := n.RunOnce(ctx, Spec{Image: "test/built:1", Cmd: []string{"/bin/app", "facts"}})
-	if !strings.Contains(envOut.Stdout, "env=hello-llmflow") {
+	if !strings.Contains(envOut.Stdout, "env=hello-capivaraflow") {
 		t.Fatalf("env not set: %s", envOut.Stdout)
 	}
 	// The runtime's files never land in a layer.

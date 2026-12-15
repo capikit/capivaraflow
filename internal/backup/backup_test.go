@@ -14,7 +14,7 @@ import (
 type fakeSnap struct{ db, ud string }
 
 func (f fakeSnap) Database(_ context.Context, dst string) error {
-	return copyFile(filepath.Join(f.db, "llmflow.db"), dst)
+	return copyFile(filepath.Join(f.db, "capivaraflow.db"), dst)
 }
 func (f fakeSnap) Workspaces() ([]string, error) { return []string{"ws1"}, nil }
 func (f fakeSnap) Workspace(_ context.Context, ws, dst string) error {
@@ -51,7 +51,7 @@ func read(t *testing.T, p string) string {
 func TestCreateListRestore(t *testing.T) {
 	data := t.TempDir()
 	vols := filepath.Join(data, "containers", "volumes")
-	write(t, filepath.Join(data, "llmflow.db"), "db-v1")
+	write(t, filepath.Join(data, "capivaraflow.db"), "db-v1")
 	write(t, filepath.Join(data, "userdata", "ws1.db"), "rows-v1")
 	write(t, filepath.Join(data, "acme", "cert"), "sealed")
 	write(t, filepath.Join(vols, "site", "index.html"), "hello")
@@ -70,7 +70,7 @@ func TestCreateListRestore(t *testing.T) {
 	}
 
 	// Change everything, then restore.
-	write(t, filepath.Join(data, "llmflow.db"), "db-v2")
+	write(t, filepath.Join(data, "capivaraflow.db"), "db-v2")
 	write(t, filepath.Join(data, "userdata", "ws1.db"), "rows-v2")
 	write(t, filepath.Join(vols, "site", "index.html"), "changed")
 	write(t, filepath.Join(vols, "other", "f"), "kept")
@@ -82,7 +82,7 @@ func TestCreateListRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read(t, filepath.Join(data, "llmflow.db")) != "db-v1" || read(t, filepath.Join(data, "userdata", "ws1.db")) != "rows-v1" ||
+	if read(t, filepath.Join(data, "capivaraflow.db")) != "db-v1" || read(t, filepath.Join(data, "userdata", "ws1.db")) != "rows-v1" ||
 		read(t, filepath.Join(vols, "site", "index.html")) != "hello" || read(t, filepath.Join(data, "acme", "cert")) != "sealed" {
 		t.Fatal("restore did not bring the backup back")
 	}
@@ -92,7 +92,7 @@ func TestCreateListRestore(t *testing.T) {
 	if read(t, filepath.Join(vols, "other", "f")) != "kept" {
 		t.Fatal("a volume the backup does not hold must stay")
 	}
-	if read(t, filepath.Join(aside, "llmflow.db")) != "db-v2" {
+	if read(t, filepath.Join(aside, "capivaraflow.db")) != "db-v2" {
 		t.Fatal("the replaced database must be kept aside")
 	}
 
@@ -109,12 +109,12 @@ func TestCreateListRestore(t *testing.T) {
 }
 
 func TestNamesAndPaths(t *testing.T) {
-	for _, n := range []string{"../x.tar.gz", "llmflow-1.tar.gz", "llmflow-20261214-030000.tar.gz/x"} {
+	for _, n := range []string{"../x.tar.gz", "capivaraflow-1.tar.gz", "capivaraflow-20261214-030000.tar.gz/x"} {
 		if ValidName(n) {
 			t.Errorf("%q must be refused", n)
 		}
 	}
-	if !ValidName("llmflow-20261214-030000.tar.gz") || !ValidName("llmflow-20261214-030000-2.tar.gz") {
+	if !ValidName("capivaraflow-20261214-030000.tar.gz") || !ValidName("capivaraflow-20261214-030000-2.tar.gz") {
 		t.Fatal("valid names refused")
 	}
 	if _, err := destination("../../etc/passwd", "/d", "/v"); err == nil {
@@ -151,7 +151,7 @@ func TestConfigureAndRetentionByAge(t *testing.T) {
 	now := time.Now()
 	for _, days := range []int{40, 20, 15, 3} {
 		at := now.AddDate(0, 0, -days)
-		name := filepath.Join(dir, "llmflow-"+at.Format("20060102-150405")+".tar.gz")
+		name := filepath.Join(dir, "capivaraflow-"+at.Format("20060102-150405")+".tar.gz")
 		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}

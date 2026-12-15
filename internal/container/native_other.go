@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"llmflow/internal/oci"
+	"capivaraflow/internal/oci"
 )
 
 // InitArg is the hidden argument of the container init (Linux only).

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
 )
 
 // MaxCallDepth limits how deep workflows may call each other, so a workflow

@@ -2,7 +2,7 @@ package domain
 
 import "testing"
 
-// A server folder and the server's network reach llmflow itself: only the
+// A server folder and the server's network reach capivaraflow itself: only the
 // system workspace may use them.
 func TestHostAccessIsForTheSystemWorkspace(t *testing.T) {
 	for _, ws := range []string{"w1", SystemWorkspaceID} {

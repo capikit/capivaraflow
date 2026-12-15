@@ -1,4 +1,4 @@
-// Thin client for the llmflow REST API. Every mutation sends the
+// Thin client for the capivaraflow REST API. Every mutation sends the
 // X-Requested-With header the server requires for cookie sessions.
 export class ApiError extends Error {
 	constructor(public status: number, public code: string, message: string, public field?: string, public body?: any) {
@@ -10,7 +10,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	const res = await fetch('/api/v1' + path, {
 		method,
 		credentials: 'same-origin',
-		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'llmflow' },
+		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'capivaraflow' },
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (res.status === 204) return undefined as T;

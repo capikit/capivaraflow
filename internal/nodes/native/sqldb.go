@@ -13,12 +13,12 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/uptrace/bun/driver/pgdriver"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // External databases are the user's own (PostgreSQL, MySQL/MariaDB), reached
-// through a connection. They have nothing to do with llmflow's database.
+// through a connection. They have nothing to do with capivaraflow's database.
 
 func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 	return define(nodes.Descriptor{
@@ -36,7 +36,7 @@ func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 				Description: "In order: the first is " + strings.SplitN(placeholder, ",", 2)[0] + "."},
 			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 30, NoExpr: true},
 		},
-		AgentHints: `Runs once per input item. A query that returns rows outputs one item per row (at most 5000); other statements output {"affected": n}. Use parameters (` + placeholder + `) with expressions for values. Set kind "write" for INSERT/UPDATE/DELETE/DDL. For data that only llmflow uses, prefer the built-in tables (table.*).`,
+		AgentHints: `Runs once per input item. A query that returns rows outputs one item per row (at most 5000); other statements output {"affected": n}. Use parameters (` + placeholder + `) with expressions for values. Set kind "write" for INSERT/UPDATE/DELETE/DDL. For data that only capivaraflow uses, prefer the built-in tables (table.*).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		_, cred, err := c.Credential()
 		if err != nil {
@@ -87,7 +87,7 @@ func openSQL(credType string, cred map[string]any) (*sql.DB, error) {
 		opts := []pgdriver.Option{
 			pgdriver.WithAddr(net.JoinHostPort(host, port)), pgdriver.WithUser(str(cred["user"])),
 			pgdriver.WithPassword(str(cred["password"])), pgdriver.WithDatabase(str(cred["database"])),
-			pgdriver.WithApplicationName("llmflow"), pgdriver.WithTimeout(15 * time.Second),
+			pgdriver.WithApplicationName("capivaraflow"), pgdriver.WithTimeout(15 * time.Second),
 		}
 		if b, _ := strconv.ParseBool(fmt.Sprint(cred["insecure"])); b {
 			opts = append(opts, pgdriver.WithInsecure(true))

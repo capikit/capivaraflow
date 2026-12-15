@@ -14,13 +14,13 @@ import (
 	"syscall"
 	"time"
 
-	"llmflow/internal/oci"
+	"capivaraflow/internal/oci"
 )
 
 // idMap is how users inside containers map to users on the server.
 //
 // With a range of subordinate IDs (/etc/subuid, /etc/subgid) and the
-// newuidmap/newgidmap helpers, root inside a container is the llmflow user
+// newuidmap/newgidmap helpers, root inside a container is the capivaraflow user
 // and container users 1..N are the range, as rootless Podman does: images
 // that switch users (apt's _apt, postgres, nginx) work. Without them only
 // root exists inside containers.
@@ -56,13 +56,13 @@ func detectIDMap() (*idMap, string) {
 		return m, "newuidmap/newgidmap are not installed (package uidmap)"
 	}
 	if noNewPrivs() {
-		return m, "llmflow runs with no_new_privs (systemd NoNewPrivileges=yes), which keeps newuidmap from working"
+		return m, "capivaraflow runs with no_new_privs (systemd NoNewPrivileges=yes), which keeps newuidmap from working"
 	}
 	m.newuidmap, m.newgidm = uidmap, gidmap
 	return m, ""
 }
 
-// noNewPrivs reports whether setuid programs are powerless for llmflow.
+// noNewPrivs reports whether setuid programs are powerless for capivaraflow.
 func noNewPrivs() bool {
 	raw, err := os.ReadFile("/proc/self/status")
 	if err != nil {
@@ -122,7 +122,7 @@ func (m *idMap) apply(pid int) error {
 
 // sysProcAttr sets up the user namespace of a container or helper. With a
 // range the mappings are applied after start (see apply); otherwise the
-// llmflow user is root and nobody else exists.
+// capivaraflow user is root and nobody else exists.
 func (m *idMap) sysProcAttr(flags uintptr) *syscall.SysProcAttr {
 	a := &syscall.SysProcAttr{Cloneflags: flags | syscall.CLONE_NEWUSER}
 	if !m.Multi() {
@@ -133,7 +133,7 @@ func (m *idMap) sysProcAttr(flags uintptr) *syscall.SysProcAttr {
 	return a
 }
 
-// helper runs llmflow's init in a helper mode inside a user namespace with
+// helper runs capivaraflow's init in a helper mode inside a user namespace with
 // the containers' mappings, where root may touch files of every container
 // user (removing them, setting owners). The helper waits on fd 3 until
 // the mappings are in place.
@@ -238,7 +238,7 @@ func removeAll(p string) error {
 
 // waitGate blocks until the engine has mapped users (fd 3).
 // mappedEnv tells an init run again by regainCaps that users are mapped.
-const mappedEnv = "LLMFLOW_INIT_MAPPED"
+const mappedEnv = "CAPIVARAFLOW_INIT_MAPPED"
 
 // remapped reports (once) whether this init was run again after mapping.
 func remapped() bool {

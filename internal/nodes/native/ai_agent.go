@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // agentToolResultChars caps what one tool call adds to the conversation, so

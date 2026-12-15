@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
 )
 
 // Health checks, the way the kubelet's prober runs them: each replica gets
@@ -213,7 +213,7 @@ func (o *Orchestrator) check(ctx context.Context, svc domain.Service, id string,
 		if err != nil {
 			return err.Error()
 		}
-		req.Header.Set("User-Agent", "llmflow-health")
+		req.Header.Set("User-Agent", "capivaraflow-health")
 		resp, err := client.Do(req)
 		if err != nil {
 			return fmt.Sprintf("GET %s on port %d: %v", p.Path, p.Port, err)

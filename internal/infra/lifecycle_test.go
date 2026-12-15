@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Stop and log settings and health checks survive the database: a job

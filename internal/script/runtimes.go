@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/container"
+	"capivaraflow/internal/container"
 )
 
 // Runtime describes a language the Code block can run in a container. The
@@ -17,10 +17,10 @@ import (
 // (code_runtimes) with an image and a command.
 //
 // Two protocols exist:
-//   - "wrapped": a harness shipped by llmflow runs the code as a function body
+//   - "wrapped": a harness shipped by capivaraflow runs the code as a function body
 //     with the same globals as JavaScript (items, item, nodes, vars, …) and the
 //     code returns its result. Used by Python and Node.js.
-//   - "stdio" (default): the program reads its input from /llmflow/input.json
+//   - "stdio" (default): the program reads its input from /capivaraflow/input.json
 //     ({"items":[…], "item":…, "vars":…}) and prints the result as JSON on
 //     stdout; whatever it writes to stderr goes to the execution log. Any
 //     language works this way.
@@ -38,9 +38,9 @@ type Runtime struct {
 	harness  map[string]string
 }
 
-const runDir = "/llmflow"
+const runDir = "/capivaraflow"
 
-// BuiltinRuntimes are the languages llmflow knows out of the box. Images are
+// BuiltinRuntimes are the languages capivaraflow knows out of the box. Images are
 // official, small (alpine) variants and are downloaded on first use.
 func BuiltinRuntimes() []Runtime {
 	return []Runtime{
@@ -54,17 +54,17 @@ func BuiltinRuntimes() []Runtime {
 			Starter: "// Full Node.js: require() built-in modules, await, Buffer…\n// items: [{ json: {...} }]\nconst crypto = require('crypto');\nreturn items.map(item => ({ json: { ...item.json, id: crypto.randomUUID() } }));"},
 		{ID: "shell", Label: "Shell", Image: "alpine:3.21", File: "main.sh", Editor: "shell",
 			Cmd:     []string{"sh", "{file}"},
-			Starter: "# Input: /llmflow/input.json. Print the result as JSON.\n# Messages on stderr go to the execution log.\necho \"running on $(uname -m)\" >&2\necho '[{\"json\": {\"message\": \"hello from the shell\"}}]'"},
+			Starter: "# Input: /capivaraflow/input.json. Print the result as JSON.\n# Messages on stderr go to the execution log.\necho \"running on $(uname -m)\" >&2\necho '[{\"json\": {\"message\": \"hello from the shell\"}}]'"},
 		{ID: "go", Label: "Go", Image: "golang:1.24-alpine", File: "main.go", Editor: "go",
 			Cmd:     []string{"go", "run", "{file}"},
 			Env:     []string{"HOME=/tmp", "GOCACHE=/tmp/go-cache", "GOPATH=/tmp/go", "GOTOOLCHAIN=local", "CGO_ENABLED=0"},
-			Starter: "package main\n\nimport (\n\t\"encoding/json\"\n\t\"os\"\n)\n\n// Reads /llmflow/input.json and prints the result as JSON.\nfunc main() {\n\tvar in struct {\n\t\tItems []map[string]any `json:\"items\"`\n\t}\n\traw, _ := os.ReadFile(\"/llmflow/input.json\")\n\t_ = json.Unmarshal(raw, &in)\n\tout := []map[string]any{}\n\tfor _, it := range in.Items {\n\t\tit[\"processed\"] = true\n\t\tout = append(out, map[string]any{\"json\": it})\n\t}\n\t_ = json.NewEncoder(os.Stdout).Encode(out)\n}\n"},
+			Starter: "package main\n\nimport (\n\t\"encoding/json\"\n\t\"os\"\n)\n\n// Reads /capivaraflow/input.json and prints the result as JSON.\nfunc main() {\n\tvar in struct {\n\t\tItems []map[string]any `json:\"items\"`\n\t}\n\traw, _ := os.ReadFile(\"/capivaraflow/input.json\")\n\t_ = json.Unmarshal(raw, &in)\n\tout := []map[string]any{}\n\tfor _, it := range in.Items {\n\t\tit[\"processed\"] = true\n\t\tout = append(out, map[string]any{\"json\": it})\n\t}\n\t_ = json.NewEncoder(os.Stdout).Encode(out)\n}\n"},
 		{ID: "ruby", Label: "Ruby", Image: "ruby:3.4-alpine", File: "main.rb", Editor: "ruby",
 			Cmd:     []string{"ruby", "{file}"},
-			Starter: "require 'json'\n# Reads /llmflow/input.json and prints the result as JSON.\ninput = JSON.parse(File.read('/llmflow/input.json'))\nout = (input['items'] || []).map { |it| { json: it.merge('processed' => true) } }\nputs JSON.generate(out)"},
+			Starter: "require 'json'\n# Reads /capivaraflow/input.json and prints the result as JSON.\ninput = JSON.parse(File.read('/capivaraflow/input.json'))\nout = (input['items'] || []).map { |it| { json: it.merge('processed' => true) } }\nputs JSON.generate(out)"},
 		{ID: "php", Label: "PHP", Image: "php:8.4-cli-alpine", File: "main.php", Editor: "php",
 			Cmd:     []string{"php", "{file}"},
-			Starter: "<?php\n// Reads /llmflow/input.json and prints the result as JSON.\n$input = json_decode(file_get_contents('/llmflow/input.json'), true);\n$out = array_map(fn($it) => ['json' => $it + ['processed' => true]], $input['items'] ?? []);\necho json_encode($out);"},
+			Starter: "<?php\n// Reads /capivaraflow/input.json and prints the result as JSON.\n$input = json_decode(file_get_contents('/capivaraflow/input.json'), true);\n$out = array_map(fn($it) => ['json' => $it + ['processed' => true]], $input['items'] ?? []);\necho json_encode($out);"},
 	}
 }
 
@@ -191,7 +191,7 @@ func (r *ContainerRunner) Run(ctx context.Context, rt Runtime, code string, req 
 	}
 	user := "65534:65534"
 	if r.Engine.Name() != "docker" {
-		user = "" // the built-in engine runs as the unprivileged llmflow user already
+		user = "" // the built-in engine runs as the unprivileged capivaraflow user already
 	}
 	spec := container.Spec{Image: rt.Image, Cmd: cmd, Env: env, WorkDir: "/tmp", User: user,
 		MemoryMB: mem, CPUs: cpus, Network: network, Labels: labels, Files: files}

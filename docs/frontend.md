@@ -19,7 +19,7 @@ src/
     +layout.svelte         ModeWatcher (system light/dark)
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
-    Logo.svelte            the brand mark: "Lf" leaning forward, the f's bar in sky blue
+    Logo.svelte            the brand mark: a capybara's head above sky-blue water
     AuthShell.svelte       login/setup frame with the illustration
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
@@ -193,12 +193,15 @@ One identity, the control cabinet, with a light (default) and a dark mode. No gr
   `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
-- the logo is "Lf" leaning forward on a night-blue tile, the f's bar in sky blue
-  (`routes/Logo.svelte`, drawn with `--primary`, `--primary-foreground` and
+- the logo is a capybara's head above the water on a night-blue tile, the water in sky
+  blue (`routes/Logo.svelte`, drawn with `--primary`, `--primary-foreground` and
   `--brand-accent` so it inverts in dark mode). `static/favicon.svg` and
   `lib/assets/favicon.svg` are the same drawing with fixed colours (`#0b1220`,
-  `#38bdf8`); the PNG icons (`icon-192`, `icon-512`, `apple-touch-icon`) are
-  full-bleed squares made by `python3 scripts/render-icons.py static` (numpy only);
+  `#38bdf8`); the PNG icons (`icon-192`, `icon-512`, `apple-touch-icon`) are that
+  drawing on a full-bleed square;
+- the mascot is the whole capybara, resting in the water with a tangerine on its head
+  (`lib/assets/mascot.svg`, also `docs/images/mascot.svg` for the README). It appears
+  where people arrive (sign-in, setup, invites), not inside the working screens;
 - type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
   JetBrains Mono for code only;
 - radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and
@@ -245,13 +248,13 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   the workspace API either the id or the short name finds it). The short name is only
   how files and routes refer to it;
 - an app opened through a route keeps the route's address: `lib/apps/mount.ts` reads the
-  `llmflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
+  `capivaraflow-app` meta the server adds, `src/hooks.ts` (`reroute`) renders the app page for
   addresses under it, and links to an app's pages are built with `appHref()`, never by hand;
 - `routes/invite/[token]` is the page an invited person opens; `lib/invites/InvitesPanel.svelte`
   (Settings, administrators) makes and cancels invites;
 - the system workspace shows as "System" in the workspace switcher (administrators) and
   its Infrastructure page explains what it is; only there the route form offers
-  "llmflow's panel" as a target;
+  "capivaraflow's panel" as a target;
 - rail links are sized to the rail (`grid-cols-[minmax(0,1fr)]`): a tooltip is placed against its trigger's box, so a trigger wider than what is visible throws the tooltip far away;
 - one action, one button: a list's "New …" button is hidden while its empty state
   already offers the same action;
@@ -296,11 +299,11 @@ Shared actions with toasts and confirmations are in `lib/infra/actions.ts`.
 
 ## The tour for new people
 
-`lib/welcome/Welcome.svelte` is a dialog of six steps (what llmflow is, automations, data
+`lib/welcome/Welcome.svelte` is a dialog of six steps (what capivaraflow is, automations, data
 and apps, infrastructure, the assistant, where to begin), each drawn with the product's
 own pieces and its layer's wire colour. The app layout opens it on a person's first visit
 (`user.welcomed` is false; never over an editor) and the account menu opens it again
-("Tour of llmflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
+("Tour of capivaraflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
 is per account, not per browser. The last step offers what the person can actually do:
 connect an AI provider (workspace admins, when there is none), create a first automation
 (editors) or just look around. Texts are `welcome.*` in `dict.ts`.

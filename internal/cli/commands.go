@@ -2,10 +2,10 @@ package cli
 
 import (
 	"bufio"
+	"capivaraflow/internal/config"
 	"context"
 	"errors"
 	"fmt"
-	"llmflow/internal/config"
 	"os"
 	"os/signal"
 	"strings"
@@ -15,9 +15,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"llmflow/internal/app"
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/app"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
 )
 
 func (c *cli) serveCmd(fs *pflag.FlagSet) *cobra.Command {
@@ -47,7 +47,7 @@ func (c *cli) serve(parent context.Context) error {
 				fmt.Fprintf(os.Stderr, "%s: %s: %s\n", f, level, p)
 			}
 			if bad > 0 {
-				return fmt.Errorf("fix %s and start again (check it with: llmflow config validate %s)", f, f)
+				return fmt.Errorf("fix %s and start again (check it with: capivaraflow config validate %s)", f, f)
 			}
 		}
 	}
@@ -101,7 +101,7 @@ func (c *cli) userCmd() *cobra.Command {
 	create := &cobra.Command{
 		Use:   "create",
 		Short: "Create a user (the first user becomes administrator and gets a workspace)",
-		Long:  "Create a user. Missing values are asked interactively; the password can come from LLMFLOW_NEW_PASSWORD.",
+		Long:  "Create a user. Missing values are asked interactively; the password can come from CAPIVARAFLOW_NEW_PASSWORD.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in := bufio.NewReader(os.Stdin)
 			ask := func(label string, cur *string) {
@@ -116,7 +116,7 @@ func (c *cli) userCmd() *cobra.Command {
 			}
 			ask("E-mail", &email)
 			ask("Name", &name)
-			pw := os.Getenv("LLMFLOW_NEW_PASSWORD")
+			pw := os.Getenv("CAPIVARAFLOW_NEW_PASSWORD")
 			ask("Password (min. 8 characters)", &pw)
 			if err := auth.ValidatePassword(pw); err != nil {
 				return err
@@ -164,8 +164,8 @@ func (c *cli) userCmd() *cobra.Command {
 (no e-mail is sent): whoever opens it on this server's address chooses a
 password and gets an account with a workspace of their own. The link works
 once and until it expires. Administrators can also make and cancel invites
-in the panel (Settings); llmflow ctl invites lists and cancels them.`,
-		Example: `  llmflow user invite --for "Mom" --days 7`,
+in the panel (Settings); capi ctl invites lists and cancels them.`,
+		Example: `  capi user invite --for "Mom" --days 7`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(label) == "" {

@@ -5,7 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Row types are the persistence shape of domain entities. Keeping them apart

@@ -12,11 +12,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
 )
 
-// Signing in a terminal through the browser (llmflow ctl login URL), like
+// Signing in a terminal through the browser (capi ctl login URL), like
 // gh auth login: the terminal asks for a request with a short code and a
 // secret only it knows, a person signed in to the panel sees the code and
 // authorizes it, and the terminal collects a new API key with its secret.
@@ -133,7 +133,7 @@ func (s *Server) pollCLIAuth(w http.ResponseWriter, r *http.Request) {
 	s.cli.clean(time.Now())
 	req := s.cli.byID[normCode(in.Code)]
 	if req == nil || subtle.ConstantTimeCompare([]byte(req.secret), []byte(in.Secret)) != 1 {
-		writeError(w, http.StatusGone, "expired", "the sign-in request expired; run llmflow ctl login again")
+		writeError(w, http.StatusGone, "expired", "the sign-in request expired; run capi ctl login again")
 		return
 	}
 	switch {

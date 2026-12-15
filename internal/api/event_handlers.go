@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // eventQuery reads the filters every events endpoint takes: type

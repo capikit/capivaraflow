@@ -1,6 +1,6 @@
 # Vision
 
-llmflow centralises three kinds of work in one self-hosted tool, all built and operated
+capivaraflow centralises three kinds of work in one self-hosted tool, all built and operated
 by an AI assistant on a visual canvas:
 
 | Pillar | What it is for | Comparable tools (ideas only) |
@@ -10,7 +10,7 @@ by an AI assistant on a visual canvas:
 | **Infrastructure** | containers, servers, networks, jobs and deployments, integrating with these tools and replacing part of their work | Ansible, Docker, k3s, Jenkins |
 
 **Why it exists.** With AI, many people stopped believing in their own role in
-building software. llmflow is a place where people and AI build and maintain things
+building software. capivaraflow is a place where people and AI build and maintain things
 together, with the same capabilities: everything the assistant can do, a person can do
 on the canvas, and the other way round. Because the platform does the heavy work in
 well-engineered blocks, even small local models can build applications and run
@@ -35,7 +35,7 @@ the "Today" section exists yet. The decisions taken are listed at the end.
    mode (plan/ask/auto) and the risk decide what needs approval. Infrastructure adds
    **plan/apply**: show the diff first, then change.
 5. **Single binary, self-hosted.** One Go process. On a server it runs as a systemd
-   daemon with its working directory in `/opt/llmflow`.
+   daemon with its working directory in `/opt/capivaraflow`.
 
 ## Today
 
@@ -43,7 +43,7 @@ the "Today" section exists yet. The decisions taken are listed at the end.
   - complete core: workflows, triggers (manual, cron, webhook), executions;
   - logic and data nodes, HTTP, messaging, e-mail, AI node;
   - the assistant with subagents, multi-provider.
-- **Infrastructure:** SSH command (also for the llmflow host itself), Jenkins build, AWX job
+- **Infrastructure:** SSH command (also for the capivaraflow host itself), Jenkins build, AWX job
   template.
 - **Development:** nothing yet.
 
@@ -60,11 +60,11 @@ Keep growing the integration catalogue without hand-writing every node:
 
 ### New first-class objects
 
-- **Host**: a machine llmflow can act on. Two kinds:
+- **Host**: a machine capivaraflow can act on. Two kinds:
   - the local host;
   - remote hosts reached over SSH, with key-based connections and pinned host keys.
 
-  Later, hosts that run `llmflow agent` and connect back to the control plane (see
+  Later, hosts that run `capivaraflow agent` and connect back to the control plane (see
   multi-node below). Hosts carry labels (`role=web`, `env=prod`) so workflows target
   groups, like an inventory.
 - **Stack**: a declarative description of what should exist, stored as data and
@@ -115,17 +115,17 @@ Keep growing the integration catalogue without hand-writing every node:
     domains (candidate: Caddy as a library, Apache-2.0);
   - later, WireGuard between hosts (wireguard-go, MIT).
 - **Integrations stay first-class**: run Ansible playbooks, `kubectl`/Helm, Jenkins and
-  AWX for teams that already use them. llmflow replaces part of that work without
+  AWX for teams that already use them. capivaraflow replaces part of that work without
   forcing anyone off their tools.
 
 ### Installation
 
 An `install.sh` will:
-1. create a `llmflow` system user and `/opt/llmflow` (binary, data, workdir);
+1. create a `capivaraflow` system user and `/opt/capivaraflow` (binary, data, workdir);
 2. install a systemd unit;
 3. generate the master key and protect it with **systemd credentials**
    (`systemd-creds encrypt`, bound to the TPM when present, loaded with
-   `LoadCredentialEncrypted=` and read through `LLMFLOW_MASTER_KEY_FILE`).
+   `LoadCredentialEncrypted=` and read through `CAPIVARAFLOW_MASTER_KEY_FILE`).
 
 Container management needs access to the Docker socket, so the unit joins the `docker`
 group. Privileged host changes go through SSH to the host, or through a narrowly scoped
@@ -133,7 +133,7 @@ helper.
 
 ### Multi-node (later)
 
-`llmflow agent` runs on other machines:
+`capivaraflow agent` runs on other machines:
 - it dials the control plane over mutual TLS and executes container and module work
   locally;
 - the control plane schedules stack containers onto agents by labels and capacity;
@@ -144,7 +144,7 @@ helper.
 ### New first-class object: App
 
 An **App** is a set of pages plus data sources and actions. It is stored as a JSON
-spec, versioned and published like workflows, and served by llmflow at
+spec, versioned and published like workflows, and served by capivaraflow at
 `/apps/<id>`, or on its own domain through the proxy.
 
 ### Blocks ("cubes")
@@ -171,7 +171,7 @@ parts are already inside the blocks.
   and connections.
 - **Built-in tables**: a simple per-workspace data store (schema, CRUD, filters) for
   apps that need their own data, plus external databases through connections.
-- **App users**: authentication for people who use an app without being llmflow
+- **App users**: authentication for people who use an app without being capivaraflow
   editors (open question below).
 
 ### Escape hatches (later)
@@ -196,20 +196,20 @@ One assistant builds all three on the same canvas.
 
 1. **Order:** both remaining pillars are needed and complement each other. Infrastructure
    comes first, then the app builder.
-2. **Topology:** the first llmflow installation acts on its own machine and is the
-   **control plane**. Later, other machines run llmflow as **workers**, and the cluster
+2. **Topology:** the first capivaraflow installation acts on its own machine and is the
+   **control plane**. Later, other machines run capivaraflow as **workers**, and the cluster
    provides high availability, the way Kubernetes does.
-3. **Containers:** llmflow manages its own containers *and* integrates with external
+3. **Containers:** capivaraflow manages its own containers *and* integrates with external
    Kubernetes clusters.
 4. **Exposure:** pages and services can be internal or public on the internet.
-   llmflow manages simplified equivalents of Kubernetes Deployments, Services and
+   capivaraflow manages simplified equivalents of Kubernetes Deployments, Services and
    Ingress itself.
 5. **Code block:** a single Code block where the user picks the language. JavaScript and
    Python were only examples. The language list must be open-ended. Once containers
    exist, each language runs in its runtime image.
 6. **Organisation:** **projects** with **folders**, like a software repository, so
    large automations are split into workflows that call each other.
-7. **Own container runtime:** llmflow orchestrates its own containers the way k3s
+7. **Own container runtime:** capivaraflow orchestrates its own containers the way k3s
    does, without depending on Docker being installed: the binary keeps working with no
    external software, as SQLite keeps it free of system libraries. Implemented as the
    built-in engine (Linux namespaces, overlayfs, cgroups v2, own OCI registry client);

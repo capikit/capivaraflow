@@ -153,7 +153,7 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 		http.Error(w, "The web interface was not built into this binary. Run `make build`.", http.StatusServiceUnavailable)
 		return
 	}
-	note := `<meta name="llmflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
+	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
 	out := bytes.Replace(page, []byte("<head>"), []byte("<head>"+note), 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")

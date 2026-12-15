@@ -3,8 +3,8 @@
 // Secrets (connection data, AI provider keys) are sealed with AES-256-GCM
 // under a data key that belongs to one workspace. Data keys are stored in the
 // database, themselves sealed ("wrapped") by the master key. The master key
-// never touches the disk: it comes from the LLMFLOW_MASTER_KEY environment
-// variable (or a file named by LLMFLOW_MASTER_KEY_FILE, for Docker and
+// never touches the disk: it comes from the CAPIVARAFLOW_MASTER_KEY environment
+// variable (or a file named by CAPIVARAFLOW_MASTER_KEY_FILE, for Docker and
 // Kubernetes secrets). Copying the database alone therefore reveals nothing,
 // and replacing the master key only rewraps the data keys.
 package crypto
@@ -27,12 +27,12 @@ import (
 
 // Environment variables that carry the master key.
 const (
-	EnvMasterKey     = "LLMFLOW_MASTER_KEY"
-	EnvMasterKeyFile = "LLMFLOW_MASTER_KEY_FILE"
+	EnvMasterKey     = "CAPIVARAFLOW_MASTER_KEY"
+	EnvMasterKeyFile = "CAPIVARAFLOW_MASTER_KEY_FILE"
 )
 
-// ErrNoMasterKey means neither LLMFLOW_MASTER_KEY nor LLMFLOW_MASTER_KEY_FILE is set.
-var ErrNoMasterKey = errors.New(EnvMasterKey + " is not set: generate one with `llmflow keygen` and export it before starting llmflow")
+// ErrNoMasterKey means neither CAPIVARAFLOW_MASTER_KEY nor CAPIVARAFLOW_MASTER_KEY_FILE is set.
+var ErrNoMasterKey = errors.New(EnvMasterKey + " is not set: generate one with `capi keygen` and export it before starting capivaraflow")
 
 // ErrWrongMasterKey means the master key cannot open the data keys in the database.
 var ErrWrongMasterKey = errors.New(EnvMasterKey + " does not match the key this database was set up with")
@@ -75,8 +75,8 @@ func GenerateKey() string {
 	return base64.StdEncoding.EncodeToString(k)
 }
 
-// MasterKeyFromEnv reads the master key from LLMFLOW_MASTER_KEY or the file
-// named by LLMFLOW_MASTER_KEY_FILE.
+// MasterKeyFromEnv reads the master key from CAPIVARAFLOW_MASTER_KEY or the file
+// named by CAPIVARAFLOW_MASTER_KEY_FILE.
 func MasterKeyFromEnv() ([]byte, error) {
 	return ParseKey(os.Getenv(EnvMasterKey), os.Getenv(EnvMasterKeyFile), EnvMasterKey)
 }
@@ -99,7 +99,7 @@ func ParseKey(value, file, name string) ([]byte, error) {
 		return nil, fmt.Errorf("%s is not valid base64: %w", name, err)
 	}
 	if len(key) != 32 {
-		return nil, fmt.Errorf("%s must be 32 bytes, base64-encoded (use `llmflow keygen`)", name)
+		return nil, fmt.Errorf("%s must be 32 bytes, base64-encoded (use `capi keygen`)", name)
 	}
 	return key, nil
 }
@@ -125,7 +125,7 @@ func NewVault(masterKey []byte, store KeyStore) (*Vault, error) {
 }
 
 // wrapAAD binds a wrapped data key to its id and workspace.
-func wrapAAD(id, ws string) []byte { return []byte("llmflow-dek\x00" + id + "\x00" + ws) }
+func wrapAAD(id, ws string) []byte { return []byte("capivaraflow-dek\x00" + id + "\x00" + ws) }
 
 // Wrap seals a raw data key with the given master-key cipher.
 func Wrap(kek cipher.AEAD, id, ws string, raw []byte) ([]byte, error) {
@@ -208,7 +208,7 @@ func newKeyID() string {
 }
 
 // valueAAD binds a sealed value to its workspace, so it cannot be moved to another one.
-func valueAAD(ws string) []byte { return []byte("llmflow-secret\x00" + ws) }
+func valueAAD(ws string) []byte { return []byte("capivaraflow-secret\x00" + ws) }
 
 // Encrypt seals plain for workspace ws.
 // Format: magic | len(keyID) | keyID | nonce | ciphertext.

@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // triggerStateRow is what a polling trigger remembers between checks (the

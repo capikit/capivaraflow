@@ -6,7 +6,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func (r *workflowRow) toDomain() domain.Workflow {

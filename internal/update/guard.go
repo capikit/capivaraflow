@@ -29,7 +29,7 @@ func keepPrevious(target string) error {
 		return err
 	}
 	defer src.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".llmflow-previous-*")
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".capivaraflow-previous-*")
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func WaitHealthy(ctx context.Context, client *http.Client, url, version string, 
 			return nil
 		}
 	}
-	return fmt.Errorf("llmflow %s did not come up in %s: %w", version, wait, last)
+	return fmt.Errorf("capivaraflow %s did not come up in %s: %w", version, wait, last)
 }
 
 // Result is how the last update ended.

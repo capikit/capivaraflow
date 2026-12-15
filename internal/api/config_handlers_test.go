@@ -14,12 +14,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/runconfig"
-	"llmflow/internal/store"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/store"
 )
 
 // Applications and jobs that read connections: values never come back

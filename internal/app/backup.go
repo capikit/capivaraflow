@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"llmflow/internal/store"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/store"
+	"capivaraflow/internal/userdata"
 )
 
 // snapshots gives the backup manager consistent copies of the live SQLite

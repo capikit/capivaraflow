@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Flow is what the engine offers steps that steer the run itself: loops,

@@ -53,7 +53,7 @@ func (m *Manager) issue(ctx context.Context, name string, p Provider) (*tls.Cert
 	if err != nil {
 		return nil, fmt.Errorf("account key: %w", err)
 	}
-	client := &acme.Client{Key: key, DirectoryURL: m.Directory, UserAgent: "llmflow", HTTPClient: m.HTTPClient}
+	client := &acme.Client{Key: key, DirectoryURL: m.Directory, UserAgent: "capivaraflow", HTTPClient: m.HTTPClient}
 	acct := &acme.Account{}
 	if m.Email != "" {
 		acct.Contact = []string{"mailto:" + m.Email}

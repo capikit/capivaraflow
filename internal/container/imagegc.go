@@ -49,7 +49,7 @@ type PruneResult struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
-// ImagePruner is implemented by engines whose images llmflow collects.
+// ImagePruner is implemented by engines whose images capivaraflow collects.
 type ImagePruner interface {
 	PruneImages(ctx context.Context, p ImagePrune) (PruneResult, error)
 	// ImageDisk reports how full the disk holding the images is.

@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
 )
 
 // Invites: an instance administrator makes a link, hands it over however
@@ -101,7 +101,7 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many attempts; wait a minute")
 		return
 	}
-	if r.Header.Get("X-Requested-With") != "llmflow" {
+	if r.Header.Get("X-Requested-With") != "capivaraflow" {
 		writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
 		return
 	}

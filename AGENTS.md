@@ -1,11 +1,15 @@
 # AGENTS.md
 
 Guidance for AI coding agents (Claude, Codex, Gemini, local models…) working on
-**llmflow**. Read this first, then the docs it points to. Keep this file current:
+**capivaraflow**. Read this first, then the docs it points to. Keep this file current:
 when a change alters a rule, a command or the architecture, update this file and the
 matching page in `docs/` in the same commit.
 
-## What llmflow is
+## What capivaraflow is
+
+The product is **capivaraflow**; its command is **`capi`** (the binary is installed as
+`/opt/capivaraflow/bin/capivaraflow` and linked on the PATH as `capi`). Settings from the
+environment are `CAPIVARAFLOW_*`.
 
 A self-hosted, single-binary platform where an AI assistant builds and runs
 automations on a visual canvas. It aims to centralise three kinds of work in one tool:
@@ -56,22 +60,22 @@ is an integration reached through a Docker host connection. The vision and how e
 - **Learn from mature projects, write our own.** For the container engine and the
   infrastructure layer, read how Podman, Moby, runc, Buildah or Kubernetes/k3s solve a
   problem (their public source) before building it, then write our own version with only
-  what llmflow needs, the way k3s is Kubernetes with just the essentials. Understand the
+  what capivaraflow needs, the way k3s is Kubernetes with just the essentials. Understand the
   logic; never copy code.
-- **One way in for every feature: the REST API.** The interface, the CLI (`llmflow ctl`,
-  `llmflow infra`), YAML files (`ctl apply`/`export`), MCP and the assistant all go through
+- **One way in for every feature: the REST API.** The interface, the CLI (`capi ctl`,
+  `capi infra`), YAML files (`ctl apply`/`export`), MCP and the assistant all go through
   `/api/v1`, and the handlers call one service per area (`internal/infra.Manager` for
   infrastructure). Nothing may exist only in the interface: every field is in the REST API
   and in the YAML format (so `apply`/`export` round-trip it), and every action has a CLI
   command or is reachable with `apply`. Handlers never change state themselves; they
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
-  (served at `GET /api/v1/reference` and by `llmflow ctl api`); a test fails when one is missing.
+  (served at `GET /api/v1/reference` and by `capi ctl api`); a test fails when one is missing.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
-  AGPL, SSPL or BSL dependencies. llmflow itself is Apache-2.0 (`LICENSE`).
+  AGPL, SSPL or BSL dependencies. capivaraflow itself is Apache-2.0 (`LICENSE`).
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or
   internal ChatGPT APIs.
-- **The master key never touches disk through llmflow**. It comes only from
-  `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file`. Never add a
+- **The master key never touches disk through capivaraflow**. It comes only from
+  `CAPIVARAFLOW_MASTER_KEY`, `CAPIVARAFLOW_MASTER_KEY_FILE` or `--master-key-file`. Never add a
   fallback that generates or stores it. See [docs/security.md](docs/security.md).
 - **Single self-contained binary**, and it must keep working without external software
   (no Docker, no system libraries): optional integrations degrade gracefully.
@@ -89,7 +93,7 @@ is an integration reached through a Docker host connection. The vision and how e
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 - `README.md` holds three languages (English, Portuguese, Spanish, each a section
   reached from the links at the top): change the three together. It names no other
-  product (no container tools, chat apps, AI vendors or coding agents): say what llmflow
+  product (no container tools, chat apps, AI vendors or coding agents): say what capivaraflow
   does in plain words. Its screenshots (`docs/images/`) come from
   a demo server with made-up data, never from a real install.
 
@@ -97,13 +101,13 @@ is an integration reached through a Docker host connection. The vision and how e
 
 | Task | Command |
 |---|---|
-| Build everything | `make build` (frontend, then `dist/llmflow`) |
+| Build everything | `make build` (frontend, then `dist/capivaraflow`) |
 | Backend only | `make backend` |
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
-| Run | `LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen) ./dist/llmflow serve` (throwaway key: only for a scratch data dir) |
+| Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen) ./dist/capivaraflow serve` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
 | Publish a release | push a `vX.Y.Z` tag; `.github/workflows/release.yml` builds and publishes it |
@@ -116,9 +120,9 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user (create, invite), config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
-internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
+internal/ctl            `capi ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `capi infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
-internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
+internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
@@ -128,10 +132,10 @@ internal/modules        node modules: module.yaml (declarative HTTP or sandboxed
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): signature check and one common shape, for the trigger.git step
 internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
-internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
+internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
-internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
+internal/build          image build plans from a Dockerfile or capivaraflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
 internal/dnscert        HTTPS on a private network: a name at a DNS service (DuckDNS, deSEC) pointed at the server and a wildcard certificate proved through DNS (ACME DNS-01); internal/app/dnscert.go wires it (one port for HTTP and HTTPS)
@@ -151,8 +155,8 @@ internal/autodeploy     the manifests folder: YAML files applied through the API
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
 modules/                official node modules (one folder per module; see docs/modules.md)
-deploy/install.sh       installs the binary (/opt/llmflow/bin as root, ~/.llmflow/bin as a user); --server then runs `llmflow service install`
-internal/service        `llmflow service`: installs llmflow as a systemd service under /opt/llmflow (user, units, master key; idempotent) and starts/stops/uninstalls it
+deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi service install`
+internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on every push/PR) and releases (Linux amd64/arm64 binaries on v* tags)
 docs/                   documentation for humans and agents
 ```
@@ -164,7 +168,7 @@ docs/                   documentation for humans and agents
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
 - [docs/modules.md](docs/modules.md): node modules: the module.yaml format, installing, limits.
-- [docs/cli.md](docs/cli.md): `llmflow ctl` and the workflow YAML format.
+- [docs/cli.md](docs/cli.md): `capi ctl` and the workflow YAML format.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, visual identity, editor.

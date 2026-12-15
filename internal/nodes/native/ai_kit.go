@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/nodes"
 )
 
 // aiModelParams are the model settings every AI step shares with ai.llm.

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func (r *credentialRow) toDomain() domain.Credential {

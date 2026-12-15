@@ -17,7 +17,7 @@ describe('revisions', () => {
 		expect(revisionState({ state: 'failed' }).tone).toBe('bad');
 		expect(revisionState({ state: 'progressing' }).tone).toBe('busy');
 		expect(revisionState({ state: 'progressing' }, false).tone).toBe('off');
-		expect(revisionWho({ actor: 'system' })).toBe('llmflow');
+		expect(revisionWho({ actor: 'system' })).toBe('capivaraflow');
 		expect(revisionWho({ actor: 'u1', actorName: 'Ana' })).toBe('Ana');
 		expect(revisionWho({ actor: 'wf1' })).toBe('');
 	});

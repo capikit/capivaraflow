@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/oci"
 )
 
 // Limits of one fetched repository.
@@ -231,7 +231,7 @@ func gitFetch() nodes.Node {
 			}
 			vols, ok := eng.(volumeDirs)
 			if !ok {
-				return nil, errors.New("getting code into a volume needs llmflow's built-in container engine")
+				return nil, errors.New("getting code into a volume needs capivaraflow's built-in container engine")
 			}
 			if err := c.ClaimVolumes([]string{volume}); err != nil {
 				return nil, err

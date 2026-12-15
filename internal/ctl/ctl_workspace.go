@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // --- projects ------------------------------------------------------------------------
@@ -81,7 +81,7 @@ func (c *Client) findFolder(cmd *cobra.Command, projectID, ref string) (domain.F
 	case 1:
 		return hits[0], nil
 	case 0:
-		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: llmflow ctl folders --project %q)", ref, d.Project.Name, d.Project.Name)
+		return domain.Folder{}, fmt.Errorf("no folder %q in project %q (see: capi ctl folders --project %q)", ref, d.Project.Name, d.Project.Name)
 	}
 	var paths []string
 	for _, h := range hits {
@@ -96,11 +96,11 @@ func projectsCmd() *cobra.Command {
 		Use:     "projects",
 		Aliases: []string{"project"},
 		Short:   "List projects; show, create, rename and delete them",
-		Example: `  llmflow ctl projects
-  llmflow ctl projects get Billing
-  llmflow ctl projects create Billing --description "Invoices and payments"
-  llmflow ctl projects rename Billing Finance
-  llmflow ctl projects rm Finance --yes`,
+		Example: `  capi ctl projects
+  capi ctl projects get Billing
+  capi ctl projects create Billing --description "Invoices and payments"
+  capi ctl projects rename Billing Finance
+  capi ctl projects rm Finance --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"projects"}, map[string]string{"output": output})
@@ -116,7 +116,7 @@ func projectGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "get NAME",
 		Short:   "Show a project's folders and workflows",
-		Example: `  llmflow ctl projects get Billing`,
+		Example: `  capi ctl projects get Billing`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -171,7 +171,7 @@ func projectCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "create NAME",
 		Short:   "Create a project",
-		Example: `  llmflow ctl projects create Billing --description "Invoices and payments"`,
+		Example: `  capi ctl projects create Billing --description "Invoices and payments"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -212,7 +212,7 @@ func projectEditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "edit NAME",
 		Short:   "Change a project's name or description",
-		Example: `  llmflow ctl projects edit Billing --description "Invoices"`,
+		Example: `  capi ctl projects edit Billing --description "Invoices"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body := map[string]any{}
@@ -237,7 +237,7 @@ func projectRenameCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "rename NAME NEW-NAME",
 		Short:   "Rename a project",
-		Example: `  llmflow ctl projects rename Billing Finance`,
+		Example: `  capi ctl projects rename Billing Finance`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return patchProject(cmd, args[0], map[string]any{"name": args[1]}, "Renamed")
@@ -251,7 +251,7 @@ func projectRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete a project with its folders and workflows (a workspace keeps at least one)",
-		Example: `  llmflow ctl projects rm Old --yes`,
+		Example: `  capi ctl projects rm Old --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -286,13 +286,13 @@ func foldersCmd() *cobra.Command {
 		Short:   "List a project's folders; create, rename, move and delete them",
 		Long: `Folders organise a project's workflows. --project picks the project (default:
 the first). Folders are found by id, name or path ("Reports/Daily"). Move a
-workflow into a folder with: llmflow ctl workflows move NAME --folder FOLDER.`,
-		Example: `  llmflow ctl folders --project Billing
-  llmflow ctl folders create Reports --project Billing
-  llmflow ctl folders create Daily --parent Reports
-  llmflow ctl folders rename Reports/Daily Everyday
-  llmflow ctl folders move Reports/Everyday --root
-  llmflow ctl folders rm Everyday`,
+workflow into a folder with: capi ctl workflows move NAME --folder FOLDER.`,
+		Example: `  capi ctl folders --project Billing
+  capi ctl folders create Reports --project Billing
+  capi ctl folders create Daily --parent Reports
+  capi ctl folders rename Reports/Daily Everyday
+  capi ctl folders move Reports/Everyday --root
+  capi ctl folders rm Everyday`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -335,7 +335,7 @@ func folderCreateCmd(projectName *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "create NAME",
 		Short:   "Create a folder",
-		Example: `  llmflow ctl folders create Daily --parent Reports --project Billing`,
+		Example: `  capi ctl folders create Daily --parent Reports --project Billing`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -395,7 +395,7 @@ func folderRenameCmd(projectName *string) *cobra.Command {
 	return &cobra.Command{
 		Use:     "rename FOLDER NEW-NAME",
 		Short:   "Rename a folder",
-		Example: `  llmflow ctl folders rename Reports Monthly --project Billing`,
+		Example: `  capi ctl folders rename Reports Monthly --project Billing`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return patchFolder(cmd, *projectName, args[0], func(*Client, string) (map[string]any, error) {
@@ -411,8 +411,8 @@ func folderMoveCmd(projectName *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "move FOLDER",
 		Short: "Move a folder into another folder, or to the top of the project",
-		Example: `  llmflow ctl folders move Daily --parent Archive
-  llmflow ctl folders move Archive/Daily --root`,
+		Example: `  capi ctl folders move Daily --parent Archive
+  capi ctl folders move Archive/Daily --root`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if root == (parent != "") {
@@ -440,7 +440,7 @@ func folderRemoveCmd(projectName *string) *cobra.Command {
 		Use:     "rm FOLDER",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete an empty folder",
-		Example: `  llmflow ctl folders rm Reports/Old`,
+		Example: `  capi ctl folders rm Reports/Old`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -490,7 +490,7 @@ func (c *Client) credentialType(cmd *cobra.Command, name string) (credentialType
 			return t, nil
 		}
 	}
-	return credentialType{}, fmt.Errorf("no connection type %q (see: llmflow ctl connections types)", name)
+	return credentialType{}, fmt.Errorf("no connection type %q (see: capi ctl connections types)", name)
 }
 
 func (c *Client) findConnection(cmd *cobra.Command, ref string) (domain.Credential, error) {
@@ -511,7 +511,7 @@ func (c *Client) findConnection(cmd *cobra.Command, ref string) (domain.Credenti
 	case 1:
 		return hits[0], nil
 	case 0:
-		return domain.Credential{}, fmt.Errorf("no connection named %q (see: llmflow ctl connections)", ref)
+		return domain.Credential{}, fmt.Errorf("no connection named %q (see: capi ctl connections)", ref)
 	}
 	var ids []string
 	for _, h := range hits {
@@ -534,13 +534,13 @@ Give values with --set FIELD=VALUE, from a JSON or YAML file (--from-file,
 left out are asked for, secret ones without echo. --ask FIELD asks for one
 field. Prefer the file or the prompt for secrets: flags can stay in the shell
 history.`,
-		Example: `  llmflow ctl connections
-  llmflow ctl connections types
-  llmflow ctl connections create httpBearer --name "Billing API"        # asks for the token
-  llmflow ctl connections create httpBasic --name Jira --set user=bot --from-file jira-secret.yaml
-  pass show jira | llmflow ctl connections edit Jira --stdin-field password
-  llmflow ctl connections get "Billing API"
-  llmflow ctl connections rm Jira --yes`,
+		Example: `  capi ctl connections
+  capi ctl connections types
+  capi ctl connections create httpBearer --name "Billing API"        # asks for the token
+  capi ctl connections create httpBasic --name Jira --set user=bot --from-file jira-secret.yaml
+  pass show jira | capi ctl connections edit Jira --stdin-field password
+  capi ctl connections get "Billing API"
+  capi ctl connections rm Jira --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"connections"}, map[string]string{"output": output})
@@ -556,8 +556,8 @@ func connectionTypesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "types [TYPE]",
 		Short: "List connection types, or one type's fields (* secret, ! required)",
-		Example: `  llmflow ctl connections types
-  llmflow ctl connections types httpBasic`,
+		Example: `  capi ctl connections types
+  capi ctl connections types httpBasic`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -608,7 +608,7 @@ func connectionGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "get NAME",
 		Short:   "Show a connection's type and non-secret fields (secrets show as set or not)",
-		Example: `  llmflow ctl connections get "Billing API"`,
+		Example: `  capi ctl connections get "Billing API"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -646,15 +646,15 @@ func connectionSaveCmd(create bool) *cobra.Command {
 	var name, file, stdinField string
 	var sets, ask []string
 	use, short := "edit NAME", "Change a connection's name or fields (fields left out keep their value)"
-	example := `  llmflow ctl connections edit Jira --set user=bot2
-  llmflow ctl connections edit Jira --ask password
-  llmflow ctl connections edit Jira --name "Jira cloud"`
+	example := `  capi ctl connections edit Jira --set user=bot2
+  capi ctl connections edit Jira --ask password
+  capi ctl connections edit Jira --name "Jira cloud"`
 	if create {
-		use, short = "create TYPE", "Create a connection of a type (see: llmflow ctl connections types)"
-		example = `  llmflow ctl connections create httpBearer --name "Billing API"
-  llmflow ctl connections create httpBasic --name Jira --set user=bot --ask password
-  llmflow ctl connections create httpHeader --name X --from-file header.yaml
-  printf %s "$TOKEN" | llmflow ctl connections create httpBearer --name CI --stdin-field token`
+		use, short = "create TYPE", "Create a connection of a type (see: capi ctl connections types)"
+		example = `  capi ctl connections create httpBearer --name "Billing API"
+  capi ctl connections create httpBasic --name Jira --set user=bot --ask password
+  capi ctl connections create httpHeader --name X --from-file header.yaml
+  printf %s "$TOKEN" | capi ctl connections create httpBearer --name CI --stdin-field token`
 	}
 	cmd := &cobra.Command{
 		Use:     use,
@@ -728,7 +728,7 @@ func connectionSaveCmd(create bool) *cobra.Command {
 			}
 			for _, k := range toAsk {
 				if !known[k] {
-					return fmt.Errorf("type %s has no field %q (see: llmflow ctl connections types %s)", ct.Name, k, ct.Name)
+					return fmt.Errorf("type %s has no field %q (see: capi ctl connections types %s)", ct.Name, k, ct.Name)
 				}
 				label := labelOf(ct, k)
 				var v string
@@ -744,7 +744,7 @@ func connectionSaveCmd(create bool) *cobra.Command {
 			}
 			for k := range data {
 				if !known[k] {
-					return fmt.Errorf("type %s has no field %q (see: llmflow ctl connections types %s)", ct.Name, k, ct.Name)
+					return fmt.Errorf("type %s has no field %q (see: capi ctl connections types %s)", ct.Name, k, ct.Name)
 				}
 			}
 			if create {
@@ -801,7 +801,7 @@ func connectionRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete a connection (steps that use it stop working)",
-		Example: `  llmflow ctl connections rm Jira --yes`,
+		Example: `  capi ctl connections rm Jira --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -849,7 +849,7 @@ func (c *Client) findProvider(cmd *cobra.Command, ref string) (providerView, err
 			return p, nil
 		}
 	}
-	return providerView{}, fmt.Errorf("no AI provider named %q (see: llmflow ctl providers)", ref)
+	return providerView{}, fmt.Errorf("no AI provider named %q (see: capi ctl providers)", ref)
 }
 
 func providersCmd() *cobra.Command {
@@ -862,12 +862,12 @@ func providersCmd() *cobra.Command {
 key is read from a file, standard input or a prompt without echo, and never
 printed. Providers set by the server's environment (FROM ENV) cannot be
 changed here.`,
-		Example: `  llmflow ctl providers
-  llmflow ctl providers kinds
-  llmflow ctl providers create anthropic --model claude-opus-5-5     # asks for the key
-  llmflow ctl providers create ollama --base-url http://gpu:11434
-  llmflow ctl providers models Claude
-  llmflow ctl providers rm Claude --yes`,
+		Example: `  capi ctl providers
+  capi ctl providers kinds
+  capi ctl providers create anthropic --model claude-opus-5-5     # asks for the key
+  capi ctl providers create ollama --base-url http://gpu:11434
+  capi ctl providers models Claude
+  capi ctl providers rm Claude --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -906,7 +906,7 @@ func providerKindsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "kinds",
 		Short:   "List the kinds of provider and what each needs",
-		Example: `  llmflow ctl providers kinds`,
+		Example: `  capi ctl providers kinds`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -934,14 +934,14 @@ func providerSaveCmd(create bool) *cobra.Command {
 	var name, baseURL, model, keyFile string
 	var askKey bool
 	use, short := "edit NAME", "Change a provider's name, address, default model or API key"
-	example := `  llmflow ctl providers edit Claude --model claude-sonnet-5-5
-  llmflow ctl providers edit Claude --ask-key
-  llmflow ctl providers edit Claude --api-key-file ~/.secrets/anthropic`
+	example := `  capi ctl providers edit Claude --model claude-sonnet-5-5
+  capi ctl providers edit Claude --ask-key
+  capi ctl providers edit Claude --api-key-file ~/.secrets/anthropic`
 	if create {
-		use, short = "create KIND", "Add an AI provider (see: llmflow ctl providers kinds)"
-		example = `  llmflow ctl providers create anthropic --name Claude
-  printf %s "$OPENAI_KEY" | llmflow ctl providers create openai --api-key-file -
-  llmflow ctl providers create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
+		use, short = "create KIND", "Add an AI provider (see: capi ctl providers kinds)"
+		example = `  capi ctl providers create anthropic --name Claude
+  printf %s "$OPENAI_KEY" | capi ctl providers create openai --api-key-file -
+  capi ctl providers create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
 	}
 	cmd := &cobra.Command{
 		Use:     use,
@@ -1032,7 +1032,7 @@ func providerModelsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "models NAME",
 		Short:   "List the models a provider offers",
-		Example: `  llmflow ctl providers models Claude`,
+		Example: `  capi ctl providers models Claude`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1076,7 +1076,7 @@ func providerRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Remove an AI provider and its saved key",
-		Example: `  llmflow ctl providers rm Claude --yes`,
+		Example: `  capi ctl providers rm Claude --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1116,7 +1116,7 @@ func (c *Client) findMember(cmd *cobra.Command, ref string) (domain.Member, erro
 			return m, nil
 		}
 	}
-	return domain.Member{}, fmt.Errorf("no member %q (see: llmflow ctl members)", ref)
+	return domain.Member{}, fmt.Errorf("no member %q (see: capi ctl members)", ref)
 }
 
 func membersCmd() *cobra.Command {
@@ -1127,11 +1127,11 @@ func membersCmd() *cobra.Command {
 		Short:   "List the workspace's members; add them, change their role, remove them",
 		Long: `Roles: admin (everything but owning), editor (workflows, tables, apps,
 infrastructure), viewer (read only). The account must exist first (an
-administrator creates it in the panel or with llmflow user on the server).`,
-		Example: `  llmflow ctl members
-  llmflow ctl members add ana@example.com --role editor
-  llmflow ctl members set-role ana@example.com viewer
-  llmflow ctl members rm ana@example.com`,
+administrator creates it in the panel or with capivaraflow user on the server).`,
+		Example: `  capi ctl members
+  capi ctl members add ana@example.com --role editor
+  capi ctl members set-role ana@example.com viewer
+  capi ctl members rm ana@example.com`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1159,7 +1159,7 @@ administrator creates it in the panel or with llmflow user on the server).`,
 	add := &cobra.Command{
 		Use:     "add EMAIL",
 		Short:   "Add an existing account to the workspace",
-		Example: `  llmflow ctl members add ana@example.com --role editor`,
+		Example: `  capi ctl members add ana@example.com --role editor`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1177,7 +1177,7 @@ administrator creates it in the panel or with llmflow user on the server).`,
 	setRole := &cobra.Command{
 		Use:     "set-role MEMBER ROLE",
 		Short:   "Change a member's role (admin, editor or viewer)",
-		Example: `  llmflow ctl members set-role ana@example.com viewer`,
+		Example: `  capi ctl members set-role ana@example.com viewer`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1200,7 +1200,7 @@ administrator creates it in the panel or with llmflow user on the server).`,
 		Use:     "rm MEMBER",
 		Aliases: []string{"remove"},
 		Short:   "Remove a member from the workspace (the account stays)",
-		Example: `  llmflow ctl members rm ana@example.com --yes`,
+		Example: `  capi ctl members rm ana@example.com --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1238,7 +1238,7 @@ func keysCmd() *cobra.Command {
 key is kept by the server. An API key cannot create or revoke keys: that
 needs a person signed in to the panel (Settings > API keys), so a leaked key
 cannot mint more.`,
-		Example: `  llmflow ctl keys`,
+		Example: `  capi ctl keys`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1283,7 +1283,7 @@ func modulesCmd() *cobra.Command {
 Installing and removing one needs an instance administrator signed in to the
 panel (Settings > Modules); an API key cannot, so a leaked key cannot add
 code to the server.`,
-		Example: `  llmflow ctl modules`,
+		Example: `  capi ctl modules`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1324,9 +1324,9 @@ func workspacesCmd() *cobra.Command {
 		Use:     "workspaces",
 		Aliases: []string{"workspace", "ws"},
 		Short:   "List your workspaces (* is the one in use); create one",
-		Example: `  llmflow ctl workspaces
-  llmflow ctl workspaces create Marketing
-  llmflow ctl login --server URL --workspace Marketing   # switch`,
+		Example: `  capi ctl workspaces
+  capi ctl workspaces create Marketing
+  capi ctl login --server URL --workspace Marketing   # switch`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1354,7 +1354,7 @@ func workspacesCmd() *cobra.Command {
 	cmd.AddCommand(&cobra.Command{
 		Use:     "create NAME",
 		Short:   "Create a workspace (you own it)",
-		Example: `  llmflow ctl workspaces create Marketing`,
+		Example: `  capi ctl workspaces create Marketing`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1365,7 +1365,7 @@ func workspacesCmd() *cobra.Command {
 			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
 				return err
 			}
-			fmt.Printf("Created workspace %q (%s). Switch to it with: llmflow ctl login --server %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
+			fmt.Printf("Created workspace %q (%s). Switch to it with: capi ctl login --server %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
 			return nil
 		},
 	})
@@ -1379,8 +1379,8 @@ func usersCmd() *cobra.Command {
 		Aliases: []string{"user"},
 		Short:   "List the server's accounts (instance administrators)",
 		Long: `Lists every account of the server; only instance administrators may. Accounts
-are created in the panel, or on the server itself with "llmflow user".`,
-		Example: `  llmflow ctl users`,
+are created in the panel, or on the server itself with "capi user".`,
+		Example: `  capi ctl users`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1409,10 +1409,10 @@ func auditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Show the workspace's activity log (admins)",
-		Example: `  llmflow ctl audit --limit 20
-  llmflow ctl audit --action credential. -o json
-  llmflow ctl audit --workflow "Daily report"
-  llmflow ctl audit -o csv > audit.csv`,
+		Example: `  capi ctl audit --limit 20
+  capi ctl audit --action credential. -o json
+  capi ctl audit --workflow "Daily report"
+  capi ctl audit -o csv > audit.csv`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1486,7 +1486,7 @@ func whoamiCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "whoami",
 		Short:   "Show the account, server and workspace this login uses",
-		Example: `  llmflow ctl whoami`,
+		Example: `  capi ctl whoami`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

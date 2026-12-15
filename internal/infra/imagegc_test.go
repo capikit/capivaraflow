@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/orchestrator"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/orchestrator"
 )
 
 // fakeEngine implements what usage and image collection need; any other

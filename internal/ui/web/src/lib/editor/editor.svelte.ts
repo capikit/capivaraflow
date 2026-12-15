@@ -47,10 +47,10 @@ export class Editor {
 	agentError = $state('');
 	/** Why the provider failed (llm.Problem), '' when the failure is something else. */
 	agentWhy = $state('');
-	mode = $state<AgentMode>((localStorage.getItem('llmflow.mode') as AgentMode) || 'auto');
-	providerId = $state(localStorage.getItem('llmflow.provider') || '');
-	model = $state(localStorage.getItem('llmflow.model') || '');
-	effort = $state<AgentEffort>((localStorage.getItem('llmflow.effort') as AgentEffort) || '');
+	mode = $state<AgentMode>((localStorage.getItem('capivaraflow.mode') as AgentMode) || 'auto');
+	providerId = $state(localStorage.getItem('capivaraflow.provider') || '');
+	model = $state(localStorage.getItem('capivaraflow.model') || '');
+	effort = $state<AgentEffort>((localStorage.getItem('capivaraflow.effort') as AgentEffort) || '');
 	/** How full the selected model's context window is. */
 	context = $state<ContextInfo | null>(null);
 	/** The provider failed and the assistant waits to try again (until is a Date.now() time). */
@@ -59,7 +59,7 @@ export class Editor {
 	compacting = $state(false);
 	/** Provider per subagent role; a missing role uses the assistant's. */
 	subagentModels = $state<Record<string, { providerId: string; model: string }>>(
-		JSON.parse(localStorage.getItem('llmflow.subagents') || '{}')
+		JSON.parse(localStorage.getItem('capivaraflow.subagents') || '{}')
 	);
 	/** Live subagent activity, keyed by the delegate_task call id. */
 	subagents = $state<Record<string, SubagentRecord>>({});
@@ -119,7 +119,7 @@ export class Editor {
 	// for this browser tab. If the flow changed while away (the assistant, a
 	// teammate), the graph as it was left becomes one more undo step.
 	private get historyKey() {
-		return 'llmflow.history.' + this.id;
+		return 'capivaraflow.history.' + this.id;
 	}
 	saveHistory() {
 		const data = JSON.stringify({ past: this.past.slice(-50), future: this.future.slice(-50), left: this.snapshot() });
@@ -127,7 +127,7 @@ export class Editor {
 			sessionStorage.setItem(this.historyKey, data);
 		} catch {
 			// Storage full: keep only this workflow's history.
-			for (const k of Object.keys(sessionStorage)) if (k.startsWith('llmflow.history.')) sessionStorage.removeItem(k);
+			for (const k of Object.keys(sessionStorage)) if (k.startsWith('capivaraflow.history.')) sessionStorage.removeItem(k);
 			try {
 				sessionStorage.setItem(this.historyKey, data);
 			} catch {
@@ -532,7 +532,7 @@ export class Editor {
 		await this.save();
 		this.agentError = '';
 		this.agentWhy = '';
-		localStorage.setItem('llmflow.mode', this.mode);
+		localStorage.setItem('capivaraflow.mode', this.mode);
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
 				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,

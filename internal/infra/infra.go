@@ -13,15 +13,15 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/jobs"
-	"llmflow/internal/manifest"
-	"llmflow/internal/orchestrator"
-	"llmflow/internal/routing"
-	"llmflow/internal/runconfig"
-	"llmflow/internal/store"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/jobs"
+	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/routing"
+	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/store"
 )
 
 // ErrUnavailable means the server cannot run containers.
@@ -120,7 +120,7 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	switch {
 	case rt.Panel:
 		if rt.WorkspaceID != domain.SystemWorkspaceID {
-			return rt, domain.Invalid("panel", "only the system workspace has the route of llmflow's panel")
+			return rt, domain.Invalid("panel", "only the system workspace has the route of capivaraflow's panel")
 		}
 	case rt.Service != "":
 		if _, err := m.Store.Service(ctx, rt.WorkspaceID, rt.Service); err != nil {
@@ -147,13 +147,13 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 
 // routeFree refuses an address another workspace already answers (a domain
 // belongs to the first workspace that routed it; the answer never says whose
-// it is) and the addresses of llmflow itself.
+// it is) and the addresses of capivaraflow itself.
 func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 	if err := rt.Normalize(); err != nil {
 		return err
 	}
 	if rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
-		msg := rt.Host + " is an address of llmflow itself; use a domain of your own"
+		msg := rt.Host + " is an address of capivaraflow itself; use a domain of your own"
 		if !routing.OwnHost(rt.Host) {
 			msg += ", or a name under it like shop." + rt.Host
 		}
@@ -432,7 +432,7 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 			to = "app " + r.App
 		}
 		if r.Panel {
-			to = "llmflow's panel"
+			to = "capivaraflow's panel"
 		}
 		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: r.Host + " " + r.Path + " → " + to})
 	}
@@ -497,11 +497,11 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
 	c := Check{URL: "http://" + host + full}
 	if rt.Panel {
-		c.Status, c.Note = http.StatusOK, "llmflow's own panel answers at this address"
+		c.Status, c.Note = http.StatusOK, "capivaraflow's own panel answers at this address"
 		return c, nil
 	}
 	if rt.App != "" {
-		c.Status, c.Note = http.StatusOK, "llmflow serves the app "+rt.App+" at this address"
+		c.Status, c.Note = http.StatusOK, "capivaraflow serves the app "+rt.App+" at this address"
 		return c, nil
 	}
 	if m.Routes == nil {

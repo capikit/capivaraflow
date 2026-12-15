@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Retry delays after a failed request. The CA allows only a few failed
@@ -53,7 +53,7 @@ type Status struct {
 	// address. False usually means the network's router drops public names
 	// that point at private addresses.
 	Resolves *bool `json:"resolves,omitempty"`
-	// URLs are the addresses llmflow answers at with this certificate.
+	// URLs are the addresses capivaraflow answers at with this certificate.
 	URLs []string `json:"urls,omitempty"`
 	// Detected is the server's own address on its network.
 	Detected string `json:"detected,omitempty"`
@@ -71,7 +71,7 @@ type Manager struct {
 	Persist func(ctx context.Context, set *Settings) error
 	// OnChange hears when the name or the certificate changed.
 	OnChange func()
-	// URLs lists the addresses llmflow answers at for the name.
+	// URLs lists the addresses capivaraflow answers at for the name.
 	URLs func(domain string) []string
 
 	// Replaced in tests.

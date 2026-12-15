@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type routes []domain.Route
@@ -28,7 +28,7 @@ func TestRouter(t *testing.T) {
 		io.WriteString(w, "backend "+r.URL.Path+" host="+r.Host)
 	}))
 	defer backend.Close()
-	llmflow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "llmflow "+r.URL.Path) })
+	capivaraflow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "capivaraflow "+r.URL.Path) })
 
 	rr := New(routes{
 		{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
@@ -38,14 +38,14 @@ func TestRouter(t *testing.T) {
 	if err := rr.Reload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	h := rr.Wrap(llmflow)
+	h := rr.Wrap(capivaraflow)
 	for _, c := range []struct{ host, path, want string }{
 		{"shop.example.com", "/cart", "backend /cart host=shop.example.com"},
 		{"shop.example.com:8443", "/api/items", "backend /items host=shop.example.com:8443"},
-		{"other.example.com", "/cart", "llmflow /cart"},
-		{"other.example.com", "/apps/landing", "llmflow /apps/landing"},
-		{"other.example.com", "/promotion", "llmflow /promotion"},
-		{"other.example.com", "/promo/a", "llmflow /promo/a"},
+		{"other.example.com", "/cart", "capivaraflow /cart"},
+		{"other.example.com", "/apps/landing", "capivaraflow /apps/landing"},
+		{"other.example.com", "/promotion", "capivaraflow /promotion"},
+		{"other.example.com", "/promo/a", "capivaraflow /promo/a"},
 	} {
 		req := httptest.NewRequest("GET", "http://"+c.host+c.path, nil)
 		w := httptest.NewRecorder()

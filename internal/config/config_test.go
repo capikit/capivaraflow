@@ -11,45 +11,45 @@ func TestACMEConfig(t *testing.T) {
 	if c := Load(v); c.ACMEEnabled || c.HTTPAddr != "" || c.HTTPSAddr != "" || c.ACMEDirectory == "" {
 		t.Fatalf("defaults: %+v", c)
 	}
-	t.Setenv("LLMFLOW_ACME_ENABLED", "true")
-	t.Setenv("LLMFLOW_PUBLIC_HOST", "Flow.Example.com.")
+	t.Setenv("CAPIVARAFLOW_ACME_ENABLED", "true")
+	t.Setenv("CAPIVARAFLOW_PUBLIC_HOST", "Flow.Example.com.")
 	c := Load(New())
 	if !c.ACMEEnabled || c.HTTPAddr != ":80" || c.HTTPSAddr != ":443" || c.PublicHost != "flow.example.com" {
 		t.Fatalf("acme on: %+v", c)
 	}
-	t.Setenv("LLMFLOW_HTTPS_ADDR", ":8443")
+	t.Setenv("CAPIVARAFLOW_HTTPS_ADDR", ":8443")
 	if c := Load(New()); c.HTTPSAddr != ":8443" || c.HTTPAddr != "" {
 		t.Fatalf("an explicit listener keeps the other off: %+v", c)
 	}
 }
 
-// Running ./llmflow from its own folder must not read the binary as config.
-func TestReadFileIgnoresBinaryNamedLlmflow(t *testing.T) {
+// Running ./capivaraflow from its own folder must not read the binary as config.
+func TestReadFileIgnoresBinaryNamedCapivaraflow(t *testing.T) {
 	dir := t.TempDir()
 	wd, _ := os.Getwd()
 	t.Cleanup(func() { os.Chdir(wd) })
 	os.Chdir(dir)
-	os.WriteFile(filepath.Join(dir, "llmflow"), []byte("\x7fELF\x00\x01binary"), 0o755)
+	os.WriteFile(filepath.Join(dir, "capivaraflow"), []byte("\x7fELF\x00\x01binary"), 0o755)
 	v := New()
 	if err := ReadFile(v, ""); err != nil {
 		t.Fatalf("binary was read as config: %v", err)
 	}
-	os.WriteFile(filepath.Join(dir, "llmflow.yaml"), []byte("port: \"9999\"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "capivaraflow.yaml"), []byte("port: \"9999\"\n"), 0o644)
 	v = New()
 	if err := ReadFile(v, ""); err != nil || v.GetString("port") != "9999" {
-		t.Fatalf("llmflow.yaml not read: %v %q", err, v.GetString("port"))
+		t.Fatalf("capivaraflow.yaml not read: %v %q", err, v.GetString("port"))
 	}
 }
 
-// llmflow.example.yaml in the repository is generated; it must match the code.
+// capivaraflow.example.yaml in the repository is generated; it must match the code.
 func TestExampleFileIsCurrent(t *testing.T) {
 	want := Example()
-	got, err := os.ReadFile("../../llmflow.example.yaml")
+	got, err := os.ReadFile("../../capivaraflow.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Fatal("llmflow.example.yaml is out of date: run `go run . config example > llmflow.example.yaml`")
+		t.Fatal("capivaraflow.example.yaml is out of date: run `go run . config example > capivaraflow.example.yaml`")
 	}
 	if probs := Validate(want); len(probs) > 0 {
 		t.Fatalf("the example does not validate: %v", probs)

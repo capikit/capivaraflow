@@ -1,8 +1,8 @@
 # Node modules
 
-llmflow keeps a small core of steps compiled into the binary (triggers, logic, code,
+capivaraflow keeps a small core of steps compiled into the binary (triggers, logic, code,
 HTTP, tables, AI, SSH, containers, jobs) and gets everything else from **modules**:
-folders with a `module.yaml`, installed while llmflow runs, without rebuilding it.
+folders with a `module.yaml`, installed while capivaraflow runs, without rebuilding it.
 Most integrations only call a web API with a secret, so most modules are a YAML file
 and nothing else.
 
@@ -98,7 +98,7 @@ function execute(input) {
 }
 ```
 
-The script runs once per item in llmflow's JavaScript engine. It sees only `input`,
+The script runs once per item in capivaraflow's JavaScript engine. It sees only `input`,
 `http.request({method, url, headers, query, body})` and `console.log` (written to the
 execution log). It has no file, process, network or workflow access beyond that. It
 stops after 5 minutes.
@@ -110,7 +110,7 @@ These apply to declarative steps and scripts alike:
 - Requests go only to the module's `hosts`. Redirects elsewhere are refused.
 - Requests must use HTTPS. Plain HTTP is allowed only for `localhost` and `127.0.0.1`, while developing.
 - Each request has 60 seconds and at most 8 MB of answer.
-- A module's id cannot be a prefix of llmflow's own steps (`http`, `table`, `docker`...).
+- A module's id cannot be a prefix of capivaraflow's own steps (`http`, `table`, `docker`...).
 - Its step types are always `<module>.<type>`, so two modules never collide.
 
 ## Icons

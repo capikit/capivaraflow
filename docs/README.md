@@ -1,4 +1,4 @@
-# llmflow documentation
+# capivaraflow documentation
 
 Written for engineers and AI agents who are new to the project. Start with
 [AGENTS.md](../AGENTS.md) for the rules.

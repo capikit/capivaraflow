@@ -6,13 +6,13 @@ import (
 	"os"
 	"slices"
 
-	"llmflow/internal/build"
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
-	"llmflow/internal/oci"
-	"llmflow/internal/runconfig"
-	"llmflow/internal/store"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/oci"
+	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/store"
 )
 
 // imageBuilder builds image definitions on the built-in engine.
@@ -82,7 +82,7 @@ func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noC
 }
 
 // builderFor returns an image builder when the engine can build (the
-// built-in one; Docker builds are not driven by llmflow).
+// built-in one; Docker builds are not driven by capivaraflow).
 func builderFor(engine container.Engine, st *store.Store, cfg *runconfig.Resolver) infra.ImageBuilder {
 	if n, ok := engine.(*container.Native); ok && n != nil {
 		return imageBuilder{engine: n, store: st, config: cfg}

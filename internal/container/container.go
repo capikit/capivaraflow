@@ -1,5 +1,5 @@
-// Package container runs containers for llmflow. Engine is what the rest of
-// llmflow uses; the built-in engine (Linux namespaces, overlayfs, cgroups v2,
+// Package container runs containers for capivaraflow. Engine is what the rest of
+// capivaraflow uses; the built-in engine (Linux namespaces, overlayfs, cgroups v2,
 // images pulled by internal/oci) needs no Docker, root or other software, and
 // a Docker engine is available as an alternative.
 package container
@@ -14,28 +14,28 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/oci"
+	"capivaraflow/internal/oci"
 )
 
-// Labels llmflow puts on its containers.
+// Labels capivaraflow puts on its containers.
 const (
-	LabelManaged   = "io.llmflow.managed"
-	LabelWorkspace = "io.llmflow.workspace"
-	LabelWorkflow  = "io.llmflow.workflow"
-	LabelSpec      = "io.llmflow.spec"
-	LabelRole      = "io.llmflow.role"
+	LabelManaged   = "io.capivaraflow.managed"
+	LabelWorkspace = "io.capivaraflow.workspace"
+	LabelWorkflow  = "io.capivaraflow.workflow"
+	LabelSpec      = "io.capivaraflow.spec"
+	LabelRole      = "io.capivaraflow.role"
 )
 
 // Network modes.
 const (
 	// NetworkNone isolates the container: only loopback, no outbound access;
-	// published ports are forwarded in by llmflow.
+	// published ports are forwarded in by capivaraflow.
 	NetworkNone = "none"
 	// NetworkHost shares the host's network: outbound access works and the
 	// container listens directly on host ports.
 	NetworkHost = "host"
 	// BuildNetwork is the private network image builds run on.
-	BuildNetwork = "llmflow-build"
+	BuildNetwork = "capivaraflow-build"
 	// Any other value names a private network: containers on it reach each
 	// other by name, and the internet through the server, without sharing
 	// the server's own ports.
@@ -102,10 +102,10 @@ const SystemWorkspace = "system"
 
 // HostAccess refuses, for a container of an ordinary workspace, what reaches
 // the server itself: a server folder mounted in it (the container's root is
-// the llmflow user there, so it reads llmflow's own database and every other
-// workspace's files) and the server's network (llmflow's API and every port
+// the capivaraflow user there, so it reads capivaraflow's own database and every other
+// workspace's files) and the server's network (capivaraflow's API and every port
 // on 127.0.0.1). Only the system workspace, whose members administer the
-// server, runs such containers. Containers llmflow starts for itself (image
+// server, runs such containers. Containers capivaraflow starts for itself (image
 // builds) carry no workspace.
 func (s Spec) HostAccess() error {
 	ws := s.Labels[LabelWorkspace]
@@ -338,7 +338,7 @@ type VolumeInfo struct {
 // ErrVolumeInUse means a container still mounts the volume.
 var ErrVolumeInUse = errors.New("a container still uses this volume")
 
-// VolumeFiles is implemented by engines whose volumes llmflow can read, so
+// VolumeFiles is implemented by engines whose volumes capivaraflow can read, so
 // apps can show files that jobs wrote.
 type VolumeFiles interface {
 	// OpenVolumeFile opens a file inside a named volume; the path cannot

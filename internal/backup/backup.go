@@ -1,10 +1,10 @@
-// Package backup makes and restores copies of a whole llmflow server: its
+// Package backup makes and restores copies of a whole capivaraflow server: its
 // database, the users' own tables, named volumes, certificates and installed
 // modules, in one .tar.gz.
 //
 // It follows how k3s snapshots its datastore (etcd-snapshot: on a schedule,
 // the newest N kept, restored with the server stopped), reduced to what
-// llmflow keeps on disk. Images are left out: they are pulled or built again
+// capivaraflow keeps on disk. Images are left out: they are pulled or built again
 // from their definitions. The master key is never in a backup; a restore needs
 // the same key to open the vault.
 package backup
@@ -29,7 +29,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Format is the version of the archive layout.
@@ -38,7 +38,7 @@ const Format = 1
 // Manifest describes a backup; it is the archive's first entry.
 type Manifest struct {
 	Format  int       `json:"format"`
-	Version string    `json:"version"` // llmflow version that made it
+	Version string    `json:"version"` // capivaraflow version that made it
 	Created time.Time `json:"created"`
 	Trigger string    `json:"trigger"` // schedule | manual | update
 	// Database is "included" (SQLite) or "external" (Postgres, MySQL: back it
@@ -59,7 +59,7 @@ type Info struct {
 
 // Snapshotter writes consistent copies of live SQLite databases.
 type Snapshotter interface {
-	// Database copies llmflow's own database to dst (SQLite only).
+	// Database copies capivaraflow's own database to dst (SQLite only).
 	Database(ctx context.Context, dst string) error
 	// Workspaces lists the users' data files; Workspace copies one.
 	Workspaces() ([]string, error)
@@ -134,7 +134,7 @@ func (m *Manager) Begin(trigger string, done func(Info, error)) error {
 	return nil
 }
 
-var nameRe = regexp.MustCompile(`^llmflow-\d{8}-\d{6}(-\d+)?\.tar\.gz$`)
+var nameRe = regexp.MustCompile(`^capivaraflow-\d{8}-\d{6}(-\d+)?\.tar\.gz$`)
 
 // ValidName tells whether name is a backup file name this package makes.
 func ValidName(name string) bool { return nameRe.MatchString(name) }
@@ -177,9 +177,9 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 		return Info{}, err
 	}
 	now := time.Now()
-	name := "llmflow-" + now.Format("20060102-150405") + ".tar.gz"
+	name := "capivaraflow-" + now.Format("20060102-150405") + ".tar.gz"
 	for i := 2; fileExists(filepath.Join(m.Dir, name)); i++ {
-		name = fmt.Sprintf("llmflow-%s-%d.tar.gz", now.Format("20060102-150405"), i)
+		name = fmt.Sprintf("capivaraflow-%s-%d.tar.gz", now.Format("20060102-150405"), i)
 	}
 	// Database copies are staged next to the backups (same disk, removed after).
 	stage, err := os.MkdirTemp(m.Dir, ".stage-")
@@ -190,7 +190,7 @@ func (m *Manager) create(ctx context.Context, trigger string) (Info, error) {
 
 	man := Manifest{Format: Format, Version: m.Version, Created: now.UTC(), Trigger: trigger, Driver: m.Driver, Database: "external"}
 	if m.Driver == "sqlite" {
-		if err := m.Snap.Database(ctx, filepath.Join(stage, "llmflow.db")); err != nil {
+		if err := m.Snap.Database(ctx, filepath.Join(stage, "capivaraflow.db")); err != nil {
 			return Info{}, fmt.Errorf("copying the database: %w", err)
 		}
 		man.Database = "included"
@@ -537,19 +537,19 @@ func ReadManifest(file string) (*Manifest, error) {
 	defer f.Close()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		return nil, fmt.Errorf("not a llmflow backup: %w", err)
+		return nil, fmt.Errorf("not a capivaraflow backup: %w", err)
 	}
 	tr := tar.NewReader(gz)
 	hdr, err := tr.Next()
 	if err != nil || hdr.Name != "manifest.json" {
-		return nil, errors.New("not a llmflow backup: no manifest")
+		return nil, errors.New("not a capivaraflow backup: no manifest")
 	}
 	var man Manifest
 	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&man); err != nil {
-		return nil, fmt.Errorf("not a llmflow backup: %w", err)
+		return nil, fmt.Errorf("not a capivaraflow backup: %w", err)
 	}
 	if man.Format < 1 || man.Format > Format {
-		return nil, fmt.Errorf("backup format %d is not supported by this version (up to %d): update llmflow first", man.Format, Format)
+		return nil, fmt.Errorf("backup format %d is not supported by this version (up to %d): update capivaraflow first", man.Format, Format)
 	}
 	return &man, nil
 }

@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"sort"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // Models often write a key/value parameter as an object ({"dolar": "..."})

@@ -32,14 +32,14 @@ type usageReport struct {
 // containers use now, like "kubectl top". CPU is in percent of one core.
 func topCmd(apps bool) *cobra.Command {
 	var output string
-	what, example := "container", "  llmflow infra containers top"
+	what, example := "container", "  capi infra containers top"
 	if apps {
-		what, example = "application (its copies summed)", "  llmflow infra apps top\n  llmflow infra apps top -o json"
+		what, example = "application (its copies summed)", "  capi infra apps top\n  capi infra apps top -o json"
 	}
 	cmd := &cobra.Command{
 		Use:     "top",
 		Short:   "Show the CPU and memory each running " + what + " uses",
-		Long:    "Shows what each running " + what + " uses now: CPU in percent of one core (200% is two cores busy) and memory in use, with the limit when one is set. It needs cgroups delegated to llmflow (or the Docker engine).",
+		Long:    "Shows what each running " + what + " uses now: CPU in percent of one core (200% is two cores busy) and memory in use, with the limit when one is set. It needs cgroups delegated to capivaraflow (or the Docker engine).",
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -106,7 +106,7 @@ func imagePruneCmd() *cobra.Command {
 		Long: `Removes every image no container uses and no application, job or image
 definition of any workspace names. The server also does this on its own when
 the disk fills up (containers.image_gc_high), least recently used first.`,
-		Example: `  llmflow infra images prune`,
+		Example: `  capi infra images prune`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Infrastructure events: what the system did to applications, jobs and

@@ -45,7 +45,7 @@
 			: '';
 </script>
 
-<svelte:head><title>{t('History')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('History')} · capivaraflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">

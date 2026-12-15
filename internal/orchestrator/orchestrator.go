@@ -1,4 +1,4 @@
-// Package orchestrator keeps services in their desired state on llmflow's
+// Package orchestrator keeps services in their desired state on capivaraflow's
 // container engine, like a small Kubernetes control loop: it starts missing
 // replicas, restarts failed ones with backoff, replaces outdated ones one at a
 // time, removes what is no longer wanted, and listens on each service port,
@@ -18,14 +18,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/runconfig"
 )
 
 // LabelService marks a service's containers.
-const LabelService = "io.llmflow.service"
+const LabelService = "io.capivaraflow.service"
 
 // MinReady is how long a replica must keep running before it counts as
 // ready, so one that crashes right after starting is never reported ready.

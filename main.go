@@ -1,12 +1,12 @@
-// Command llmflow is a single self-contained binary that serves the REST
+// Command capivaraflow is a single self-contained binary that serves the REST
 // API, the web interface, the scheduler and the workflow workers.
 package main
 
 import (
 	"os"
 
-	"llmflow/internal/cli"
-	"llmflow/internal/container"
+	"capivaraflow/internal/cli"
+	"capivaraflow/internal/container"
 )
 
 func main() {

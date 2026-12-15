@@ -10,7 +10,7 @@ import (
 
 // tunFile is the container's eth0, kept open by init for the container's
 // whole life: the device exists while a descriptor does, and the engine
-// asks for it again when llmflow restarts.
+// asks for it again when capivaraflow restarts.
 var tunFile *os.File
 
 const (

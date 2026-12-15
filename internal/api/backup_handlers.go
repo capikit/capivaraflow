@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/backup"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/backup"
+	"capivaraflow/internal/domain"
 )
 
 // Backups of the whole server belong to instance administrators: a backup

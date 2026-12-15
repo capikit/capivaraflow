@@ -183,7 +183,7 @@ func TestSSHCronModule(t *testing.T) {
 	if ch, act, _ := localModule(t, dir, v, false, body); !ch || act != "updated" {
 		t.Fatalf("%v %s", ch, act)
 	}
-	if got, _ := os.ReadFile(tab); string(got) != "0 1 * * * /keep\n# llmflow:backup\n0 4 * * * /b.sh\n" {
+	if got, _ := os.ReadFile(tab); string(got) != "0 1 * * * /keep\n# capivaraflow:backup\n0 4 * * * /b.sh\n" {
 		t.Fatalf("%q", got)
 	}
 	v["STATE"] = "absent"

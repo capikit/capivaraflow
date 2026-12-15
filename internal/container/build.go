@@ -1,8 +1,8 @@
 package container
 
 import (
-	"llmflow/internal/build"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/oci"
 )
 
 // BuildRequest is an image build on the built-in engine.

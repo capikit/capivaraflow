@@ -59,7 +59,7 @@
 	// The route's HTTPS certificate: a short label and the detail for the tooltip.
 	const tlsLabel: Record<CertStatus['state'], string> = {
 		off: 'HTTP only',
-		manual: "llmflow's certificate",
+		manual: "capivaraflow's certificate",
 		disabled: 'Automatic HTTPS is off',
 		pending: 'Certificate pending',
 		issued: 'Certificate issued',
@@ -78,7 +78,7 @@
 	}
 	const target = (r: Route) =>
 		r.panel
-			? t("llmflow's panel")
+			? t("capivaraflow's panel")
 			: r.app
 			? t('App {name}', { name: apps.find((a) => a.value === r.app)?.label ?? r.app })
 			: `${r.service} : ${r.port}`;

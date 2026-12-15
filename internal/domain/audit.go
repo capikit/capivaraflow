@@ -7,7 +7,7 @@ const (
 	ActorUser     = "user"     // a person, through the UI or an API key
 	ActorAgent    = "agent"    // the AI assistant acting for a person
 	ActorWorkflow = "workflow" // a running workflow (e.g. an infrastructure change)
-	ActorSystem   = "system"   // llmflow itself (migrations, retention, scheduler)
+	ActorSystem   = "system"   // capivaraflow itself (migrations, retention, scheduler)
 )
 
 // AuditEvent records who did what, where. ProjectID is filled from the

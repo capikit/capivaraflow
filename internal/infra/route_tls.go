@@ -1,6 +1,6 @@
 package infra
 
-import "llmflow/internal/domain"
+import "capivaraflow/internal/domain"
 
 // RouteViews adds each route's HTTPS certificate status, for the API, the
 // CLI and the interface.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Scaling and stopping make no revision; only the last RevisionsKept stay;

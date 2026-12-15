@@ -14,12 +14,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // Tables are the workspace's own data, kept in its user-data file (package
-// userdata), never in llmflow's database.
+// userdata), never in capivaraflow's database.
 
 func (s *Server) tables(w http.ResponseWriter) (*userdata.Store, bool) {
 	if s.UserData == nil {

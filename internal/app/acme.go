@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
-	"llmflow/internal/crypto"
-	"llmflow/internal/routing"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/routing"
 )
 
 // acmeVaultScope is the vault scope of the certificate cache: its own data
@@ -24,7 +24,7 @@ const acmeVaultScope = "system:acme"
 // vaultCache keeps autocert's files (the CA account key, certificates with
 // their private keys, challenge tokens) in data_dir/acme, sealed by the vault.
 // A copy of the data directory (a backup, a stolen disk) then holds no usable
-// private key without the master key, like every other secret llmflow keeps.
+// private key without the master key, like every other secret capivaraflow keeps.
 type vaultCache struct {
 	dir   autocert.DirCache // files 0600 in a 0700 folder
 	vault *crypto.Vault
@@ -77,7 +77,7 @@ func (a *App) setupRouteTLS(ctx context.Context, certs *certReloader) *routing.C
 }
 
 // publicServers starts the public listeners for routes (http_addr and
-// https_addr). They are bound here so a port llmflow may not use stops the
+// https_addr). They are bound here so a port capivaraflow may not use stops the
 // start with a clear message instead of failing in the background.
 func (a *App) publicServers(handler http.Handler) ([]*http.Server, error) {
 	var out []*http.Server

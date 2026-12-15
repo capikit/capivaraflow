@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
 )
 
 // volumeView is a named volume of this workspace and what uses it.

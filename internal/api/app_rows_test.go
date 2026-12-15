@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
 )
 
 // An editable table block changes rows only for members of the workspace,
@@ -48,13 +48,13 @@ pages:
 	if err := f.st.CreateUser(t.Context(), stranger); err != nil {
 		t.Fatal(err)
 	}
-	member, outsider := os.Getenv("LLMFLOW_TOKEN"), f.key(t, stranger.ID, "other")
+	member, outsider := os.Getenv("CAPIVARAFLOW_TOKEN"), f.key(t, stranger.ID, "other")
 
 	call := func(token, method, path, body string) (int, string) {
 		t.Helper()
 		req, _ := http.NewRequest(method, base+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Requested-With", "llmflow")
+		req.Header.Set("X-Requested-With", "capivaraflow")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -95,7 +95,7 @@ pages:
 		want               int
 	}{
 		{"PATCH", "/rows/1", `{"values":{"cost":1}}`, http.StatusBadRequest}, // a column the block does not show
-		{"PATCH", "/rows/1", `{"values":{"id":9}}`, http.StatusBadRequest},   // what llmflow fills in
+		{"PATCH", "/rows/1", `{"values":{"id":9}}`, http.StatusBadRequest},   // what capivaraflow fills in
 		{"PATCH", "/rows/2", `{"values":{"price":3}}`, http.StatusNotFound},  // a row its conditions hide
 		{"DELETE", "/rows/1", ``, http.StatusForbidden},                      // deleting was not turned on
 		{"POST", "/rows", `{"values":{"name":"x","cost":1}}`, http.StatusBadRequest},
@@ -130,7 +130,7 @@ func TestWelcomedIsKept(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest(method, f.server+"/api/v1/auth/me", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Requested-With", "llmflow")
+		req.Header.Set("X-Requested-With", "capivaraflow")
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {

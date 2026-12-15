@@ -4,19 +4,19 @@ import (
 	"os"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/llm"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/nodes"
 )
 
 // TestAILocalModel runs the AI steps against a real OpenAI-compatible
 // server, such as llama.cpp with a small model. It is skipped unless
-// LLMFLOW_TEST_LLM_URL (e.g. http://127.0.0.1:8080/v1) and
-// LLMFLOW_TEST_LLM_MODEL are set.
+// CAPIVARAFLOW_TEST_LLM_URL (e.g. http://127.0.0.1:8080/v1) and
+// CAPIVARAFLOW_TEST_LLM_MODEL are set.
 func TestAILocalModel(t *testing.T) {
-	base, model := os.Getenv("LLMFLOW_TEST_LLM_URL"), os.Getenv("LLMFLOW_TEST_LLM_MODEL")
+	base, model := os.Getenv("CAPIVARAFLOW_TEST_LLM_URL"), os.Getenv("CAPIVARAFLOW_TEST_LLM_MODEL")
 	if base == "" || model == "" {
-		t.Skip("set LLMFLOW_TEST_LLM_URL and LLMFLOW_TEST_LLM_MODEL to run against a local model")
+		t.Skip("set CAPIVARAFLOW_TEST_LLM_URL and CAPIVARAFLOW_TEST_LLM_MODEL to run against a local model")
 	}
 	m := llm.NewManager(nil, nil, llm.EnvConfig{OpenAIKey: "local", OpenAIBaseURL: base})
 	common := map[string]any{"provider": "env-openai", "model": model}

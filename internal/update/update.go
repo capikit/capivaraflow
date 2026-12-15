@@ -1,6 +1,6 @@
-// Package update finds new llmflow releases on GitHub and installs them.
+// Package update finds new capivaraflow releases on GitHub and installs them.
 //
-// Releases carry one binary per platform, named llmflow_<os>_<arch> (with
+// Releases carry one binary per platform, named capivaraflow_<os>_<arch> (with
 // ".exe" on Windows), and a SHA256SUMS file. Installing a release downloads
 // the binary for this platform, checks its sum, checks that it runs, and
 // replaces the current binary atomically. The binary it replaces is kept: when
@@ -9,8 +9,8 @@
 //
 // The service runs as an unprivileged user that cannot replace its own
 // binary, so the web app only asks for an update: it writes the version to a
-// request file, and a root systemd unit (installed by llmflow service install) runs
-// "llmflow update --request FILE" to apply it. That command only accepts a
+// request file, and a root systemd unit (installed by capivaraflow service install) runs
+// "capi update --request FILE" to apply it. That command only accepts a
 // release newer than the installed one.
 package update
 
@@ -36,7 +36,7 @@ import (
 )
 
 // DefaultRepository is where official releases are published.
-const DefaultRepository = "iagobragadasilva/llmflow"
+const DefaultRepository = "iagobragadasilva/capivaraflow"
 
 var versionRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$`)
 
@@ -106,7 +106,7 @@ type Release struct {
 
 // AssetName is the binary of a release for a platform.
 func AssetName(goos, goarch string) string {
-	n := "llmflow_" + goos + "_" + goarch
+	n := "capivaraflow_" + goos + "_" + goarch
 	if goos == "windows" {
 		n += ".exe"
 	}
@@ -146,7 +146,7 @@ func (c *Client) Latest(ctx context.Context) (Release, error) {
 		return Release{}, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "llmflow-update")
+	req.Header.Set("User-Agent", "capivaraflow-update")
 	resp, err := c.http().Do(req)
 	if err != nil {
 		return Release{}, err
@@ -187,7 +187,7 @@ func (c *Client) get(ctx context.Context, url string, w io.Writer, limit int64) 
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "llmflow-update")
+	req.Header.Set("User-Agent", "capivaraflow-update")
 	resp, err := c.http().Do(req)
 	if err != nil {
 		return err
@@ -226,7 +226,7 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 		return fmt.Errorf("release %s has no %s", version, asset)
 	}
 	dir := filepath.Dir(target)
-	tmp, err := os.CreateTemp(dir, ".llmflow-update-*")
+	tmp, err := os.CreateTemp(dir, ".capivaraflow-update-*")
 	if err != nil {
 		return err
 	}

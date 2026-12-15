@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type fakeRecords struct{ items map[string]Item }

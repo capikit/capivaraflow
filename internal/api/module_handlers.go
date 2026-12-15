@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/modules"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/modules"
 )
 
 // listModules lists installed node modules. Everyone signed in sees them:

@@ -5,20 +5,20 @@
 package engine
 
 import (
+	"capivaraflow/internal/userdata"
 	"context"
 	"errors"
 	"fmt"
-	"llmflow/internal/userdata"
 	"log/slog"
 	"sync"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/crypto"
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 // Store is the persistence the engine needs.
@@ -43,7 +43,7 @@ type Options struct {
 	Workers         int
 	Timeout         time.Duration
 	NodeParallelism int
-	// Containers runs llmflow's own containers; nil means unavailable.
+	// Containers runs capivaraflow's own containers; nil means unavailable.
 	Containers container.Engine
 	// UserData holds the workspaces' tables; nil disables table steps.
 	UserData *userdata.Store
@@ -59,7 +59,7 @@ type Options struct {
 	// CodeTimeout bounds one container Code run (default 5 minutes).
 	CodeTimeout time.Duration
 	EnvVars     map[string]any
-	// PublicURL is where people reach llmflow (https://flows.example.com),
+	// PublicURL is where people reach capivaraflow (https://flows.example.com),
 	// used for the links of paused runs; empty gives paths.
 	PublicURL string
 }

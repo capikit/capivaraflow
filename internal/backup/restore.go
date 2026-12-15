@@ -37,7 +37,7 @@ func Restore(file, dataDir, volumesDir string) (*Manifest, string, error) {
 	}
 	var targets []string
 	if man.Database == "included" {
-		targets = append(targets, "llmflow.db", "llmflow.db-wal", "llmflow.db-shm")
+		targets = append(targets, "capivaraflow.db", "capivaraflow.db-wal", "capivaraflow.db-shm")
 	}
 	targets = append(targets, "userdata")
 	targets = append(targets, copied...)
@@ -69,7 +69,7 @@ func destination(name, dataDir, volumesDir string) (string, error) {
 	switch {
 	case clean == "manifest.json":
 		return "", nil
-	case clean == "llmflow.db" || top == "userdata" || top == "acme" || top == "modules" || top == "media":
+	case clean == "capivaraflow.db" || top == "userdata" || top == "acme" || top == "modules" || top == "media":
 		return filepath.Join(dataDir, filepath.FromSlash(clean)), nil
 	case top == "volumes" && rest != "":
 		if volumesDir == "" {

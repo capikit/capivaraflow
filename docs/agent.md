@@ -76,7 +76,7 @@ never sent to models. The UI shows it as a collapsible block.
 needs a key or a base URL, a model hint, and its **access**:
 - `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Ollama, OpenAI-compatible) that
   need only a key or a server address;
-- `cli`: coding tools installed on the server that llmflow adapts (Codex CLI, OpenCode),
+- `cli`: coding tools installed on the server that capivaraflow adapts (Codex CLI, OpenCode),
   with their own login, plan and agent loop.
 
 `GET /api/v1/provider-kinds` returns the catalog, with `installed` for CLI kinds
@@ -128,7 +128,7 @@ from the server for llama.cpp and Ollama, and is a safe value for cloud provider
 - **Failures**: if a summary fails, the turn goes on. Small models still have
   `fitHistory`.
 
-On request: the "Summarize conversation" menu item, `llmflow ctl assistant compact WORKFLOW
+On request: the "Summarize conversation" menu item, `capi ctl assistant compact WORKFLOW
 [--focus TEXT]` or `POST /conversation/compact {focus, providerId, model}`. This
 summarises whatever the size, with an optional focus on what to keep in detail. External
 agents (Codex, OpenCode) keep their own conversation and are not summarised.
@@ -174,7 +174,7 @@ gives the numbers, marks where the automatic summary starts and has "Summarize
 conversation". It reads `GET /conversation/context?providerId=&model=` (`used`,
 `window`, `compactAt`, `small`). That route estimates the next call with the same measure
 that starts automatic summaries, so the meter and the trigger always agree.
-`llmflow ctl assistant WORKFLOW` prints the same line.
+`capi ctl assistant WORKFLOW` prints the same line.
 
 The model menu lists each provider's models (`GET /providers/{id}/models`). The choice
 goes with every message (`providerId`, `model`), so a conversation can switch models
@@ -192,7 +192,7 @@ models that cannot reason never receive a field they would reject.
 
 ## External agents (Codex CLI, OpenCode)
 
-Providers implementing `llm.ExternalAgent` run their own loop. llmflow uses this to work
+Providers implementing `llm.ExternalAgent` run their own loop. capivaraflow uses this to work
 with a ChatGPT plan through the official Codex CLI (`codex exec --json`), and the flow
 is:
 1. Each turn binds a random bearer token to the run and passes it with the MCP URL
@@ -204,19 +204,19 @@ is:
 4. Codex's own shell, browser and file tools are disabled by flags.
 
 OpenCode (`llm/opencode.go`) works the same way through `opencode run --standalone
---format json`, so each turn gets a private OpenCode server with the llmflow token in its
-environment. llmflow writes a project `opencode.json` into a directory keyed by the
+--format json`, so each turn gets a private OpenCode server with the capivaraflow token in its
+environment. capivaraflow writes a project `opencode.json` into a directory keyed by the
 instructions (so resumed sessions find it again):
-- an `llmflow` agent whose `system` is llmflow's prompt (it replaces OpenCode's own);
-- `permissions`: deny `*`, then allow `llmflow_*`, so only llmflow's MCP tools run;
-- the `llmflow` remote MCP server with `Authorization: Bearer {env:LLMFLOW_MCP_TOKEN}`.
+- a `capivaraflow` agent whose `system` is capivaraflow's prompt (it replaces OpenCode's own);
+- `permissions`: deny `*`, then allow `capivaraflow_*`, so only capivaraflow's MCP tools run;
+- the `capivaraflow` remote MCP server with `Authorization: Bearer {env:CAPIVARAFLOW_MCP_TOKEN}`.
 
 Inside workflows, these providers serve plain completions only: the `ai.agent` step
 (tool calls to other workflows and web requests) needs an API provider, and says so
 when given Codex or OpenCode.
 
 OpenCode resolves its project from `$PWD`, so the adapter sets it. Models are
-`provider/model` as `opencode models` lists them, using the logins of the user llmflow
+`provider/model` as `opencode models` lists them, using the logins of the user capivaraflow
 runs as (`opencode auth login`).
 
 ## Adding a tool

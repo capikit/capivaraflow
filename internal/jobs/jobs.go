@@ -15,14 +15,14 @@ import (
 
 	"github.com/robfig/cron/v3"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
+	"capivaraflow/internal/runconfig"
 )
 
 // LabelJob marks a job's containers.
-const LabelJob = "io.llmflow.job"
+const LabelJob = "io.capivaraflow.job"
 
 // maxOutput is how much of a run's output is kept, from its end.
 const maxOutput = 64 << 10
@@ -338,7 +338,7 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 	for k, v := range extra {
 		env[k] = v
 	}
-	env["LLMFLOW_JOB"], env["LLMFLOW_JOB_RUN"] = j.Name, run.ID
+	env["CAPIVARAFLOW_JOB"], env["CAPIVARAFLOW_JOB_RUN"] = j.Name, run.ID
 	s := container.Spec{Name: j.Name + "-" + strconv.FormatInt(time.Now().UnixNano()%0xfffff, 16), Image: j.Image, Cmd: j.Command, Env: env,
 		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkFor(j.Network, j.WorkspaceID),
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: j.WorkspaceID,

@@ -20,7 +20,7 @@ func TestInstallKeepsPreviousAndRollsBack(t *testing.T) {
 	}
 	srv := fakeRelease(t, "v1.2.0", false)
 	c := &Client{Repository: "o/r", API: srv.URL, Download: srv.URL}
-	target := filepath.Join(t.TempDir(), "llmflow")
+	target := filepath.Join(t.TempDir(), "capivaraflow")
 	if err := os.WriteFile(target, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}

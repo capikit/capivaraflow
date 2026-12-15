@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/auth"
+	"capivaraflow/internal/auth"
 )
 
 func TestTerminalSignIn(t *testing.T) {
@@ -26,7 +26,7 @@ func TestTerminalSignIn(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		if signedIn {
 			req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
-			req.Header.Set("X-Requested-With", "llmflow")
+			req.Header.Set("X-Requested-With", "capivaraflow")
 		}
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {

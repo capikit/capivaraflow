@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // LetsEncrypt is the default ACME directory; LetsEncryptStaging issues
@@ -46,9 +46,9 @@ type ACMEConfig struct {
 }
 
 // Certs obtains and renews certificates from an ACME CA for exactly the
-// hosts it is given (the routes with tls auto and llmflow's public host). A
+// hosts it is given (the routes with tls auto and capivaraflow's public host). A
 // TLS handshake for any other name is refused before the CA is contacted, so
-// nobody can make llmflow request certificates for arbitrary names.
+// nobody can make capivaraflow request certificates for arbitrary names.
 type Certs struct {
 	m   *autocert.Manager
 	log *slog.Logger
@@ -81,7 +81,7 @@ func NewCerts(cfg ACMEConfig) *Certs {
 		log = slog.Default()
 	}
 	c := &Certs{log: log, now: time.Now, hosts: map[string]bool{}, status: map[string]*hostState{}, wake: make(chan struct{}, 1)}
-	client := &acme.Client{DirectoryURL: dir, UserAgent: "llmflow"}
+	client := &acme.Client{DirectoryURL: dir, UserAgent: "capivaraflow"}
 	if cfg.HTTPClient != nil {
 		client.HTTPClient = cfg.HTTPClient
 	}

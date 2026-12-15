@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/docker"
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // Docker nodes manage containers on the host through the Docker daemon.
@@ -21,7 +21,7 @@ import (
 // workflow twice and the second run reports changed=false. That keeps
 // automations deterministic and safe to re-run.
 
-const labelSpec = "io.llmflow.spec" // hash of the spec a container was created from
+const labelSpec = "io.capivaraflow.spec" // hash of the spec a container was created from
 
 func dockerOps(param string, ops ...nodes.Option) nodes.ParamSpec {
 	return nodes.ParamSpec{Name: param, Label: "Operation", Type: nodes.TOptions, Default: ops[0].Value, NoExpr: true, Options: ops}
@@ -68,8 +68,8 @@ func dockerContainer() nodes.Node {
 			{Name: "cpus", Label: "CPU limit", Type: nodes.TNumber, Placeholder: "1.5", ShowIf: showOps("run")},
 			{Name: "labels", Label: "Labels", Type: nodes.TKeyValue, ShowIf: showOps("run")},
 			{Name: "tail", Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
-			{Name: "scope", Label: "Show", Type: nodes.TOptions, Default: "llmflow", NoExpr: true, ShowIf: showOps("list"), Options: []nodes.Option{
-				{Value: "llmflow", Label: "Containers created by llmflow"}, {Value: "all", Label: "All containers on the server"}}},
+			{Name: "scope", Label: "Show", Type: nodes.TOptions, Default: "capivaraflow", NoExpr: true, ShowIf: showOps("list"), Options: []nodes.Option{
+				{Value: "capivaraflow", Label: "Containers created by capivaraflow"}, {Value: "all", Label: "All containers on the server"}}},
 			{Name: "includeStopped", Label: "Include stopped", Type: nodes.TBoolean, Default: true, ShowIf: showOps("list")},
 		},
 		AgentHints: `Uses the step's Docker host connection (credential type dockerHost), or the local socket without one. "run" is idempotent: it creates the container, or recreates it only when image/command/ports/env/volumes/network/limits changed, otherwise just ensures it is running. ` +
@@ -312,7 +312,7 @@ func runContainer(c nodes.Context, cli *docker.Client, i int, name string) ([]do
 			return []domain.Item{item}, nil
 		}
 		if existing.Labels[docker.LabelManaged] != "true" {
-			return nil, fmt.Errorf("a container named %q exists but was not created by llmflow; remove or rename it first", name)
+			return nil, fmt.Errorf("a container named %q exists but was not created by capivaraflow; remove or rename it first", name)
 		}
 		c.Log("container %s changed; recreating it", name)
 		if err := cli.RemoveContainer(ctx, name, true, false); err != nil {

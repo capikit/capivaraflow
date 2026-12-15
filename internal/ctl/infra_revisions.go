@@ -1,6 +1,6 @@
 package ctl
 
-// `llmflow infra apps history` and `rollback`: an application's revisions
+// `capi infra apps history` and `rollback`: an application's revisions
 // and going back to one, like `kubectl rollout history` and `undo`, through
 // GET /services/{name}/revisions and POST /services/{name}/rollback.
 
@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func appHistoryCmd() *cobra.Command {
@@ -27,8 +27,8 @@ numbered revision; the last 10 are kept. Scaling and stopping make none. The
 current revision is marked with *. STATE is how its rollout went: progressing,
 complete or failed (a failed update goes back to the last complete revision
 unless auto_rollback is false).`,
-		Example: `  llmflow infra apps history web
-  llmflow infra apps history web -o yaml   # with each revision's full definition`,
+		Example: `  capi infra apps history web
+  capi infra apps history web -o yaml   # with each revision's full definition`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -68,7 +68,7 @@ func who(r domain.ServiceRevision) string {
 	case r.ActorName != "":
 		return r.ActorName
 	case r.Actor == domain.ActorSystem:
-		return "llmflow"
+		return "capivaraflow"
 	case r.Source == domain.RevisionWorkflow:
 		return "workflow"
 	}
@@ -87,8 +87,8 @@ func appRollbackCmd() *cobra.Command {
 revision, which rolls out like any change: new copies first, old ones removed
 once the new ones are ready. The number of copies and the stopped state stay
 as they are.`,
-		Example: `  llmflow infra apps rollback web
-  llmflow infra apps rollback web --to 3 --wait`,
+		Example: `  capi infra apps rollback web
+  capi infra apps rollback web --to 3 --wait`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

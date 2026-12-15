@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/orchestrator"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/orchestrator"
 )
 
 func TestWorkspaceQuota(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/container/containertest"
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/container/containertest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // Runs record Started and how they ended: Succeeded, Failed, TimedOut or

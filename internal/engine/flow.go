@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
 )
 
 // This file holds what steps use to steer a run (nodes.Flow): loop bodies,

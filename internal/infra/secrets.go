@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/runconfig"
 )
 
 type secretsKey struct{}

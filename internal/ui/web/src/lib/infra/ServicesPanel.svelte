@@ -31,7 +31,7 @@
 	import { cpu, memory } from './usage.js';
 	import { serviceFromForm, serviceSpecs, serviceToForm, type Values } from './resources.js';
 
-	// Applications: long-running services llmflow keeps in their desired state.
+	// Applications: long-running services capivaraflow keeps in their desired state.
 	let {
 		services,
 		projects,

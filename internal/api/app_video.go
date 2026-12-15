@@ -11,9 +11,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // videoSource says which file a video block plays: its volume, the path in

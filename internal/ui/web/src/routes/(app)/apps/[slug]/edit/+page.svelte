@@ -320,7 +320,7 @@
 	const frame = $derived(device === 'phone' ? 'max-w-[390px]' : device === 'tablet' ? 'max-w-[820px]' : 'max-w-none');
 </script>
 
-<svelte:head><title>{app?.name ?? t('App')} · llmflow</title></svelte:head>
+<svelte:head><title>{app?.name ?? t('App')} · capivaraflow</title></svelte:head>
 <svelte:window onkeydown={keys} />
 
 {#snippet iconButton(label: string, Icon: any, onclick: () => void, disabled = false)}

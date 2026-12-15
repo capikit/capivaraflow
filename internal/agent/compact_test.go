@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/llm"
+	"capivaraflow/internal/llm"
 )
 
 func TestFitHistory(t *testing.T) {

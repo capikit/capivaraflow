@@ -8,7 +8,7 @@
 	const missing = $derived(page.status === 404);
 </script>
 
-<svelte:head><title>{missing ? t('error.notFound.title') : t('error.page.title')} · llmflow</title></svelte:head>
+<svelte:head><title>{missing ? t('error.notFound.title') : t('error.page.title')} · capivaraflow</title></svelte:head>
 
 <main class="grid min-h-dvh place-items-center bg-background p-6">
 	<div class="grid max-w-md justify-items-center gap-4 text-center">

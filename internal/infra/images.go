@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // ImageBuilder builds an image definition into local/<name>.

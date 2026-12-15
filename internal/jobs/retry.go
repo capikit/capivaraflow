@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // attempts runs a chain to its final outcome: a failed attempt (non-zero

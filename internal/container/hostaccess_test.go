@@ -16,7 +16,7 @@ func TestHostAccess(t *testing.T) {
 		{"a server folder", Spec{Labels: ws("w1"), Mounts: dir}, false},
 		{"the server's network", Spec{Labels: ws("w1"), Network: NetworkHost}, false},
 		{"system: a server folder", Spec{Labels: ws(SystemWorkspace), Mounts: dir, Network: NetworkHost}, true},
-		{"llmflow's own container", Spec{Mounts: dir}, true},
+		{"capivaraflow's own container", Spec{Mounts: dir}, true},
 	} {
 		if err := c.spec.HostAccess(); (err == nil) != c.ok {
 			t.Errorf("%s: %v", c.name, err)

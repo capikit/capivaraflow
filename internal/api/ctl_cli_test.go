@@ -11,26 +11,26 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/auth"
-	"llmflow/internal/crypto"
-	"llmflow/internal/ctl"
-	"llmflow/internal/domain"
-	"llmflow/internal/engine"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/infra"
-	"llmflow/internal/llm"
-	"llmflow/internal/media"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
-	"llmflow/internal/scheduler"
-	"llmflow/internal/script"
-	"llmflow/internal/store"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/crypto"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/media"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/scheduler"
+	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
+	"capivaraflow/internal/userdata"
 )
 
-// ctlFixture is a server for `llmflow ctl` tests.
+// ctlFixture is a server for `capi ctl` tests.
 type ctlFixture struct {
 	st     *store.Store
 	ws     string
@@ -40,7 +40,7 @@ type ctlFixture struct {
 }
 
 // ctlServer runs the whole API (authentication, roles, audit) on a fresh
-// database, with an admin who owns a workspace, and points `llmflow ctl` at
+// database, with an admin who owns a workspace, and points `capi ctl` at
 // it with an API key of that admin.
 func ctlServer(t *testing.T) *ctlFixture {
 	t.Helper()
@@ -83,10 +83,10 @@ func ctlServer(t *testing.T) *ctlFixture {
 		t.Fatal(err)
 	}
 	f := &ctlFixture{st: st, ws: ws.ID, server: srv.URL, api: s, admin: *admin}
-	t.Setenv("LLMFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
-	t.Setenv("LLMFLOW_SERVER", srv.URL)
-	t.Setenv("LLMFLOW_WORKSPACE", ws.ID)
-	t.Setenv("LLMFLOW_TOKEN", f.key(t, admin.ID, "laptop"))
+	t.Setenv("CAPIVARAFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
+	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
+	t.Setenv("CAPIVARAFLOW_WORKSPACE", ws.ID)
+	t.Setenv("CAPIVARAFLOW_TOKEN", f.key(t, admin.ID, "laptop"))
 	return f
 }
 
@@ -103,7 +103,7 @@ func (f *ctlFixture) key(t *testing.T, userID, name string) string {
 	return token
 }
 
-// ctlCLI runs `llmflow ctl ARGS...` with stdin as standard input and returns
+// ctlCLI runs `capi ctl ARGS...` with stdin as standard input and returns
 // what it printed on standard output and standard error.
 func ctlCLI(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()
@@ -147,7 +147,7 @@ func ctlIn(t *testing.T, stdin string, args ...string) string {
 	t.Helper()
 	out, err := ctlCLI(t, stdin, args...)
 	if err != nil {
-		t.Fatalf("llmflow ctl %s: %v\n%s", strings.Join(args, " "), err, out)
+		t.Fatalf("capi ctl %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return out
 }
@@ -156,7 +156,7 @@ func ctlFails(t *testing.T, want string, args ...string) {
 	t.Helper()
 	out, err := ctlCLI(t, "", args...)
 	if err == nil || !strings.Contains(err.Error()+out, want) {
-		t.Fatalf("llmflow ctl %s: want an error with %q, got %v\n%s", strings.Join(args, " "), want, err, out)
+		t.Fatalf("capi ctl %s: want an error with %q, got %v\n%s", strings.Join(args, " "), want, err, out)
 	}
 }
 
@@ -169,7 +169,7 @@ func has(t *testing.T, out string, wants ...string) {
 	}
 }
 
-// What the panel does outside infrastructure can be done with `llmflow ctl`,
+// What the panel does outside infrastructure can be done with `capi ctl`,
 // through the same REST API, roles and audit log.
 func TestCtlParity(t *testing.T) {
 	f := ctlServer(t)
@@ -299,11 +299,11 @@ func TestCtlParity(t *testing.T) {
 	}
 	ctlOK(t, "members", "add", "ana@example.com", "--role", "viewer")
 	has(t, ctlOK(t, "members"), "ana@example.com", "viewer")
-	admin := os.Getenv("LLMFLOW_TOKEN")
-	t.Setenv("LLMFLOW_TOKEN", f.key(t, viewer.ID, "ana"))
+	admin := os.Getenv("CAPIVARAFLOW_TOKEN")
+	t.Setenv("CAPIVARAFLOW_TOKEN", f.key(t, viewer.ID, "ana"))
 	ctlFails(t, "not allowed", "projects", "create", "Nope")
 	has(t, ctlOK(t, "projects"), "Finance")
-	t.Setenv("LLMFLOW_TOKEN", admin)
+	t.Setenv("CAPIVARAFLOW_TOKEN", admin)
 	ctlOK(t, "members", "set-role", "ana@example.com", "editor")
 	has(t, ctlOK(t, "members"), "editor")
 	ctlOK(t, "members", "rm", "Ana", "--yes")

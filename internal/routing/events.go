@@ -1,8 +1,8 @@
 package routing
 
 import (
-	"llmflow/internal/domain"
-	"llmflow/internal/events"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 )
 
 // OnResult sets what hears of a certificate issued for the first time and

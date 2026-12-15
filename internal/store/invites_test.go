@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // An invite creates one account with its own workspace, once; the system

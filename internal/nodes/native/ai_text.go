@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 func aiSummarize() nodes.Node {

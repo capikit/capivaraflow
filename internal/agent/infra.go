@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
-	"llmflow/internal/manifest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/manifest"
 )
 
 // Infra is what the assistant uses to see and change applications, routes

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/nodes"
 )
 
 // fakeOpenAI is an OpenAI-compatible server (the shape llama.cpp serves)

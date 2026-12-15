@@ -11,12 +11,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/auth"
-	"llmflow/internal/ctl"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/domain"
 )
 
-// CtlFileName is the file in data_dir that lets llmflow ctl on this machine
+// CtlFileName is the file in data_dir that lets capi ctl on this machine
 // work without logging in, like k3s.yaml: the server's address and an API
 // key of its first administrator, readable by the server's user only.
 const CtlFileName = "ctl.yaml"
@@ -103,7 +103,7 @@ func (a *App) writeCtlFile(ctx context.Context, https bool) (bool, error) {
 	if err := saveCtlFile(file, s); err != nil {
 		return false, err
 	}
-	a.Log.Info("llmflow ctl on this machine uses " + file + " (copy it to ~/.config/llmflow/ctl.yaml elsewhere)")
+	a.Log.Info("capi ctl on this machine uses " + file + " (copy it to ~/.config/capivaraflow/ctl.yaml elsewhere)")
 	return true, nil
 }
 
@@ -112,9 +112,9 @@ func saveCtlFile(file string, s ctl.Settings) error {
 	if err != nil {
 		return err
 	}
-	head := []byte("# llmflow ctl login for this server, written by llmflow (ctl_file).\n" +
+	head := []byte("# capi ctl login for this server, written by capivaraflow (ctl_file).\n" +
 		"# Anyone who reads it acts as an administrator: keep it private.\n" +
-		"# On another machine: copy it to ~/.config/llmflow/ctl.yaml and change server.\n")
+		"# On another machine: copy it to ~/.config/capivaraflow/ctl.yaml and change server.\n")
 	tmp := file + ".tmp"
 	if err := os.WriteFile(tmp, append(head, data...), 0o600); err != nil {
 		return err

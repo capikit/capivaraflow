@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 func TestKeyValues(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"sync"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/oci"
 )
 
 // RegistryType is the connection type that holds a container registry

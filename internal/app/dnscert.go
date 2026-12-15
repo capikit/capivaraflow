@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
-	"llmflow/internal/dnscert"
+	"capivaraflow/internal/dnscert"
 )
 
 // dnsCertSetting is the instance setting holding the name, the DNS service
@@ -77,7 +77,7 @@ func (a *App) setupDNSCert(ctx context.Context) *dnscert.Manager {
 	return m
 }
 
-// dnsCertURLs lists where llmflow answers with the DNS certificate.
+// dnsCertURLs lists where capivaraflow answers with the DNS certificate.
 func (a *App) dnsCertURLs(domain string) []string {
 	var out []string
 	a.privMu.Lock()
@@ -110,7 +110,7 @@ func (a *App) privateListeners() {
 	a.privTried = true
 	srv, err := a.listenPublic(":443", a.Routes.PublicHTTPS(a.publicHandler), a.Routes.PublicTLSConfig())
 	if err != nil {
-		a.Log.Info("https through DNS: port 443 is not available, the name answers on llmflow's own port", "reason", err)
+		a.Log.Info("https through DNS: port 443 is not available, the name answers on capivaraflow's own port", "reason", err)
 		return
 	}
 	a.privServers = append(a.privServers, srv)
@@ -123,7 +123,7 @@ func (a *App) privateListeners() {
 	}
 }
 
-// httpsRedirect sends plain HTTP requests for the DNS name on llmflow's own
+// httpsRedirect sends plain HTTP requests for the DNS name on capivaraflow's own
 // port to HTTPS on the same port, once the certificate is there.
 func (a *App) httpsRedirect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +143,7 @@ func (a *App) httpsRedirect(next http.Handler) http.Handler {
 
 // dualListener serves HTTP and HTTPS on one port: a connection that opens
 // with a TLS handshake is wrapped in TLS, any other is served as it is. So
-// llmflow's own port gains HTTPS the moment a certificate exists, without a
+// capivaraflow's own port gains HTTPS the moment a certificate exists, without a
 // restart and without breaking the plain address people already use.
 type dualListener struct {
 	net.Listener

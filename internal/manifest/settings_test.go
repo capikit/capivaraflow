@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes/core"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes/core"
 )
 
 func TestErrorWorkflowSetting(t *testing.T) {

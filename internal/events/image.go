@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/runconfig"
 )
 
 // EnsureImage makes sure image is on the server like eng.EnsureImage,

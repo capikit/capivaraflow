@@ -575,9 +575,9 @@
     "Porta do contêiner",
     "Puerto del contenedor"
   ],
-  "Containers created by llmflow": [
-    "Contêineres criados pelo llmflow",
-    "Contenedores creados por llmflow"
+  "Containers created by capivaraflow": [
+    "Contêineres criados pelo capivaraflow",
+    "Contenedores creados por capivaraflow"
   ],
   "Containers on the same network reach each other by container name.": [
     "Contêineres na mesma rede se acessam pelo nome do contêiner.",
@@ -787,9 +787,9 @@
     "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou uma tarefa usar.",
     "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o una tarea los use."
   ],
-  "Downloads, lists and removes the images llmflow's containers run from.": [
-    "Baixa, lista e remove as imagens usadas pelos contêineres do llmflow.",
-    "Descarga, lista y elimina las imágenes que usan los contenedores de llmflow."
+  "Downloads, lists and removes the images capivaraflow's containers run from.": [
+    "Baixa, lista e remove as imagens usadas pelos contêineres do capivaraflow.",
+    "Descarga, lista y elimina las imágenes que usan los contenedores de capivaraflow."
   ],
   "Downloads, lists or removes container images on this server.": [
     "Baixa, lista ou remove imagens de contêiner neste servidor.",
@@ -2379,13 +2379,13 @@
     "Executa um comando de shell em um host remoto via SSH.",
     "Ejecuta un comando de shell en un host remoto por SSH."
   ],
+  "Runs and manages capivaraflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.": [
+    "Executa e gerencia os contêineres do próprio capivaraflow neste servidor, sem precisar de Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
+    "Ejecuta y gestiona los contenedores propios de capivaraflow en este servidor, sin necesitar Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
+  ],
   "Runs and manages containers on a Docker daemon: run (create or update), start, stop, restart, remove, logs, list.": [
     "Executa e gerencia contêineres em um daemon Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
     "Ejecuta y gestiona contenedores en un daemon Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
-  ],
-  "Runs and manages llmflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.": [
-    "Executa e gerencia os contêineres do próprio llmflow neste servidor, sem precisar de Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
-    "Ejecuta y gestiona los contenedores propios de llmflow en este servidor, sin necesitar Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
   ],
   "Runs another workflow of this workspace and continues with the items it returns.": [
     "Executa outro fluxo deste workspace e continua com os itens que ele devolver.",

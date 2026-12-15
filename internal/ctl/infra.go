@@ -20,32 +20,32 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// InfraCommand builds `llmflow infra`: the containers, images and volumes
-// of the server, from the terminal. It uses the login of `llmflow ctl`.
+// InfraCommand builds `capi infra`: the containers, images and volumes
+// of the server, from the terminal. It uses the login of `capi ctl`.
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
 		Short: "Manage the server's applications, routes, jobs, containers, images, volumes and networks",
-		Long: `Manage the infrastructure of an llmflow workspace (applications, routes,
+		Long: `Manage the infrastructure of an capivaraflow workspace (applications, routes,
 jobs) and the server's containers, images and volumes, like a container tool
-would, through the server's API. It uses the login of "llmflow ctl login"
-(or LLMFLOW_SERVER and LLMFLOW_TOKEN).
+would, through the server's API. It uses the login of "capi ctl login"
+(or CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN).
 
 Applications, routes, jobs and images can also be kept as YAML files:
-"llmflow infra apply -f FILE", "llmflow infra export" and
-"llmflow ctl explain application".`,
-		Example: `  llmflow infra apps
-  llmflow infra apps status web --wait
-  llmflow infra apps top
-  llmflow infra jobs run backup --wait
-  llmflow infra apply -f web.yaml
-  llmflow infra containers
-  llmflow infra containers logs web-1a2b
-  llmflow infra images build -t video-tools ./video
-  llmflow infra images pull python:3.12-slim
-  llmflow infra images prune
-  llmflow infra volumes
-  llmflow infra networks`,
+"capi infra apply -f FILE", "capi infra export" and
+"capi ctl explain application".`,
+		Example: `  capi infra apps
+  capi infra apps status web --wait
+  capi infra apps top
+  capi infra jobs run backup --wait
+  capi infra apply -f web.yaml
+  capi infra containers
+  capi infra containers logs web-1a2b
+  capi infra images build -t video-tools ./video
+  capi infra images pull python:3.12-slim
+  capi infra images prune
+  capi infra volumes
+  capi infra networks`,
 		Annotations:  annotations,
 		SilenceUsage: true,
 	}
@@ -77,8 +77,8 @@ func containersCmd() *cobra.Command {
 		Use:     "containers",
 		Aliases: []string{"container", "ps"},
 		Short:   "List containers (applications, jobs, code steps)",
-		Example: `  llmflow infra containers
-  llmflow infra containers --all -o json`,
+		Example: `  capi infra containers
+  capi infra containers --all -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -128,11 +128,11 @@ func ownerOf(ct containerInfo) string {
 		owner = owner[:i]
 	}
 	switch {
-	case ct.Labels["io.llmflow.service"] != "":
+	case ct.Labels["io.capivaraflow.service"] != "":
 		return "application " + owner
 	case ct.Labels[labelJob] != "":
 		return "job " + owner
-	case ct.Labels["io.llmflow.workflow"] != "":
+	case ct.Labels["io.capivaraflow.workflow"] != "":
 		return "workflow"
 	}
 	return "-"
@@ -143,7 +143,7 @@ func containerLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "logs CONTAINER",
 		Short:   "Show what a container wrote",
-		Example: `  llmflow infra containers logs web-1a2b --tail 50`,
+		Example: `  capi infra containers logs web-1a2b --tail 50`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -179,10 +179,10 @@ func containerExecCmd() *cobra.Command {
 		Short: "Run a command inside a running container",
 		Long: `Run a command inside a running container, in its files and network, and
 print what it writes. The command exits with the command's exit code. Input
-piped to llmflow is passed to the command; there is no interactive terminal.`,
-		Example: `  llmflow infra containers exec web-1a2b -- ls -la /app
-  llmflow infra containers exec db-9f3c -u postgres -- psql -c 'select 1'
-  echo 'print(1+1)' | llmflow infra containers exec tools-1 -- python3 -`,
+piped to capivaraflow is passed to the command; there is no interactive terminal.`,
+		Example: `  capi infra containers exec web-1a2b -- ls -la /app
+  capi infra containers exec db-9f3c -u postgres -- psql -c 'select 1'
+  echo 'print(1+1)' | capi infra containers exec tools-1 -- python3 -`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -313,11 +313,11 @@ func imagesCmd() *cobra.Command {
 image pulled with a registry login or built by another workspace is theirs
 (instance administrators see every image).
 
-Images llmflow builds are named local/NAME and can be kept as definitions
-(see "llmflow ctl explain image"); "images builds" lists those.`,
-		Example: `  llmflow infra images
-  llmflow infra images build -t video-tools ./video
-  llmflow infra images builds`,
+Images capivaraflow builds are named local/NAME and can be kept as definitions
+(see "capi ctl explain image"); "images builds" lists those.`,
+		Example: `  capi infra images
+  capi infra images build -t video-tools ./video
+  capi infra images builds`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -358,7 +358,7 @@ func imagePullCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "pull IMAGE",
 		Short:   "Download an image from its registry",
-		Example: `  llmflow infra images pull python:3.12-slim`,
+		Example: `  capi infra images pull python:3.12-slim`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -405,13 +405,13 @@ func imageBuildCmd() *cobra.Command {
 		Short: "Build an image from a folder with a Dockerfile or a recipe",
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
--f; --recipe takes llmflow's YAML recipe instead (see "llmflow ctl explain
+-f; --recipe takes capivaraflow's YAML recipe instead (see "capi ctl explain
 image"). The image is named local/NAME; applications and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,
-		Example: `  llmflow infra images build -t video-tools ./video
-  llmflow infra images build -t api -f deploy/Dockerfile --build-arg VERSION=1.2 .
-  llmflow infra images build -t tools --recipe tools.yaml`,
+		Example: `  capi infra images build -t video-tools ./video
+  capi infra images build -t api -f deploy/Dockerfile --build-arg VERSION=1.2 .
+  capi infra images build -t tools --recipe tools.yaml`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if tag == "" {
@@ -464,7 +464,7 @@ A .dockerignore in the folder leaves out the files it lists.`,
 	}
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "image name (becomes local/NAME)")
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Dockerfile (default: FOLDER/Dockerfile)")
-	cmd.Flags().StringVar(&recipe, "recipe", "", "llmflow YAML recipe instead of a Dockerfile")
+	cmd.Flags().StringVar(&recipe, "recipe", "", "capivaraflow YAML recipe instead of a Dockerfile")
 	cmd.Flags().StringArrayVar(&buildArgs, "build-arg", nil, "ARG value, KEY=VALUE (repeatable)")
 	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
 	return cmd
@@ -683,7 +683,7 @@ func imageRebuildCmd() *cobra.Command {
 			if err := c.Do(cmd.Context(), "POST", c.ws("/image-builds/"+url.PathEscape(args[0])+"/build"+q), nil, nil); err != nil {
 				return err
 			}
-			fmt.Printf("building local/%s; follow it with: llmflow infra images builds %s\n", args[0], args[0])
+			fmt.Printf("building local/%s; follow it with: capi infra images builds %s\n", args[0], args[0])
 			return nil
 		},
 	}

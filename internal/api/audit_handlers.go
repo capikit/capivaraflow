@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // projectActivity is the audit trail of one project: who changed, ran,
@@ -55,7 +55,7 @@ func (s *Server) writeAudit(w http.ResponseWriter, r *http.Request, q domain.Aud
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="llmflow-audit-%s.csv"`, time.Now().UTC().Format("20060102-150405")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="capivaraflow-audit-%s.csv"`, time.Now().UTC().Format("20060102-150405")))
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"time", "actor", "user", "via", "ip", "action", "target", "target_name", "workflow_id", "execution_id", "details"})
 	for _, e := range list {

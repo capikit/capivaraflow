@@ -40,7 +40,7 @@
 	import { fail } from '#lib/infra/actions.js';
 
 	// The infrastructure of this workspace, apart from workflows: applications
-	// llmflow keeps running, routes that reach them, jobs, volumes, and the
+	// capivaraflow keeps running, routes that reach them, jobs, volumes, and the
 	// containers and images underneath.
 	const tabs = [
 		{ id: 'services', label: 'Applications', icon: Server },
@@ -107,7 +107,7 @@
 	const showLogs = (title: string, path: string) => (logs = { open: true, title, path });
 </script>
 
-<svelte:head><title>{t('Infrastructure')} · llmflow</title></svelte:head>
+<svelte:head><title>{t('Infrastructure')} · capivaraflow</title></svelte:head>
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">

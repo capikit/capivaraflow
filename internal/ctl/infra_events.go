@@ -1,6 +1,6 @@
 package ctl
 
-// Event history from the terminal: `llmflow infra events` (the workspace's,
+// Event history from the terminal: `capi infra events` (the workspace's,
 // optionally followed with --watch) and `describe` for applications and
 // jobs (definition, state and recent events in one screen).
 
@@ -16,10 +16,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
-// eventCommands adds the event commands to `llmflow infra` and its groups.
+// eventCommands adds the event commands to `capi infra` and its groups.
 func eventCommands(cmds []*cobra.Command) []*cobra.Command {
 	for _, c := range cmds {
 		switch c.Name() {
@@ -96,15 +96,15 @@ func eventsCmd() *cobra.Command {
 		Aliases: []string{"event", "ev"},
 		Short:   "Show what happened to applications, jobs and routes (starts, restarts, failed checks, rollouts, runs)",
 		Long: `Lists the workspace's infrastructure events, most recent last. An event says
-what llmflow did or noticed (a replica started, became ready or failed its
+what capivaraflow did or noticed (a replica started, became ready or failed its
 check, an image was pulled, a job run failed, a certificate was issued).
 Repeated events are merged: COUNT says how many times it happened between
 FIRST and LAST. Events are kept 3 days, at most 100 per object.
 
 --watch keeps printing new and updated events until interrupted.`,
-		Example: `  llmflow infra events
-  llmflow infra events --warnings
-  llmflow infra events --kind job -w`,
+		Example: `  capi infra events
+  capi infra events --warnings
+  capi infra events --kind job -w`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -205,7 +205,7 @@ func appDescribeCmd() *cobra.Command {
 		Long: `Shows in one screen what the application is (image, copies, ports, checks,
 restart policy, limits), how it runs now (each copy, its ports, the last
 error) and its recent events, oldest first, to see why it is not ready.`,
-		Example: `  llmflow infra apps describe web`,
+		Example: `  capi infra apps describe web`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -294,7 +294,7 @@ func jobDescribeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "describe NAME",
 		Short:   "Show a job's definition, recent runs and events",
-		Example: `  llmflow infra jobs describe backup`,
+		Example: `  capi infra jobs describe backup`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

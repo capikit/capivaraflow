@@ -12,7 +12,7 @@ export const locales: { id: Locale; label: string }[] = [
 const idx: Record<Locale, number> = { en: 0, 'pt-BR': 1, es: 2 };
 
 function detect(): Locale {
-	const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('llmflow.locale') : null;
+	const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('capivaraflow.locale') : null;
 	if (saved && saved in idx) return saved as Locale;
 	const nav = typeof navigator !== 'undefined' ? navigator.language : 'en';
 	if (nav.startsWith('pt')) return 'pt-BR';
@@ -24,7 +24,7 @@ export const i18n = $state({ locale: detect() });
 
 export function setLocale(l: Locale) {
 	i18n.locale = l;
-	localStorage.setItem('llmflow.locale', l);
+	localStorage.setItem('capivaraflow.locale', l);
 	document.documentElement.lang = l;
 }
 

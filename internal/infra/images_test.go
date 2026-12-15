@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 type fakeBuilder struct {

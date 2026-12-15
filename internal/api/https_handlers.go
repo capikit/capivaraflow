@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"llmflow/internal/dnscert"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/dnscert"
+	"capivaraflow/internal/domain"
 )
 
 // HTTPS on a private network (a certificate proved through DNS) belongs to

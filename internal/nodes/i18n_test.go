@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
-	"llmflow/internal/nodes/native"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
+	"capivaraflow/internal/nodes/native"
 )
 
 // nodesI18nFile holds the pt-BR and es translations of the node catalog texts,

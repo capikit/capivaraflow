@@ -237,7 +237,7 @@ const timed = (p: Probe) =>
 
 function probeToForm(k: ProbeKind, p: Probe | undefined, firstTarget?: number): Values {
 	// A readiness TCP check on the first port with the default timings is
-	// what llmflow does anyway: show it as automatic.
+	// what capivaraflow does anyway: show it as automatic.
 	if (!p || (k === 'readiness' && p.type === 'tcp' && p.port === firstTarget && !timed(p)))
 		return {};
 	return {
@@ -509,7 +509,7 @@ export function routeSpecs(
 			noExpr: true,
 			options: [
 				{ value: 'auto', label: 'Automatic certificate' },
-				{ value: 'manual', label: "llmflow's certificate" },
+				{ value: 'manual', label: "capivaraflow's certificate" },
 				{ value: 'off', label: 'Off (plain HTTP)' }
 			],
 			description: 'route.tls.help'
@@ -523,7 +523,7 @@ export function routeSpecs(
 			options: [
 				{ value: 'service', label: 'An application' },
 				{ value: 'app', label: 'An app' },
-				...(system ? [{ value: 'panel', label: "llmflow's panel" }] : [])
+				...(system ? [{ value: 'panel', label: "capivaraflow's panel" }] : [])
 			]
 		},
 		{
@@ -727,7 +727,7 @@ export function jobFromForm(v: Values, cur?: Job): Partial<Job> {
 	};
 }
 
-// --- images llmflow builds ---------------------------------------------------
+// --- images capivaraflow builds ---------------------------------------------------
 
 const recipeTemplate = `from: python:3.12-slim
 packages: [ffmpeg]

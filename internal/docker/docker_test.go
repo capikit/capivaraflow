@@ -46,23 +46,23 @@ func TestSplitRef(t *testing.T) {
 	}
 }
 
-// TestDaemon runs against a real daemon when LLMFLOW_TEST_DOCKER_IMAGE names
+// TestDaemon runs against a real daemon when CAPIVARAFLOW_TEST_DOCKER_IMAGE names
 // an image that is already present (no download happens).
 func TestDaemon(t *testing.T) {
-	img := os.Getenv("LLMFLOW_TEST_DOCKER_IMAGE")
+	img := os.Getenv("CAPIVARAFLOW_TEST_DOCKER_IMAGE")
 	if img == "" {
-		t.Skip("set LLMFLOW_TEST_DOCKER_IMAGE (an image already present locally) to test against Docker")
+		t.Skip("set CAPIVARAFLOW_TEST_DOCKER_IMAGE (an image already present locally) to test against Docker")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	c, err := New(os.Getenv("LLMFLOW_TEST_DOCKER_HOST"))
+	c, err := New(os.Getenv("CAPIVARAFLOW_TEST_DOCKER_HOST"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Version(ctx); err != nil {
 		t.Fatal(err)
 	}
-	labels := map[string]string{LabelManaged: "true", "io.llmflow.test": "1"}
+	labels := map[string]string{LabelManaged: "true", "io.capivaraflow.test": "1"}
 
 	res, err := c.RunOnce(ctx, ContainerSpec{Image: img, Cmd: []string{"sh", "-c", "cat /work/in.txt; echo err >&2; exit 3"},
 		Labels: labels, NetworkNone: true}, map[string][]byte{"work/in.txt": []byte("from file")})
@@ -73,7 +73,7 @@ func TestDaemon(t *testing.T) {
 		t.Fatalf("run once: %+v", res)
 	}
 
-	name := "llmflow-test-" + time.Now().Format("150405")
+	name := "capivaraflow-test-" + time.Now().Format("150405")
 	if _, err := c.EnsureVolume(ctx, name, labels); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestDaemon(t *testing.T) {
 	if err != nil || strings.TrimSpace(ex.Stdout) != "hi" {
 		t.Fatalf("exec: %+v %v", ex, err)
 	}
-	list, err := c.ListContainers(ctx, true, map[string]string{"io.llmflow.test": "1"})
+	list, err := c.ListContainers(ctx, true, map[string]string{"io.capivaraflow.test": "1"})
 	if err != nil || len(list) != 1 || list[0].Name != name || list[0].State != "running" {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -111,7 +111,7 @@ func TestDaemon(t *testing.T) {
 	if err := c.StopContainer(ctx, name, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.InspectContainer(ctx, "llmflow-does-not-exist"); err == nil || !strings.Contains(err.Error(), "No such container") {
+	if _, err := c.InspectContainer(ctx, "capivaraflow-does-not-exist"); err == nil || !strings.Contains(err.Error(), "No such container") {
 		t.Fatalf("want not found, got %v", err)
 	}
 }

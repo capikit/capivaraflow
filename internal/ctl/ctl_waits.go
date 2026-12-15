@@ -32,10 +32,10 @@ func waitsCmd() *cobra.Command {
 the run's approval page ({{ $execution.approvalUrl }}) or here; a wait for a
 call is resumed by its address ({{ $execution.resumeUrl }}) or here, and a
 timed wait can be ended early with resume.`,
-		Example: `  llmflow ctl waits
-  llmflow ctl waits approve 0193b1... -m "ok, go ahead"
-  llmflow ctl waits reject 0193b1... -m "too expensive"
-  llmflow ctl waits resume 0193b1... --data code=123`,
+		Example: `  capi ctl waits
+  capi ctl waits approve 0193b1... -m "ok, go ahead"
+  capi ctl waits reject 0193b1... -m "too expensive"
+  capi ctl waits resume 0193b1... --data code=123`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

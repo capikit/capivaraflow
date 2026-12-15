@@ -60,12 +60,12 @@ func TestServeAppMarksThePage(t *testing.T) {
 	if !strings.Contains(body, "<html") {
 		t.Skip("the frontend is not built")
 	}
-	if !strings.Contains(body, `<meta name="llmflow-app" content="a&#34;b" data-base="/shop">`) {
+	if !strings.Contains(body, `<meta name="capivaraflow-app" content="a&#34;b" data-base="/shop">`) {
 		t.Fatalf("no note for the frontend in the page: %.300s", body)
 	}
 	w = httptest.NewRecorder()
 	s.ServeApp(w, httptest.NewRequest("GET", "/favicon.svg", nil), "a", "/")
-	if strings.Contains(w.Body.String(), "llmflow-app") || w.Code != 200 {
+	if strings.Contains(w.Body.String(), "capivaraflow-app") || w.Code != 200 {
 		t.Fatalf("a build file was replaced by the page: %d", w.Code)
 	}
 }

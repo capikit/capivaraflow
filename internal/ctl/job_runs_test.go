@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Only a failed attempt whose next attempt has not started waits for a

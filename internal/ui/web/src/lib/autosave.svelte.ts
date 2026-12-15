@@ -4,7 +4,7 @@ import { t } from '#lib/i18n/index.svelte.js';
 
 // Whether the editors save each change on their own. A choice of the person,
 // kept per browser; on unless they switched it off.
-const KEY = 'llmflow.autosave';
+const KEY = 'capivaraflow.autosave';
 
 export const autosave = $state({ on: localStorage.getItem(KEY) !== 'off' });
 

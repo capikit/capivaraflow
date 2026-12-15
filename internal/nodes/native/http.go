@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
-	"llmflow/internal/nodes/core"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/nodes/core"
 )
 
 func httpRequest() nodes.Node {
@@ -118,7 +118,7 @@ func httpRequest() nodes.Node {
 			if contentType != "" {
 				req.Header.Set("Content-Type", contentType)
 			}
-			req.Header.Set("User-Agent", "llmflow")
+			req.Header.Set("User-Agent", "capivaraflow")
 			for _, kv := range kvList(c, "headers", i) {
 				req.Header.Set(kv[0], kv[1])
 			}

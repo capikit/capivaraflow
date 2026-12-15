@@ -14,15 +14,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/agent"
-	"llmflow/internal/auth"
-	"llmflow/internal/domain"
-	"llmflow/internal/manifest"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/auth"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/nodes"
 )
 
 // The MCP endpoint lets external agents (Claude Code, Codex, OpenCode, ...)
-// control llmflow: read, write and run workflows. It speaks MCP over
+// control capivaraflow: read, write and run workflows. It speaks MCP over
 // streamable HTTP (JSON answers, no server-sent stream).
 //
 // Security:
@@ -40,7 +40,7 @@ const mcpProtocol = "2025-06-18"
 
 var mcpProtocols = map[string]bool{"2024-11-05": true, "2025-03-26": true, "2025-06-18": true}
 
-const mcpInstructions = `llmflow builds and runs automations (workflows).
+const mcpInstructions = `capivaraflow builds and runs automations (workflows).
 
 A workflow is a short YAML file: steps run in the order written, "next:" only
 for branches and ends. Before writing one, call explain with topic "workflow"
@@ -106,7 +106,7 @@ func mcpTools() []mcpTool {
 			Description: "Lists the pictures uploaded to the workspace for its apps: name, type, size and the url to put in an image block, a card or a background.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "list_tables", Title: "List data tables", Annotations: read,
-			Description: "Lists the tables of the workspace's own data (kept apart from llmflow's database): name, columns with types, row count.",
+			Description: "Lists the tables of the workspace's own data (kept apart from capivaraflow's database): name, columns with types, row count.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "query_table", Title: "Read rows of a table", Annotations: read,
 			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. sort: a column, - in front for largest first.",
@@ -153,7 +153,7 @@ func mcpTools() []mcpTool {
 			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "application", "route", "job" and "image" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
 			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "application", "route", "job", "image", "types" or a step type`)}, "topic")},
 		{Name: "api_reference", Title: "List the REST API's routes", Annotations: read,
-			Description: "Lists llmflow's REST routes (/api/v1): method, path, who may call it and what it does. For scripts and integrations; the other tools cover the usual work.",
+			Description: "Lists capivaraflow's REST routes (/api/v1): method, path, who may call it and what it does. For scripts and integrations; the other tools cover the usual work.",
 			InputSchema: obj(map[string]any{"filter": str("Optional: keep routes whose group, path or description contains this")})},
 		{Name: "apply_workflow", Title: "Create or update a workflow from YAML", Annotations: write, write: true,
 			Description: "Creates the workflow named in the YAML, or updates its draft (matched by name in its project). Use dry_run to check it first; problems come back with line numbers. publish also turns its triggers on.",
@@ -203,13 +203,13 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	h := r.Header.Get("Authorization")
 	if !strings.HasPrefix(h, "Bearer ") {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="llmflow"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="capivaraflow"`)
 		writeError(w, http.StatusUnauthorized, "unauthorized", "send an API key with the mcp scope: Authorization: Bearer <key>")
 		return
 	}
 	user, key, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
 	if err != nil {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="llmflow", error="invalid_token"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="capivaraflow", error="invalid_token"`)
 		writeError(w, http.StatusUnauthorized, "unauthorized", "unknown API key")
 		return
 	}
@@ -279,7 +279,7 @@ func (s *Server) mcpMessage(r *http.Request, userID string, readOnly bool, id js
 		return rpcOK(id, map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "llmflow", "title": "llmflow", "version": s.Version},
+			"serverInfo":      map[string]any{"name": "capivaraflow", "title": "capivaraflow", "version": s.Version},
 			"instructions":    mcpInstructions,
 		})
 	case "ping":
@@ -351,7 +351,7 @@ func (c *mcpCaller) call(method, path string, body any, out any) error {
 		return err
 	}
 	req.Header.Set("Authorization", c.outer.Header.Get("Authorization"))
-	req.Header.Set("User-Agent", "llmflow-mcp "+c.outer.Header.Get("User-Agent"))
+	req.Header.Set("User-Agent", "capivaraflow-mcp "+c.outer.Header.Get("User-Agent"))
 	req.RemoteAddr = c.outer.RemoteAddr
 	if f := c.outer.Header.Get("X-Forwarded-For"); f != "" {
 		req.Header.Set("X-Forwarded-For", f)

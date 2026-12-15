@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="internal/ui/web/static/icon-192.png" width="96" alt="llmflow">
+<img src="docs/images/mascot.svg" width="260" alt="A capybara resting in the water with a tangerine on its head">
 
-# llmflow
+# capivaraflow
 
 **Automations, small apps and infrastructure in one self-hosted binary, built with an AI assistant on a visual canvas.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/iagobragadasilva/llmflow)](https://github.com/iagobragadasilva/llmflow/releases)
-[![CI](https://github.com/iagobragadasilva/llmflow/actions/workflows/ci.yml/badge.svg)](https://github.com/iagobragadasilva/llmflow/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/iagobragadasilva/capivaraflow)](https://github.com/iagobragadasilva/capivaraflow/releases)
+[![CI](https://github.com/iagobragadasilva/capivaraflow/actions/workflows/ci.yml/badge.svg)](https://github.com/iagobragadasilva/capivaraflow/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/badge/Go-single%20binary-00ADD8.svg)](https://go.dev/)
 [![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey.svg)](https://kernel.org/)
 
 [English](#english) · [Português](#português) · [Español](#español)
 
-![llmflow](docs/images/editor.png)
+![capivaraflow](docs/images/editor.png)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## 🇺🇸 English
 
-> llmflow is in beta (v0.x): it works, it is tested, and things may still change before v1.
+> capivaraflow is in beta (v0.x): it works, it is tested, and things may still change before v1.
 
 ### Why it exists
 
@@ -34,14 +34,14 @@ a form, a list. A third keeps the servers and containers behind all of it runnin
 has its own login, its own way of storing secrets and its own bill, and the person who
 set them up is the only one who knows how the pieces connect.
 
-llmflow started as an attempt to put those three in one place that a single person can
+capivaraflow started as an attempt to put those three in one place that a single person can
 run on a cheap server. It is one file: you copy it to a machine, start it, and get the
 editor, the scheduler, the database for your own data and a container engine, with
 nothing else to install.
 
 The second idea came from watching AI assistants write automations. Asked to "show the
 sales on a page", a model will happily generate a page of HTML inside a code step, and
-nobody can maintain that. So the assistant in llmflow does not write programs. It
+nobody can maintain that. So the assistant in capivaraflow does not write programs. It
 assembles workflows and screens from blocks that are already tested, on a canvas where
 you see every step, and it runs what it built before telling you it is done. You can
 always open a step and change it yourself.
@@ -49,7 +49,7 @@ always open a step and change it yourself.
 ### What you can do with it
 
 - **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules).
-- **Data:** tables for your own data, kept in a file apart from llmflow's database. Workflows write them, apps show them, CSV goes in and out.
+- **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
 - **Infrastructure:** applications kept running with health checks and rolling updates, routes with automatic HTTPS, scheduled jobs and volumes, on a built-in container engine.
 
@@ -67,13 +67,13 @@ You need a Linux server (amd64 or arm64). On a server with systemd:
 
 ```bash
 # on a server: the binary plus a systemd service
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with llmflow ctl
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+# on your own machine: only the binary, to manage servers with capi ctl
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Everything lives in `/opt/llmflow`: the binary, `config.yaml`, the secrets file and the
+Everything lives in `/opt/capivaraflow`: the binary, `config.yaml`, the secrets file and the
 data. The service runs as its own unprivileged user, and the master key that encrypts
 your saved credentials is created once and kept encrypted by systemd. Open
 `http://127.0.0.1:7731` (through an SSH tunnel, or after giving the server a domain in
@@ -82,11 +82,11 @@ Settings) to create the first administrator.
 #### Managing the service
 
 ```bash
-sudo llmflow service install            # what --server does; run it again to upgrade
-sudo llmflow service start|stop|restart
-llmflow service status                  # the service, and whether the API answers
-llmflow service logs -f
-sudo llmflow service uninstall          # --purge also deletes data, settings and the key
+sudo capi service install            # what --server does; run it again to upgrade
+sudo capi service start|stop|restart
+capi service status                  # the service, and whether the API answers
+capi service logs -f
+sudo capi service uninstall          # --purge also deletes data, settings and the key
 ```
 
 New versions show up in Settings for the administrator, who approves the update. A backup is taken first, and if the new version does not start the previous one comes back.
@@ -96,9 +96,9 @@ New versions show up in Settings for the administrator, who approves the update.
 Go and [bun](https://bun.sh) are needed.
 
 ```bash
-make build                                  # web interface, then dist/llmflow
-export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a first look only
-./dist/llmflow serve                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capivaraflow
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow serve                        # http://127.0.0.1:7731
 ```
 
 ### An example
@@ -139,18 +139,18 @@ steps:
 Everything the interface does goes through the REST API, so it is also a command:
 
 ```bash
-llmflow ctl login https://llmflow.example.com   # opens the browser; not needed on the server itself
-llmflow ctl list workflows
-llmflow ctl apply -f order.yaml --publish
-llmflow ctl run "New order from the website"
-llmflow ctl logs <execution>
-llmflow ctl export "New order from the website" > order.yaml
-llmflow ctl explain workflow                    # the file format; "explain types" lists every step
+capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi ctl list workflows
+capi ctl apply -f order.yaml --publish
+capi ctl run "New order from the website"
+capi ctl logs <execution>
+capi ctl export "New order from the website" > order.yaml
+capi ctl explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### From AI agents
 
-AI coding agents can drive llmflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
+AI coding agents can drive capivaraflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
 
 ### How it is built
 
@@ -158,7 +158,7 @@ AI coding agents can drive llmflow through its MCP endpoint, `https://<server>/m
 - **Interface:** SvelteKit, Tailwind CSS and shadcn-svelte, embedded in the binary. English, Portuguese and Spanish.
 - **Database:** SQLite by default; Postgres or MySQL/MariaDB if you prefer.
 - **AI:** hosted model services, any endpoint that speaks the common chat API, or models running on your own machine. You bring the provider; without one, everything except the assistant still works.
-- **Secrets:** encrypted in the database with a master key that llmflow never writes to disk.
+- **Secrets:** encrypted in the database with a master key that capivaraflow never writes to disk.
 
 ### Documentation
 
@@ -176,7 +176,7 @@ Start at [docs/README.md](docs/README.md). The rules for contributors and AI cod
 
 **Automações, pequenos apps e infraestrutura em um único binário que você hospeda, montados com um assistente de IA em um canvas visual.**
 
-> O llmflow está em beta (v0.x): funciona, é testado, e ainda pode mudar antes da v1.
+> O capivaraflow está em beta (v0.x): funciona, é testado, e ainda pode mudar antes da v1.
 
 ### Por que ele existe
 
@@ -186,14 +186,14 @@ pessoas: um painel, um formulário, uma lista. A terceira mantém de pé os serv
 containers por trás de tudo. Cada uma tem seu login, seu jeito de guardar senhas e sua
 fatura, e quem configurou é a única pessoa que sabe como as peças se ligam.
 
-O llmflow começou como uma tentativa de juntar as três em um lugar que uma pessoa só
+O capivaraflow começou como uma tentativa de juntar as três em um lugar que uma pessoa só
 consiga manter em um servidor barato. Ele é um arquivo: você copia para a máquina,
 inicia, e tem o editor, o agendador, o banco para os seus dados e um motor de
 containers, sem instalar mais nada.
 
 A segunda ideia veio de observar assistentes de IA escrevendo automações. Peça "mostre
 as vendas em uma página" e o modelo gera, sem hesitar, uma página de HTML dentro de um
-passo de código, que ninguém consegue manter. Por isso o assistente do llmflow não
+passo de código, que ninguém consegue manter. Por isso o assistente do capivaraflow não
 escreve programas. Ele monta fluxos e telas com blocos já testados, em um canvas onde
 você vê cada passo, e executa o que montou antes de dizer que terminou. Você sempre
 pode abrir um passo e mudar por conta própria.
@@ -201,7 +201,7 @@ pode abrir um passo e mudar por conta própria.
 ### O que dá para fazer
 
 - **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis).
-- **Dados:** tabelas para os seus dados, em um arquivo separado do banco do llmflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
+- **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
 - **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
 
@@ -219,13 +219,13 @@ Você precisa de um servidor Linux (amd64 ou arm64). Em um servidor com systemd:
 
 ```bash
 # on a server: the binary plus a systemd service
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with llmflow ctl
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+# on your own machine: only the binary, to manage servers with capi ctl
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Tudo fica em `/opt/llmflow`: o binário, o `config.yaml`, o arquivo de segredos e os
+Tudo fica em `/opt/capivaraflow`: o binário, o `config.yaml`, o arquivo de segredos e os
 dados. O serviço roda com um usuário próprio sem privilégios, e a chave mestra que cifra
 as credenciais salvas é criada uma vez e guardada cifrada pelo systemd. Abra
 `http://127.0.0.1:7731` (por um túnel SSH, ou depois de dar um domínio ao servidor em
@@ -234,11 +234,11 @@ Configurações) para criar o primeiro administrador.
 #### Gerenciando o serviço
 
 ```bash
-sudo llmflow service install            # what --server does; run it again to upgrade
-sudo llmflow service start|stop|restart
-llmflow service status                  # the service, and whether the API answers
-llmflow service logs -f
-sudo llmflow service uninstall          # --purge also deletes data, settings and the key
+sudo capi service install            # what --server does; run it again to upgrade
+sudo capi service start|stop|restart
+capi service status                  # the service, and whether the API answers
+capi service logs -f
+sudo capi service uninstall          # --purge also deletes data, settings and the key
 ```
 
 Novas versões aparecem em Configurações para o administrador, que aprova a atualização. Um backup é feito antes, e se a versão nova não subir a anterior volta.
@@ -248,9 +248,9 @@ Novas versões aparecem em Configurações para o administrador, que aprova a at
 É preciso ter Go e [bun](https://bun.sh).
 
 ```bash
-make build                                  # web interface, then dist/llmflow
-export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a first look only
-./dist/llmflow serve                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capivaraflow
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow serve                        # http://127.0.0.1:7731
 ```
 
 ### Um exemplo
@@ -291,18 +291,18 @@ steps:
 Tudo o que a interface faz passa pela API REST, então também é um comando:
 
 ```bash
-llmflow ctl login https://llmflow.example.com   # opens the browser; not needed on the server itself
-llmflow ctl list workflows
-llmflow ctl apply -f order.yaml --publish
-llmflow ctl run "New order from the website"
-llmflow ctl logs <execution>
-llmflow ctl export "New order from the website" > order.yaml
-llmflow ctl explain workflow                    # the file format; "explain types" lists every step
+capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi ctl list workflows
+capi ctl apply -f order.yaml --publish
+capi ctl run "New order from the website"
+capi ctl logs <execution>
+capi ctl export "New order from the website" > order.yaml
+capi ctl explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### Por agentes de IA
 
-Agentes de IA para programação controlam o llmflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
+Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
 
 ### Como é feito
 
@@ -310,7 +310,7 @@ Agentes de IA para programação controlam o llmflow pelo endpoint MCP, `https:/
 - **Interface:** SvelteKit, Tailwind CSS e shadcn-svelte, embutida no binário. Inglês, português e espanhol.
 - **Banco:** SQLite por padrão; Postgres ou MySQL/MariaDB se preferir.
 - **IA:** serviços de modelos na nuvem, qualquer endpoint que fale a API de chat comum, ou modelos rodando na sua máquina. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
-- **Segredos:** cifrados no banco com uma chave mestra que o llmflow nunca grava em disco.
+- **Segredos:** cifrados no banco com uma chave mestra que o capivaraflow nunca grava em disco.
 
 ### Documentação
 
@@ -328,7 +328,7 @@ Comece por [docs/README.md](docs/README.md) (em inglês). As regras para quem co
 
 **Automatizaciones, pequeñas apps e infraestructura en un único binario que alojas tú, montadas con un asistente de IA sobre un lienzo visual.**
 
-> llmflow está en beta (v0.x): funciona, está probado, y aún puede cambiar antes de la v1.
+> capivaraflow está en beta (v0.x): funciona, está probado, y aún puede cambiar antes de la v1.
 
 ### Por qué existe
 
@@ -339,14 +339,14 @@ contenedores que hay detrás. Cada una tiene su inicio de sesión, su forma de g
 contraseñas y su factura, y quien las configuró es la única persona que sabe cómo se
 conectan las piezas.
 
-llmflow empezó como un intento de reunir las tres en un lugar que una sola persona pueda
+capivaraflow empezó como un intento de reunir las tres en un lugar que una sola persona pueda
 mantener en un servidor barato. Es un archivo: lo copias a la máquina, lo inicias, y
 tienes el editor, el planificador, la base para tus datos y un motor de contenedores,
 sin instalar nada más.
 
 La segunda idea surgió al ver a los asistentes de IA escribir automatizaciones. Pide
 "muestra las ventas en una página" y el modelo genera sin dudar una página de HTML
-dentro de un paso de código, que nadie puede mantener. Por eso el asistente de llmflow
+dentro de un paso de código, que nadie puede mantener. Por eso el asistente de capivaraflow
 no escribe programas. Monta flujos y pantallas con bloques ya probados, en un lienzo
 donde ves cada paso, y ejecuta lo que montó antes de decir que terminó. Siempre puedes
 abrir un paso y cambiarlo tú.
@@ -354,7 +354,7 @@ abrir un paso y cambiarlo tú.
 ### Qué puedes hacer
 
 - **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables).
-- **Datos:** tablas para tus datos, en un archivo aparte de la base de llmflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
+- **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
 - **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.
 
@@ -372,13 +372,13 @@ Necesitas un servidor Linux (amd64 o arm64). En un servidor con systemd:
 
 ```bash
 # on a server: the binary plus a systemd service
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sudo sh -s -- --server
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with llmflow ctl
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/llmflow/main/deploy/install.sh | sh
+# on your own machine: only the binary, to manage servers with capi ctl
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Todo queda en `/opt/llmflow`: el binario, `config.yaml`, el archivo de secretos y los
+Todo queda en `/opt/capivaraflow`: el binario, `config.yaml`, el archivo de secretos y los
 datos. El servicio corre con un usuario propio sin privilegios, y la clave maestra que
 cifra las credenciales guardadas se crea una vez y systemd la guarda cifrada. Abre
 `http://127.0.0.1:7731` (por un túnel SSH, o tras dar un dominio al servidor en
@@ -387,11 +387,11 @@ Configuración) para crear el primer administrador.
 #### Gestionar el servicio
 
 ```bash
-sudo llmflow service install            # what --server does; run it again to upgrade
-sudo llmflow service start|stop|restart
-llmflow service status                  # the service, and whether the API answers
-llmflow service logs -f
-sudo llmflow service uninstall          # --purge also deletes data, settings and the key
+sudo capi service install            # what --server does; run it again to upgrade
+sudo capi service start|stop|restart
+capi service status                  # the service, and whether the API answers
+capi service logs -f
+sudo capi service uninstall          # --purge also deletes data, settings and the key
 ```
 
 Las versiones nuevas aparecen en Configuración para el administrador, que aprueba la actualización. Antes se hace una copia de seguridad, y si la versión nueva no arranca vuelve la anterior.
@@ -401,9 +401,9 @@ Las versiones nuevas aparecen en Configuración para el administrador, que aprue
 Hacen falta Go y [bun](https://bun.sh).
 
 ```bash
-make build                                  # web interface, then dist/llmflow
-export LLMFLOW_MASTER_KEY=$(./dist/llmflow keygen)   # throwaway key: fine for a first look only
-./dist/llmflow serve                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capivaraflow
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow serve                        # http://127.0.0.1:7731
 ```
 
 ### Un ejemplo
@@ -444,18 +444,18 @@ steps:
 Todo lo que hace la interfaz pasa por la API REST, así que también es un comando:
 
 ```bash
-llmflow ctl login https://llmflow.example.com   # opens the browser; not needed on the server itself
-llmflow ctl list workflows
-llmflow ctl apply -f order.yaml --publish
-llmflow ctl run "New order from the website"
-llmflow ctl logs <execution>
-llmflow ctl export "New order from the website" > order.yaml
-llmflow ctl explain workflow                    # the file format; "explain types" lists every step
+capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi ctl list workflows
+capi ctl apply -f order.yaml --publish
+capi ctl run "New order from the website"
+capi ctl logs <execution>
+capi ctl export "New order from the website" > order.yaml
+capi ctl explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### Desde agentes de IA
 
-Los agentes de IA para programación controlan llmflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
+Los agentes de IA para programación controlan capivaraflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
 
 ### Cómo está hecho
 
@@ -463,7 +463,7 @@ Los agentes de IA para programación controlan llmflow por su endpoint MCP, `htt
 - **Interfaz:** SvelteKit, Tailwind CSS y shadcn-svelte, integrada en el binario. Inglés, portugués y español.
 - **Base de datos:** SQLite por defecto; Postgres o MySQL/MariaDB si lo prefieres.
 - **IA:** servicios de modelos en la nube, cualquier endpoint que hable la API de chat común, o modelos en tu propia máquina. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.
-- **Secretos:** cifrados en la base con una clave maestra que llmflow nunca escribe en disco.
+- **Secretos:** cifrados en la base con una clave maestra que capivaraflow nunca escribe en disco.
 
 ### Documentación
 

@@ -6,7 +6,7 @@
 // never a sequence. Only still picture formats a browser draws without
 // running anything are accepted (PNG, JPEG, GIF, WebP), told by their first
 // bytes and not by the name or type the sender gave: an SVG or an HTML file
-// served from llmflow's own address would run scripts there.
+// served from capivaraflow's own address would run scripts there.
 package media
 
 import (
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Limits of the library.

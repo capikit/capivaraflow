@@ -14,9 +14,9 @@ import (
 )
 
 // Codex drives the OpenAI Codex CLI ("codex exec"), so a ChatGPT plan can
-// power llmflow without an API key. Codex runs its own agent loop; llmflow's
+// power capivaraflow without an API key. Codex runs its own agent loop; capivaraflow's
 // tools reach it through an MCP server (see ExternalAgent). Codex's own shell,
-// browser, apps and plugins are disabled: it can only use llmflow's tools.
+// browser, apps and plugins are disabled: it can only use capivaraflow's tools.
 type Codex struct {
 	bin   string
 	model string
@@ -45,7 +45,7 @@ type ExternalTurn struct {
 	Instructions string // system prompt, used when starting a session
 	Prompt       string
 	Model        string
-	MCPURL       string // llmflow tools, as a streamable HTTP MCP server
+	MCPURL       string // capivaraflow tools, as a streamable HTTP MCP server
 	MCPToken     string
 }
 
@@ -63,13 +63,13 @@ type ExternalResult struct {
 }
 
 // ExternalAgent is implemented by providers that run their own agent loop
-// and call llmflow's tools over MCP instead of returning tool calls.
+// and call capivaraflow's tools over MCP instead of returning tool calls.
 type ExternalAgent interface {
 	Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalEvent)) (ExternalResult, error)
 }
 
 // disabledCodexFeatures removes every Codex capability that acts on this
-// machine or outside llmflow.
+// machine or outside capivaraflow.
 var disabledCodexFeatures = []string{
 	"shell_tool", "unified_exec", "apps", "plugins", "browser_use", "browser_use_external",
 	"in_app_browser", "computer_use", "image_generation", "multi_agent", "memories",
@@ -78,7 +78,7 @@ var disabledCodexFeatures = []string{
 
 func (c *Codex) workdir() string {
 	c.once.Do(func() {
-		d, err := os.MkdirTemp("", "llmflow-codex-")
+		d, err := os.MkdirTemp("", "capivaraflow-codex-")
 		if err == nil {
 			c.dir = d
 		} else {
@@ -111,11 +111,11 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 	}
 	if t.MCPURL != "" {
 		args = append(args,
-			"-c", "mcp_servers.llmflow.url="+tomlString(t.MCPURL),
-			"-c", `mcp_servers.llmflow.bearer_token_env_var="LLMFLOW_MCP_TOKEN"`,
-			"-c", "mcp_servers.llmflow.tool_timeout_sec=7200",
-			"-c", "mcp_servers.llmflow.startup_timeout_sec=30",
-			"-c", `mcp_servers.llmflow.default_tools_approval_mode="approve"`)
+			"-c", "mcp_servers.capivaraflow.url="+tomlString(t.MCPURL),
+			"-c", `mcp_servers.capivaraflow.bearer_token_env_var="CAPIVARAFLOW_MCP_TOKEN"`,
+			"-c", "mcp_servers.capivaraflow.tool_timeout_sec=7200",
+			"-c", "mcp_servers.capivaraflow.startup_timeout_sec=30",
+			"-c", `mcp_servers.capivaraflow.default_tools_approval_mode="approve"`)
 	}
 	prompt := t.Prompt
 	if t.SessionID == "" && t.Instructions != "" {
@@ -125,7 +125,7 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = c.workdir()
-	cmd.Env = append(os.Environ(), "LLMFLOW_MCP_TOKEN="+t.MCPToken)
+	cmd.Env = append(os.Environ(), "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
 	cmd.Stdin = nil
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

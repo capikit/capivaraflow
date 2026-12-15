@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"llmflow/internal/oci"
+	"capivaraflow/internal/oci"
 )
 
 // resolveUser turns an image's USER ("name", "uid", "name:group",

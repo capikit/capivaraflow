@@ -10,8 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/userdata"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/userdata"
 )
 
 // An editable table block lets the people who use an app change its rows in

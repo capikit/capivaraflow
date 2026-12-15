@@ -4,10 +4,10 @@
 
 Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
 `app.OpenVault`. The layers are:
-- **Master key** (32 bytes, base64). Read only from `LLMFLOW_MASTER_KEY`, from the file
-  named by `LLMFLOW_MASTER_KEY_FILE` (Docker and Kubernetes secrets, systemd
-  credentials), or from `--master-key-file`. llmflow never generates, stores or logs it.
-  `llmflow keygen` prints a new one.
+- **Master key** (32 bytes, base64). Read only from `CAPIVARAFLOW_MASTER_KEY`, from the file
+  named by `CAPIVARAFLOW_MASTER_KEY_FILE` (Docker and Kubernetes secrets, systemd
+  credentials), or from `--master-key-file`. capivaraflow never generates, stores or logs it.
+  `capi keygen` prints a new one.
 - **Data keys**: one per workspace, created on first use. They are stored in the
   `data_keys` table **wrapped** (AES-256-GCM) by the master key. The associated data
   binds each wrapped key to its id and workspace.
@@ -17,7 +17,7 @@ Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
 
 Startup behaviour:
 - Without a master key, the server does not start.
-- `llmflow service install` (run by `deploy/install.sh --server`) generates the key once and pipes it into `systemd-creds encrypt`;
+- `capi service install` (run by `deploy/install.sh --server`) generates the key once and pipes it into `systemd-creds encrypt`;
   the service reads it from its private credentials directory. The plain key never
   touches disk (except the root-only fallback on systemd older than 250).
 - With the wrong key, the server does not start: `Check` fails on the first data key.
@@ -34,8 +34,8 @@ Updates (see [development.md](development.md#updates)):
 - Every request is in the audit log (`instance.update`).
 
 Rotation works like this:
-- `llmflow rotate-master-key` rewraps all data keys from `LLMFLOW_MASTER_KEY` to
-  `LLMFLOW_NEW_MASTER_KEY` in one transaction.
+- `capi rotate-master-key` rewraps all data keys from `CAPIVARAFLOW_MASTER_KEY` to
+  `CAPIVARAFLOW_NEW_MASTER_KEY` in one transaction.
 - Sealed values are untouched.
 - Data key rotation (new active key per workspace) is supported by the format but not
   yet exposed.
@@ -71,13 +71,13 @@ Applications and jobs can take a variable or a file from a connection field
 
 Whoever can write to the manifests folder on the server's disk can create and change
 anything in any workspace (files act as the workspace's owner), the same as k3s's folder.
-Keep it owned by the llmflow user with mode 0700 (llmflow creates it so), or turn it off
+Keep it owned by the capivaraflow user with mode 0700 (capivaraflow creates it so), or turn it off
 with `manifests.dir: off`. Every change still goes through the API and is audited with
 `via: manifests`.
 
 ### Backups
 
-Backups (Settings > Backups, `llmflow ctl backups`) hold the database, where
+Backups (Settings > Backups, `capi ctl backups`) hold the database, where
 connections and AI keys are stored encrypted, but never the master key. A backup is
 useless for reading secrets without it, and restoring one needs the same key the server
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
@@ -92,11 +92,11 @@ Authentication is in [`internal/auth`](../internal/auth):
 - Browser sessions use opaque session tokens in an HttpOnly cookie. `secure_cookies`
   should be set behind HTTPS.
 - API keys use `Authorization: Bearer` and are stored as hashes. Each key has scopes
-  (`api`: REST and `llmflow ctl`; `mcp`: the [MCP endpoint](mcp.md)) and may be
+  (`api`: REST and `capi ctl`; `mcp`: the [MCP endpoint](mcp.md)) and may be
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password, add users or install updates (`signedIn` routes).
-- `secure_cookies` turns on by itself when llmflow serves HTTPS (`tls.*`).
-- Terminal sign-in (`llmflow ctl login URL`, `/cli-auth`): the terminal gets a short code
+- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
+- Terminal sign-in (`capi ctl login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
   holder of the secret, and never reaches the page. Requests live 10 minutes, in memory,
@@ -108,7 +108,7 @@ Authentication is in [`internal/auth`](../internal/auth):
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
 - The first account is created by `/setup` while the database is empty; later ones by
-  admins or with `llmflow user create`.
+  admins or with `capi user create`.
 
 ## Hardening of the HTTP surface
 
@@ -131,7 +131,7 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   page.
 - **Uploaded pictures** (`internal/media`): only PNG, JPEG, GIF and WebP, recognised by
   their first bytes, never by the name or type the sender gave; no SVG or HTML, which
-  would run scripts on llmflow's own address. A picture is served with the type found
+  would run scripts on capivaraflow's own address. A picture is served with the type found
   at upload, `nosniff` and the API's `default-src 'none'` policy. Its address has 128
   random bits and answers anyone who has it (public apps need that): do not upload
   what must stay private. Editors upload and delete; 10 MB a picture, 500 MB a workspace.
@@ -144,19 +144,19 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
 - **Routes and the panel**: every route has a domain, so no application shares the
-  panel's origin (routes on a path of llmflow's own address were removed). An application behind a route never receives or sets the
-  `llmflow_session` cookie. A workspace cannot route an address of llmflow itself (an IP,
+  panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
+  `capivaraflow_session` cookie. A workspace cannot route an address of capivaraflow itself (an IP,
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 
 Known limits, by design: workflows and code steps of a member can reach whatever the
 server can reach on its network (it is an automation tool), and members with edit rights
 in a workspace run containers there. Give edit rights to people you trust, and keep
-llmflow's port behind your firewall unless you mean to publish it.
+capivaraflow's port behind your firewall unless you mean to publish it.
 
 ## Automatic HTTPS for routes (ACME)
 
-`acme.enabled` makes llmflow request certificates for route domains
+`acme.enabled` makes capivaraflow request certificates for route domains
 ([architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)).
 The choices that matter for safety:
 
@@ -173,14 +173,14 @@ The choices that matter for safety:
   `acme.email` is an optional contact. Try a new setup on the staging CA
   (`acme.directory`) first: failed validations are retried with a growing delay (5 min
   up to 12 h) to stay within the production limits.
-- **Public listeners serve only routes.** On `https_addr`/`http_addr` llmflow's own
+- **Public listeners serve only routes.** On `https_addr`/`http_addr` capivaraflow's own
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
-- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by llmflow, since a
+- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by capivaraflow, since a
   wrong one locks browsers out for its whole max-age; applications can send their own.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
-  service still runs as the `llmflow` user. Processes llmflow starts inherit it.
+  service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.
 - With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
   for `tls.*`, because the local `address:port` may still be plain HTTP).
 
@@ -189,23 +189,23 @@ The choices that matter for safety:
 
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
-certificate. Settings → *Domain and HTTPS* (`llmflow ctl https`,
+certificate. Settings → *Domain and HTTPS* (`capi ctl https`,
 `/api/v1/https`; instance administrators) does it through DNS instead:
 
-- The administrator has an account at a DNS service llmflow can write to: **DuckDNS**
+- The administrator has an account at a DNS service capivaraflow can write to: **DuckDNS**
   (free names under `duckdns.org`) or **deSEC** (a domain hosted there). They give
-  llmflow the name and the account's token.
-- llmflow points the name (and every name right under it) at the server's private
+  capivaraflow the name and the account's token.
+- capivaraflow points the name (and every name right under it) at the server's private
   address, follows that address when it changes, and proves the name to the CA with a
   TXT record (ACME DNS-01). Only outgoing HTTPS and DNS are needed: nothing has to be
   reachable from the internet.
 - One certificate covers the name and `*.name`, so routes and apps can use names like
   `shop.my-home.duckdns.org` without another request. It is renewed when a third of its
   life is left; failures back off from 5 minutes to 12 hours.
-- llmflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
+- capivaraflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
   them apart), so `https://name:7731` works the moment the certificate exists; plain
   requests for the name are redirected to HTTPS. When no public listener is configured
-  and llmflow may bind them, ports 443 and 80 are opened too, and the address needs no
+  and capivaraflow may bind them, ports 443 and 80 are opened too, and the address needs no
   port.
 
 What to know:
@@ -250,25 +250,25 @@ server's addresses, so addresses are handed out without leaking who has what:
 - an app has no public name: it opens at `/apps/<id>`, and its short name (slug) is
   unique only inside its workspace. A route gives it an address of the owner's choice;
 - a route's address belongs to one workspace (`infra.Manager.routeFree`): another
-  workspace cannot take a domain already routed, nor, on llmflow's own address, a path
+  workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
   that contains or sits inside one already taken. The refusal does not say whose it is;
 - container code of different workspaces runs under the same system user and kernel
   (see *Execution safety*): fine between people who trust each other, not yet a
   boundary against a hostile tenant.
 
-**The system workspace** (`domain.SystemWorkspaceID`, "system") is llmflow's own, as
+**The system workspace** (`domain.SystemWorkspaceID`, "system") is capivaraflow's own, as
 `kube-system` is a cluster's: it has no members, every instance administrator is its
 owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the whole
 server. The panel's domain is its `panel` route (`to: { panel: true }`, only valid
 there): `public_host` in the configuration only seeds that route the first time, and
 from then on the route wins. The panel's own port keeps answering whatever the routes
 say, so a wrong route never locks the administrator out. `GET /api/v1/routes` and
-`llmflow infra routes -A` list the routes of every workspace, for administrators.
+`capi infra routes -A` list the routes of every workspace, for administrators.
 
 ### Accounts and invites
 
 There is no open sign-up. An instance administrator creates an account (Settings, or
-`llmflow user create` on the server) or makes an **invite**: a link that works once and
+`capi user create` on the server) or makes an **invite**: a link that works once and
 for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the
 administrator hands the link over. Whoever opens `/invite/<token>` chooses a name,
 e-mail and password and gets an account with a workspace of their own, never an
@@ -276,7 +276,7 @@ administrator. Only the token's hash is stored; the link is shown once, when mad
 Spending the invite and creating the account happen in one transaction, and the public
 endpoints are rate-limited and answer the same for a link that never existed, was used
 or expired. Making an invite needs a person signed in to the panel (or
-`llmflow user invite` on the server); `llmflow ctl invites` lists and cancels them.
+`capi user invite` on the server); `capi ctl invites` lists and cancels them.
 
 ## Terms of use, privacy and cookies
 
@@ -288,7 +288,7 @@ or expired. Making an invite needs a person signed in to the panel (or
   legal advice.
 - The sign-in, setup and invite pages link to both; creating an account says it means
   agreeing to them.
-- llmflow sets one cookie, `llmflow_session` (HttpOnly, 30 days), and keeps a few
+- capivaraflow sets one cookie, `capivaraflow_session` (HttpOnly, 30 days), and keeps a few
   preferences in the browser's local storage. There is no analytics or third-party
   cookie, so the notice shown once per browser (`CookieNotice.svelte`) informs and asks
   nothing. Keep it that way: a cookie that is not strictly necessary would need consent.
@@ -322,19 +322,19 @@ the step's *Logs* tab.
 
 - Node `Risk` levels gate what the assistant may run without approval
   (see [agent.md](agent.md)).
-- There is no step that runs commands on the llmflow host: commands go through the SSH
+- There is no step that runs commands on the capivaraflow host: commands go through the SSH
   step, with a connection the user creates (also for `localhost`). Code in any language
   other than JavaScript runs in a container, never on the host.
 - Docker steps use a *Docker host* connection, or the local socket when the operating
-  system lets the llmflow user reach it (the installer's `--docker` adds it to the
+  system lets the capivaraflow user reach it (the installer's `--docker` adds it to the
   `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it
   only where workflow editors are trusted.
   Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
   write, remove destructive, which drives the assistant's approvals.
-- The built-in container engine refuses to run as root: run llmflow as a regular
+- The built-in container engine refuses to run as root: run capivaraflow as a regular
   (system) user. Containers run in their own user namespace where only that user is
   mapped (as root inside), so a container process has no privileges on the host beyond
-  the llmflow user's, sees only its image's filesystem (`pivot_root`), its own processes
+  the capivaraflow user's, sees only its image's filesystem (`pivot_root`), its own processes
   and, with the `isolated` network, no network but loopback. Image layers are unpacked
   with paths and links confined to the image root, and digests are checked. Before the
   workload starts, init applies the defaults established runtimes use
@@ -352,12 +352,12 @@ the step's *Logs* tab.
   - kernel files are hidden (`/proc/kcore`, `/proc/keys`, timers, `/sys/firmware`…)
     or read-only (`/proc/sys`, `/proc/sysrq-trigger`…), and a host `/sys` shown to
     host-network containers is read-only.
-  Treat container code as code run by the llmflow user with a reduced kernel surface,
+  Treat container code as code run by the capivaraflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
 - **What reaches the server itself is for the system workspace only**
   (`container.Spec.HostAccess`, `domain.hostAccess`): mounting a server folder (a
-  container's root is the llmflow user there, so it would read llmflow's database and
-  every workspace's files) and the server's network (llmflow's API and every port on
+  container's root is the capivaraflow user there, so it would read capivaraflow's database and
+  every workspace's files) and the server's network (capivaraflow's API and every port on
   127.0.0.1). An ordinary workspace gets named volumes and its private network. The
   definition is refused when saved and again by the engine when the container starts.
 - A volume belongs to the first workspace that named it, also for containers a workflow
@@ -366,7 +366,7 @@ the step's *Logs* tab.
   files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
   target) is resolved inside the container's root (`rootDir`), and a mount goes through
   a descriptor checked to be inside it (`mountInRoot`). A link in the image such as
-  `/tmp -> /home/someone` cannot make llmflow touch that folder.
+  `/tmp -> /home/someone` cannot make capivaraflow touch that folder.
 - Images stay with who may have them (built-in engine): the image store is shared, but
   an image pulled with a registry login is only used by workspaces whose own login the
   registry accepts (asked once, then remembered), and an image a workspace builds is
@@ -374,16 +374,16 @@ the step's *Logs* tab.
   before this record existed, imported archives, and everything on the Docker engine
   (its daemon shares all images) are open to every workspace.
 - On a private network a container reaches the network's own containers (TCP and
-  UDP) and the internet through the llmflow process, but never the server's loopback
+  UDP) and the internet through the capivaraflow process, but never the server's loopback
   or link-local addresses (cloud metadata), multicast, non-IPv4 destinations, or
-  another llmflow network's subnet. Relayed UDP flows expire after 60 idle seconds and
+  another capivaraflow network's subnet. Relayed UDP flows expire after 60 idle seconds and
   are capped per network, so one container cannot hold unbounded flows.
 - Service ports listen on 127.0.0.1 unless marked public (all interfaces). Publishing
   one is a `write` action of the Service node and is audited.
 - Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.
-- Child processes (shell, Python, Codex CLI) never see llmflow secrets:
+- Child processes (shell, Python, Codex CLI) never see capivaraflow secrets:
   - the master key variables are removed from the process environment right after
     the vault opens;
   - shell and Python run with `script.SafeEnv()`: PATH, HOME, locale and nothing else;

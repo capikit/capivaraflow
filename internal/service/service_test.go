@@ -9,8 +9,8 @@ import (
 
 func TestUnitFile(t *testing.T) {
 	u := string(Default.UnitFile(true, false))
-	for _, want := range []string{"ExecStart=/opt/llmflow/bin/llmflow serve --config /opt/llmflow/config.yaml",
-		"LoadCredentialEncrypted=master_key:" + KeyEncrypted, "# AmbientCapabilities", "ReadWritePaths=/opt/llmflow/data /opt/llmflow/home"} {
+	for _, want := range []string{"ExecStart=/opt/capivaraflow/bin/capivaraflow serve --config /opt/capivaraflow/config.yaml",
+		"LoadCredentialEncrypted=master_key:" + KeyEncrypted, "# AmbientCapabilities", "ReadWritePaths=/opt/capivaraflow/data /opt/capivaraflow/home"} {
 		if !strings.Contains(u, want) {
 			t.Errorf("unit lacks %q", want)
 		}
@@ -22,7 +22,7 @@ func TestUnitFile(t *testing.T) {
 	if !HasPublicPorts(p) || !strings.Contains(string(p), "LoadCredential=master_key:"+KeyPlain) {
 		t.Error("plain key or public ports missing")
 	}
-	if !strings.Contains(string(Default.UpdateUnitFile()), "--request /opt/llmflow/data/update/request") {
+	if !strings.Contains(string(Default.UpdateUnitFile()), "--request /opt/capivaraflow/data/update/request") {
 		t.Error("update unit")
 	}
 }

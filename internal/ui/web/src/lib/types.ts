@@ -60,7 +60,7 @@ export interface NodeType {
 }
 export interface CredentialType { name: string; displayName: string; icon: string; fields: ParamSpec[] }
 export interface Credential { id: string; name: string; type: string; createdAt: string; updatedAt: string }
-/** How llmflow reaches a provider: an official API, or a coding tool installed on the server. */
+/** How capivaraflow reaches a provider: an official API, or a coding tool installed on the server. */
 export type ProviderAccess = 'api' | 'cli';
 export interface Provider {
 	id: string; kind: string; name: string; defaultModel: string; fromEnv: boolean; baseUrl?: string;
@@ -208,7 +208,7 @@ export interface PruneResult {
 	removed: { id: string; tags: string[]; sizeMb: number; lastUsed: string }[];
 	freedMb: number; diskBefore: number; diskAfter: number; skipped?: string;
 }
-/** An image llmflow builds, used as local/<name>. */
+/** An image capivaraflow builds, used as local/<name>. */
 export interface ImageBuild {
 	id: string; projectId: string; name: string; recipe?: string; dockerfile?: string;
 	context?: { volume: string; path?: string; dockerfile?: string }; args?: Record<string, string>;

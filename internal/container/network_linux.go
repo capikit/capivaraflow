@@ -36,7 +36,7 @@ import (
 //   - between containers of the network, by address or by name;
 //   - DNS on the gateway address: container names and aliases, anything
 //     else asked of the server's own resolvers;
-//   - to the internet through ordinary sockets of the llmflow process, so
+//   - to the internet through ordinary sockets of the capivaraflow process, so
 //     no root, bridge, veth or iptables is needed (like slirp4netns or
 //     pasta, but inside the binary).
 //
@@ -267,7 +267,7 @@ func (v *vnet) memberNIC(ip netip.Addr) (tcpip.NICID, bool) {
 
 var allNets = netip.MustParsePrefix(netBase)
 
-// elsewhere reports whether an address belongs to another llmflow network:
+// elsewhere reports whether an address belongs to another capivaraflow network:
 // networks are isolated from each other, so it is never relayed.
 func (v *vnet) elsewhere(ip netip.Addr) bool {
 	return allNets.Contains(ip) && !v.prefix.Contains(ip)
@@ -539,7 +539,7 @@ var (
 	resolvers     []string
 )
 
-// hostResolvers lists the server's DNS servers (the llmflow process can
+// hostResolvers lists the server's DNS servers (the capivaraflow process can
 // reach a loopback stub such as systemd-resolved's).
 func hostResolvers() []string {
 	resolversOnce.Do(func() {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // ctxInternal marks a request the server makes to its own API (the

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/nodes"
 )
 
 // streamWithFallback sends a request and, when the server rejects options
@@ -45,7 +45,7 @@ func rejectedRequest(err error) bool {
 
 // SupportsTools tells whether a provider can call tools for a workflow step:
 // API providers can; agents with their own loop (Codex CLI, OpenCode) only
-// call llmflow's assistant tools.
+// call capivaraflow's assistant tools.
 func SupportsTools(p Provider) bool {
 	_, external := p.(ExternalAgent)
 	return !external

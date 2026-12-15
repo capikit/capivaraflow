@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // fakeLLM answers completions with a function and chats from a script.

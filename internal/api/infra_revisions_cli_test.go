@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/container/containertest"
+	"capivaraflow/internal/container/containertest"
 )
 
-// `llmflow infra apps history` lists an application's revisions and
+// `capi infra apps history` lists an application's revisions and
 // `rollback` brings an older one back as a new revision, through the REST API.
 func TestInfraCLIRevisions(t *testing.T) {
 	infraCLIServer(t)

@@ -1,4 +1,4 @@
-// Package domain holds the core entities and pure business rules of llmflow.
+// Package domain holds the core entities and pure business rules of capivaraflow.
 // It performs no I/O and depends on no other internal package.
 package domain
 

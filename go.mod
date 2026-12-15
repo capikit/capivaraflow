@@ -1,4 +1,4 @@
-module llmflow
+module capivaraflow
 
 go 1.27.4
 

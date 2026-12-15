@@ -1,23 +1,23 @@
 package agent
 
 import (
+	"capivaraflow/internal/userdata"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"llmflow/internal/userdata"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/eventbus"
-	"llmflow/internal/llm"
-	"llmflow/internal/manifest"
-	"llmflow/internal/nodes"
-	"llmflow/internal/script"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -746,7 +746,7 @@ func (r *run) fetchURL(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "llmflow-agent")
+	req.Header.Set("User-Agent", "capivaraflow-agent")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

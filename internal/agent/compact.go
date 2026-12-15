@@ -3,7 +3,7 @@ package agent
 import (
 	"encoding/json"
 
-	"llmflow/internal/llm"
+	"capivaraflow/internal/llm"
 )
 
 // Small local models (a few billion parameters, 4k–16k tokens of context)
@@ -22,7 +22,7 @@ var compactTools = map[string]bool{
 	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true,
 }
 
-const compactPrompt = `You build automations in llmflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.
+const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.
 
 Steps:
 1. If something essential is missing (which service, when it runs), ask with ask_user. Otherwise decide yourself.

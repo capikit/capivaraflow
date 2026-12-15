@@ -25,7 +25,7 @@
 	import type { Workflow as WorkflowT } from '#lib/types.js';
 	import { welcome, closeWelcome } from './welcome.svelte.js';
 
-	// A short tour of what llmflow is: its layers, the assistant, and where to
+	// A short tour of what capivaraflow is: its layers, the assistant, and where to
 	// begin. Each step carries its layer's wire colour, as the rail does.
 	type Step = { id: string; color: string; title: string; body: string; points?: string[]; note?: string };
 	const steps: Step[] = [

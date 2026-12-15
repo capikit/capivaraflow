@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/oci"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/oci"
 )
 
 func addRegistry(t *testing.T, st *fakeStore, v interface {

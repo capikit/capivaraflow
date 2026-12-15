@@ -1,6 +1,6 @@
 // Release updates for instance administrators: the server checks GitHub twice
 // a day; an admin approves an update and the system updater installs it, then
-// llmflow restarts and the page reloads on the new version.
+// capivaraflow restarts and the page reloads on the new version.
 import { api } from '#lib/api.js';
 
 export interface Release { version: string; name: string; notes: string; url: string; publishedAt?: string }
@@ -11,7 +11,7 @@ export interface UpdateStatus {
 	last?: { version: string; from: string; ok: boolean; error?: string; rolledBack?: boolean; at: string };
 }
 
-const DISMISSED = 'llmflow.update.dismissed';
+const DISMISSED = 'capivaraflow.update.dismissed';
 
 class Updates {
 	status = $state<UpdateStatus | null>(null);
@@ -43,7 +43,7 @@ class Updates {
 		localStorage.setItem(DISMISSED, v);
 	}
 
-	/** Asks for the update and waits for llmflow to come back on the new version. */
+	/** Asks for the update and waits for capivaraflow to come back on the new version. */
 	async install(version: string) {
 		this.failed = '';
 		const from = this.status?.current;

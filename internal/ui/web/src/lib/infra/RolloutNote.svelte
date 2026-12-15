@@ -4,7 +4,7 @@
 	import type { RolloutStatus } from '#lib/types.js';
 	import { rolloutNote } from './revisions.js';
 
-	// A failed update, or one llmflow undid, on an application's card.
+	// A failed update, or one capivaraflow undid, on an application's card.
 	let { rollout }: { rollout?: RolloutStatus } = $props();
 	const note = $derived(rolloutNote(rollout));
 </script>

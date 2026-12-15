@@ -3,7 +3,7 @@ package infra
 import (
 	"context"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Events lists a workspace's infrastructure events, most recent first.

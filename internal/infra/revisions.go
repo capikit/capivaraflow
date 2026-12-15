@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Revisions lists an application's kept revisions, newest first.

@@ -1,5 +1,5 @@
-// Package cli defines the llmflow command line with cobra. Every command
-// reads its configuration through viper (flags > env > llmflow.yaml >
+// Package cli defines the capivaraflow command line with cobra. Every command
+// reads its configuration through viper (flags > env > capivaraflow.yaml >
 // defaults).
 package cli
 
@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
-	"llmflow/internal/config"
-	"llmflow/internal/ctl"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/ctl"
 )
 
 type cli struct {
@@ -23,10 +23,10 @@ type cli struct {
 func Execute() error {
 	c := &cli{v: config.New()}
 	root := &cobra.Command{
-		Use:   "llmflow",
+		Use:   "capi",
 		Short: "AI-built workflow automation in a single binary",
-		Long: "llmflow serves the web interface, REST API, scheduler and workflow workers.\n" +
-			"Configuration comes from flags, LLMFLOW_* environment variables or llmflow.yaml.",
+		Long: "capivaraflow serves the web interface, REST API, scheduler and workflow workers.\n" +
+			"Configuration comes from flags, CAPIVARAFLOW_* environment variables or capivaraflow.yaml.",
 		SilenceUsage: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			// Client commands (ctl) and those that need no server settings run
@@ -40,7 +40,7 @@ func Execute() error {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error { return c.serve(cmd.Context()) },
 	}
-	root.PersistentFlags().StringVar(&c.cfgFile, "config", os.Getenv("LLMFLOW_CONFIG"), "config file (default: $LLMFLOW_CONFIG, ./llmflow.yaml, the user config dir, /etc/llmflow, then the install folder's config.yaml)")
+	root.PersistentFlags().StringVar(&c.cfgFile, "config", os.Getenv("CAPIVARAFLOW_CONFIG"), "config file (default: $CAPIVARAFLOW_CONFIG, ./capivaraflow.yaml, the user config dir, /etc/capivaraflow, then the install folder's config.yaml)")
 	config.BindDBFlags(c.v, root.PersistentFlags())
 	serveFlags := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	config.BindServeFlags(c.v, serveFlags)
@@ -51,6 +51,6 @@ func Execute() error {
 }
 
 // noConfig marks a command that does not read the server configuration.
-const noConfig = "llmflow/no-config"
+const noConfig = "capivaraflow/no-config"
 
 func (c *cli) config() *config.Config { return config.Load(c.v) }

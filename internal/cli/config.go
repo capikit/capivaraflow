@@ -13,20 +13,20 @@ import (
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
 
-	"llmflow/internal/config"
+	"capivaraflow/internal/config"
 )
 
 func (c *cli) configCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Create, check and show the server configuration",
-		Long: `The server reads its settings from a YAML file, LLMFLOW_* environment
+		Long: `The server reads its settings from a YAML file, CAPIVARAFLOW_* environment
 variables and flags (in that order of precedence, flags first).
 
-  llmflow config init         write a commented config file to fill in
-  llmflow config validate     check a file for typos and wrong values
-  llmflow config show         print the settings in effect (secrets hidden)
-  llmflow config example      print the commented file with every default`,
+  capi config init         write a commented config file to fill in
+  capi config validate     check a file for typos and wrong values
+  capi config show         print the settings in effect (secrets hidden)
+  capi config example      print the commented file with every default`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return c.showConfig("yaml") },
 	}
@@ -34,8 +34,8 @@ variables and flags (in that order of precedence, flags first).
 	show := &cobra.Command{
 		Use:   "show",
 		Short: "Print the settings in effect, with secrets hidden",
-		Example: `  llmflow config show
-  llmflow config show -o env     # as LLMFLOW_* variables, for an environment file`,
+		Example: `  capi config show
+  capi config show -o env     # as CAPIVARAFLOW_* variables, for an environment file`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error { return c.showConfig(output) },
 	}
@@ -58,16 +58,16 @@ variables and flags (in that order of precedence, flags first).
 		Use:   "init",
 		Short: "Write a commented config file to fill in",
 		Long: `Writes a config file with every key, its explanation and its current value:
-the defaults, changed by any LLMFLOW_* variables or flags given. Secrets are
+the defaults, changed by any CAPIVARAFLOW_* variables or flags given. Secrets are
 always left empty. It never overwrites a file unless --force is given.`,
-		Example: `  llmflow config init                      # ./llmflow.yaml
-  llmflow config init -o /etc/llmflow/llmflow.yaml
-  LLMFLOW_PORT=8000 llmflow config init    # start from other values`,
+		Example: `  capi config init                      # ./capivaraflow.yaml
+  capi config init -o /etc/capivaraflow/capivaraflow.yaml
+  CAPIVARAFLOW_PORT=8000 capivaraflow config init    # start from other values`,
 		Annotations: map[string]string{noConfig: "1"},
 		Args:        cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			if out == "" {
-				out = "llmflow.yaml"
+				out = "capivaraflow.yaml"
 			}
 			data := config.Template(func(k config.Key) any { return c.v.Get(k.Name) })
 			flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
@@ -91,18 +91,18 @@ always left empty. It never overwrites a file unless --force is given.`,
 			if err := f.Close(); err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "Wrote %s. Edit it, then check it with: llmflow config validate %s\n", out, out)
+			fmt.Fprintf(os.Stderr, "Wrote %s. Edit it, then check it with: capivaraflow config validate %s\n", out, out)
 			return nil
 		},
 	}
-	initCmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default ./llmflow.yaml)")
+	initCmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default ./capivaraflow.yaml)")
 	initCmd.Flags().BoolVar(&force, "force", false, "replace an existing file")
 
 	validate := &cobra.Command{
 		Use:   "validate [file]",
 		Short: "Check a config file for unknown keys and wrong values",
-		Example: `  llmflow config validate
-  llmflow config validate /opt/llmflow/config.yaml`,
+		Example: `  capi config validate
+  capi config validate /opt/capivaraflow/config.yaml`,
 		Annotations: map[string]string{noConfig: "1"},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -116,7 +116,7 @@ always left empty. It never overwrites a file unless --force is given.`,
 					return err
 				}
 				if file = v.ConfigFileUsed(); file == "" {
-					return errors.New("no config file found; name one, or create it with: llmflow config init")
+					return errors.New("no config file found; name one, or create it with: capivaraflow config init")
 				}
 			}
 			data, err := os.ReadFile(file)

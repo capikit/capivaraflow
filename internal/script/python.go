@@ -26,11 +26,11 @@ def _main():
     except SyntaxError as e:
         _reply({"error": "SyntaxError: %s" % e.msg, "line": e.lineno})
         return
-    wrapper = ast.parse("def __llmflow_main():\n    pass\n")
+    wrapper = ast.parse("def __capivaraflow_main():\n    pass\n")
     wrapper.body[0].body = tree.body or [ast.Pass()]
     ast.fix_missing_locations(wrapper)
     g = {
-        "__name__": "__llmflow__",
+        "__name__": "__capivaraflow__",
         "items": [{"json": i} for i in req.get("items") or []],
         "item": {"json": req["item"]} if req.get("item") is not None else None,
         "item_index": req.get("itemIndex", 0),
@@ -44,7 +44,7 @@ def _main():
     try:
         exec(compile(wrapper, "<code>", "exec"), g)
         with contextlib.redirect_stdout(logs):
-            result = g["__llmflow_main"]()
+            result = g["__capivaraflow_main"]()
             if hasattr(result, "__next__"):
                 result = list(result)
     except BaseException as e:

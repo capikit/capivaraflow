@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // rolloutOf reads the application again (its revision changes) and returns

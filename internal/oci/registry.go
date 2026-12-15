@@ -127,7 +127,7 @@ func (c *client) do(ctx context.Context, method, u string, accept []string) (*ht
 		for _, a := range accept {
 			req.Header.Add("Accept", a)
 		}
-		req.Header.Set("User-Agent", "llmflow")
+		req.Header.Set("User-Agent", "capivaraflow")
 		c.mu.Lock()
 		switch {
 		case c.token != "":

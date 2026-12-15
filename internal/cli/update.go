@@ -14,12 +14,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/app"
-	"llmflow/internal/config"
-	"llmflow/internal/update"
+	"capivaraflow/internal/app"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/update"
 )
 
-// updateCmd checks for and installs llmflow releases. As root under systemd it
+// updateCmd checks for and installs capivaraflow releases. As root under systemd it
 // is also the updater the web app asks for a new version (--request).
 func (c *cli) updateCmd() *cobra.Command {
 	var install, request, restart, health string
@@ -29,7 +29,7 @@ func (c *cli) updateCmd() *cobra.Command {
 		Long: "Without flags, prints the installed and the latest release.\n" +
 			"--install VERSION (or \"latest\") replaces this binary with that release, after checking its SHA-256.\n" +
 			"--request FILE installs the version an administrator approved in the web app (used by the\n" +
-			"llmflow-update systemd unit); it only accepts a release newer than this one.\n" +
+			"capivaraflow-update systemd unit); it only accepts a release newer than this one.\n" +
 			"With --restart UNIT the service is restarted and asked for its health: when the new version\n" +
 			"does not answer in time, the previous binary is put back and the service restarted again.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -91,7 +91,7 @@ func (c *cli) updateCmd() *cobra.Command {
 			}
 			fmt.Printf("installed: %s\nlatest:    %s (%s)\n", app.Version, r.Version, r.URL)
 			if update.Valid(app.Version) && update.Compare(r.Version, app.Version) > 0 {
-				fmt.Println("A new release is available: llmflow update --install latest")
+				fmt.Println("A new release is available: capivaraflow update --install latest")
 			}
 			return nil
 		},
@@ -99,13 +99,13 @@ func (c *cli) updateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&install, "install", "", `release to install ("latest" or a version such as v1.2.0)`)
 	cmd.Flags().StringVar(&request, "request", "", "install the version written in this file by the web app")
 	cmd.Flags().StringVar(&health, "health", "", "address asked after the restart to see the new version running (default: this server's /api/v1/health)")
-	cmd.Flags().StringVar(&restart, "restart", "", "systemd unit to restart after installing (e.g. llmflow.service)")
+	cmd.Flags().StringVar(&restart, "restart", "", "systemd unit to restart after installing (e.g. capivaraflow.service)")
 	return cmd
 }
 
 func restartUnit(ctx context.Context, unit string) error {
 	if unit == "" {
-		fmt.Println("restart llmflow to run the new version")
+		fmt.Println("restart capivaraflow to run the new version")
 		return nil
 	}
 	out, err := exec.CommandContext(ctx, "systemctl", "restart", unit).CombinedOutput()

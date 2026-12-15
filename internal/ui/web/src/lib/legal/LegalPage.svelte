@@ -26,13 +26,13 @@
 	};
 </script>
 
-<svelte:head><title>{doc.title} · llmflow</title></svelte:head>
+<svelte:head><title>{doc.title} · capivaraflow</title></svelte:head>
 
 <div class="min-h-dvh bg-background">
 	<header class="border-b">
 		<div class="mx-auto flex max-w-2xl items-center justify-between gap-4 px-6 py-4">
 			<a href="/" class="flex items-center gap-2.5 text-[15px] font-semibold tracking-tight">
-				<Logo class="size-7" />llmflow
+				<Logo class="size-7" />capivaraflow
 			</a>
 			<a href={other.href} class="text-sm text-muted-foreground underline-offset-4 hover:underline">{other.label}</a>
 		</div>

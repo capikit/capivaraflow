@@ -3,8 +3,8 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-// The API server the dev server forwards to (LLMFLOW_API to point at another one).
-const api = process.env.LLMFLOW_API ?? 'http://127.0.0.1:7731';
+// The API server the dev server forwards to (CAPIVARAFLOW_API to point at another one).
+const api = process.env.CAPIVARAFLOW_API ?? 'http://127.0.0.1:7731';
 
 export default defineConfig({
 	plugins: [

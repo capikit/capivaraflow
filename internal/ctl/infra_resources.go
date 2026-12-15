@@ -18,18 +18,18 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/manifest"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/manifest"
 )
 
 // labelJob marks a job's containers (jobs.LabelJob, not imported so the
 // client does not pull in the job runner).
-const labelJob = "io.llmflow.job"
+const labelJob = "io.capivaraflow.job"
 
 // infraKinds are the kinds of file /infra/apply takes.
 var infraKinds = []string{"application", "route", "job", "image"}
 
-// resourceCommands are the subcommands of `llmflow infra` for applications,
+// resourceCommands are the subcommands of `capi infra` for applications,
 // routes, jobs, apply and export.
 func resourceCommands() []*cobra.Command {
 	return eventCommands([]*cobra.Command{appsCmd(), routesCmd(), jobsCmd(), infraApplyCmd(""), infraExportCmd()})
@@ -66,21 +66,21 @@ func infraApplyCmd(only string) *cobra.Command {
 	var files []string
 	var dryRun bool
 	what := "applications, routes, jobs and image definitions"
-	example := `  llmflow infra apply -f web.yaml
-  llmflow infra apply -f web.yaml -f web-route.yaml --dry-run
-  llmflow infra export > all.yaml && llmflow infra apply -f all.yaml
-  cat job.yaml | llmflow infra apply -f -`
+	example := `  capi infra apply -f web.yaml
+  capi infra apply -f web.yaml -f web-route.yaml --dry-run
+  capi infra export > all.yaml && capi infra apply -f all.yaml
+  cat job.yaml | capi infra apply -f -`
 	if only != "" {
 		what = only + "s"
-		example = fmt.Sprintf("  llmflow infra %s apply -f %s.yaml", nounOf(only), only)
+		example = fmt.Sprintf("  capi infra %s apply -f %s.yaml", nounOf(only), only)
 	}
 	cmd := &cobra.Command{
 		Use:   "apply -f FILE",
 		Short: "Create or update " + what + " from YAML files",
 		Long: `Creates the resource named in each file, or updates it in place when it
 exists (by name). Applying the same file again changes nothing. A file may
-hold several resources separated by "---" lines, as "llmflow infra export"
-writes them. The formats: llmflow ctl explain application`,
+hold several resources separated by "---" lines, as "capi infra export"
+writes them. The formats: capi ctl explain application`,
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -102,9 +102,9 @@ writes them. The formats: llmflow ctl explain application`,
 					switch {
 					case err != nil:
 					case only != "" && kind != only:
-						err = fmt.Errorf("not a %s file (it starts with %s:); use llmflow infra apply -f", only, kind)
+						err = fmt.Errorf("not a %s file (it starts with %s:); use capi infra apply -f", only, kind)
 					case !isInfraKind(kind):
-						err = fmt.Errorf("%s files are not infrastructure; use llmflow ctl apply -f", kind)
+						err = fmt.Errorf("%s files are not infrastructure; use capi ctl apply -f", kind)
 					}
 					if err != nil {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
@@ -184,13 +184,13 @@ func infraExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export [--kind KIND] [NAME]",
 		Short: "Print applications, routes, jobs and image definitions as YAML",
-		Long: `Prints a resource as its YAML file, the format "llmflow infra apply" takes.
+		Long: `Prints a resource as its YAML file, the format "capi infra apply" takes.
 Without NAME it prints every resource of --kind (or of every kind), separated
 by "---" lines, so a workspace's infrastructure can be kept in git and applied
 again elsewhere. Kinds: application, route, job, image.`,
-		Example: `  llmflow infra export --kind application web
-  llmflow infra export --kind job -o jobs.yaml
-  llmflow infra export > infra.yaml`,
+		Example: `  capi infra export --kind application web
+  capi infra export --kind job -o jobs.yaml
+  capi infra export > infra.yaml`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kinds := infraKinds
@@ -250,7 +250,7 @@ func getCmd(kind, short string, view func(context.Context, *Client, string) (any
 		Short: short,
 		Long: `Prints the ` + kind + ` as its YAML file (the format apply takes), or with
 -o json the full record the API returns, with its live state.`,
-		Example: fmt.Sprintf("  llmflow infra %s get NAME > NAME.yaml\n  llmflow infra %s get NAME -o json", nounOf(kind), nounOf(kind)),
+		Example: fmt.Sprintf("  capi infra %s get NAME > NAME.yaml\n  capi infra %s get NAME -o json", nounOf(kind), nounOf(kind)),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -285,7 +285,7 @@ func removeCmd(kind, path, short string) *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   short,
-		Example: fmt.Sprintf("  llmflow infra %s rm NAME", nounOf(kind)),
+		Example: fmt.Sprintf("  capi infra %s rm NAME", nounOf(kind)),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -331,15 +331,15 @@ func appsCmd() *cobra.Command {
 		Use:     "apps",
 		Aliases: []string{"app", "applications", "application"},
 		Short:   "List applications (kept running); inspect, scale, restart and remove them",
-		Long: `Applications are images llmflow keeps running: N copies, restarted when they
+		Long: `Applications are images capivaraflow keeps running: N copies, restarted when they
 fail, replaced one by one when they change, on stable ports. In YAML files
-they are "application:" (see: llmflow ctl explain application).`,
-		Example: `  llmflow infra apps
-  llmflow infra apps status web --wait
-  llmflow infra apps scale web 3
-  llmflow infra apps top
-  llmflow infra apps logs web --tail 50
-  llmflow infra apps get web > web.yaml`,
+they are "application:" (see: capi ctl explain application).`,
+		Example: `  capi infra apps
+  capi infra apps status web --wait
+  capi infra apps scale web 3
+  capi infra apps top
+  capi infra apps logs web --tail 50
+  capi infra apps get web > web.yaml`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -483,8 +483,8 @@ func appStatusCmd() *cobra.Command {
 addresses its ports listen on and the last error. With --wait it waits until
 every copy runs the latest definition and passes its health check, and fails
 after --timeout (useful after apply in CI).`,
-		Example: `  llmflow infra apps status web
-  llmflow infra apply -f web.yaml && llmflow infra apps status web --wait --timeout 5m`,
+		Example: `  capi infra apps status web
+  capi infra apply -f web.yaml && capi infra apps status web --wait --timeout 5m`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -524,8 +524,8 @@ func appLogsCmd() *cobra.Command {
 		Long: `Shows the output of every container of the application, merged by time,
 each line prefixed with its container's name. Standard error goes to
 standard error.`,
-		Example: `  llmflow infra apps logs web
-  llmflow infra apps logs web --tail 50 2>&1 | grep -i error`,
+		Example: `  capi infra apps logs web
+  capi infra apps logs web --tail 50 2>&1 | grep -i error`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -564,7 +564,7 @@ func appActionCmd(action, short, doing string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     action + " NAME",
 		Short:   short,
-		Example: fmt.Sprintf("  llmflow infra apps %s web\n  llmflow infra apps %s web --wait", action, action),
+		Example: fmt.Sprintf("  capi infra apps %s web\n  capi infra apps %s web --wait", action, action),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -608,10 +608,10 @@ func appScaleCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "scale NAME COPIES",
 		Short: "Set how many copies of an application run",
-		Long: `Sets the number of copies (replicas) of the application; llmflow starts or
+		Long: `Sets the number of copies (replicas) of the application; capivaraflow starts or
 stops containers to match. The YAML file's "replicas:" is the same setting.`,
-		Example: `  llmflow infra apps scale web 3
-  llmflow infra apps scale web 1 --wait`,
+		Example: `  capi infra apps scale web 3
+  capi infra apps scale web 1 --wait`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			n, err := strconv.Atoi(args[1])
@@ -663,11 +663,11 @@ func routesCmd() *cobra.Command {
 		Aliases: []string{"route"},
 		Short:   "List routes (a domain or path to an application or app); inspect, check and remove them",
 		Long: `Routes send requests for a domain and path prefix to an application's port,
-or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`,
-		Example: `  llmflow infra routes
-  llmflow infra routes -A                  # every workspace and llmflow's own (administrators)
-  llmflow infra routes check shop /health
-  llmflow infra routes get shop > shop-route.yaml`,
+or to an app. In YAML files they are "route:" (see: capi ctl explain route).`,
+		Example: `  capi infra routes
+  capi infra routes -A                  # every workspace and capivaraflow's own (administrators)
+  capi infra routes check shop /health
+  capi infra routes get shop > shop-route.yaml`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -694,7 +694,7 @@ or to an app. In YAML files they are "route:" (see: llmflow ctl explain route).`
 						to = "app " + r.App
 					}
 					if r.Panel {
-						to = "llmflow's panel"
+						to = "capivaraflow's panel"
 					}
 					host := r.Host
 					if host == "" {
@@ -729,8 +729,8 @@ func routeCheckCmd() *cobra.Command {
 		Long: `Sends a GET for PATH (below the route's prefix; default "/") through the
 server's router, with the route's domain, and prints the status and the start
 of the body. It exits with an error when the answer is 400 or more.`,
-		Example: `  llmflow infra routes check shop
-  llmflow infra routes check shop /health`,
+		Example: `  capi infra routes check shop
+  capi infra routes check shop /health`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -804,12 +804,12 @@ func jobsCmd() *cobra.Command {
 		Aliases: []string{"job"},
 		Short:   "List jobs (run to completion); run them, see their runs and output",
 		Long: `Jobs are containers that run until they finish: on demand, on a cron
-schedule or from a workflow. In YAML files they are "job:" (see: llmflow ctl
+schedule or from a workflow. In YAML files they are "job:" (see: capi ctl
 explain job).`,
-		Example: `  llmflow infra jobs
-  llmflow infra jobs run backup --wait
-  llmflow infra jobs runs backup
-  llmflow infra jobs logs backup`,
+		Example: `  capi infra jobs
+  capi infra jobs run backup --wait
+  capi infra jobs runs backup
+  capi infra jobs logs backup`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -874,8 +874,8 @@ waits for the run to finish, prints its output and exits with an error when
 the run failed. A job with retries is followed through its attempts, and the
 last attempt decides. A run by hand always starts, even while another run of
 the job is in progress (the concurrency policy applies to scheduled runs).`,
-		Example: `  llmflow infra jobs run backup
-  llmflow infra jobs run backup --wait --timeout 30m`,
+		Example: `  capi infra jobs run backup
+  capi infra jobs run backup --wait --timeout 30m`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -887,7 +887,7 @@ the job is in progress (the concurrency policy applies to scheduled runs).`,
 				return err
 			}
 			if !wait {
-				fmt.Printf("%s: run %s started; see it with: llmflow infra jobs logs %s %s\n", args[0], run.ID, args[0], run.ID)
+				fmt.Printf("%s: run %s started; see it with: capi infra jobs logs %s %s\n", args[0], run.ID, args[0], run.ID)
 				return nil
 			}
 			deadline := time.Now().Add(timeout)
@@ -956,7 +956,7 @@ func jobRunsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "runs NAME",
 		Short:   "List a job's runs (as many as it keeps: history_limit, 50 by default)",
-		Example: `  llmflow infra jobs runs backup`,
+		Example: `  capi infra jobs runs backup`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1041,7 +1041,7 @@ func pickRun(runs []domain.JobRun, id string) (domain.JobRun, error) {
 			return r, nil
 		}
 	}
-	return domain.JobRun{}, fmt.Errorf("no run %q (see: llmflow infra jobs runs)", id)
+	return domain.JobRun{}, fmt.Errorf("no run %q (see: capi infra jobs runs)", id)
 }
 
 func jobLogsCmd() *cobra.Command {
@@ -1052,8 +1052,8 @@ func jobLogsCmd() *cobra.Command {
 		Long: `Shows what a run of the job wrote. A finished run shows the end of its
 output (the last 64 KiB are kept); a run in progress shows its container's
 output so far.`,
-		Example: `  llmflow infra jobs logs backup
-  llmflow infra jobs logs backup 01J9...`,
+		Example: `  capi infra jobs logs backup
+  capi infra jobs logs backup 01J9...`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1118,8 +1118,8 @@ func jobStopCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "stop NAME [RUN]",
 		Short: "Stop a job's run in progress (default: every one)",
-		Example: `  llmflow infra jobs stop backup
-  llmflow infra jobs stop backup 01J9...`,
+		Example: `  capi infra jobs stop backup
+  capi infra jobs stop backup 01J9...`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1162,7 +1162,7 @@ func jobPauseCmd(pause bool) *cobra.Command {
 	return &cobra.Command{
 		Use:     use + " NAME",
 		Short:   short,
-		Example: fmt.Sprintf("  llmflow infra jobs %s backup", use),
+		Example: fmt.Sprintf("  capi infra jobs %s backup", use),
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1188,7 +1188,7 @@ func imageStopBuildCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "stop-build NAME",
 		Short:   "Stop an image definition's build in progress",
-		Example: `  llmflow infra images stop-build video-tools`,
+		Example: `  capi infra images stop-build video-tools`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1209,8 +1209,8 @@ func imageRemoveBuildCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rm-build NAME",
 		Short: "Delete an image definition (the image itself stays until removed with images rm)",
-		Example: `  llmflow infra images rm-build video-tools
-  llmflow infra images rm local/video-tools   # then the image too`,
+		Example: `  capi infra images rm-build video-tools
+  capi infra images rm local/video-tools   # then the image too`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

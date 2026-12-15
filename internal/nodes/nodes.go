@@ -5,16 +5,16 @@
 package nodes
 
 import (
+	"capivaraflow/internal/userdata"
 	"context"
 	"fmt"
-	"llmflow/internal/userdata"
 	"sort"
 	"strings"
 	"sync"
 
-	"llmflow/internal/container"
-	"llmflow/internal/docker"
-	"llmflow/internal/domain"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/docker"
+	"capivaraflow/internal/domain"
 )
 
 // Kind classifies a node.
@@ -107,7 +107,7 @@ type Descriptor struct {
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
 	Category    string `json:"category"` // trigger | logic | data | ai | infra | communication | http
-	// Layer is the part of llmflow the step belongs to: "flow" (process
+	// Layer is the part of capivaraflow the step belongs to: "flow" (process
 	// automations), "data", "apps" or "infra". Empty: derived from Category.
 	Layer string `json:"layer"`
 	// Product names the outside product an integration talks to (Docker,
@@ -208,13 +208,13 @@ type Context interface {
 	LLM() LLM
 	// Docker returns the daemon client, or an error when Docker is disabled.
 	Docker() (*docker.Client, error)
-	// Containers returns llmflow's own container engine (built-in or Docker).
+	// Containers returns capivaraflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
 	// ClaimVolumes records volume names as this workspace's before a step
 	// mounts them; a name another workspace owns is refused.
 	ClaimVolumes(names []string) error
 	// Tables returns the workspace's own data (tables of rows), kept apart
-	// from llmflow's database.
+	// from capivaraflow's database.
 	Tables() (*userdata.Store, error)
 	// Services returns the orchestrator that keeps services running.
 	Services() (Services, error)
@@ -229,7 +229,7 @@ type Context interface {
 	// input and returns the items its last steps produced.
 	CallWorkflow(workflowID string, items []domain.Item) ([]domain.Item, error)
 	Log(format string, args ...any)
-	// Audit records an action with an effect outside llmflow (a container
+	// Audit records an action with an effect outside capivaraflow (a container
 	// created, an image removed…) in the project's audit trail.
 	Audit(action, target string, details map[string]any)
 }

@@ -12,15 +12,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"llmflow/internal/build"
-	"llmflow/internal/container"
-	"llmflow/internal/domain"
-	"llmflow/internal/infra"
-	"llmflow/internal/oci"
-	"llmflow/internal/runconfig"
+	"capivaraflow/internal/build"
+	"capivaraflow/internal/container"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/oci"
+	"capivaraflow/internal/runconfig"
 )
 
-// Images llmflow builds (image definitions) and the server's image list.
+// Images capivaraflow builds (image definitions) and the server's image list.
 
 func (s *Server) listImageBuilds(w http.ResponseWriter, r *http.Request) {
 	list, err := s.Infra.Images(r.Context(), wsID(r))
@@ -74,7 +74,7 @@ func (s *Server) deleteImageBuild(w http.ResponseWriter, r *http.Request) {
 func (s *Server) nativeEngine(w http.ResponseWriter, r *http.Request) (*container.Native, bool) {
 	n, ok := s.Containers.(*container.Native)
 	if !ok || n == nil {
-		writeError(w, http.StatusConflict, "unavailable", "this needs llmflow's built-in container engine")
+		writeError(w, http.StatusConflict, "unavailable", "this needs capivaraflow's built-in container engine")
 		return nil, false
 	}
 	return n, true

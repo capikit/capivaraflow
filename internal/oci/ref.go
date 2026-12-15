@@ -1,6 +1,6 @@
 // Package oci pulls container images from OCI/Docker registries and keeps
 // them as unpacked root filesystems for the built-in container runtime. It
-// uses only the standard library, so llmflow needs no Docker to run images.
+// uses only the standard library, so capivaraflow needs no Docker to run images.
 package oci
 
 import (

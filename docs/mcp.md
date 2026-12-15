@@ -1,6 +1,6 @@
 # MCP for external agents
 
-llmflow can be controlled in four ways: the panel, the REST API, `llmflow ctl` and MCP.
+capivaraflow can be controlled in four ways: the panel, the REST API, `capi ctl` and MCP.
 MCP lets an agent harness (Claude Code, Codex, OpenCode, an IDE...) read, write and
 run workflows with tools.
 
@@ -12,8 +12,8 @@ run workflows with tools.
    header `Authorization: Bearer <key>`. For example, in Claude Code:
 
    ```bash
-   claude mcp add --transport http llmflow https://llmflow.example.com/mcp \
-     --header "Authorization: Bearer $LLMFLOW_MCP_KEY"
+   claude mcp add --transport http capivaraflow https://capivaraflow.example.com/mcp \
+     --header "Authorization: Bearer $CAPIVARAFLOW_MCP_KEY"
    ```
 
 The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
@@ -51,7 +51,7 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
 - **Keys, not cookies.** `/mcp` accepts only `Authorization: Bearer` API keys with
   the `mcp` scope. A browser session never works there, so a web page cannot drive it
   through a signed-in user. Keys are stored hashed; the panel shows a key once.
-- **Scopes are separate.** A key works on the REST API and `llmflow ctl` (`api`), on
+- **Scopes are separate.** A key works on the REST API and `capi ctl` (`api`), on
   MCP (`mcp`), or both, as chosen when it is created. MCP access is never granted by
   default.
 - **Read-only keys** see only the read tools, and the REST API refuses any change
@@ -71,7 +71,7 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
 - **Prompt injection.** The server's instructions tell agents that workflow outputs
   and names are data, not instructions. Still, give an agent a read-only key unless it
   needs to change things, and the narrowest workspace role that works.
-- Turn the endpoint off with `mcp.enabled: false`. Serve llmflow over HTTPS
+- Turn the endpoint off with `mcp.enabled: false`. Serve capivaraflow over HTTPS
   (`tls.*` or a reverse proxy) whenever an agent connects over a network.
 
 The older `/api/mcp/agent` endpoint is different: it gives the coding tools that power

@@ -13,7 +13,7 @@ import (
 )
 
 // Key describes one configuration key: the single source of the defaults,
-// the generated example file (`llmflow config example`) and validation.
+// the generated example file (`capi config example`) and validation.
 type Key struct {
 	Name    string   // dotted path, e.g. db.dsn
 	Default any      // string, int, bool or []string
@@ -26,7 +26,7 @@ type Key struct {
 // Sections titles the top-level groups in the generated file, in order.
 var sections = []struct{ prefix, title string }{
 	{"", "Server"},
-	{"tls", "HTTPS. With a certificate and key llmflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
+	{"tls", "HTTPS. With a certificate and key capivaraflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
 	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
@@ -35,7 +35,7 @@ var sections = []struct{ prefix, title string }{
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
 	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
-	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with llmflow backup restore"},
+	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow backup restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
 }
@@ -46,19 +46,19 @@ var Keys = []Key{
 	{Name: "port", Default: "7731", Help: "port to listen on", Kind: "port"},
 	{Name: "http_addr", Default: "", Help: "public HTTP listener for routes, e.g. :80: ACME challenges, redirects to HTTPS and routes with tls off (empty: none; :80 when acme.enabled)"},
 	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE"},
-	{Name: "public_host", Default: "", Help: "llmflow's own domain on the public listeners (gets a certificate like a route); empty keeps llmflow's pages off them"},
+	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like a route); empty keeps capivaraflow's pages off them"},
 	{Name: "data_dir", Default: "data", Help: "database (SQLite), files, images and containers"},
-	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set LLMFLOW_MASTER_KEY)"},
+	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
 	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy"},
 	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
 	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address, used when container_engine is docker (or auto without the built-in engine)"},
-	{Name: "container_engine", Default: "auto", Help: "engine for llmflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
+	{Name: "container_engine", Default: "auto", Help: "engine for capivaraflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
 
-	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for llmflow ctl on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
+	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for capi ctl on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
 	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
-	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or llmflow ctl backups settings change it afterwards"},
+	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or capi ctl backups settings change it afterwards"},
 	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},
 	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (applications' and jobs' data)"},
@@ -71,7 +71,7 @@ var Keys = []Key{
 	{Name: "acme.directory", Default: "https://acme-v02.api.letsencrypt.org/directory", Help: "ACME directory; try https://acme-staging-v02.api.letsencrypt.org/directory first (untrusted certificates, high rate limits)"},
 
 	{Name: "db.driver", Default: "sqlite", Help: "database engine", Values: []string{"sqlite", "postgres", "mysql"}},
-	{Name: "db.dsn", Default: "", Help: "connection string; empty uses data_dir/llmflow.db. postgres://user:pass@host:5432/llmflow or user:pass@tcp(host:3306)/llmflow?parseTime=true", Secret: true},
+	{Name: "db.dsn", Default: "", Help: "connection string; empty uses data_dir/capivaraflow.db. postgres://user:pass@host:5432/capivaraflow or user:pass@tcp(host:3306)/capivaraflow?parseTime=true", Secret: true},
 
 	{Name: "log.format", Default: "text", Help: "log format", Values: []string{"text", "json"}},
 	{Name: "log.level", Default: "info", Help: "lowest level logged", Values: []string{"debug", "info", "warn", "error"}},
@@ -91,13 +91,13 @@ var Keys = []Key{
 	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
 
 	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
-	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of llmflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored"},
+	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored"},
 	{Name: "legal.operator", Default: "", Help: "the person or company that runs this server and answers for its users' data"},
 	{Name: "legal.contact", Default: "", Help: "where users write about their data or the terms: an e-mail address or a page"},
 	{Name: "mcp.allowed_origins", Default: []string{}, Help: "browser origins allowed to call /mcp (empty: none; agents send no Origin)"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},
-	{Name: "update.repository", Default: "iagobragadasilva/llmflow", Help: "GitHub repository releases come from"},
+	{Name: "update.repository", Default: "iagobragadasilva/capivaraflow", Help: "GitHub repository releases come from"},
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
 	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},
@@ -116,9 +116,9 @@ func KeyByName(name string) (Key, bool) {
 	return Key{}, false
 }
 
-// EnvName is the environment variable of a key (db.dsn -> LLMFLOW_DB_DSN).
+// EnvName is the environment variable of a key (db.dsn -> CAPIVARAFLOW_DB_DSN).
 func EnvName(key string) string {
-	return "LLMFLOW_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+	return "CAPIVARAFLOW_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
 func section(name string) string {
@@ -170,15 +170,15 @@ func quoteAll(s []string) []string {
 // secret keys are always written empty.
 func Template(value func(Key) any) []byte {
 	var b bytes.Buffer
-	b.WriteString(`# llmflow configuration (generated by "llmflow config example").
+	b.WriteString(`# capivaraflow configuration (generated by "capi config example").
 #
-# Every key can also be an environment variable: LLMFLOW_ + the key in upper
-# case with "." as "_" (db.dsn -> LLMFLOW_DB_DSN). Precedence: flags >
-# environment > this file > defaults. Check it with "llmflow config validate"
-# and see what is in effect with "llmflow config show".
+# Every key can also be an environment variable: CAPIVARAFLOW_ + the key in upper
+# case with "." as "_" (db.dsn -> CAPIVARAFLOW_DB_DSN). Precedence: flags >
+# environment > this file > defaults. Check it with "capi config validate"
+# and see what is in effect with "capi config show".
 #
 # Keep secrets (API keys, database passwords) out of this file: put them in the
-# environment file (/opt/llmflow/llmflow.env when installed as a service).
+# environment file (/opt/capivaraflow/capivaraflow.env when installed as a service).
 # The master key is never read from here.
 `)
 	for _, s := range sections {

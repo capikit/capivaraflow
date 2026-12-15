@@ -37,7 +37,7 @@ func TestCompare(t *testing.T) {
 // fakeRelease serves a release whose binary is a shell script printing its version.
 func fakeRelease(t *testing.T, version string, tamper bool) *httptest.Server {
 	t.Helper()
-	bin := fmt.Sprintf("#!/bin/sh\necho llmflow %s\n", version)
+	bin := fmt.Sprintf("#!/bin/sh\necho capivaraflow %s\n", version)
 	sum := sha256.Sum256([]byte(bin))
 	asset := AssetName(runtime.GOOS, runtime.GOARCH)
 	mux := http.NewServeMux()
@@ -65,7 +65,7 @@ func TestInstallAndRequest(t *testing.T) {
 	srv := fakeRelease(t, "v1.2.0", false)
 	c := &Client{Repository: "o/r", API: srv.URL, Download: srv.URL}
 	dir := t.TempDir()
-	target := filepath.Join(dir, "llmflow")
+	target := filepath.Join(dir, "capivaraflow")
 	if err := os.WriteFile(target, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestApplyRequestRefuses(t *testing.T) {
 func TestInstallRejectsTamperedBinary(t *testing.T) {
 	srv := fakeRelease(t, "v1.2.0", true)
 	c := &Client{Repository: "o/r", API: srv.URL, Download: srv.URL}
-	target := filepath.Join(t.TempDir(), "llmflow")
+	target := filepath.Join(t.TempDir(), "capivaraflow")
 	os.WriteFile(target, []byte("old"), 0o755)
 	if err := c.Install(context.Background(), "v1.2.0", target); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("tampered binary: %v", err)

@@ -11,8 +11,8 @@ import (
 )
 
 // cgroups places containers in cgroup v2 groups for memory, CPU and process
-// limits. It needs a cgroup delegated to llmflow (a systemd service with
-// Delegate=yes). llmflow first moves itself to a "llmflow" leaf so its own
+// limits. It needs a cgroup delegated to capivaraflow (a systemd service with
+// Delegate=yes). capivaraflow first moves itself to a "capivaraflow" leaf so its own
 // group may hold children; it only does that when it is alone in the group,
 // so it never moves processes that are not its own.
 type cgroups struct {
@@ -23,7 +23,7 @@ type cgroups struct {
 
 const cgroupRoot = "/sys/fs/cgroup"
 
-// newCgroups finds llmflow's cgroup. The fixed notes it sets are shown on the
+// newCgroups finds capivaraflow's cgroup. The fixed notes it sets are shown on the
 // Infrastructure page, which translates them by their text (lib/i18n/dict.ts):
 // change one there too.
 func newCgroups(log *slog.Logger) *cgroups {
@@ -44,11 +44,11 @@ func newCgroups(log *slog.Logger) *cgroups {
 		return cg
 	}
 	self := filepath.Join(cgroupRoot, rel)
-	if filepath.Base(self) == "llmflow" { // already moved (restart in the same group)
+	if filepath.Base(self) == "capivaraflow" { // already moved (restart in the same group)
 		self = filepath.Dir(self)
 	}
 	if syscall.Access(self, 2 /* W_OK */) != nil {
-		cg.note = "llmflow's cgroup is not delegated to it, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
+		cg.note = "capivaraflow's cgroup is not delegated to it, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
 		return cg
 	}
 	procs, _ := os.ReadFile(filepath.Join(self, "cgroup.procs"))
@@ -59,10 +59,10 @@ func newCgroups(log *slog.Logger) *cgroups {
 		}
 	}
 	if others > 0 {
-		cg.note = "llmflow shares its cgroup with other programs, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
+		cg.note = "capivaraflow shares its cgroup with other programs, so memory and CPU limits are not enforced (run it as a systemd service with Delegate=yes)"
 		return cg
 	}
-	leaf := filepath.Join(self, "llmflow")
+	leaf := filepath.Join(self, "capivaraflow")
 	if err := os.MkdirAll(leaf, 0o755); err == nil && len(strings.Fields(string(procs))) > 0 {
 		if err := os.WriteFile(filepath.Join(leaf, "cgroup.procs"), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
 			cg.note = "could not prepare cgroups: " + err.Error()
@@ -77,11 +77,11 @@ func newCgroups(log *slog.Logger) *cgroups {
 	}
 	enabled, _ := os.ReadFile(filepath.Join(self, "cgroup.subtree_control"))
 	if !strings.Contains(string(enabled), "memory") {
-		cg.note = "the memory controller is not delegated to llmflow, so limits are not enforced"
+		cg.note = "the memory controller is not delegated to capivaraflow, so limits are not enforced"
 		return cg
 	}
 	if !strings.Contains(string(enabled), "cpu") {
-		cg.note = "the CPU controller is not delegated to llmflow; memory limits are enforced, CPU limits are not"
+		cg.note = "the CPU controller is not delegated to capivaraflow; memory limits are enforced, CPU limits are not"
 	}
 	cg.base = self
 	return cg

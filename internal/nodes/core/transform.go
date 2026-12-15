@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"strings"
 
-	"llmflow/internal/domain"
-	"llmflow/internal/nodes"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 )
 
 // transform returns the data-shaping nodes: lists, groups, duplicates,

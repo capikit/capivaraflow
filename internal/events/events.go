@@ -20,7 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"llmflow/internal/domain"
+	"capivaraflow/internal/domain"
 )
 
 // Tunables; tests shorten them.
@@ -29,7 +29,7 @@ var (
 	FlushEvery = 2 * time.Second
 	// MergeWithin is how long after its last occurrence an event still
 	// absorbs identical ones (Kubernetes merges within about 10 minutes and
-	// keeps events an hour; llmflow keeps them longer, so it merges longer).
+	// keeps events an hour; capivaraflow keeps them longer, so it merges longer).
 	MergeWithin = time.Hour
 	// KeepPerObject bounds the events of one object.
 	KeepPerObject = 100
