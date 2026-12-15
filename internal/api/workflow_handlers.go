@@ -14,6 +14,7 @@ import (
 	"llmflow/internal/agent"
 	"llmflow/internal/domain"
 	"llmflow/internal/eventbus"
+	"llmflow/internal/llm"
 	"llmflow/internal/nodes"
 	"llmflow/internal/store"
 )
@@ -460,7 +461,12 @@ func (s *Server) conversationContext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	// Without a provider there is no model whose window could fill up.
 	info, err := s.Agent.ContextUsage(r.Context(), userFrom(r), wf, conv, agent.Options{ProviderID: q.Get("providerId"), Model: q.Get("model")})
+	if errors.Is(err, llm.ErrNoProvider) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

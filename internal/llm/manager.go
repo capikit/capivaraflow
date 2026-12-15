@@ -87,6 +87,10 @@ func (m *Manager) Invalidate(id string) {
 	m.mu.Unlock()
 }
 
+// ErrNoProvider says the workspace has no AI provider yet. It is the person's
+// next step, not a fault of the server.
+var ErrNoProvider = errors.New("no AI provider is configured: add one in Settings → AI providers")
+
 // Get resolves a provider by id; an empty id picks the first available.
 func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, Info, error) {
 	if id == "" {
@@ -95,7 +99,7 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 			return nil, Info{}, err
 		}
 		if len(list) == 0 {
-			return nil, Info{}, errors.New("no AI provider is configured: add one in Settings → AI providers")
+			return nil, Info{}, ErrNoProvider
 		}
 		id = list[0].ID
 	}

@@ -549,7 +549,7 @@ export class Editor {
 	async loadContext() {
 		const q = new URLSearchParams({ providerId: this.providerId, model: this.model });
 		try {
-			this.context = await api.get<ContextInfo>(this.path('/conversation/context?' + q));
+			this.context = (await api.get<ContextInfo | undefined>(this.path('/conversation/context?' + q))) ?? null;
 		} catch {
 			this.context = null;
 		}
