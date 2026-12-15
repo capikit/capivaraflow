@@ -444,6 +444,7 @@ export class Editor {
 		try {
 			this.running = true;
 			this.live = {};
+			this.early.clear();
 			const res = await api.post<{ executionId: string }>(this.path('/run'), { ...(startNode ? { startNode } : {}), ...(check ? { check: true } : {}) });
 			this.trackExecution(res.executionId);
 		} catch (e) {
@@ -453,8 +454,17 @@ export class Editor {
 	}
 
 	private trackedExecution = '';
+	private early = new Set<string>();
 	private trackExecution(id: string) {
 		this.trackedExecution = id;
+		if (this.early.has(id)) this.finished(id);
+		this.early.clear();
+	}
+	private finished(id: string) {
+		this.running = false;
+		this.showExecution(id).then((ex) => {
+			if (ex.status === 'error' && ex.error && ex.mode === 'manual' && !ex.check) toast.error(ex.error);
+		});
 	}
 
 	async showExecution(id: string) {
@@ -640,12 +650,9 @@ export class Editor {
 				}
 				break;
 			case 'execution.finished':
-				if (d.executionId === this.trackedExecution) {
-					this.running = false;
-					this.showExecution(d.executionId).then((ex) => {
-						if (ex.status === 'error' && ex.error && ex.mode === 'manual' && !ex.check) toast.error(ex.error);
-					});
-				}
+				if (d.executionId === this.trackedExecution) this.finished(d.executionId);
+				// A run that fails at once can end before the answer that names it.
+				else if (this.running) this.early.add(d.executionId);
 				break;
 			case 'agent.subagent': {
 				const cur = this.subagents[d.id] ?? { role: d.role, title: d.title, status: 'running', steps: [] };

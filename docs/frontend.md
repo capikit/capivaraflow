@@ -113,13 +113,25 @@ Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
 
 **Code editor**: `CodeEditor.svelte` wraps CodeMirror 6 (MIT). It provides:
 - line numbers, folding, bracket matching, search and history;
+- highlighting for JavaScript, Python, Go, PHP, Ruby, Shell, SQL and JSON (a runtime
+  says which with `Editor` in `script/runtimes.go`), and JSON syntax checking;
+- several cursors (Ctrl+click, Alt+drag for a column, Ctrl+D for the next occurrence);
 - completion of the Code node's globals before the language's own;
+- `insert`, `mark` (problems on lines), `goto` and `commit` for whoever embeds it;
 - theme-aware colours from `layout.css` (`.code-editor`, lezer `tok-*` classes).
 
-Code parameters use it inline, with a full-screen dialog for longer programs. A code
-parameter can take its language from a sibling parameter (`languageFrom`), and
-switching language swaps in that language's starter code (`languageDefaults`)
-unless the user already wrote their own.
+Code parameters use it inline; the expand button opens `CodeStudio.svelte`, a small
+IDE in a dialog: a file tab and toolbar (wrap, text size, shortcuts, Run), the data
+that reaches the step on the left (click a field to write its access expression in
+the step's language), the last run below (Output, Logs, Problems) and a status bar.
+Run (Ctrl+Enter) is the step's own test run: `NodeInspector` passes a `StudioContext`
+(`input`, `run`, `running`, `onrun`) through `ParamField`, so the window has no
+execution logic of its own; without it (a code field elsewhere) it is just the
+editor. A failed run's message is searched for a line number, which is then marked
+in the gutter and reachable from Problems. Panel choices and text size are kept in
+the browser. A code parameter can take its language from a sibling parameter
+(`languageFrom`), and switching language swaps in that language's starter code
+(`languageDefaults`) unless the user already wrote their own.
 
 The check button beside *Test run* starts a check run (`ed.run(undefined, true)`).
 When the execution shown is one, `lib/editor/PlanPanel.svelte` sits under the top bar:

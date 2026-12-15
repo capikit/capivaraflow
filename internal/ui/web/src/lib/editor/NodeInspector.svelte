@@ -246,6 +246,7 @@
 											? specOf(p.languageFrom)?.options?.find((o) => o.value === langId)?.label
 											: undefined}
 										readonly={!editable}
+										studio={p.type === 'code' ? { input, run, running: ed.running, onrun: test } : undefined}
 										onchange={(v) => setParam(p.name, v)}
 									/>
 								{/each}

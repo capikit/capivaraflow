@@ -384,6 +384,18 @@
 	font: inherit;
 	color: inherit;
 }
+.code-editor .cm-lintRange-error {
+	background-image: none;
+	text-decoration: underline wavy var(--destructive);
+	text-underline-offset: 3px;
+}
+.code-editor .cm-diagnostic {
+	border-left-color: var(--destructive);
+	font-family: var(--font-sans);
+}
+.code-editor .cm-gutter-lint {
+	width: 0.9em;
+}
 .code-editor .cm-foldPlaceholder {
 	background: var(--muted);
 	border-color: var(--border);

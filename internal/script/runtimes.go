@@ -31,7 +31,7 @@ type Runtime struct {
 	File     string   `json:"file" mapstructure:"file"`         // code file name, e.g. main.go
 	Cmd      []string `json:"cmd" mapstructure:"cmd"`           // run command; {file} and {input} are replaced
 	Protocol string   `json:"protocol" mapstructure:"protocol"` // stdio | wrapped
-	Editor   string   `json:"editor" mapstructure:"editor"`     // syntax highlighting: javascript | python | shell | json | ""
+	Editor   string   `json:"editor" mapstructure:"editor"`     // syntax highlighting: javascript | python | go | ruby | php | shell | sql | json | ""
 	Starter  string   `json:"starter" mapstructure:"starter"`
 	Env      []string `json:"env" mapstructure:"env"`
 	Network  bool     `json:"network" mapstructure:"network"` // allow network access (off by default)
@@ -55,14 +55,14 @@ func BuiltinRuntimes() []Runtime {
 		{ID: "shell", Label: "Shell", Image: "alpine:3.21", File: "main.sh", Editor: "shell",
 			Cmd:     []string{"sh", "{file}"},
 			Starter: "# Input: /llmflow/input.json. Print the result as JSON.\n# Messages on stderr go to the execution log.\necho \"running on $(uname -m)\" >&2\necho '[{\"json\": {\"message\": \"hello from the shell\"}}]'"},
-		{ID: "go", Label: "Go", Image: "golang:1.24-alpine", File: "main.go",
+		{ID: "go", Label: "Go", Image: "golang:1.24-alpine", File: "main.go", Editor: "go",
 			Cmd:     []string{"go", "run", "{file}"},
 			Env:     []string{"HOME=/tmp", "GOCACHE=/tmp/go-cache", "GOPATH=/tmp/go", "GOTOOLCHAIN=local", "CGO_ENABLED=0"},
 			Starter: "package main\n\nimport (\n\t\"encoding/json\"\n\t\"os\"\n)\n\n// Reads /llmflow/input.json and prints the result as JSON.\nfunc main() {\n\tvar in struct {\n\t\tItems []map[string]any `json:\"items\"`\n\t}\n\traw, _ := os.ReadFile(\"/llmflow/input.json\")\n\t_ = json.Unmarshal(raw, &in)\n\tout := []map[string]any{}\n\tfor _, it := range in.Items {\n\t\tit[\"processed\"] = true\n\t\tout = append(out, map[string]any{\"json\": it})\n\t}\n\t_ = json.NewEncoder(os.Stdout).Encode(out)\n}\n"},
-		{ID: "ruby", Label: "Ruby", Image: "ruby:3.4-alpine", File: "main.rb",
+		{ID: "ruby", Label: "Ruby", Image: "ruby:3.4-alpine", File: "main.rb", Editor: "ruby",
 			Cmd:     []string{"ruby", "{file}"},
 			Starter: "require 'json'\n# Reads /llmflow/input.json and prints the result as JSON.\ninput = JSON.parse(File.read('/llmflow/input.json'))\nout = (input['items'] || []).map { |it| { json: it.merge('processed' => true) } }\nputs JSON.generate(out)"},
-		{ID: "php", Label: "PHP", Image: "php:8.4-cli-alpine", File: "main.php",
+		{ID: "php", Label: "PHP", Image: "php:8.4-cli-alpine", File: "main.php", Editor: "php",
 			Cmd:     []string{"php", "{file}"},
 			Starter: "<?php\n// Reads /llmflow/input.json and prints the result as JSON.\n$input = json_decode(file_get_contents('/llmflow/input.json'), true);\n$out = array_map(fn($it) => ['json' => $it + ['processed' => true]], $input['items'] ?? []);\necho json_encode($out);"},
 	}

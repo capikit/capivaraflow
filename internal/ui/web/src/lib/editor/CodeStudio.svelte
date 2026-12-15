@@ -1,0 +1,292 @@
+<script lang="ts" module>
+	import type { Item, NodeRun } from '#lib/types.js';
+
+	/** What a step gives the code window so it can run the code and show the result. */
+	export interface StudioContext {
+		/** Items that reach the step (from the last run). */
+		input: Item[];
+		/** The step's last run, if any. */
+		run?: NodeRun;
+		running: boolean;
+		onrun: () => void;
+	}
+</script>
+
+<script lang="ts">
+	import { Play, WrapText, Minus, Plus, PanelLeft, PanelBottom, ChevronRight, CircleAlert, Keyboard } from '@lucide/svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { Kbd } from '#lib/components/ui/kbd/index.js';
+	import Tip from '#lib/components/Tip.svelte';
+	import { t, duration } from '#lib/i18n/index.svelte.js';
+	import { cn } from '#lib/utils.js';
+	import CodeEditor from './CodeEditor.svelte';
+
+	// The code window: a small IDE around one piece of code. The file tab and
+	// the toolbar on top, the data that reaches the step on the left, the
+	// result of the last run below and a status bar at the bottom.
+	let {
+		open = $bindable(false),
+		title,
+		value,
+		language,
+		languageLabel,
+		readonly = false,
+		studio,
+		onchange
+	}: {
+		open?: boolean;
+		title: string;
+		value: string;
+		language: string;
+		languageLabel: string;
+		readonly?: boolean;
+		studio?: StudioContext;
+		onchange: (v: string) => void;
+	} = $props();
+
+	const FILES: Record<string, string> = { javascript: 'main.js', python: 'main.py', go: 'main.go', ruby: 'main.rb', php: 'main.php', shell: 'main.sh', sql: 'query.sql', json: 'data.json' };
+	const KEY = 'llmflow.code';
+	const saved = (() => {
+		try {
+			return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+		} catch {
+			return {};
+		}
+	})();
+	let size = $state<number>(saved.size ?? 13.5);
+	let wrap = $state<boolean>(saved.wrap ?? false);
+	let side = $state<boolean>(saved.side ?? true);
+	let bottom = $state<boolean>(saved.bottom ?? true);
+	$effect(() => localStorage.setItem(KEY, JSON.stringify({ size, wrap, side, bottom })));
+
+	let editor = $state<ReturnType<typeof CodeEditor>>();
+	let cursor = $state({ line: 1, col: 1, selected: 0, lines: 1 });
+	let outTab = $state('output');
+
+	function run() {
+		if (!studio || studio.running || readonly) return;
+		editor?.commit();
+		bottom = true;
+		studio.onrun();
+	}
+
+	const result = $derived(studio?.run);
+	const outputs = $derived(Object.entries(result?.output ?? {}));
+	const logs = $derived(result?.logs ?? []);
+	// The line a failed run points at, when its message names one.
+	const problem = $derived.by(() => {
+		const msg = result?.error;
+		if (!msg) return null;
+		// Built-in JavaScript runs inside a wrapper that adds one line on top.
+		const js = /\bcode:(\d+)/.exec(msg);
+		if (js) return { message: msg, line: +js[1] - 1 };
+		const m = /\bline (\d+)/i.exec(msg) ?? /main\.\w+:(\d+)/.exec(msg);
+		return { message: msg, line: m ? +m[1] : 0 };
+	});
+	$effect(() => {
+		const p = problem;
+		if (!open || !editor) return;
+		editor.mark(p?.line ? [p] : []);
+		if (p) outTab = 'problems';
+		else if (result) outTab = 'output';
+	});
+
+	// Paths into the first input item, to insert with a click.
+	const fields = $derived.by(() => {
+		const out: { path: string[]; value: unknown }[] = [];
+		const walk = (v: unknown, path: string[]) => {
+			if (out.length >= 80) return;
+			if (v && typeof v === 'object' && !Array.isArray(v) && path.length < 4) {
+				for (const [k, x] of Object.entries(v)) walk(x, [...path, k]);
+			} else if (path.length) out.push({ path, value: v });
+		};
+		walk(studio?.input?.[0], []);
+		return out;
+	});
+	const plain = (k: string) => /^[A-Za-z_$][\w$]*$/.test(k);
+	function access(path: string[]): string {
+		if (language === 'javascript') return '$json' + path.map((k) => (plain(k) ? '.' + k : `[${JSON.stringify(k)}]`)).join('');
+		if (language === 'python') return 'item["json"]' + path.map((k) => `[${JSON.stringify(k)}]`).join('');
+		if (language === 'php') return "$item['json']" + path.map((k) => `['${k.replace(/'/g, "\\'")}']`).join('');
+		if (language === 'ruby') return 'item["json"]' + path.map((k) => `[${JSON.stringify(k)}]`).join('');
+		return path.join('.');
+	}
+	const preview = (v: unknown) => {
+		const s = typeof v === 'string' ? v : JSON.stringify(v);
+		return s === undefined ? '' : s.length > 28 ? s.slice(0, 28) + '…' : s;
+	};
+	const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+	const keys: [string, string][] = [
+		['Ctrl+Enter', 'Run'],
+		['Ctrl+S', 'Save now'],
+		['Ctrl+F', 'Find and replace'],
+		['Ctrl+/', 'Comment the line'],
+		['Ctrl+D', 'Select the next occurrence'],
+		['Ctrl+Click', 'Add a cursor'],
+		['Alt+↑ / ↓', 'Move the line'],
+		['Shift+Alt+↑ / ↓', 'Copy the line'],
+		['Ctrl+Space', 'Suggestions'],
+		['Ctrl+Shift+[ / ]', 'Fold and unfold']
+	];
+</script>
+
+{#snippet tool(label: string, Icon: any, onclick: () => void, on = false)}
+	<Tip text={label}>
+		{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" class={cn(on && 'bg-accent')} {onclick} aria-label={label} aria-pressed={on} {...tip}><Icon /></Button>{/snippet}
+	</Tip>
+{/snippet}
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex h-[92dvh] max-w-[min(1400px,97vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1400px,97vw)]" showCloseButton={false}>
+		<Dialog.Header class="sr-only">
+			<Dialog.Title>{title}</Dialog.Title>
+			<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
+		</Dialog.Header>
+
+		<!-- File tab and toolbar. -->
+		<div class="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 pr-2">
+			<div class="flex h-full items-center gap-2 border-r bg-background px-3.5 font-mono text-[12.5px]">
+				<span class="size-2 rounded-full bg-ring" aria-hidden="true"></span>
+				{FILES[language] ?? 'code.txt'}
+			</div>
+			<span class="hidden truncate px-2 text-xs text-muted-foreground sm:block">{title}</span>
+			<div class="ml-auto flex items-center gap-0.5">
+				{#if studio}
+					{@render tool(t('Input data'), PanelLeft, () => (side = !side), side)}
+					{@render tool(t('Result'), PanelBottom, () => (bottom = !bottom), bottom)}
+				{/if}
+				{@render tool(t('Wrap long lines'), WrapText, () => (wrap = !wrap), wrap)}
+				{@render tool(t('Smaller text'), Minus, () => (size = Math.max(11, size - 1)))}
+				{@render tool(t('Larger text'), Plus, () => (size = Math.min(20, size + 1)))}
+				<Popover.Root>
+					<Tip text={t('Keyboard shortcuts')}>
+						{#snippet trigger(tip)}<Popover.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label={t('Keyboard shortcuts')} {...tip}><Keyboard /></Popover.Trigger>{/snippet}
+					</Tip>
+					<Popover.Content align="end" class="w-80">
+						<ul class="flex flex-col gap-1.5 text-sm">
+							{#each keys.filter(([k]) => studio || k !== 'Ctrl+Enter') as [k, label] (k)}
+								<li class="flex items-center justify-between gap-3"><span>{t(label)}</span><Kbd>{k}</Kbd></li>
+							{/each}
+						</ul>
+					</Popover.Content>
+				</Popover.Root>
+				{#if studio && !readonly}
+					<Button size="sm" class="ml-1.5" onclick={run} disabled={studio.running}>
+						{#if studio.running}<Spinner data-icon="inline-start" />{:else}<Play data-icon="inline-start" />{/if}{t('Run')}
+					</Button>
+				{/if}
+				<Button variant="outline" size="sm" class="ml-1" onclick={() => (open = false)}>{t('Close')}</Button>
+			</div>
+		</div>
+
+		<div class="flex min-h-0 flex-1">
+			{#if studio && side}
+				<aside class="hidden w-60 shrink-0 flex-col overflow-y-auto border-r md:flex">
+					<h3 class="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{t('Input data')}</h3>
+					{#if fields.length}
+						<p class="px-3 pb-2 text-xs text-pretty text-muted-foreground">{t('code.input.help', { n: studio.input.length })}</p>
+						<ul class="pb-3">
+							{#each fields as f (f.path.join('\u0000'))}
+								<li>
+									<button
+										class="flex w-full items-baseline gap-2 px-3 py-1 text-left font-mono text-xs hover:bg-accent"
+										onclick={() => editor?.insert(access(f.path))}
+										disabled={readonly}
+									>
+										<span class="shrink-0 text-foreground">{f.path.join('.')}</span>
+										<span class="truncate text-muted-foreground">{preview(f.value)}</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-3 text-xs text-pretty text-muted-foreground">{t('code.input.empty')}</p>
+					{/if}
+				</aside>
+			{/if}
+
+			<div class="flex min-w-0 flex-1 flex-col">
+				{#if open}
+					<CodeEditor
+						bind:this={editor}
+						{value}
+						{language}
+						{readonly}
+						{wrap}
+						class="min-h-0 flex-1 rounded-none border-0 shadow-none! [&_.cm-editor]:h-full"
+						style="font-size: {size}px"
+						{onchange}
+						oncursor={(c) => (cursor = c)}
+						onrun={studio ? run : undefined}
+					/>
+				{/if}
+
+				{#if studio && bottom}
+					<div class="flex h-[34%] min-h-32 shrink-0 flex-col border-t">
+						<Tabs.Root bind:value={outTab} class="flex min-h-0 flex-1 flex-col gap-0">
+							<div class="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-2 py-1">
+								<Tabs.List class="h-7">
+									<Tabs.Trigger value="output" class="text-xs">{t('Output')}</Tabs.Trigger>
+									<Tabs.Trigger value="logs" class="text-xs">{t('Logs')}{#if logs.length}<span class="ml-1 tabular-nums text-muted-foreground">{logs.length}</span>{/if}</Tabs.Trigger>
+									<Tabs.Trigger value="problems" class="text-xs">
+										{t('Problems')}{#if problem}<span class="ml-1 size-1.5 rounded-full bg-destructive"></span>{/if}
+									</Tabs.Trigger>
+								</Tabs.List>
+								<span class="ml-auto text-xs text-muted-foreground tabular-nums">
+									{#if studio.running}{t('Running…')}{:else if result}{t('status.' + result.status)} · {duration(result.durationMs)}{/if}
+								</span>
+							</div>
+							<Tabs.Content value="output" class="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs">
+								{#if !result}
+									<p class="font-sans text-muted-foreground">{t('code.output.empty')}</p>
+								{:else if !outputs.length}
+									<p class="font-sans text-muted-foreground">{t('no.output')}</p>
+								{:else}
+									{#each outputs as [port, items] (port)}
+										{#if outputs.length > 1}<div class="mb-1 font-sans text-muted-foreground">{port} · {items.length}</div>{/if}
+										<pre class="mb-3 whitespace-pre-wrap break-words">{pretty(items)}</pre>
+									{/each}
+								{/if}
+							</Tabs.Content>
+							<Tabs.Content value="logs" class="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs">
+								{#each logs as l, i (i)}
+									<div class="flex gap-3"><span class="shrink-0 text-muted-foreground tabular-nums">{new Date(l.time).toLocaleTimeString()}</span><span class="whitespace-pre-wrap break-words">{l.message}</span></div>
+								{:else}
+									<p class="font-sans text-muted-foreground">{t('code.logs.empty')}</p>
+								{/each}
+							</Tabs.Content>
+							<Tabs.Content value="problems" class="min-h-0 flex-1 overflow-auto p-3 text-xs">
+								{#if problem}
+									<button
+										class="flex w-full items-start gap-2 rounded-md p-1.5 text-left hover:bg-accent"
+										onclick={() => problem.line && editor?.goto(problem.line)}
+									>
+										<CircleAlert class="mt-0.5 size-3.5 shrink-0 text-destructive" />
+										<span class="min-w-0 flex-1 font-mono whitespace-pre-wrap break-words">{problem.message}</span>
+										{#if problem.line}<span class="flex shrink-0 items-center text-muted-foreground">{t('Line {n}', { n: problem.line })}<ChevronRight class="size-3.5" /></span>{/if}
+									</button>
+								{:else}
+									<p class="text-muted-foreground">{t('code.problems.empty')}</p>
+								{/if}
+							</Tabs.Content>
+						</Tabs.Root>
+					</div>
+				{/if}
+			</div>
+		</div>
+
+		<!-- Status bar. -->
+		<div class="flex h-7 shrink-0 items-center gap-4 border-t bg-muted/40 px-3 text-xs text-muted-foreground tabular-nums">
+			<span>{t('Line {line}, column {col}', { line: cursor.line, col: cursor.col })}</span>
+			{#if cursor.selected}<span>{t('{n} selected', { n: cursor.selected })}</span>{/if}
+			<span class="hidden sm:inline">{t('{n} lines', { n: cursor.lines })}</span>
+			<span class="ml-auto hidden sm:inline">{readonly ? t('Read only') : t('Saved as you type')}</span>
+			<span>{language === 'go' ? 'Tab' : language === 'python' || language === 'php' ? t('4 spaces') : t('2 spaces')}</span>
+			<span class="font-medium text-foreground">{languageLabel}</span>
+		</div>
+	</Dialog.Content>
+</Dialog.Root>

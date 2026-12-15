@@ -7,11 +7,10 @@
 	import type { ParamSpec } from '#lib/types.js';
 	import Self from './ParamField.svelte';
 	import CodeEditor from './CodeEditor.svelte';
+	import CodeStudio, { type StudioContext } from './CodeStudio.svelte';
 	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
 	import TablePicker from '#lib/workspace/TablePicker.svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { cn } from '#lib/utils.js';
@@ -24,7 +23,8 @@
 		readonly = false,
 		compact = false,
 		language,
-		languageLabel
+		languageLabel,
+		studio
 	}: {
 		spec: ParamSpec;
 		value: unknown;
@@ -33,6 +33,8 @@
 		compact?: boolean;
 		language?: string;
 		languageLabel?: string;
+		/** Lets the code window run the step and show its data. */
+		studio?: StudioContext;
 	} = $props();
 
 	const lang = $derived(
@@ -43,10 +45,12 @@
 		python: 'Python',
 		json: 'JSON',
 		shell: 'Shell',
-		sql: 'SQL'
+		sql: 'SQL',
+		go: 'Go',
+		ruby: 'Ruby',
+		php: 'PHP'
 	};
 	let expanded = $state(false);
-	let cursor = $state({ line: 1, col: 1 });
 	function codeChange(v: string) {
 		if (spec.type === 'json') parseJSON(v);
 		else onchange(v);
@@ -151,36 +155,18 @@
 					</Button>{/snippet}
 			</Tip>
 		</div>
-		<Dialog.Root bind:open={expanded}>
-			<Dialog.Content
-				class="flex h-[86vh] max-w-[min(1100px,94vw)] flex-col gap-3 sm:max-w-[min(1100px,94vw)]"
-			>
-				<Dialog.Header>
-					<Dialog.Title class="flex items-center gap-2">
-						{spec.label}<Badge variant="secondary">
-							{languageLabel ?? langLabel[lang] ?? lang}
-						</Badge>
-					</Dialog.Title>
-					<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
-				</Dialog.Header>
-				{#if expanded}
-					<CodeEditor
-						value={str}
-						language={lang}
-						{readonly}
-						class="min-h-0 flex-1 text-[13.5px] [&_.cm-editor]:h-full"
-						onchange={codeChange}
-						oncursor={(c) => (cursor = c)}
-					/>
-				{/if}
-				<div class="flex items-center justify-between text-xs text-muted-foreground">
-					<span class="tabular-nums">
-						{t('Line {line}, column {col}', { line: cursor.line, col: cursor.col })}
-					</span>
-					<span>Ctrl+F · Ctrl+Space · Ctrl+Z</span>
-				</div>
-			</Dialog.Content>
-		</Dialog.Root>
+		{#if expanded}
+			<CodeStudio
+				bind:open={expanded}
+				title={spec.label}
+				value={str}
+				language={lang}
+				languageLabel={languageLabel ?? langLabel[lang] ?? lang}
+				{readonly}
+				{studio}
+				onchange={codeChange}
+			/>
+		{/if}
 	{:else if spec.type === 'json' || spec.multiline}
 		<Textarea
 			id="p-{spec.name}"
