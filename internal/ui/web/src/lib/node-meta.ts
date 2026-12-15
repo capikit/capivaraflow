@@ -122,7 +122,10 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 		}
 		case 'core.if':
 		case 'core.filter':
-			return [tr('summary.conditions', { n: Array.isArray(p.conditions) ? p.conditions.length : 0 })];
+			// The condition is one expression; show it without its braces.
+			if (typeof p.condition === 'string' && p.condition.trim())
+				return [short(p.condition.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), 60)];
+			return Array.isArray(p.conditions) ? [tr('summary.conditions', { n: p.conditions.length })] : [];
 		case 'core.switch':
 			return [tr('summary.rules', { n: Array.isArray(p.rules) ? p.rules.length : 0 })];
 		case 'core.wait':
@@ -138,6 +141,8 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			return [tr('summary.respond', { status: String(p.status ?? (p.respondWith === 'redirect' ? 302 : 200)) })];
 		case 'trigger.form':
 			return [`/form/${p.path ?? ''}`];
+		case 'trigger.telegram':
+			return [p.chatId ? `chat ${p.chatId}` : tr('summary.anyChat')];
 		case 'trigger.feed':
 			return [host(p.url), tr('summary.every', { n: String(p.minutes ?? 15) })];
 		case 'core.feed':

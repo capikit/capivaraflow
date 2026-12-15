@@ -3278,5 +3278,25 @@
   "{name} is replaced by that argument. Other arguments go in the query (GET, DELETE) or the JSON body.": [
     "{name} é trocado por esse argumento. Os outros argumentos vão na query (GET, DELETE) ou no corpo JSON.",
     "{name} se reemplaza por ese argumento. Los demás argumentos van en la query (GET, DELETE) o en el cuerpo JSON."
+  ],
+  "When a Telegram message arrives": [
+    "Ao chegar uma mensagem no Telegram",
+    "Al llegar un mensaje en Telegram"
+  ],
+  "Starts the workflow each time someone writes to your Telegram bot.": [
+    "Inicia o fluxo cada vez que alguém escreve para o seu bot do Telegram.",
+    "Inicia el flujo cada vez que alguien escribe a tu bot de Telegram."
+  ],
+  "Only from this chat": [
+    "Só deste chat",
+    "Solo de este chat"
+  ],
+  "any chat": [
+    "qualquer chat",
+    "cualquier chat"
+  ],
+  "A chat ID; empty accepts every chat that writes to the bot.": [
+    "Um ID de chat; vazio aceita qualquer chat que escreva para o bot.",
+    "Un ID de chat; vacío acepta cualquier chat que escriba al bot."
   ]
 }

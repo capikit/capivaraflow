@@ -80,6 +80,9 @@ type Scheduler struct {
 	forms map[string]Form    // path -> hosted form
 	jobs  int
 	polls sync.Map // workflow/node -> polling now
+	// Secrets reads a connection's values, for triggers that sign in
+	// somewhere to look for news (a Telegram bot's messages).
+	Secrets func(ctx context.Context, workspaceID, credentialID string) (map[string]any, error)
 }
 
 // New creates a scheduler.
@@ -169,6 +172,14 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				}
 				forms[path] = Form{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
 					NodeID: n.ID, Params: n.Params, Graph: aw.Version.Graph}
+			case "trigger.telegram":
+				aw, n := aw, n
+				// Each check waits for a message (long polling), so the tick only
+				// starts the next one: messages arrive within a second or two.
+				if _, err := c.AddFunc("@every 2s", func() { s.pollTelegram(aw, n) }); err != nil {
+					continue
+				}
+				jobs++
 			case "trigger.feed":
 				minutes := numParam(n.Params, "minutes", 15)
 				if minutes < 1 {

@@ -221,6 +221,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
+	sch.Secrets = eng.CredentialData
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,

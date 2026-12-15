@@ -21,6 +21,7 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { api } from '#lib/api.js';
 	import { nodeType, wsPath, can } from '#lib/session.svelte.js';
@@ -267,6 +268,40 @@
 										onCheckedChange={(v) => ed.updateNode(n.id, { disabled: v })}
 									/>
 								</Field.Field>
+								{#if nt?.kind !== 'trigger'}
+									<Field.Field>
+										<Field.Label for="retry">{t('node.retry')}</Field.Label>
+										<Select.Root
+											type="single"
+											disabled={!editable}
+											value={String(n.retryOnFail ?? 0)}
+											onValueChange={(v) => ed.updateNode(n.id, { retryOnFail: Number(v) })}
+										>
+											<Select.Trigger id="retry" class="w-full">
+												{(n.retryOnFail ?? 0) === 0 ? t('node.retry.0') : t('node.retry.n', { n: n.retryOnFail ?? 0 })}
+											</Select.Trigger>
+											<Select.Content>
+												<Select.Item value="0">{t('node.retry.0')}</Select.Item>
+												{#each [1, 2, 3, 4] as k}
+													<Select.Item value={String(k)}>{t('node.retry.n', { n: k })}</Select.Item>
+												{/each}
+											</Select.Content>
+										</Select.Root>
+										<Field.Description class="text-xs">{t('node.retry.d')}</Field.Description>
+									</Field.Field>
+									<Field.Field orientation="horizontal">
+										<Field.Content>
+											<Field.Label for="continue">{t('node.continue')}</Field.Label>
+											<Field.Description class="text-xs">{t('node.continue.d')}</Field.Description>
+										</Field.Content>
+										<Switch
+											id="continue"
+											checked={!!n.continueOnFail}
+											disabled={!editable}
+											onCheckedChange={(v) => ed.updateNode(n.id, { continueOnFail: v })}
+										/>
+									</Field.Field>
+								{/if}
 								<Field.Field>
 									<Field.Label for="notes">{t('Notes')}</Field.Label>
 									<Textarea

@@ -47,21 +47,23 @@ func (r *run) baseTools() []llm.Tool {
 	patchOp := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"op":         map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect", "add_note", "update_note", "remove_note"}},
-			"id":         str("add_node/add_note: optional short id you choose (letters, digits, dashes) so later ops can reference it. update_node/remove_node: node id or name. update_note/remove_note: note id."),
-			"type":       str("add_node: node type, e.g. http.request"),
-			"name":       str("add_node/update_node: display name, unique in the workflow"),
-			"params":     map[string]any{"type": "object", "description": "add_node: parameters. update_node: parameters to change (merged; null removes a key)."},
-			"credential": str("credential id from list_credentials"),
-			"disabled":   map[string]any{"type": "boolean"},
-			"notes":      str("short note shown on the node"),
-			"source":     str("connect/disconnect: source node id or name"),
-			"sourcePort": str("output port, default main (If: true/false, Switch: 0,1,...,fallback)"),
-			"target":     str("connect/disconnect: target node id or name"),
-			"targetPort": str("input port, default main (Merge: input1/input2)"),
-			"text":       str("add_note/update_note: Markdown shown on a canvas note (a title line such as '## Fetch data', then a sentence or two)"),
-			"around":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "add_note/update_note: node ids or names the note should frame; it is sized and placed behind them"},
-			"color":      map[string]any{"type": "string", "enum": []string{"yellow", "blue", "green", "pink", "purple", "gray"}},
+			"op":             map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect", "add_note", "update_note", "remove_note"}},
+			"id":             str("add_node/add_note: optional short id you choose (letters, digits, dashes) so later ops can reference it. update_node/remove_node: node id or name. update_note/remove_note: note id."),
+			"type":           str("add_node: node type, e.g. http.request"),
+			"name":           str("add_node/update_node: display name, unique in the workflow"),
+			"params":         map[string]any{"type": "object", "description": "add_node: parameters. update_node: parameters to change (merged; null removes a key)."},
+			"credential":     str("credential id from list_credentials"),
+			"disabled":       map[string]any{"type": "boolean"},
+			"retryOnFail":    map[string]any{"type": "integer", "description": "add_node/update_node: times to try the step again when it fails (0 to 4, a little longer wait each time); for calls to services that fail now and then"},
+			"continueOnFail": map[string]any{"type": "boolean", "description": "add_node/update_node: when the step fails the run goes on, and the step outputs one item {error} instead of stopping the workflow"},
+			"notes":          str("short note shown on the node"),
+			"source":         str("connect/disconnect: source node id or name"),
+			"sourcePort":     str("output port, default main (If: true/false, Switch: 0,1,...,fallback)"),
+			"target":         str("connect/disconnect: target node id or name"),
+			"targetPort":     str("input port, default main (Merge: input1/input2)"),
+			"text":           str("add_note/update_note: Markdown shown on a canvas note (a title line such as '## Fetch data', then a sentence or two)"),
+			"around":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "add_note/update_note: node ids or names the note should frame; it is sized and placed behind them"},
+			"color":          map[string]any{"type": "string", "enum": []string{"yellow", "blue", "green", "pink", "purple", "gray"}},
 		},
 		"required": []string{"op"},
 	}
@@ -305,6 +307,12 @@ func compactGraph(g domain.Graph) map[string]any {
 		}
 		if n.Disabled {
 			m["disabled"] = true
+		}
+		if n.RetryOnFail > 0 {
+			m["retryOnFail"] = n.RetryOnFail
+		}
+		if n.ContinueOnFail {
+			m["continueOnFail"] = true
 		}
 		if len(n.PinnedData) > 0 {
 			m["pinnedItems"] = len(n.PinnedData)

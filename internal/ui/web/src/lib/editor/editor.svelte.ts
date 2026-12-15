@@ -14,7 +14,7 @@ export interface PatchOp {
 	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node' | 'add_note' | 'update_note' | 'remove_note';
 	text?: string; width?: number; height?: number; color?: string; around?: string[];
 	id?: string; type?: string; name?: string; params?: Record<string, unknown>; position?: { x: number; y: number };
-	disabled?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
+	disabled?: boolean; retryOnFail?: number; continueOnFail?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
 	replaceParams?: boolean; source?: string; sourcePort?: string; target?: string; targetPort?: string;
 }
 

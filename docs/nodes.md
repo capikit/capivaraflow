@@ -175,6 +175,7 @@ later) and `Links` (the run's resume and approval addresses).
 | `trigger.form` | On form sent: a public form at `/form/<path>` with text, e-mail, number, long text, choice, checkbox and date fields, required marks, title, description and a message or redirect after sending |
 | `core.feed` | Read a news feed: RSS 2.0, RSS 1.0 and Atom (`encoding/xml`), limit, only entries after a date |
 | `trigger.feed` | On new feed entries: checks a feed every N minutes and starts a run with the entries not seen before (kept in `trigger_states`) |
+| `trigger.telegram` | When a Telegram message arrives: reads the bot's new messages (long polling, `scheduler.pollTelegram`) and starts one run per message with `{chatId, text, fromName, …, message}`; the last update read is kept in `trigger_states`, and messages written before the workflow was active start nothing. One active workflow per bot |
 
 Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause
 lasts at most 30 days.
@@ -208,3 +209,11 @@ check run shows the plan. To add one, write the `sshModule`, list it in `sshModu
 add its texts to `nodes.json` and a test that runs the body in a local shell with
 stand-in tools (`sshmodules_internal_test.go`). `ssh.firewall` and `ssh.user` are only
 tested by reading: they need root and the real tools.
+
+## When a step fails
+
+Every step that is not a trigger has two settings (the step's settings tab, `retryOnFail`
+and `continueOnFail` in a patch, `retry` and `continue_on_error` in the YAML file): try
+again up to four more times, waiting a second longer before each try, and go on when it
+still fails, in which case the step outputs one item with the error in `error` instead of
+stopping the run.
