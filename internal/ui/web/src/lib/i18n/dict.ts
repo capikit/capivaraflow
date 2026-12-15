@@ -91,8 +91,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'Profile and password': ['Profile and password', 'Perfil e senha', 'Perfil y contraseña'],
 	'Light mode': ['Light mode', 'Modo claro', 'Modo claro'],
 	'Dark mode': ['Dark mode', 'Modo escuro', 'Modo oscuro'],
-	'auth.art.step': ['Alert the team', 'Avisar a equipe', 'Avisar al equipo'],
-	'auth.art.by': ['added by the assistant', 'adicionado pelo assistente', 'añadido por el asistente'],
 	'Main sections': ['Main sections', 'Seções principais', 'Secciones principales'],
 	'table.example': ['quotes', 'cotacoes', 'cotizaciones'],
 	'setup.ws.example': ['Operations', 'Operações', 'Operaciones'],

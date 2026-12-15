@@ -20,7 +20,7 @@ src/
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
     Logo.svelte            the brand mark: a capybara in the water on a night-blue badge
-    AuthShell.svelte       login/setup frame with the illustration
+    AuthShell.svelte       login/setup frame with the welcome picture (lib/assets/welcome.webp)
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
                            button and kept per browser; only the width animates, icons keep a
