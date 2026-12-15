@@ -24,6 +24,7 @@
 		ProjectSummary,
 		Route,
 		ServiceView,
+		UsageReport,
 		VolumeView
 	} from '#lib/types.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -62,6 +63,8 @@
 	let containers = $state<ContainerInfo[] | null>(null);
 	let images = $state<ImageInfo[] | null>(null);
 	let builds = $state<ImageBuild[] | null>(null);
+	// What running containers use now; null when the engine cannot tell.
+	let usage = $state<UsageReport | null>(null);
 	let projects = $state<ParamOption[]>([]);
 	let apps = $state<ParamOption[]>([]);
 	let logs = $state({ open: false, title: '', path: '' });
@@ -81,6 +84,8 @@
 				api.get<ImageInfo[]>(wsPath('/images')),
 				api.get<ImageBuild[]>(wsPath('/image-builds'))
 			]);
+			// Usage is extra: without it the page still works.
+			usage = await api.get<UsageReport>(wsPath('/infra/usage')).catch(() => null);
 		} catch (e) {
 			fail(e);
 		}
@@ -140,7 +145,7 @@
 				</Tabs.List>
 			</div>
 			<Tabs.Content value="services" class="mt-5">
-				<ServicesPanel {services} {projects} reload={load} onlogs={showLogs} />
+				<ServicesPanel {services} {projects} {usage} reload={load} onlogs={showLogs} />
 			</Tabs.Content>
 			<Tabs.Content value="routes" class="mt-5">
 				<RoutesPanel {routes} {projects} services={serviceOptions} {apps} reload={load} />
@@ -152,7 +157,7 @@
 				<VolumesPanel {volumes} reload={load} />
 			</Tabs.Content>
 			<Tabs.Content value="containers" class="mt-5">
-				<ContainersPanel {containers} reload={load} onlogs={showLogs} />
+				<ContainersPanel {containers} {usage} reload={load} onlogs={showLogs} />
 			</Tabs.Content>
 			<Tabs.Content value="images" class="mt-5">
 				<ImagesPanel {images} {builds} volumes={volumeOptions} reload={load} />

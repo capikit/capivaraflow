@@ -79,6 +79,7 @@ behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is 
 | Database | SQLite at `data/llmflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
 | Master key | `LLMFLOW_MASTER_KEY`, `LLMFLOW_MASTER_KEY_FILE` or `--master-key-file` |
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
+| Image cleanup (built-in engine) | `containers.image_gc_high` (85) and `image_gc_low` (80): disk use in percent at which unused images are removed and where it stops; `image_gc_interval` (5m); high 0 turns it off |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Extra Code languages | `code_runtimes` list in `llmflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 

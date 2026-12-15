@@ -286,6 +286,44 @@ services) through `container.Engine`. Two implementations, picked by `container_
 Data lives under `<data_dir>/containers` (`images/`, `layers/`, `run/<id>/`,
 `volumes/<name>/`, `build-cache/`, `networks.json`).
 
+### Resource usage (`container/usage.go`, `infra/usage.go`)
+
+Like `kubectl top` (the kubelet reads cAdvisor, which reads the cgroups), llmflow
+reads each running container's cgroup: CPU from `cpu.stat` `usage_usec`, memory as the
+working set (`memory.current` minus `inactive_file` in `memory.stat`, what the kubelet
+reports), and the limits from `memory.max` and `cpu.max`. CPU is a rate, so the
+engine keeps the previous reading of each container (`usageSampler`): a new reading is
+compared with one between 0.5 s and 2 min old, else with a second reading 300 ms
+later. `cpuPercent` 100 is one core busy. Containers are only measured when they have
+their own cgroup (a delegated cgroup, see above); otherwise `GET /infra/usage` answers
+`available: false` with a note and the interface shows nothing. The Docker engine
+uses the daemon's one-shot stats (`/containers/{id}/stats?stream=false&one-shot=true`)
+with the same sampler, without limits. `infra.Manager.Usage` sums an application's
+copies (by the `io.llmflow.service` label); the Infrastructure page shows it on each
+application and in the containers tab, `llmflow infra apps top` and
+`infra containers top` print it, and MCP's `list_infra` adds it to applications.
+
+### Image collection (`container/imagegc*.go`, `infra/imagegc.go`)
+
+Images fill the disk over time (every new tag of an application is a new image), so
+the built-in engine collects them like the kubelet's image garbage collection: when the
+file system holding `<data_dir>/containers` is at least `containers.image_gc_high`
+(default 85%) full, images are removed least recently used first until it is below
+`containers.image_gc_low` (default 80%). It is checked every
+`containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
+`image_gc_high: 0` turns it off. Never removed: images a container uses (running or
+not), images named by an application, a job or an image definition of any workspace
+(its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
+the last 10 minutes (a pull whose container has not started yet). No collection runs
+while an image is being built. When an image was last used is the time of an empty
+`images/<id>/used` file, touched when a container is created from it (no database
+row: images live in the store's files); without it, when it was stored. Each removal
+is an event (kind `image`, reason `ImageRemoved`) in every workspace with
+infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
+every unused image at once (`POST /images/prune`, the *Remove unused images* button on
+the Images tab, `llmflow infra images prune`), audited as `image.prune`. Docker keeps
+its own images (`docker image prune`).
+
 Applications and jobs choose `private` (the default: the workspace's network,
 `container.WorkspaceNetwork`, so they reach the internet and each other by name, an
 application by its own name for any of its copies), `isolated` or `host`. Code steps

@@ -38,6 +38,12 @@ type Config struct {
 	// ContainerEngine runs llmflow's own containers (Code languages,
 	// container nodes, services): auto | builtin | docker | off.
 	ContainerEngine string
+	// ImageGCHigh and ImageGCLow are the disk use (percent) at which the
+	// built-in engine starts and stops removing unused images (0: off);
+	// ImageGCInterval is how often it checks.
+	ImageGCHigh     int
+	ImageGCLow      int
+	ImageGCInterval time.Duration
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
@@ -207,6 +213,9 @@ func Load(v *viper.Viper) *Config {
 		ExecRetentionDays: v.GetInt("exec.retention_days"),
 		DockerHost:        v.GetString("docker_host"),
 		ContainerEngine:   v.GetString("container_engine"),
+		ImageGCHigh:       v.GetInt("containers.image_gc_high"),
+		ImageGCLow:        v.GetInt("containers.image_gc_low"),
+		ImageGCInterval:   v.GetDuration("containers.image_gc_interval"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
 		DefaultLLMModel:   v.GetString("llm.default_model"),
 		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),
@@ -236,6 +245,14 @@ func Load(v *viper.Viper) *Config {
 	// Automatic HTTPS needs public listeners: the standard ports unless set.
 	if cfg.ACMEEnabled && cfg.HTTPAddr == "" && cfg.HTTPSAddr == "" {
 		cfg.HTTPAddr, cfg.HTTPSAddr = ":80", ":443"
+	}
+	// The low threshold sits below the high one (else every check would
+	// remove one image and stop).
+	if cfg.ImageGCHigh > 100 {
+		cfg.ImageGCHigh = 100
+	}
+	if cfg.ImageGCHigh > 0 && (cfg.ImageGCLow <= 0 || cfg.ImageGCLow >= cfg.ImageGCHigh) {
+		cfg.ImageGCLow = max(cfg.ImageGCHigh-5, 1)
 	}
 	if cfg.Workers <= 0 {
 		cfg.Workers = 8

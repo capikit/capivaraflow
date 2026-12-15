@@ -14,7 +14,7 @@
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { ParamOption, ServiceReplica, ServiceView } from '#lib/types.js';
+	import type { ParamOption, ServiceReplica, ServiceView, UsageReport } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -28,17 +28,20 @@
 	import RolloutNote from './RolloutNote.svelte';
 	import { connectionOptions } from './connections.js';
 	import { act, remove } from './actions.js';
+	import { cpu, memory } from './usage.js';
 	import { serviceFromForm, serviceSpecs, serviceToForm, type Values } from './resources.js';
 
 	// Applications: long-running services llmflow keeps in their desired state.
 	let {
 		services,
 		projects,
+		usage = null,
 		reload,
 		onlogs
 	}: {
 		services: ServiceView[] | null;
 		projects: ParamOption[];
+		usage?: UsageReport | null;
 		reload: () => unknown;
 		onlogs: (title: string, path: string) => void;
 	} = $props();
@@ -72,6 +75,10 @@
 		if (r.check === 'unhealthy') return t('Failed its checks; restarting');
 		return t('Starting');
 	}
+
+	// What an application's running copies use, summed (only when the
+	// engine can measure containers).
+	const used = (s: ServiceView) => usage?.applications.find((a) => a.id === s.id);
 
 	function health(s: ServiceView): { label: string; tone: 'ok' | 'busy' | 'bad' | 'off' } {
 		if (s.stopped) return { label: t('Stopped'), tone: 'off' };
@@ -200,7 +207,12 @@
 						</DropdownMenu.Root>
 					{/if}
 				</div>
-				<dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+				<dl
+					class={[
+						'mt-3 grid gap-x-6 gap-y-2 text-sm',
+						usage?.available ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+					]}
+				>
 					<div>
 						<dt class="text-xs text-muted-foreground">{t('Address')}</dt>
 						<dd class="font-mono text-xs">
@@ -248,6 +260,26 @@
 							{/if}
 						</dd>
 					</div>
+					{#if usage?.available}
+						{@const u = used(s)}
+						<div>
+							<dt class="text-xs text-muted-foreground">{t('Usage')}</dt>
+							<dd class="text-xs tabular-nums">
+								{#if u}
+									<Tip text={t('infra.usage.tip')}>
+										{#snippet trigger(tip)}
+											<span {...tip}>
+												{t('CPU')}
+												{cpu(u.cpuPercent)} · {memory(u.memoryBytes, u.memoryLimitBytes)}
+											</span>
+										{/snippet}
+									</Tip>
+								{:else}
+									<span class="text-muted-foreground">—</span>
+								{/if}
+							</dd>
+						</div>
+					{/if}
 				</dl>
 				{#if s.status.lastError}
 					<p class="mt-3 rounded-md bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive">

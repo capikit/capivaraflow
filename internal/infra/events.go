@@ -9,9 +9,9 @@ import (
 // Events lists a workspace's infrastructure events, most recent first.
 func (m *Manager) Events(ctx context.Context, q domain.InfraEventQuery) ([]domain.InfraEvent, error) {
 	switch q.Kind {
-	case "", domain.EventKindApplication, domain.EventKindJob, domain.EventKindRoute:
+	case "", domain.EventKindApplication, domain.EventKindJob, domain.EventKindRoute, domain.EventKindImage:
 	default:
-		return nil, domain.Invalid("kind", "kind is application, job or route")
+		return nil, domain.Invalid("kind", "kind is application, job, route or image")
 	}
 	switch q.Type {
 	case "", domain.EventNormal, domain.EventWarning:
@@ -49,7 +49,7 @@ func (m *Manager) ObjectEvents(ctx context.Context, ws, kind, ref string, q doma
 		}
 		id = rt.ID
 	default:
-		return nil, domain.Invalid("kind", "kind is application, job or route")
+		return nil, domain.Invalid("kind", "kind is application, job, route or image")
 	}
 	q.WorkspaceID, q.Kind, q.ObjectID = ws, kind, id
 	return m.Events(ctx, q)

@@ -105,7 +105,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            commands: serve, migrate, user, config, keygen, rotate-master-key, update, version, ctl, infra
-internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
+internal/ctl            `llmflow ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `llmflow infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env LLMFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -116,7 +116,7 @@ internal/nodes          Node interface, registry; core/ (logic, data, triggers; 
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
-internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit)
 internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision

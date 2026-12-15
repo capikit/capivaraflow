@@ -2,7 +2,7 @@
 	import { Box, Play, ScrollText, Square, Trash2 } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import type { ContainerInfo } from '#lib/types.js';
+	import type { ContainerInfo, ContainerUsage, UsageReport } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -11,15 +11,18 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
 	import { act, remove } from './actions.js';
+	import { cpu, fill, memory } from './usage.js';
 
 	// Every container of this workspace: application copies, job runs,
 	// containers made by workflows and short code runs.
 	let {
 		containers,
+		usage = null,
 		reload,
 		onlogs
 	}: {
 		containers: ContainerInfo[] | null;
+		usage?: UsageReport | null;
 		reload: () => unknown;
 		onlogs: (title: string, path: string) => void;
 	} = $props();
@@ -33,9 +36,31 @@
 					tone: c.exitCode ? ('bad' as const) : ('off' as const),
 					label: t('Exited ({code})', { code: c.exitCode })
 				};
+	const used = (c: ContainerInfo): ContainerUsage | undefined =>
+		usage?.containers.find((u) => u.id === c.id);
 	const managed = (c: ContainerInfo) =>
 		['service', 'job'].includes(c.labels?.['io.llmflow.role'] ?? '');
 </script>
+
+{#snippet usageCell(c: ContainerInfo)}
+	{@const u = used(c)}
+	{#if u}
+		{@const f = fill(u.memoryBytes, u.memoryLimitBytes)}
+		<Tip text={t('infra.usage.tip')}>
+			{#snippet trigger(tip)}
+				<span {...tip} class="inline-flex items-center gap-2 tabular-nums">
+					<span>{cpu(u.cpuPercent)}</span>
+					<span class="text-muted-foreground">·</span>
+					<span class:text-destructive={f !== null && f > 0.9}>
+						{memory(u.memoryBytes, u.memoryLimitBytes)}
+					</span>
+				</span>
+			{/snippet}
+		</Tip>
+	{:else}
+		<span class="text-muted-foreground">—</span>
+	{/if}
+{/snippet}
 
 {#snippet actions(c: ContainerInfo)}
 	<Tip text={t('Logs')}>
@@ -120,6 +145,7 @@
 					</Item.Title>
 					<Item.Description class="flex gap-3 text-xs">
 						<span>{role(c)}</span><span>{relTime(c.startedAt ?? c.createdAt)}</span>
+						{#if usage?.available && c.state === 'running'}{@render usageCell(c)}{/if}
 					</Item.Description>
 				</Item.Content>
 				<Item.Actions class="gap-0">{@render actions(c)}</Item.Actions>
@@ -134,6 +160,9 @@
 					<Table.Head>{t('State')}</Table.Head>
 					<Table.Head class="hidden md:table-cell">{t('Image')}</Table.Head>
 					<Table.Head>{t('Created by')}</Table.Head>
+					{#if usage?.available}
+						<Table.Head class="hidden lg:table-cell">{t('CPU · memory')}</Table.Head>
+					{/if}
 					<Table.Head>{t('Started')}</Table.Head>
 					<Table.Head class="pr-4 text-right">
 						<span class="sr-only">{t('Actions')}</span>
@@ -169,6 +198,11 @@
 								{role(c)}
 							{/if}
 						</Table.Cell>
+						{#if usage?.available}
+							<Table.Cell class="hidden text-xs lg:table-cell">
+								{#if c.state === 'running'}{@render usageCell(c)}{/if}
+							</Table.Cell>
+						{/if}
 						<Table.Cell class="text-muted-foreground">
 							{relTime(c.startedAt ?? c.createdAt)}
 						</Table.Cell>
@@ -180,5 +214,11 @@
 	</div>
 	{#if containers.some(managed)}
 		<p class="mt-3 text-xs text-muted-foreground">{t('infra.containers.serviceNote')}</p>
+	{/if}
+	{#if usage && !usage.available && containers.some((c) => c.state === 'running')}
+		<!-- The server's known notes have translations keyed by their text. -->
+		<p class="mt-1 text-xs text-muted-foreground">
+			{t('infra.usage.unavailable', { why: t(usage.note ?? '') })}
+		</p>
 	{/if}
 {/if}

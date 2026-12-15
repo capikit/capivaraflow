@@ -15,6 +15,7 @@ import (
 	"llmflow/internal/build"
 	"llmflow/internal/container"
 	"llmflow/internal/domain"
+	"llmflow/internal/infra"
 	"llmflow/internal/oci"
 )
 
@@ -116,6 +117,32 @@ func (s *Server) removeImage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "image.remove", Target: ref, TargetName: ref})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// pruneImages removes every image no container uses and no application,
+// job or image definition (of any workspace) names. Like removing one
+// image, it is for instance administrators: images are shared.
+func (s *Server) pruneImages(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators remove images: every workspace shares them")
+		return
+	}
+	res, err := s.Infra.PruneImages(r.Context(), true)
+	if errors.Is(err, infra.ErrNoImageGC) {
+		writeError(w, http.StatusConflict, "unavailable", err.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	removed := make([]string, 0, len(res.Removed))
+	for _, im := range res.Removed {
+		removed = append(removed, im.ID)
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "image.prune", Target: "images", TargetName: fmt.Sprintf("%d images", len(removed)),
+		Details: map[string]any{"removed": removed, "freedMb": res.FreedMB}})
+	writeJSON(w, http.StatusOK, res)
 }
 
 // buildUpload builds an image from an uploaded context, like "docker

@@ -240,6 +240,7 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/infra/apply", s.need(domain.ActEdit, s.applyInfra))
 				r.Get("/infra/export", s.need(domain.ActView, s.exportInfra))
 				r.Get("/infra/events", s.need(domain.ActView, s.listInfraEvents))
+				r.Get("/infra/usage", s.need(domain.ActView, s.infraUsage))
 				r.Get("/services", s.need(domain.ActView, s.listServices))
 				r.Route("/services/{sid}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getService))
@@ -282,6 +283,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/networks", s.need(domain.ActView, s.listNetworks))
 				r.Get("/images", s.need(domain.ActView, s.listImages))
 				r.Post("/images/pull", s.need(domain.ActEdit, s.pullImage))
+				r.Post("/images/prune", s.need(domain.ActEdit, s.pruneImages))
 				r.Delete("/images", s.need(domain.ActEdit, s.removeImage))
 				r.Post("/images/build", s.need(domain.ActEdit, s.buildUpload))
 				r.Get("/image-builds", s.need(domain.ActView, s.listImageBuilds))

@@ -17,7 +17,10 @@ const InitArg = "__container-init"
 func InitMain(string) {}
 
 // Native is unavailable outside Linux.
-type Native struct{ Engine }
+type Native struct {
+	Engine
+	BeforePull func(ctx context.Context)
+}
 
 // LimitsNote is empty outside Linux.
 func (*Native) LimitsNote() string { return "" }

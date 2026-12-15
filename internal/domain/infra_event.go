@@ -7,6 +7,9 @@ const (
 	EventKindApplication = "application"
 	EventKindJob         = "job"
 	EventKindRoute       = "route"
+	// EventKindImage events are about a server image (shared by every
+	// workspace, so recorded in each one with infrastructure).
+	EventKindImage = "image"
 )
 
 // Types of infrastructure event: normal is routine, warning needs a look.
@@ -36,6 +39,7 @@ const (
 	ReasonKilled         = "Killed"
 	ReasonCertIssued     = "CertIssued"
 	ReasonCertFailed     = "CertFailed"
+	ReasonImageRemoved   = "ImageRemoved"
 )
 
 // InfraEvent is something the system did to or noticed about an
@@ -47,7 +51,7 @@ type InfraEvent struct {
 	ID          string    `json:"id"`
 	WorkspaceID string    `json:"workspaceId"`
 	ProjectID   string    `json:"projectId,omitempty"`
-	Kind        string    `json:"kind"`     // application | job | route
+	Kind        string    `json:"kind"`     // application | job | route | image
 	ObjectID    string    `json:"objectId"` // the object's id
 	ObjectName  string    `json:"objectName"`
 	Type        string    `json:"type"` // normal | warning

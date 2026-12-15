@@ -130,6 +130,7 @@ var reference = []endpoint{
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra", "view", "overview: applications, routes, jobs, volumes"},
 	{"Infrastructure", "POST", "/workspaces/{ws}/infra/apply", "edit", "create or update resources from YAML"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/events", "view", "event history (filter by kind and name)"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/usage", "view", "CPU and memory of running containers, summed per application (top)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/export", "view", "every resource as YAML"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/jobs", "view", "jobs"},
 	{"Infrastructure", "POST", "/workspaces/{ws}/jobs", "edit", "create a job"},
@@ -175,6 +176,7 @@ var reference = []endpoint{
 	{"Containers", "GET", "/workspaces/{ws}/images", "view", "images"},
 	{"Containers", "DELETE", "/workspaces/{ws}/images", "edit", "remove an image"},
 	{"Containers", "POST", "/workspaces/{ws}/images/build", "edit", "build an image now from a Dockerfile or recipe"},
+	{"Containers", "POST", "/workspaces/{ws}/images/prune", "edit", "remove every unused image (instance administrators)"},
 	{"Containers", "POST", "/workspaces/{ws}/images/pull", "edit", "pull an image {image}"},
 }
 

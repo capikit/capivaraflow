@@ -21,6 +21,17 @@ func (s *Server) infraStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// infraUsage measures the workspace's running containers and sums them per
+// application ("kubectl top").
+func (s *Server) infraUsage(w http.ResponseWriter, r *http.Request) {
+	rep, err := s.Infra.Usage(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
 type serviceView struct {
 	domain.Service
 	Status domain.ServiceStatus `json:"status"`

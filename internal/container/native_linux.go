@@ -44,6 +44,13 @@ type Native struct {
 
 	mu   sync.Mutex
 	ctrs map[string]*native
+
+	usage usageSampler
+	gcMu  sync.Mutex // one image collection at a time
+
+	// BeforePull runs before an image is downloaded for a container or a
+	// pull (not for builds): the image collector frees disk there.
+	BeforePull func(ctx context.Context)
 }
 
 type native struct {
@@ -122,8 +129,38 @@ func (n *Native) Name() string { return "built-in" }
 func (n *Native) LimitsNote() string { return n.cg.note }
 
 func (n *Native) EnsureImage(ctx context.Context, image string, auth Auth, always bool, progress Progress) error {
+	if _, err := n.images.Get(image); err != nil || always {
+		n.beforePull(ctx)
+	}
 	_, err := n.images.Ensure(ctx, image, auth, always, oci.Progress(progress))
 	return err
+}
+
+func (n *Native) beforePull(ctx context.Context) {
+	if n.BeforePull != nil {
+		n.BeforePull(ctx)
+	}
+}
+
+// Usage measures running containers placed in their own cgroup.
+func (n *Native) Usage(ctx context.Context, ids []string) ([]Usage, error) {
+	if n.cg.base == "" {
+		return nil, ErrUsageUnavailable
+	}
+	names := map[string]string{}
+	var measured []string
+	for _, id := range ids {
+		c, err := n.find(id)
+		if err != nil {
+			continue
+		}
+		info := n.snapshot(c)
+		if info.Running() && info.Limited {
+			names[info.ID] = info.Name
+			measured = append(measured, info.ID)
+		}
+	}
+	return n.usage.measure(ctx, measured, names, n.cg.read), nil
 }
 
 func (n *Native) Run(ctx context.Context, s Spec) (Info, error) {
@@ -189,11 +226,13 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 	} else {
 		img, err = n.images.Get(s.Image)
 		if errors.Is(err, oci.ErrNotFound) {
+			n.beforePull(ctx)
 			img, err = n.images.Pull(ctx, s.Image, Auth{}, nil)
 		}
 		if err != nil {
 			return nil, err
 		}
+		n.images.Touch(img.ID)
 	}
 	n.mu.Lock()
 	if s.Name != "" {
@@ -638,7 +677,8 @@ func (n *Native) Images(ctx context.Context) ([]ImageInfo, error) {
 	}
 	out := make([]ImageInfo, 0, len(list))
 	for _, img := range list {
-		out = append(out, ImageInfo{ID: "sha256:" + img.ID, Tags: img.Refs, SizeMB: float64(n.images.DiskSize(img)) / (1 << 20), Created: img.Created})
+		out = append(out, ImageInfo{ID: "sha256:" + img.ID, Tags: img.Refs, SizeMB: float64(n.images.DiskSize(img)) / (1 << 20), Created: img.Created,
+			LastUsed: lastUsed(img), InUse: n.ImageInUse(img.ID)})
 	}
 	return out, nil
 }
@@ -882,4 +922,12 @@ func lowerDirs(dirs []string) (lower, base string) {
 		rel[i] = r
 	}
 	return strings.Join(rel, ":"), base
+}
+
+func lastUsed(img oci.Image) *time.Time {
+	if img.LastUsed.IsZero() {
+		return nil
+	}
+	t := img.LastUsed
+	return &t
 }

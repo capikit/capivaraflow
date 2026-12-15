@@ -493,3 +493,40 @@ func MarshalSpec(s ContainerSpec) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+// Stats is one reading of a container's counters.
+type Stats struct {
+	// CPUNanos is the CPU time used since the container started.
+	CPUNanos uint64
+	// Memory is the memory in use minus the inactive file cache.
+	Memory int64
+}
+
+// ContainerStats takes one reading of a running container (one-shot: no
+// second sample, so it answers at once).
+func (c *Client) ContainerStats(ctx context.Context, id string) (Stats, error) {
+	var r struct {
+		CPU struct {
+			Usage struct {
+				Total uint64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+		} `json:"cpu_stats"`
+		Memory struct {
+			Usage uint64            `json:"usage"`
+			Stats map[string]uint64 `json:"stats"`
+		} `json:"memory_stats"`
+	}
+	q := url.Values{"stream": {"false"}, "one-shot": {"true"}}
+	if err := c.json(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats", q, nil, &r); err != nil {
+		return Stats{}, err
+	}
+	inactive := r.Memory.Stats["inactive_file"]             // cgroup v2
+	if v, ok := r.Memory.Stats["total_inactive_file"]; ok { // cgroup v1
+		inactive = v
+	}
+	mem := int64(r.Memory.Usage)
+	if inactive < r.Memory.Usage {
+		mem -= int64(inactive)
+	}
+	return Stats{CPUNanos: r.CPU.Usage.Total, Memory: mem}, nil
+}

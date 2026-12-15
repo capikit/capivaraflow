@@ -36,6 +36,9 @@ type Image struct {
 	Layers []string `json:"layers,omitempty"`
 	// Lowers are the directories overlayfs stacks, top first.
 	Lowers []string `json:"-"`
+	// LastUsed is when a container last used the image (Touch), else when
+	// it was stored. The image collector removes the oldest first.
+	LastUsed time.Time `json:"-"`
 }
 
 // Store keeps images under one directory:
@@ -44,6 +47,7 @@ type Image struct {
 //	layers/<diff id[:16]>/layer.json  its full diff ID and size
 //	images/<id>/image.json            metadata and the image's layers
 //	images/<id>/rootfs                older images: one flattened root filesystem
+//	images/<id>/used                  empty; its time is when a container last used the image
 //	refs.json                         name -> id
 //	tmp/                              downloads in progress
 type Store struct {
@@ -469,14 +473,15 @@ func (s *Store) Remove(name string, inUse func(id string) bool) (bool, error) {
 			}
 		}
 	}
+	// An image a container uses keeps its names: refuse before changing them.
+	if left == 0 && inUse != nil && inUse(img.ID) {
+		return false, fmt.Errorf("image %s is used by a container", shortID(img.ID))
+	}
 	if err := s.writeRefs(refs); err != nil {
 		return false, err
 	}
 	if left > 0 {
 		return false, nil
-	}
-	if inUse != nil && inUse(img.ID) {
-		return false, fmt.Errorf("image %s is used by a container", shortID(img.ID))
 	}
 	if err := s.RemoveTree(filepath.Join(s.root, "images", img.ID)); err != nil {
 		return true, err
@@ -525,6 +530,22 @@ func (s *Store) pruneLayers() error {
 	return nil
 }
 
+// Touch records that a container uses the image now. The time is the
+// modification time of an empty file kept beside image.json, so no
+// metadata is rewritten on every container start.
+func (s *Store) Touch(id string) {
+	if len(id) != 64 || strings.ContainsAny(id, "/.") {
+		return
+	}
+	p := filepath.Join(s.root, "images", id, "used")
+	now := time.Now()
+	if err := os.Chtimes(p, now, now); errors.Is(err, fs.ErrNotExist) {
+		if f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			f.Close()
+		}
+	}
+}
+
 // DiskUsage sums the unpacked images and layers.
 func (s *Store) DiskUsage() int64 {
 	var n int64
@@ -553,6 +574,11 @@ func (s *Store) load(id string) (Image, error) {
 	var img Image
 	if err := json.Unmarshal(raw, &img); err != nil {
 		return Image{}, err
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "used")); err == nil {
+		img.LastUsed = fi.ModTime().UTC()
+	} else if fi, err := os.Stat(filepath.Join(dir, "image.json")); err == nil {
+		img.LastUsed = fi.ModTime().UTC()
 	}
 	if len(img.Layers) > 0 {
 		img.Lowers = s.lowersOf(img.Layers)
