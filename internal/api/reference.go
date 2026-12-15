@@ -32,7 +32,7 @@ var reference = []endpoint{
 	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created, and who runs the server {legal: {operator, contact}}"},
 	{"System", "POST", "/setup", "public", "create the first administrator"},
 	{"System", "GET", "/update", "signedIn", "installed and latest release"},
-	{"System", "POST", "/update", "person", "install the latest release (administrators)"},
+	{"System", "POST", "/update", "signedIn", "install a newer release {version} (administrators; a person in the panel or an API key of capi ctl that is not read-only, never MCP): a backup is made first and the server restarts"},
 	{"System", "GET", "/manifests", "signedIn", "the manifests folder: files applied automatically when they change, and what each did (administrators)"},
 	{"System", "GET", "/https", "signedIn", "HTTPS on a private network: the name at a DNS service, its certificate (state off, pending, issued or error), the addresses capivaraflow answers at and whether the name resolves here (administrators)"},
 	{"System", "PUT", "/https", "signedIn", "turn it on or change it {provider (duckdns | desec), domain (my-home, my-home.duckdns.org, my-home.dedyn.io), token (of the account at the DNS service; empty keeps the saved one), ip (optional; empty follows the server's address)}: points the name at the server and requests a certificate for it and *.name through a DNS challenge, so nothing has to be reachable from the internet (administrators)"},

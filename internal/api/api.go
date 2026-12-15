@@ -189,7 +189,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/invites", s.signedIn(s.createInvite))
 			r.Delete("/invites/{id}", s.deleteInvite)
 			r.Get("/update", s.updateStatus)
-			r.Post("/update", s.signedIn(s.requestUpdate))
+			r.Post("/update", s.personOrOwnKey(s.requestUpdate))
 			r.Get("/manifests", s.listManifests)
 			r.Get("/https", s.getHTTPS)
 			r.Put("/https", s.saveHTTPS)
@@ -546,6 +546,24 @@ func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if via, _ := r.Context().Value(ctxViaCookie).(bool); !via {
 			writeError(w, http.StatusForbidden, "signed_in_only", "this needs a person signed in to the panel; API keys cannot do it")
+			return
+		}
+		h(w, r)
+	}
+}
+
+// personOrOwnKey allows a person signed in to the panel, and also an API key
+// of the REST API (capi ctl) that may change things: never a read-only key
+// and never an agent working through MCP.
+func (s *Server) personOrOwnKey(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if via, _ := r.Context().Value(ctxViaCookie).(bool); via {
+			h(w, r)
+			return
+		}
+		key, _ := r.Context().Value(ctxAPIKey).(*store.APIKey)
+		if key == nil || key.ReadOnly || !key.Allows("api") || viaMCP(r) {
+			writeError(w, http.StatusForbidden, "signed_in_only", "this needs a person signed in to the panel, or an API key of capi ctl that is not read-only")
 			return
 		}
 		h(w, r)

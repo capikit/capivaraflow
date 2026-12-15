@@ -94,7 +94,11 @@ Authentication is in [`internal/auth`](../internal/auth):
 - API keys use `Authorization: Bearer` and are stored as hashes. Each key has scopes
   (`api`: REST and `capi ctl`; `mcp`: the [MCP endpoint](mcp.md)) and may be
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
-  delete keys, change the password, add users or install updates (`signedIn` routes).
+  delete keys, change the password or add users (`signedIn` routes). An update of the
+  server may be asked for by an instance administrator's key of the `api` scope that is
+  not read-only (`capi ctl update --install`), never through MCP: it only installs a
+  release newer than the running one, from the configured repository, checked by its
+  SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
 - Terminal sign-in (`capi ctl login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the

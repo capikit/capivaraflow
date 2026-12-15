@@ -85,6 +85,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
 | `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
 | `workflows rm NAME` | same as `delete workflow` | `DELETE /workflows/{id}` |
+| `update`, `update --install` | the release the server runs and the latest one; `--install` has the server back up, install the latest release and restart, and waits for it to answer (`--timeout`); an administrator's key that is not read-only. `capi update` is for the binary on this machine | `GET`/`POST /update` |
 | `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
 | `interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
 | `interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
@@ -141,7 +142,7 @@ uses API keys, therefore has no command for them:
 | install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
 | create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi user create` / `capi user invite` on the server |
 | change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi user` on the server |
-| install an update (`POST /update`) | panel, or `capi update` on the server |
+| install an update (`POST /update`) | panel, `capi ctl update --install` from anywhere, or `capi update` on the server |
 
 Invites follow the same rule: making one needs a person (Settings in the panel, or
 `capi user invite --for NAME --days 7` on the server, which prints the link's path);
@@ -161,7 +162,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | profile, password | `GET`/`PATCH /auth/me` | `ctl whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
 | users | `GET`/`POST /users` | `ctl users`; create: panel or `capi user` |
-| updates | `GET`/`POST /update` | `capi update` (server) |
+| updates | `GET`/`POST /update` | `capi ctl update [--install]` (the server signed in to), `capi update` (this binary) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |

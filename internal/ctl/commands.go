@@ -48,7 +48,7 @@ In CI and scripts, set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN instead.`,
 		SilenceErrors: false,
 	}
 	root.AddCommand(loginCmd(), logoutCmd(), listCmd(), showCmd(), runCmd(), logsCmd(),
-		exportCmd(), applyCmd(), deleteCmd(), explainCmd(), apiCmd())
+		exportCmd(), applyCmd(), deleteCmd(), explainCmd(), apiCmd(), serverUpdateCmd())
 	root.AddCommand(resourceGroups()...)
 	return root
 }

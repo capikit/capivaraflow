@@ -61,8 +61,9 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
   and the audit log are the same code. Actions appear in the activity log as made
   "via an AI agent (MCP)".
 - **Keys cannot widen their own access.** No API key can create or delete keys,
-  change the password, add users or install updates; those need a person signed in to
-  the panel.
+  change the password or add users; those need a person signed in to the panel. An
+  update of the server is not reachable through MCP either (only from the panel, or
+  with `capi ctl update --install` and an administrator's key that is not read-only).
 - **No secrets leave.** Connections are listed by name and type; workflow files carry
   no secret settings; execution data is what the workflow produced.
 - **DNS rebinding.** Requests with an `Origin` header are refused unless the origin is
