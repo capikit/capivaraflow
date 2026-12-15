@@ -136,6 +136,45 @@ type Client struct {
 	HTTP       *http.Client
 	// API and Download default to GitHub; tests point them elsewhere.
 	API, Download string
+	// Progress, when set, is told each step of Install as it starts, and
+	// how far the download is.
+	Progress func(Step)
+}
+
+// The steps of Install, in order.
+const (
+	StepChecksums = "checksums" // reading the release's SHA256SUMS
+	StepDownload  = "download"  // Done of Total bytes (Total 0: unknown), many times
+	StepVerify    = "verify"    // comparing the SHA-256
+	StepTry       = "try"       // running the downloaded binary
+	StepReplace   = "replace"   // keeping the old binary and putting the new one in place
+)
+
+// Step is one piece of news from Install.
+type Step struct {
+	Name        string
+	File        string // download: the release file
+	Done, Total int64  // download
+}
+
+func (c *Client) say(s Step) {
+	if c.Progress != nil {
+		c.Progress(s)
+	}
+}
+
+// counter reports the bytes that pass through it.
+type counter struct {
+	c     *Client
+	file  string
+	done  int64
+	total int64
+}
+
+func (p *counter) Write(b []byte) (int, error) {
+	p.done += int64(len(b))
+	p.c.say(Step{Name: StepDownload, File: p.file, Done: p.done, Total: p.total})
+	return len(b), nil
 }
 
 func (c *Client) http() *http.Client {
@@ -213,6 +252,11 @@ func (c *Client) get(ctx context.Context, url string, w io.Writer, limit int64) 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s: %s", url, resp.Status)
 	}
+	if c.Progress != nil && limit > 1<<20 {
+		file := url[strings.LastIndex(url, "/")+1:]
+		c.say(Step{Name: StepDownload, File: file, Total: max(resp.ContentLength, 0)})
+		w = io.MultiWriter(w, &counter{c: c, file: file, total: max(resp.ContentLength, 0)})
+	}
 	n, err := io.Copy(w, io.LimitReader(resp.Body, limit+1))
 	if err == nil && n > limit {
 		err = fmt.Errorf("download %s: larger than expected", url)
@@ -228,6 +272,7 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 	}
 	asset := AssetName(runtime.GOOS, runtime.GOARCH)
 	var sums strings.Builder
+	c.say(Step{Name: StepChecksums})
 	if err := c.get(ctx, c.downloadURL(version, "SHA256SUMS"), &sums, 1<<20); err != nil {
 		return err
 	}
@@ -256,12 +301,14 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	c.say(Step{Name: StepVerify})
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		return fmt.Errorf("%s: checksum mismatch (got %s, want %s)", asset, got, want)
 	}
 	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
 		return err
 	}
+	c.say(Step{Name: StepTry})
 	out, err := exec.CommandContext(ctx, tmp.Name(), "version").Output()
 	if err != nil {
 		return fmt.Errorf("the downloaded binary does not run: %w", err)
@@ -269,6 +316,7 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 	if !strings.Contains(string(out), strings.TrimPrefix(version, "v")) {
 		return fmt.Errorf("the downloaded binary reports %q, not %s", strings.TrimSpace(string(out)), version)
 	}
+	c.say(Step{Name: StepReplace})
 	// keep what is being replaced, so a release that does not come up can be undone
 	if err := keepPrevious(target); err != nil {
 		return fmt.Errorf("keep the installed binary: %w", err)

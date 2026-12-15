@@ -127,6 +127,17 @@ func TestInstallRejectsTamperedBinary(t *testing.T) {
 	c := &Client{Repository: "o/r", API: srv.URL, Download: srv.URL}
 	target := filepath.Join(t.TempDir(), "capivaraflow")
 	os.WriteFile(target, []byte("old"), 0o755)
+	var steps []string
+	c.Progress = func(s Step) {
+		if len(steps) == 0 || steps[len(steps)-1] != s.Name {
+			steps = append(steps, s.Name)
+		}
+	}
+	defer func() {
+		if got := strings.Join(steps, " "); got != "checksums download verify" {
+			t.Errorf("steps reported: %s", got)
+		}
+	}()
 	if err := c.Install(context.Background(), "v1.2.0", target); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("tampered binary: %v", err)
 	}

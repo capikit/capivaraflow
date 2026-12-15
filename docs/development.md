@@ -296,6 +296,11 @@ from step 1 with `capi backup restore`.
 
 By hand: `capi update` prints the installed and latest release;
 `sudo capi update --install latest` installs it over the running binary.
+It prints each step as it runs (latest release, checksums, download, SHA-256, a trial
+run of the new binary, the replacement, and with `--restart` the restart and the health
+check): on a terminal the download is a bar redrawn in place with its speed, elsewhere
+(a pipe, the journal of the update unit) a line every 25%. `update.Client.Progress`
+is where the steps come from.
 
 ## Releases
 

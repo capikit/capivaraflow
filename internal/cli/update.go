@@ -37,6 +37,8 @@ func (c *cli) updateCmd() *cobra.Command {
 			defer cancel()
 			cfg := c.config()
 			client := &update.Client{Repository: cfg.UpdateRepository, API: cfg.UpdateAPIURL, Download: cfg.UpdateDownloadURL}
+			show := newUpdateProgress()
+			client.Progress = show.on
 			self, err := os.Executable()
 			if err != nil {
 				return err
@@ -47,6 +49,11 @@ func (c *cli) updateCmd() *cobra.Command {
 			switch {
 			case request != "":
 				v, err := update.ApplyRequest(ctx, client, request, app.Version, self)
+				if err != nil {
+					show.fail()
+				} else {
+					show.done()
+				}
 				if v == "" && err == nil {
 					fmt.Println("no update was requested")
 					return nil
@@ -54,7 +61,7 @@ func (c *cli) updateCmd() *cobra.Command {
 				res := update.Result{Version: v, From: app.Version, At: time.Now()}
 				if err == nil {
 					fmt.Printf("installed %s (was %s)\n", v, app.Version)
-					err = c.settle(ctx, cfg, self, v, restart, health, &res)
+					err = c.settle(ctx, cfg, self, v, restart, health, &res, show)
 				}
 				res.OK = err == nil
 				if err != nil {
@@ -69,21 +76,27 @@ func (c *cli) updateCmd() *cobra.Command {
 			case install != "":
 				v := install
 				if v == "latest" {
+					show.step("Looking for the latest release")
 					r, err := client.Latest(ctx)
 					if err != nil {
+						show.fail()
 						return err
 					}
+					show.done()
 					v = r.Version
 				}
 				if update.Valid(app.Version) && update.Compare(v, app.Version) == 0 {
 					fmt.Printf("%s is already installed\n", v)
 					return nil
 				}
+				fmt.Printf("Updating %s to %s\n", app.Version, v)
 				if err := client.Install(ctx, v, self); err != nil {
+					show.fail()
 					return err
 				}
+				show.done()
 				fmt.Printf("installed %s at %s (was %s)\n", v, self, app.Version)
-				return c.settle(ctx, cfg, self, v, restart, health, &update.Result{})
+				return c.settle(ctx, cfg, self, v, restart, health, &update.Result{}, show)
 			}
 			r, err := client.Latest(ctx)
 			if err != nil {
@@ -105,7 +118,7 @@ func (c *cli) updateCmd() *cobra.Command {
 
 func restartUnit(ctx context.Context, unit string) error {
 	if unit == "" {
-		fmt.Println("restart capivaraflow to run the new version")
+		fmt.Println("A server already running from this binary keeps the old version until it is restarted.")
 		return nil
 	}
 	out, err := exec.CommandContext(ctx, "systemctl", "restart", unit).CombinedOutput()
@@ -117,7 +130,7 @@ func restartUnit(ctx context.Context, unit string) error {
 
 // settle restarts the service on the new binary and makes sure it came up;
 // if it did not, the binary that was replaced goes back and runs again.
-func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, unit, health string, res *update.Result) error {
+func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, unit, health string, res *update.Result, show *updateProgress) error {
 	if unit == "" {
 		return restartUnit(ctx, unit)
 	}
@@ -132,19 +145,26 @@ func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, uni
 		}
 		health = scheme + "://" + net.JoinHostPort(host, cfg.Port) + "/api/v1/health"
 	}
+	show.step("Restarting %s", unit)
 	err := restartUnit(ctx, unit)
 	if err == nil {
+		show.step("Waiting for %s to answer", version)
 		// asked on this machine: the certificate is for the public name
 		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 		err = update.WaitHealthy(ctx, client, health, version, 2*time.Minute)
 	}
 	if err == nil {
+		show.done()
 		return nil
 	}
+	show.fail()
 	fmt.Fprintln(os.Stderr, err)
+	show.step("Putting the previous version back")
 	if rerr := update.Rollback(self); rerr != nil {
+		show.fail()
 		return fmt.Errorf("%w; and the previous version could not be put back: %v", err, rerr)
 	}
+	show.done()
 	res.RolledBack = true
 	if rerr := restartUnit(ctx, unit); rerr != nil {
 		return fmt.Errorf("%w; the previous version was put back but did not restart: %v", err, rerr)
