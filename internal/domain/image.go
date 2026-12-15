@@ -43,7 +43,14 @@ type ImageBuild struct {
 type BuildContext struct {
 	Volume string `json:"volume"`
 	Path   string `json:"path,omitempty"`
+	// Dockerfile: a Dockerfile inside the folder to build from, instead of
+	// a recipe or a Dockerfile written in the definition (a repository's own).
+	Dockerfile string `json:"dockerfile,omitempty"`
 }
+
+// FromContext says the definition builds from a Dockerfile kept in its
+// context folder.
+func (b ImageBuild) FromContext() bool { return b.Context != nil && b.Context.Dockerfile != "" }
 
 // ImagePrefix names the images llmflow builds.
 const ImagePrefix = "local/"
@@ -58,17 +65,24 @@ func (b *ImageBuild) Normalize() error {
 		return Invalid("name", "use lowercase letters, digits and dashes (like video-tools)")
 	}
 	b.Recipe, b.Dockerfile = strings.TrimSpace(b.Recipe), strings.TrimSpace(b.Dockerfile)
-	if (b.Recipe == "") == (b.Dockerfile == "") {
-		return Invalid("recipe", "give either a recipe or a Dockerfile")
-	}
 	if c := b.Context; c != nil {
 		c.Volume = strings.TrimSpace(c.Volume)
 		c.Path = strings.Trim(strings.TrimSpace(c.Path), "/")
+		c.Dockerfile = strings.Trim(strings.TrimSpace(c.Dockerfile), "/")
 		if c.Volume == "" {
 			b.Context = nil
-		} else if strings.Contains(c.Path, "..") {
+		} else if strings.Contains(c.Path, "..") || strings.Contains(c.Dockerfile, "..") {
 			return Invalid("context", "the path must stay inside the volume")
 		}
+	}
+	given := 0
+	for _, set := range []bool{b.Recipe != "", b.Dockerfile != "", b.FromContext()} {
+		if set {
+			given++
+		}
+	}
+	if given != 1 {
+		return Invalid("recipe", "give one of: a recipe, a Dockerfile, or the Dockerfile's place in the files of a volume")
 	}
 	if b.Status == "" {
 		b.Status = "new"

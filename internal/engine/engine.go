@@ -49,6 +49,9 @@ type Options struct {
 	UserData *userdata.Store
 	// Services is the orchestrator; nil when containers are unavailable.
 	Services nodes.Services
+	// Images builds images; set with SetImages once the infrastructure
+	// manager exists.
+	Images nodes.Images
 	// Jobs runs jobs; nil when containers are unavailable.
 	Jobs nodes.Jobs
 	// Runtimes are the container languages of the Code block, by id.
@@ -80,6 +83,9 @@ type Engine struct {
 }
 
 // New creates an engine.
+// SetImages gives workflows the image builder.
+func (e *Engine) SetImages(im nodes.Images) { e.opts.Images = im }
+
 func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus, vault *crypto.Vault, llm nodes.LLM, opts Options, log *slog.Logger) *Engine {
 	if opts.Workers <= 0 {
 		opts.Workers = 8

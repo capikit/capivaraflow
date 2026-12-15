@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"llmflow/internal/gitevent"
 	"net/http"
 	"strings"
 	"time"
@@ -97,6 +99,10 @@ func (s *Server) webhook(test bool) http.HandlerFunc {
 		}
 		if hook.Method != "ANY" && !strings.EqualFold(hook.Method, r.Method) {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "this webhook expects "+hook.Method)
+			return
+		}
+		if hook.Git != nil {
+			s.gitWebhook(w, r, hook)
 			return
 		}
 		if hook.Secret != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Webhook-Secret")), []byte(hook.Secret)) != 1 {
@@ -206,6 +212,51 @@ func writeAnswer(w http.ResponseWriter, a nodes.HTTPResponse) {
 	}
 }
 
+// gitWebhook starts a run for an event of a git host. The host must prove
+// it has the trigger's secret; events the trigger does not listen for are
+// answered 200 so the host does not mark the delivery as failed.
+func (s *Server) gitWebhook(w http.ResponseWriter, r *http.Request, hook scheduler.Webhook) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10<<20))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "invalid_body", "the request is too large")
+		return
+	}
+	if err := gitevent.Verify(hook.Git.Provider, hook.Secret, r.Header, body); err != nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized", err.Error())
+		return
+	}
+	ev, err := gitevent.Parse(hook.Git.Provider, r.Header, body)
+	if errors.Is(err, gitevent.ErrUnknown) {
+		writeJSON(w, http.StatusOK, map[string]any{"ignored": "this trigger starts on a push, a tag or a pull request"})
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_body", err.Error())
+		return
+	}
+	if ev.Kind == gitevent.Ping {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	if !gitevent.Wanted(ev, hook.Git.Events, hook.Git.Branches) {
+		writeJSON(w, http.StatusOK, map[string]any{"ignored": "this trigger does not listen for this event or branch"})
+		return
+	}
+	data := map[string]any{}
+	raw, _ := json.Marshal(ev)
+	_ = json.Unmarshal(raw, &data)
+	var payload any
+	_ = json.Unmarshal(body, &payload)
+	data["payload"] = payload
+	ex := &domain.Execution{ID: domain.NewID(), WorkspaceID: hook.WorkspaceID, WorkflowID: hook.WorkflowID, Mode: domain.ModeWebhook,
+		Graph: hook.Graph, StartNode: hook.NodeID, TriggerData: data}
+	if hook.VersionID != "" {
+		vid := hook.VersionID
+		ex.VersionID = &vid
+	}
+	s.startAndAnswer(w, r, ex, "immediately")
+}
+
 func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.Webhook, bool) {
 	wfs, err := s.Store.AllWorkflows(ctx)
 	if err != nil {
@@ -213,7 +264,7 @@ func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.We
 	}
 	for _, wf := range wfs {
 		for _, n := range wf.Graph.Nodes {
-			if n.Type != "trigger.webhook" || n.Disabled {
+			if (n.Type != "trigger.webhook" && n.Type != "trigger.git") || n.Disabled {
 				continue
 			}
 			if scheduler.NormalizePath(fmt.Sprint(n.Params["path"])) != path {
@@ -224,6 +275,10 @@ func (s *Server) findTestWebhook(ctx context.Context, path string) (scheduler.We
 					return v
 				}
 				return def
+			}
+			if n.Type == "trigger.git" {
+				return scheduler.Webhook{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Method: "POST",
+					Respond: "immediately", Secret: str("secret", ""), Graph: wf.Graph, Git: scheduler.GitHookOf(n.Params)}, true
 			}
 			return scheduler.Webhook{WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, NodeID: n.ID, Method: str("method", "POST"),
 				Respond: str("respond", "immediately"), Secret: str("secret", ""), Graph: wf.Graph}, true

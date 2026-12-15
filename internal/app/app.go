@@ -222,6 +222,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	routes.UseEvents(rec)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval}}
+	if im.Builder != nil {
+		eng.SetImages(im)
+	}
 	if n, ok := ctrs.(*container.Native); ok && n != nil {
 		n.BeforePull = im.BeforePull(log)
 	}

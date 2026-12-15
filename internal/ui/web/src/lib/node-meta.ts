@@ -85,6 +85,12 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			return [p.mode === 'cron' ? tr('summary.cron', { cron: String(p.cron ?? '') }) : tr('summary.every', { n: String(p.minutes ?? 60) })];
 		case 'trigger.webhook':
 			return [`${p.method ?? 'POST'} /webhook/${p.path ?? ''}`];
+		case 'trigger.git':
+			return [`/webhook/${p.path ?? ''}`, String(p.branches ?? '')].filter(Boolean);
+		case 'git.fetch':
+			return [`${p.volume ?? ''}/${p.folder ?? 'src'}`];
+		case 'image.build':
+			return [String(p.image ?? '')].filter(Boolean);
 		case 'trigger.manual':
 			return [tr('summary.manual')];
 		case 'http.request':

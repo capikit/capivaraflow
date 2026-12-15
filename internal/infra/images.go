@@ -83,7 +83,9 @@ func (m *Manager) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.Im
 	if err != nil {
 		return saved, err
 	}
-	if m.Builder != nil && saved.BuiltHash != saved.DefinitionHash() && !m.isBuilding(saved.Name) {
+	// A definition that reads its Dockerfile from a volume is built when the
+	// files are there: by the Build image step or by hand.
+	if m.Builder != nil && !saved.FromContext() && saved.BuiltHash != saved.DefinitionHash() && !m.isBuilding(saved.Name) {
 		return m.StartBuild(ctx, saved.WorkspaceID, saved.Name, false)
 	}
 	return saved, nil

@@ -374,7 +374,9 @@ export class Editor {
 			if (lang !== undefined && p.languageDefaults?.[String(lang)] !== undefined && !preset?.params?.[p.name])
 				params[p.name] = p.languageDefaults[String(lang)];
 		}
-		if (type === 'trigger.webhook' && !params.path) params.path = crypto.randomUUID().slice(0, 8);
+		if ((type === 'trigger.webhook' || type === 'trigger.git') && !params.path) params.path = crypto.randomUUID().slice(0, 8);
+		// A git trigger refuses requests without a secret: start with a strong one.
+		if (type === 'trigger.git' && !params.secret) params.secret = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
 		const nid = Math.random().toString(36).slice(2, 10);
 		const ops: PatchOp[] = [{ op: 'add_node', id: nid, type, name: preset?.name ?? nt?.displayName ?? type, params, position }];
 		if (connectFrom) ops.push({ op: 'connect', source: connectFrom.source, sourcePort: connectFrom.port, target: nid });

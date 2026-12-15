@@ -47,9 +47,25 @@
     "Um \"Bearer \" no início é removido.",
     "Se quita un \"Bearer \" al principio."
   ],
+  "A new tag": [
+    "Uma tag nova",
+    "Una etiqueta nueva"
+  ],
   "A path segment": [
     "Um trecho de caminho",
     "Un segmento de ruta"
+  ],
+  "A pull request opened or updated": [
+    "Um pull request aberto ou atualizado",
+    "Un pull request abierto o actualizado"
+  ],
+  "A push or a tag": [
+    "Um push ou uma tag",
+    "Un push o una etiqueta"
+  ],
+  "A push to a branch": [
+    "Um push em um branch",
+    "Un push a una rama"
   ],
   "A regular expression. Empty: the line is added at the end when it is not there.": [
     "Uma expressão regular. Vazio: a linha é acrescentada no fim quando não existe.",
@@ -267,6 +283,10 @@
     "Qualquer",
     "Cualquiera"
   ],
+  "Any of them": [
+    "Qualquer um deles",
+    "Cualquiera de ellos"
+  ],
   "Append (input 1 then input 2)": [
     "Juntar (entrada 1 e depois entrada 2)",
     "Juntar (entrada 1 y luego entrada 2)"
@@ -343,9 +363,21 @@
     "Corpo",
     "Cuerpo"
   ],
+  "Build every step again": [
+    "Refazer todas as etapas",
+    "Rehacer todos los pasos"
+  ],
+  "Build image": [
+    "Construir imagem",
+    "Construir imagen"
+  ],
   "Build parameters": [
     "Parâmetros do build",
     "Parámetros del build"
+  ],
+  "Builds one of this workspace's images (defined on the Infrastructure page) and waits for the result.": [
+    "Constrói uma das imagens deste workspace (definidas na página Infraestrutura) e espera o resultado.",
+    "Construye una de las imágenes de este espacio (definidas en la página Infraestructura) y espera el resultado."
   ],
   "Bullet points": [
     "Tópicos",
@@ -503,6 +535,10 @@
     "Comando",
     "Comando"
   ],
+  "Commit, branch or tag": [
+    "Commit, branch ou tag",
+    "Commit, rama o etiqueta"
+  ],
   "Compare": [
     "Comparar",
     "Comparar"
@@ -594,6 +630,10 @@
   "Create the table if missing": [
     "Criar a tabela se não existir",
     "Crear la tabla si no existe"
+  ],
+  "Created when it does not exist.": [
+    "É criado quando não existe.",
+    "Se crea cuando no existe."
   ],
   "Creates, checks or reads JSON Web Tokens signed with a shared secret (HS256, HS384, HS512).": [
     "Cria, verifica ou lê JSON Web Tokens assinados com um segredo compartilhado (HS256, HS384, HS512).",
@@ -743,6 +783,10 @@
     "Baixar a imagem",
     "Descargar la imagen"
   ],
+  "Downloads a repository's files at a commit, branch or tag into a folder of a volume, for an image build or a job to use.": [
+    "Baixa os arquivos de um repositório em um commit, branch ou tag para uma pasta de um volume, para uma construção de imagem ou uma tarefa usar.",
+    "Descarga los archivos de un repositorio en un commit, rama o etiqueta a una carpeta de un volumen, para que una construcción de imagen o una tarea los use."
+  ],
   "Downloads, lists and removes the images llmflow's containers run from.": [
     "Baixa, lista e remove as imagens usadas pelos contêineres do llmflow.",
     "Descarga, lista y elimina las imágenes que usan los contenedores de llmflow."
@@ -771,6 +815,10 @@
     "Nome do campo do elemento",
     "Nombre del campo del elemento"
   ],
+  "Emptied before the files are written, so it holds exactly that commit.": [
+    "É esvaziada antes de os arquivos serem gravados, então fica exatamente com aquele commit.",
+    "Se vacía antes de escribir los archivos, así queda exactamente con ese commit."
+  ],
   "Empty = all interfaces.": [
     "Vazio = todas as interfaces.",
     "Vacío = todas las interfaces."
@@ -798,6 +846,10 @@
   "Empty: date (or now, difference, or the part's name).": [
     "Vazio: date (ou now, difference, ou o nome da parte).",
     "Vacío: date (o now, difference, o el nombre de la parte)."
+  ],
+  "Empty: every branch. For a pull request it is the branch it wants to enter.": [
+    "Vazio: todos os branches. Para um pull request, é o branch em que ele quer entrar.",
+    "Vacío: todas las ramas. Para un pull request, es la rama a la que quiere entrar."
   ],
   "Empty: every field, sorted by name.": [
     "Vazio: todos os campos, ordenados por nome.",
@@ -967,6 +1019,10 @@
     "Pasta",
     "Carpeta"
   ],
+  "Folder in the volume": [
+    "Pasta no volume",
+    "Carpeta en el volumen"
+  ],
   "For an amount of time": [
     "Por um tempo",
     "Durante un tiempo"
@@ -1018,6 +1074,26 @@
   "Get status": [
     "Obter status",
     "Obtener estado"
+  ],
+  "Get the code": [
+    "Baixar o código",
+    "Obtener el código"
+  ],
+  "Git host": [
+    "Servidor git",
+    "Servidor git"
+  ],
+  "GitHub": [
+    "GitHub",
+    "GitHub"
+  ],
+  "GitLab": [
+    "GitLab",
+    "GitLab"
+  ],
+  "Gitea or Forgejo": [
+    "Gitea ou Forgejo",
+    "Gitea o Forgejo"
   ],
   "Give up after": [
     "Desistir depois de",
@@ -1779,6 +1855,10 @@
     "Só o elemento, com um nome",
     "Solo el elemento, con un nombre"
   ],
+  "Only these branches": [
+    "Somente estes branches",
+    "Solo estas ramas"
+  ],
   "Only these fields": [
     "Só estes campos",
     "Solo estos campos"
@@ -2179,6 +2259,10 @@
     "Substitui as linhas que casam com",
     "Reemplaza las líneas que coinciden con"
   ],
+  "Repository": [
+    "Repositório",
+    "Repositorio"
+  ],
   "Required": [
     "Obrigatório",
     "Obligatorio"
@@ -2539,9 +2623,17 @@
     "Início de um período",
     "Inicio de un período"
   ],
+  "Start on": [
+    "Iniciar em",
+    "Iniciar con"
+  ],
   "Start with every entry there": [
     "Começar com todas as entradas existentes",
     "Empezar con todas las entradas existentes"
+  ],
+  "Starts the workflow when a git host (GitHub, GitLab, Gitea or Forgejo) reports a push, a tag or a pull request.": [
+    "Inicia o fluxo quando um servidor git (GitHub, GitLab, Gitea ou Forgejo) avisa de um push, uma tag ou um pull request.",
+    "Inicia el flujo cuando un servidor git (GitHub, GitLab, Gitea o Forgejo) avisa de un push, una etiqueta o un pull request."
   ],
   "Starts the workflow when an HTTP request hits /webhook/<path>.": [
     "Inicia o fluxo quando uma requisição HTTP chega em /webhook/<path>.",
@@ -2574,6 +2666,10 @@
   "Stop at the first failing batch": [
     "Parar no primeiro lote que falhar",
     "Detenerse en el primer lote que falle"
+  ],
+  "Stop the workflow when the build fails": [
+    "Parar o fluxo quando a construção falhar",
+    "Detener el flujo cuando la construcción falle"
   ],
   "Stop the workflow when the job fails": [
     "Parar o fluxo quando o job falhar",
@@ -2639,6 +2735,10 @@
     "Telegram: enviar mensagem",
     "Telegram: enviar mensaje"
   ],
+  "Tell from the address": [
+    "Descobrir pelo endereço",
+    "Deducir de la dirección"
+  ],
   "Temperature": [
     "Temperatura",
     "Temperatura"
@@ -2694,6 +2794,14 @@
   "The form is served at /form/<path> (published and active) and /form-test/<path> (draft).": [
     "O formulário fica em /form/<path> (publicado e ativo) e /form-test/<path> (rascunho).",
     "El formulario se sirve en /form/<path> (publicado y activo) y /form-test/<path> (borrador)."
+  ],
+  "The host calls /webhook/<path> on this server. Set it there as the webhook address, with JSON as the content type.": [
+    "O servidor git chama /webhook/<caminho> neste servidor. Configure lá como endereço do webhook, com JSON como tipo de conteúdo.",
+    "El servidor git llama a /webhook/<ruta> en este servidor. Configúralo allí como dirección del webhook, con JSON como tipo de contenido."
+  ],
+  "The image's name, as on the Infrastructure page.": [
+    "O nome da imagem, como na página Infraestrutura.",
+    "El nombre de la imagen, como en la página Infraestructura."
   ],
   "The item from A": [
     "O item de A",
@@ -2815,6 +2923,10 @@
     "Tipo",
     "Tipo"
   ],
+  "Type the same value in the webhook's secret field at the git host. Requests that do not prove it are refused.": [
+    "Digite o mesmo valor no campo de segredo do webhook no servidor git. Pedidos que não o comprovam são recusados.",
+    "Escribe el mismo valor en el campo de secreto del webhook en el servidor git. Las solicitudes que no lo prueban se rechazan."
+  ],
   "URL decode": [
     "Decodificar URL",
     "Decodificar URL"
@@ -2894,6 +3006,10 @@
   "Variant": [
     "Variante",
     "Variante"
+  ],
+  "Volume": [
+    "Volume",
+    "Volumen"
   ],
   "Volume name": [
     "Nome do volume",
@@ -3010,6 +3126,10 @@
   "When set, requests must send it in the X-Webhook-Secret header.": [
     "Quando definido, as requisições precisam enviá-lo no cabeçalho X-Webhook-Secret.",
     "Si se define, las solicitudes deben enviarlo en la cabecera X-Webhook-Secret."
+  ],
+  "When the code changes": [
+    "Quando o código muda",
+    "Cuando el código cambia"
   ],
   "When the last step finishes, with its output": [
     "Quando a última etapa terminar, com a saída dela",

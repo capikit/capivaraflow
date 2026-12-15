@@ -1535,4 +1535,9 @@ export const dict: Record<string, [string, string, string]> = {
 	"audit.media.delete": ["deleted the picture", "excluiu a imagem", "eliminó la imagen"],
 	"tool.list_media": ["Looked at the pictures", "Consultou as imagens", "Consultó las imágenes"],
 	"table.saved.hidden": ["Saved. This list only shows rows that meet its conditions, so the row is not listed here.", "Salvo. Esta lista só mostra linhas que atendem às condições dela, então a linha não aparece aqui.", "Guardado. Esta lista solo muestra filas que cumplen sus condiciones, así que la fila no aparece aquí."],
+	"audit.git.fetch": ["got the code of", "baixou o código de", "obtuvo el código de"],
+	"audit.infra.image.build": ["built the image", "construiu a imagem", "construyó la imagen"],
+	"A Dockerfile kept in a volume": ["A Dockerfile kept in a volume", "Um Dockerfile guardado em um volume", "Un Dockerfile guardado en un volumen"],
+	"Dockerfile among those files": ["Dockerfile among those files", "Dockerfile entre esses arquivos", "Dockerfile entre esos archivos"],
+	"image.contextDockerfile.help": ["Its place inside the folder, like Dockerfile or deploy/Dockerfile. Use it for a repository's own Dockerfile, which the “Get the code” step puts in the volume. The image is then built by the “Build image” step or by the build button, not when it is saved.", "O lugar dele dentro da pasta, como Dockerfile ou deploy/Dockerfile. Use para o Dockerfile do próprio repositório, que o passo “Baixar o código” coloca no volume. A imagem passa a ser construída pelo passo “Construir imagem” ou pelo botão de construir, não ao salvar.", "Su lugar dentro de la carpeta, como Dockerfile o deploy/Dockerfile. Úsalo para el Dockerfile del propio repositorio, que el paso “Obtener el código” pone en el volumen. La imagen se construye con el paso “Construir imagen” o con el botón de construir, no al guardar."],
 };

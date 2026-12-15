@@ -352,8 +352,9 @@ type ImageFile struct {
 
 // ContextFile is the folder of a volume COPY reads from.
 type ContextFile struct {
-	Volume string `yaml:"volume"`
-	Path   string `yaml:"path,omitempty"`
+	Volume     string `yaml:"volume"`
+	Path       string `yaml:"path,omitempty"`
+	Dockerfile string `yaml:"dockerfile,omitempty"`
 }
 
 // ParseImage reads an image file and checks its recipe or Dockerfile.
@@ -379,7 +380,7 @@ func ParseImage(data []byte) (domain.ImageBuild, error) {
 		}
 	}
 	if f.Context != nil {
-		b.Context = &domain.BuildContext{Volume: f.Context.Volume, Path: f.Context.Path}
+		b.Context = &domain.BuildContext{Volume: f.Context.Volume, Path: f.Context.Path, Dockerfile: f.Context.Dockerfile}
 	}
 	if err := b.Normalize(); err != nil {
 		return b, err
@@ -398,7 +399,7 @@ func ExportImage(b domain.ImageBuild) ([]byte, error) {
 		f.Recipe = &r
 	}
 	if b.Context != nil {
-		f.Context = &ContextFile{Volume: b.Context.Volume, Path: b.Context.Path}
+		f.Context = &ContextFile{Volume: b.Context.Volume, Path: b.Context.Path, Dockerfile: b.Context.Dockerfile}
 	}
 	return encode(f)
 }
@@ -587,6 +588,10 @@ IMAGE: an image llmflow builds, used by applications and jobs as local/NAME
     cmd: [python3, server.py]
     stopSignal: SIGQUIT           # optional; what stops its containers (default SIGTERM)
   context: { volume: sources, path: video }  # optional: files COPY reads
+  # or build from a Dockerfile kept with those files (a repository's own, put
+  # there by the "Get the code" step), with no recipe: or dockerfile: above:
+  # context: { volume: shop-src, path: src, dockerfile: Dockerfile }
+  # Such an image is built by the "Build image" step or by hand, not on apply.
   args: { VERSION: "1.2" }        # Dockerfile ARG values
 
   Applying builds the image when its definition changed (unchanged steps come

@@ -144,7 +144,7 @@
 	// A workflow started by a schedule or a web call only runs on its own once
 	// published and active; say so, since otherwise nothing seems to happen.
 	const autoTrigger = $derived(
-		ed.graph.nodes.some((n) => n.type === 'trigger.schedule' || n.type === 'trigger.webhook')
+		ed.graph.nodes.some((n) => ['trigger.schedule', 'trigger.webhook', 'trigger.git'].includes(n.type))
 	);
 	const idle = $derived(ready && autoTrigger && (!published || !ed.wf?.active));
 

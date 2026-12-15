@@ -746,7 +746,8 @@ export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[
 			noExpr: true,
 			options: [
 				{ value: 'recipe', label: 'Recipe' },
-				{ value: 'dockerfile', label: 'Dockerfile' }
+				{ value: 'dockerfile', label: 'Dockerfile' },
+				...(volumes.length ? [{ value: 'context', label: 'A Dockerfile kept in a volume' }] : [])
 			]
 		},
 		{
@@ -767,7 +768,7 @@ export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[
 			showIf: { kind: ['dockerfile'] },
 			description: 'image.dockerfile.help'
 		},
-		{ name: 'args', label: 'Build arguments', type: 'keyvalue', showIf: { kind: ['dockerfile'] } }
+		{ name: 'args', label: 'Build arguments', type: 'keyvalue', showIf: { kind: ['dockerfile', 'context'] } }
 	];
 	// The build context: a folder of one of the workspace's volumes.
 	if (volumes.length)
@@ -788,6 +789,14 @@ export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[
 				type: 'string',
 				placeholder: 'video',
 				showIf: { contextVolume: volumes.map((v) => v.value) }
+			},
+			{
+				name: 'contextDockerfile',
+				label: 'Dockerfile among those files',
+				type: 'string',
+				placeholder: 'Dockerfile',
+				showIf: { kind: ['context'] },
+				description: 'image.contextDockerfile.help'
 			}
 		);
 	if (!editing)
@@ -806,26 +815,32 @@ export function imageToForm(b?: ImageBuild): Values {
 	if (!b) return { kind: 'recipe', recipe: recipeTemplate, contextVolume: '' };
 	return {
 		name: b.name,
-		kind: b.dockerfile ? 'dockerfile' : 'recipe',
+		kind: b.context?.dockerfile ? 'context' : b.dockerfile ? 'dockerfile' : 'recipe',
 		recipe: b.recipe ?? recipeTemplate,
 		dockerfile: b.dockerfile ?? '',
 		contextVolume: b.context?.volume ?? '',
 		contextPath: b.context?.path ?? '',
+		contextDockerfile: b.context?.dockerfile ?? 'Dockerfile',
 		args: pairs(b.args)
 	};
 }
 
 export function imageFromForm(v: Values, cur?: ImageBuild): Partial<ImageBuild> {
 	const dockerfile = v.kind === 'dockerfile';
+	const fromFiles = v.kind === 'context';
 	return {
 		name: cur?.name ?? (v.name ?? '').trim(),
 		projectId: cur?.projectId,
-		recipe: dockerfile ? undefined : v.recipe,
+		recipe: dockerfile || fromFiles ? undefined : v.recipe,
 		dockerfile: dockerfile ? v.dockerfile : undefined,
 		context: v.contextVolume
-			? { volume: v.contextVolume, path: (v.contextPath ?? '').trim() }
+			? {
+					volume: v.contextVolume,
+					path: (v.contextPath ?? '').trim(),
+					dockerfile: fromFiles ? (v.contextDockerfile ?? '').trim() || 'Dockerfile' : undefined
+				}
 			: undefined,
-		args: dockerfile ? envOf(v.args) : undefined
+		args: dockerfile || fromFiles ? envOf(v.args) : undefined
 	};
 }
 

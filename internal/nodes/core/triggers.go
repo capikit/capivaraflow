@@ -51,6 +51,27 @@ func triggers() []nodes.Node {
 				`"respondNode" waits for a core.respond step (status, headers, JSON/text/HTML body or redirect) and falls back to "lastNode" when the run ends without one.`,
 		}, passTrigger),
 		define(nodes.Descriptor{
+			Type: "trigger.git", DisplayName: "When the code changes", Category: "trigger", Icon: "git-branch", Kind: nodes.KindTrigger,
+			Description: "Starts the workflow when a git host (GitHub, GitLab, Gitea or Forgejo) reports a push, a tag or a pull request.",
+			Params: []nodes.ParamSpec{
+				{Name: "provider", Label: "Git host", Type: nodes.TOptions, Default: "github", NoExpr: true, Options: []nodes.Option{
+					{Value: "github", Label: "GitHub"}, {Value: "gitlab", Label: "GitLab"}, {Value: "gitea", Label: "Gitea or Forgejo"}}},
+				{Name: "path", Label: "Path", Type: nodes.TString, Required: true, Placeholder: "shop-site", NoExpr: true,
+					Description: "The host calls /webhook/<path> on this server. Set it there as the webhook address, with JSON as the content type."},
+				{Name: "secret", Label: "Secret", Type: nodes.TString, Required: true, NoExpr: true, Secret: true,
+					Description: "Type the same value in the webhook's secret field at the git host. Requests that do not prove it are refused."},
+				{Name: "events", Label: "Start on", Type: nodes.TOptions, Default: "push", NoExpr: true, Options: []nodes.Option{
+					{Value: "push", Label: "A push to a branch"}, {Value: "tag", Label: "A new tag"},
+					{Value: "pull_request", Label: "A pull request opened or updated"}, {Value: "push,tag", Label: "A push or a tag"},
+					{Value: "all", Label: "Any of them"}}},
+				{Name: "branches", Label: "Only these branches", Type: nodes.TString, NoExpr: true, Placeholder: "main, release/*",
+					Description: "Empty: every branch. For a pull request it is the branch it wants to enter."},
+			},
+			AgentHints: `Production URL: /webhook/<path> (published + active); test URL: /webhook-test/<path>. The secret is required. ` +
+				`Output item: {"provider","event": push|tag|pull_request,"repository":"owner/name","url","cloneUrl","ref","branch","tag","commit","before","message","author","sender","number","title","action","baseBranch","payload": the host's own body}. ` +
+				`Usual CI: trigger.git -> git.fetch (the code into a volume) -> image.build or job.run (tests) -> service.manage (deploy).`,
+		}, passTrigger),
+		define(nodes.Descriptor{
 			Type: "trigger.called", DisplayName: "When called by another workflow", Category: "trigger", Icon: "corner-down-right", Kind: nodes.KindTrigger,
 			Description: "Makes this workflow a reusable step: other workflows run it with the Call workflow block.",
 			AgentHints: `Start node of a reusable workflow (like a function). It outputs the items the caller sent. ` +

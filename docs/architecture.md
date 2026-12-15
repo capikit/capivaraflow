@@ -596,6 +596,19 @@ See [security.md](security.md#domain-and-https-through-dns-dns-challenge).
 
 ### Jobs (`internal/jobs`)
 
+### CI: from a push to a deploy
+
+CI is a workflow, not a separate system. *When the code changes* (`trigger.git`) is a
+webhook at `/webhook/<path>` whose request `internal/gitevent` verifies and turns into
+one shape for every host (`event`, `repository`, `branch`, `tag`, `commit`, `message`,
+`author`, pull request fields, and the host's own `payload`); the trigger chooses events
+and branches, and anything else is answered 200 without a run. *Get the code*
+(`git.fetch`) downloads the repository at that commit as an archive over the host's API
+(no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
+an image definition whose context is that folder and waits; `job.run` runs tests in a
+container that mounts the volume; `service.manage` deploys. The GitHub module's *Mark a
+commit* reports the result on the commit.
+
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
 it finishes: by hand, on a cron `schedule`, or from the *Run job* step (`job.run`,
 waits by default and fails the step when the job fails). Each run records its trigger,

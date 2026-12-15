@@ -24,16 +24,6 @@ type imageBuilder struct {
 }
 
 func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noCache bool, log func(string)) (infra.BuildOutcome, error) {
-	var plan build.Plan
-	var err error
-	if def.Recipe != "" {
-		plan, _, err = build.ParseRecipe([]byte(def.Recipe))
-	} else {
-		plan, err = build.ParseDockerfile([]byte(def.Dockerfile))
-	}
-	if err != nil {
-		return infra.BuildOutcome{}, err
-	}
 	dir := ""
 	if c := def.Context; c != nil {
 		owned, err := b.store.Volumes(ctx, def.WorkspaceID)
@@ -53,6 +43,34 @@ func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noC
 		if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 			return infra.BuildOutcome{}, fmt.Errorf("%s is not a folder of volume %s", c.Path, c.Volume)
 		}
+	}
+	var plan build.Plan
+	var err error
+	switch {
+	case def.FromContext():
+		file, jerr := oci.SecureJoin(dir, def.Context.Dockerfile)
+		if jerr != nil {
+			return infra.BuildOutcome{}, jerr
+		}
+		fi, serr := os.Stat(file)
+		if serr != nil || !fi.Mode().IsRegular() {
+			return infra.BuildOutcome{}, fmt.Errorf("%s is not among the files of volume %s yet", def.Context.Dockerfile, def.Context.Volume)
+		}
+		if fi.Size() > 1<<20 {
+			return infra.BuildOutcome{}, fmt.Errorf("%s is too large to be a Dockerfile", def.Context.Dockerfile)
+		}
+		raw, rerr := os.ReadFile(file)
+		if rerr != nil {
+			return infra.BuildOutcome{}, rerr
+		}
+		plan, err = build.ParseDockerfile(raw)
+	case def.Recipe != "":
+		plan, _, err = build.ParseRecipe([]byte(def.Recipe))
+	default:
+		plan, err = build.ParseDockerfile([]byte(def.Dockerfile))
+	}
+	if err != nil {
+		return infra.BuildOutcome{}, err
 	}
 	logins := b.config.BuildLogins(ctx, def.WorkspaceID)
 	res, err := b.engine.Build(ctx, container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args, NoCache: noCache,

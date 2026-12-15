@@ -218,6 +218,8 @@ type Context interface {
 	Tables() (*userdata.Store, error)
 	// Services returns the orchestrator that keeps services running.
 	Services() (Services, error)
+	// Images returns the workspace's image definitions and their builds.
+	Images() (Images, error)
 	// Jobs returns the runner of the workspace's jobs.
 	Jobs() (Jobs, error)
 	// ProjectID is the project of the running workflow.
@@ -475,6 +477,13 @@ func RiskFor(d Descriptor, n domain.Node) Risk {
 		return r
 	}
 	return d.Risk
+}
+
+// Images builds the workspace's images (defined on the Infrastructure page).
+type Images interface {
+	Image(ctx context.Context, workspaceID, name string) (domain.ImageBuild, error)
+	StartBuild(ctx context.Context, workspaceID, name string, noCache bool) (domain.ImageBuild, error)
+	StopBuild(ctx context.Context, workspaceID, name string) error
 }
 
 // Services keeps long-running services in their desired state.

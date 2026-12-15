@@ -211,7 +211,7 @@ export interface PruneResult {
 /** An image llmflow builds, used as local/<name>. */
 export interface ImageBuild {
 	id: string; projectId: string; name: string; recipe?: string; dockerfile?: string;
-	context?: { volume: string; path?: string }; args?: Record<string, string>;
+	context?: { volume: string; path?: string; dockerfile?: string }; args?: Record<string, string>;
 	status: 'new' | 'building' | 'ready' | 'failed'; imageId?: string; builtAt?: string; error?: string; log?: string;
 	steps?: number; cached?: number; updatedAt: string;
 }

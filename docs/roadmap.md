@@ -47,7 +47,9 @@ containers, applications and jobs, Docker, AWX and Jenkins; code in any language
 a container.
 
 - Many more specialist nodes.
-- CI: git webhook trigger, build jobs, artifacts.
+- CI: done: the git trigger (GitHub, GitLab, Gitea/Forgejo), getting the code into a volume, building an image from
+  a workflow, marking a commit on GitHub. Left: artifacts kept per run, marking commits on GitLab and Gitea, cloning
+  over SSH.
 - Drag and drop between folders; connections and variables scoped to a project.
 - Per-workflow packages for Code steps.
 

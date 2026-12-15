@@ -35,6 +35,11 @@ func (*Native) Build(context.Context, BuildRequest) (BuildResult, error) {
 	return BuildResult{}, fmt.Errorf("%w: building images needs Linux", ErrUnsupported)
 }
 
+// EnsureVolume needs the built-in engine.
+func (*Native) EnsureVolume(string) (string, error) {
+	return "", fmt.Errorf("%w: volumes need Linux", ErrUnsupported)
+}
+
 // VolumeDir needs the built-in engine.
 func (*Native) VolumeDir(string) (string, error) { return "", ErrNotFound }
 

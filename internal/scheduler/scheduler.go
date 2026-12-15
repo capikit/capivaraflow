@@ -39,6 +39,34 @@ type Webhook struct {
 	Respond     string
 	Secret      string
 	Graph       domain.Graph
+	// Git is set for a "when the code changes" trigger: the request is an
+	// event of a git host, proved with Secret the host's own way.
+	Git *GitHook
+}
+
+// GitHook is what a git trigger listens for.
+type GitHook struct {
+	Provider string
+	Events   []string
+	Branches []string
+}
+
+// GitHookOf reads a trigger.git step's settings.
+func GitHookOf(params map[string]any) *GitHook {
+	g := &GitHook{Provider: param(params, "provider", "github")}
+	if list, ok := params["events"].([]any); ok {
+		for _, e := range list {
+			if s, ok := e.(string); ok && s != "" {
+				g.Events = append(g.Events, s)
+			}
+		}
+	} else if s := param(params, "events", ""); s != "" && s != "all" {
+		g.Events = strings.Split(s, ",")
+	}
+	for _, b := range strings.FieldsFunc(param(params, "branches", ""), func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
+		g.Branches = append(g.Branches, b)
+	}
+	return g
 }
 
 // Scheduler owns the cron runner and the webhook table.
@@ -118,6 +146,18 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
 					NodeID: n.ID, Method: param(n.Params, "method", "POST"), Respond: param(n.Params, "respond", "immediately"),
 					Secret: param(n.Params, "secret", ""), Graph: aw.Version.Graph}
+			case "trigger.git":
+				path := NormalizePath(fmt.Sprint(n.Params["path"]))
+				if path == "" || path == "<nil>" {
+					continue
+				}
+				if _, dup := hooks[path]; dup {
+					s.log.Warn("duplicate webhook path ignored", "path", path, "workflow", aw.Workflow.ID)
+					continue
+				}
+				hooks[path] = Webhook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
+					NodeID: n.ID, Method: "POST", Respond: "immediately", Secret: param(n.Params, "secret", ""),
+					Graph: aw.Version.Graph, Git: GitHookOf(n.Params)}
 			case "trigger.form":
 				path := NormalizePath(fmt.Sprint(n.Params["path"]))
 				if path == "" || path == "<nil>" {

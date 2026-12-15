@@ -5,6 +5,7 @@ package container
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -80,6 +81,19 @@ func (n *Native) OpenVolumeFile(name, path string) (*os.File, error) {
 		return nil, ErrNotFound
 	}
 	return f, err
+}
+
+// EnsureVolume returns the directory of a named volume, creating the volume
+// when it does not exist yet (as mounting it in a container would).
+func (n *Native) EnsureVolume(name string) (string, error) {
+	if !nameRe.MatchString(name) {
+		return "", fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -)", name)
+	}
+	dir := filepath.Join(n.root, "volumes", name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // VolumeDir is the directory of a named volume on the server.

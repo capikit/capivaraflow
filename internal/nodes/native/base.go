@@ -49,7 +49,7 @@ func All() []nodes.Node {
 		aiClassify(), aiExtract(), aiSentiment(), aiSummarize(), aiTranslate(), aiAgent(),
 		telegramSend(), slackWebhook(), discordWebhook(), emailSend(),
 		jenkinsBuild(), awxLaunch(),
-		ctrContainer(), ctrImage(), serviceNode(), jobNode(),
+		ctrContainer(), ctrImage(), serviceNode(), jobNode(), gitFetch(), imageBuild(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
 	}, append(tableNodes(), sshModules()...)...), sqlNodes()...)
 }

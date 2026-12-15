@@ -383,6 +383,8 @@ func (s *Server) saveImageBuild(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, domain.Invalid("recipe", err.Error()))
 			return
 		}
+	} else if def.FromContext() {
+		// Read and checked when it is built: the file may not be there yet.
 	} else if _, err := build.ParseDockerfile([]byte(def.Dockerfile)); err != nil {
 		s.fail(w, r, domain.Invalid("dockerfile", err.Error()))
 		return

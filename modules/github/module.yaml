@@ -1,7 +1,7 @@
 module: github
-version: 1.0.0
+version: 1.1.0
 name: GitHub
-description: Issues and releases of GitHub repositories.
+description: Issues, releases and commit checks of GitHub repositories.
 product: GitHub
 icon: git-pull-request
 license: MIT
@@ -49,6 +49,29 @@ nodes:
       headers: {Authorization: "Bearer {{ credential.token }}", Accept: application/vnd.github+json}
       body: {title: "{{ params.title }}", body: "{{ params.body }}"}
       output: "{{ ({ number: response.body.number, url: response.body.html_url }) }}"
+  - type: commitStatus
+    displayName: Mark a commit
+    description: Shows on a commit (and its pull request) that a check is running, passed or failed.
+    category: communication
+    risk: write
+    credential: token
+    params:
+      - {name: repo, label: Repository, type: string, placeholder: owner/name, required: true}
+      - {name: commit, label: Commit, type: string, required: true}
+      - name: state
+        label: State
+        type: options
+        default: success
+        options: [{value: pending, label: Running}, {value: success, label: Passed}, {value: failure, label: Failed}, {value: error, label: Could not run}]
+      - {name: context, label: Name of the check, type: string, default: llmflow}
+      - {name: description, label: Text, type: string}
+      - {name: link, label: Link to the details, type: string, placeholder: "https://…"}
+    request:
+      method: POST
+      url: "https://api.github.com/repos/{{ params.repo }}/statuses/{{ params.commit }}"
+      headers: {Authorization: "Bearer {{ credential.token }}", Accept: application/vnd.github+json}
+      body: {state: "{{ params.state }}", context: "{{ params.context }}", description: "{{ params.description }}", target_url: "{{ params.link }}"}
+      output: "{{ ({ state: response.body.state, context: response.body.context, url: response.body.url }) }}"
   - type: releaseNotes
     displayName: Changes since a release
     description: The latest release and the commits made after it.

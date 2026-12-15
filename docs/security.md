@@ -138,6 +138,11 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- **Git triggers** (`trigger.git`, `internal/gitevent`) always need a secret and refuse a
+  request that does not prove it the host's way: an HMAC-SHA256 of the body for GitHub,
+  Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
+  is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
+  the volume folder: no name or link in the archive reaches outside it.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of llmflow's own address were removed). An application behind a route never receives or sets the
   `llmflow_session` cookie. A workspace cannot route an address of llmflow itself (an IP,
