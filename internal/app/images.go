@@ -56,7 +56,7 @@ func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noC
 	}
 	logins := b.config.BuildLogins(ctx, def.WorkspaceID)
 	res, err := b.engine.Build(ctx, container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args, NoCache: noCache,
-		Auth: logins.Auth, Log: log})
+		Scope: def.WorkspaceID, Auth: logins.Auth, Log: log})
 	if err != nil {
 		return infra.BuildOutcome{Steps: res.Steps, Cached: res.Cached}, logins.Explain(err)
 	}

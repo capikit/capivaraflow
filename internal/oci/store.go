@@ -124,11 +124,21 @@ func (s *Store) Get(name string) (Image, error) {
 	return Image{}, ErrNotFound
 }
 
-// Ensure returns the local image, pulling it when missing (or always).
+// Ensure returns the local image, pulling it when missing (or always). An
+// image that is here but that auth.Scope has not shown it may use (another
+// workspace pulled it with a login) is asked of the registry again with
+// auth: the registry decides, and nothing is downloaded twice. One built by
+// another workspace is refused (ErrNotYours).
 func (s *Store) Ensure(ctx context.Context, name string, auth Auth, always bool, progress Progress) (Image, error) {
 	if !always {
 		if img, err := s.Get(name); err == nil {
-			return img, nil
+			ok, local := s.allowed(name, auth.Scope)
+			if ok {
+				return img, nil
+			}
+			if local {
+				return Image{}, fmt.Errorf("image %s: %w", name, ErrNotYours)
+			}
 		}
 	}
 	return s.Pull(ctx, name, auth, progress)
@@ -147,6 +157,27 @@ func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progr
 	l := s.refLock(ref.String())
 	l.Lock()
 	defer l.Unlock()
+	// A name of an image built here is not replaced by a registry's.
+	if a, err := s.accessOf(ref.String()); err != nil {
+		return Image{}, err
+	} else if a != nil && a.Local {
+		if !a.allows(auth.Scope) {
+			return Image{}, fmt.Errorf("image %s: %w", ref.Short(), ErrNotYours)
+		}
+		return Image{}, fmt.Errorf("image %s was built on this server; it is not pulled", ref.Short())
+	}
+	refs, err := s.refs()
+	if err != nil {
+		return Image{}, err
+	}
+	img, err := s.pull(ctx, ref, auth, progress)
+	if err != nil {
+		return Image{}, err
+	}
+	return img, s.pulled(ref.String(), auth, refs[ref.String()], img.ID)
+}
+
+func (s *Store) pull(ctx context.Context, ref Reference, auth Auth, progress Progress) (Image, error) {
 
 	c := newClient(ref, auth)
 	m, _, err := c.manifest(ctx)
@@ -420,6 +451,9 @@ func (s *Store) Import(tarPath, name string) (Image, error) {
 	if err != nil {
 		return Image{}, err
 	}
+	if err := s.built(ref.String(), ""); err != nil { // imported by the server's administrator: open to every workspace
+		return Image{}, err
+	}
 	return s.unpack(ref, cfgRaw, layers, func(i int, d Descriptor) (io.ReadCloser, error) {
 		full, err := secureJoin(tmp, paths[i])
 		if err != nil {
@@ -478,6 +512,9 @@ func (s *Store) Remove(name string, inUse func(id string) bool) (bool, error) {
 		return false, fmt.Errorf("image %s is used by a container", shortID(img.ID))
 	}
 	if err := s.writeRefs(refs); err != nil {
+		return false, err
+	}
+	if err := s.forgetLocked(refs); err != nil {
 		return false, err
 	}
 	if left > 0 {
@@ -796,8 +833,8 @@ func (s *Store) AdoptLayer(diffID, fsDir string) error {
 }
 
 // Commit records an image made of layers (bottom first) with cfg, named
-// name when given.
-func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, error) {
+// name when given; the name then belongs to scope (see access.go).
+func (s *Store) Commit(name, scope string, cfg ImageConfig, layers []string) (Image, error) {
 	cfg.OS, cfg.RootFS.Type, cfg.RootFS.DiffIDs = "linux", "layers", layers
 	if cfg.Architecture == "" {
 		cfg.Architecture = runtimeArch()
@@ -823,6 +860,9 @@ func (s *Store) Commit(name string, cfg ImageConfig, layers []string) (Image, er
 			return Image{}, err
 		}
 		if err := s.tag(ref, img.ID); err != nil {
+			return Image{}, err
+		}
+		if err := s.built(ref.String(), scope); err != nil {
 			return Image{}, err
 		}
 	}

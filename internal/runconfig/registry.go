@@ -32,7 +32,9 @@ type Login struct {
 // A login is only ever sent to the registry its connection names. r may be
 // nil (no connections on this server): images are then pulled anonymously.
 func (r *Resolver) RegistryLogin(ctx context.Context, ws, image, name string) (Login, error) {
-	l := Login{Host: oci.RegistryHost(image)}
+	// The scope tells the image store who asks: an image that is already
+	// on the server is only used by workspaces that may have it.
+	l := Login{Host: oci.RegistryHost(image), Auth: container.Auth{Scope: ws}}
 	if l.Host == "" {
 		return l, nil // the pull reports the bad name
 	}
@@ -81,7 +83,7 @@ func (r *Resolver) RegistryLogin(ctx context.Context, ws, image, name string) (L
 		}
 		user, _ := data["username"].(string)
 		pass, _ := data["password"].(string)
-		l.Auth, l.Connection = container.Auth{Username: user, Password: pass}, c.Name
+		l.Auth, l.Connection = container.Auth{Username: user, Password: pass, Scope: ws}, c.Name
 		return l, nil
 	}
 	return l, nil
@@ -131,7 +133,7 @@ func (r *Resolver) BuildLogins(ctx context.Context, ws string) *BuildLogins {
 func (b *BuildLogins) Auth(image string) container.Auth {
 	l, err := b.r.RegistryLogin(b.ctx, b.ws, image, "")
 	if err != nil {
-		l = Login{Host: oci.RegistryHost(image)}
+		l = Login{Host: oci.RegistryHost(image), Auth: container.Auth{Scope: b.ws}}
 	}
 	b.mu.Lock()
 	b.last = l
@@ -150,6 +152,9 @@ func (b *BuildLogins) Explain(err error) error {
 // ExplainPull adds what to do to a pull the registry refused: add a
 // registry connection for its host, or fix the login that was used.
 func ExplainPull(err error, l Login) error {
+	if errors.Is(err, oci.ErrNotYours) {
+		return fmt.Errorf("%w; images a workspace builds are only its own to use", err)
+	}
 	if err == nil || !errors.Is(err, oci.ErrUnauthorized) {
 		return err
 	}

@@ -218,6 +218,12 @@ the step's *Logs* tab.
     host-network containers is read-only.
   Treat container code as code run by the llmflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
+- Images stay with who may have them (built-in engine): the image store is shared, but
+  an image pulled with a registry login is only used by workspaces whose own login the
+  registry accepts (asked once, then remembered), and an image a workspace builds is
+  only that workspace's. Members see only those in the image list. Images pulled
+  before this record existed, imported archives, and everything on the Docker engine
+  (its daemon shares all images) are open to every workspace.
 - On a private network a container reaches the network's own containers (TCP and
   UDP) and the internet through the llmflow process, but never the server's loopback
   or link-local addresses (cloud metadata), multicast, non-IPv4 destinations, or

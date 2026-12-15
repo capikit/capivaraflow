@@ -46,6 +46,11 @@ func (n *Native) Build(ctx context.Context, r BuildRequest) (BuildResult, error)
 	if r.Network == "" {
 		r.Network = BuildNetwork
 	}
+	if r.Tag != "" {
+		if err := n.images.CanTag(r.Tag, r.Scope); err != nil {
+			return BuildResult{}, err
+		}
+	}
 	start := time.Now()
 	res := BuildResult{}
 	global := map[string]string{}
@@ -74,7 +79,7 @@ func (n *Native) Build(ctx context.Context, r BuildRequest) (BuildResult, error)
 		states[i] = st
 	}
 	last := states[len(states)-1]
-	img, err := n.images.Commit(r.Tag, last.cfg, last.layers)
+	img, err := n.images.Commit(r.Tag, r.Scope, last.cfg, last.layers)
 	if err != nil {
 		return res, err
 	}
@@ -99,7 +104,7 @@ func (n *Native) from(ctx context.Context, r BuildRequest, stage build.Stage, ea
 		st.key = hashKey("scratch")
 		return st, nil
 	}
-	auth := Auth{}
+	auth := Auth{Scope: r.Scope}
 	if r.Auth != nil {
 		auth = r.Auth(ref)
 	}
@@ -435,7 +440,7 @@ func (n *Native) copy(ctx context.Context, r BuildRequest, st *stageState, s bui
 		if idx, ok := r.Plan.StageIndex(fromName, len(earlier)); ok {
 			from = n.images.LowersOf(earlier[idx].layers)
 		} else {
-			auth := Auth{}
+			auth := Auth{Scope: r.Scope}
 			if r.Auth != nil {
 				auth = r.Auth(fromName)
 			}

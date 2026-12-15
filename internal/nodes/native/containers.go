@@ -238,11 +238,11 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 	s.Labels[container.LabelWorkflow] = c.WorkflowID()
 	s.Labels[container.LabelSpec] = hash
 
-	var auth container.Auth
+	auth := container.Auth{Scope: c.WorkspaceID()}
 	if _, cred, err := c.Credential(); err != nil {
 		return nil, err
 	} else if cred != nil {
-		auth = container.Auth{Username: str(cred["username"]), Password: str(cred["password"])}
+		auth.Username, auth.Password = str(cred["username"]), str(cred["password"])
 	}
 	pull, _ := c.Raw("pull").(string)
 	if err := eng.EnsureImage(ctx, s.Image, auth, pull == "always", func(f string, a ...any) { c.Log(f, a...) }); err != nil {
@@ -320,6 +320,7 @@ func ctrImage() nodes.Node {
 			if err != nil {
 				return nil, err
 			}
+			list = container.VisibleImages(eng, list, c.WorkspaceID())
 			out := make([]domain.Item, 0, len(list))
 			for _, img := range list {
 				out = append(out, toItem(img))
@@ -335,6 +336,9 @@ func ctrImage() nodes.Node {
 				return nil, errors.New("set the image")
 			}
 			if op == "remove" {
+				if !container.ImageAllowed(eng, ref, c.WorkspaceID()) {
+					return nil, fmt.Errorf("image %s is not this workspace's to remove", ref)
+				}
 				err := eng.RemoveImage(c.Ctx(), ref)
 				if errors.Is(err, container.ErrNotFound) {
 					return []domain.Item{{"image": ref, "changed": false}}, nil
@@ -345,11 +349,11 @@ func ctrImage() nodes.Node {
 				c.Audit("infra.image.removed", ref, map[string]any{"engine": eng.Name()})
 				return []domain.Item{{"image": ref, "changed": true}}, nil
 			}
-			var auth container.Auth
+			auth := container.Auth{Scope: c.WorkspaceID()}
 			if _, cred, err := c.Credential(); err != nil {
 				return nil, err
 			} else if cred != nil {
-				auth = container.Auth{Username: str(cred["username"]), Password: str(cred["password"])}
+				auth.Username, auth.Password = str(cred["username"]), str(cred["password"])
 			}
 			if err := eng.EnsureImage(c.Ctx(), ref, auth, true, func(f string, a ...any) { c.Log(f, a...) }); err != nil {
 				return nil, err

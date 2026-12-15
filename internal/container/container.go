@@ -244,6 +244,40 @@ type ImageInfo struct {
 	InUse bool `json:"inUse,omitempty"`
 }
 
+// ImageAllowed tells whether a workspace (scope) may use an image that is
+// already on the server. The built-in engine remembers who pulled each
+// private image and who built each local one; engines that keep no such
+// record (Docker, whose daemon shares every image) allow everything.
+func ImageAllowed(eng Engine, name, scope string) bool {
+	a, ok := eng.(interface{ ImageAllowed(name, scope string) bool })
+	return !ok || a.ImageAllowed(name, scope)
+}
+
+// VisibleImages keeps the images, and of each the names, scope may use.
+// An image with no name is kept only when the engine allows its id.
+func VisibleImages(eng Engine, list []ImageInfo, scope string) []ImageInfo {
+	out := make([]ImageInfo, 0, len(list))
+	for _, img := range list {
+		if len(img.Tags) == 0 {
+			if ImageAllowed(eng, img.ID, scope) {
+				out = append(out, img)
+			}
+			continue
+		}
+		var tags []string
+		for _, t := range img.Tags {
+			if ImageAllowed(eng, t, scope) {
+				tags = append(tags, t)
+			}
+		}
+		if len(tags) > 0 {
+			img.Tags = tags
+			out = append(out, img)
+		}
+	}
+	return out
+}
+
 // SplitLogs separates the streams of a run.
 func SplitLogs(lines []LogLine) (stdout, stderr string) {
 	var o, e []byte

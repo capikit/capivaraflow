@@ -356,7 +356,7 @@ networks, with the login of `llmflow ctl` and only through the REST API
 | `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`; the built-in engine keeps the last 3 files of 10 MiB, older lines are dropped), stop (the image's `STOPSIGNAL`, else SIGTERM, then a kill after 10 seconds), start, remove |
 | `infra containers top` | CPU and memory of each running container, with its limits |
 | `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on (no interactive terminal) |
-| `infra images` | the server's images (shared by every workspace) |
+| `infra images` | the images this workspace may use (administrators: all) |
 | `infra images pull IMAGE` | download an image |
 | `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
 | `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |

@@ -635,6 +635,34 @@ and `POST /images/pull` use it. `oci` wraps 401/403 answers in `oci.ErrUnauthori
 host needs a connection or which connection's login to check. Changing `registry`
 does not change the spec hash: it replaces no replica.
 
+### Who may use an image that is already here (`oci/access.go`)
+
+Every workspace shares one image store, so a name being present says nothing about
+who may run it. Without a check, an image one workspace pulled with its registry
+login, or built, would run for any workspace that names it (Kubernetes has the same
+gap; the kubelet closes it by remembering which credentials pulled each image). The
+store keeps `access.json` (mode 0600), one record per image name:
+
+- `public`: a registry gave it without a login. Anyone uses it, with no request.
+- `scopes`: the workspaces that pulled it with a login the registry accepted. `Auth`
+  carries the workspace as `Scope` (set by `RegistryLogin` and the container nodes;
+  never sent anywhere). They use it again without a request, even offline.
+- `local`: built on this server; its scope is the workspace that built it
+  (`BuildRequest.Scope`), and nobody else may use it, build over it or replace it
+  with a pull (`oci.ErrNotYours`).
+
+`Store.Ensure` applies it: a workspace that is not on the record is sent to the
+registry with its own login. The registry decides; the layers are already here, so
+the answer costs one manifest request and no download, and the workspace is added to
+the record. A pull with a login that moves the name to another image clears the
+record. An image asked for by id is allowed when one of its names is. Names with no
+record (imported archives, images stored before records existed, images built by the
+server itself) are open. `container.VisibleImages` filters lists the same way:
+`GET /images` shows a member what the workspace may use and instance administrators,
+who manage the store, everything; the *Container image* node lists and removes only
+the workspace's. The Docker engine keeps no such record: its daemon shares every
+image, as Docker does.
+
 ### Workspace quotas (`domain/quota.go`, `infra/quota.go`)
 
 Workspaces already separate infrastructure the way Kubernetes namespaces do (names,

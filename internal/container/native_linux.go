@@ -683,6 +683,10 @@ func (n *Native) Images(ctx context.Context) ([]ImageInfo, error) {
 	return out, nil
 }
 
+// ImageAllowed tells whether scope (a workspace) may use a local image
+// without asking its registry (see oci/access.go).
+func (n *Native) ImageAllowed(name, scope string) bool { return n.images.Allowed(name, scope) }
+
 func (n *Native) RemoveImage(ctx context.Context, name string) error {
 	_, err := n.images.Remove(name, n.ImageInUse)
 	if errors.Is(err, oci.ErrNotFound) {

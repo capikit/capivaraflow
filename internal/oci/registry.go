@@ -42,7 +42,14 @@ func refused(code int) bool {
 type Auth struct {
 	Username string
 	Password string
+	// Scope is who asks (a workspace's id); never sent anywhere. The image
+	// store uses it to remember who may use an image it already has (see
+	// access.go). Empty is the server itself: public images only.
+	Scope string
 }
+
+// Anonymous tells whether no login is given.
+func (a Auth) Anonymous() bool { return a.Username == "" && a.Password == "" }
 
 // Descriptor points at a blob.
 type Descriptor struct {

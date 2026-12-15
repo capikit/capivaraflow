@@ -118,7 +118,7 @@ internal/modules        node modules: module.yaml (declarative HTTP or sandboxed
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from llmflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection
-internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit)
+internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
 internal/build          image build plans from a Dockerfile or llmflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
 internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)

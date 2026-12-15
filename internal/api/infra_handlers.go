@@ -210,6 +210,11 @@ func (s *Server) listImages(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Images other workspaces pulled with their own login, or built, are
+	// theirs; instance administrators, who manage the store, see them all.
+	if !userFrom(r).IsAdmin {
+		list = container.VisibleImages(s.Containers, list, wsID(r))
+	}
 	writeJSON(w, http.StatusOK, nonNil(list))
 }
 

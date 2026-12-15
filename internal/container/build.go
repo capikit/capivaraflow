@@ -15,7 +15,10 @@ type BuildRequest struct {
 	// Network of RUN steps: by default a private network of their own, with
 	// internet but no access to the server's own ports.
 	Network string
-	// Auth gives the login for a base image's registry.
+	// Scope is who builds (a workspace's id): the image is then only that
+	// workspace's to use. Empty leaves it open to every workspace.
+	Scope string
+	// Auth gives the login for a base image's registry (with its Scope).
 	Auth func(image string) Auth
 	Log  func(line string)
 }

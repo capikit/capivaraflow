@@ -309,7 +309,9 @@ func imagesCmd() *cobra.Command {
 		Use:     "images",
 		Aliases: []string{"image"},
 		Short:   "List the server's images; pull, build and remove them",
-		Long: `List the images on the server. Images are shared by every workspace.
+		Long: `List the images this workspace may use. The server keeps one store, but an
+image pulled with a registry login or built by another workspace is theirs
+(instance administrators see every image).
 
 Images llmflow builds are named local/NAME and can be kept as definitions
 (see "llmflow ctl explain image"); "images builds" lists those.`,

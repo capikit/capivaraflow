@@ -235,7 +235,7 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	logins := s.registryConfig().BuildLogins(r.Context(), wsID(r)) // base images from private registries
 	res, err := n.Build(r.Context(), container.BuildRequest{Plan: plan, Context: dir, Tag: def.Tag(), Args: def.Args,
-		NoCache: r.FormValue("nocache") == "1", Auth: logins.Auth, Log: write})
+		NoCache: r.FormValue("nocache") == "1", Scope: wsID(r), Auth: logins.Auth, Log: write})
 	if err != nil {
 		err = logins.Explain(err)
 		write("result: error " + strings.ReplaceAll(err.Error(), "\n", " "))
