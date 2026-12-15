@@ -134,5 +134,7 @@ func (s *Store) DeleteApp(ctx context.Context, ws, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return domain.ErrNotFound
 	}
-	return nil
+	// Its personal links open nothing any more.
+	_, err = s.db.NewDelete().Model((*appLinkRow)(nil)).Where("workspace_id = ? AND app_id = ?", ws, id).Exec(ctx)
+	return err
 }

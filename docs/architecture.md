@@ -972,8 +972,19 @@ address), served by the embedded UI.
   conditions show; and a signed-out visitor of a public app always gets the table
   read-only. The data answer carries `can` for the caller.
 
-- Access is the author's choice: `internal` (signed-in members of the workspace) or
-  `public` (anyone).
+- Access is the author's choice: `internal` (signed-in members of the workspace),
+  `restricted` (members, and the holders of the app's personal links) or `public`
+  (anyone).
+- A **personal link** (`domain.AppLink`, table `app_links`) is made per person in the
+  app's settings and can be taken back on its own. It is `/apps/<id>#key=<token>`: the
+  key travels after the `#`, so it is in no request line, log or `Referer`. The app
+  page trades it (`POST /apps/{app}/enter`) for an HttpOnly cookie `capi_app_<id>` on
+  the address it was opened at and removes it from the address bar; `openApp` then
+  lets the cookie's holder in as a visitor (never as a member, whoever they are signed
+  in as). Only the key's hash is stored, and the key of one app opens no other. A
+  restricted app without a link answers `403 app_link`, which the page shows as
+  "opens with a personal link" instead of the sign-in form. On a route's own address
+  the same link works with that address in place of the panel's.
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and
   columns its author chose (`api/app_handlers.go`).

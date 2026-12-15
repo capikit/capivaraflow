@@ -20,12 +20,40 @@
 	let missing = $state('');
 	let version = $state(0);
 
+	/** needsLink: a restricted app opened without a personal link (or with one taken back). */
+	let needsLink = $state(false);
+
+	// A personal link carries its key after the #, which the browser never
+	// sends: it is traded here for a cookie and taken out of the address, so
+	// it stays out of the history and of what the visitor may copy later.
+	async function enter(slug: string) {
+		const m = /(?:^#|&)key=([^&]+)/.exec(location.hash);
+		if (!m) return;
+		history.replaceState(history.state, '', location.pathname + location.search);
+		await api.post(`/apps/${encodeURIComponent(slug)}/enter`, { key: decodeURIComponent(m[1]) }).catch(() => {});
+	}
+
+	// Pasting the link into a tab that already shows the app's address only
+	// changes what comes after the #: the page stays, so it tries again.
+	let arrived = $state(0);
+	$effect(() => {
+		const again = () => location.hash.includes('key=') && arrived++;
+		window.addEventListener('hashchange', again);
+		return () => window.removeEventListener('hashchange', again);
+	});
+
 	$effect(() => {
 		const slug = page.params.slug!;
-		api
-			.get<PublicApp>(`/apps/${encodeURIComponent(slug)}`)
+		void arrived;
+		missing = '';
+		needsLink = false;
+		enter(slug)
+			.then(() => api.get<PublicApp>(`/apps/${encodeURIComponent(slug)}`))
 			.then((a) => (app = a))
-			.catch((e) => (missing = e instanceof ApiError ? e.message : t('error.generic')));
+			.catch((e) => {
+				needsLink = e instanceof ApiError && e.code === 'app_link';
+				missing = needsLink ? t('app.links.needed') : e instanceof ApiError ? e.message : t('error.generic');
+			});
 	});
 	const current = $derived(
 		app ? (app.pages.find((p) => p.path === (page.params.page ?? '')) ?? null) : null
@@ -54,7 +82,7 @@
 	{#if missing}
 		<Empty.Root class="min-h-dvh">
 			<Empty.Header>
-				<Empty.Title>{t('App not found')}</Empty.Title>
+				<Empty.Title>{needsLink ? t('app.links.needed.title') : t('App not found')}</Empty.Title>
 				<Empty.Description>{missing}</Empty.Description>
 			</Empty.Header>
 		</Empty.Root>

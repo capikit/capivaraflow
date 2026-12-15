@@ -222,7 +222,8 @@ export type DataTable = { name: string; columns: DataColumn[]; rows: number; cre
 export type DataRow = Record<string, unknown> & { id: number; created_at: string; updated_at: string };
 
 /** A low-code app: pages of blocks bound to tables and workflows. */
-export type AppAccess = 'internal' | 'public';
+export type AppAccess = 'internal' | 'restricted' | 'public';
+export interface AppLink { id: string; appId: string; label: string; createdAt: string; lastUsedAt?: string }
 /** Styling a section or a block takes on top of the app's theme; every field is optional. */
 export interface AppStyle {
 	background?: string; color?: string; image?: string; overlay?: number; padding?: number; radius?: number; border?: string;

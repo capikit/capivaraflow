@@ -174,6 +174,15 @@ how many changes a real run would make, each step with what it would do (actions
 translated through `plan.action.*`), the steps that could not be checked, and *Run for
 real*. Clicking a step's name selects it on the canvas.
 
+## Restricted apps
+
+*Who can open it* in an app's settings has three choices; with *Personal links*
+`lib/apps/AppLinks.svelte` lists, makes and takes back the links (the link is shown once,
+with a copy button). The app page (`routes/apps/[slug]/[[page]]`) trades the `#key=` of
+a link for a cookie before it asks for the app, removes it from the address, tries again
+on `hashchange` (a link pasted into a tab already at the app's address), and shows
+"opens with a personal link" on `403 app_link`.
+
 ## Connections
 
 The Connections page lists, creates, changes and deletes connections. `CredentialForm`

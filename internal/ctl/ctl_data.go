@@ -496,6 +496,7 @@ capi ctl apply (see: capi ctl explain app). Infrastructure applications
 		},
 	}
 	rm.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	cmd.AddCommand(appLinksCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use:     "get SLUG",
 		Short:   "Print an app as a YAML file (the format apply takes)",

@@ -103,6 +103,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `tables import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
 | `tables export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `apps`, `apps get SLUG`, `apps rm SLUG` | low-code apps: list; the `app:` file; delete | `GET /apps`, `GET`/`DELETE /apps/{id}` |
+| `apps links APP`, `apps links create APP --for NAME`, `apps links rm APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
 | `projects`, `projects get NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
 | `projects create NAME`, `projects edit\|rename`, `projects rm NAME` | `--description`; a workspace keeps at least one project | `POST`/`PATCH`/`DELETE /projects` |
 | `folders` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
@@ -185,6 +186,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
+| apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `ctl apps links [create\|rm]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `ctl media [upload\|rm]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `ctl tables rows insert\|update\|rm` (the table itself) |
 | activity log, CSV | `GET /audit[?format=csv]` | `ctl audit [-o csv]` |

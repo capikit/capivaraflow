@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock } from '@lucide/svelte';
+	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2 } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -113,9 +113,9 @@
 										<!-- Phones: the access is the icon alone, so the name keeps its room. -->
 										<Badge
 											variant={a.access === 'public' ? 'default' : 'secondary'}
-											aria-label={a.access === 'public' ? t('Public') : t('Members only')}
+											aria-label={a.access === 'public' ? t('Public') : a.access === 'restricted' ? t('Restricted') : t('Members only')}
 										>
-											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Public')}</span>{:else}<Lock
+											{#if a.access === 'public'}<Globe /><span class="hidden sm:inline">{t('Public')}</span>{:else if a.access === 'restricted'}<Link2 /><span class="hidden sm:inline">{t('Restricted')}</span>{:else}<Lock
 												/><span class="hidden sm:inline">{t('Members only')}</span>{/if}
 										</Badge>
 										<Tip text={t('Open app')}>
@@ -188,15 +188,18 @@
 				<Field.Field>
 					<Field.FieldLabel>{t('Who can open it')}</Field.FieldLabel>
 					<ToggleGroup.Root type="single" variant="outline" bind:value={access} class="w-full">
-						<ToggleGroup.Item value="internal" class="flex-1">
+						<ToggleGroup.Item value="internal" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 							<Lock />{t('Members only')}
 						</ToggleGroup.Item>
-						<ToggleGroup.Item value="public" class="flex-1">
+						<ToggleGroup.Item value="restricted" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
+							<Link2 />{t('Personal links')}
+						</ToggleGroup.Item>
+						<ToggleGroup.Item value="public" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 							<Globe />{t('Anyone with the link')}
 						</ToggleGroup.Item>
 					</ToggleGroup.Root>
 					<Field.FieldDescription>
-						{access === 'public' ? t('app.access.public') : t('app.access.internal')}
+						{t('app.access.' + access)}
 					</Field.FieldDescription>
 				</Field.Field>
 				{#if error}<Field.FieldError>{error}</Field.FieldError>{/if}

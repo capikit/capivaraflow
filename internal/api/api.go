@@ -155,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 		// Apps as their visitors see them; each handler checks access itself.
 		r.Get("/media/{id}", s.serveMedia) // by its unguessable id; public apps show pictures to visitors
 		r.Get("/apps/{app}", s.serveApp)
+		r.Post("/apps/{app}/enter", s.enterApp)
 		r.Get("/apps/{app}/blocks/{block}/data", s.blockData)
 		r.Get("/apps/{app}/filters/{filter}/options", s.filterOptions)
 		r.Get("/apps/{app}/blocks/{block}/file", s.blockFile)
@@ -293,6 +294,9 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/apps/{app}", s.need(domain.ActView, s.getApp))
 				r.Put("/apps/{app}", s.need(domain.ActEdit, s.saveApp))
 				r.Delete("/apps/{app}", s.need(domain.ActEdit, s.deleteApp))
+				r.Get("/apps/{app}/links", s.need(domain.ActEdit, s.listAppLinks))
+				r.Post("/apps/{app}/links", s.need(domain.ActEdit, s.createAppLink))
+				r.Delete("/apps/{app}/links/{link}", s.need(domain.ActEdit, s.deleteAppLink))
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))

@@ -51,6 +51,8 @@
 	import ThemePanel from '#lib/apps/ThemePanel.svelte';
 	import PageSettings from '#lib/apps/PageSettings.svelte';
 	import Layers from '#lib/apps/Layers.svelte';
+	import AppLinks from '#lib/apps/AppLinks.svelte';
+	import { Link2 } from '@lucide/svelte';
 	import { BLOCKS, BLOCK_GROUPS, blockKind } from '#lib/apps/blocks.js';
 	import { TEMPLATES, fromTemplate, type SectionTemplate } from '#lib/apps/templates.js';
 	import { History } from '#lib/apps/history.svelte.js';
@@ -398,7 +400,7 @@
 		{#if app}
 			<h1 class="min-w-0 truncate font-medium">{app.name}</h1>
 			<Badge variant="secondary" class="hidden md:inline-flex">
-				{#if app.access === 'public'}<Globe />{t('Public')}{:else}<Lock />{t('Members only')}{/if}
+				{#if app.access === 'public'}<Globe />{t('Public')}{:else if app.access === 'restricted'}<Link2 />{t('Restricted')}{:else}<Lock />{t('Members only')}{/if}
 			</Badge>
 			{#if editable}
 				<SaveControl unsaved={status === 'unsaved' || status === 'error'} saving={status === 'saving'} failed={status === 'error'} onsave={save} />
@@ -629,19 +631,28 @@
 										changed();
 									}
 								}}
-								class="w-full"
+								class="w-full flex-wrap"
 							>
 								<ToggleGroup.Item value="internal" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 									<Lock />{t('Members only')}
+								</ToggleGroup.Item>
+								<ToggleGroup.Item value="restricted" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
+									<Link2 />{t('Personal links')}
 								</ToggleGroup.Item>
 								<ToggleGroup.Item value="public" class="h-auto min-h-9 min-w-0 flex-1 py-1.5 leading-tight whitespace-normal">
 									<Globe />{t('Anyone with the link')}
 								</ToggleGroup.Item>
 							</ToggleGroup.Root>
 							<Field.FieldDescription>
-								{app.access === 'public' ? t('app.access.public') : t('app.access.internal')}
+								{t('app.access.' + app.access)}
 							</Field.FieldDescription>
 						</Field.Field>
+						{#if app.access === 'restricted'}
+							<Field.Field>
+								<Field.FieldLabel>{t('Personal links')}</Field.FieldLabel>
+								<AppLinks appId={app.id} />
+							</Field.Field>
+						{/if}
 					</Field.FieldGroup>
 				</Tabs.Content>
 				<Tabs.Content value="theme">

@@ -101,7 +101,8 @@ func (s *Server) deleteApp(w http.ResponseWriter, r *http.Request) {
 // --- serving -----------------------------------------------------------------
 
 // openApp loads the app named in the URL and checks that the caller may use
-// it: anyone for a public app, a member of its workspace for an internal one.
+// it: anyone for a public app, a member of its workspace for an internal
+// one, and for a restricted one a member or the holder of a personal link.
 func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, domain.User, bool) {
 	a, err := s.Store.AppByID(r.Context(), chi.URLParam(r, "app"))
 	if err != nil {
@@ -115,6 +116,24 @@ func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, do
 	user, signed := s.optionalUser(r)
 	if a.Access == domain.AppPublic {
 		return a, user, true
+	}
+	if a.Access == domain.AppRestricted {
+		if signed {
+			if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil && role.Can(domain.ActView) {
+				return a, user, true
+			}
+		}
+		if c, err := r.Cookie(appLinkCookie(a.ID)); err == nil {
+			if _, err := s.Store.AppLinkByToken(r.Context(), a.ID, auth.HashToken(c.Value)); err == nil {
+				// A visitor, whoever else they are signed in as: only the
+				// app's members act as members.
+				return a, domain.User{}, true
+			}
+		}
+		// 403, not 401: the page shows what is missing instead of the
+		// sign-in form, which would not let this visitor in.
+		writeError(w, http.StatusForbidden, "app_link", "this app opens with a personal link; ask whoever shared it with you")
+		return a, domain.User{}, false
 	}
 	if !signed {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in to open this app")
@@ -719,4 +738,102 @@ func (l *rateLimiter) allow(key string) bool {
 	}
 	l.hits[key] = append(ts, now)
 	return true
+}
+
+// --- personal links to a restricted app ---------------------------------------
+
+// appLinkCookie names the cookie that keeps a visitor's personal link to an
+// app, one per app so links to several apps live side by side.
+func appLinkCookie(appID string) string { return "capi_app_" + appID }
+
+func (s *Server) listAppLinks(w http.ResponseWriter, r *http.Request) {
+	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	links, err := s.Store.AppLinks(r.Context(), a.WorkspaceID, a.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, links)
+}
+
+// createAppLink makes a link for one person. The key is in the answer and
+// nowhere else afterwards.
+func (s *Server) createAppLink(w http.ResponseWriter, r *http.Request) {
+	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Label string `json:"label"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Label = strings.TrimSpace(in.Label)
+	if in.Label == "" || len(in.Label) > 200 {
+		s.fail(w, r, domain.Invalid("label", "say who the link is for (up to 200 characters)"))
+		return
+	}
+	token, hash, err := auth.NewToken("app_")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	link, err := s.Store.CreateAppLink(r.Context(), a.WorkspaceID, a.ID, hash, in.Label, userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "app.link.create", Target: a.ID, TargetName: a.Name, ProjectID: a.ProjectID, Details: map[string]any{"label": link.Label}})
+	// The key travels after the #, which browsers keep to themselves: it is
+	// in no request line, log or Referer.
+	writeJSON(w, http.StatusCreated, map[string]any{"link": link, "key": token, "path": "/apps/" + a.ID + "#key=" + token})
+}
+
+func (s *Server) deleteAppLink(w http.ResponseWriter, r *http.Request) {
+	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.Store.DeleteAppLink(r.Context(), a.WorkspaceID, a.ID, chi.URLParam(r, "link")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "app.link.delete", Target: a.ID, TargetName: a.Name, ProjectID: a.ProjectID})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// enterApp trades the key of a personal link for a cookie on this address,
+// so the visitor keeps the app open on this device without the link.
+func (s *Server) enterApp(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Requested-With") != "capivaraflow" {
+		writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
+		return
+	}
+	var in struct {
+		Key string `json:"key"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a, err := s.Store.AppByID(r.Context(), chi.URLParam(r, "app"))
+	if err == nil && a.Access == domain.AppRestricted {
+		_, err = s.Store.AppLinkByToken(r.Context(), a.ID, auth.HashToken(in.Key))
+	} else if err == nil {
+		err = domain.ErrNotFound
+	}
+	if err != nil {
+		// The same answer whether the app, the link or the access is wrong.
+		writeError(w, http.StatusForbidden, "app_link", "this link does not open the app any more; ask for a new one")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: appLinkCookie(a.ID), Value: in.Key, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true,
+		Secure: s.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode})
+	w.WriteHeader(http.StatusNoContent)
 }
