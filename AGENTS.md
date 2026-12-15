@@ -87,6 +87,9 @@ is an integration reached through a Docker host connection. The vision and how e
   migration that undoes another. When something goes, every trace of it goes.
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
+- The README exists in three languages (`README.md` in English, `README.pt-BR.md`,
+  `README.es.md`): change the three together. Its screenshots (`docs/images/`) come from
+  a demo server with made-up data, never from a real install.
 
 ## Commands
 
