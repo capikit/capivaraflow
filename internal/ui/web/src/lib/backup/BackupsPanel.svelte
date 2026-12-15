@@ -139,7 +139,7 @@
 						<Item.Content class="min-w-32">
 							<Item.Title class="font-mono text-[13px]">{b.name}</Item.Title>
 							<Item.Description>
-								{relTime(b.created)} · {size(b.size)} · {b.manifest?.trigger === 'schedule' ? t('backup.by.schedule') : t('backup.by.hand')}
+								{relTime(b.created)} · {size(b.size)} · {b.manifest?.trigger === 'schedule' ? t('backup.by.schedule') : b.manifest?.trigger === 'update' ? t('backup.by.update') : t('backup.by.hand')}
 							</Item.Description>
 						</Item.Content>
 						<Item.Actions>

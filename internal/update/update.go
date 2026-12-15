@@ -3,7 +3,9 @@
 // Releases carry one binary per platform, named llmflow_<os>_<arch> (with
 // ".exe" on Windows), and a SHA256SUMS file. Installing a release downloads
 // the binary for this platform, checks its sum, checks that it runs, and
-// replaces the current binary atomically.
+// replaces the current binary atomically. The binary it replaces is kept: when
+// the new one does not come up after the restart, the updater puts the old one
+// back and records why (guard.go).
 //
 // The service runs as an unprivileged user that cannot replace its own
 // binary, so the web app only asks for an update: it writes the version to a
@@ -250,6 +252,10 @@ func (c *Client) Install(ctx context.Context, version, target string) error {
 	if !strings.Contains(string(out), strings.TrimPrefix(version, "v")) {
 		return fmt.Errorf("the downloaded binary reports %q, not %s", strings.TrimSpace(string(out)), version)
 	}
+	// keep what is being replaced, so a release that does not come up can be undone
+	if err := keepPrevious(target); err != nil {
+		return fmt.Errorf("keep the installed binary: %w", err)
+	}
 	return os.Rename(tmp.Name(), target)
 }
 
@@ -277,6 +283,7 @@ type Status struct {
 	CheckedAt *time.Time `json:"checkedAt,omitempty"`
 	Error     string     `json:"error,omitempty"`
 	Pending   string     `json:"pending,omitempty"` // version asked for, not yet installed
+	Last      *Result    `json:"last,omitempty"`    // how the last update ended
 }
 
 // Status returns the cached state, checking again when it is older than Every
@@ -305,6 +312,7 @@ func (k *Checker) Status(ctx context.Context, force bool) Status {
 		if b, err := os.ReadFile(k.RequestFile); err == nil {
 			s.Pending = strings.TrimSpace(string(b))
 		}
+		s.Last = readResult(k.RequestFile)
 	}
 	return s
 }
@@ -330,13 +338,22 @@ func (k *Checker) Refresh(ctx context.Context) {
 	}
 }
 
-// Request asks the root updater to install version.
-func (k *Checker) Request(version string) error {
+// CanRequest says whether version could be asked for: this install updates
+// itself and the version is newer than the one running.
+func (k *Checker) CanRequest(version string) error {
 	if k.RequestFile == "" {
 		return errors.New("this installation cannot update itself; install the new release with deploy/install.sh")
 	}
 	if !Valid(version) || !Valid(k.Current) || Compare(version, k.Current) <= 0 {
 		return fmt.Errorf("%s is not newer than the installed %s", version, k.Current)
+	}
+	return nil
+}
+
+// Request asks the root updater to install version.
+func (k *Checker) Request(version string) error {
+	if err := k.CanRequest(version); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(k.RequestFile), 0o750); err != nil {
 		return err

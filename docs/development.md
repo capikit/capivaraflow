@@ -253,16 +253,29 @@ day (`update.check`, on by default; `update.repository`, `update.api_url`,
 the Updates section in Settings, with the release notes. Nothing installs until an
 administrator approves it:
 
-1. The app writes the version to `LLMFLOW_UPDATE_REQUEST_FILE`
+1. The server makes a backup of everything (trigger `update`, listed in Backups); if
+   the backup fails, nothing is installed.
+2. The app writes the version to `LLMFLOW_UPDATE_REQUEST_FILE`
    (`/opt/llmflow/data/update/request`, set by the installer's unit). Without that
    variable it only reports the release and shows the install command.
-2. `llmflow-update.path` sees the file and starts `llmflow-update.service` as root, which
+3. `llmflow-update.path` sees the file and starts `llmflow-update.service` as root, which
    runs `llmflow update --request FILE --restart llmflow.service`.
-3. That command accepts only a small regular file (no symlinks) holding a release
+4. That command accepts only a small regular file (no symlinks) holding a release
    version newer than the installed one, downloads the binary for this platform, checks
-   its SHA-256 against `SHA256SUMS` and that it reports the version, replaces the binary
-   atomically and restarts llmflow. Containers keep running.
-4. The page polls `/api/v1/health` and reloads when the new version answers.
+   its SHA-256 against `SHA256SUMS` and that it reports the version, keeps the binary it
+   replaces as `llmflow.previous`, replaces it atomically and restarts llmflow.
+   Containers keep running.
+5. The new server applies its database migrations on start (`auto_migrate`). The
+   updater asks `/api/v1/health` for up to two minutes: when the new version does not
+   answer, it puts `llmflow.previous` back and restarts again, so the server is not left
+   down. Either way it writes how it ended beside the request (`update/result`), which
+   `GET /api/v1/update` returns as `last`.
+6. The page polls `/api/v1/health` and reloads when the new version answers; after a
+   rollback it shows what went wrong and that the previous version is running.
+
+The rollback covers the binary. Data is not restored on its own: if a release changed
+the database before failing and the previous version cannot read it, restore the backup
+from step 1 with `llmflow backup restore`.
 
 By hand: `llmflow update` prints the installed and latest release;
 `sudo llmflow update --install latest` installs it over the running binary.

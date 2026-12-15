@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,20 +15,23 @@ import (
 	"github.com/spf13/cobra"
 
 	"llmflow/internal/app"
+	"llmflow/internal/config"
 	"llmflow/internal/update"
 )
 
 // updateCmd checks for and installs llmflow releases. As root under systemd it
 // is also the updater the web app asks for a new version (--request).
 func (c *cli) updateCmd() *cobra.Command {
-	var install, request, restart string
+	var install, request, restart, health string
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Check for a new release, or install one",
 		Long: "Without flags, prints the installed and the latest release.\n" +
 			"--install VERSION (or \"latest\") replaces this binary with that release, after checking its SHA-256.\n" +
 			"--request FILE installs the version an administrator approved in the web app (used by the\n" +
-			"llmflow-update systemd unit); it only accepts a release newer than this one.",
+			"llmflow-update systemd unit); it only accepts a release newer than this one.\n" +
+			"With --restart UNIT the service is restarted and asked for its health: when the new version\n" +
+			"does not answer in time, the previous binary is put back and the service restarted again.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 			defer cancel()
@@ -41,15 +47,25 @@ func (c *cli) updateCmd() *cobra.Command {
 			switch {
 			case request != "":
 				v, err := update.ApplyRequest(ctx, client, request, app.Version, self)
-				if err != nil {
-					return err
-				}
-				if v == "" {
+				if v == "" && err == nil {
 					fmt.Println("no update was requested")
 					return nil
 				}
-				fmt.Printf("installed %s (was %s)\n", v, app.Version)
-				return restartUnit(ctx, restart)
+				res := update.Result{Version: v, From: app.Version, At: time.Now()}
+				if err == nil {
+					fmt.Printf("installed %s (was %s)\n", v, app.Version)
+					err = c.settle(ctx, cfg, self, v, restart, health, &res)
+				}
+				res.OK = err == nil
+				if err != nil {
+					res.Error = err.Error()
+				}
+				if v != "" {
+					if werr := update.WriteResult(request, res); werr != nil {
+						fmt.Fprintln(os.Stderr, "could not record the result:", werr)
+					}
+				}
+				return err
 			case install != "":
 				v := install
 				if v == "latest" {
@@ -67,7 +83,7 @@ func (c *cli) updateCmd() *cobra.Command {
 					return err
 				}
 				fmt.Printf("installed %s at %s (was %s)\n", v, self, app.Version)
-				return restartUnit(ctx, restart)
+				return c.settle(ctx, cfg, self, v, restart, health, &update.Result{})
 			}
 			r, err := client.Latest(ctx)
 			if err != nil {
@@ -82,6 +98,7 @@ func (c *cli) updateCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&install, "install", "", `release to install ("latest" or a version such as v1.2.0)`)
 	cmd.Flags().StringVar(&request, "request", "", "install the version written in this file by the web app")
+	cmd.Flags().StringVar(&health, "health", "", "address asked after the restart to see the new version running (default: this server's /api/v1/health)")
 	cmd.Flags().StringVar(&restart, "restart", "", "systemd unit to restart after installing (e.g. llmflow.service)")
 	return cmd
 }
@@ -96,4 +113,41 @@ func restartUnit(ctx context.Context, unit string) error {
 		return errors.New("restart " + unit + ": " + string(out))
 	}
 	return nil
+}
+
+// settle restarts the service on the new binary and makes sure it came up;
+// if it did not, the binary that was replaced goes back and runs again.
+func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, unit, health string, res *update.Result) error {
+	if unit == "" {
+		return restartUnit(ctx, unit)
+	}
+	if health == "" {
+		host := cfg.Address
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			host = "127.0.0.1"
+		}
+		scheme := "http"
+		if cfg.TLSCertFile != "" {
+			scheme = "https"
+		}
+		health = scheme + "://" + net.JoinHostPort(host, cfg.Port) + "/api/v1/health"
+	}
+	err := restartUnit(ctx, unit)
+	if err == nil {
+		// asked on this machine: the certificate is for the public name
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+		err = update.WaitHealthy(ctx, client, health, version, 2*time.Minute)
+	}
+	if err == nil {
+		return nil
+	}
+	fmt.Fprintln(os.Stderr, err)
+	if rerr := update.Rollback(self); rerr != nil {
+		return fmt.Errorf("%w; and the previous version could not be put back: %v", err, rerr)
+	}
+	res.RolledBack = true
+	if rerr := restartUnit(ctx, unit); rerr != nil {
+		return fmt.Errorf("%w; the previous version was put back but did not restart: %v", err, rerr)
+	}
+	return fmt.Errorf("%w; the previous version is running again", err)
 }

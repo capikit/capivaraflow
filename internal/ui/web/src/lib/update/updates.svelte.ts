@@ -7,6 +7,8 @@ export interface Release { version: string; name: string; notes: string; url: st
 export interface UpdateStatus {
 	current: string; latest?: Release; available: boolean; canApply: boolean;
 	checkedAt?: string; error?: string; pending?: string; disabled?: boolean;
+	/** How the last update ended; a failed one says whether the previous version is back. */
+	last?: { version: string; from: string; ok: boolean; error?: string; rolledBack?: boolean; at: string };
 }
 
 const DISMISSED = 'llmflow.update.dismissed';
@@ -45,8 +47,15 @@ class Updates {
 	async install(version: string) {
 		this.failed = '';
 		const from = this.status?.current;
-		await api.post('/update', { version });
+		const asked = Date.now();
+		// the server makes a backup before asking for the update, which can take a while
 		this.installing = version;
+		try {
+			await api.post('/update', { version });
+		} catch (e) {
+			this.installing = null;
+			throw e;
+		}
 		const until = Date.now() + 5 * 60_000;
 		while (Date.now() < until) {
 			await new Promise((r) => setTimeout(r, 2000));
@@ -55,6 +64,15 @@ class Updates {
 				if (h?.version && h.version !== from) {
 					location.reload();
 					return;
+				}
+				// still the old version: either it has not restarted yet, or the new
+				// one did not come up and the updater put this one back
+				if (h?.version) {
+					const s = await api.get<UpdateStatus>('/update').catch(() => null);
+					if (s?.last && s.last.version === version && !s.last.ok && Date.parse(s.last.at) >= asked - 5000) {
+						this.status = s;
+						break;
+					}
 				}
 			} catch {
 				/* restarting */

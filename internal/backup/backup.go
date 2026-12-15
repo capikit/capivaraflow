@@ -40,7 +40,7 @@ type Manifest struct {
 	Format  int       `json:"format"`
 	Version string    `json:"version"` // llmflow version that made it
 	Created time.Time `json:"created"`
-	Trigger string    `json:"trigger"` // schedule | manual
+	Trigger string    `json:"trigger"` // schedule | manual | update
 	// Database is "included" (SQLite) or "external" (Postgres, MySQL: back it
 	// up with the database's own tools).
 	Database   string   `json:"database"`

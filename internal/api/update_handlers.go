@@ -37,11 +37,22 @@ func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("version", "update checks are turned off on this server"))
 		return
 	}
+	// A copy of everything first: a release may change the database, and the
+	// backup is the way back to the data as it was.
+	backupName := ""
+	if s.Backups != nil && s.Updates.CanRequest(in.Version) == nil {
+		info, err := s.Backups.Create(r.Context(), "update")
+		if err != nil {
+			s.fail(w, r, domain.Invalid("version", "the backup before updating failed, so nothing was installed: "+err.Error()))
+			return
+		}
+		backupName = info.Name
+	}
 	if err := s.Updates.Request(in.Version); err != nil {
 		s.fail(w, r, domain.Invalid("version", err.Error()))
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "instance.update", Target: in.Version, TargetName: in.Version,
-		Details: map[string]any{"from": s.Version}})
-	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version})
+		Details: map[string]any{"from": s.Version, "backup": backupName}})
+	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version, "backup": backupName})
 }

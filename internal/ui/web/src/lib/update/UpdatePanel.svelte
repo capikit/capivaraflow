@@ -79,7 +79,13 @@
 				{/if}
 				<Button variant="link" size="sm" href={s.latest.url} target="_blank" rel="noopener noreferrer">{t('update.notes')}<ExternalLink data-icon="inline-end" /></Button>
 			</div>
-			{#if updates.failed}
+			{#if s.last && !s.last.ok}
+				<div class="mt-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-[13px]" role="alert">
+					<p class="font-medium">{t(s.last.rolledBack ? 'update.rolledBack' : 'update.broken', { version: s.last.version, from: s.last.from })}</p>
+					{#if s.last.error}<p class="mt-1 font-mono text-xs break-words text-muted-foreground">{s.last.error}</p>{/if}
+					<p class="mt-1 text-muted-foreground">{t('update.backupKept')}</p>
+				</div>
+			{:else if updates.failed}
 				<p class="mt-2 text-[13px] text-destructive">{t('update.failed', { version: updates.failed })}</p>
 			{/if}
 		{/if}
