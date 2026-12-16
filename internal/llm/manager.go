@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"capivaraflow/internal/crypto"
@@ -132,8 +133,24 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 	}
 	cfg, err := m.store.Provider(ctx, workspaceID, id)
 	if err != nil {
-		return nil, Info{}, fmt.Errorf("AI provider %s not found", id)
+		// Steps may name the provider as people see it ("NVIDIA").
+		found := false
+		if ps, lerr := m.store.ListProviders(ctx, workspaceID); lerr == nil {
+			for _, p := range ps {
+				if strings.EqualFold(strings.TrimSpace(p.Name), strings.TrimSpace(id)) {
+					cfg, found = p, true
+					break
+				}
+			}
+		}
+		if !found {
+			return nil, Info{}, fmt.Errorf("AI provider %s not found", id)
+		}
+		if p, ok := m.cache[workspaceID+"/"+cfg.ID]; ok {
+			return p, Info{ID: cfg.ID, Kind: cfg.Kind, Name: cfg.Name, DefaultModel: cfg.DefaultModel}, nil
+		}
 	}
+	id = cfg.ID
 	key := ""
 	if len(cfg.APIKey) > 0 {
 		b, err := m.vault.Decrypt(ctx, workspaceID, cfg.APIKey)

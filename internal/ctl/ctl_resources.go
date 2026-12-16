@@ -572,9 +572,10 @@ func executionsCmd() *cobra.Command {
 // --- the assistant's questions -------------------------------------------------------
 
 type conversation struct {
-	Messages []domain.Message `json:"messages"`
-	Busy     bool             `json:"busy"`
-	Pending  []map[string]any `json:"pending"`
+	Messages  []domain.Message `json:"messages"`
+	Busy      bool             `json:"busy"`
+	Pending   []map[string]any `json:"pending"`
+	LastError string           `json:"lastError"`
 }
 
 func (c *Client) conversation(cmd *cobra.Command, wfID string) (conversation, error) {
@@ -960,6 +961,9 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 					}
 				}
 				if !conv.Busy {
+					if conv.LastError != "" {
+						return fmt.Errorf("the assistant stopped: %s", conv.LastError)
+					}
 					return nil
 				}
 				if time.Now().After(deadline) {

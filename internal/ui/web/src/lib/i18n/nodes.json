@@ -3862,5 +3862,21 @@
   "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses the hosted service (api.openai.com or api.elevenlabs.io).": [
     "Endereço até /v1. O nome de uma aplicação do workspace serve como host. Vazio usa o serviço hospedado (api.openai.com ou api.elevenlabs.io).",
     "Dirección hasta /v1. El nombre de una aplicación del espacio de trabajo sirve como host. Vacío usa el servicio alojado (api.openai.com o api.elevenlabs.io)."
+  ],
+  "The keys of the object, e.g. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. For a list of objects, the shape of each one.": [
+    "As chaves do objeto, ex.: {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. Numa lista de objetos, o formato de cada um.",
+    "Las claves del objeto, p. ej. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. En una lista de objetos, la forma de cada uno."
+  ],
+  "Shape (JSON Schema)": [
+    "Formato (JSON Schema)",
+    "Forma (JSON Schema)"
+  ],
+  "Object": [
+    "Objeto",
+    "Objeto"
+  ],
+  "List of objects": [
+    "Lista de objetos",
+    "Lista de objetos"
   ]
 }

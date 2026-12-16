@@ -119,7 +119,7 @@ var reference = []endpoint{
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/versions/{vid}/restore", "edit", "make an old version the draft"},
 	{"Assistant", "POST", "/workspaces/{ws}/interactions/{iid}", "edit", "answer an assistant request {approved, answers, message}"},
 	{"Assistant", "GET", "/workspaces/{ws}/workflows/{id}/conversation/context", "view", "how full the model's context window is (?providerId=, ?model=); 204 without an AI provider"},
-	{"Assistant", "GET", "/workspaces/{ws}/workflows/{id}/conversation", "view", "the assistant conversation, whether it is busy and what it waits on"},
+	{"Assistant", "GET", "/workspaces/{ws}/workflows/{id}/conversation", "view", "the assistant conversation, whether it is busy, what it waits on and why its last turn failed (lastError)"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/clear", "edit", "forget the conversation"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/compact", "edit", "summarise older messages for the model {focus, providerId, model}"},
 	{"Assistant", "POST", "/workspaces/{ws}/workflows/{id}/conversation/messages", "edit", "send a message {text, mode, providerId, model, effort, subagents}; replaceFrom (the id of an earlier message of yours) first removes that message and what followed: an edited message, or an answer asked for again"},
