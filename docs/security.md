@@ -149,7 +149,10 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   the volume folder: no name or link in the archive reaches outside it.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
-  `capivaraflow_session` cookie. A workspace cannot route an address of capivaraflow itself (an IP,
+  `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
+  may ask a member to sign in there: the session cookie it gets is of that address alone, where
+  only the app's own data, signing in and signing out exist, and it is dropped again if the
+  address is later pointed at an application. A workspace cannot route an address of capivaraflow itself (an IP,
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 

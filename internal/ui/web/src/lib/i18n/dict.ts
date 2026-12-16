@@ -873,6 +873,12 @@ export const dict: Record<string, [string, string, string]> = {
 	'After the number': ['After the number', 'Depois do número', 'Después del número'],
 	'Anyone with the link': ['Anyone with the link', 'Qualquer pessoa com o link', 'Cualquiera con el enlace'],
 	App: ['App', 'App', 'App'],
+	'app.signin.title': ['Sign in to open this app', 'Entre para abrir este app', 'Inicia sesión para abrir esta app'],
+	'app.signin.body': [
+		'This app is for the members of its workspace. Use your capivaraflow account.',
+		'Este app é para os membros do workspace. Use a sua conta do capivaraflow.',
+		'Esta app es para los miembros del workspace. Usa tu cuenta de capivaraflow.'
+	],
 	'App not found': ['App not found', 'App não encontrado', 'App no encontrada'],
 	'App settings': ['App settings', 'Configurações do app', 'Ajustes de la app'],
 	Apps: ['Apps', 'Apps', 'Apps'],

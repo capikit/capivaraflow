@@ -156,7 +156,9 @@ func (r *Router) proxyFor(rt domain.Route) http.Handler {
 }
 
 // serveApp shows the app at the route's own address: its data and the shared
-// assets go to capivaraflow as they are, any other API path does not exist there,
+// assets go to capivaraflow as they are, and so do signing in and out (an app for
+// members asks for it right there: the panel's cookie belongs to another
+// address and is not sent to this one). Any other API path does not exist there,
 // and every other address under the route gets the app's page (AppPage), with
 // the route's address left in the browser.
 func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Route, next http.Handler) {
@@ -166,7 +168,7 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	}
 	p := req.URL.Path
 	switch {
-	case appPath(rt.AppID, p):
+	case appPath(rt.AppID, p), p == "/api/v1/auth/login", p == "/api/v1/auth/logout":
 		next.ServeHTTP(w, req)
 	case p == "/api" || strings.HasPrefix(p, "/api/"):
 		http.NotFound(w, req)

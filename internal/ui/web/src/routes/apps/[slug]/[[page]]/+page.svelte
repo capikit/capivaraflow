@@ -11,6 +11,7 @@
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
 	import { appHref } from '#lib/apps/mount.js';
+	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
 
@@ -22,6 +23,8 @@
 
 	/** needsLink: a restricted app opened without a personal link (or with one taken back). */
 	let needsLink = $state(false);
+	/** needsSignIn: an app for members opened at an address of its own, where nobody is signed in yet. */
+	let needsSignIn = $state(false);
 
 	// A personal link carries its key after the #, which the browser never
 	// sends: it is traded here for a cookie and taken out of the address, so
@@ -47,10 +50,15 @@
 		void arrived;
 		missing = '';
 		needsLink = false;
+		needsSignIn = false;
 		enter(slug)
 			.then(() => api.get<PublicApp>(`/apps/${encodeURIComponent(slug)}`))
 			.then((a) => (app = a))
 			.catch((e) => {
+				if (e instanceof ApiError && e.status === 401) {
+					needsSignIn = true;
+					return;
+				}
 				needsLink = e instanceof ApiError && e.code === 'app_link';
 				missing = needsLink ? t('app.links.needed') : e instanceof ApiError ? e.message : t('error.generic');
 			});
@@ -79,7 +87,9 @@
 </svelte:head>
 
 <div class="app-root min-h-dvh {themeClass(app?.theme)}" style={themeStyle(app?.theme)}>
-	{#if missing}
+	{#if needsSignIn}
+		<AppSignIn onsignedin={() => arrived++} />
+	{:else if missing}
 		<Empty.Root class="min-h-dvh">
 			<Empty.Header>
 				<Empty.Title>{needsLink ? t('app.links.needed.title') : t('App not found')}</Empty.Title>

@@ -34,6 +34,7 @@ func TestRouter(t *testing.T) {
 		{Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80},
 		{Name: "api", Host: "shop.example.com", Path: "/api", Service: "api", Port: 80, StripPath: true},
 		{Name: "promo", Host: "promo.example.com", Path: "/promo", App: "landing", AppID: "landing"},
+		{Name: "site", Host: "site.example.com", Path: "/", App: "site", AppID: "site"},
 	}, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := rr.Reload(context.Background()); err != nil {
 		t.Fatal(err)
@@ -67,5 +68,17 @@ func TestRouter(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "http://promo.example.com/promo/a", nil))
 	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
 		t.Errorf("app route: %d %q", w.Code, w.Body.String())
+	}
+	// An app for members asks for the sign-in at its own address, so signing
+	// in and out reach capivaraflow there; the rest of the API still does not.
+	for path, want := range map[string]int{
+		"/api/v1/auth/login": http.StatusOK, "/api/v1/auth/logout": http.StatusOK,
+		"/api/v1/auth/me": http.StatusNotFound, "/api/v1/workspaces": http.StatusNotFound,
+	} {
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "http://site.example.com"+path, nil))
+		if w.Code != want {
+			t.Errorf("%s at an app's address: %d, want %d", path, w.Code, want)
+		}
 	}
 }
