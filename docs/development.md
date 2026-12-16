@@ -302,7 +302,19 @@ check): on a terminal the download is a bar redrawn in place with its speed, els
 (a pipe, the journal of the update unit) a line every 25%. `update.Client.Progress`
 is where the steps come from.
 
-## Releases
+## Branches and releases
+
+Nobody commits to `main`. The path of a change:
+
+1. A branch off `main` (`feat/...`, `fix/...`, `chore/...`), in small Conventional Commits.
+2. A pull request: CI runs on it.
+3. A try on a development server (a scratch data directory, a throwaway master key).
+4. A merge into `main` when the block is done. If the branch raised `VERSION`, the merge
+   publishes that release; if not, nothing is published and the work waits for the next
+   one. Prefer few releases that carry several changes: every update restarts the servers
+   that install it. A fix for something broken in production does not wait.
+5. Servers install the published release (Settings > Updates, or `capi update`).
+
 
 `make build` produces `dist/capivaraflow`; the version comes from `git describe`
 (`-X capivaraflow/internal/app.Version`). `make release` (after `make web`) cross-compiles
@@ -314,10 +326,12 @@ GitHub Actions:
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: gofmt, vet,
   tests, the race detector on the concurrent packages, `svelte-check`, `bash -n` and
   shellcheck on the installer, and `make release` (Linux amd64 and arm64).
-- `.github/workflows/release.yml` runs on a version tag (`v1.2.3`, or `v1.2.3-rc.1`
-  for a pre-release): tests, `make release`, a check that the binary reports the tag,
-  then `gh release create` with generated notes and the binaries. The installer and the
-  updater download from these releases.
+- `.github/workflows/release.yml` runs on every push to `main` and reads the `VERSION`
+  file (`1.2.3`, or `1.2.3-rc.1` for a pre-release). When that version has no release
+  yet: tests, `make release`, a check that the binary reports the version, then
+  `gh release create` (which also creates the `v1.2.3` tag on that commit) with generated
+  notes and the binaries. Otherwise it does nothing. The installer and the updater
+  download from these releases.
 - Both are kept short by caches: Go's build and test cache and the modules (saved on
   `main` after every CI run, so only what changed is compiled and tested again; a tag
   reuses them), and the built web interface (rebuilt only when `internal/ui/web`
