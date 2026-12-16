@@ -19,6 +19,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
@@ -113,7 +114,18 @@
 	<Item.Group class="rounded-xl border bg-card">
 		{#each routes as r, i (r.id)}
 			{#if i > 0}<Item.Separator />{/if}
-			<Item.Root>
+			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
+								<Menu.Item onclick={() => edit(r)}><Pencil />{t('Edit')}</Menu.Item>
+								<Menu.Separator />
+								<Menu.Item
+									variant="destructive"
+									onclick={() => remove(`/routes/${r.id}`, r.name, reload)}
+								>
+									<Trash2 />{t('Delete')}
+								</Menu.Item>
+			{/snippet}
+			<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+			<Item.Root {...props}>
 				<Item.Content class="min-w-0">
 					<Item.Title>{r.name}</Item.Title>
 					<Item.Description class="flex flex-wrap items-center gap-x-2 font-mono text-xs">
@@ -171,20 +183,14 @@
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								<DropdownMenu.Item onclick={() => edit(r)}><Pencil />{t('Edit')}</DropdownMenu.Item>
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item
-									variant="destructive"
-									onclick={() => remove(`/routes/${r.id}`, r.name, reload)}
-								>
-									<Trash2 />{t('Delete')}
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
+							<DropdownMenu.Content align="end">{@render menu(DropdownMenu)}</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					{/if}
 				</Item.Actions>
 			</Item.Root>
+			{/snippet}</ContextMenu.Trigger>
+			{#if can('edit')}<ContextMenu.Content>{@render menu(ContextMenu)}</ContextMenu.Content>{/if}
+			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
 	<p class="mt-3 text-xs text-pretty text-muted-foreground">{t('infra.routes.note')}</p>

@@ -7,6 +7,7 @@
 	import { session, wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { iconFor, catColor } from '#lib/node-meta.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import type { Credential } from '#lib/types.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -52,7 +53,8 @@
 				{#each list as c (c.id)}
 					{@const type = ct(c.type)}
 					{@const Icon = iconFor(type?.icon)}
-					<li class="flex items-center gap-3 px-4 py-3">
+					<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+					<li {...props} class="flex items-center gap-3 px-4 py-3">
 						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><Icon class="size-4" /></span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-medium">{c.name}</div>
@@ -63,6 +65,15 @@
 							<Button variant="ghost" size="icon-sm" onclick={() => remove(c)} aria-label={t('Delete')}><Trash2 /></Button>
 						{/if}
 					</li>
+					{/snippet}</ContextMenu.Trigger>
+					{#if can('credentials')}
+					<ContextMenu.Content class="w-52">
+						<ContextMenu.Item onSelect={() => (editing = c)}><Pencil />{t('Edit')}</ContextMenu.Item>
+						<ContextMenu.Separator />
+						<ContextMenu.Item variant="destructive" onSelect={() => remove(c)}><Trash2 />{t('Delete')}</ContextMenu.Item>
+					</ContextMenu.Content>
+					{/if}
+					</ContextMenu.Root>
 				{/each}
 			</ul>
 		{/if}

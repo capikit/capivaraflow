@@ -33,13 +33,19 @@
 	import * as Item from '#lib/components/ui/item/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { cn } from '#lib/utils.js';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import RowEditor from '#lib/data/RowEditor.svelte';
 	import { show } from '#lib/data/format.js';
 	import type { ColumnType, DataColumn, DataRow, DataTable } from '#lib/types.js';
 
-	const PAGE = 100;
+	const SIZES = ['25', '50', '100'];
+	const savedSize = typeof localStorage === 'undefined' ? null : localStorage.getItem('data.pageSize');
+	let pageSize = $state(savedSize && SIZES.includes(savedSize) ? savedSize : '50');
+	const PAGE = $derived(Number(pageSize));
+	/** Ids of the rows ticked on this page. */
+	let picked = $state<DataRow['id'][]>([]);
 	const types: ColumnType[] = ['text', 'number', 'boolean', 'date', 'json'];
 
 	let tables = $state<DataTable[] | null>(null);
@@ -77,6 +83,7 @@
 	async function loadRows(name: string, off: number, s: typeof sort) {
 		loadingRows = true;
 		const q = new URLSearchParams({ limit: String(PAGE), offset: String(off) });
+		picked = [];
 		if (s) q.set('sort', (s.desc ? '-' : '') + s.column);
 		try {
 			const res = await api.get<{ rows: DataRow[]; total: number }>(
@@ -232,6 +239,40 @@
 		await api.del(wsPath(`/tables/${current.name}/rows/${r.id}`));
 		await reload();
 	}
+	const allPicked = $derived(rows.length > 0 && picked.length === rows.length);
+	function togglePick(id: DataRow['id'], on: boolean) {
+		picked = on ? [...picked.filter((x) => x !== id), id] : picked.filter((x) => x !== id);
+	}
+	function setPageSize(v: string) {
+		pageSize = v;
+		localStorage.setItem('data.pageSize', v);
+		offset = 0;
+	}
+	async function deletePicked() {
+		const ids = [...picked];
+		if (
+			!current ||
+			!ids.length ||
+			!(await confirmAction({
+				title: t('data.deleteRows', { n: ids.length }),
+				body: t('data.deleteRows.body'),
+				action: t('Delete rows'),
+				destructive: true
+			}))
+		)
+			return;
+		const name = current.name;
+		try {
+			for (let i = 0; i < ids.length; i += 8)
+				await Promise.all(ids.slice(i, i + 8).map((id) => api.del(wsPath(`/tables/${name}/rows/${id}`))));
+			toast.success(t('data.rowsDeleted', { n: ids.length }));
+		} catch (err: any) {
+			toast.error(err.message);
+		}
+		if (offset > 0 && ids.length === rows.length) offset = Math.max(0, offset - PAGE);
+		await reload();
+	}
+	const copyPicked = () => copyValue(rows.filter((r) => picked.includes(r.id)));
 	async function copyValue(v: unknown) {
 		await navigator.clipboard.writeText(
 			typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '')
@@ -280,26 +321,24 @@
 
 <svelte:head><title>{t('Data')} · capivaraflow</title></svelte:head>
 
-{#snippet rowMenu(r: DataRow)}
-	<ContextMenu.Content class="w-52">
-		<ContextMenu.Group>
-			<ContextMenu.Item onSelect={() => openRow(r)}>
+{#snippet rowMenu(r: DataRow, Menu: typeof DropdownMenu | typeof ContextMenu)}
+		<Menu.Group>
+			<Menu.Item onSelect={() => openRow(r)}>
 				<Pencil />{editable ? t('Edit row') : t('Open')}
-			</ContextMenu.Item>
-			{#if editable}<ContextMenu.Item onSelect={() => duplicateRow(r)}>
+			</Menu.Item>
+			{#if editable}<Menu.Item onSelect={() => duplicateRow(r)}>
 					<Copy />{t('Duplicate')}
-				</ContextMenu.Item>{/if}
-			<ContextMenu.Item onSelect={() => copyValue(r)}><Copy />{t('Copy as JSON')}</ContextMenu.Item>
-		</ContextMenu.Group>
+				</Menu.Item>{/if}
+			<Menu.Item onSelect={() => copyValue(r)}><Copy />{t('Copy as JSON')}</Menu.Item>
+		</Menu.Group>
 		{#if editable}
-			<ContextMenu.Separator />
-			<ContextMenu.Group>
-				<ContextMenu.Item variant="destructive" onSelect={() => deleteRow(r)}>
+			<Menu.Separator />
+			<Menu.Group>
+				<Menu.Item variant="destructive" onSelect={() => deleteRow(r)}>
 					<Trash2 />{t('Delete row')}
-				</ContextMenu.Item>
-			</ContextMenu.Group>
+				</Menu.Item>
+			</Menu.Group>
 		{/if}
-	</ContextMenu.Content>
 {/snippet}
 
 <div class="flex h-full min-h-0 flex-col md:flex-row">
@@ -461,6 +500,16 @@
 					<Table.Root class="w-max min-w-full">
 						<Table.Header class="sticky top-0 bg-background">
 							<Table.Row>
+								{#if editable}
+									<Table.Head class="w-9 px-3">
+										<Checkbox
+											checked={allPicked}
+											indeterminate={picked.length > 0 && !allPicked}
+											onCheckedChange={(v) => (picked = v ? rows.map((r) => r.id) : [])}
+											aria-label={t('Select all')}
+										/>
+									</Table.Head>
+								{/if}
 								{#each ['id', ...current.columns.map((c) => c.name), 'updated_at'] as name (name)}
 									{@const own = name !== 'id' && name !== 'updated_at'}
 									<Table.Head class="px-3">
@@ -513,6 +562,7 @@
 										</ContextMenu.Root>
 									</Table.Head>
 								{/each}
+								<Table.Head class="w-9"><span class="sr-only">{t('Actions')}</span></Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
@@ -520,7 +570,21 @@
 								<ContextMenu.Root>
 									<ContextMenu.Trigger>
 										{#snippet child({ props })}
-											<Table.Row {...props} class="cursor-default" ondblclick={() => openRow(r)}>
+											<Table.Row
+												{...props}
+												class="cursor-default"
+												data-state={picked.includes(r.id) ? 'selected' : undefined}
+												ondblclick={() => openRow(r)}
+											>
+												{#if editable}
+													<Table.Cell class="w-9 px-3">
+														<Checkbox
+															checked={picked.includes(r.id)}
+															onCheckedChange={(v) => togglePick(r.id, v)}
+															aria-label={t('data.selectRow', { id: r.id })}
+														/>
+													</Table.Cell>
+												{/if}
 												<Table.Cell
 													class="px-3 font-mono text-xs text-muted-foreground tabular-nums"
 												>
@@ -540,22 +604,47 @@
 												<Table.Cell class="px-3 text-xs text-muted-foreground">
 													{relTime(r.updated_at)}
 												</Table.Cell>
+												<Table.Cell class="sticky right-0 w-9 bg-background px-1">
+													<DropdownMenu.Root>
+														<DropdownMenu.Trigger>
+															{#snippet child({ props })}
+																<Button {...props} variant="ghost" size="icon-sm" aria-label={t('data.rowActions', { id: r.id })}>
+																	<Ellipsis />
+																</Button>
+															{/snippet}
+														</DropdownMenu.Trigger>
+														<DropdownMenu.Content align="end" class="w-52">{@render rowMenu(r, DropdownMenu)}</DropdownMenu.Content>
+													</DropdownMenu.Root>
+												</Table.Cell>
 											</Table.Row>
 										{/snippet}
 									</ContextMenu.Trigger>
-									{@render rowMenu(r)}
+									<ContextMenu.Content class="w-52">{@render rowMenu(r, ContextMenu)}</ContextMenu.Content>
 								</ContextMenu.Root>
 							{/each}
 						</Table.Body>
 					</Table.Root>
 				</div>
 
-				{#if total > PAGE}
-					<footer
-						class="flex items-center justify-end gap-2 border-t px-4 py-2 text-xs text-muted-foreground"
-					>
+				<footer class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2 text-xs text-muted-foreground">
+					{#if picked.length}
+						<span class="font-medium text-foreground tabular-nums">{t('{n} selected', { n: picked.length })}</span>
+						<Button size="sm" variant="outline" onclick={copyPicked}><Copy data-icon="inline-start" />{t('Copy as JSON')}</Button>
+						<Button size="sm" variant="destructive" onclick={deletePicked}><Trash2 data-icon="inline-start" />{t('Delete rows')}</Button>
+						<Button size="sm" variant="ghost" onclick={() => (picked = [])}>{t('Clear selection')}</Button>
+					{/if}
+					<div class="ml-auto flex items-center gap-2">
+						<span class="hidden sm:inline">{t('Rows per page')}</span>
+						<div class="hidden w-20 sm:block">
+							<OptionSelect
+								value={pageSize}
+								options={SIZES.map((v) => ({ value: v, label: v }))}
+								onValueChange={setPageSize}
+								aria-label={t('Rows per page')}
+							/>
+						</div>
 						<span class="tabular-nums">
-							{offset + 1}–{Math.min(offset + PAGE, total)} / {total}
+							{total ? offset + 1 : 0}–{Math.min(offset + PAGE, total)} / {total}
 						</span>
 						<Button
 							size="icon-sm"
@@ -575,8 +664,8 @@
 						>
 							<ChevronRight />
 						</Button>
-					</footer>
-				{/if}
+					</div>
+				</footer>
 			{/if}
 		{/if}
 	</section>

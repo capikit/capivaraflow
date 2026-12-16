@@ -103,7 +103,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `tables rows update TABLE ID`, `tables rows rm TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
 | `tables import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
 | `tables export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
-| `apps`, `apps get SLUG`, `apps rm SLUG` | low-code apps: list; the `app:` file; delete | `GET /apps`, `GET`/`DELETE /apps/{id}` |
+| `apps`, `apps get SLUG`, `apps access SLUG internal\|restricted\|public`, `apps rm SLUG` | low-code apps: list; the `app:` file; who can open it; delete | `GET /apps`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `apps links APP`, `apps links create APP --for NAME`, `apps links rm APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
 | `projects`, `projects get NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
 | `projects create NAME`, `projects edit\|rename`, `projects rm NAME` | `--description`; a workspace keeps at least one project | `POST`/`PATCH`/`DELETE /projects` |

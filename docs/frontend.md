@@ -254,6 +254,24 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - Workflow rows (`WorkflowCard.svelte`): open, open in a new tab, activate, rename,
   duplicate, move, delete.
 - Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).
+  The grid also has a tick per row and one for the page, a bar for what is ticked (copy
+  as JSON, delete), a "⋯" menu on each row and a footer with the rows per page (kept in
+  the browser) and the pages.
+- Apps list: open, edit, who can open it (members, personal links, anyone), delete; the
+  same in the row's "⋯" menu.
+- Infrastructure: applications, routes and jobs (what their "⋯" menu has), volumes
+  (copy name, delete), containers (logs, terminal, copy name, stop or start, delete)
+  and images (copy name).
+- Connections (edit, delete), executions (open the run, open the workflow, copy the
+  error) and accounts in Settings (see below).
+
+A row with a "⋯" menu writes its items once, in a snippet that takes the menu module
+(`DropdownMenu` or `ContextMenu`), and renders it in both: the two menus cannot drift.
+
+The Settings page is four tabs (`?tab=`): my account (profile, API keys), workspace (AI
+providers, members), and for instance administrators users (`lib/users/UsersPanel.svelte`,
+invites) and server (updates, domain and HTTPS, backups, manifests folder, modules).
+Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the section.
 
 ## Apps
 

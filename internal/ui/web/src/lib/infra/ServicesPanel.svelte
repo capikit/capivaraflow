@@ -18,6 +18,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
@@ -124,7 +125,60 @@
 	<ul class="grid gap-3">
 		{#each services as s (s.id)}
 			{@const h = health(s)}
-			<li class="rounded-xl border bg-card p-4">
+			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
+								<Menu.Group>
+									<Menu.Item onclick={() => edit(s)}>
+										<Pencil />{t('Edit')}
+									</Menu.Item>
+									{#if running(s)}
+										<Menu.Item onclick={() => onshell(s.name, running(s)!.id)}>
+											<SquareTerminal />{t('Terminal')}
+										</Menu.Item>
+									{/if}
+									<Menu.Item
+										onclick={() =>
+											act(
+												`/services/${s.id}/restart`,
+												t('Restarting {name}', { name: s.name }),
+												reload
+											)}
+									>
+										<RotateCw />{t('Restart')}
+									</Menu.Item>
+									{#if s.stopped}
+										<Menu.Item
+											onclick={() =>
+												act(
+													`/services/${s.id}/start`,
+													t('Starting {name}', { name: s.name }),
+													reload
+												)}
+										>
+											<Play />{t('Start')}
+										</Menu.Item>
+									{:else}
+										<Menu.Item
+											onclick={() =>
+												act(
+													`/services/${s.id}/stop`,
+													t('Stopping {name}', { name: s.name }),
+													reload
+												)}
+										>
+											<Square />{t('Stop')}
+										</Menu.Item>
+									{/if}
+								</Menu.Group>
+								<Menu.Separator />
+								<Menu.Item
+									variant="destructive"
+									onclick={() => remove(`/services/${s.id}`, s.name, reload)}
+								>
+									<Trash2 />{t('Delete')}
+								</Menu.Item>
+			{/snippet}
+			<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+			<li {...props} class="rounded-xl border bg-card p-4">
 				<div class="flex flex-wrap items-start gap-3">
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -162,58 +216,7 @@
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								<DropdownMenu.Group>
-									<DropdownMenu.Item onclick={() => edit(s)}>
-										<Pencil />{t('Edit')}
-									</DropdownMenu.Item>
-									{#if running(s)}
-										<DropdownMenu.Item onclick={() => onshell(s.name, running(s)!.id)}>
-											<SquareTerminal />{t('Terminal')}
-										</DropdownMenu.Item>
-									{/if}
-									<DropdownMenu.Item
-										onclick={() =>
-											act(
-												`/services/${s.id}/restart`,
-												t('Restarting {name}', { name: s.name }),
-												reload
-											)}
-									>
-										<RotateCw />{t('Restart')}
-									</DropdownMenu.Item>
-									{#if s.stopped}
-										<DropdownMenu.Item
-											onclick={() =>
-												act(
-													`/services/${s.id}/start`,
-													t('Starting {name}', { name: s.name }),
-													reload
-												)}
-										>
-											<Play />{t('Start')}
-										</DropdownMenu.Item>
-									{:else}
-										<DropdownMenu.Item
-											onclick={() =>
-												act(
-													`/services/${s.id}/stop`,
-													t('Stopping {name}', { name: s.name }),
-													reload
-												)}
-										>
-											<Square />{t('Stop')}
-										</DropdownMenu.Item>
-									{/if}
-								</DropdownMenu.Group>
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item
-									variant="destructive"
-									onclick={() => remove(`/services/${s.id}`, s.name, reload)}
-								>
-									<Trash2 />{t('Delete')}
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
+							<DropdownMenu.Content align="end">{@render menu(DropdownMenu)}</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					{/if}
 				</div>
@@ -299,6 +302,9 @@
 				<RolloutNote rollout={s.status.rollout} />
 				<EventsSection path={`/services/${s.id}/events`} />
 			</li>
+			{/snippet}</ContextMenu.Trigger>
+			{#if can('edit')}<ContextMenu.Content>{@render menu(ContextMenu)}</ContextMenu.Content>{/if}
+			</ContextMenu.Root>
 		{/each}
 	</ul>
 {/if}

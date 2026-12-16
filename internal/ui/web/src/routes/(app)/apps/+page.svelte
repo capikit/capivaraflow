@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2 } from '@lucide/svelte';
+	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -14,6 +14,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -57,6 +58,16 @@
 			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
 		}
 	}
+	async function setAccess(a: App, to: string) {
+		if (to === a.access) return;
+		try {
+			await api.put(wsPath(`/apps/${a.id}`), { ...a, access: to });
+			toast.success(t(to === 'restricted' ? 'app.access.changed.restricted' : 'Saved'));
+			load();
+		} catch (err) {
+			toast.error(err instanceof ApiError ? err.message : t('error.generic'));
+		}
+	}
 	const blocks = (a: App) => a.pages.reduce((n, p) => n + (p.sections ?? []).reduce((m, s) => m + s.blocks.length, 0), 0);
 </script>
 
@@ -94,6 +105,36 @@
 					</Empty.Content>{/if}
 			</Empty.Root>
 		{:else}
+			<!-- One menu, from the "…" button and from a right click on the row. -->
+			{#snippet menu(a: App, Menu: typeof DropdownMenu | typeof ContextMenu)}
+				<Menu.Group>
+					<Menu.Item onSelect={() => window.open(`/apps/${a.id}`, '_blank', 'noopener')}>
+						<ExternalLink />{t('Open app')}
+					</Menu.Item>
+					{#if can('edit')}<Menu.Item onSelect={() => goto(`/apps/${a.id}/edit`)}>
+							<Pencil />{t('Edit')}
+						</Menu.Item>{/if}
+				</Menu.Group>
+				{#if can('edit')}
+					<Menu.Separator />
+					<Menu.Sub>
+						<Menu.SubTrigger><Users />{t('Who can open it')}</Menu.SubTrigger>
+						<Menu.SubContent class="w-56">
+							<Menu.RadioGroup value={a.access} onValueChange={(v) => setAccess(a, v)}>
+								<Menu.RadioItem value="internal">{t('Members only')}</Menu.RadioItem>
+								<Menu.RadioItem value="restricted">{t('Personal links')}</Menu.RadioItem>
+								<Menu.RadioItem value="public">{t('Anyone with the link')}</Menu.RadioItem>
+							</Menu.RadioGroup>
+						</Menu.SubContent>
+					</Menu.Sub>
+					<Menu.Separator />
+					<Menu.Group>
+						<Menu.Item variant="destructive" onSelect={() => remove(a)}>
+							<Trash2 />{t('Delete')}
+						</Menu.Item>
+					</Menu.Group>
+				{/if}
+			{/snippet}
 			<Item.Group class="mt-6 gap-2">
 				{#each list as a (a.id)}
 					<ContextMenu.Root>
@@ -136,30 +177,19 @@
 											>
 												<Pencil data-icon="inline-start" />{t('Edit')}
 											</a>{/if}
+										<DropdownMenu.Root>
+											<DropdownMenu.Trigger>
+												{#snippet child({ props })}
+													<Button {...props} variant="ghost" size="icon-sm" aria-label={t('More actions')}><Ellipsis /></Button>
+												{/snippet}
+											</DropdownMenu.Trigger>
+											<DropdownMenu.Content align="end" class="w-52">{@render menu(a, DropdownMenu)}</DropdownMenu.Content>
+										</DropdownMenu.Root>
 									</Item.Actions>
 								</Item.Root>
 							{/snippet}
 						</ContextMenu.Trigger>
-						<ContextMenu.Content class="w-52">
-							<ContextMenu.Group>
-								<ContextMenu.Item
-									onSelect={() => window.open(`/apps/${a.id}`, '_blank', 'noopener')}
-								>
-									<ExternalLink />{t('Open app')}
-								</ContextMenu.Item>
-								{#if can('edit')}<ContextMenu.Item onSelect={() => goto(`/apps/${a.id}/edit`)}>
-										<Pencil />{t('Edit')}
-									</ContextMenu.Item>{/if}
-							</ContextMenu.Group>
-							{#if can('edit')}
-								<ContextMenu.Separator />
-								<ContextMenu.Group>
-									<ContextMenu.Item variant="destructive" onSelect={() => remove(a)}>
-										<Trash2 />{t('Delete')}
-									</ContextMenu.Item>
-								</ContextMenu.Group>
-							{/if}
-						</ContextMenu.Content>
+						<ContextMenu.Content class="w-52">{@render menu(a, ContextMenu)}</ContextMenu.Content>
 					</ContextMenu.Root>
 				{/each}
 			</Item.Group>

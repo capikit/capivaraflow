@@ -11,7 +11,8 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { History } from '@lucide/svelte';
+	import { History, Eye, Workflow, Copy } from '@lucide/svelte';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { page as route } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { can } from '#lib/session.svelte.js';
@@ -131,7 +132,8 @@
 					</Table.Header>
 					<Table.Body>
 						{#each list as e (e.id)}
-							<Table.Row class="relative">
+							<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+							<Table.Row {...props} class="relative">
 								<Table.Cell class="px-4 font-medium">
 									<a
 										href="/workflow/{e.workflowId}?execution={e.id}"
@@ -163,6 +165,16 @@
 									{took(e)}
 								</Table.Cell>
 							</Table.Row>
+							{/snippet}</ContextMenu.Trigger>
+							<ContextMenu.Content class="w-56">
+								<ContextMenu.Item onSelect={() => goto(`/workflow/${e.workflowId}?execution=${e.id}`)}><Eye />{t('Open this run')}</ContextMenu.Item>
+								<ContextMenu.Item onSelect={() => goto(`/workflow/${e.workflowId}`)}><Workflow />{t('Open the workflow')}</ContextMenu.Item>
+								{#if e.error}
+									<ContextMenu.Separator />
+									<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(e.error ?? '')}><Copy />{t('Copy the error')}</ContextMenu.Item>
+								{/if}
+							</ContextMenu.Content>
+							</ContextMenu.Root>
 						{/each}
 					</Table.Body>
 				</Table.Root>

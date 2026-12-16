@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Box, Play, ScrollText, Square, SquareTerminal, Trash2 } from '@lucide/svelte';
+	import { Box, Copy, Play, ScrollText, Square, SquareTerminal, Trash2 } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import type { ContainerInfo, ContainerUsage, UsageReport } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
@@ -189,7 +190,8 @@
 			<Table.Body>
 				{#each containers as c (c.id)}
 					{@const st = state(c)}
-					<Table.Row>
+					<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+					<Table.Row {...props}>
 						<Table.Cell class="px-4 font-medium">
 							{c.name}
 							{#if c.ports?.length}
@@ -225,6 +227,30 @@
 						</Table.Cell>
 						<Table.Cell class="pr-4 text-right whitespace-nowrap">{@render actions(c)}</Table.Cell>
 					</Table.Row>
+					{/snippet}</ContextMenu.Trigger>
+					<ContextMenu.Content class="w-52">
+						<ContextMenu.Item onSelect={() => onlogs(c.name, `/containers/${c.id}/logs`)}><ScrollText />{t('Logs')}</ContextMenu.Item>
+						{#if can('edit') && c.state === 'running'}
+							<ContextMenu.Item onSelect={() => onshell(c.name, c.id)}><SquareTerminal />{t('Terminal')}</ContextMenu.Item>
+						{/if}
+						<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(c.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
+						{#if can('edit') && !managed(c)}
+							<ContextMenu.Separator />
+							{#if c.state === 'running'}
+								<ContextMenu.Item onSelect={() => act(`/containers/${c.id}/stop`, t('Stopping {name}', { name: c.name }), reload)}>
+									<Square />{t('Stop')}
+								</ContextMenu.Item>
+							{:else}
+								<ContextMenu.Item onSelect={() => act(`/containers/${c.id}/start`, t('Starting {name}', { name: c.name }), reload)}>
+									<Play />{t('Start')}
+								</ContextMenu.Item>
+							{/if}
+							<ContextMenu.Item variant="destructive" onSelect={() => remove(`/containers/${c.id}`, c.name, reload)}>
+								<Trash2 />{t('Delete')}
+							</ContextMenu.Item>
+						{/if}
+					</ContextMenu.Content>
+					</ContextMenu.Root>
 				{/each}
 			</Table.Body>
 		</Table.Root>

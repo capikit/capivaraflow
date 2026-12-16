@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Eraser, Layers } from '@lucide/svelte';
+	import { Copy, Eraser, Layers } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
@@ -8,6 +8,7 @@
 	import type { ImageBuild, ImageInfo, ParamOption, PruneResult } from '#lib/types.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -93,7 +94,8 @@
 			</Table.Header>
 			<Table.Body>
 				{#each images as im (im.id)}
-					<Table.Row>
+					<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+					<Table.Row {...props}>
 						<Table.Cell class="px-4 font-mono text-xs">
 							{im.tags.join(', ') || im.id.slice(7, 19)}
 							{#if im.inUse}
@@ -108,6 +110,11 @@
 						</Table.Cell>
 						<Table.Cell class="pr-4 text-muted-foreground">{relTime(im.created)}</Table.Cell>
 					</Table.Row>
+					{/snippet}</ContextMenu.Trigger>
+					<ContextMenu.Content class="w-52">
+						<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(im.tags[0] ?? im.id)}><Copy />{t('Copy name')}</ContextMenu.Item>
+					</ContextMenu.Content>
+					</ContextMenu.Root>
 				{/each}
 			</Table.Body>
 		</Table.Root>

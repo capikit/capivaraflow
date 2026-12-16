@@ -18,6 +18,7 @@
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
@@ -95,7 +96,29 @@
 	<Item.Group class="rounded-xl border bg-card">
 		{#each jobs as j, i (j.id)}
 			{#if i > 0}<Item.Separator />{/if}
-			<Item.Root class="flex-wrap">
+			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
+								<Menu.Group>
+									<Menu.Item onclick={() => edit(j)}>
+										<Pencil />{t('Edit')}
+									</Menu.Item>
+									{#if j.schedule}
+										<Menu.Item onclick={() => togglePause(j)}>
+											{#if j.paused}<Play />{t('Resume schedule')}{:else}<Pause />{t(
+													'Pause schedule'
+												)}{/if}
+										</Menu.Item>
+									{/if}
+								</Menu.Group>
+								<Menu.Separator />
+								<Menu.Item
+									variant="destructive"
+									onclick={() => remove(`/jobs/${j.id}`, j.name, reload)}
+								>
+									<Trash2 />{t('Delete')}
+								</Menu.Item>
+			{/snippet}
+			<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+			<Item.Root {...props} class="flex-wrap">
 				<Item.Content class="min-w-0 basis-full sm:basis-0">
 					<Item.Title class="flex-wrap">
 						{j.name}
@@ -141,31 +164,14 @@
 									</Button>
 								{/snippet}
 							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								<DropdownMenu.Group>
-									<DropdownMenu.Item onclick={() => edit(j)}>
-										<Pencil />{t('Edit')}
-									</DropdownMenu.Item>
-									{#if j.schedule}
-										<DropdownMenu.Item onclick={() => togglePause(j)}>
-											{#if j.paused}<Play />{t('Resume schedule')}{:else}<Pause />{t(
-													'Pause schedule'
-												)}{/if}
-										</DropdownMenu.Item>
-									{/if}
-								</DropdownMenu.Group>
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item
-									variant="destructive"
-									onclick={() => remove(`/jobs/${j.id}`, j.name, reload)}
-								>
-									<Trash2 />{t('Delete')}
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
+							<DropdownMenu.Content align="end">{@render menu(DropdownMenu)}</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					{/if}
 				</Item.Actions>
 			</Item.Root>
+			{/snippet}</ContextMenu.Trigger>
+			{#if can('edit')}<ContextMenu.Content>{@render menu(ContextMenu)}</ContextMenu.Content>{/if}
+			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
 {/if}

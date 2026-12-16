@@ -458,7 +458,7 @@ func lowCodeAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "apps",
 		Aliases: []string{"app"},
-		Short:   "List low-code apps; print one as YAML or delete it",
+		Short:   "List low-code apps; print one as YAML, change who can open it or delete it",
 		Long: `Apps are pages of blocks bound to the workspace's tables and workflows,
 served at /apps/ID (a route gives one a public address). Create or change one with an "app:" file and
 capi ctl apply (see: capi ctl explain app). Infrastructure applications
@@ -496,7 +496,32 @@ capi ctl apply (see: capi ctl explain app). Infrastructure applications
 		},
 	}
 	rm.Flags().BoolVar(&yes, "yes", false, "do not ask")
-	cmd.AddCommand(appLinksCmd())
+	access := &cobra.Command{
+		Use:   "access SLUG internal|restricted|public",
+		Short: "Change who can open an app",
+		Long: `internal: members of the workspace, signed in. restricted: whoever holds a
+personal link (capi ctl apps links). public: anyone with the address.`,
+		Example: `  capi ctl apps access prices public`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			path := c.ws("/apps/" + url.PathEscape(args[0]))
+			var a map[string]any
+			if err := c.Do(cmd.Context(), "GET", path, nil, &a); err != nil {
+				return err
+			}
+			a["access"] = args[1]
+			if err := c.Do(cmd.Context(), "PUT", path, a, nil); err != nil {
+				return err
+			}
+			fmt.Printf("App %q is now %s.\n", args[0], args[1])
+			return nil
+		},
+	}
+	cmd.AddCommand(appLinksCmd(), access)
 	cmd.AddCommand(&cobra.Command{
 		Use:     "get SLUG",
 		Short:   "Print an app as a YAML file (the format apply takes)",

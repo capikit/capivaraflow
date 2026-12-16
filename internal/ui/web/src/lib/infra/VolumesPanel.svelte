@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { HardDrive, Trash2 } from '@lucide/svelte';
+	import { HardDrive, Trash2, Copy } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { VolumeView } from '#lib/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -40,7 +41,8 @@
 	<Item.Group class="rounded-xl border bg-card">
 		{#each volumes as v, i (v.name)}
 			{#if i > 0}<Item.Separator />{/if}
-			<Item.Root>
+			<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
+			<Item.Root {...props}>
 				<Item.Media variant="icon"><HardDrive /></Item.Media>
 				<Item.Content class="min-w-0">
 					<Item.Title>
@@ -81,6 +83,21 @@
 					</Item.Actions>
 				{/if}
 			</Item.Root>
+			{/snippet}</ContextMenu.Trigger>
+			<ContextMenu.Content class="w-52">
+				<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(v.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
+				{#if can('edit')}
+					<ContextMenu.Separator />
+					<ContextMenu.Item
+						variant="destructive"
+						disabled={v.usedBy.length > 0}
+						onSelect={() => remove(`/volumes/${encodeURIComponent(v.name)}`, v.name, reload, t('infra.volume.delete.body'))}
+					>
+						<Trash2 />{t('Delete')}
+					</ContextMenu.Item>
+				{/if}
+			</ContextMenu.Content>
+			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
 {/if}
