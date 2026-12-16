@@ -2,10 +2,12 @@ package native
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -44,14 +46,15 @@ func httpRequest() nodes.Node {
 			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 60, NoExpr: true},
 			concurrencyParam(),
 		},
-		AgentHints: `Runs once per input item. JSON responses: an object becomes one item; an array becomes one item per element when splitArray=true. Text responses become {"data": "..."}. asFile=true puts the body in a file object at "file" ({fileName, mimeType, size, data Base64}; see Read a file) for downloads. Example: {"method":"POST","url":"https://api.example.com/x","bodyType":"json","json":"{\"id\": {{ $json.id }}}"}. For auth, set the node "credential" to a credential id of type httpBearer/httpHeader/httpBasic/httpQuery (ask the user to create it with request_credential). Never put secrets in params.`,
+		AgentHints: `Runs once per input item. JSON responses: an object becomes one item; an array becomes one item per element when splitArray=true. Text responses become {"data": "..."}. asFile=true puts the body in a file object at "file" ({fileName, mimeType, size, data Base64}; see Read a file) for downloads. Example: {"method":"POST","url":"https://api.example.com/x","bodyType":"json","json":"{\"id\": {{ $json.id }}}"}. For auth, set the node "credential" to a credential id of type httpBearer/httpHeader/httpBasic/httpQuery (ask the user to create it with request_credential). Never put secrets in params. An application of the workspace is reached by its name as the host, e.g. "http://myapp:8080/health" (no domain needed, the port is the one it listens on inside its container).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		credType, cred, err := c.Credential()
 		if err != nil {
 			return nil, err
 		}
 		timeout := intParam(c, "timeout", 60)
-		client := &http.Client{Timeout: time.Duration(timeout) * time.Second}
+		client := &http.Client{Timeout: time.Duration(timeout) * time.Second, Transport: dialTransport(c.Dial)}
+		defer client.CloseIdleConnections()
 		split, _ := c.Bool("splitArray", 0)
 		full, _ := c.Bool("fullResponse", 0)
 		never, _ := c.Bool("neverError", 0)
@@ -249,4 +252,20 @@ func downloadName(resp *http.Response, u *url.URL) string {
 		return b
 	}
 	return "download"
+}
+
+// dialTransport is the default transport with connections opened by dial
+// (nodes.Context.Dial), so a host that names an application of the
+// workspace reaches it. Such a single-label name skips any proxy, which
+// could not resolve it; other hosts keep the environment's proxy and TLS.
+func dialTransport(dial func(ctx context.Context, addr string) (net.Conn, error)) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) { return dial(ctx, addr) }
+	t.Proxy = func(r *http.Request) (*url.URL, error) {
+		if h := r.URL.Hostname(); h != "" && !strings.Contains(h, ".") && net.ParseIP(h) == nil {
+			return nil, nil
+		}
+		return http.ProxyFromEnvironment(r)
+	}
+	return t
 }
