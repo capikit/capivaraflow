@@ -39,8 +39,7 @@ func speechNode() nodes.Node {
 				{Value: "openai", Label: "Speech API (/audio/speech)"}, {Value: "elevenlabs", Label: "ElevenLabs"}},
 				Description: "The /audio/speech form is spoken by many services, including ones you run yourself as an application."},
 			{Name: "url", Label: "Service address", Type: nodes.TString, Placeholder: "http://voice:8000/v1",
-				ShowIf:      map[string][]string{"engine": {"openai"}},
-				Description: "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses https://api.openai.com/v1."},
+				Description: "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses the hosted service (api.openai.com or api.elevenlabs.io)."},
 			{Name: "voice", Label: "Voice", Type: nodes.TString, Placeholder: "alloy"},
 			{Name: "model", Label: "Model", Type: nodes.TString, Description: "Empty uses the service's default."},
 			{Name: "speed", Label: "Speed", Type: nodes.TNumber, Default: 1, Description: "1 is normal."},
@@ -54,7 +53,7 @@ func speechNode() nodes.Node {
 		},
 		AgentHints: `Writes a WAV file to the volume and adds {"volume","path","fileName","mimeType","size","duration"} (duration in seconds) under "field" (default "audio") to each item; the audio itself never enters the items. ` +
 			`engine "openai" posts {model, input, voice, speed, response_format:"wav", ...options} to <url>/audio/speech: OpenAI, or a speech server run as an application of the workspace (url "http://<application>:<port>/v1"). ` +
-			`engine "elevenlabs" needs a Header auth connection (name xi-api-key) and a voice id. Keep one text per item (a sentence or a scene) so each gets its own file and duration, e.g. for media.video scenes.`,
+			`engine "elevenlabs" speaks ElevenLabs' text-to-speech form (needs a voice id): the hosted service with a Header auth connection (name xi-api-key), or a compatible server at "url" (its address up to /v1). Keep one text per item (a sentence or a scene) so each gets its own file and duration, e.g. for media.video scenes.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		credType, cred, err := c.Credential()
 		if err != nil {
@@ -83,7 +82,8 @@ func speechNode() nodes.Node {
 			var wav []byte
 			switch engine {
 			case "elevenlabs":
-				wav, err = elevenLabsSpeech(c.Ctx(), client, credType, cred, text, voice, model, speed, opts)
+				base, _ := c.String("url", i)
+				wav, err = elevenLabsSpeech(c.Ctx(), client, base, credType, cred, text, voice, model, speed, opts)
 			default:
 				base, _ := c.String("url", i)
 				wav, err = openAISpeech(c.Ctx(), client, base, credType, cred, text, voice, model, speed, opts)
@@ -211,12 +211,16 @@ func openAISpeech(ctx context.Context, client *http.Client, base, credType strin
 // elevenLabsBase is ElevenLabs' API; a variable so tests can point it at a fake.
 var elevenLabsBase = "https://api.elevenlabs.io/v1"
 
-func elevenLabsSpeech(ctx context.Context, client *http.Client, credType string, cred map[string]any, text, voice, model string, speed float64, opts map[string]any) ([]byte, error) {
+func elevenLabsSpeech(ctx context.Context, client *http.Client, base, credType string, cred map[string]any, text, voice, model string, speed float64, opts map[string]any) ([]byte, error) {
 	if voice == "" {
 		return nil, errors.New("set the voice id")
 	}
-	if credType == "" {
-		return nil, errors.New("ElevenLabs needs a Header auth connection (name xi-api-key)")
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" {
+		base = elevenLabsBase
+		if credType == "" {
+			return nil, errors.New("ElevenLabs needs a Header auth connection (name xi-api-key)")
+		}
 	}
 	body := map[string]any{"text": text}
 	if model != "" {
@@ -229,7 +233,7 @@ func elevenLabsSpeech(ctx context.Context, client *http.Client, credType string,
 		body[k] = v
 	}
 	const rate = 24000
-	pcm, err := postAudio(ctx, client, elevenLabsBase+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=pcm_"+strconv.Itoa(rate), body, credType, cred)
+	pcm, err := postAudio(ctx, client, base+"/text-to-speech/"+url.PathEscape(voice)+"?output_format=pcm_"+strconv.Itoa(rate), body, credType, cred)
 	if err != nil {
 		return nil, err
 	}
