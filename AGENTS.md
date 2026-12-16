@@ -47,6 +47,15 @@ is an integration reached through a Docker host connection. The vision and how e
 
 ## Hard rules
 
+- **Nothing is committed straight to `main`.** Work on a branch (`feat/...`, `fix/...`,
+  `chore/...`), open a pull request so CI runs, and try the change on a development
+  server (never on production). Merge into `main` only when a block that makes sense to
+  the people using it is done and tested. **The merge is the release**: when the `VERSION`
+  file on `main` holds a version not yet published, CI publishes it. Raise `VERSION` in
+  the branch that completes a release; a merge that leaves it alone publishes nothing.
+  Group changes: several small commits, few releases (production restarts on each
+  update). Production is updated only from a published release.
+
 - **Conventional Commits, in English**:
   - format: `type(scope): summary`;
   - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
@@ -113,7 +122,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen) ./dist/capivaraflow serve` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
-| Publish a release | push a `vX.Y.Z` tag; `.github/workflows/release.yml` builds and publishes it |
+| Publish a release | raise `VERSION` in the branch and merge it into `main`; `.github/workflows/release.yml` builds and publishes it |
 
 The frontend uses **bun**. Before committing, run at least `go test ./...` and
 `bun run check` when the UI changed.
@@ -161,7 +170,7 @@ internal/update         release checks and verified self-update (GitHub releases
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi service install`
 internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
-.github/workflows       CI (tests on every push/PR) and releases (Linux amd64/arm64 binaries on v* tags)
+.github/workflows       CI (tests on pull requests and on main) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
 docs/                   documentation for humans and agents
 ```
 
