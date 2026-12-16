@@ -583,7 +583,7 @@
 	text-underline-offset: 3px;
 }
 .code-editor .cm-minimap-gutter {
-	background: color-mix(in oklch, var(--muted) 40%, var(--background));
+	background: color-mix(in srgb, var(--muted) 40%, var(--background));
 	border-left: 1px solid var(--border);
 }
 /* A code field in a form has its own frame; the editor inside goes without. */
