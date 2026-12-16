@@ -47,7 +47,7 @@ func All() []nodes.Node {
 	return append(append([]nodes.Node{
 		httpRequest(), llmNode(), sshCommand(),
 		aiClassify(), aiExtract(), aiSentiment(), aiSummarize(), aiTranslate(), aiAgent(),
-		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(), emailRead(), emailTrigger(), redisRun(),
+		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(), emailRead(), emailTrigger(), redisRun(), mongoRun(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(), jobNode(), gitFetch(), imageBuild(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
@@ -113,6 +113,11 @@ func Credentials() []nodes.CredentialType {
 			{Name: "database", Label: "Database number", Type: nodes.TNumber, Default: 0},
 			{Name: "tls", Label: "Use TLS", Type: nodes.TBoolean, Default: false},
 		}, Secret: []string{"password"}},
+		{Name: "mongodb", DisplayName: "MongoDB", Icon: "database", Fields: []nodes.ParamSpec{
+			{Name: "uri", Label: "Connection address", Type: nodes.TString, Secret: true, Required: true, Placeholder: "mongodb+srv://user:password@cluster.example.net",
+				Description: "The address the database gives for applications, with the user and password in it."},
+			{Name: "database", Label: "Database", Type: nodes.TString, Required: true},
+		}, Secret: []string{"uri"}},
 		{Name: "jenkins", DisplayName: "Jenkins", Icon: "hammer", Fields: []nodes.ParamSpec{
 			s("url", "Jenkins URL"), s("username", "Username"), secret("apiToken", "API token")}, Secret: []string{"apiToken"}},
 		{Name: "awx", DisplayName: "AWX / Ansible Automation Platform", Icon: "workflow", Fields: []nodes.ParamSpec{

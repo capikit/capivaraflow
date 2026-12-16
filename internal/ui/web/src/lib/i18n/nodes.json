@@ -3510,5 +3510,89 @@
   "Use TLS": [
     "Usar TLS",
     "Usar TLS"
+  ],
+  "Finds, adds, changes or deletes documents of a collection on your MongoDB server.": [
+    "Busca, adiciona, altera ou apaga documentos de uma coleção no seu servidor MongoDB.",
+    "Busca, añade, cambia o borra documentos de una colección en tu servidor MongoDB."
+  ],
+  "MongoDB: read or write": [
+    "MongoDB: ler ou gravar",
+    "MongoDB: leer o escribir"
+  ],
+  "Collection": [
+    "Coleção",
+    "Colección"
+  ],
+  "One object or a list of objects.": [
+    "Um objeto ou uma lista de objetos.",
+    "Un objeto o una lista de objetos."
+  ],
+  "Documents": [
+    "Documentos",
+    "Documentos"
+  ],
+  "Which documents; empty means all of them.": [
+    "Quais documentos; vazio significa todos.",
+    "Qué documentos; vacío significa todos."
+  ],
+  "Off changes or deletes only the first one.": [
+    "Desligado altera ou apaga só o primeiro.",
+    "Apagado cambia o borra solo el primero."
+  ],
+  "Every document that matches": [
+    "Todos os documentos que combinam",
+    "Todos los documentos que coinciden"
+  ],
+  "Run a pipeline": [
+    "Rodar um pipeline",
+    "Ejecutar un pipeline"
+  ],
+  "Count documents": [
+    "Contar documentos",
+    "Contar documentos"
+  ],
+  "Delete documents": [
+    "Apagar documentos",
+    "Borrar documentos"
+  ],
+  "Find documents": [
+    "Buscar documentos",
+    "Buscar documentos"
+  ],
+  "Add documents": [
+    "Adicionar documentos",
+    "Añadir documentos"
+  ],
+  "Change documents": [
+    "Alterar documentos",
+    "Cambiar documentos"
+  ],
+  "Pipeline": [
+    "Pipeline",
+    "Pipeline"
+  ],
+  "An object of fields to set, or MongoDB update operators.": [
+    "Um objeto com os campos a definir, ou operadores de atualização do MongoDB.",
+    "Un objeto con los campos a definir, u operadores de actualización de MongoDB."
+  ],
+  "Change": [
+    "Alteração",
+    "Cambio"
+  ],
+  "Add it when nothing matches": [
+    "Adicionar quando nada combinar",
+    "Añadirlo cuando nada coincida"
+  ],
+  "Connection address": [
+    "Endereço de conexão",
+    "Dirección de conexión"
+  ],
+  "The address the database gives for applications, with the user and password in it.": [
+    "O endereço que o banco fornece para aplicações, com usuário e senha nele.",
+    "La dirección que la base da para aplicaciones, con el usuario y la contraseña."
+  ],
+  "Database": [
+    "Banco de dados",
+    "Base de datos"
   ]
 }
