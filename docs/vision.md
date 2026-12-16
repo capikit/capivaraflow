@@ -19,6 +19,26 @@ infrastructure: the AI only assembles workflows from blocks that already work.
 This page records *how* we intend to build each pillar. Nothing below
 the "Today" section exists yet. The decisions taken are listed at the end.
 
+## Long-term direction
+
+The owner's goal (2026-12-16) is for capivaraflow to mature into the one platform where
+systems and automations are built and run in production, with the AI as helper. Over
+time it should cover, with its own design and code (ideas only, permissive licenses):
+
+| Area | Work it should take over | Comparable tools (ideas only) |
+|---|---|---|
+| Runtime | containers, images, networks, scheduling across machines | Docker, Podman, Kubernetes |
+| Automation | workflows and integrations | n8n |
+| Delivery | builds, tests, releases, deployments from git | Jenkins, CI/CD services |
+| Configuration | bringing hosts to a described state | Ansible |
+| Editing | a full code editor inside the platform (Monaco, MIT), with the assistant | VS Code, Neovim |
+| Observability | metrics, logs, dashboards and alerts for everything it runs | Prometheus, Grafana |
+| Security | collecting and correlating security events, alerts | SIEM tools |
+
+None of this is promised for a date; each area becomes roadmap steps when it is
+picked. Designs taken now should leave room for it (for example: one store for
+metrics, logs and events; the container engine usable from a short-lived local server).
+
 ## Principles shared by all pillars
 
 1. **One engine, one canvas, one assistant.** Every pillar is expressed as graphs of
