@@ -142,20 +142,38 @@ Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
   in-flight requests are not recorded twice.
 - The history covers the open session only.
 
-**Code editor**: `CodeEditor.svelte` wraps CodeMirror 6 (MIT). It provides:
-- line numbers, folding, bracket matching, search and history;
-- highlighting for JavaScript, Python, Go, PHP, Ruby, Shell, SQL and JSON (a runtime
-  says which with `Editor` in `script/runtimes.go`), and JSON syntax checking;
-- several cursors (Ctrl+click, Alt+drag for a column, Ctrl+D for the next occurrence);
-- completion of the Code node's globals before the language's own;
-- `insert`, `mark` (problems on lines), `goto` and `commit` for whoever embeds it;
-- theme-aware colours from `layout.css` (`.code-editor`, lezer `tok-*` classes).
+**Code editor**: one editor for every place that holds code or a file's text. It is
+three layers, each usable alone:
 
-Code parameters use it inline; the expand button opens `CodeStudio.svelte`, a small
-IDE in a dialog: a file tab and toolbar (wrap, text size, shortcuts, Run), the data
-that reaches the step on the left (`DataTree`: a folding tree of the item, with a
-switcher between items; click a field to write its access expression in
-the step's language), the last run below (Output, Logs, Problems) and a status bar.
+- `CodeEditor.svelte`, the engine, wraps CodeMirror 6 (MIT): line numbers, folding,
+  bracket matching, history, several cursors (Ctrl+click, Alt+drag for a column, Ctrl+D
+  for the next occurrence), the find and replace bar, go to line, indentation guides
+  (`code/guides.ts`), optional spaces-and-tabs marks and a minimap
+  (`@replit/codemirror-minimap`, MIT). `run(command)` carries out a named command
+  (`EditorCommand`: comment, format, move or copy a line, change case, sort lines, next
+  problem…); `onproblems` reports what the checks as you type found; `insert`, `mark`,
+  `goto`, `text`, `replace` and `commit` are for whoever embeds it. Its own texts
+  follow the panel's language (`code/phrases.ts`), its colours the theme
+  (`.code-editor` in `layout.css`, lezer `tok-*` classes).
+- `code/languages.ts` is the list of languages: highlighting, suggestions (the Code
+  step's globals come before the language's own), the indentation each is written with,
+  and `detect(filename)`. JSON and YAML are parsed as you type (`yaml`, ISC) and their
+  errors land on the line. A runtime says which language it edits with `Editor` in
+  `script/runtimes.go`.
+- `CodeField.svelte` is the editor inside a form: a strip with the language, the first
+  error, and find, format and "open in full editor". `ParamField` renders every `code`
+  and `json` parameter with it (steps, connections, infrastructure forms), and the row
+  editor of the Data page its JSON columns. A field that holds a file names the sibling
+  field with its path (`filenameFrom`), which picks the language.
+- `CodeStudio.svelte` is the full window: a menu bar (File, Edit, Selection, View, Go),
+  a command palette (F1 or Ctrl+Shift+P) and the shortcuts list, all drawn from the
+  one table in `code/commands.ts`; the data that reaches the step on the left
+  (`DataTree`: click a field to write its access expression in the step's language);
+  a panel below (Output and Logs of the last run, and Problems, which is there for any
+  code); and a status bar whose parts act: the position opens go to line, the counts
+  open Problems, the indentation and (for plain text) the language can be chosen.
+  File has open from disk, download, copy and discard changes.
+
 Run (Ctrl+Enter) is the step's own test run: `NodeInspector` passes a `StudioContext`
 (`input`, `run`, `running`, `onrun`) through `ParamField`, so the window has no
 execution logic of its own; without it (a code field elsewhere) it is just the

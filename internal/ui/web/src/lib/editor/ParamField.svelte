@@ -6,8 +6,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ParamSpec } from '#lib/types.js';
 	import Self from './ParamField.svelte';
-	import CodeEditor from './CodeEditor.svelte';
-	import CodeStudio, { type StudioContext } from './CodeStudio.svelte';
+	import CodeField from './CodeField.svelte';
+	import type { StudioContext } from './CodeStudio.svelte';
 	import WorkflowPicker from '#lib/workspace/WorkflowPicker.svelte';
 	import TablePicker from '#lib/workspace/TablePicker.svelte';
 	import MediaPicker from '#lib/media/MediaPicker.svelte';
@@ -25,6 +25,7 @@
 		compact = false,
 		language,
 		languageLabel,
+		filename,
 		studio
 	}: {
 		spec: ParamSpec;
@@ -34,6 +35,8 @@
 		compact?: boolean;
 		language?: string;
 		languageLabel?: string;
+		/** The file a code field holds, when it holds one. */
+		filename?: string;
 		/** Lets the code window run the step and show its data. */
 		studio?: StudioContext;
 	} = $props();
@@ -41,19 +44,6 @@
 	const lang = $derived(
 		language || spec.language || (spec.type === 'json' ? 'json' : 'javascript')
 	);
-	const langLabel: Record<string, string> = {
-		javascript: 'JavaScript',
-		python: 'Python',
-		json: 'JSON',
-		shell: 'Shell',
-		sql: 'SQL',
-		yaml: 'YAML',
-		dockerfile: 'Dockerfile',
-		go: 'Go',
-		ruby: 'Ruby',
-		php: 'PHP'
-	};
-	let expanded = $state(false);
 	function codeChange(v: string) {
 		if (spec.type === 'json') parseJSON(v);
 		else onchange(v);
@@ -138,40 +128,17 @@
 	{:else if spec.type === 'image'}
 		<MediaPicker id="p-{spec.name}" value={str} placeholder={spec.placeholder} onchange={(v) => onchange(v === '' ? undefined : v)} />
 	{:else if spec.type === 'code' || (spec.type === 'json' && !isExpr)}
-		<div class="group/code relative">
-			<CodeEditor
-				value={str}
-				language={lang}
-				{readonly}
-				placeholder={spec.placeholder}
-				class="max-h-80 [&_.cm-editor]:max-h-80 [&_.cm-scroller]:min-h-32"
-				onchange={codeChange}
-			/>
-			<Tip text={t('Open in full editor')}>
-				{#snippet trigger(tip)}<Button
-						{...tip}
-						variant="secondary"
-						size="icon-xs"
-						class="absolute top-1.5 right-1.5 opacity-70 transition-opacity hover:opacity-100 group-focus-within/code:opacity-100"
-						onclick={() => (expanded = true)}
-						aria-label={t('Open in full editor')}
-					>
-						<Maximize2 />
-					</Button>{/snippet}
-			</Tip>
-		</div>
-		{#if expanded}
-			<CodeStudio
-				bind:open={expanded}
-				title={spec.label}
-				value={str}
-				language={lang}
-				languageLabel={languageLabel ?? langLabel[lang] ?? lang}
-				{readonly}
-				{studio}
-				onchange={codeChange}
-			/>
-		{/if}
+		<CodeField
+			value={str}
+			language={lang}
+			{languageLabel}
+			{filename}
+			title={spec.label}
+			{readonly}
+			placeholder={spec.placeholder}
+			{studio}
+			onchange={codeChange}
+		/>
 	{:else if spec.type === 'json' || spec.multiline}
 		<Textarea
 			id="p-{spec.name}"
@@ -216,6 +183,7 @@
 								<Self
 									spec={f}
 									value={row[f.name]}
+									filename={f.filenameFrom ? String(row[f.filenameFrom] ?? '') : undefined}
 									{readonly}
 									onchange={(v) => setRow(i, f.name, v)}
 								/>

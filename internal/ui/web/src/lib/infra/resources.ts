@@ -925,6 +925,7 @@ function configSpecs(connections: ParamOption[]): ParamSpec[] {
 					label: 'Content',
 					type: 'code',
 					language: 'plain',
+					filenameFrom: 'path',
 					noExpr: true,
 					showIf: { source: ['text'] }
 				},

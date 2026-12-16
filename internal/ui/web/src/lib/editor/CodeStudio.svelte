@@ -13,19 +13,25 @@
 </script>
 
 <script lang="ts">
-	import { Play, WrapText, Minus, Plus, PanelLeft, PanelBottom, ChevronRight, ChevronLeft, CircleAlert, Keyboard, Braces } from '@lucide/svelte';
+	import { Play, ChevronRight, ChevronLeft, CircleAlert, TriangleAlert, Braces, Search, Check } from '@lucide/svelte';
+	import * as Menubar from '#lib/components/ui/menubar/index.js';
+	import * as Command from '#lib/components/ui/command/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { toast } from 'svelte-sonner';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { MediaQuery } from 'svelte/reactivity';
-	import * as Popover from '#lib/components/ui/popover/index.js';
-	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { untrack } from 'svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Kbd } from '#lib/components/ui/kbd/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { t, duration } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
-	import CodeEditor from './CodeEditor.svelte';
+	import CodeEditor, { type EditorCommand, type Problem } from './CodeEditor.svelte';
+	import { COMMANDS, MENUS, type Command as Cmd } from './code/commands.js';
+	import { LANGUAGES, language as langOf, type Indent } from './code/languages.js';
 	import DataTree from './DataTree.svelte';
 
 	// The code window: a small IDE around one piece of code. The file tab and
@@ -37,6 +43,7 @@
 		value,
 		language,
 		languageLabel,
+		filename,
 		readonly = false,
 		studio,
 		onchange
@@ -45,13 +52,14 @@
 		title: string;
 		value: string;
 		language: string;
-		languageLabel: string;
+		languageLabel?: string;
+		/** The file's own name, when the text is a file (it also names the download). */
+		filename?: string;
 		readonly?: boolean;
 		studio?: StudioContext;
 		onchange: (v: string) => void;
 	} = $props();
 
-	const FILES: Record<string, string> = { javascript: 'main.js', python: 'main.py', go: 'main.go', ruby: 'main.rb', php: 'main.php', shell: 'main.sh', sql: 'query.sql', json: 'data.json', yaml: 'file.yaml', dockerfile: 'Dockerfile' };
 	const KEY = 'capivaraflow.code';
 	const saved = (() => {
 		try {
@@ -60,17 +68,82 @@
 			return {};
 		}
 	})();
-	let size = $state<number>(saved.size ?? 13.5);
+	const SIZE = 13.5;
+	let size = $state<number>(saved.size ?? SIZE);
 	let wrap = $state<boolean>(saved.wrap ?? false);
 	let side = $state<boolean>(saved.side ?? true);
 	let bottom = $state<boolean>(saved.bottom ?? true);
-	$effect(() => localStorage.setItem(KEY, JSON.stringify({ size, wrap, side, bottom })));
+	let minimap = $state<boolean>(saved.minimap ?? true);
+	let whitespace = $state<boolean>(saved.whitespace ?? false);
+	let guides = $state<boolean>(saved.guides ?? true);
+	$effect(() => localStorage.setItem(KEY, JSON.stringify({ size, wrap, side, bottom, minimap, whitespace, guides })));
+
+	// Text with no language of its own (a file's content) can be read as any of them.
+	let picked = $state('');
+	const lang = $derived(language === 'plain' && picked ? picked : language);
+	const info = $derived(langOf(lang));
+	let indent = $state<Indent | undefined>();
+	const how = $derived(indent ?? info.indent);
+	const file = $derived(filename?.split('/').pop() || info.file);
+	// What the window opened with, for "Discard changes".
+	const original = untrack(() => value);
+	let problems = $state<Problem[]>([]);
+	let palette = $state(false);
+	let shortcuts = $state(false);
+	let picker: HTMLInputElement;
 
 	// The data column needs room beside the code; narrow screens go without it.
 	const roomy = new MediaQuery('min-width: 768px');
 	let editor = $state<ReturnType<typeof CodeEditor>>();
 	let cursor = $state({ line: 1, col: 1, selected: 0, lines: 1 });
 	let outTab = $state('output');
+
+	const toggles = $derived<Record<string, boolean>>({ wrap, minimap, whitespace, guides, side, bottom });
+	const usable = (c: Cmd) => !(c.edits && readonly) && !(c.studio && !studio);
+	async function exec(id: Cmd['id']) {
+		switch (id) {
+			case 'open': picker.click(); break;
+			case 'download': {
+				const a = document.createElement('a');
+				a.href = URL.createObjectURL(new Blob([editor?.text() ?? value], { type: 'text/plain' }));
+				a.download = file;
+				a.click();
+				URL.revokeObjectURL(a.href);
+				break;
+			}
+			case 'copyAll':
+				await navigator.clipboard.writeText(editor?.text() ?? value);
+				toast.success(t('Copied'));
+				break;
+			case 'discard': editor?.replace(original); break;
+			case 'close': open = false; break;
+			case 'palette': palette = true; break;
+			case 'shortcuts': shortcuts = true; break;
+			case 'wrap': wrap = !wrap; break;
+			case 'minimap': minimap = !minimap; break;
+			case 'whitespace': whitespace = !whitespace; break;
+			case 'guides': guides = !guides; break;
+			case 'side': side = !side; break;
+			case 'bottom': bottom = !bottom; break;
+			case 'larger': size = Math.min(22, size + 1); break;
+			case 'smaller': size = Math.max(10, size - 1); break;
+			case 'resetSize': size = SIZE; break;
+			case 'run': run(); break;
+			default:
+				if (editor?.run(id as EditorCommand) === false && id === 'format') toast.error(t('code.format.failed'));
+		}
+	}
+	async function openFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const f = input.files?.[0];
+		input.value = '';
+		if (!f) return;
+		if (f.size > 1024 * 1024) return void toast.error(t('code.open.tooBig'));
+		editor?.replace(await f.text());
+	}
+	// Opened from the palette or a menu, the command runs once that has closed
+	// and given the focus back.
+	const later = (id: Cmd['id']) => setTimeout(() => exec(id), 60);
 
 	function run() {
 		if (!studio || studio.running || readonly) return;
@@ -95,10 +168,19 @@
 	$effect(() => {
 		const p = problem;
 		if (!open || !editor) return;
-		editor.mark(p?.line ? [p] : []);
+		// Only touch the marks when a run put one there: clearing them otherwise
+		// would wipe what the checks as you type found.
+		if (p?.line) (editor.mark([{ line: p.line, message: p.message }]), (marked = true));
+		else if (marked) (editor.mark([]), (marked = false));
 		if (p) outTab = 'problems';
 		else if (result) outTab = 'output';
 	});
+
+	let marked = false;
+	// A failed run that names no line still belongs in the list.
+	const listed = $derived<Problem[]>([...(problem && !problem.line ? [{ line: 0, message: problem.message, severity: 'error' as const }] : []), ...problems]);
+	const errors = $derived(listed.filter((p) => p.severity === 'error').length);
+	const showBottom = $derived(bottom && (!!studio || listed.length > 0));
 
 	// Which of the input items the side panel shows.
 	let item = $state(0);
@@ -114,25 +196,7 @@
 		return path.join('.');
 	}
 	const pretty = (v: unknown) => JSON.stringify(v, null, 2);
-	const keys: [string, string][] = [
-		['Ctrl+Enter', 'Run'],
-		['Ctrl+S', 'Save now'],
-		['Ctrl+F', 'Find and replace'],
-		['Ctrl+/', 'Comment the line'],
-		['Ctrl+D', 'Select the next occurrence'],
-		['Ctrl+Click', 'Add a cursor'],
-		['Alt+↑ / ↓', 'Move the line'],
-		['Shift+Alt+↑ / ↓', 'Copy the line'],
-		['Ctrl+Space', 'Suggestions'],
-		['Ctrl+Shift+[ / ]', 'Fold and unfold']
-	];
 </script>
-
-{#snippet tool(label: string, Icon: any, onclick: () => void, on = false)}
-	<Tip text={label}>
-		{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" class={cn(on && 'bg-accent')} {onclick} aria-label={label} aria-pressed={on} {...tip}><Icon /></Button>{/snippet}
-	</Tip>
-{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="flex h-[92dvh] max-w-[min(1400px,97vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1400px,97vw)]" showCloseButton={false}>
@@ -141,39 +205,43 @@
 			<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
 		</Dialog.Header>
 
-		<!-- File tab and toolbar. -->
-		<div class="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 pr-2">
-			<div class="flex h-full items-center gap-2 border-r bg-background px-3.5 font-mono text-[12.5px]">
-				<span class="size-2 rounded-full bg-ring" aria-hidden="true"></span>
-				{FILES[language] ?? 'code.txt'}
-			</div>
-			<span class="hidden truncate px-2 text-xs text-muted-foreground sm:block">{title}</span>
-			<div class="ml-auto flex items-center gap-0.5">
-				{#if studio}
-					{@render tool(t('Input data'), PanelLeft, () => (side = !side), side)}
-					{@render tool(t('Result'), PanelBottom, () => (bottom = !bottom), bottom)}
-				{/if}
-				{@render tool(t('Wrap long lines'), WrapText, () => (wrap = !wrap), wrap)}
-				{@render tool(t('Smaller text'), Minus, () => (size = Math.max(11, size - 1)))}
-				{@render tool(t('Larger text'), Plus, () => (size = Math.min(20, size + 1)))}
-				<Popover.Root>
-					<Tip text={t('Keyboard shortcuts')}>
-						{#snippet trigger(tip)}<Popover.Trigger class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label={t('Keyboard shortcuts')} {...tip}><Keyboard /></Popover.Trigger>{/snippet}
-					</Tip>
-					<Popover.Content align="end" class="w-80">
-						<ul class="flex flex-col gap-1.5 text-sm">
-							{#each keys.filter(([k]) => studio || k !== 'Ctrl+Enter') as [k, label] (k)}
-								<li class="flex items-center justify-between gap-3"><span>{t(label)}</span><Kbd>{k}</Kbd></li>
+		<input bind:this={picker} type="file" class="hidden" onchange={openFile} tabindex="-1" aria-hidden="true" />
+		<!-- Menus, the file's tab and what is used most. -->
+		<div class="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 pr-2 pl-1">
+			<Menubar.Root class="h-8 border-0 bg-transparent p-0 shadow-none">
+				{#each MENUS as m (m.id)}
+					<Menubar.Menu>
+						<Menubar.Trigger class="px-2 text-[13px] font-normal">{t(m.label)}</Menubar.Trigger>
+						<Menubar.Content class="min-w-60">
+							{#each COMMANDS.filter((c) => c.menu === m.id && !(c.studio && !studio)) as c, i (c.id)}
+								{#if c.sep && i > 0}<Menubar.Separator />{/if}
+								{#if c.toggle}
+									<Menubar.CheckboxItem checked={toggles[c.id]} onCheckedChange={() => exec(c.id)}>{t(c.label)}</Menubar.CheckboxItem>
+								{:else}
+									<Menubar.Item disabled={!usable(c)} onSelect={() => later(c.id)}>
+										{t(c.label)}{#if c.keys}<Menubar.Shortcut>{c.keys}</Menubar.Shortcut>{/if}
+									</Menubar.Item>
+								{/if}
 							{/each}
-						</ul>
-					</Popover.Content>
-				</Popover.Root>
+						</Menubar.Content>
+					</Menubar.Menu>
+				{/each}
+			</Menubar.Root>
+			<div class="ml-1 hidden h-full items-center gap-2 border-x bg-background px-3.5 font-mono text-[12.5px] sm:flex">
+				<span class="size-2 rounded-full bg-ring" aria-hidden="true"></span>
+				{file}
+			</div>
+			<span class="hidden truncate px-2 text-xs text-muted-foreground lg:block">{title}</span>
+			<div class="ml-auto flex items-center gap-1">
+				<Button variant="outline" size="sm" class="hidden gap-2 text-muted-foreground md:flex" onclick={() => (palette = true)}>
+					<Search />{t('Commands')}<Kbd>F1</Kbd>
+				</Button>
 				{#if studio && !readonly}
-					<Button size="sm" class="ml-1.5" onclick={run} disabled={studio.running}>
+					<Button size="sm" onclick={run} disabled={studio.running}>
 						{#if studio.running}<Spinner data-icon="inline-start" />{:else}<Play data-icon="inline-start" />{/if}{t('Run')}
 					</Button>
 				{/if}
-				<Button variant="outline" size="sm" class="ml-1" onclick={() => (open = false)}>{t('Close')}</Button>
+				<Button variant="outline" size="sm" onclick={() => (open = false)}>{t('Close')}</Button>
 			</div>
 		</div>
 
@@ -215,9 +283,15 @@
 					<CodeEditor
 						bind:this={editor}
 						{value}
-						{language}
+						language={lang}
 						{readonly}
 						{wrap}
+						{indent}
+						{whitespace}
+						{guides}
+						minimap={minimap && roomy.current}
+						onproblems={(l) => (problems = l)}
+						onpalette={() => (palette = true)}
 						class="h-full rounded-none border-0 shadow-none! [&_.cm-editor]:h-full"
 						style="font-size: {size}px"
 						{onchange}
@@ -227,21 +301,23 @@
 				{/if}
 				</Resizable.Pane>
 
-				{#if studio && bottom}
+				{#if showBottom}
 					<Resizable.Handle withHandle />
 					<Resizable.Pane id="result" order={2} defaultSize={34} minSize={12} maxSize={75}>
 					<div class="flex h-full flex-col">
-						<Tabs.Root bind:value={outTab} class="flex min-h-0 flex-1 flex-col gap-0">
+						<Tabs.Root value={studio ? outTab : 'problems'} onValueChange={(v) => (outTab = v)} class="flex min-h-0 flex-1 flex-col gap-0">
 							<div class="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-2 py-1">
 								<Tabs.List class="h-7">
-									<Tabs.Trigger value="output" class="text-xs">{t('Output')}</Tabs.Trigger>
-									<Tabs.Trigger value="logs" class="text-xs">{t('Logs')}{#if logs.length}<span class="ml-1 tabular-nums text-muted-foreground">{logs.length}</span>{/if}</Tabs.Trigger>
+									{#if studio}
+										<Tabs.Trigger value="output" class="text-xs">{t('Output')}</Tabs.Trigger>
+										<Tabs.Trigger value="logs" class="text-xs">{t('Logs')}{#if logs.length}<span class="ml-1 tabular-nums text-muted-foreground">{logs.length}</span>{/if}</Tabs.Trigger>
+									{/if}
 									<Tabs.Trigger value="problems" class="text-xs">
-										{t('Problems')}{#if problem}<span class="ml-1 size-1.5 rounded-full bg-destructive"></span>{/if}
+										{t('Problems')}{#if listed.length}<span class="ml-1 tabular-nums text-muted-foreground">{listed.length}</span>{/if}
 									</Tabs.Trigger>
 								</Tabs.List>
 								<span class="ml-auto text-xs text-muted-foreground tabular-nums">
-									{#if studio.running}{t('Running…')}{:else if result}{t('status.' + result.status)} · {duration(result.durationMs)}{/if}
+									{#if studio?.running}{t('Running…')}{:else if result}{t('status.' + result.status)} · {duration(result.durationMs)}{/if}
 								</span>
 							</div>
 							<Tabs.Content value="output" class="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs">
@@ -264,18 +340,15 @@
 								{/each}
 							</Tabs.Content>
 							<Tabs.Content value="problems" class="min-h-0 flex-1 overflow-auto p-3 text-xs">
-								{#if problem}
-									<button
-										class="flex w-full items-start gap-2 rounded-md p-1.5 text-left hover:bg-accent"
-										onclick={() => problem.line && editor?.goto(problem.line)}
-									>
-										<CircleAlert class="mt-0.5 size-3.5 shrink-0 text-destructive" />
-										<span class="min-w-0 flex-1 font-mono whitespace-pre-wrap break-words">{problem.message}</span>
-										{#if problem.line}<span class="flex shrink-0 items-center text-muted-foreground">{t('Line {n}', { n: problem.line })}<ChevronRight class="size-3.5" /></span>{/if}
+								{#each listed as p, i (i)}
+									<button class="flex w-full items-start gap-2 rounded-md p-1.5 text-left hover:bg-accent" onclick={() => p.line && editor?.goto(p.line)}>
+										{#if p.severity === 'error'}<CircleAlert class="mt-0.5 size-3.5 shrink-0 text-destructive" />{:else}<TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-warning" />{/if}
+										<span class="min-w-0 flex-1 font-mono whitespace-pre-wrap break-words">{p.message}</span>
+										{#if p.line}<span class="flex shrink-0 items-center text-muted-foreground">{t('Line {n}', { n: p.line })}<ChevronRight class="size-3.5" /></span>{/if}
 									</button>
 								{:else}
 									<p class="text-muted-foreground">{t('code.problems.empty')}</p>
-								{/if}
+								{/each}
 							</Tabs.Content>
 						</Tabs.Root>
 					</div>
@@ -285,14 +358,78 @@
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
 
-		<!-- Status bar. -->
-		<div class="flex h-7 shrink-0 items-center gap-4 border-t bg-muted/40 px-3 text-xs text-muted-foreground tabular-nums">
-			<span>{t('Line {line}, column {col}', { line: cursor.line, col: cursor.col })}</span>
-			{#if cursor.selected}<span>{t('{n} selected', { n: cursor.selected })}</span>{/if}
-			<span class="hidden sm:inline">{t('{n} lines', { n: cursor.lines })}</span>
-			<span class="ml-auto hidden sm:inline">{readonly ? t('Read only') : t('Saved as you type')}</span>
-			<span>{language === 'go' ? 'Tab' : language === 'python' || language === 'php' ? t('4 spaces') : t('2 spaces')}</span>
-			<span class="font-medium text-foreground">{languageLabel}</span>
+		<!-- Status bar: where the cursor is, what is wrong, and how the text is written. -->
+		<div class="flex h-7 shrink-0 items-center gap-1 border-t bg-muted/40 px-1.5 text-xs text-muted-foreground tabular-nums">
+			<button class="rounded px-1.5 py-0.5 hover:bg-accent hover:text-accent-foreground" onclick={() => exec('gotoLine')}>
+				{t('Line {line}, column {col}', { line: cursor.line, col: cursor.col })}
+			</button>
+			{#if cursor.selected}<span class="px-1.5">{t('{n} selected', { n: cursor.selected })}</span>{/if}
+			<button
+				class="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-accent-foreground"
+				onclick={() => ((bottom = true), (outTab = 'problems'))}
+				aria-label={t('Problems')}
+			>
+				<CircleAlert class={cn('size-3.5', errors && 'text-destructive')} />{errors}
+				<TriangleAlert class="ml-1 size-3.5" />{listed.length - errors}
+			</button>
+			<span class="hidden px-1.5 sm:inline">{t('{n} lines', { n: cursor.lines })}</span>
+			<span class="ml-auto hidden px-1.5 sm:inline">{readonly ? t('Read only') : t('Saved as you type')}</span>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger class="rounded px-1.5 py-0.5 hover:bg-accent hover:text-accent-foreground">
+					{how === 'tab' ? 'Tab' : t(how === '4' ? '4 spaces' : '2 spaces')}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end">
+					<DropdownMenu.RadioGroup value={how} onValueChange={(v) => (indent = v as Indent)}>
+						<DropdownMenu.RadioItem value="2">{t('2 spaces')}</DropdownMenu.RadioItem>
+						<DropdownMenu.RadioItem value="4">{t('4 spaces')}</DropdownMenu.RadioItem>
+						<DropdownMenu.RadioItem value="tab">Tab</DropdownMenu.RadioItem>
+					</DropdownMenu.RadioGroup>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+			{#if language === 'plain'}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger class="rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-accent">{t(info.label)}</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="max-h-72 overflow-y-auto">
+						<DropdownMenu.RadioGroup value={lang} onValueChange={(v) => (picked = v)}>
+							{#each LANGUAGES as l (l.id)}<DropdownMenu.RadioItem value={l.id}>{t(l.label)}</DropdownMenu.RadioItem>{/each}
+						</DropdownMenu.RadioGroup>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{:else}
+				<span class="px-1.5 font-medium text-foreground">{languageLabel ?? info.label}</span>
+			{/if}
 		</div>
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Every command by name, as F1 gives it. -->
+<Command.Dialog bind:open={palette} title={t('Command palette…')} description={t('code.palette.help')}>
+	<Command.Input placeholder={t('code.palette.placeholder')} />
+	<Command.List>
+		<Command.Empty>{t('No command found')}</Command.Empty>
+		{#each MENUS as m (m.id)}
+			<Command.Group heading={t(m.label)}>
+				{#each COMMANDS.filter((c) => c.menu === m.id && c.id !== 'palette' && usable(c)) as c (c.id)}
+					<Command.Item value={t(m.label) + ' ' + t(c.label)} onSelect={() => ((palette = false), later(c.id))}>
+						{#if c.toggle}<Check class={cn(!toggles[c.id] && 'opacity-0')} />{/if}
+						{t(c.label)}
+						{#if c.keys}<Command.Shortcut>{c.keys}</Command.Shortcut>{/if}
+					</Command.Item>
+				{/each}
+			</Command.Group>
+		{/each}
+	</Command.List>
+</Command.Dialog>
+
+<Dialog.Root bind:open={shortcuts}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header><Dialog.Title>{t('Keyboard shortcuts')}</Dialog.Title></Dialog.Header>
+		<ul class="flex max-h-[60dvh] flex-col gap-1.5 overflow-y-auto text-sm">
+			{#each COMMANDS.filter((c) => c.keys && usable(c)) as c (c.id)}
+				<li class="flex items-center justify-between gap-3"><span>{t(c.label)}</span><Kbd>{c.keys}</Kbd></li>
+			{/each}
+			<li class="flex items-center justify-between gap-3"><span>{t('Add a cursor')}</span><Kbd>Ctrl+Click</Kbd></li>
+			<li class="flex items-center justify-between gap-3"><span>{t('Suggestions')}</span><Kbd>Ctrl+Space</Kbd></li>
+		</ul>
 	</Dialog.Content>
 </Dialog.Root>

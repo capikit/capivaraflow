@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import CodeField from '#lib/editor/CodeField.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -70,7 +71,7 @@
 						{#if c.type === 'boolean'}
 							<Switch {id} disabled={readonly} checked={!!values[c.name]} onCheckedChange={(v) => (values[c.name] = v)} />
 						{:else if c.type === 'json'}
-							<Textarea {id} disabled={readonly} class="min-h-24 font-mono" bind:value={values[c.name] as string} />
+							<CodeField value={String(values[c.name] ?? '')} language="json" title={c.name} {readonly} onchange={(v) => (values[c.name] = v)} />
 						{:else if c.type === 'number'}
 							<Input {id} disabled={readonly} type="number" step="any" bind:value={values[c.name]} />
 						{:else if c.type === 'date'}
