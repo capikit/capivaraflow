@@ -46,7 +46,7 @@ func (r *run) compactFor(provider llm.Provider, model string) int {
 	if !ok || r.sub != nil {
 		return 0
 	}
-	if n := cs.ContextWindow(r.ctx, model); n > 0 && n < compactBelow {
+	if n := cs.ContextWindow(r.ctx, llm.FirstModel(model)); n > 0 && n < compactBelow {
 		return n
 	}
 	return 0
