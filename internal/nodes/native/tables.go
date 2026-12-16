@@ -276,8 +276,10 @@ func tableUpdate() nodes.Node {
 		Type: "table.update", DisplayName: "Change rows", Category: "data", Layer: "data", Icon: "table", Risk: nodes.RiskWrite,
 		Description: "Sets columns on the rows that match.",
 		Params: []nodes.ParamSpec{tableParam(), filtersParam("Rows where"),
-			{Name: "values", Label: "Set", Type: nodes.TKeyValue, Required: true}},
-		AgentHints: `Runs once per input item; outputs {"updated": n}. Without filters it changes every row.`,
+			{Name: "values", Label: "Set", Type: nodes.TKeyValue, Required: true},
+			{Name: "all", Label: "Change every row when there is no condition", Type: nodes.TBoolean, NoExpr: true,
+				Description: "Says on purpose that a step without conditions changes the whole table."}},
+		AgentHints: `Runs once per input item; outputs {"updated": n}. Without filters it changes every row, so the assistant must give "where" (usually the row's id) or turn "all" on.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {

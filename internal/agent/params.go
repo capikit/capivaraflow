@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/nodes"
@@ -44,6 +45,7 @@ func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) 
 		if !ok {
 			continue
 		}
+		liftStepSettings(op, node.Descriptor())
 		for _, p := range node.Descriptor().Params {
 			m, isMap := op.Params[p.Name].(map[string]any)
 			if p.Type != nodes.TKeyValue || !isMap {
@@ -61,6 +63,107 @@ func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) 
 			op.Params[p.Name] = list
 		}
 	}
+}
+
+// liftStepSettings moves the step's own settings (retries, going on after
+// an error) out of its parameters, where models often put them, into the
+// operation, unless the step has a parameter of that name.
+func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
+	own := map[string]bool{}
+	for _, p := range d.Params {
+		own[p.Name] = true
+	}
+	for _, k := range []string{"retryOnFail", "retry", "retries"} {
+		v, set := op.Params[k]
+		if !set || own[k] {
+			continue
+		}
+		delete(op.Params, k)
+		if n, ok := toInt(v); ok && op.RetryOnFail == nil {
+			op.RetryOnFail = &n
+		}
+	}
+	for _, k := range []string{"continueOnFail", "continue_on_error", "continueOnError"} {
+		v, set := op.Params[k]
+		if !set || own[k] {
+			continue
+		}
+		delete(op.Params, k)
+		if op.ContinueOnFail == nil {
+			b := nodes.Truthy(v)
+			op.ContinueOnFail = &b
+		}
+	}
+}
+
+func toInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case float64:
+		return int(x), true
+	case int:
+		return x, true
+	case string:
+		var n int
+		if _, err := fmt.Sscan(x, &n); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// unknownParams lists parameters the step does not have, so a typo or an
+// invented option is refused instead of stored and silently ignored.
+func unknownParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) []string {
+	var out []string
+	for i, op := range ops {
+		if op.Op != "add_node" && op.Op != "update_node" || len(op.Params) == 0 {
+			continue
+		}
+		typ := op.Type
+		if typ == "" {
+			if n := g.Node(op.ID); n != nil {
+				typ = n.Type
+			}
+		}
+		node, ok := reg.Get(typ)
+		if !ok || len(node.Descriptor().Params) == 0 {
+			continue
+		}
+		names := map[string]bool{}
+		list := make([]string, 0, len(node.Descriptor().Params))
+		for _, p := range node.Descriptor().Params {
+			names[p.Name] = true
+			list = append(list, p.Name)
+		}
+		sort.Strings(list)
+		keys := make([]string, 0, len(op.Params))
+		for k := range op.Params {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if !names[k] {
+				out = append(out, fmt.Sprintf("op %d: %s has no parameter %q (it has: %s)", i, typ, k, strings.Join(list, ", ")))
+			}
+		}
+	}
+	return out
+}
+
+// wholeTableUpdates lists new table.update steps without conditions that do
+// not say they mean every row: a forgotten filter would change the whole table.
+func wholeTableUpdates(ops []domain.PatchOp) []string {
+	var out []string
+	for i, op := range ops {
+		if op.Op != "add_node" || op.Type != "table.update" {
+			continue
+		}
+		where, _ := op.Params["where"].([]any)
+		if len(where) == 0 && !nodes.Truthy(op.Params["all"]) {
+			out = append(out, fmt.Sprintf(`op %d: table.update without "where" changes every row of the table; add a condition (usually the row's id) or set "all": true if that is the intent`, i))
+		}
+	}
+	return out
 }
 
 // bareExpressions lists values that look like expressions missing {{ }}.

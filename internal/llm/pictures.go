@@ -23,7 +23,7 @@ var NvidiaGenAIURL = "https://ai.api.nvidia.com/v1/genai"
 func DefaultPictureModel(kind string) string {
 	switch kind {
 	case "nvidia":
-		return "black-forest-labs/flux.1-schnell"
+		return "black-forest-labs/flux.2-klein-4b"
 	case "openai":
 		return "gpt-image-1"
 	}

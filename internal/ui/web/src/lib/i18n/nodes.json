@@ -3671,9 +3671,9 @@
     "Vazio dá o nome da execução.",
     "Vacío lo nombra según la ejecución."
   ],
-  "Empty uses black-forest-labs/flux.1-schnell on NVIDIA and gpt-image-1 on OpenAI.": [
-    "Vazio usa black-forest-labs/flux.1-schnell na NVIDIA e gpt-image-1 na OpenAI.",
-    "Vacío usa black-forest-labs/flux.1-schnell en NVIDIA y gpt-image-1 en OpenAI."
+  "Empty uses black-forest-labs/flux.2-klein-4b on NVIDIA and gpt-image-1 on OpenAI.": [
+    "Vazio usa black-forest-labs/flux.2-klein-4b na NVIDIA e gpt-image-1 na OpenAI.",
+    "Vacío usa black-forest-labs/flux.2-klein-4b en NVIDIA y gpt-image-1 en OpenAI."
   ],
   "Empty uses the model's default.": [
     "Vazio usa o padrão do modelo.",
@@ -3815,9 +3815,9 @@
     "O formato /audio/speech é aceito por muitos serviços, inclusive os que você roda como aplicação.",
     "El formato /audio/speech lo aceptan muchos servicios, incluidos los que ejecutas tú mismo como aplicación."
   ],
-  "The same seed and description give a similar picture. 0 picks one at random.": [
-    "A mesma semente e descrição dão uma imagem parecida. 0 escolhe uma ao acaso.",
-    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar."
+  "The same seed and description give a similar picture. 0 picks one at random; some models (such as NVIDIA's hosted FLUX.2 klein) take none, so leave it at 0 for them.": [
+    "A mesma semente e descrição dão uma imagem parecida. 0 sorteia uma; alguns modelos (como o FLUX.2 klein hospedado pela NVIDIA) não aceitam semente, então deixe 0 neles.",
+    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar; algunos modelos (como el FLUX.2 klein alojado por NVIDIA) no aceptan semilla, así que déjala en 0 para ellos."
   ],
   "The word being spoken and highlighted lines.": [
     "A palavra sendo falada e as linhas destacadas.",
@@ -3878,5 +3878,13 @@
   "List of objects": [
     "Lista de objetos",
     "Lista de objetos"
+  ],
+  "Change every row when there is no condition": [
+    "Alterar todas as linhas quando não houver condição",
+    "Cambiar todas las filas cuando no haya condición"
+  ],
+  "Says on purpose that a step without conditions changes the whole table.": [
+    "Diz de propósito que um passo sem condições altera a tabela inteira.",
+    "Indica a propósito que un paso sin condiciones cambia toda la tabla."
   ]
 }

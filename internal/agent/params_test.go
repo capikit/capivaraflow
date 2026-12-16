@@ -2,6 +2,7 @@ package agent
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"capivaraflow/internal/domain"
@@ -45,5 +46,37 @@ func TestBareExpressions(t *testing.T) {
 	bareExpressions(map[string]any{"a": "$json.USDBRL.bid", "b": "{{ $json.x }}", "c": "$5 off", "d": []any{`$("Fetch").item.json.x`}}, "values", &got)
 	if len(got) != 2 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestStepSettingsAndUnknownParams(t *testing.T) {
+	reg := nodes.NewRegistry()
+	reg.Register(kvNode{})
+	g := domain.Graph{Nodes: []domain.Node{{ID: "n1", Name: "Save", Type: "test.kv"}}}
+	ops := []domain.PatchOp{
+		{Op: "add_node", Type: "test.kv", Params: map[string]any{"retryOnFail": 2.0, "continueOnFail": true, "body": "x"}},
+		{Op: "update_node", ID: "Save", Params: map[string]any{"valeus": "typo"}},
+	}
+	normalizeParams(reg, g, ops)
+	if ops[0].RetryOnFail == nil || *ops[0].RetryOnFail != 2 || ops[0].ContinueOnFail == nil || !*ops[0].ContinueOnFail {
+		t.Fatalf("settings not lifted: %+v", ops[0])
+	}
+	if _, left := ops[0].Params["retryOnFail"]; left {
+		t.Fatal("the setting stayed among the parameters")
+	}
+	bad := unknownParams(reg, g, ops)
+	if len(bad) != 1 || !strings.Contains(bad[0], `"valeus"`) {
+		t.Fatalf("unknown params: %v", bad)
+	}
+}
+
+func TestWholeTableUpdates(t *testing.T) {
+	ops := []domain.PatchOp{
+		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t"}},
+		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t", "all": true}},
+		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t", "where": []any{map[string]any{"column": "id"}}}},
+	}
+	if bad := wholeTableUpdates(ops); len(bad) != 1 || !strings.HasPrefix(bad[0], "op 0") {
+		t.Fatalf("%v", bad)
 	}
 }

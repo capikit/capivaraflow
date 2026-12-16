@@ -422,6 +422,10 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 	}
 	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
 		normalizeParams(r.a.eng.Registry(), wf.Graph, ops)
+		bad := append(unknownParams(r.a.eng.Registry(), wf.Graph, ops), wholeTableUpdates(ops)...)
+		if len(bad) > 0 {
+			return nil, errors.New(strings.Join(bad, "; "))
+		}
 	}
 	if err := r.validateOps(ops); err != nil {
 		return nil, err
