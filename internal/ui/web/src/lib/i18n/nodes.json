@@ -3878,5 +3878,13 @@
   "List of objects": [
     "Lista de objetos",
     "Lista de objetos"
+  ],
+  "Change every row when there is no condition": [
+    "Alterar todas as linhas quando não houver condição",
+    "Cambiar todas las filas cuando no haya condición"
+  ],
+  "Says on purpose that a step without conditions changes the whole table.": [
+    "Diz de propósito que um passo sem condições altera a tabela inteira.",
+    "Indica a propósito que un paso sin condiciones cambia toda la tabla."
   ]
 }
