@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -16,53 +18,140 @@ import (
 	"capivaraflow/internal/userdata"
 )
 
-// videoSource says which file a video block plays: its volume, the path in
-// it, a caption and a stamp that changes when the file to play changes.
-func videoSource(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock) (volume, path, caption, stamp string, err error) {
+// videoListMax bounds the rows a video block offers to pick from.
+const videoListMax = 50
+
+// videoClip is one file a video block can play: the path in the volume, a
+// caption, a stamp that changes when the file changes and, in table mode,
+// the row it came from.
+type videoClip struct {
+	Row     string
+	Path    string
+	Caption string
+	Stamp   string
+}
+
+func (v videoClip) name() string { return v.Path[strings.LastIndex(v.Path, "/")+1:] }
+
+// videoClips says which files a video block plays: its volume and the clips.
+// With a file it is that file. With a table it is the newest row matching the
+// block's where filters, or, when row is given, that row, but only if it also
+// matches them: a visitor can pick among the block's rows, never another
+// row or path. n > 1 returns up to n newest rows (the block's list).
+func videoClips(ctx context.Context, st *userdata.Store, ws string, b domain.AppBlock, row string, n int) (string, []videoClip, error) {
 	p := b.Props
-	volume = propStr(p, "volume")
+	volume := propStr(p, "volume")
 	if volume == "" {
-		return "", "", "", "", fmt.Errorf("choose the volume the video is in")
+		return "", nil, fmt.Errorf("choose the volume the video is in")
 	}
 	if f := propStr(p, "file"); f != "" {
-		return volume, f, "", "", nil
+		if row != "" {
+			return volume, nil, nil
+		}
+		return volume, []videoClip{{Path: f}}, nil
 	}
 	table, col := propStr(p, "table"), propStr(p, "column")
 	if table == "" || col == "" {
-		return "", "", "", "", fmt.Errorf("set the file, or a table and the column with the file")
+		return "", nil, fmt.Errorf("set the file, or a table and the column with the file")
 	}
 	if st == nil {
-		return "", "", "", "", errors.New("tables are not available on this server")
+		return "", nil, errors.New("tables are not available on this server")
 	}
-	rows, _, err := st.Select(ctx, ws, table, userdata.Query{Where: propFilters(p), Sort: []userdata.Sort{{Column: "id", Desc: true}}, Limit: 1})
-	if err != nil || len(rows) == 0 {
-		return volume, "", "", "", err
+	where := propFilters(p)
+	if row != "" {
+		id, err := strconv.ParseInt(row, 10, 64)
+		if err != nil || id < 1 {
+			return volume, nil, nil
+		}
+		where = append(where, userdata.Filter{Column: "id", Op: "eq", Value: id})
+		n = 1
 	}
-	path, _ = rows[0][col].(string)
-	if tc := propStr(p, "titleColumn"); tc != "" && rows[0][tc] != nil {
-		caption = fmt.Sprint(rows[0][tc])
+	if n < 1 {
+		n = 1
 	}
-	return volume, path, caption, fmt.Sprint(rows[0]["id"], rows[0]["updated_at"]), nil
+	rows, _, err := st.Select(ctx, ws, table, userdata.Query{Where: where, Sort: []userdata.Sort{{Column: "id", Desc: true}}, Limit: n})
+	if err != nil {
+		return volume, nil, err
+	}
+	tc := propStr(p, "titleColumn")
+	var out []videoClip
+	for _, r := range rows {
+		path, _ := r[col].(string)
+		if path == "" {
+			continue
+		}
+		c := videoClip{Row: fmt.Sprint(r["id"]), Path: path, Stamp: fmt.Sprint(r["id"], r["updated_at"])}
+		if tc != "" && r[tc] != nil {
+			c.Caption = fmt.Sprint(r[tc])
+		}
+		out = append(out, c)
+	}
+	return volume, out, nil
 }
 
-// videoData answers a video block's data request.
+// videoSrc is the address the player reads a clip from.
+func videoSrc(a domain.App, b domain.AppBlock, c videoClip) string {
+	q := url.Values{"v": {c.Path + "|" + c.Stamp}}
+	if c.Row != "" {
+		q.Set("row", c.Row)
+	}
+	return "/api/v1/apps/" + url.PathEscape(a.ID) + "/blocks/" + url.PathEscape(b.ID) + "/file?" + q.Encode()
+}
+
+// videoData answers a video block's data request: the clip to play and,
+// when the block has a list, the newest rows to pick from.
 func (s *Server) videoData(w http.ResponseWriter, r *http.Request, a domain.App, b domain.AppBlock) {
-	_, path, caption, stamp, err := videoSource(r.Context(), s.UserData, a.WorkspaceID, b)
+	list := 0
+	if propStr(b.Props, "file") == "" {
+		list = propInt(b.Props, "list", 0, videoListMax)
+	}
+	_, clips, err := videoClips(r.Context(), s.UserData, a.WorkspaceID, b, "", list)
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
 	}
-	if path == "" {
+	if len(clips) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"empty": true})
 		return
 	}
-	src := "/api/v1/apps/" + url.PathEscape(a.ID) + "/blocks/" + url.PathEscape(b.ID) + "/file?v=" + url.QueryEscape(path+"|"+stamp)
-	writeJSON(w, http.StatusOK, map[string]any{"src": src, "caption": caption, "name": path[strings.LastIndex(path, "/")+1:]})
+	c := clips[0]
+	out := map[string]any{"src": videoSrc(a, b, c), "caption": c.Caption, "name": c.name(), "download": propBool(b.Props, "download")}
+	if list > 0 {
+		choices := make([]map[string]any, 0, len(clips))
+		for _, c := range clips {
+			choices = append(choices, map[string]any{"id": c.Row, "title": c.Caption, "name": c.name(), "src": videoSrc(a, b, c)})
+		}
+		out["choices"] = choices
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// safeFileName keeps a download's name to plain characters.
+func safeFileName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "._")
+	if len(out) > 120 {
+		out = out[len(out)-120:]
+	}
+	if out == "" {
+		out = "video"
+	}
+	return out
 }
 
 // blockFile streams the file a video block plays, with range requests so
-// players can seek. Only the file the block points to can be read, and only
-// from a volume of the app's workspace.
+// players can seek. Only a file the block points to can be read (its file,
+// or a row that matches its own filters), and only from a volume of the
+// app's workspace. With ?download=1, on a block that offers downloads, the
+// file comes as an attachment.
 func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.openApp(w, r)
 	if !ok {
@@ -73,11 +162,12 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "this block does not exist")
 		return
 	}
-	volume, path, _, _, err := videoSource(r.Context(), s.UserData, a.WorkspaceID, b)
-	if err != nil || path == "" {
+	volume, clips, err := videoClips(r.Context(), s.UserData, a.WorkspaceID, b, r.URL.Query().Get("row"), 1)
+	if err != nil || len(clips) == 0 {
 		writeError(w, http.StatusNotFound, "not_found", "there is no video to play yet")
 		return
 	}
+	path := clips[0].Path
 	owned, err := s.Store.Volumes(r.Context(), a.WorkspaceID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -105,5 +195,8 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Query().Get("download") == "1" && propBool(b.Props, "download") {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": safeFileName(fi.Name())}))
+	}
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }

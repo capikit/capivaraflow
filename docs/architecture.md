@@ -993,6 +993,14 @@ address), served by the embedded UI.
   author's choice; a change reaches only the block's table, its columns and the rows its
   conditions show; and a signed-out visitor of a public app always gets the table
   read-only. The data answer carries `can` for the caller.
+- A **video** block (`api/app_video.go`) plays a file from a named volume of the app's
+  workspace: its `file`, or the file in `column` of the newest `table` row that matches
+  its `where`. `GET …/blocks/{block}/file` streams it with range requests. With `list`
+  (1–50) the data answer also carries the newest rows as `choices` and the viewer picks
+  one with `?row=<id>`; the server serves a row only if it matches the block's own
+  filters, so no other row or path can be read. With `download` the viewer shows a
+  Download button and `?download=1` answers with `Content-Disposition: attachment` and
+  a plain file name.
 
 - Access is the author's choice: `internal` (signed-in members of the workspace),
   `restricted` (members, and the holders of the app's personal links) or `public`

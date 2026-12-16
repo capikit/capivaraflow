@@ -434,7 +434,9 @@ export const BLOCKS: BlockKind[] = [
 			{ ...table, required: false, description: 'block.video.table' },
 			{ name: 'column', label: 'Column with the file', type: 'string' },
 			{ name: 'titleColumn', label: 'Caption column', type: 'string' },
-			where
+			where,
+			{ name: 'list', label: 'Videos to pick from', type: 'number', default: 0, description: 'block.video.list' },
+			{ name: 'download', label: 'Download button', type: 'boolean' }
 		]
 	},
 	{

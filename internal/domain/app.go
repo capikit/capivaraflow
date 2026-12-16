@@ -466,7 +466,7 @@ Each block sits on a 12-column grid: x 0–11, w 1–12, y and h in rows of 40 p
 - card {eyebrow, title, text (Markdown), image, link, linkLabel}
 - spacer {} empty room
 - image {url (https://… or the url of an uploaded picture, see list_media), alt, fit: cover|contain}
-- video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works).
+- video {title, volume, file} plays a file a job wrote to a named volume (an MP4 or WebM); file is its path inside the volume. Or {title, volume, table, column, titleColumn, where, list} plays the newest row's file: column holds that path (as the job wrote it, e.g. "/out/x.mp4" when the volume is mounted at /out also works); list (1–50, 0 = off) also shows the newest N rows (titleColumn as their names) so visitors pick which one plays (only rows that match where). download (true) adds a Download button.
 - divider {}
 where is a list of {column, op: eq|ne|gt|gte|lt|lte|contains|notEmpty, value}.
 Sizes that read well: heading w12 h2 (h3 with size xl); stat w3–4 h3 (h4 with spark); gauge w3–4 h5; card w4 h5–6; chart w6–8 h7; table w12 h8; list w4–6 h8; form w5–6 h8; button w3 h2; video w4–6 h10 (a vertical video) or w8 h8.`
