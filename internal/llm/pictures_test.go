@@ -17,7 +17,7 @@ func TestNvidiaPicture(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n0000")
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/black-forest-labs/flux.1-schnell" || r.Header.Get("Authorization") != "Bearer key" {
+		if r.URL.Path != "/black-forest-labs/flux.2-klein-4b" || r.Header.Get("Authorization") != "Bearer key" {
 			http.Error(w, "bad", 400)
 			return
 		}
@@ -34,7 +34,7 @@ func TestNvidiaPicture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pic.MimeType != "image/png" || pic.Model != "black-forest-labs/flux.1-schnell" || string(pic.Data) != string(png) {
+	if pic.MimeType != "image/png" || pic.Model != "black-forest-labs/flux.2-klein-4b" || string(pic.Data) != string(png) {
 		t.Fatalf("picture = %+v", pic)
 	}
 	if body["prompt"] != "a cat" || body["width"] != 768.0 || body["seed"] != 7.0 {
