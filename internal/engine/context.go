@@ -179,10 +179,9 @@ func (c *nodeContext) Template(s string, item int) (any, error) {
 }
 
 func (c *nodeContext) RunCode(code string, item int, all bool) (any, error) {
+	// In "all" mode $json is the first item, as people and models expect
+	// when a step gets one item; the whole input is in items.
 	env := c.env(item)
-	if all {
-		env.JSON = nil
-	}
 	return c.eng.js.RunCode(c.ctx, code, env, func(s string) {
 		c.Log("%s", s)
 	})
