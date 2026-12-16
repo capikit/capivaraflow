@@ -1,0 +1,102 @@
+module: openai-media
+version: 1.0.0
+name: OpenAI pictures and checks
+description: Pictures from a description, moderation of texts and embeddings, with an OpenAI key.
+product: OpenAI
+icon: sparkles
+license: Apache-2.0
+hosts: [api.openai.com]
+credentials:
+  - name: key
+    displayName: OpenAI API key
+    fields:
+      - {name: key, label: API key, type: string, secret: true, required: true, description: 'In the OpenAI platform, open API keys and create a secret key. A key with restricted permissions needs write access to Images, Moderations and Embeddings.'}
+nodes:
+  - type: createImage
+    displayName: Create a picture
+    description: Draws a picture from a description and gives it as base64 text.
+    category: ai
+    risk: write
+    credential: key
+    params:
+      - {name: prompt, label: Description, type: string, required: true, multiline: true}
+      - {name: model, label: Model, type: string, default: gpt-image-2.6-flare, description: 'An image model of OpenAI, such as gpt-image-2.6-flare (quick), gpt-image-2.6-sunburst (more precise) or gpt-image-2.'}
+      - name: size
+        label: Size
+        type: options
+        default: auto
+        options: [{value: auto, label: Chosen by the model}, {value: 1024x1024, label: Square (1024 x 1024)}, {value: 1536x1024, label: Landscape (1536 x 1024)}, {value: 1024x1536, label: Portrait (1024 x 1536)}]
+      - name: quality
+        label: Quality
+        type: options
+        default: auto
+        options: [{value: auto, label: Chosen by the model}, {value: low, label: Low}, {value: medium, label: Medium}, {value: high, label: High}]
+      - name: format
+        label: Format
+        type: options
+        default: png
+        options: [{value: png, label: PNG}, {value: jpeg, label: JPEG}, {value: webp, label: WebP}]
+    request:
+      method: POST
+      url: "https://api.openai.com/v1/images/generations"
+      headers: {Authorization: "Bearer {{ credential.key }}"}
+      body:
+        model: "{{ String(params.model || '').trim() || 'gpt-image-2.6-flare' }}"
+        prompt: "{{ params.prompt }}"
+        size: "{{ params.size }}"
+        quality: "{{ params.quality }}"
+        output_format: "{{ params.format }}"
+        n: 1
+      output: >-
+        {{ (response.body.data || []).map(d => ({ image: d.b64_json || d.url || '', kind: d.b64_json ? 'base64' : 'url',
+        mimeType: 'image/' + (response.body.output_format || params.format || 'png'), model: response.body.model || params.model || '',
+        size: response.body.size || params.size || '' })) }}
+    agentHints: 'Output is {image, kind, mimeType, model, size}: kind is base64 (the picture as base64 text, prefix data:<mimeType>;base64, to show it) or url (an address valid for one hour, from older models). Pictures are billed per image.'
+  - type: moderate
+    displayName: Check a text
+    description: Tells whether a text is harmful (hate, harassment, violence, self-harm and others).
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: text, label: Text, type: string, required: true, multiline: true}
+    request:
+      method: POST
+      url: "https://api.openai.com/v1/moderations"
+      headers: {Authorization: "Bearer {{ credential.key }}"}
+      body:
+        model: omni-moderation-latest
+        input: "{{ String(params.text) }}"
+      output: >-
+        {{ [((response.body.results || [])[0] || {})].map(r => ({ flagged: !!r.flagged,
+        categories: Object.keys(r.categories || {}).filter(c => (r.categories || {})[c]),
+        topCategory: Object.keys(r.category_scores || {}).sort((a, b) => r.category_scores[b] - r.category_scores[a])[0] || '',
+        scores: r.category_scores || {} })) }}
+    agentHints: 'Output is {flagged, categories (names of the flagged ones, such as harassment or violence/graphic), topCategory, scores (0 to 1 per category)}. Moderation is free of charge.'
+  - type: embed
+    displayName: Turn a text into numbers
+    description: The embedding of a text, a list of numbers to compare meanings.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: text, label: Text, type: string, required: true, multiline: true}
+      - name: model
+        label: Model
+        type: options
+        default: text-embedding-3-small
+        options: [{value: text-embedding-3-small, label: text-embedding-3-small}, {value: text-embedding-3-large, label: text-embedding-3-large}, {value: text-embedding-ada-002, label: text-embedding-ada-002}]
+      - {name: dimensions, label: Size of the list, type: number, description: 'Empty gives the model''s full size (1536 or 3072). Smaller lists only with the text-embedding-3 models.'}
+    request:
+      method: POST
+      url: "https://api.openai.com/v1/embeddings"
+      headers: {Authorization: "Bearer {{ credential.key }}"}
+      body:
+        model: "{{ params.model }}"
+        input: "{{ String(params.text) }}"
+        dimensions: "{{ Number(params.dimensions) > 0 ? Math.floor(Number(params.dimensions)) : '' }}"
+        encoding_format: float
+      output: >-
+        {{ ({ vector: ((response.body.data || [])[0] || {}).embedding || [], size: (((response.body.data || [])[0] || {}).embedding || []).length,
+        model: response.body.model || params.model, tokens: Number((response.body.usage || {}).total_tokens || 0) }) }}
+    agentHints: 'Output is {vector (numbers), size, model, tokens}. Compare two vectors of the same model and size (cosine similarity) to see how close two texts are in meaning.'

@@ -1,0 +1,262 @@
+{
+  "Translates text with DeepL and reads the account's languages and usage.": [
+    "Traduz textos com o DeepL e lê os idiomas e o uso da conta.",
+    "Traduce textos con DeepL y lee los idiomas y el uso de la cuenta."
+  ],
+  "DeepL API key": [
+    "Chave de API do DeepL",
+    "Clave de API de DeepL"
+  ],
+  "In DeepL, open the account page, then API Keys. Keys of free accounts end in :fx and are sent to the free address by themselves.": [
+    "No DeepL, abra a página da conta e depois API Keys. Chaves de contas gratuitas terminam em :fx e vão sozinhas para o endereço gratuito.",
+    "En DeepL, abre la página de la cuenta y luego API Keys. Las claves de cuentas gratuitas terminan en :fx y se envían solas a la dirección gratuita."
+  ],
+  "The languages DeepL translates from or into, one item per language.": [
+    "Os idiomas de e para os quais o DeepL traduz, um item por idioma.",
+    "Los idiomas desde y hacia los que traduce DeepL, un elemento por idioma."
+  ],
+  "List the languages": [
+    "Listar os idiomas",
+    "Listar los idiomas"
+  ],
+  "Languages": [
+    "Idiomas",
+    "Idiomas"
+  ],
+  "To translate from": [
+    "De origem",
+    "De origen"
+  ],
+  "To translate into": [
+    "De destino",
+    "De destino"
+  ],
+  "Translates a text into another language.": [
+    "Traduz um texto para outro idioma.",
+    "Traduce un texto a otro idioma."
+  ],
+  "Translate a text": [
+    "Traduzir um texto",
+    "Traducir un texto"
+  ],
+  "Only some languages accept a tone; the ones marked \"if possible\" are ignored by the others.": [
+    "Só alguns idiomas aceitam um tom; os marcados \"se possível\" são ignorados pelos outros.",
+    "Solo algunos idiomas aceptan un tono; los marcados \"si es posible\" los ignoran los demás."
+  ],
+  "Tone": [
+    "Tom",
+    "Tono"
+  ],
+  "Less formal": [
+    "Menos formal",
+    "Menos formal"
+  ],
+  "Less formal if possible": [
+    "Menos formal se possível",
+    "Menos formal si es posible"
+  ],
+  "More formal": [
+    "Mais formal",
+    "Más formal"
+  ],
+  "More formal if possible": [
+    "Mais formal se possível",
+    "Más formal si es posible"
+  ],
+  "Usual": [
+    "Normal",
+    "Normal"
+  ],
+  "The code of the language of the text. Empty lets DeepL find it.": [
+    "O código do idioma do texto. Vazio deixa o DeepL descobrir.",
+    "El código del idioma del texto. Vacío deja que DeepL lo detecte."
+  ],
+  "The code of the language to translate into, such as PT-BR, EN-US, ES or DE.": [
+    "O código do idioma de destino, como PT-BR, EN-US, ES ou DE.",
+    "El código del idioma de destino, como PT-BR, EN-US, ES o DE."
+  ],
+  "How many characters the account used in this period and how many it may use.": [
+    "Quantos caracteres a conta usou neste período e quantos pode usar.",
+    "Cuántos caracteres usó la cuenta en este período y cuántos puede usar."
+  ],
+  "Read the month's usage": [
+    "Ler o uso do mês",
+    "Leer el uso del mes"
+  ],
+  "Pictures from a description, moderation of texts and embeddings, with an OpenAI key.": [
+    "Imagens a partir de uma descrição, moderação de textos e embeddings, com uma chave da OpenAI.",
+    "Imágenes a partir de una descripción, moderación de textos y embeddings, con una clave de OpenAI."
+  ],
+  "Draws a picture from a description and gives it as base64 text.": [
+    "Desenha uma imagem a partir de uma descrição e a entrega como texto base64.",
+    "Dibuja una imagen a partir de una descripción y la entrega como texto base64."
+  ],
+  "Create a picture": [
+    "Criar uma imagem",
+    "Crear una imagen"
+  ],
+  "JPEG": [
+    "JPEG",
+    "JPEG"
+  ],
+  "PNG": [
+    "PNG",
+    "PNG"
+  ],
+  "WebP": [
+    "WebP",
+    "WebP"
+  ],
+  "An image model of OpenAI, such as gpt-image-2.6-flare (quick), gpt-image-2.6-sunburst (more precise) or gpt-image-2.": [
+    "Um modelo de imagem da OpenAI, como gpt-image-2.6-flare (rápido), gpt-image-2.6-sunburst (mais preciso) ou gpt-image-2.",
+    "Un modelo de imagen de OpenAI, como gpt-image-2.6-flare (rápido), gpt-image-2.6-sunburst (más preciso) o gpt-image-2."
+  ],
+  "Quality": [
+    "Qualidade",
+    "Calidad"
+  ],
+  "Size": [
+    "Tamanho",
+    "Tamaño"
+  ],
+  "Chosen by the model": [
+    "Escolhido pelo modelo",
+    "Elegido por el modelo"
+  ],
+  "Landscape (1536 x 1024)": [
+    "Paisagem (1536 x 1024)",
+    "Horizontal (1536 x 1024)"
+  ],
+  "Portrait (1024 x 1536)": [
+    "Retrato (1024 x 1536)",
+    "Vertical (1024 x 1536)"
+  ],
+  "Square (1024 x 1024)": [
+    "Quadrada (1024 x 1024)",
+    "Cuadrada (1024 x 1024)"
+  ],
+  "The embedding of a text, a list of numbers to compare meanings.": [
+    "O embedding de um texto, uma lista de números para comparar significados.",
+    "El embedding de un texto, una lista de números para comparar significados."
+  ],
+  "Turn a text into numbers": [
+    "Transformar um texto em números",
+    "Convertir un texto en números"
+  ],
+  "Empty gives the model's full size (1536 or 3072). Smaller lists only with the text-embedding-3 models.": [
+    "Vazio dá o tamanho completo do modelo (1536 ou 3072). Listas menores só com os modelos text-embedding-3.",
+    "Vacío da el tamaño completo del modelo (1536 o 3072). Listas más cortas solo con los modelos text-embedding-3."
+  ],
+  "Size of the list": [
+    "Tamanho da lista",
+    "Tamaño de la lista"
+  ],
+  "text-embedding-3-large": [
+    "text-embedding-3-large",
+    "text-embedding-3-large"
+  ],
+  "text-embedding-3-small": [
+    "text-embedding-3-small",
+    "text-embedding-3-small"
+  ],
+  "text-embedding-ada-002": [
+    "text-embedding-ada-002",
+    "text-embedding-ada-002"
+  ],
+  "OpenAI API key": [
+    "Chave de API da OpenAI",
+    "Clave de API de OpenAI"
+  ],
+  "In the OpenAI platform, open API keys and create a secret key. A key with restricted permissions needs write access to Images, Moderations and Embeddings.": [
+    "Na plataforma da OpenAI, abra API keys e crie uma chave secreta. Uma chave com permissões restritas precisa de acesso de escrita a Images, Moderations e Embeddings.",
+    "En la plataforma de OpenAI, abre API keys y crea una clave secreta. Una clave con permisos restringidos necesita acceso de escritura a Images, Moderations y Embeddings."
+  ],
+  "Tells whether a text is harmful (hate, harassment, violence, self-harm and others).": [
+    "Diz se um texto é nocivo (ódio, assédio, violência, autolesão e outros).",
+    "Indica si un texto es dañino (odio, acoso, violencia, autolesión y otros)."
+  ],
+  "Check a text": [
+    "Verificar um texto",
+    "Revisar un texto"
+  ],
+  "Weather now, the forecast of the next days and the coordinates of places, from OpenWeather.": [
+    "O tempo agora, a previsão dos próximos dias e as coordenadas de lugares, do OpenWeather.",
+    "El tiempo actual, el pronóstico de los próximos días y las coordenadas de lugares, de OpenWeather."
+  ],
+  "The current weather of a place, by name or by coordinates.": [
+    "O tempo atual de um lugar, pelo nome ou pelas coordenadas.",
+    "El tiempo actual de un lugar, por nombre o por coordenadas."
+  ],
+  "Weather now": [
+    "Tempo agora",
+    "Tiempo actual"
+  ],
+  "The forecast for the next five days in steps of three hours, one item per step.": [
+    "A previsão dos próximos cinco dias em intervalos de três horas, um item por intervalo.",
+    "El pronóstico de los próximos cinco días en intervalos de tres horas, un elemento por intervalo."
+  ],
+  "Forecast for the next days": [
+    "Previsão dos próximos dias",
+    "Pronóstico de los próximos días"
+  ],
+  "The language of the descriptions, such as en, pt_br or es.": [
+    "O idioma das descrições, como en, pt_br ou es.",
+    "El idioma de las descripciones, como en, pt_br o es."
+  ],
+  "Latitude": [
+    "Latitude",
+    "Latitud"
+  ],
+  "Longitude": [
+    "Longitude",
+    "Longitud"
+  ],
+  "Up to 40 (five days of eight steps).": [
+    "Até 40 (cinco dias de oito intervalos).",
+    "Hasta 40 (cinco días de ocho intervalos)."
+  ],
+  "A city name, optionally with the state and country codes separated by commas. Empty uses the coordinates below.": [
+    "O nome de uma cidade, se quiser com os códigos do estado e do país separados por vírgulas. Vazio usa as coordenadas abaixo.",
+    "El nombre de una ciudad, si quieres con los códigos del estado y del país separados por comas. Vacío usa las coordenadas de abajo."
+  ],
+  "Units": [
+    "Unidades",
+    "Unidades"
+  ],
+  "Imperial (°F, mph)": [
+    "Imperial (°F, mph)",
+    "Imperial (°F, mph)"
+  ],
+  "Kelvin (K, m/s)": [
+    "Kelvin (K, m/s)",
+    "Kelvin (K, m/s)"
+  ],
+  "Metric (°C, m/s)": [
+    "Métrico (°C, m/s)",
+    "Métrico (°C, m/s)"
+  ],
+  "The latitude and longitude of places with a given name, one item per place.": [
+    "A latitude e a longitude dos lugares com um nome, um item por lugar.",
+    "La latitud y la longitud de los lugares con un nombre, un elemento por lugar."
+  ],
+  "Find a place's coordinates": [
+    "Encontrar as coordenadas de um lugar",
+    "Encontrar las coordenadas de un lugar"
+  ],
+  "Up to 5.": [
+    "Até 5.",
+    "Hasta 5."
+  ],
+  "A city name, optionally with the state and country codes separated by commas.": [
+    "O nome de uma cidade, se quiser com os códigos do estado e do país separados por vírgulas.",
+    "El nombre de una ciudad, si quieres con los códigos del estado y del país separados por comas."
+  ],
+  "OpenWeather API key": [
+    "Chave de API do OpenWeather",
+    "Clave de API de OpenWeather"
+  ],
+  "In OpenWeather, open the account menu, then My API keys. A free account is enough; a new key can take a couple of hours to start working.": [
+    "No OpenWeather, abra o menu da conta e depois My API keys. Uma conta gratuita basta; uma chave nova pode levar algumas horas para começar a funcionar.",
+    "En OpenWeather, abre el menú de la cuenta y luego My API keys. Basta una cuenta gratuita; una clave nueva puede tardar un par de horas en empezar a funcionar."
+  ]
+}

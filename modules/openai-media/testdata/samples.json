@@ -1,0 +1,20 @@
+{
+  "createImage": {
+    "params": {"prompt": "A capybara reading a map, flat colors", "model": "", "size": "1024x1024", "quality": "low", "format": "webp"},
+    "answers": [{"created": 1797000000, "model": "gpt-image-2.6-flare", "output_format": "webp", "size": "1024x1024", "data": [{"b64_json": "UklGRiQAAABXRUJQ"}]}],
+    "sent": ["POST https://api.openai.com/v1/images/generations", "\"model\":\"gpt-image-2.6-flare\"", "\"output_format\":\"webp\"", "\"size\":\"1024x1024\"", "\"n\":1", "Authorization: Bearer SECRET-key"],
+    "expect": [{"image": "UklGRiQAAABXRUJQ", "kind": "base64", "mimeType": "image/webp", "model": "gpt-image-2.6-flare", "size": "1024x1024"}]
+  },
+  "moderate": {
+    "params": {"text": "You are all useless."},
+    "answers": [{"id": "modr-1", "model": "omni-moderation-latest", "results": [{"flagged": true, "categories": {"harassment": true, "hate": false, "violence": false}, "category_scores": {"harassment": 0.81, "hate": 0.02, "violence": 0.01}}]}],
+    "sent": ["POST https://api.openai.com/v1/moderations", "\"model\":\"omni-moderation-latest\"", "\"input\":\"You are all useless.\""],
+    "expect": [{"flagged": true, "categories": ["harassment"], "topCategory": "harassment", "scores": {"harassment": 0.81, "hate": 0.02, "violence": 0.01}}]
+  },
+  "embed": {
+    "params": {"text": "Delivery is late", "model": "text-embedding-3-small", "dimensions": 3},
+    "answers": [{"object": "list", "data": [{"object": "embedding", "index": 0, "embedding": [0.012, -0.034, 0.056]}], "model": "text-embedding-3-small", "usage": {"prompt_tokens": 4, "total_tokens": 4}}],
+    "sent": ["POST https://api.openai.com/v1/embeddings", "\"dimensions\":3", "\"model\":\"text-embedding-3-small\""],
+    "expect": [{"vector": [0.012, -0.034, 0.056], "size": 3, "model": "text-embedding-3-small", "tokens": 4}]
+  }
+}

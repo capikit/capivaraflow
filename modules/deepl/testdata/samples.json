@@ -1,0 +1,29 @@
+{
+  "translate": {
+    "params": {"text": "Your order is on its way.", "target": "pt-br", "source": "", "formality": "prefer_less"},
+    "credential": {"key": "SECRET-0000aaaa-11bb-22cc-33dd-444444eeeeee:fx"},
+    "answers": [{"translations": [{"detected_source_language": "EN", "text": "Seu pedido está a caminho."}]}],
+    "sent": ["POST https://api-free.deepl.com/v2/translate", "\"target_lang\":\"PT-BR\"", "\"text\":[\"Your order is on its way.\"]", "\"formality\":\"prefer_less\"", "Authorization: DeepL-Auth-Key SECRET-"],
+    "expect": [{"text": "Seu pedido está a caminho.", "detectedSource": "EN", "target": "PT-BR"}]
+  },
+  "languages": {
+    "params": {"kind": "target"},
+    "answers": [[
+      {"lang": "de", "name": "German", "usable_as_source": true, "usable_as_target": true, "status": "stable", "features": {"formality": {"status": "stable"}}},
+      {"lang": "pt-BR", "name": "Portuguese (Brazilian)", "usable_as_source": false, "usable_as_target": true, "status": "stable", "features": {"formality": {"status": "stable"}}},
+      {"lang": "en", "name": "English", "usable_as_source": true, "usable_as_target": false, "status": "stable", "features": {}},
+      {"lang": "vi", "name": "Vietnamese", "usable_as_source": true, "usable_as_target": true, "status": "beta", "features": {}}
+    ]],
+    "sent": ["GET https://api.deepl.com/v3/languages?resource=translate_text"],
+    "expect": [
+      {"code": "de", "name": "German", "formality": true, "beta": false},
+      {"code": "pt-BR", "name": "Portuguese (Brazilian)", "formality": true, "beta": false},
+      {"code": "vi", "name": "Vietnamese", "formality": false, "beta": true}
+    ]
+  },
+  "usage": {
+    "answers": [{"character_count": 180118, "character_limit": 1250000, "start_time": "2026-12-01T00:00:00Z", "end_time": "2027-01-01T00:00:00Z"}],
+    "sent": ["GET https://api.deepl.com/v2/usage"],
+    "expect": [{"used": 180118, "limit": 1250000, "left": 1069882, "periodStart": "2026-12-01T00:00:00Z", "periodEnd": "2027-01-01T00:00:00Z"}]
+  }
+}

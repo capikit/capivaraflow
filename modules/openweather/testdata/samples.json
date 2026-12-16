@@ -1,0 +1,43 @@
+{
+  "current": {
+    "params": {"place": "Recife,BR", "units": "metric", "lang": "pt_br"},
+    "answers": [
+      [{"name": "Recife", "lat": -8.0584933, "lon": -34.8848193, "country": "BR", "state": "Pernambuco"}],
+      {"coord": {"lon": -34.8848, "lat": -8.0585}, "weather": [{"id": 803, "main": "Clouds", "description": "nublado", "icon": "04d"}],
+       "main": {"temp": 29.02, "feels_like": 32.1, "temp_min": 28.5, "temp_max": 29.4, "pressure": 1012, "humidity": 66},
+       "wind": {"speed": 5.66, "deg": 120}, "clouds": {"all": 75}, "dt": 1797422400,
+       "sys": {"country": "BR", "sunrise": 1797386400, "sunset": 1797432000}, "timezone": -10800, "id": 3390760, "name": "Recife"}
+    ],
+    "sent": ["GET https://api.openweathermap.org/geo/1.0/direct?", "q=Recife%2CBR", "GET https://api.openweathermap.org/data/2.5/weather?", "lat=-8.0584933", "units=metric", "lang=pt_br", "appid=SECRET-key"],
+    "expect": [{"place": "Recife", "country": "BR", "lat": -8.0585, "lon": -34.8848, "time": "2026-12-16T12:00:00.000Z",
+      "condition": "Clouds", "description": "nublado", "icon": "04d", "temperature": 29.02, "feelsLike": 32.1, "min": 28.5, "max": 29.4, "humidity": 66,
+      "pressure": 1012, "windSpeed": 5.66, "windDirection": 120, "clouds": 75, "rain": 0, "snow": 0,
+      "sunrise": "2026-12-16T02:00:00.000Z", "sunset": "2026-12-16T14:40:00.000Z"}]
+  },
+  "forecast": {
+    "params": {"place": "", "lat": "-8.05", "lon": "-34.88", "units": "imperial", "lang": "", "limit": 2},
+    "answers": [
+      {"cod": "200", "cnt": 2, "list": [
+        {"dt": 1797433200, "main": {"temp": 82.4, "feels_like": 86, "temp_min": 81, "temp_max": 82.4, "humidity": 70}, "weather": [{"main": "Rain", "description": "light rain", "icon": "10n"}], "clouds": {"all": 60}, "wind": {"speed": 9.2, "deg": 110}, "pop": 0.42, "rain": {"3h": 0.75}, "dt_txt": "2026-12-16 15:00:00"},
+        {"dt": 1797444000, "main": {"temp": 80.1, "feels_like": 83, "temp_min": 80.1, "temp_max": 80.1, "humidity": 74}, "weather": [{"main": "Clouds", "description": "broken clouds", "icon": "04n"}], "clouds": {"all": 70}, "wind": {"speed": 8.1, "deg": 100}, "pop": 0, "dt_txt": "2026-12-16 18:00:00"}
+      ], "city": {"id": 3390760, "name": "Recife", "coord": {"lat": -8.05, "lon": -34.88}, "country": "BR", "timezone": -10800}}
+    ],
+    "sent": ["GET https://api.openweathermap.org/data/2.5/forecast?", "cnt=2", "lat=-8.05", "lon=-34.88", "units=imperial"],
+    "expect": [
+      {"place": "Recife", "country": "BR", "time": "2026-12-16T15:00:00.000Z", "condition": "Rain", "description": "light rain", "icon": "10n", "temperature": 82.4, "feelsLike": 86, "min": 81, "max": 82.4, "humidity": 70, "windSpeed": 9.2, "clouds": 60, "chanceOfRain": 0.42, "rain": 0.75, "snow": 0},
+      {"place": "Recife", "country": "BR", "time": "2026-12-16T18:00:00.000Z", "condition": "Clouds", "description": "broken clouds", "icon": "04n", "temperature": 80.1, "feelsLike": 83, "min": 80.1, "max": 80.1, "humidity": 74, "windSpeed": 8.1, "clouds": 70, "chanceOfRain": 0, "rain": 0, "snow": 0}
+    ]
+  },
+  "geocode": {
+    "params": {"place": "Springfield,US", "limit": 9},
+    "answers": [[
+      {"name": "Springfield", "local_names": {"en": "Springfield", "ascii": "Springfield", "feature_name": "Springfield"}, "lat": 39.7990175, "lon": -89.6439575, "country": "US", "state": "Illinois"},
+      {"name": "Springfield", "lat": 37.2081729, "lon": -93.2922715, "country": "US", "state": "Missouri"}
+    ]],
+    "sent": ["GET https://api.openweathermap.org/geo/1.0/direct?", "limit=5", "q=Springfield%2CUS"],
+    "expect": [
+      {"name": "Springfield", "state": "Illinois", "country": "US", "lat": 39.7990175, "lon": -89.6439575, "localNames": {"en": "Springfield"}},
+      {"name": "Springfield", "state": "Missouri", "country": "US", "lat": 37.2081729, "lon": -93.2922715, "localNames": {}}
+    ]
+  }
+}
