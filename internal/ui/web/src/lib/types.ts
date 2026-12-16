@@ -10,7 +10,11 @@ export interface GraphNode {
 }
 export interface GraphEdge { id: string; source: string; sourcePort: string; target: string; targetPort: string }
 /** Canvas annotation drawn behind the steps (Markdown text). */
-export interface GraphNote { id: string; text: string; position: Position; width: number; height: number; color?: string }
+export interface GraphNote {
+	id: string; text: string; position: Position; width: number; height: number; color?: string;
+	/** Ids of the steps the note frames; the automatic layout fits it around them. */
+	around?: string[];
+}
 export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'] as const;
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNote[] }
 export interface Workflow {

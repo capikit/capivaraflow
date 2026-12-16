@@ -266,10 +266,7 @@
 							variant="outline"
 							size="sm"
 							class="bg-card"
-							onclick={() => {
-								ed.tidy();
-								setTimeout(() => canvas?.center(), 60);
-							}}
+							onclick={() => canvas?.arrange()}
 							{...tip}
 						>
 							<LayoutPanelTop data-icon="inline-start" />{t('Arrange')}

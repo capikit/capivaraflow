@@ -58,6 +58,10 @@ type Note struct {
 	Width    float64  `json:"width"`
 	Height   float64  `json:"height"`
 	Color    string   `json:"color,omitempty"`
+	// Around lists the ids of the steps the note frames: the automatic
+	// layout keeps them together and fits the note around them. Notes saved
+	// before it existed have none.
+	Around []string `json:"around,omitempty"`
 }
 
 // NoteColors are the tints a note can take ("" is the default, yellow).
