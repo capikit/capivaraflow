@@ -38,7 +38,7 @@ Included today (one folder each in `modules/`):
 | Development and operations | `github`, `gitlab`, `sentry`, `pagerduty` |
 | Sales, payments and marketing | `stripe`, `mercado-pago`, `shopify`, `hubspot`, `pipedrive`, `mailchimp`, `brevo` |
 | Files, social and media | `dropbox`, `s3-storage`, `instagram`, `facebook-pages`, `linkedin`, `x-twitter`, `elevenlabs` |
-| Data | `exchange-rates` |
+| Data, language and AI | `exchange-rates`, `openweather`, `deepl`, `openai-media` (pictures, moderation, embeddings) |
 
 Their steps are actions (read, create, change); events from these services start a
 workflow through `trigger.webhook` where the service can call an address. Binary content
