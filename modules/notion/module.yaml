@@ -1,0 +1,81 @@
+module: notion
+version: 1.0.0
+name: Notion
+description: Pages and databases of a Notion workspace.
+product: Notion
+icon: file-text
+license: Apache-2.0
+hosts: [api.notion.com]
+credentials:
+  - name: integration
+    displayName: Notion integration
+    fields:
+      - {name: token, label: Integration secret, type: string, secret: true, required: true, description: 'Of an internal integration. Share each page or database with the integration (Connections, in the page menu).'}
+nodes:
+  - type: queryDatabase
+    displayName: List database entries
+    description: The entries of a database, one item per entry, with its properties as plain values.
+    category: data
+    risk: read
+    credential: integration
+    params:
+      - {name: database, label: Database, type: string, required: true, description: Its address or id.}
+      - {name: filter, label: Filter, type: json, description: "In Notion's filter format, for example {\"property\": \"Status\", \"status\": {\"equals\": \"Done\"}}."}
+      - {name: sortBy, label: Order by, type: string, description: A property name.}
+      - {name: descending, label: Largest first, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: notion.js
+    agentHints: 'Each item is {id, url, createdAt, changedAt, <property name>: plain value...}.'
+  - type: createEntry
+    displayName: Add a database entry
+    description: Adds an entry to a database from plain values.
+    category: data
+    risk: write
+    credential: integration
+    params:
+      - {name: database, label: Database, type: string, required: true, description: Its address or id.}
+      - {name: values, label: Values, type: json, required: true, description: 'An object of property name and plain value; each is converted to the type of its property.'}
+      - {name: text, label: Text of the page, type: string, multiline: true}
+    script: notion.js
+    agentHints: 'values is {"Name": "Ana", "Total": 10, "Tags": ["a", "b"], "Done": true, "Due": "2027-01-05"}. Output is {id, url}.'
+  - type: updateEntry
+    displayName: Change an entry
+    description: Changes properties of a database entry or page from plain values.
+    category: data
+    risk: write
+    credential: integration
+    params:
+      - {name: page, label: Entry, type: string, required: true, description: Its address or id.}
+      - {name: values, label: Values, type: json, required: true, description: An object of property name and plain value.}
+    script: notion.js
+  - type: getPage
+    displayName: Read a page
+    description: A page's properties and its text.
+    category: data
+    risk: read
+    credential: integration
+    params:
+      - {name: page, label: Page, type: string, required: true, description: Its address or id.}
+    script: notion.js
+    agentHints: 'Output is {id, url, <properties>..., text}.'
+  - type: appendText
+    displayName: Add text to a page
+    description: Adds paragraphs at the end of a page.
+    category: data
+    risk: write
+    credential: integration
+    params:
+      - {name: page, label: Page, type: string, required: true, description: Its address or id.}
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: Each line becomes a paragraph.}
+    script: notion.js
+  - type: search
+    displayName: Find pages
+    description: Pages and databases shared with the integration whose title has some words.
+    category: data
+    risk: read
+    credential: integration
+    params:
+      - {name: query, label: Words, type: string}
+      - {name: limit, label: At most, type: number, default: 20}
+    script: notion.js
+    agentHints: 'Each item is {id, kind (page or database), title, url}. Use it to find the id of a database.'

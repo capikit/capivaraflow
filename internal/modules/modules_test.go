@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -249,5 +250,56 @@ func TestOfficialModules(t *testing.T) {
 				t.Errorf("%s: %s has no script", e.Name(), n.Type)
 			}
 		}
+	}
+}
+
+// Modules that come with capivaraflow load without installing, cannot be
+// removed, and give way only to a newer installed copy.
+func TestIncludedModules(t *testing.T) {
+	man := func(v string) string {
+		return "module: echo\nversion: " + v + "\nname: Echo\nhosts: [example.com]\nnodes:\n  - type: say\n    displayName: Say\n    description: Says.\n    request: {method: GET, url: \"https://example.com/\"}\n"
+	}
+	dir := t.TempDir()
+	m := &Manager{Dir: dir, Registry: nodes.NewRegistry(), JS: script.New(time.Second),
+		Included: fstest.MapFS{"echo/module.yaml": {Data: []byte(man("1.2.0"))}}}
+	version := func() string {
+		for _, in := range m.List() {
+			if in.Module == "echo" {
+				if in.Included {
+					return in.Version + " included"
+				}
+				return in.Version
+			}
+		}
+		return ""
+	}
+	write := func(v string) {
+		_ = os.MkdirAll(dir+"/echo", 0o755)
+		if err := os.WriteFile(dir+"/echo/module.yaml", []byte(man(v)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.LoadAll(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.LoadAll(); err != nil || version() != "1.2.0 included" {
+		t.Fatalf("at start: %q %v", version(), err)
+	}
+	if _, ok := m.Registry.Get("echo.say"); !ok {
+		t.Fatal("the included step is not registered")
+	}
+	if err := m.Remove("echo"); err == nil {
+		t.Fatal("an included module was removed")
+	}
+	write("1.1.9")
+	if version() != "1.2.0 included" {
+		t.Fatalf("an older installed copy won: %q", version())
+	}
+	write("1.10.0")
+	if version() != "1.10.0" {
+		t.Fatalf("a newer installed copy lost: %q", version())
+	}
+	if err := m.Remove("echo"); err != nil || version() != "1.2.0 included" {
+		t.Fatalf("after removing the installed copy: %q %v", version(), err)
 	}
 }

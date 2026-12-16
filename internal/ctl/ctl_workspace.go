@@ -1306,13 +1306,14 @@ code to the server.`,
 				return err
 			}
 			var ms []struct {
-				Module  string   `json:"module"`
-				Version string   `json:"version"`
-				Name    string   `json:"name"`
-				Hosts   []string `json:"hosts"`
-				Nodes   []string `json:"nodes"`
-				Source  string   `json:"source"`
-				Error   string   `json:"error"`
+				Module   string   `json:"module"`
+				Version  string   `json:"version"`
+				Name     string   `json:"name"`
+				Hosts    []string `json:"hosts"`
+				Nodes    []string `json:"nodes"`
+				Source   string   `json:"source"`
+				Error    string   `json:"error"`
+				Included bool     `json:"included"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
 				return err
@@ -1320,7 +1321,10 @@ code to the server.`,
 			return render(output, ms, func(t *table) {
 				t.head("MODULE", "VERSION", "NAME", "STEPS", "REACHES", "STATE")
 				for _, m := range ms {
-					st := "loaded"
+					st := "installed"
+					if m.Included {
+						st = "included"
+					}
 					if m.Error != "" {
 						st = "error: " + m.Error
 					}

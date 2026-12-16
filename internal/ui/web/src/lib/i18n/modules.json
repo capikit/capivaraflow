@@ -1,0 +1,1082 @@
+{
+ "A channel name or id, or the id of a person.": [
+  "O nome ou id de um canal, ou o id de uma pessoa.",
+  "El nombre o id de un canal, o el id de una persona."
+ ],
+ "A date and time, or only a date (2027-01-05) for a whole day.": [
+  "Uma data e hora, ou só uma data (2027-01-05) para o dia inteiro.",
+  "Una fecha y hora, o solo una fecha (2027-01-05) para todo el día."
+ ],
+ "A fine-grained personal access token with access to the repositories.": [
+  "Um token de acesso pessoal (fine-grained) com acesso aos repositórios.",
+  "Un token de acceso personal (fine-grained) con acceso a los repositorios."
+ ],
+ "A folder's id; empty looks in the whole drive.": [
+  "O id de uma pasta; vazio procura no drive inteiro.",
+  "El id de una carpeta; vacío busca en todo el drive."
+ ],
+ "A folder's id; empty saves at the top of the drive.": [
+  "O id de uma pasta; vazio salva na raiz do drive.",
+  "El id de una carpeta; vacío guarda en la raíz del drive."
+ ],
+ "A formula in the base's own language.": [
+  "Uma fórmula na linguagem da própria base.",
+  "Una fórmula en el lenguaje de la propia base."
+ ],
+ "A list of rows, each a list of cells: [[\"Ana\", 10]].": [
+  "Uma lista de linhas, cada uma com uma lista de células: [[\"Ana\", 10]].",
+  "Una lista de filas, cada una con una lista de celdas: [[\"Ana\", 10]]."
+ ],
+ "A list with the values of {{1}}, {{2}}... of the template text, in order.": [
+  "Uma lista com os valores de {{1}}, {{2}}... do texto do modelo, em ordem.",
+  "Una lista con los valores de {{1}}, {{2}}... del texto de la plantilla, en orden."
+ ],
+ "A page's properties and its text.": [
+  "As propriedades de uma página e o seu texto.",
+  "Las propiedades de una página y su texto."
+ ],
+ "A permanent token of a system user with the whatsapp_business_messaging permission.": [
+  "Um token permanente de um usuário do sistema com a permissão whatsapp_business_messaging.",
+  "Un token permanente de un usuario del sistema con el permiso whatsapp_business_messaging."
+ ],
+ "A person": [
+  "Uma pessoa",
+  "Una persona"
+ ],
+ "A property name.": [
+  "O nome de uma propriedade.",
+  "El nombre de una propiedad."
+ ],
+ "A sheet name, or a range such as Sheet1!A1:F200.": [
+  "O nome de uma aba, ou um intervalo como Sheet1!A1:F200.",
+  "El nombre de una hoja, o un rango como Sheet1!A1:F200."
+ ],
+ "API key": [
+  "Chave de API",
+  "Clave de API"
+ ],
+ "API token": [
+  "Token de API",
+  "Token de API"
+ ],
+ "Access token": [
+  "Token de acesso",
+  "Token de acceso"
+ ],
+ "Add a database entry": [
+  "Adicionar entrada na base",
+  "Añadir entrada a la base"
+ ],
+ "Add a record": [
+  "Adicionar registro",
+  "Añadir registro"
+ ],
+ "Add a row": [
+  "Adicionar linha",
+  "Añadir fila"
+ ],
+ "Add text to a page": [
+  "Adicionar texto a uma página",
+  "Añadir texto a una página"
+ ],
+ "Address of the file": [
+  "Endereço do arquivo",
+  "Dirección del archivo"
+ ],
+ "Adds a card to a list.": [
+  "Adiciona um cartão a uma lista.",
+  "Añade una tarjeta a una lista."
+ ],
+ "Adds a comment to a card.": [
+  "Adiciona um comentário a um cartão.",
+  "Añade un comentario a una tarjeta."
+ ],
+ "Adds a record to a table.": [
+  "Adiciona um registro a uma tabela.",
+  "Añade un registro a una tabla."
+ ],
+ "Adds a row after the last one of a sheet.": [
+  "Adiciona uma linha depois da última de uma aba.",
+  "Añade una fila después de la última de una hoja."
+ ],
+ "Adds a task.": [
+  "Adiciona uma tarefa.",
+  "Añade una tarea."
+ ],
+ "Adds an emoji reaction to a message.": [
+  "Adiciona uma reação de emoji a uma mensagem.",
+  "Añade una reacción de emoji a un mensaje."
+ ],
+ "Adds an entry to a database from plain values.": [
+  "Adiciona uma entrada a uma base a partir de valores simples.",
+  "Añade una entrada a una base a partir de valores simples."
+ ],
+ "Adds paragraphs at the end of a page.": [
+  "Adiciona parágrafos no fim de uma página.",
+  "Añade párrafos al final de una página."
+ ],
+ "Advanced search": [
+  "Busca avançada",
+  "Búsqueda avanzada"
+ ],
+ "Agenda": [
+  "Agenda",
+  "Agenda"
+ ],
+ "Airtable token": [
+  "Token do Airtable",
+  "Token de Airtable"
+ ],
+ "All": [
+  "Todas",
+  "Todas"
+ ],
+ "An object of column name and value (matched to the header row), or a list of cells in order.": [
+  "Um objeto com nome da coluna e valor (casado com a linha de cabeçalho), ou uma lista de células em ordem.",
+  "Un objeto con nombre de columna y valor (según la fila de encabezado), o una lista de celdas en orden."
+ ],
+ "An object of field name and value.": [
+  "Um objeto com nome do campo e valor.",
+  "Un objeto con nombre de campo y valor."
+ ],
+ "An object of property name and plain value.": [
+  "Um objeto com nome da propriedade e valor simples.",
+  "Un objeto con nombre de propiedad y valor simple."
+ ],
+ "An object of property name and plain value; each is converted to the type of its property.": [
+  "Um objeto com nome da propriedade e valor simples; cada um é convertido para o tipo da sua propriedade.",
+  "Un objeto con nombre de propiedad y valor simple; cada uno se convierte al tipo de su propiedad."
+ ],
+ "Answers go to": [
+  "Respostas vão para",
+  "Las respuestas van a"
+ ],
+ "Anyone with the link": [
+  "Qualquer pessoa com o link",
+  "Cualquiera con el enlace"
+ ],
+ "Archived": [
+  "Arquivado",
+  "Archivado"
+ ],
+ "As it is": [
+  "Como está",
+  "Como está"
+ ],
+ "At the end": [
+  "No fim",
+  "Al final"
+ ],
+ "At the top": [
+  "No topo",
+  "Arriba"
+ ],
+ "Audio": [
+  "Áudio",
+  "Audio"
+ ],
+ "Base": [
+  "Base",
+  "Base"
+ ],
+ "Board": [
+  "Quadro",
+  "Tablero"
+ ],
+ "Bot token": [
+  "Token do bot",
+  "Token del bot"
+ ],
+ "Bring the text too": [
+  "Trazer o texto também",
+  "Traer también el texto"
+ ],
+ "Caption": [
+  "Legenda",
+  "Leyenda"
+ ],
+ "Card": [
+  "Cartão",
+  "Tarjeta"
+ ],
+ "Cards and lists of Trello boards.": [
+  "Cartões e listas de quadros do Trello.",
+  "Tarjetas y listas de tableros de Trello."
+ ],
+ "Cards of a list": [
+  "Cartões de uma lista",
+  "Tarjetas de una lista"
+ ],
+ "Change": [
+  "Alterar",
+  "Cambiar"
+ ],
+ "Change a card": [
+  "Alterar um cartão",
+  "Cambiar una tarjeta"
+ ],
+ "Change a record": [
+  "Alterar um registro",
+  "Cambiar un registro"
+ ],
+ "Change an entry": [
+  "Alterar uma entrada",
+  "Cambiar una entrada"
+ ],
+ "Change an event": [
+  "Alterar um evento",
+  "Cambiar un evento"
+ ],
+ "Change cells": [
+  "Alterar células",
+  "Cambiar celdas"
+ ],
+ "Changes a card, or moves it to another list.": [
+  "Altera um cartão, ou move para outra lista.",
+  "Cambia una tarjeta, o la mueve a otra lista."
+ ],
+ "Changes properties of a database entry or page from plain values.": [
+  "Altera propriedades de uma entrada de base ou página a partir de valores simples.",
+  "Cambia propiedades de una entrada de base o página a partir de valores simples."
+ ],
+ "Changes since a release": [
+  "Mudanças desde uma versão",
+  "Cambios desde una versión"
+ ],
+ "Changes the filled-in fields of an event.": [
+  "Altera os campos preenchidos de um evento.",
+  "Cambia los campos rellenados de un evento."
+ ],
+ "Changes the given fields of a record.": [
+  "Altera os campos informados de um registro.",
+  "Cambia los campos indicados de un registro."
+ ],
+ "Channel": [
+  "Canal",
+  "Canal"
+ ],
+ "Clear cells": [
+  "Limpar células",
+  "Limpiar celdas"
+ ],
+ "Client ID": [
+  "Client ID",
+  "Client ID"
+ ],
+ "Client secret": [
+  "Client secret",
+  "Client secret"
+ ],
+ "Closed": [
+  "Fechadas",
+  "Cerradas"
+ ],
+ "Comment": [
+  "Comentar",
+  "Comentar"
+ ],
+ "Comment on a card": [
+  "Comentar em um cartão",
+  "Comentar en una tarjeta"
+ ],
+ "Commit": [
+  "Commit",
+  "Commit"
+ ],
+ "Complete a task": [
+  "Concluir uma tarefa",
+  "Completar una tarea"
+ ],
+ "Conversation": [
+  "Conversa",
+  "Conversación"
+ ],
+ "Copy to": [
+  "Cópia para",
+  "Copia para"
+ ],
+ "Could not run": [
+  "Não pôde rodar",
+  "No pudo ejecutarse"
+ ],
+ "Create a card": [
+  "Criar um cartão",
+  "Crear una tarjeta"
+ ],
+ "Create a folder": [
+  "Criar uma pasta",
+  "Crear una carpeta"
+ ],
+ "Create a spreadsheet": [
+  "Criar uma planilha",
+  "Crear una hoja de cálculo"
+ ],
+ "Create a task": [
+  "Criar uma tarefa",
+  "Crear una tarea"
+ ],
+ "Create a text file": [
+  "Criar um arquivo de texto",
+  "Crear un archivo de texto"
+ ],
+ "Create an event": [
+  "Criar um evento",
+  "Crear un evento"
+ ],
+ "Creates a folder.": [
+  "Cria uma pasta.",
+  "Crea una carpeta."
+ ],
+ "Creates an empty spreadsheet in the account.": [
+  "Cria uma planilha vazia na conta.",
+  "Crea una hoja de cálculo vacía en la cuenta."
+ ],
+ "Currency codes separated by commas.": [
+  "Códigos de moeda separados por vírgulas.",
+  "Códigos de moneda separados por comas."
+ ],
+ "Database": [
+  "Base de dados",
+  "Base de datos"
+ ],
+ "Delete a record": [
+  "Excluir um registro",
+  "Eliminar un registro"
+ ],
+ "Delete an event": [
+  "Excluir um evento",
+  "Eliminar un evento"
+ ],
+ "Deletes a record.": [
+  "Exclui um registro.",
+  "Elimina un registro."
+ ],
+ "Discord bot": [
+  "Bot do Discord",
+  "Bot de Discord"
+ ],
+ "Document": [
+  "Documento",
+  "Documento"
+ ],
+ "Done": [
+  "Concluído",
+  "Hecho"
+ ],
+ "Due": [
+  "Vencimento",
+  "Vencimiento"
+ ],
+ "E-mail addresses separated by commas.": [
+  "Endereços de e-mail separados por vírgulas.",
+  "Direcciones de correo separadas por comas."
+ ],
+ "E-mail addresses separated by commas; replaces the list.": [
+  "Endereços de e-mail separados por vírgulas; substitui a lista.",
+  "Direcciones de correo separadas por comas; reemplaza la lista."
+ ],
+ "Each line becomes a paragraph.": [
+  "Cada linha vira um parágrafo.",
+  "Cada línea se convierte en un párrafo."
+ ],
+ "Emoji": [
+  "Emoji",
+  "Emoji"
+ ],
+ "Empties a range of cells, keeping their formatting.": [
+  "Esvazia um intervalo de células, mantendo a formatação.",
+  "Vacía un rango de celdas, conservando su formato."
+ ],
+ "Empty means now.": [
+  "Vazio significa agora.",
+  "Vacío significa ahora."
+ ],
+ "Empty means one hour later (or the same day).": [
+  "Vazio significa uma hora depois (ou o mesmo dia).",
+  "Vacío significa una hora después (o el mismo día)."
+ ],
+ "Ends": [
+  "Termina",
+  "Termina"
+ ],
+ "Entry": [
+  "Entrada",
+  "Entrada"
+ ],
+ "Event": [
+  "Evento",
+  "Evento"
+ ],
+ "Events of Google Calendar agendas.": [
+  "Eventos de agendas do Google Agenda.",
+  "Eventos de agendas de Google Calendar."
+ ],
+ "Events of an agenda in a period, in order, one item per event.": [
+  "Eventos de uma agenda num período, em ordem, um item por evento.",
+  "Eventos de una agenda en un periodo, en orden, un elemento por evento."
+ ],
+ "Failed": [
+  "Falhou",
+  "Falló"
+ ],
+ "File": [
+  "Arquivo",
+  "Archivo"
+ ],
+ "Files and folders of a Google Drive.": [
+  "Arquivos e pastas de um Google Drive.",
+  "Archivos y carpetas de un Google Drive."
+ ],
+ "Files of the drive, or of one folder, one item per file.": [
+  "Arquivos do drive, ou de uma pasta, um item por arquivo.",
+  "Archivos del drive, o de una carpeta, un elemento por archivo."
+ ],
+ "Find a person": [
+  "Encontrar uma pessoa",
+  "Buscar una persona"
+ ],
+ "Find messages": [
+  "Buscar mensagens",
+  "Buscar mensajes"
+ ],
+ "Find pages": [
+  "Buscar páginas",
+  "Buscar páginas"
+ ],
+ "First row has the column names": [
+  "A primeira linha tem os nomes das colunas",
+  "La primera fila tiene los nombres de las columnas"
+ ],
+ "For times written without an offset.": [
+  "Para horários escritos sem fuso.",
+  "Para horas escritas sin desfase."
+ ],
+ "Generated from the same page.": [
+  "Gerado na mesma página.",
+  "Generado en la misma página."
+ ],
+ "Get exchange rates": [
+  "Obter cotações",
+  "Obtener tipos de cambio"
+ ],
+ "GitHub token": [
+  "Token do GitHub",
+  "Token de GitHub"
+ ],
+ "Gives a person, or anyone with the link, access to a file or folder.": [
+  "Dá a uma pessoa, ou a qualquer um com o link, acesso a um arquivo ou pasta.",
+  "Da a una persona, o a cualquiera con el enlace, acceso a un archivo o carpeta."
+ ],
+ "Gmail account": [
+  "Conta do Gmail",
+  "Cuenta de Gmail"
+ ],
+ "Google Calendar account": [
+  "Conta do Google Agenda",
+  "Cuenta de Google Calendar"
+ ],
+ "Google Drive account": [
+  "Conta do Google Drive",
+  "Cuenta de Google Drive"
+ ],
+ "Google Sheets account": [
+  "Conta do Google Planilhas",
+  "Cuenta de Google Sheets"
+ ],
+ "Guests": [
+  "Convidados",
+  "Invitados"
+ ],
+ "Hidden copy to": [
+  "Cópia oculta para",
+  "Copia oculta para"
+ ],
+ "High": [
+  "Alta",
+  "Alta"
+ ],
+ "In Google Cloud, enable the Gmail API and create an OAuth client of type Web application.": [
+  "No Google Cloud, ative a Gmail API e crie um cliente OAuth do tipo Aplicativo da Web.",
+  "En Google Cloud, activa la Gmail API y crea un cliente OAuth de tipo Aplicación web."
+ ],
+ "In Google Cloud, enable the Google Calendar API and create an OAuth client of type Web application.": [
+  "No Google Cloud, ative a Google Calendar API e crie um cliente OAuth do tipo Aplicativo da Web.",
+  "En Google Cloud, activa la Google Calendar API y crea un cliente OAuth de tipo Aplicación web."
+ ],
+ "In Google Cloud, enable the Google Drive API and create an OAuth client of type Web application.": [
+  "No Google Cloud, ative a Google Drive API e crie um cliente OAuth do tipo Aplicativo da Web.",
+  "En Google Cloud, activa la Google Drive API y crea un cliente OAuth de tipo Aplicación web."
+ ],
+ "In Google Cloud, enable the Google Sheets API and create an OAuth client of type Web application.": [
+  "No Google Cloud, ative a Google Sheets API e crie um cliente OAuth do tipo Aplicativo da Web.",
+  "En Google Cloud, activa la Google Sheets API y crea un cliente OAuth de tipo Aplicación web."
+ ],
+ "In Notion's filter format, for example {\"property\": \"Status\", \"status\": {\"equals\": \"Done\"}}.": [
+  "No formato de filtro do Notion, por exemplo {\"property\": \"Status\", \"status\": {\"equals\": \"Done\"}}.",
+  "En el formato de filtro de Notion, por ejemplo {\"property\": \"Status\", \"status\": {\"equals\": \"Done\"}}."
+ ],
+ "In answer to": [
+  "Em resposta a",
+  "En respuesta a"
+ ],
+ "In the conversation of": [
+  "Na conversa de",
+  "En la conversación de"
+ ],
+ "In the drive's own search language; added to the fields above.": [
+  "Na linguagem de busca do próprio drive; somada aos campos acima.",
+  "En el lenguaje de búsqueda del propio drive; se suma a los campos de arriba."
+ ],
+ "In the settings, under Integrations, Developer.": [
+  "Nas configurações, em Integrações, Desenvolvedor.",
+  "En los ajustes, en Integraciones, Desarrollador."
+ ],
+ "In words (tomorrow, every Monday) or a date.": [
+  "Em palavras (tomorrow, every Monday) ou uma data.",
+  "En palabras (tomorrow, every Monday) o una fecha."
+ ],
+ "Inside the folder": [
+  "Dentro da pasta",
+  "Dentro de la carpeta"
+ ],
+ "Integration secret": [
+  "Segredo da integração",
+  "Secreto de la integración"
+ ],
+ "Issues, releases and commit checks of GitHub repositories.": [
+  "Issues, versões e verificações de commit de repositórios do GitHub.",
+  "Issues, versiones y comprobaciones de commit de repositorios de GitHub."
+ ],
+ "Its address or id.": [
+  "O endereço ou o id.",
+  "Su dirección o id."
+ ],
+ "Its id, or the code in its address (trello.com/b/CODE/...).": [
+  "O id, ou o código no endereço (trello.com/b/CODE/...).",
+  "Su id, o el código en su dirección (trello.com/b/CODE/...)."
+ ],
+ "Its name in the WhatsApp manager.": [
+  "O nome no gerenciador do WhatsApp.",
+  "Su nombre en el administrador de WhatsApp."
+ ],
+ "Its name or id.": [
+  "O nome ou o id.",
+  "Su nombre o id."
+ ],
+ "Its name without the colons.": [
+  "O nome sem os dois-pontos.",
+  "Su nombre sin los dos puntos."
+ ],
+ "Kind": [
+  "Tipo",
+  "Tipo"
+ ],
+ "Link to the details": [
+  "Link para os detalhes",
+  "Enlace a los detalles"
+ ],
+ "List channels": [
+  "Listar canais",
+  "Listar canales"
+ ],
+ "List database entries": [
+  "Listar entradas da base",
+  "Listar entradas de la base"
+ ],
+ "List events": [
+  "Listar eventos",
+  "Listar eventos"
+ ],
+ "List files": [
+  "Listar arquivos",
+  "Listar archivos"
+ ],
+ "List issues": [
+  "Listar issues",
+  "Listar issues"
+ ],
+ "List records": [
+  "Listar registros",
+  "Listar registros"
+ ],
+ "List tasks": [
+  "Listar tarefas",
+  "Listar tareas"
+ ],
+ "Lists of a board": [
+  "Listas de um quadro",
+  "Listas de un tablero"
+ ],
+ "Mark a commit": [
+  "Marcar um commit",
+  "Marcar un commit"
+ ],
+ "Mark as read": [
+  "Marcar como lida",
+  "Marcar como leído"
+ ],
+ "Marks a task as done.": [
+  "Marca uma tarefa como concluída.",
+  "Marca una tarea como hecha."
+ ],
+ "May": [
+  "Pode",
+  "Puede"
+ ],
+ "Messages and channels of a Slack workspace.": [
+  "Mensagens e canais de um workspace do Slack.",
+  "Mensajes y canales de un espacio de Slack."
+ ],
+ "Messages in Discord channels, sent and read by a bot.": [
+  "Mensagens em canais do Discord, enviadas e lidas por um bot.",
+  "Mensajes en canales de Discord, enviados y leídos por un bot."
+ ],
+ "Messages that match a search, newest first, one item per message.": [
+  "Mensagens que casam com uma busca, mais novas primeiro, um item por mensagem.",
+  "Mensajes que coinciden con una búsqueda, los más nuevos primero, un elemento por mensaje."
+ ],
+ "Move to the bin": [
+  "Mover para a lixeira",
+  "Mover a la papelera"
+ ],
+ "Move to the list": [
+  "Mover para a lista",
+  "Mover a la lista"
+ ],
+ "Moves a file or folder to the bin.": [
+  "Move um arquivo ou pasta para a lixeira.",
+  "Mueve un archivo o carpeta a la papelera."
+ ],
+ "Moves a message to the bin.": [
+  "Move uma mensagem para a lixeira.",
+  "Mueve un mensaje a la papelera."
+ ],
+ "Name has": [
+  "Nome contém",
+  "El nombre contiene"
+ ],
+ "Name of the check": [
+  "Nome da verificação",
+  "Nombre de la comprobación"
+ ],
+ "Normal": [
+  "Normal",
+  "Normal"
+ ],
+ "Notion integration": [
+  "Integração do Notion",
+  "Integración de Notion"
+ ],
+ "Of a Power-Up created in the Power-Up admin page.": [
+  "De um Power-Up criado na página de administração de Power-Ups.",
+  "De un Power-Up creado en la página de administración de Power-Ups."
+ ],
+ "Of an internal integration. Share each page or database with the integration (Connections, in the page menu).": [
+  "De uma integração interna. Compartilhe cada página ou base com a integração (Conexões, no menu da página).",
+  "De una integración interna. Comparte cada página o base con la integración (Conexiones, en el menú de la página)."
+ ],
+ "One address, or several separated by commas.": [
+  "Um endereço, ou vários separados por vírgulas.",
+  "Una dirección, o varias separadas por comas."
+ ],
+ "One message with its text.": [
+  "Uma mensagem com o seu texto.",
+  "Un mensaje con su texto."
+ ],
+ "Only where": [
+  "Só onde",
+  "Solo donde"
+ ],
+ "Open": [
+  "Abertas",
+  "Abiertas"
+ ],
+ "Open an issue": [
+  "Abrir uma issue",
+  "Abrir una issue"
+ ],
+ "Open or closed issues of a repository, one item per issue.": [
+  "Issues abertas ou fechadas de um repositório, um item por issue.",
+  "Issues abiertas o cerradas de un repositorio, un elemento por issue."
+ ],
+ "Open tasks, one item per task.": [
+  "Tarefas abertas, um item por tarefa.",
+  "Tareas abiertas, un elemento por tarea."
+ ],
+ "Opens an issue in a repository.": [
+  "Abre uma issue em um repositório.",
+  "Abre una issue en un repositorio."
+ ],
+ "Order by": [
+  "Ordenar por",
+  "Ordenar por"
+ ],
+ "Page": [
+  "Página",
+  "Página"
+ ],
+ "Pages and databases of a Notion workspace.": [
+  "Páginas e bases de um workspace do Notion.",
+  "Páginas y bases de un espacio de Notion."
+ ],
+ "Pages and databases shared with the integration whose title has some words.": [
+  "Páginas e bases compartilhadas com a integração cujo título tem certas palavras.",
+  "Páginas y bases compartidas con la integración cuyo título tiene ciertas palabras."
+ ],
+ "Passed": [
+  "Passou",
+  "Pasó"
+ ],
+ "Personal access token": [
+  "Token de acesso pessoal",
+  "Token de acceso personal"
+ ],
+ "Phone number ID": [
+  "ID do número de telefone",
+  "ID del número de teléfono"
+ ],
+ "Picture": [
+  "Imagem",
+  "Imagen"
+ ],
+ "Place": [
+  "Local",
+  "Lugar"
+ ],
+ "Position": [
+  "Posição",
+  "Posición"
+ ],
+ "Posts a message in a channel as the bot.": [
+  "Publica uma mensagem em um canal como o bot.",
+  "Publica un mensaje en un canal como el bot."
+ ],
+ "Posts a message in a channel or to a person.": [
+  "Publica uma mensagem em um canal ou para uma pessoa.",
+  "Publica un mensaje en un canal o a una persona."
+ ],
+ "Priority": [
+  "Prioridade",
+  "Prioridad"
+ ],
+ "Project": [
+  "Projeto",
+  "Proyecto"
+ ],
+ "Puts an event in an agenda.": [
+  "Coloca um evento em uma agenda.",
+  "Pone un evento en una agenda."
+ ],
+ "Range": [
+  "Intervalo",
+  "Rango"
+ ],
+ "React to a message": [
+  "Reagir a uma mensagem",
+  "Reaccionar a un mensaje"
+ ],
+ "Read a message": [
+  "Ler uma mensagem",
+  "Leer un mensaje"
+ ],
+ "Read a page": [
+  "Ler uma página",
+  "Leer una página"
+ ],
+ "Read a text file": [
+  "Ler um arquivo de texto",
+  "Leer un archivo de texto"
+ ],
+ "Read messages": [
+  "Ler mensagens",
+  "Leer mensajes"
+ ],
+ "Read, add and change rows of Google Sheets spreadsheets.": [
+  "Lê, adiciona e altera linhas de planilhas do Google Planilhas.",
+  "Lee, añade y cambia filas de hojas de cálculo de Google Sheets."
+ ],
+ "Record": [
+  "Registro",
+  "Registro"
+ ],
+ "Records of Airtable bases.": [
+  "Registros de bases do Airtable.",
+  "Registros de bases de Airtable."
+ ],
+ "Records of a table, one item per record.": [
+  "Registros de uma tabela, um item por registro.",
+  "Registros de una tabla, un elemento por registro."
+ ],
+ "Reference exchange rates published by central banks, without an account.": [
+  "Cotações de referência publicadas por bancos centrais, sem precisar de conta.",
+  "Tipos de cambio de referencia publicados por bancos centrales, sin cuenta."
+ ],
+ "Removes an event from an agenda.": [
+  "Remove um evento de uma agenda.",
+  "Quita un evento de una agenda."
+ ],
+ "Row": [
+  "Linha",
+  "Fila"
+ ],
+ "Rows of a sheet, one item per row, named by the header row.": [
+  "Linhas de uma aba, um item por linha, com os nomes da linha de cabeçalho.",
+  "Filas de una hoja, un elemento por fila, con los nombres de la fila de encabezado."
+ ],
+ "Saves text as a new file (text, CSV, JSON, HTML...).": [
+  "Salva texto como um arquivo novo (texto, CSV, JSON, HTML...).",
+  "Guarda texto como un archivo nuevo (texto, CSV, JSON, HTML...)."
+ ],
+ "Search": [
+  "Busca",
+  "Búsqueda"
+ ],
+ "See": [
+  "Ver",
+  "Ver"
+ ],
+ "Send WhatsApp messages from a business number (WhatsApp Business Platform, Cloud API).": [
+  "Envia mensagens de WhatsApp por um número comercial (WhatsApp Business Platform, Cloud API).",
+  "Envía mensajes de WhatsApp desde un número de empresa (WhatsApp Business Platform, Cloud API)."
+ ],
+ "Send a file": [
+  "Enviar um arquivo",
+  "Enviar un archivo"
+ ],
+ "Send a message": [
+  "Enviar uma mensagem",
+  "Enviar un mensaje"
+ ],
+ "Send a template": [
+  "Enviar um modelo",
+  "Enviar una plantilla"
+ ],
+ "Send an e-mail": [
+  "Enviar um e-mail",
+  "Enviar un correo"
+ ],
+ "Send e-mail and read the messages of a Gmail account.": [
+  "Envia e-mail e lê as mensagens de uma conta do Gmail.",
+  "Envía correo y lee los mensajes de una cuenta de Gmail."
+ ],
+ "Sends a message from the connected account.": [
+  "Envia uma mensagem pela conta conectada.",
+  "Envía un mensaje desde la cuenta conectada."
+ ],
+ "Sends a picture, document, audio or video from a public address.": [
+  "Envia uma imagem, documento, áudio ou vídeo a partir de um endereço público.",
+  "Envía una imagen, documento, audio o vídeo desde una dirección pública."
+ ],
+ "Sends a text message. Outside the 24 hours after the person last wrote, only templates are delivered.": [
+  "Envia uma mensagem de texto. Fora das 24 horas depois da última mensagem da pessoa, só modelos são entregues.",
+  "Envía un mensaje de texto. Fuera de las 24 horas tras el último mensaje de la persona, solo se entregan plantillas."
+ ],
+ "Sends an approved message template, the only kind that starts a conversation.": [
+  "Envia um modelo de mensagem aprovado, o único tipo que inicia uma conversa.",
+  "Envía una plantilla de mensaje aprobada, el único tipo que inicia una conversación."
+ ],
+ "Share a file": [
+  "Compartilhar um arquivo",
+  "Compartir un archivo"
+ ],
+ "Sheet": [
+  "Aba",
+  "Hoja"
+ ],
+ "Sheet or range": [
+  "Aba ou intervalo",
+  "Hoja o rango"
+ ],
+ "Show a preview of links": [
+  "Mostrar prévia dos links",
+  "Mostrar vista previa de enlaces"
+ ],
+ "Shows on a commit (and its pull request) that a check is running, passed or failed.": [
+  "Mostra em um commit (e no pull request) que uma verificação está rodando, passou ou falhou.",
+  "Muestra en un commit (y su pull request) que una comprobación está en curso, pasó o falló."
+ ],
+ "Shows the person that their message was read.": [
+  "Mostra à pessoa que a mensagem dela foi lida.",
+  "Muestra a la persona que su mensaje fue leído."
+ ],
+ "Slack app": [
+  "App do Slack",
+  "App de Slack"
+ ],
+ "Spreadsheet": [
+  "Planilha",
+  "Hoja de cálculo"
+ ],
+ "Starts": [
+  "Começa",
+  "Empieza"
+ ],
+ "Starts with xoxb-. The app needs chat:write, channels:read, channels:history, users:read.email and reactions:write.": [
+  "Começa com xoxb-. O app precisa de chat:write, channels:read, channels:history, users:read.email e reactions:write.",
+  "Empieza por xoxb-. La app necesita chat:write, channels:read, channels:history, users:read.email y reactions:write."
+ ],
+ "Takes a message out of the unread ones.": [
+  "Tira uma mensagem das não lidas.",
+  "Saca un mensaje de los no leídos."
+ ],
+ "Tasks of a Todoist account.": [
+  "Tarefas de uma conta do Todoist.",
+  "Tareas de una cuenta de Todoist."
+ ],
+ "Template": [
+  "Modelo",
+  "Plantilla"
+ ],
+ "Text of the page": [
+  "Texto da página",
+  "Texto de la página"
+ ],
+ "The ID of the number in the WhatsApp panel of the app, not the number itself.": [
+  "O ID do número no painel do WhatsApp do app, não o número em si.",
+  "El ID del número en el panel de WhatsApp de la app, no el número en sí."
+ ],
+ "The base's id (starts with app).": [
+  "O id da base (começa com app).",
+  "El id de la base (empieza por app)."
+ ],
+ "The cards of a list, one item per card.": [
+  "Os cartões de uma lista, um item por cartão.",
+  "Las tarjetas de una lista, un elemento por tarjeta."
+ ],
+ "The channel's id.": [
+  "O id do canal.",
+  "El id del canal."
+ ],
+ "The conversation id of a message being answered.": [
+  "O id da conversa de uma mensagem que está sendo respondida.",
+  "El id de la conversación de un mensaje que se responde."
+ ],
+ "The entries of a database, one item per entry, with its properties as plain values.": [
+  "As entradas de uma base, um item por entrada, com as propriedades como valores simples.",
+  "Las entradas de una base, un elemento por entrada, con sus propiedades como valores simples."
+ ],
+ "The id of a message received.": [
+  "O id de uma mensagem recebida.",
+  "El id de un mensaje recibido."
+ ],
+ "The id of a message.": [
+  "O id de uma mensagem.",
+  "El id de un mensaje."
+ ],
+ "The latest messages of a channel, newest first.": [
+  "As últimas mensagens de um canal, mais novas primeiro.",
+  "Los últimos mensajes de un canal, los más nuevos primero."
+ ],
+ "The latest release and the commits made after it.": [
+  "A última versão e os commits feitos depois dela.",
+  "La última versión y los commits hechos después."
+ ],
+ "The list's id.": [
+  "O id da lista.",
+  "El id de la lista."
+ ],
+ "The lists (columns) of a board.": [
+  "As listas (colunas) de um quadro.",
+  "Las listas (columnas) de un tablero."
+ ],
+ "The number with country code, digits only.": [
+  "O número com código do país, só dígitos.",
+  "El número con código de país, solo dígitos."
+ ],
+ "The person of the workspace with an e-mail address.": [
+  "A pessoa do workspace com um endereço de e-mail.",
+  "La persona del espacio con una dirección de correo."
+ ],
+ "The project's id; empty is the inbox.": [
+  "O id do projeto; vazio é a caixa de entrada.",
+  "El id del proyecto; vacío es la bandeja de entrada."
+ ],
+ "The project's id; empty lists every open task.": [
+  "O id do projeto; vazio lista todas as tarefas abertas.",
+  "El id del proyecto; vacío lista todas las tareas abiertas."
+ ],
+ "The public channels of the workspace, one item per channel.": [
+  "Os canais públicos do workspace, um item por canal.",
+  "Los canales públicos del espacio, un elemento por canal."
+ ],
+ "The same words as the search box of the mailbox.": [
+  "As mesmas palavras da caixa de busca do e-mail.",
+  "Las mismas palabras que el cuadro de búsqueda del correo."
+ ],
+ "The text is HTML": [
+  "O texto é HTML",
+  "El texto es HTML"
+ ],
+ "The text of a file. Documents and spreadsheets of the drive come as text or CSV.": [
+  "O texto de um arquivo. Documentos e planilhas do drive vêm como texto ou CSV.",
+  "El texto de un archivo. Los documentos y hojas del drive llegan como texto o CSV."
+ ],
+ "The ts of the message being answered.": [
+  "O ts da mensagem que está sendo respondida.",
+  "El ts del mensaje que se responde."
+ ],
+ "Today's rate of one currency against others. One item per currency.": [
+  "A cotação de hoje de uma moeda contra outras. Um item por moeda.",
+  "El tipo de cambio de hoy de una moneda frente a otras. Un elemento por moneda."
+ ],
+ "Todoist token": [
+  "Token do Todoist",
+  "Token de Todoist"
+ ],
+ "Trello account": [
+  "Conta do Trello",
+  "Cuenta de Trello"
+ ],
+ "Until": [
+  "Até",
+  "Hasta"
+ ],
+ "Urgent": [
+  "Urgente",
+  "Urgente"
+ ],
+ "Values of the text": [
+  "Valores do texto",
+  "Valores del texto"
+ ],
+ "Video": [
+  "Vídeo",
+  "Vídeo"
+ ],
+ "View": [
+  "Visualização",
+  "Vista"
+ ],
+ "WhatsApp business number": [
+  "Número comercial do WhatsApp",
+  "Número de empresa de WhatsApp"
+ ],
+ "With": [
+  "Com",
+  "Con"
+ ],
+ "With the scopes data.records:read and data.records:write, and access to the bases.": [
+  "Com os escopos data.records:read e data.records:write, e acesso às bases.",
+  "Con los permisos data.records:read y data.records:write, y acceso a las bases."
+ ],
+ "With the words": [
+  "Com as palavras",
+  "Con las palabras"
+ ],
+ "Words": [
+  "Palavras",
+  "Palabras"
+ ],
+ "Writes values over a range of cells.": [
+  "Escreve valores sobre um intervalo de células.",
+  "Escribe valores sobre un rango de celdas."
+ ],
+ "primary is the account's main agenda; others are named by their id.": [
+  "primary é a agenda principal da conta; as outras são indicadas pelo id.",
+  "primary es la agenda principal de la cuenta; las demás se indican por su id."
+ ],
+ "tomorrow at 9am": [
+  "tomorrow at 9am",
+  "tomorrow at 9am"
+ ]
+}

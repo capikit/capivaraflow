@@ -1,0 +1,94 @@
+module: google-sheets
+version: 1.0.0
+name: Google Sheets
+description: Read, add and change rows of Google Sheets spreadsheets.
+product: Google Sheets
+icon: sheet
+license: Apache-2.0
+hosts: [sheets.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Sheets account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/spreadsheets"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Google Sheets API and create an OAuth client of type Web application.
+nodes:
+  - type: readRows
+    displayName: Read rows
+    description: Rows of a sheet, one item per row, named by the header row.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: spreadsheet, label: Spreadsheet, type: string, required: true, description: Its address or id.}
+      - {name: range, label: Sheet or range, type: string, default: Sheet1, description: "A sheet name, or a range such as Sheet1!A1:F200."}
+      - {name: header, label: First row has the column names, type: boolean, default: true}
+    request:
+      method: GET
+      url: "https://sheets.googleapis.com/v4/spreadsheets/{{ (String(params.spreadsheet).match(/\\/d\\/([\\w-]+)/) || [0, params.spreadsheet])[1] }}/values/{{ encodeURIComponent(params.range) }}"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      output: >-
+        {{ (() => { const v = response.body.values || []; if (!params.header) return v.map((r, i) => ({ row: i + 1, values: r }));
+        const h = v[0] || []; return v.slice(1).map((r, i) => { const o = { row: i + 2 };
+        h.forEach((k, j) => { if (k !== '') o[k] = r[j] === undefined ? '' : r[j]; }); return o; }); })() }}
+    agentHints: 'With header on, each item has row (the row number in the sheet, useful to change it later) and one field per column name.'
+  - type: appendRow
+    displayName: Add a row
+    description: Adds a row after the last one of a sheet.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: spreadsheet, label: Spreadsheet, type: string, required: true, description: Its address or id.}
+      - {name: sheet, label: Sheet, type: string, default: Sheet1}
+      - {name: row, label: Row, type: json, required: true, description: "An object of column name and value (matched to the header row), or a list of cells in order."}
+    script: append-row.js
+    agentHints: 'row is {"Name": "Ana", "Total": 10} (keys must be column names of the header row) or ["Ana", 10]. Output is {range, cells}.'
+  - type: updateRange
+    displayName: Change cells
+    description: Writes values over a range of cells.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: spreadsheet, label: Spreadsheet, type: string, required: true, description: Its address or id.}
+      - {name: range, label: Range, type: string, required: true, placeholder: "Sheet1!A2:C2"}
+      - {name: values, label: Values, type: json, required: true, description: "A list of rows, each a list of cells: [[\"Ana\", 10]]."}
+    request:
+      method: PUT
+      url: "https://sheets.googleapis.com/v4/spreadsheets/{{ (String(params.spreadsheet).match(/\\/d\\/([\\w-]+)/) || [0, params.spreadsheet])[1] }}/values/{{ encodeURIComponent(params.range) }}"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query: {valueInputOption: USER_ENTERED}
+      body: {values: "{{ params.values }}"}
+      output: "{{ ({ range: response.body.updatedRange, cells: response.body.updatedCells }) }}"
+  - type: clearRange
+    displayName: Clear cells
+    description: Empties a range of cells, keeping their formatting.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: spreadsheet, label: Spreadsheet, type: string, required: true, description: Its address or id.}
+      - {name: range, label: Range, type: string, required: true, placeholder: "Sheet1!A2:F"}
+    request:
+      method: POST
+      url: "https://sheets.googleapis.com/v4/spreadsheets/{{ (String(params.spreadsheet).match(/\\/d\\/([\\w-]+)/) || [0, params.spreadsheet])[1] }}/values/{{ encodeURIComponent(params.range) }}:clear"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      output: "{{ ({ range: response.body.clearedRange }) }}"
+  - type: createSpreadsheet
+    displayName: Create a spreadsheet
+    description: Creates an empty spreadsheet in the account.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: title, label: Title, type: string, required: true}
+    request:
+      method: POST
+      url: "https://sheets.googleapis.com/v4/spreadsheets"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      body: {properties: {title: "{{ params.title }}"}}
+      output: "{{ ({ id: response.body.spreadsheetId, url: response.body.spreadsheetUrl }) }}"

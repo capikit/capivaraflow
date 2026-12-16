@@ -1,5 +1,6 @@
 <script lang="ts">
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ShieldCheck } from '@lucide/svelte';
@@ -117,12 +118,21 @@
 		{#if !edit && !type && choices.length > 1}
 			<Field.Field>
 				<Field.FieldLabel for="ct">{t('Type')}</Field.FieldLabel>
-				<OptionSelect
-					id="ct"
-					bind:value={selType}
-					options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
-					onValueChange={() => (data = {})}
-				/>
+				{#if choices.length > 8}
+					<SearchSelect
+						id="ct"
+						bind:value={selType}
+						options={choices.map((c) => ({ value: c.name, label: c.displayName })).sort((a, b) => a.label.localeCompare(b.label))}
+						onValueChange={() => { data = {}; error = ''; }}
+					/>
+				{:else}
+					<OptionSelect
+						id="ct"
+						bind:value={selType}
+						options={choices.map((c) => ({ value: c.name, label: c.displayName }))}
+						onValueChange={() => { data = {}; error = ''; }}
+					/>
+				{/if}
 			</Field.Field>
 		{/if}
 		<Field.Field>

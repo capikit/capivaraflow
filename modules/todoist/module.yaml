@@ -1,0 +1,63 @@
+module: todoist
+version: 1.0.0
+name: Todoist
+description: Tasks of a Todoist account.
+product: Todoist
+icon: badge-check
+license: Apache-2.0
+hosts: [api.todoist.com]
+credentials:
+  - name: token
+    displayName: Todoist token
+    fields:
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'In the settings, under Integrations, Developer.'}
+nodes:
+  - type: createTask
+    displayName: Create a task
+    description: Adds a task.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: text, label: Task, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: due, label: Due, type: string, placeholder: tomorrow at 9am, description: 'In words (tomorrow, every Monday) or a date.'}
+      - name: priority
+        label: Priority
+        type: options
+        default: "1"
+        options: [{value: "1", label: Normal}, {value: "2", label: Medium}, {value: "3", label: High}, {value: "4", label: Urgent}]
+      - {name: project, label: Project, type: string, description: The project's id; empty is the inbox.}
+    request:
+      method: POST
+      url: "https://api.todoist.com/api/v1/tasks"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {content: "{{ params.text }}", description: "{{ params.description }}", due_string: "{{ params.due }}", priority: "{{ Number(params.priority || 1) }}", project_id: "{{ params.project }}"}
+      output: "{{ ({ id: response.body.id, text: response.body.content, due: (response.body.due || {}).date || '', url: response.body.url || '' }) }}"
+  - type: listTasks
+    displayName: List tasks
+    description: Open tasks, one item per task.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, description: The project's id; empty lists every open task.}
+    request:
+      method: GET
+      url: "https://api.todoist.com/api/v1/tasks"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {project_id: "{{ params.project }}", limit: "200"}
+      output: "{{ (response.body.results || (Array.isArray(response.body) ? response.body : [])).map(t => ({ id: t.id, text: t.content, description: t.description || '', due: (t.due || {}).date || '', priority: t.priority, project: t.project_id, labels: t.labels || [] })) }}"
+  - type: closeTask
+    displayName: Complete a task
+    description: Marks a task as done.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: id, label: Task, type: string, required: true}
+    request:
+      method: POST
+      url: "https://api.todoist.com/api/v1/tasks/{{ params.id }}/close"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      output: "{{ ({ id: params.id, done: true }) }}"

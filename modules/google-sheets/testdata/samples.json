@@ -1,0 +1,9 @@
+{"readRows": {"params": {"spreadsheet": "https://docs.google.com/spreadsheets/d/abc_123-X/edit#gid=0", "range": "Orders!A1:C"},
+  "answers": [{"values": [["Name", "Total", "Paid"], ["Ana", "10", "yes"], ["Bia"]]}],
+  "sent": ["/v4/spreadsheets/abc_123-X/values/Orders!A1%3AC"],
+  "expect": [{"row": 2, "Name": "Ana", "Total": "10", "Paid": "yes"}, {"row": 3, "Name": "Bia", "Total": "", "Paid": ""}]},
+ "appendRow": {"params": {"spreadsheet": "abc", "sheet": "Orders", "row": {"Total": 12, "Name": "Caio"}},
+  "answers": [{"values": [["Name", "Total", "Paid"]]}, {"updates": {"updatedRange": "Orders!A4:C4", "updatedCells": 3}}],
+  "sent": ["{\"values\":[[\"Caio\",12,\"\"]]}", "Orders:append"],
+  "expect": [{"range": "Orders!A4:C4", "cells": 3}]},
+ "updateRange": {"params": {"values": [["Ana", 10]]}, "sent": ["{\"values\":[[\"Ana\",10]]}"]}}

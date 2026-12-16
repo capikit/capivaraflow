@@ -1,12 +1,14 @@
 package script
 
 import (
+	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,6 +31,48 @@ func installHelpers(rt *goja.Runtime) {
 			panic(rt.NewTypeError("invalid base64"))
 		}
 		return string(b)
+	})
+	_ = h.Set("base64url", func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) })
+	_ = h.Set("unbase64url", func(s string) string {
+		b, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "="))
+		if err != nil {
+			panic(rt.NewTypeError("invalid base64url"))
+		}
+		return string(b)
+	})
+	// form encodes an object as a form body (a=1&b=2), keys in order; empty
+	// and missing values are left out, arrays repeat the key.
+	_ = h.Set("form", func(v map[string]any) string {
+		vals := url.Values{}
+		for k, x := range v {
+			switch t := x.(type) {
+			case nil:
+			case []any:
+				for _, e := range t {
+					vals.Add(k, Stringify(e))
+				}
+			default:
+				if str := Stringify(t); str != "" {
+					vals.Set(k, str)
+				}
+			}
+		}
+		return vals.Encode()
+	})
+	// hmacSha256 signs msg and answers in hex. The key is text, or hex when
+	// keyIsHex is true (to chain signatures).
+	_ = h.Set("hmacSha256", func(key, msg string, keyIsHex bool) string {
+		k := []byte(key)
+		if keyIsHex {
+			b, err := hex.DecodeString(key)
+			if err != nil {
+				panic(rt.NewTypeError("invalid hex key"))
+			}
+			k = b
+		}
+		m := hmac.New(sha256.New, k)
+		m.Write([]byte(msg))
+		return hex.EncodeToString(m.Sum(nil))
 	})
 	_ = h.Set("slug", func(s string) string {
 		var b strings.Builder

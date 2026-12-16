@@ -2,6 +2,7 @@
 // missing translation still makes sense.
 import { dict } from './dict';
 import nodeTexts from './nodes.json';
+import moduleTexts from './modules.json';
 
 export type Locale = 'en' | 'pt-BR' | 'es';
 export const locales: { id: Locale; label: string }[] = [
@@ -37,9 +38,10 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 }
 
 // Texts of the step catalog come from the server in English; nodes.json holds
-// their pt-BR and es versions, keyed by the English text (a Go test keeps it
-// complete for built-in steps; module steps fall back to English).
-const nodeDict = nodeTexts as unknown as Record<string, [string, string]>;
+// their pt-BR and es versions, keyed by the English text, and modules.json
+// those of the modules that come with capivaraflow (Go tests keep both
+// complete; modules installed by hand fall back to English).
+const nodeDict = { ...(moduleTexts as unknown as Record<string, [string, string]>), ...(nodeTexts as unknown as Record<string, [string, string]>) };
 export function tn<T extends string | undefined>(s: T): T {
 	const i = idx[i18n.locale];
 	if (!s || !i) return s;

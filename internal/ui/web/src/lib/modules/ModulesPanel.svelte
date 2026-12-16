@@ -4,12 +4,13 @@
 	import { Puzzle, Trash2, Download, Globe } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { loadCatalog, nodeType } from '#lib/session.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import Tip from '#lib/components/Tip.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 
 	type ModuleInfo = {
 		module: string;
@@ -21,6 +22,8 @@
 		nodes: string[];
 		credentials: string[];
 		source?: string;
+		/** It comes with capivaraflow: always there, updated with it. */
+		included?: boolean;
 		error?: string;
 	};
 
@@ -63,7 +66,7 @@
 
 <div class="flex flex-col gap-4">
 	{#if mods.length}
-		<ul class="divide-y rounded-xl border bg-card">
+		<ul class="max-h-[32rem] divide-y overflow-y-auto rounded-xl border bg-card">
 			{#each mods as m (m.module)}
 				<li class="flex items-start gap-3 px-4 py-3 text-sm">
 					<Puzzle class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -71,11 +74,12 @@
 						<div class="flex flex-wrap items-baseline gap-x-2">
 							<span class="font-medium">{m.name}</span>
 							{#if m.version}<span class="font-mono text-xs text-muted-foreground">{m.version}</span>{/if}
+							{#if m.included}<Badge variant="secondary">{t('module.included')}</Badge>{/if}
 						</div>
 						{#if m.error}
 							<p class="text-[13px] text-destructive">{m.error}</p>
 						{:else}
-							{#if m.description}<p class="text-[13px] text-muted-foreground">{m.description}</p>{/if}
+							{#if m.description}<p class="text-[13px] text-muted-foreground">{tn(m.description)}</p>{/if}
 							<p class="mt-1 text-xs text-muted-foreground">
 								{m.nodes.map((n) => nodeType(n)?.displayName ?? n).join(', ')}
 							</p>
@@ -86,11 +90,13 @@
 							{#if m.source}<p class="mt-1 truncate font-mono text-xs text-muted-foreground">{m.source}</p>{/if}
 						{/if}
 					</div>
+					{#if !m.included}
 					<Tip text={t('Remove')}>
 						{#snippet trigger(props)}
 							<Button {...props} variant="ghost" size="icon-sm" aria-label={t('Remove')} onclick={() => remove(m)}><Trash2 /></Button>
 						{/snippet}
 					</Tip>
+					{/if}
 				</li>
 			{/each}
 		</ul>

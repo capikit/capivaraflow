@@ -1,0 +1,127 @@
+module: google-drive
+version: 1.0.0
+name: Google Drive
+description: Files and folders of a Google Drive.
+product: Google Drive
+icon: cloud
+license: Apache-2.0
+hosts: [www.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Drive account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/drive"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Google Drive API and create an OAuth client of type Web application.
+nodes:
+  - type: listFiles
+    displayName: List files
+    description: Files of the drive, or of one folder, one item per file.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: folder, label: Folder, type: string, description: A folder's id; empty looks in the whole drive.}
+      - {name: name, label: Name has, type: string}
+      - {name: query, label: Advanced search, type: string, placeholder: "mimeType = 'application/pdf'", description: In the drive's own search language; added to the fields above.}
+      - {name: limit, label: At most, type: number, default: 50}
+    request:
+      method: GET
+      url: "https://www.googleapis.com/drive/v3/files"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query:
+        q: >-
+          {{ ['trashed = false', params.folder ? "'" + String(params.folder).replace(/'/g, "\\'") + "' in parents" : '',
+          params.name ? "name contains '" + String(params.name).replace(/'/g, "\\'") + "'" : '', params.query ? '(' + params.query + ')' : '']
+          .filter(Boolean).join(' and ') }}
+        pageSize: "{{ params.limit || 50 }}"
+        orderBy: modifiedTime desc
+        fields: "files(id,name,mimeType,size,modifiedTime,webViewLink,parents)"
+        supportsAllDrives: "true"
+        includeItemsFromAllDrives: "true"
+      output: >-
+        {{ (response.body.files || []).map(f => ({ id: f.id, name: f.name, type: f.mimeType,
+        folder: f.mimeType === 'application/vnd.google-apps.folder', size: Number(f.size || 0),
+        changedAt: f.modifiedTime, url: f.webViewLink, parent: (f.parents || [])[0] || '' })) }}
+  - type: readText
+    displayName: Read a text file
+    description: The text of a file. Documents and spreadsheets of the drive come as text or CSV.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: id, label: File, type: string, required: true}
+    script: read-text.js
+    agentHints: Output is {id, name, type, text}. Files up to 8 MB; not for pictures, audio or other binary files.
+  - type: createText
+    displayName: Create a text file
+    description: Saves text as a new file (text, CSV, JSON, HTML...).
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: name, label: Name, type: string, required: true, placeholder: report.csv}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: folder, label: Folder, type: string, description: A folder's id; empty saves at the top of the drive.}
+      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+    script: create-text.js
+    agentHints: Output is {id, name, url}.
+  - type: createFolder
+    displayName: Create a folder
+    description: Creates a folder.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: name, label: Name, type: string, required: true}
+      - {name: parent, label: Inside the folder, type: string}
+    request:
+      method: POST
+      url: "https://www.googleapis.com/drive/v3/files"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query: {supportsAllDrives: "true", fields: "id,name,webViewLink"}
+      body: {name: "{{ params.name }}", mimeType: application/vnd.google-apps.folder, parents: "{{ params.parent ? [params.parent] : '' }}"}
+      output: "{{ ({ id: response.body.id, name: response.body.name, url: response.body.webViewLink }) }}"
+  - type: share
+    displayName: Share a file
+    description: Gives a person, or anyone with the link, access to a file or folder.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: id, label: File, type: string, required: true}
+      - name: who
+        label: With
+        type: options
+        default: user
+        options: [{value: user, label: A person}, {value: anyone, label: Anyone with the link}]
+      - {name: email, label: E-mail, type: string, showIf: {who: [user]}}
+      - name: role
+        label: May
+        type: options
+        default: reader
+        options: [{value: reader, label: See}, {value: commenter, label: Comment}, {value: writer, label: Change}]
+    request:
+      method: POST
+      url: "https://www.googleapis.com/drive/v3/files/{{ params.id }}/permissions"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query: {supportsAllDrives: "true"}
+      body: {type: "{{ params.who }}", role: "{{ params.role }}", emailAddress: "{{ params.who === 'user' ? params.email : '' }}"}
+      output: "{{ ({ id: params.id, permission: response.body.id }) }}"
+  - type: trash
+    displayName: Move to the bin
+    description: Moves a file or folder to the bin.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: id, label: File, type: string, required: true}
+    request:
+      method: PATCH
+      url: "https://www.googleapis.com/drive/v3/files/{{ params.id }}"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query: {supportsAllDrives: "true"}
+      body: {trashed: "{{ true }}"}
+      output: "{{ ({ id: response.body.id }) }}"

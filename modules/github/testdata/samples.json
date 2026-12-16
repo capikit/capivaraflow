@@ -1,0 +1,4 @@
+{"listIssues": {"answers": [[{"number": 7, "title": "Bug", "state": "open", "user": {"login": "ana"}, "html_url": "https://example.test/7", "created_at": "2027-01-04T00:00:00Z"},
+    {"number": 8, "pull_request": {}}]],
+  "expect": [{"number": 7, "title": "Bug", "state": "open", "author": "ana", "url": "https://example.test/7", "createdAt": "2027-01-04T00:00:00Z"}]},
+ "releaseNotes": {"answers": [{"tag_name": "v1.0.0", "name": "One", "published_at": "2027-01-01T00:00:00Z"}, {"default_branch": "main"}, {"commits": []}]}}

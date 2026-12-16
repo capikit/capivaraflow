@@ -1,0 +1,94 @@
+module: google-calendar
+version: 1.0.0
+name: Google Calendar
+description: Events of Google Calendar agendas.
+product: Google Calendar
+icon: calendar
+license: Apache-2.0
+hosts: [www.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Calendar account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/calendar.events"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Google Calendar API and create an OAuth client of type Web application.
+nodes:
+  - type: listEvents
+    displayName: List events
+    description: Events of an agenda in a period, in order, one item per event.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: calendar, label: Agenda, type: string, default: primary, description: "primary is the account's main agenda; others are named by their id."}
+      - {name: from, label: From, type: string, placeholder: "2027-01-01T00:00:00Z", description: Empty means now.}
+      - {name: to, label: Until, type: string, placeholder: "2027-01-08T00:00:00Z"}
+      - {name: search, label: With the words, type: string}
+      - {name: limit, label: At most, type: number, default: 50}
+    request:
+      method: GET
+      url: "https://www.googleapis.com/calendar/v3/calendars/{{ encodeURIComponent(params.calendar || 'primary') }}/events"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      query:
+        singleEvents: "true"
+        orderBy: startTime
+        timeMin: "{{ params.from ? new Date(params.from).toISOString() : new Date().toISOString() }}"
+        timeMax: "{{ params.to ? new Date(params.to).toISOString() : '' }}"
+        q: "{{ params.search }}"
+        maxResults: "{{ params.limit || 50 }}"
+      output: >-
+        {{ (response.body.items || []).map(e => ({ id: e.id, title: e.summary || '', description: e.description || '',
+        place: e.location || '', start: (e.start || {}).dateTime || (e.start || {}).date || '',
+        end: (e.end || {}).dateTime || (e.end || {}).date || '', allDay: !!(e.start || {}).date,
+        guests: (e.attendees || []).map(a => a.email), url: e.htmlLink, status: e.status })) }}
+  - type: createEvent
+    displayName: Create an event
+    description: Puts an event in an agenda.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: calendar, label: Agenda, type: string, default: primary}
+      - {name: title, label: Title, type: string, required: true}
+      - {name: start, label: Starts, type: string, required: true, placeholder: "2027-01-05T14:00:00-03:00", description: "A date and time, or only a date (2027-01-05) for a whole day."}
+      - {name: end, label: Ends, type: string, description: Empty means one hour later (or the same day).}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: place, label: Place, type: string}
+      - {name: guests, label: Guests, type: string, description: E-mail addresses separated by commas.}
+      - {name: timezone, label: Time zone, type: string, placeholder: America/Sao_Paulo, description: For times written without an offset.}
+    script: event.js
+    agentHints: Output is {id, url, start, end}.
+  - type: updateEvent
+    displayName: Change an event
+    description: Changes the filled-in fields of an event.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: calendar, label: Agenda, type: string, default: primary}
+      - {name: id, label: Event, type: string, required: true}
+      - {name: title, label: Title, type: string}
+      - {name: start, label: Starts, type: string}
+      - {name: end, label: Ends, type: string}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: place, label: Place, type: string}
+      - {name: guests, label: Guests, type: string, description: E-mail addresses separated by commas; replaces the list.}
+      - {name: timezone, label: Time zone, type: string, placeholder: America/Sao_Paulo}
+    script: event.js
+  - type: deleteEvent
+    displayName: Delete an event
+    description: Removes an event from an agenda.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: calendar, label: Agenda, type: string, default: primary}
+      - {name: id, label: Event, type: string, required: true}
+    request:
+      method: DELETE
+      url: "https://www.googleapis.com/calendar/v3/calendars/{{ encodeURIComponent(params.calendar || 'primary') }}/events/{{ params.id }}"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      output: "{{ ({ deleted: params.id }) }}"

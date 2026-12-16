@@ -1,0 +1,45 @@
+module: discord-bot
+version: 1.0.0
+name: Discord
+description: Messages in Discord channels, sent and read by a bot.
+product: Discord
+icon: message-square
+license: Apache-2.0
+hosts: [discord.com]
+credentials:
+  - name: bot
+    displayName: Discord bot
+    fields:
+      - {name: token, label: Bot token, type: string, secret: true, required: true}
+nodes:
+  - type: sendMessage
+    displayName: Send a message
+    description: Posts a message in a channel as the bot.
+    category: communication
+    risk: write
+    credential: bot
+    params:
+      - {name: channel, label: Channel, type: string, required: true, description: The channel's id.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: replyTo, label: In answer to, type: string, description: The id of a message.}
+    request:
+      method: POST
+      url: "https://discord.com/api/v10/channels/{{ params.channel }}/messages"
+      headers: {Authorization: "Bot {{ credential.token }}"}
+      body: {content: "{{ params.text }}", message_reference: "{{ params.replyTo ? { message_id: params.replyTo } : '' }}"}
+      output: "{{ ({ id: response.body.id, channel: response.body.channel_id }) }}"
+  - type: history
+    displayName: Read messages
+    description: The latest messages of a channel, newest first.
+    category: communication
+    risk: read
+    credential: bot
+    params:
+      - {name: channel, label: Channel, type: string, required: true, description: The channel's id.}
+      - {name: limit, label: At most, type: number, default: 20}
+    request:
+      method: GET
+      url: "https://discord.com/api/v10/channels/{{ params.channel }}/messages"
+      headers: {Authorization: "Bot {{ credential.token }}"}
+      query: {limit: "{{ Math.min(params.limit || 20, 100) }}"}
+      output: "{{ (Array.isArray(response.body) ? response.body : []).map(m => ({ id: m.id, author: (m.author || {}).username || '', text: m.content || '', at: m.timestamp })) }}"

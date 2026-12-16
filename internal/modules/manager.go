@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,7 +45,8 @@ type Info struct {
 	Credentials []string `json:"credentials"`
 	Source      string   `json:"source,omitempty"`
 	InstalledAt string   `json:"installedAt,omitempty"`
-	Error       string   `json:"error,omitempty"` // a module on disk that failed to load
+	Included    bool     `json:"included,omitempty"` // it comes with capivaraflow (cannot be removed)
+	Error       string   `json:"error,omitempty"`    // a module on disk that failed to load
 }
 
 type installed struct {
@@ -64,6 +67,9 @@ type Manager struct {
 	// Reserved reports whether a module id is a prefix of capivaraflow's own
 	// step types (http, table...), so a module never mixes with them.
 	Reserved func(module string) bool
+	// Included holds the modules that come with capivaraflow, one folder each.
+	// A module installed with the same name takes its place.
+	Included fs.FS
 
 	mu   sync.Mutex
 	mods map[string]*installed
@@ -76,6 +82,7 @@ func (m *Manager) LoadAll() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.mods, m.bad = map[string]*installed{}, map[string]string{}
+	m.loadIncluded("")
 	entries, err := os.ReadDir(m.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -97,19 +104,63 @@ func (m *Manager) LoadAll() error {
 	return nil
 }
 
+// loadIncluded registers the modules that come with capivaraflow (only the
+// one named only, when given). Callers hold mu.
+func (m *Manager) loadIncluded(only string) {
+	if m.Included == nil {
+		return
+	}
+	entries, _ := fs.ReadDir(m.Included, ".")
+	for _, e := range entries {
+		if !e.IsDir() || (only != "" && e.Name() != only) {
+			continue
+		}
+		sub, err := fs.Sub(m.Included, e.Name())
+		if err == nil {
+			err = m.loadFS(e.Name(), sub, "")
+		}
+		if err != nil {
+			m.bad[e.Name()] = err.Error()
+			if m.Log != nil {
+				m.Log.Warn("included module not loaded", "module", e.Name(), "err", err)
+			}
+		}
+	}
+}
+
 // load reads a module directory and registers it. Callers hold mu.
 func (m *Manager) load(dir string) error {
-	man, code, err := readDir(dir)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
-	if filepath.Base(dir) != man.Module {
-		return fmt.Errorf("folder %s holds module %s", filepath.Base(dir), man.Module)
+	defer root.Close()
+	return m.loadFS(filepath.Base(dir), root.FS(), dir)
+}
+
+// loadFS registers the module in fsys, whose folder is called name. dir is
+// where it is installed on disk ("" for one that comes with capivaraflow).
+func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
+	man, code, err := readFS(fsys)
+	if err != nil {
+		return err
+	}
+	if name != man.Module {
+		return fmt.Errorf("folder %s holds module %s", name, man.Module)
 	}
 	if m.Reserved != nil && m.Reserved(man.Module) {
 		return fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
 	}
+	if old := m.mods[man.Module]; dir != "" && old != nil && old.info.Included && !newer(man.Version, old.info.Version) {
+		// An installed copy takes the place of the one that comes with
+		// capivaraflow only while it is newer; an update brings it up to date.
+		if m.Log != nil {
+			m.Log.Info("module: using the included version", "module", man.Module, "included", old.info.Version, "installed", man.Version)
+		}
+		return nil
+	}
 	in := &installed{info: infoOf(man)}
+	in.info.Included = dir == ""
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
 		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
@@ -141,7 +192,7 @@ func (m *Manager) load(dir string) error {
 	}
 	m.Registry.Register(ns...)
 	m.Registry.RegisterCredential(cs...)
-	if b, err := os.ReadFile(filepath.Join(dir, sourceFile)); err == nil {
+	if b, err := fs.ReadFile(fsys, sourceFile); err == nil && dir != "" {
 		var src struct{ Source, InstalledAt string }
 		if json.Unmarshal(b, &src) == nil {
 			in.info.Source, in.info.InstalledAt = src.Source, src.InstalledAt
@@ -171,7 +222,11 @@ func readDir(dir string) (Manifest, map[string]string, error) {
 		return Manifest{}, nil, err
 	}
 	defer root.Close()
-	data, err := root.ReadFile("module.yaml")
+	return readFS(root.FS())
+}
+
+func readFS(root fs.FS) (Manifest, map[string]string, error) {
+	data, err := fs.ReadFile(root, "module.yaml")
 	if err != nil {
 		return Manifest{}, nil, fmt.Errorf("module.yaml: %w", err)
 	}
@@ -184,7 +239,7 @@ func readDir(dir string) (Manifest, map[string]string, error) {
 		if n.Script == "" {
 			continue
 		}
-		b, err := root.ReadFile(n.Script)
+		b, err := fs.ReadFile(root, n.Script)
 		if err != nil {
 			return man, nil, fmt.Errorf("node %s: %w", n.Type, err)
 		}
@@ -231,6 +286,9 @@ func (m *Manager) Remove(id string) error {
 	if !ok && !bad {
 		return fmt.Errorf("module %s is not installed", id)
 	}
+	if in != nil && in.info.Included {
+		return fmt.Errorf("module %s comes with capivaraflow and cannot be removed", id)
+	}
 	if err := os.RemoveAll(filepath.Join(m.Dir, id)); err != nil {
 		return err
 	}
@@ -239,6 +297,7 @@ func (m *Manager) Remove(id string) error {
 	}
 	delete(m.mods, id)
 	delete(m.bad, id)
+	m.loadIncluded(id) // the one that comes with capivaraflow takes its place again
 	return nil
 }
 
@@ -437,4 +496,22 @@ func download(ctx context.Context, url string) ([]byte, error) {
 		return nil, fmt.Errorf("the archive is larger than %d MB", maxArchive>>20)
 	}
 	return b, nil
+}
+
+// newer reports whether version a is after b (dotted numbers: 1.10.0 > 1.9.2).
+func newer(a, b string) bool {
+	as, bs := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := 0; i < len(as) || i < len(bs); i++ {
+		var x, y int
+		if i < len(as) {
+			x, _ = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			y, _ = strconv.Atoi(bs[i])
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
 }

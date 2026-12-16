@@ -50,6 +50,7 @@ import (
 	"capivaraflow/internal/ui"
 	"capivaraflow/internal/update"
 	"capivaraflow/internal/userdata"
+	official "capivaraflow/modules"
 )
 
 // Version is set at build time with -ldflags "-X capivaraflow/internal/app.Version=...".
@@ -161,15 +162,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reg.Register(native.All()...)
 	reg.RegisterCredential(native.Credentials()...)
 	reg.RegisterCredential(core.Credentials()...)
-	builtin := map[string]bool{}
-	for _, d := range reg.List() {
-		builtin[strings.SplitN(d.Type, ".", 2)[0]] = true
-	}
-	for _, c := range reg.Credentials() {
-		builtin[strings.SplitN(c.Name, ".", 2)[0]] = true
-	}
+	builtin := ownNames(reg)
 	mods := &modules.Manager{Dir: filepath.Join(cfg.DataDir, "modules"), Registry: reg, JS: script.New(2 * time.Second), Log: log,
-		Reserved: func(id string) bool { return builtin[id] }}
+		Reserved: func(id string) bool { return builtin[id] }, Included: official.FS}
 	if err := mods.LoadAll(); err != nil {
 		log.Warn("modules not loaded", "err", err)
 	}
@@ -545,4 +540,17 @@ func (a *App) drain() {
 			}
 		}
 	}
+}
+
+// ownNames lists the first word of capivaraflow's own step and connection
+// types (http, table, slack...): a module cannot be called one of them.
+func ownNames(reg *nodes.Registry) map[string]bool {
+	own := map[string]bool{}
+	for _, d := range reg.List() {
+		own[strings.SplitN(d.Type, ".", 2)[0]] = true
+	}
+	for _, c := range reg.Credentials() {
+		own[strings.SplitN(c.Name, ".", 2)[0]] = true
+	}
+	return own
 }

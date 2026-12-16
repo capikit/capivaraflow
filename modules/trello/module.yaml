@@ -1,0 +1,102 @@
+module: trello
+version: 1.0.0
+name: Trello
+description: Cards and lists of Trello boards.
+product: Trello
+icon: clipboard-list
+license: Apache-2.0
+hosts: [api.trello.com]
+credentials:
+  - name: account
+    displayName: Trello account
+    fields:
+      - {name: key, label: API key, type: string, required: true, description: Of a Power-Up created in the Power-Up admin page.}
+      - {name: token, label: Token, type: string, secret: true, required: true, description: Generated from the same page.}
+nodes:
+  - type: listLists
+    displayName: Lists of a board
+    description: The lists (columns) of a board.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: board, label: Board, type: string, required: true, description: 'Its id, or the code in its address (trello.com/b/CODE/...).'}
+    request:
+      method: GET
+      url: "https://api.trello.com/1/boards/{{ (String(params.board).match(/\\/b\\/([\\w]+)/) || [0, params.board])[1] }}/lists"
+      query: {key: "{{ credential.key }}", token: "{{ credential.token }}"}
+      output: "{{ (Array.isArray(response.body) ? response.body : []).map(l => ({ id: l.id, name: l.name })) }}"
+  - type: listCards
+    displayName: Cards of a list
+    description: The cards of a list, one item per card.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: list, label: List, type: string, required: true, description: The list's id.}
+    request:
+      method: GET
+      url: "https://api.trello.com/1/lists/{{ params.list }}/cards"
+      query: {key: "{{ credential.key }}", token: "{{ credential.token }}"}
+      output: "{{ (Array.isArray(response.body) ? response.body : []).map(c => ({ id: c.id, name: c.name, description: c.desc || '', due: c.due || '', done: !!c.dueComplete, url: c.shortUrl, list: c.idList, labels: (c.labels || []).map(l => l.name || l.color) })) }}"
+  - type: createCard
+    displayName: Create a card
+    description: Adds a card to a list.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: list, label: List, type: string, required: true, description: The list's id.}
+      - {name: name, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05T12:00:00Z"}
+      - name: position
+        label: Position
+        type: options
+        default: bottom
+        options: [{value: bottom, label: At the end}, {value: top, label: At the top}]
+    request:
+      method: POST
+      url: "https://api.trello.com/1/cards"
+      query: {key: "{{ credential.key }}", token: "{{ credential.token }}"}
+      body: {idList: "{{ params.list }}", name: "{{ params.name }}", desc: "{{ params.description }}", due: "{{ params.due }}", pos: "{{ params.position }}"}
+      output: "{{ ({ id: response.body.id, url: response.body.shortUrl }) }}"
+  - type: updateCard
+    displayName: Change a card
+    description: Changes a card, or moves it to another list.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: card, label: Card, type: string, required: true}
+      - {name: list, label: Move to the list, type: string}
+      - {name: name, label: Title, type: string}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: due, label: Due, type: string}
+      - name: state
+        label: State
+        type: options
+        default: keep
+        options: [{value: keep, label: As it is}, {value: done, label: Done}, {value: archived, label: Archived}]
+    request:
+      method: PUT
+      url: "https://api.trello.com/1/cards/{{ params.card }}"
+      query: {key: "{{ credential.key }}", token: "{{ credential.token }}"}
+      body: {idList: "{{ params.list }}", name: "{{ params.name }}", desc: "{{ params.description }}", due: "{{ params.due }}",
+        dueComplete: "{{ params.state === 'done' ? true : '' }}", closed: "{{ params.state === 'archived' ? true : '' }}"}
+      output: "{{ ({ id: response.body.id, url: response.body.shortUrl, list: response.body.idList }) }}"
+  - type: comment
+    displayName: Comment on a card
+    description: Adds a comment to a card.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: card, label: Card, type: string, required: true}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+    request:
+      method: POST
+      url: "https://api.trello.com/1/cards/{{ params.card }}/actions/comments"
+      query: {key: "{{ credential.key }}", token: "{{ credential.token }}"}
+      body: {text: "{{ params.text }}"}
+      output: "{{ ({ id: response.body.id }) }}"

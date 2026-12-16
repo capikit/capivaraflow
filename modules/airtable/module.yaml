@@ -1,0 +1,81 @@
+module: airtable
+version: 1.0.0
+name: Airtable
+description: Records of Airtable bases.
+product: Airtable
+icon: database
+license: Apache-2.0
+hosts: [api.airtable.com]
+credentials:
+  - name: token
+    displayName: Airtable token
+    fields:
+      - {name: token, label: Personal access token, type: string, secret: true, required: true, description: 'With the scopes data.records:read and data.records:write, and access to the bases.'}
+nodes:
+  - type: listRecords
+    displayName: List records
+    description: Records of a table, one item per record.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: base, label: Base, type: string, required: true, placeholder: appXXXXXXXXXXXXXX, description: The base's id (starts with app).}
+      - {name: table, label: Table, type: string, required: true, description: Its name or id.}
+      - {name: formula, label: Only where, type: string, placeholder: "{Status} = 'Open'", description: A formula in the base's own language.}
+      - {name: view, label: View, type: string}
+      - {name: limit, label: At most, type: number, default: 100}
+    request:
+      method: GET
+      url: "https://api.airtable.com/v0/{{ params.base }}/{{ encodeURIComponent(params.table) }}"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {filterByFormula: "{{ params.formula }}", view: "{{ params.view }}", maxRecords: "{{ params.limit || 100 }}"}
+      output: "{{ (response.body.records || []).map(r => Object.assign({ id: r.id, createdAt: r.createdTime }, r.fields)) }}"
+    agentHints: 'Each item is {id, createdAt, <field name>: value...}. Up to 100 records per run.'
+  - type: createRecord
+    displayName: Add a record
+    description: Adds a record to a table.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: base, label: Base, type: string, required: true, placeholder: appXXXXXXXXXXXXXX}
+      - {name: table, label: Table, type: string, required: true}
+      - {name: fields, label: Fields, type: json, required: true, description: An object of field name and value.}
+    request:
+      method: POST
+      url: "https://api.airtable.com/v0/{{ params.base }}/{{ encodeURIComponent(params.table) }}"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {fields: "{{ params.fields }}", typecast: "{{ true }}"}
+      output: "{{ Object.assign({ id: response.body.id, createdAt: response.body.createdTime }, response.body.fields || {}) }}"
+  - type: updateRecord
+    displayName: Change a record
+    description: Changes the given fields of a record.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: base, label: Base, type: string, required: true, placeholder: appXXXXXXXXXXXXXX}
+      - {name: table, label: Table, type: string, required: true}
+      - {name: id, label: Record, type: string, required: true}
+      - {name: fields, label: Fields, type: json, required: true, description: An object of field name and value.}
+    request:
+      method: PATCH
+      url: "https://api.airtable.com/v0/{{ params.base }}/{{ encodeURIComponent(params.table) }}/{{ params.id }}"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {fields: "{{ params.fields }}", typecast: "{{ true }}"}
+      output: "{{ Object.assign({ id: response.body.id }, response.body.fields || {}) }}"
+  - type: deleteRecord
+    displayName: Delete a record
+    description: Deletes a record.
+    category: data
+    risk: destructive
+    credential: token
+    params:
+      - {name: base, label: Base, type: string, required: true, placeholder: appXXXXXXXXXXXXXX}
+      - {name: table, label: Table, type: string, required: true}
+      - {name: id, label: Record, type: string, required: true}
+    request:
+      method: DELETE
+      url: "https://api.airtable.com/v0/{{ params.base }}/{{ encodeURIComponent(params.table) }}/{{ params.id }}"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      output: "{{ ({ id: response.body.id, deleted: !!response.body.deleted }) }}"

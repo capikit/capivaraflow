@@ -1,0 +1,2 @@
+{"latest": {"answers": [{"base": "USD", "date": "2027-01-04", "rates": {"BRL": 5.5}}],
+  "expect": [{"base": "USD", "currency": "BRL", "rate": 5.5, "date": "2027-01-04"}]}}

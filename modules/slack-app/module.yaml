@@ -1,0 +1,89 @@
+module: slack-app
+version: 1.0.0
+name: Slack
+description: Messages and channels of a Slack workspace.
+product: Slack
+icon: message-square
+license: Apache-2.0
+hosts: [slack.com]
+credentials:
+  - name: bot
+    displayName: Slack app
+    fields:
+      - {name: token, label: Bot token, type: string, secret: true, required: true, description: 'Starts with xoxb-. The app needs chat:write, channels:read, channels:history, users:read.email and reactions:write.'}
+nodes:
+  - type: sendMessage
+    displayName: Send a message
+    description: Posts a message in a channel or to a person.
+    category: communication
+    risk: write
+    credential: bot
+    params:
+      - {name: channel, label: Channel, type: string, required: true, placeholder: "#general", description: 'A channel name or id, or the id of a person.'}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: thread, label: In the conversation of, type: string, description: The ts of the message being answered.}
+    request:
+      method: POST
+      url: "https://slack.com/api/chat.postMessage"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {channel: "{{ params.channel }}", text: "{{ params.text }}", thread_ts: "{{ params.thread }}"}
+      output: "{{ response.body.ok ? ({ channel: response.body.channel, ts: response.body.ts }) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
+    agentHints: 'Output is {channel, ts}; ts identifies the message (to answer in its conversation or react to it).'
+  - type: listChannels
+    displayName: List channels
+    description: The public channels of the workspace, one item per channel.
+    category: communication
+    risk: read
+    credential: bot
+    params: []
+    request:
+      method: GET
+      url: "https://slack.com/api/conversations.list"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {limit: "1000", exclude_archived: "true", types: public_channel}
+      output: "{{ response.body.ok ? (response.body.channels || []).map(c => ({ id: c.id, name: c.name, members: c.num_members, member: !!c.is_member })) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
+  - type: history
+    displayName: Read messages
+    description: The latest messages of a channel, newest first.
+    category: communication
+    risk: read
+    credential: bot
+    params:
+      - {name: channel, label: Channel, type: string, required: true, description: The channel's id.}
+      - {name: limit, label: At most, type: number, default: 20}
+    request:
+      method: GET
+      url: "https://slack.com/api/conversations.history"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {channel: "{{ params.channel }}", limit: "{{ params.limit || 20 }}"}
+      output: "{{ response.body.ok ? (response.body.messages || []).map(m => ({ ts: m.ts, user: m.user || m.bot_id || '', text: m.text || '', thread: m.thread_ts || '' })) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
+  - type: findUser
+    displayName: Find a person
+    description: The person of the workspace with an e-mail address.
+    category: communication
+    risk: read
+    credential: bot
+    params:
+      - {name: email, label: E-mail, type: string, required: true}
+    request:
+      method: GET
+      url: "https://slack.com/api/users.lookupByEmail"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {email: "{{ params.email }}"}
+      output: "{{ response.body.ok ? ({ id: response.body.user.id, name: response.body.user.real_name || response.body.user.name }) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
+  - type: react
+    displayName: React to a message
+    description: Adds an emoji reaction to a message.
+    category: communication
+    risk: write
+    credential: bot
+    params:
+      - {name: channel, label: Channel, type: string, required: true}
+      - {name: ts, label: Message, type: string, required: true}
+      - {name: emoji, label: Emoji, type: string, default: white_check_mark, description: Its name without the colons.}
+    request:
+      method: POST
+      url: "https://slack.com/api/reactions.add"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {channel: "{{ params.channel }}", timestamp: "{{ params.ts }}", name: "{{ String(params.emoji).replace(/:/g, '') }}"}
+      output: "{{ response.body.ok ? ({ ok: true }) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"

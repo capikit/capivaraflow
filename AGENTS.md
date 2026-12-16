@@ -19,7 +19,8 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 3. **Infrastructure**: containers, servers, networks, deployments.
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
-(a `module.yaml` installed at run time; see [docs/modules.md](docs/modules.md)), so the
+(a `module.yaml` per product: the official ones in `modules/` come embedded, others are
+installed at run time; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
 served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
@@ -130,7 +131,7 @@ internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
-internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps) installed at run time from GitHub or a .zip
+internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip
 internal/oauthconn      connections that sign in to an account (OAuth 2 with PKCE on golang.org/x/oauth2): authorization address, callback, sealed tokens, renewal before use
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): signature check and one common shape, for the trigger.git step
@@ -157,7 +158,7 @@ internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
-modules/                official node modules (one folder per module; see docs/modules.md)
+modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi service install`
 internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on every push/PR) and releases (Linux amd64/arm64 binaries on v* tags)

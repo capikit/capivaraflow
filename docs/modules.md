@@ -17,7 +17,10 @@ Administrators install modules in **Settings → Modules**, or through the API
 | `owner/repo/modules/github@v1.2.0` | the module in a folder of the repository, at a tag, branch or commit |
 | `https://example.com/my-module.zip` | the module at the root of a .zip (or its single top folder) |
 
-The official modules live in [`modules/`](../modules) of this repository. A module is
+The official modules live in [`modules/`](../modules) of this repository and **come with
+capivaraflow**: they are embedded in the binary, loaded at start, updated with it, and
+cannot be removed (`included` in the list). Installing a module with the same name takes
+its place only while the installed one has a newer version. Any other module is
 installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
 up in every palette, under Integrations, by product. Installing a newer version
 replaces the old one in place; workflows keep working because step types do not
@@ -108,6 +111,9 @@ Every string may hold `{{ }}` expressions that see:
 - `response` (in `output` only): `{status, headers, body}`, with `body` parsed when it is JSON.
 
 A string that is one expression keeps its type (numbers stay numbers in the body).
+A body field whose expression comes out empty is left out, so optional settings need no
+special care. A body that is one string is sent as it is: set its `Content-Type` in
+`headers` (`$h.form({...})` builds a form body).
 Without `output` the step passes the response body on. An array becomes one item per
 element. An answer of 400 or more fails the step with the status and the start of the body.
 
@@ -118,7 +124,7 @@ that defines `execute(input)`:
 
 ```js
 function execute(input) {
-  // input: { json, params, credential }
+  // input: { json, params, credential, step }  (step: the type of the step, when several share a script)
   var r = http.request({ method: 'GET', url: 'https://api.github.com/repos/' + input.params.repo,
                          headers: { Authorization: 'Bearer ' + input.credential.token } });
   return { stars: r.body.stargazers_count }; // object -> one item, array -> many
@@ -127,7 +133,8 @@ function execute(input) {
 
 The script runs once per item in capivaraflow's JavaScript engine. It sees only `input`,
 `http.request({method, url, headers, query, body})` and `console.log` (written to the
-execution log). It has no file, process, network or workflow access beyond that. It
+execution log). Expressions and scripts also have the `$h` helpers (`base64`, `base64url`, `sha256`,
+`hmacSha256`, `form`, `uuid`...). It has no file, process, network or workflow access beyond that. It
 stops after 5 minutes.
 
 ## Limits
@@ -152,8 +159,19 @@ a box.
 1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
    [`modules/github`](../modules/github) (declarative plus a script).
 2. Zip the folder, or push it to a GitHub repository, and install it.
-3. Official modules go in `modules/<id>/` of this repository.
-   `go test ./internal/modules` checks that every one of them loads.
+3. Official modules go in `modules/<id>/` of this repository, and three tests keep them
+   honest:
+   - `go test ./internal/modules` runs **every step** against canned answers: it must build
+     its requests and read an answer without an error, call only the module's hosts, and
+     send the connection's secret. `modules/<id>/testdata/samples.json` gives a step its
+     settings, the answers of the service and what must be sent or come out:
+     `{"<type>": {"params": {...}, "credential": {...}, "answers": [...], "sent": ["text in a request"], "expect": [items]}}`.
+     Give at least the steps with logic (scripts, shaped output) a sample.
+   - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
+     a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
+     and fails while one of their texts has no pt-BR and es version in
+     `internal/ui/web/src/lib/i18n/modules.json` (keyed by the English text; texts that
+     `nodes.json` already has need no second entry, product names need none).
 
 Write names and descriptions in your own words; the rules in
 [conventions.md](conventions.md) apply to modules too.

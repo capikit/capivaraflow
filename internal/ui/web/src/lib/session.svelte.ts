@@ -61,12 +61,13 @@ export async function loadCatalog() {
 		api.get<CredentialType[]>('/credential-types')
 	]);
 	rawNodeTypes = nt;
-	session.credentialTypes = ct;
+	rawCredentialTypes = ct;
 }
 
 // The catalog as the server sent it; session.nodeTypes is it in the user's
 // language, redone when the language changes.
 let rawNodeTypes = $state.raw<NodeType[]>([]);
+let rawCredentialTypes = $state.raw<CredentialType[]>([]);
 type Param = NodeType['params'][number];
 function localParams(ps: Param[] | undefined): Param[] | undefined {
 	return ps?.map((p) => ({
@@ -86,6 +87,12 @@ $effect.root(() => {
 			displayName: tn(n.displayName),
 			description: tn(n.description),
 			params: localParams(n.params) ?? []
+		}));
+		session.credentialTypes = rawCredentialTypes.map((c) => ({
+			...c,
+			displayName: tn(c.displayName),
+			fields: localParams(c.fields) ?? [],
+			oauth: c.oauth && { ...c.oauth, help: tn(c.oauth.help) }
 		}));
 	});
 });

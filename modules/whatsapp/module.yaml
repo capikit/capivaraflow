@@ -1,0 +1,100 @@
+module: whatsapp
+version: 1.0.0
+name: WhatsApp
+description: Send WhatsApp messages from a business number (WhatsApp Business Platform, Cloud API).
+product: WhatsApp
+icon: message-square
+license: Apache-2.0
+hosts: [graph.facebook.com]
+credentials:
+  - name: number
+    displayName: WhatsApp business number
+    fields:
+      - {name: token, label: Access token, type: string, secret: true, required: true, description: A permanent token of a system user with the whatsapp_business_messaging permission.}
+      - {name: phoneId, label: Phone number ID, type: string, required: true, description: 'The ID of the number in the WhatsApp panel of the app, not the number itself.'}
+nodes:
+  - type: sendText
+    displayName: Send a message
+    description: Sends a text message. Outside the 24 hours after the person last wrote, only templates are delivered.
+    category: communication
+    risk: write
+    credential: number
+    params:
+      - {name: to, label: To, type: string, required: true, placeholder: "5511999990000", description: 'The number with country code, digits only.'}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: preview, label: Show a preview of links, type: boolean, default: false}
+      - {name: replyTo, label: In answer to, type: string, description: The id of a message received.}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body:
+        messaging_product: whatsapp
+        to: "{{ String(params.to).replace(/\\D/g, '') }}"
+        type: text
+        text: "{{ ({ body: params.text, preview_url: !!params.preview }) }}"
+        context: "{{ params.replyTo ? { message_id: params.replyTo } : '' }}"
+      output: "{{ ({ id: ((response.body.messages || [])[0] || {}).id, to: ((response.body.contacts || [])[0] || {}).wa_id }) }}"
+    agentHints: 'Output is {id, to}. A first contact, or one after 24 hours of silence, must use Send a template.'
+  - type: sendTemplate
+    displayName: Send a template
+    description: Sends an approved message template, the only kind that starts a conversation.
+    category: communication
+    risk: write
+    credential: number
+    params:
+      - {name: to, label: To, type: string, required: true, placeholder: "5511999990000"}
+      - {name: template, label: Template, type: string, required: true, description: Its name in the WhatsApp manager.}
+      - {name: language, label: Language, type: string, default: pt_BR, placeholder: en_US}
+      - {name: values, label: Values of the text, type: json, description: 'A list with the values of {{1}}, {{2}}... of the template text, in order.', noExpr: false}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body:
+        messaging_product: whatsapp
+        to: "{{ String(params.to).replace(/\\D/g, '') }}"
+        type: template
+        template: >-
+          {{ (() => { const v = Array.isArray(params.values) ? params.values : []; const t = { name: params.template, language: { code: params.language || 'pt_BR' } };
+          if (v.length) t.components = [{ type: 'body', parameters: v.map(x => ({ type: 'text', text: String(x) })) }]; return t; })() }}
+      output: "{{ ({ id: ((response.body.messages || [])[0] || {}).id, to: ((response.body.contacts || [])[0] || {}).wa_id }) }}"
+  - type: sendMedia
+    displayName: Send a file
+    description: Sends a picture, document, audio or video from a public address.
+    category: communication
+    risk: write
+    credential: number
+    params:
+      - {name: to, label: To, type: string, required: true, placeholder: "5511999990000"}
+      - name: kind
+        label: Kind
+        type: options
+        default: image
+        options: [{value: image, label: Picture}, {value: document, label: Document}, {value: audio, label: Audio}, {value: video, label: Video}]
+      - {name: link, label: Address of the file, type: string, required: true, placeholder: "https://…"}
+      - {name: caption, label: Caption, type: string, showIf: {kind: [image, document, video]}}
+      - {name: filename, label: File name, type: string, showIf: {kind: [document]}}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: >-
+        {{ (() => { const m = { link: params.link }; if (params.caption && params.kind !== 'audio') m.caption = params.caption;
+        if (params.filename && params.kind === 'document') m.filename = params.filename;
+        const b = { messaging_product: 'whatsapp', to: String(params.to).replace(/\D/g, ''), type: params.kind }; b[params.kind] = m; return b; })() }}
+      output: "{{ ({ id: ((response.body.messages || [])[0] || {}).id }) }}"
+  - type: markRead
+    displayName: Mark as read
+    description: Shows the person that their message was read.
+    category: communication
+    risk: write
+    credential: number
+    params:
+      - {name: id, label: Message, type: string, required: true, description: The id of a message received.}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v21.0/{{ credential.phoneId }}/messages"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {messaging_product: whatsapp, status: read, message_id: "{{ params.id }}"}
+      output: "{{ ({ ok: !!response.body.success }) }}"

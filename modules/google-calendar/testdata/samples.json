@@ -1,0 +1,5 @@
+{"createEvent": {"params": {"title": "Dentist", "start": "2027-01-05T14:00:00", "timezone": "America/Sao_Paulo", "guests": "a@example.test, b@example.test"},
+  "sent": ["\"summary\":\"Dentist\"", "\"dateTime\":\"2027-01-05T15:00:00\"", "\"timeZone\":\"America/Sao_Paulo\"", "\"email\":\"b@example.test\""]},
+ "updateEvent": {"params": {"id": "ev1", "title": "Later"}, "sent": ["PATCH https://www.googleapis.com/calendar/v3/calendars/primary/events/ev1"]},
+ "listEvents": {"answers": [{"items": [{"id": "e1", "summary": "Lunch", "start": {"date": "2027-01-05"}, "end": {"date": "2027-01-06"}, "htmlLink": "https://example.test/e1", "status": "confirmed"}]}],
+  "expect": [{"id": "e1", "title": "Lunch", "description": "", "place": "", "start": "2027-01-05", "end": "2027-01-06", "allDay": true, "guests": [], "url": "https://example.test/e1", "status": "confirmed"}]}}

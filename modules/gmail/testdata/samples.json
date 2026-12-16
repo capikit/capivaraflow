@@ -1,0 +1,8 @@
+{"send": {"params": {"to": "a@example.test", "subject": "Olá", "text": "Bom dia"}, "answers": [{"id": "m1", "threadId": "t1"}],
+  "expect": [{"id": "m1", "thread": "t1"}]},
+ "search": {"params": {"query": "is:unread", "body": true},
+  "answers": [{"messages": [{"id": "m1"}]},
+   {"id": "m1", "threadId": "t1", "snippet": "Oi", "internalDate": "1798761600000", "labelIds": ["UNREAD"],
+    "payload": {"headers": [{"name": "From", "value": "a@example.test"}, {"name": "Subject", "value": "Hi"}, {"name": "To", "value": "b@example.test"}],
+     "parts": [{"mimeType": "text/plain", "body": {"data": "T2zDoSBtdW5kbw"}}]}}],
+  "expect": [{"id": "m1", "thread": "t1", "from": "a@example.test", "to": "b@example.test", "subject": "Hi", "date": "2027-01-01T00:00:00.000Z", "snippet": "Oi", "labels": ["UNREAD"], "text": "Olá mundo"}]}}

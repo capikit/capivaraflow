@@ -1,0 +1,3 @@
+{"listRecords": {"params": {"table": "My orders"}, "answers": [{"records": [{"id": "rec1", "createdTime": "2027-01-01T00:00:00Z", "fields": {"Name": "Ana"}}]}],
+  "sent": ["/My%20orders?"], "expect": [{"id": "rec1", "createdAt": "2027-01-01T00:00:00Z", "Name": "Ana"}]},
+ "createRecord": {"sent": ["{\"fields\":{\"name\":\"Ana\"},\"typecast\":true}"]}}

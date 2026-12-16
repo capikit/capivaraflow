@@ -99,7 +99,7 @@ func (n *node) runItem(c nodes.Context, i int, item domain.Item, cred map[string
 	}
 	ctx := c.Ctx()
 	if n.code != "" {
-		v, err := script.RunModule(ctx, n.code, map[string]any{"json": item, "params": params, "credential": cred},
+		v, err := script.RunModule(ctx, n.code, map[string]any{"json": item, "params": params, "credential": cred, "step": n.spec.Type},
 			func(req map[string]any) (map[string]any, error) { return n.do(ctx, req) },
 			func(s string) { c.Log("%s", s) }, 5*time.Minute)
 		if err != nil {
@@ -171,6 +171,9 @@ func (n *node) render(ctx context.Context, v any, env *script.Env) (any, error) 
 			r, err := n.render(ctx, e, env)
 			if err != nil {
 				return nil, err
+			}
+			if _, tpl := e.(string); tpl && (r == nil || r == "") {
+				continue // a setting left empty is left out, not sent as ""
 			}
 			out[k] = r
 		}

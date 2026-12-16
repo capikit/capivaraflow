@@ -1,0 +1,3 @@
+{"listLists": {"params": {"board": "https://trello.com/b/AbC123/my-board"}, "answers": [[{"id": "l1", "name": "To do"}]],
+  "sent": ["/1/boards/AbC123/lists"], "expect": [{"id": "l1", "name": "To do"}]},
+ "updateCard": {"params": {"card": "c1", "state": "done"}, "sent": ["{\"dueComplete\":true}"]}}

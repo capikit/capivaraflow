@@ -1,0 +1,83 @@
+module: gmail
+version: 1.0.0
+name: Gmail
+description: Send e-mail and read the messages of a Gmail account.
+product: Gmail
+icon: mail
+license: Apache-2.0
+hosts: [gmail.googleapis.com]
+credentials:
+  - name: account
+    displayName: Gmail account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Gmail API and create an OAuth client of type Web application.
+nodes:
+  - type: send
+    displayName: Send an e-mail
+    description: Sends a message from the connected account.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: to, label: To, type: string, required: true, description: 'One address, or several separated by commas.'}
+      - {name: subject, label: Subject, type: string, required: true}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: html, label: The text is HTML, type: boolean, default: false}
+      - {name: cc, label: Copy to, type: string}
+      - {name: bcc, label: Hidden copy to, type: string}
+      - {name: replyTo, label: Answers go to, type: string}
+      - {name: thread, label: Conversation, type: string, description: The conversation id of a message being answered.}
+    script: send.js
+    agentHints: Output is {id, thread}.
+  - type: search
+    displayName: Find messages
+    description: Messages that match a search, newest first, one item per message.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Search, type: string, placeholder: "is:unread from:shop@example.com", description: The same words as the search box of the mailbox.}
+      - {name: limit, label: At most, type: number, default: 10}
+      - {name: body, label: Bring the text too, type: boolean, default: false}
+    script: search.js
+    agentHints: 'Each item is {id, thread, from, to, subject, date, snippet, labels, text?}. Use query "is:unread" for new mail, then Mark as read.'
+  - type: get
+    displayName: Read a message
+    description: One message with its text.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: id, label: Message, type: string, required: true}
+    script: get.js
+  - type: markRead
+    displayName: Mark as read
+    description: Takes a message out of the unread ones.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: id, label: Message, type: string, required: true}
+    request:
+      method: POST
+      url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/{{ params.id }}/modify"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      body: {removeLabelIds: [UNREAD]}
+      output: "{{ ({ id: response.body.id, labels: response.body.labelIds }) }}"
+  - type: trash
+    displayName: Move to the bin
+    description: Moves a message to the bin.
+    category: communication
+    risk: destructive
+    credential: account
+    params:
+      - {name: id, label: Message, type: string, required: true}
+    request:
+      method: POST
+      url: "https://gmail.googleapis.com/gmail/v1/users/me/messages/{{ params.id }}/trash"
+      headers: {Authorization: "Bearer {{ credential.accessToken }}"}
+      output: "{{ ({ id: response.body.id }) }}"

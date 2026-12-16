@@ -1,0 +1,7 @@
+{"sendText": {"params": {"to": "+55 (11) 99999-0000", "text": "Oi"}, "answers": [{"messages": [{"id": "wamid.1"}], "contacts": [{"wa_id": "5511999990000"}]}],
+  "sent": ["/v21.0/plain-phoneId/messages", "\"to\":\"5511999990000\"", "\"text\":{\"body\":\"Oi\",\"preview_url\":false}"],
+  "expect": [{"id": "wamid.1", "to": "5511999990000"}]},
+ "sendTemplate": {"params": {"to": "5511999990000", "template": "order_ready", "values": ["Ana", 3]},
+  "sent": ["\"components\":[{\"parameters\":[{\"text\":\"Ana\",\"type\":\"text\"},{\"text\":\"3\",\"type\":\"text\"}],\"type\":\"body\"}]", "\"name\":\"order_ready\""]},
+ "sendMedia": {"params": {"to": "5511999990000", "kind": "document", "link": "https://example.test/a.pdf", "filename": "a.pdf"},
+  "sent": ["\"document\":{\"filename\":\"a.pdf\",\"link\":\"https://example.test/a.pdf\"}"]}}

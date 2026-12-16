@@ -1,0 +1,24 @@
+{
+ "history": {
+  "answers": [
+   [
+    {
+     "id": "1",
+     "author": {
+      "username": "ana"
+     },
+     "content": "oi",
+     "timestamp": "2027-01-01T00:00:00Z"
+    }
+   ]
+  ],
+  "expect": [
+   {
+    "id": "1",
+    "author": "ana",
+    "text": "oi",
+    "at": "2027-01-01T00:00:00Z"
+   }
+  ]
+ }
+}
