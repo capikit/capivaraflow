@@ -112,7 +112,7 @@ var reference = []endpoint{
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/events", "view", "live events (server-sent events): runs, assistant"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/export", "view", "the workflow as YAML"},
 	{"Workflows", "PUT", "/workspaces/{ws}/workflows/{id}/graph", "edit", "replace the draft graph {graph, revision}"},
-	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/patch", "edit", "change the draft with patch operations {operations}; with dryRun (and optionally graph) nothing is saved and the result is returned"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/patch", "edit", "change the draft with patch operations {operations} (add_node, update_node, move_node, remove_node, connect, disconnect, add_note, update_note, remove_note, arrange: lay the whole graph out); with dryRun (and optionally graph) nothing is saved and the result is returned"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/publish", "edit", "publish the draft as the running version"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows/{id}/run", "edit", "test run the draft {startNode, triggerData, check}; check: change nothing, the execution then carries a plan"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/versions", "view", "published versions"},

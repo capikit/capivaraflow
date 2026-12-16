@@ -8,7 +8,7 @@ import (
 // PatchOp is one atomic change to a graph. Patches are produced by the UI and
 // by the agent; both go through the same validation path.
 type PatchOp struct {
-	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node | add_note | update_note | remove_note
+	Op string `json:"op"` // add_node | update_node | remove_node | connect | disconnect | move_node | add_note | update_note | remove_note | arrange
 
 	// add_node / update_node
 	ID       string         `json:"id,omitempty"`
@@ -31,7 +31,8 @@ type PatchOp struct {
 	Width  *float64 `json:"width,omitempty"`
 	Height *float64 `json:"height,omitempty"`
 	Color  *string  `json:"color,omitempty"`
-	// Around sizes and places a note so it frames these nodes (ids or names).
+	// Around sizes and places a note so it frames these nodes (ids or names);
+	// the note remembers them, and the automatic layout keeps them together.
 	Around []string `json:"around,omitempty"`
 
 	// connect / disconnect
@@ -59,7 +60,15 @@ func ApplyPatch(g Graph, ops []PatchOp) (Graph, PatchResult, error) {
 	if err := out.Validate(); err != nil {
 		return g, res, err
 	}
-	AutoLayout(&out)
+	arrange := false
+	for _, op := range ops {
+		arrange = arrange || op.Op == "arrange"
+	}
+	if arrange {
+		Arrange(&out)
+	} else {
+		AutoLayout(&out)
+	}
 	// Notes framing steps added in the same patch: frame them now that the
 	// steps have a place.
 	for i, op := range ops {
@@ -187,6 +196,9 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 			}
 		}
 		g.Nodes = nodes
+		for i := range g.Notes {
+			g.Notes[i].Around = without(g.Notes[i].Around, id)
+		}
 		edges := g.Edges[:0]
 		for _, e := range g.Edges {
 			if e.Source != id && e.Target != id {
@@ -228,7 +240,7 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		if id == "" || g.Note(id) != nil {
 			id = "note-" + NewID()[28:]
 		}
-		n := Note{ID: id, Width: 320, Height: 160}
+		n := Note{ID: id, Width: 320, Height: 160, Around: stepIDs(g, op.Around)}
 		if !frameNodes(g, &n, op.Around) {
 			if op.Position != nil {
 				n.Position = *op.Position
@@ -249,8 +261,17 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 		if op.Position != nil {
 			n.Position = *op.Position
 		}
+		if len(op.Around) > 0 {
+			n.Around = stepIDs(g, op.Around)
+		}
 		frameNodes(g, n, op.Around)
-		return setNote(n, op)
+		if err := setNote(n, op); err != nil {
+			return err
+		}
+		// Resized by hand: it now frames the steps lying wholly on it.
+		if len(op.Around) == 0 && len(n.Around) > 0 && (op.Width != nil || op.Height != nil) {
+			n.Around = NoteSteps(g, n)
+		}
 	case "remove_note":
 		if g.Note(op.ID) == nil {
 			return fmt.Errorf("%w: note %q", ErrNotFound, op.ID)
@@ -262,6 +283,8 @@ func applyOp(g *Graph, op PatchOp, idx int, res *PatchResult) error {
 			}
 		}
 		g.Notes = notes
+	case "arrange":
+		// Lays the whole graph out; positioned after validation, in ApplyPatch.
 	default:
 		return Invalid("op", "unknown operation")
 	}
@@ -295,9 +318,6 @@ func setNote(n *Note, op PatchOp) error {
 	return nil
 }
 
-// Node size on the canvas, for framing notes around steps.
-const nodeW, nodeH = 280.0, 104.0
-
 // frameNodes sizes and places n so it frames the named nodes, with room for
 // a title above them. It reports whether any of them was found.
 func frameNodes(g *Graph, n *Note, refs []string) bool {
@@ -320,9 +340,8 @@ func frameNodes(g *Graph, n *Note, refs []string) bool {
 	if !found {
 		return false
 	}
-	const padX, padY, title = 28.0, 36.0, 64.0
-	n.Position = Position{X: minX - padX, Y: minY - padY - title}
-	n.Width, n.Height = maxX-minX+2*padX, maxY-minY+2*padY+title
+	n.Position = Position{X: minX - notePadX, Y: minY - notePadY - noteTitle}
+	n.Width, n.Height = maxX-minX+2*notePadX, maxY-minY+2*notePadY+noteTitle
 	return true
 }
 
@@ -339,6 +358,30 @@ func notePlace(g *Graph) Position {
 		minX, minY = min(minX, nd.Position.X), min(minY, nd.Position.Y)
 	}
 	return Position{X: minX, Y: minY - 220}
+}
+
+// stepIDs resolves step references (ids or names) to ids, dropping unknown ones.
+func stepIDs(g *Graph, refs []string) []string {
+	var ids []string
+	for _, ref := range refs {
+		if nd := g.Node(ref); nd != nil && !contains(ids, nd.ID) {
+			ids = append(ids, nd.ID)
+		}
+	}
+	return ids
+}
+
+func without(list []string, s string) []string {
+	out := list[:0]
+	for _, x := range list {
+		if x != s {
+			out = append(out, x)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func clamp(v, lo, hi float64) float64 { return max(lo, min(hi, v)) }
@@ -372,86 +415,6 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-// AutoLayout places nodes that have no position (X<0) using a layered layout:
-// column = longest path from a root, row = order inside the column.
-func AutoLayout(g *Graph) {
-	order, err := g.TopoOrder()
-	if err != nil {
-		return
-	}
-	depth := map[string]int{}
-	for _, id := range order {
-		for _, e := range g.Outgoing(id) {
-			if depth[id]+1 > depth[e.Target] {
-				depth[e.Target] = depth[id] + 1
-			}
-		}
-	}
-	// The flow runs left to right: depth grows rightwards, siblings stack downwards.
-	occupied := map[int]int{}
-	for _, n := range g.Nodes {
-		if !n.Position.Auto() {
-			occupied[depth[n.ID]]++
-		}
-	}
-	for i := range g.Nodes {
-		n := &g.Nodes[i]
-		if !n.Position.Auto() {
-			continue
-		}
-		d := depth[n.ID]
-		// Prefer to sit to the right of the parent when there is one.
-		if in := g.Incoming(n.ID); len(in) > 0 {
-			if p := g.Node(in[0].Source); p != nil && !p.Position.Auto() {
-				siblings := 0
-				for _, e := range g.Outgoing(p.ID) {
-					if e.Target == n.ID {
-						break
-					}
-					siblings++
-				}
-				n.Position = Position{X: p.Position.X + LayoutColumn, Y: p.Position.Y + float64(siblings)*LayoutRow}
-				for overlaps(g, n) {
-					n.Position.Y += LayoutRow
-				}
-				continue
-			}
-		}
-		n.Position = Position{X: float64(d) * LayoutColumn, Y: float64(occupied[d]) * LayoutRow}
-		occupied[d]++
-		for overlaps(g, n) {
-			n.Position.Y += LayoutRow
-		}
-	}
-}
-
-// Canvas grid of the automatic layout: one column per step of depth, one row
-// per sibling. Nodes are 280 px wide and about 100 px tall.
-const (
-	LayoutColumn = 380.0
-	LayoutRow    = 150.0
-)
-
-func overlaps(g *Graph, n *Node) bool {
-	for i := range g.Nodes {
-		o := &g.Nodes[i]
-		if o.ID == n.ID || o.Position.Auto() {
-			continue
-		}
-		if abs(o.Position.X-n.Position.X) < 300 && abs(o.Position.Y-n.Position.Y) < 100 {
-			return true
-		}
-	}
-	return false
-}
-
-func abs(f float64) float64 {
-	if f < 0 {
-		return -f
-	}
-	return f
 }
 
 // Auto reports whether the position is the "place automatically" sentinel.

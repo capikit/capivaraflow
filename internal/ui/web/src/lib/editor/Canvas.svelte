@@ -4,7 +4,7 @@
 		SvelteFlow, Background, BackgroundVariant, Controls, MiniMap, useSvelteFlow,
 		type Node, type Edge, type Connection
 	} from '@xyflow/svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Pencil, Play, Copy, Power, StickyNote, Trash2, Plus, Unlink, LayoutGrid, Maximize, SquareDashedMousePointer } from '@lucide/svelte';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -90,7 +90,7 @@
 		ed.disconnect(loose.map((e) => ({ source: e.source, sourcePort: e.sourceHandle ?? 'main', target: e.target, targetPort: e.targetHandle ?? 'main' })));
 	}
 
-	// Dragging a note carries the steps lying wholly on it (hold Alt to move the
+	// Dragging a note carries the steps it frames and those lying wholly on it (hold Alt to move the
 	// note alone), so a note works as a frame for a part of the workflow.
 	let carried: { id: string; x: number; y: number }[] = [];
 	let dragFrom: { x: number; y: number } | null = null;
@@ -102,12 +102,13 @@
 		const note = ed.note(targetNode.id.slice(5));
 		if (!note) return;
 		const moving = new Set(dragged.map((n) => n.id));
+		const framed = new Set(note.around ?? []);
 		dragFrom = { ...targetNode.position };
 		for (const n of nodes) {
 			if (isNote(n.id) || moving.has(n.id)) continue;
 			const w = n.measured?.width ?? 280, h = n.measured?.height ?? 104;
 			const p = n.position;
-			if (p.x >= note.position.x && p.y >= note.position.y && p.x + w <= note.position.x + note.width && p.y + h <= note.position.y + note.height) {
+			if (framed.has(n.id) || p.x >= note.position.x && p.y >= note.position.y && p.x + w <= note.position.x + note.width && p.y + h <= note.position.y + note.height) {
 				carried.push({ id: n.id, x: p.x, y: p.y });
 			}
 		}
@@ -226,6 +227,14 @@
 	export function center() {
 		flow.fitView({ padding: '64px', maxZoom: 1.1, duration: 250 });
 	}
+
+	/** Lays the flow out (on the server) and fits it on screen once it is drawn. */
+	export async function arrange() {
+		await ed.tidy();
+		// The steps are drawn and measured again first: wait for them.
+		await tick();
+		setTimeout(center, 120);
+	}
 </script>
 
 <ContextMenu.Root>
@@ -259,7 +268,8 @@
 	{onpaneclick}
 >
 	<Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} patternColor="var(--canvas-line)" />
-	<Controls position="bottom-right" orientation="horizontal" showLock={false} />
+	<!-- Zoom only: fitting the flow is the animated button of the toolbar (center). -->
+	<Controls position="bottom-right" orientation="horizontal" showLock={false} showFitView={false} />
 	{#if ed.graph.nodes.length > 6}
 		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => (n.type === 'note' ? 'color-mix(in oklch, var(--muted-foreground) 25%, transparent)' : catColor(nodeType((n.data as any).node.type)?.category))} nodeBorderRadius={6} />
 	{/if}
@@ -301,7 +311,7 @@
 			<ContextMenu.Item onSelect={() => ui.openPalette({ position: pos })}><Plus />{t('Add step here')}</ContextMenu.Item>
 			<ContextMenu.Item onSelect={() => ed.addNote({ position: { x: Math.round(pos.x), y: Math.round(pos.y) } })}><StickyNote />{t('Add note here')}</ContextMenu.Item>
 			<ContextMenu.Separator />
-			<ContextMenu.Item onSelect={() => { ed.tidy(); setTimeout(center, 60); }}><LayoutGrid />{t('Arrange')}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={arrange}><LayoutGrid />{t('Arrange')}</ContextMenu.Item>
 		{/if}
 		<ContextMenu.Item onSelect={() => { nodes = nodes.map((n) => ({ ...n, selected: true })); }}><SquareDashedMousePointer />{t('Select all')}</ContextMenu.Item>
 		<ContextMenu.Item onSelect={center}><Maximize />{t('Fit view')}</ContextMenu.Item>

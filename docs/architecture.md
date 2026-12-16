@@ -62,10 +62,26 @@ Nothing runs as a separate service.
   output that stands in for the step in runs of the draft only, never in a published version) and
   `Edges` (source and port, target and port). Edits go through **patches**
   (`domain/patch.go`: `add_node`, `update_node`, `move_node`, `remove_node`, `connect`,
-  `disconnect`). The UI and the agent use the same patch API, so every change is
-  validated in one place. `AutoLayout` places new nodes left to right (`LayoutColumn` 340 px per step of depth, `LayoutRow` 130 px per sibling). Migration `20261212000005` transposed workflows laid out top to bottom before that.
+  `disconnect`, `arrange`). The UI and the agent use the same patch API, so every change is
+  validated in one place. The automatic layout lives once, in `domain/layout.go`:
+  `Arrange` (the `arrange` op, the editor's Arrange button) lays the whole graph out, and
+  `AutoLayout` (after every patch and YAML apply) arranges a graph whose steps all lack a
+  position, or places only the new steps next to what feeds them. `Arrange` is a layered
+  left-to-right layout (`LayoutColumn` 380 px per layer, `LayoutRow` 150 px per step):
+  loops are broken by a depth-first search and each step's layer is its longest path from
+  a trigger; long edges get placeholder slots and the layers are ordered by barycenter
+  sweeps (the order with fewest crossings wins, a note's steps stay together); each step
+  sits at the mean height of what feeds it shifted by its output, so branches stack in
+  output order; a part much wider than tall (over 2400 px and 2.4:1) wraps into rows of
+  layers cut where few edges cross, chosen for about 16:10; notes are kept clear of steps
+  they do not frame and re-fitted around theirs; parts not linked to each other stack
+  below one another, and steps linked to nothing go in a grid at the bottom.
+  Migration `20261212000005` transposed workflows laid out top to bottom before that.
   The graph also holds `notes`: Markdown annotations drawn behind the steps that never run
-  (`add_note`, `update_note`, `remove_note`; `around` sizes a note to frame named steps).
+  (`add_note`, `update_note`, `remove_note`; `around` sizes a note to frame named steps and
+  is kept in the note as step ids, so a layout fits it again; resizing a note by hand makes
+  it frame the steps then lying wholly on it, and notes saved before `around` was kept get
+  the steps wholly on them at the next arrange).
 - **Item**: the unit of data flowing between nodes, a JSON object
   (`domain.Item = map[string]any`). A node receives a list of items on each input port
   and returns lists per output port (`nodes.Result`).

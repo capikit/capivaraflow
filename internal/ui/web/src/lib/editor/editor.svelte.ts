@@ -2,16 +2,15 @@
 // assistant conversation, all kept in sync with the server over SSE.
 import { toast } from 'svelte-sonner';
 import { api, ApiError, subscribe } from '#lib/api.js';
-import { session, wsPath, nodeType } from '#lib/session.svelte.js';
-import { outputsOf } from '#lib/node-meta.js';
+import { session, wsPath } from '#lib/session.svelte.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { autosave } from '#lib/autosave.svelte.js';
 import type {
-	AgentEffort, AgentMode, ChatMessage, ContextInfo, Execution, ExecStatus, Graph, GraphEdge, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	AgentEffort, AgentMode, ChatMessage, ContextInfo, Execution, ExecStatus, Graph, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
-	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node' | 'add_note' | 'update_note' | 'remove_note';
+	op: 'add_node' | 'update_node' | 'remove_node' | 'connect' | 'disconnect' | 'move_node' | 'add_note' | 'update_note' | 'remove_note' | 'arrange';
 	text?: string; width?: number; height?: number; color?: string; around?: string[];
 	id?: string; type?: string; name?: string; params?: Record<string, unknown>; position?: { x: number; y: number };
 	disabled?: boolean; retryOnFail?: number; continueOnFail?: boolean; notes?: string; credential?: string; pinnedData?: Record<string, unknown>[];
@@ -20,7 +19,7 @@ export interface PatchOp {
 
 export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
 
-/** Canvas grid shared with the server's auto layout (domain.LayoutColumn/Row). */
+/** Canvas grid shared with the server's layout (domain.LayoutColumn/Row), for "add a step after". */
 export const LAYOUT = { column: 380, row: 150 };
 
 export class Editor {
@@ -233,57 +232,14 @@ export class Editor {
 	}
 
 	/**
-	 * Lays the whole graph out left to right: one column per step of depth, and
-	 * inside a column, steps follow the height of what feeds them (and the order
-	 * of the output they come from), so branches do not cross.
+	 * Lays the whole graph out. The server does it (the "arrange" patch op),
+	 * with the same layered layout it uses for steps added without a place:
+	 * left to right by layers, branches stacked, long flows wrapped into rows
+	 * and notes fitted around the steps they frame.
 	 */
 	tidy() {
-		const { nodes, edges } = this.graph;
-		const depth = new Map<string, number>(nodes.map((n) => [n.id, 0]));
-		for (let pass = 0; pass < nodes.length; pass++) {
-			let changed = false;
-			for (const e of edges) {
-				const d = (depth.get(e.source) ?? 0) + 1;
-				if (d > (depth.get(e.target) ?? 0)) {
-					depth.set(e.target, d);
-					changed = true;
-				}
-			}
-			if (!changed) break;
-		}
-		const columns = new Map<number, GraphNode[]>();
-		for (const n of nodes) {
-			const d = depth.get(n.id) ?? 0;
-			columns.set(d, [...(columns.get(d) ?? []), n]);
-		}
-		// Each step sits at the mean height of what feeds it, shifted by the output
-		// it comes from (first output higher, last lower), so branches get their own
-		// lanes; then steps of a column are pushed apart until none overlap.
-		const placedY = new Map<string, number>();
-		const portShift = (e: GraphEdge) => {
-			const src = this.node(e.source);
-			const outs = src ? outputsOf(nodeType(src.type), src) : [];
-			if (outs.length < 2) return 0;
-			return (Math.max(0, outs.indexOf(e.sourcePort || 'main')) - (outs.length - 1) / 2) * LAYOUT.row;
-		};
-		let roots = 0;
-		for (const d of [...columns.keys()].sort((a, b) => a - b)) {
-			const col = columns.get(d)!;
-			const want = new Map<string, number>();
-			for (const n of col) {
-				const ins = edges.filter((e) => e.target === n.id && placedY.has(e.source));
-				want.set(n.id, ins.length ? ins.reduce((a, e) => a + placedY.get(e.source)! + portShift(e), 0) / ins.length : roots++ * LAYOUT.row);
-			}
-			col.sort((a, b) => want.get(a.id)! - want.get(b.id)! || a.position.y - b.position.y);
-			let last = -Infinity;
-			for (const n of col) {
-				const y = Math.max(want.get(n.id)!, last + LAYOUT.row);
-				last = y;
-				placedY.set(n.id, y);
-				this.move(n.id, { x: d * LAYOUT.column, y });
-			}
-		}
-		this.graphVersion++;
+		this.flushMoves();
+		return this.patch([{ op: 'arrange' }]);
 	}
 
 	private flushMoves() {
