@@ -76,7 +76,7 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 	}
 	for _, k := range []string{"retryOnFail", "retry", "retries"} {
 		v, set := op.Params[k]
-		if !set || own[k] {
+		if !set || own[k] || v == nil { // null removes a key stored there before
 			continue
 		}
 		delete(op.Params, k)
@@ -86,7 +86,7 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 	}
 	for _, k := range []string{"continueOnFail", "continue_on_error", "continueOnError"} {
 		v, set := op.Params[k]
-		if !set || own[k] {
+		if !set || own[k] || v == nil {
 			continue
 		}
 		delete(op.Params, k)
@@ -101,7 +101,7 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 // the steps' "filters" parameter.
 func renameFilters(op *domain.PatchOp, d nodes.Descriptor) {
 	v, set := op.Params["where"]
-	if !set {
+	if !set || v == nil { // null removes a "where" stored before
 		return
 	}
 	hasFilters := false
@@ -163,7 +163,7 @@ func unknownParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) []
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if !names[k] {
+			if !names[k] && op.Params[k] != nil { // null removes an unknown key: allowed
 				out = append(out, fmt.Sprintf("op %d: %s has no parameter %q (it has: %s)", i, typ, k, strings.Join(list, ", ")))
 			}
 		}

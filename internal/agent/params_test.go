@@ -100,3 +100,17 @@ func TestWhereBecomesFilters(t *testing.T) {
 		t.Fatalf("%v", bad)
 	}
 }
+
+func TestNullRemovesUnknownKeys(t *testing.T) {
+	reg := nodes.NewRegistry()
+	reg.Register(kvNode{})
+	g := domain.Graph{Nodes: []domain.Node{{ID: "n1", Name: "Save", Type: "test.kv", Params: map[string]any{"continueOnFail": true}}}}
+	ops := []domain.PatchOp{{Op: "update_node", ID: "Save", Params: map[string]any{"continueOnFail": nil, "where": nil}}}
+	normalizeParams(reg, g, ops)
+	if v, kept := ops[0].Params["continueOnFail"]; !kept || v != nil {
+		t.Fatalf("null must stay to remove the key: %v", ops[0].Params)
+	}
+	if bad := unknownParams(reg, g, ops); len(bad) != 0 {
+		t.Fatalf("%v", bad)
+	}
+}
