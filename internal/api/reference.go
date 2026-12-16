@@ -157,7 +157,7 @@ var reference = []endpoint{
 	{"App visitors", "POST", "/apps/{app}/enter", "public", "open a restricted app with the key of a personal link {key}: sets a cookie for this app on this address"},
 	{"App visitors", "GET", "/apps/{app}/blocks/{block}/data", "public", "data of an app block; ?f.<filterId>=value narrows it with the page's filters"},
 	{"App visitors", "GET", "/apps/{app}/filters/{filter}/options", "public", "choices of a select filter of an app page"},
-	{"App visitors", "GET", "/apps/{app}/blocks/{block}/file", "public", "a file shown by an app block"},
+	{"App visitors", "GET", "/apps/{app}/blocks/{block}/file", "public", "a file shown by an app block (video: ?row=<id> plays a row of its list, ?download=1 sends it as an attachment when the block offers downloads)"},
 	{"App visitors", "POST", "/apps/{app}/blocks/{block}/press", "public", "press an app button (runs its workflow)"},
 	{"App visitors", "POST", "/apps/{app}/blocks/{block}/submit", "public", "send an app form"},
 	{"App visitors", "POST", "/apps/{app}/blocks/{block}/rows", "public", "add a row through an editable table block {values}: workspace members only, when the block allows add"},

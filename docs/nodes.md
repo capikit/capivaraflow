@@ -157,6 +157,33 @@ execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The H
 node already produces one with "Save the response as a file" (`asFile`: the name comes from
 `Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
 
+### Media steps and files in volumes
+
+Audio, pictures and videos are too big for items, so the media steps keep them in a
+**volume** of the workspace and pass on a reference instead of the bytes:
+
+```json
+{"volume": "media", "path": "speech/run-0.wav", "fileName": "run-0.wav", "mimeType": "audio/wav", "size": 182044, "duration": 1.9}
+```
+
+The helpers are in `internal/nodes/native/media_files.go`. `writeVolumeFile` claims the volume
+for the workspace and writes inside it with `os.Root`, so a path cannot leave it.
+`readMediaFile` accepts a reference, a file object or a path in the step's volume.
+
+| Type | Name | What it does |
+|---|---|---|
+| `media.speech` | Text to speech | A text to a WAV file through a `/audio/speech` service (hosted, or a speech server run as an application of the workspace and reached by its name), or ElevenLabs; adds the length in seconds |
+| `media.image` | Create a picture | A description (plus a fixed style) to a picture with the workspace's NVIDIA or OpenAI-compatible provider (`nodes.Pictures`, implemented in `internal/llm/pictures.go`) |
+| `media.video` | Make a video | Scenes (picture, audio, captions, texts on screen) to an MP4 |
+
+How `media.video` works:
+- `internal/media/compose` plans the video without I/O: an ASS subtitle file and the ffmpeg arguments. The ASS file holds the karaoke captions, the texts on screen (box or plain, optionally revealed line by line) and a fixed header. The ffmpeg arguments cover the slow zoom, scene concatenation, background music and a sound between scenes.
+- The plan runs in a container of the built-in engine: the pinned `FFmpegImage` (a static ffmpeg with libass and x264), with the volume mounted at `/work/vol`.
+- Pictures and audio files from another volume, and file objects, are copied in through `Spec.Files`.
+- The typeface is Montserrat ExtraBold (SIL Open Font License, `internal/media/compose/fonts/OFL.txt`), embedded and handed to libass through `fontsdir`.
+
+An app's video block on the same volume plays the result.
+
 ## Steps that steer the run
 
 Some core steps need the engine itself. They type-assert the context to `nodes.Flow`

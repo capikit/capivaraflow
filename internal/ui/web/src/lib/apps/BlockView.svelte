@@ -25,6 +25,8 @@
 	import type { AppBlock, ColumnType } from '#lib/types.js';
 	import { appData, submitForm, pressButton } from './client.js';
 	import TableBlock from './TableBlock.svelte';
+	import { Download } from '@lucide/svelte';
+	import { cn } from '#lib/utils.js';
 
 	// Draws one block of an app page. Blocks bound to a table ask the server
 	// for their data; it reads only what the block was set up to show.
@@ -141,6 +143,14 @@
 		}
 	}
 
+	// Video: the row a visitor picked from the block's list (newest when none).
+	type VideoChoice = { id: string; title: string; name: string; src: string };
+	let pickedVideo = $state('');
+	const videoChoices = $derived((data?.choices ?? []) as VideoChoice[]);
+	const videoNow = $derived(videoChoices.find((c) => c.id === pickedVideo));
+	const videoSrc = $derived(videoNow?.src ?? data?.src ?? '');
+	const videoCaption = $derived(videoNow ? videoNow.title || videoNow.name : data?.caption);
+
 	let pressing = $state(false);
 	async function press() {
 		if (p.confirm && !(await confirmAction({ title: p.confirm, action: p.label || t('Run') })))
@@ -224,17 +234,43 @@
 		{@render notice(t('No video yet'))}
 	{:else}
 		<figure class="flex h-full min-h-0 flex-col gap-2">
-			{#if p.title || data.caption}
-				<figcaption class="truncate text-sm font-medium">{data.caption || p.title}</figcaption>
+			{#if p.title || videoCaption || data.download}
+				<figcaption class="flex items-center gap-2">
+					<span class="min-w-0 flex-1 truncate text-sm font-medium">{videoCaption || p.title}</span>
+					{#if data.download}
+						<Button href={videoSrc + '&download=1'} download variant="outline" size="sm">
+							<Download data-icon="inline-start" />{t('Download')}
+						</Button>
+					{/if}
+				</figcaption>
 			{/if}
 			<!-- svelte-ignore a11y_media_has_caption -->
 			<video
-				src={data.src}
+				src={videoSrc}
 				controls
 				playsinline
 				preload="metadata"
 				class="min-h-0 w-full flex-1 rounded-[var(--radius-panel)] bg-black object-contain"
 			></video>
+			{#if videoChoices.length > 1}
+				<div class="max-h-40 shrink-0 overflow-y-auto" aria-label={t('Videos')}>
+					<Item.Group class="gap-1">
+						{#each videoChoices as c, i (c.id)}
+							{@const on = videoNow ? videoNow.id === c.id : i === 0}
+							<Item.Root size="xs" variant={on ? 'muted' : 'default'}>
+								{#snippet child({ props })}
+									<button {...props} type="button" aria-pressed={on} class={cn(props.class as string, 'text-left hover:bg-muted')} onclick={() => (pickedVideo = c.id)}>
+										<Item.Content class="min-w-0">
+											<Item.Title class={cn('truncate', on && 'font-semibold')}>{c.title || c.name}</Item.Title>
+											{#if c.title}<Item.Description class="truncate">{c.name}</Item.Description>{/if}
+										</Item.Content>
+									</button>
+								{/snippet}
+							</Item.Root>
+						{/each}
+					</Item.Group>
+				</div>
+			{/if}
 		</figure>
 	{/if}
 {:else if block.type === 'button'}
