@@ -47,7 +47,7 @@ func (r *run) baseTools() []llm.Tool {
 	patchOp := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"op":             map[string]any{"type": "string", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect", "add_note", "update_note", "remove_note"}},
+			"op":             map[string]any{"type": "string", "description": "arrange (no other fields) lays the whole workflow out again and re-fits the notes; use it once after adding or rewiring several steps", "enum": []string{"add_node", "update_node", "remove_node", "connect", "disconnect", "add_note", "update_note", "remove_note", "arrange"}},
 			"id":             str("add_node/add_note: optional short id you choose (letters, digits, dashes) so later ops can reference it. update_node/remove_node: node id or name. update_note/remove_note: note id."),
 			"type":           str("add_node: node type, e.g. http.request"),
 			"name":           str("add_node/update_node: display name, unique in the workflow"),
