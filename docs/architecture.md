@@ -10,7 +10,7 @@ capivaraflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
 Nothing runs as a separate service.
 
 ```
-                    ┌─────────────────────────── capi serve ───────────────────────────┐
+                    ┌─────────────────────────── capi server start ───────────────────────────┐
  browser ── HTTP ──▶│ api (chi) ──▶ domain/store ◀── engine (queue + worker goroutines)   │
    ▲   SSE ◀────────│    │              ▲                 ▲        │                       │
    │                │    ▼              │                 │        ▼                       │
@@ -134,7 +134,7 @@ Pauses do not wait (time has passed, the approval is taken as given), called
 workflows are checked too, and error workflows are not started. `domain.PlanOf`
 reads the plan from the step runs (per step: `change` with its changes, `none`,
 `skipped` or `error`) and the store attaches it to the execution it returns, so the
-API, `capi ctl run --check`, the assistant's `run_workflow` (`check: true`, no
+API, `capi workflows run --check`, the assistant's `run_workflow` (`check: true`, no
 approval needed) and the editor's plan panel show the same thing. A check run is an
 ordinary execution in the history, flagged `check`.
 
@@ -250,7 +250,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
     then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
     `resolv.conf` are bind-mounted from the container's directory, so they never land
     in a layer;
-  - users mapped like rootless Podman: the capivaraflow user is root inside, and, when the
+  - users mapped like rootless Podman: the capivaraflow server users is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
     paused, the engine maps the range, then lets it go; init then executes itself once
@@ -425,7 +425,7 @@ Builds reach the product two ways:
 ## Infrastructure: applications, routes, jobs, volumes
 
 Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
-API, `capi ctl apply` (kinds `application`, `route`, `job`, `image`), `capi infra`
+API, `capi apply` (kinds `application`, `route`, `job`, `image`), `capi infra`
 (every action of the page from the terminal: applications, routes, jobs, containers,
 images, volumes, apply and export; `internal/ctl/infra*.go`), the MCP tools or from
 workflows. A workflow is never needed to keep it running. Every change goes through
@@ -611,7 +611,7 @@ and :443 in front of its Ingress rules:
   requested again.
 - **Status**: `GET /routes` returns each route with `tlsStatus` (`off`, `manual`,
   `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
-  the CA's message and the next try). The Routes panel shows it as a badge, `capi ctl
+  the CA's message and the next try). The Routes panel shows it as a badge, `capi
   list routes` in an HTTPS column, and the MCP `list_infra` tool passes it on.
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
   max-age. An application that wants it sends the header itself (the proxy passes it on).
@@ -768,7 +768,7 @@ image, as Docker does.
 Workspaces already separate infrastructure the way Kubernetes namespaces do (names,
 networks, DNS, permissions). A quota is the ResourceQuota part: an instance
 administrator caps the CPUs, memory and replicas a workspace's applications and
-running jobs may use in all (`PUT /workspaces/{ws}/quota`, `capi ctl workspaces
+running jobs may use in all (`PUT /workspaces/{ws}/quota`, `capi workspace
 quota`, the bar on the Infrastructure page). An application counts its limits times its
 replicas; with a CPU or memory cap every application and job needs that limit.
 
@@ -893,12 +893,12 @@ minute. Files at the top go to the oldest workspace, files in a subfolder to the
 workspace with that name or id.
 
 It does not apply anything itself: each document goes through `ctl.Apply`, the code
-behind `capi ctl apply --publish`, with a client whose transport is the server's own
+behind `capi apply --publish`, with a client whose transport is the server's own
 router (`api.Server.InProcess`). The request carries a context value naming the user it
 acts as (the workspace's owner) and the audit log says `via: manifests`; no token
 exists, and routes that need a person signed in stay closed, as for an API key. So the
 folder has exactly the validation, permissions and audit of the API. Deleting a file
-deletes nothing. `GET /manifests` (administrators), `capi ctl manifests` and Settings
+deletes nothing. `GET /manifests` (administrators), `capi admin manifests` and Settings
 show what each file did.
 
 ## Backups
@@ -917,10 +917,10 @@ backed up with its own tools. Backups run in the background, one at a time, writ
 `.<name>.partial` and renamed when complete, on a schedule, in `backup.dir` (default `data_dir/backups`). The schedule
 and the retention (newest N, at most D days; the newest backup always stays) are
 `backup.Settings`: an administrator changes them while the server runs (Settings >
-Backups, `PUT /backups/settings`, `capi ctl backups settings`), they are kept as an
+Backups, `PUT /backups/settings`, `capi admin backups settings`), they are kept as an
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
 what a new server starts with. Restoring is offline
-(`capi backup restore FILE`): it refuses while the server answers, moves what it
+(`capi server restore FILE`): it refuses while the server answers, moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
 data directory and never following symlinks.
 
@@ -983,7 +983,7 @@ address), served by the embedded UI.
   (`internal/media`, table `media`, files in `data_dir/media/<workspace>/<id>`): PNG,
   JPEG, GIF or WebP up to 10 MB, 500 MB per workspace, told by the file's first bytes.
   `GET`/`POST /workspaces/{ws}/media` and `DELETE …/media/{id}` manage them
-  (`capi ctl media`, `list_media` for the assistant and MCP); `GET /media/{id}`
+  (`capi media`, `list_media` for the assistant and MCP); `GET /media/{id}`
   serves one to anyone who has its address (the id is 128 random bits), also on an
   app route's own domain. The editor's picture fields open the library
   (`lib/media/MediaPicker.svelte`). Backups carry the folder.

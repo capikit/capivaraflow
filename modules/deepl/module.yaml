@@ -1,0 +1,55 @@
+module: deepl
+version: 1.0.0
+name: DeepL
+description: Translates text with DeepL and reads the account's languages and usage.
+product: DeepL
+icon: globe
+license: Apache-2.0
+hosts: [api.deepl.com, api-free.deepl.com]
+credentials:
+  - name: key
+    displayName: DeepL API key
+    fields:
+      - {name: key, label: API key, type: string, secret: true, required: true, description: 'In DeepL, open the account page, then API Keys. Keys of free accounts end in :fx and are sent to the free address by themselves.'}
+nodes:
+  - type: translate
+    displayName: Translate a text
+    description: Translates a text into another language.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: text, label: Text, type: string, required: true, multiline: true}
+      - {name: target, label: Into, type: string, required: true, placeholder: PT-BR, description: 'The code of the language to translate into, such as PT-BR, EN-US, ES or DE.'}
+      - {name: source, label: From, type: string, placeholder: EN, description: 'The code of the language of the text. Empty lets DeepL find it.'}
+      - name: formality
+        label: Tone
+        type: options
+        default: ""
+        description: Only some languages accept a tone; the ones marked "if possible" are ignored by the others.
+        options: [{value: "", label: Usual}, {value: prefer_more, label: More formal if possible}, {value: prefer_less, label: Less formal if possible}, {value: more, label: More formal}, {value: less, label: Less formal}]
+    script: deepl.js
+    agentHints: 'Output is {text, detectedSource, target}. Language codes are those of List the languages; "More formal"/"Less formal" fail on languages without a tone, the "if possible" ones do not.'
+  - type: languages
+    displayName: List the languages
+    description: The languages DeepL translates from or into, one item per language.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - name: kind
+        label: Languages
+        type: options
+        default: target
+        options: [{value: target, label: To translate into}, {value: source, label: To translate from}]
+    script: deepl.js
+    agentHints: 'Each item is {code, name, formality (accepts a tone), beta}.'
+  - type: usage
+    displayName: Read the month's usage
+    description: How many characters the account used in this period and how many it may use.
+    category: ai
+    risk: read
+    credential: key
+    params: []
+    script: deepl.js
+    agentHints: 'Output is {used, limit, left, periodStart, periodEnd}, counted in characters. The period dates come only for Pro accounts.'

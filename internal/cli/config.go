@@ -23,10 +23,10 @@ func (c *cli) configCmd() *cobra.Command {
 		Long: `The server reads its settings from a YAML file, CAPIVARAFLOW_* environment
 variables and flags (in that order of precedence, flags first).
 
-  capi config init         write a commented config file to fill in
-  capi config validate     check a file for typos and wrong values
-  capi config show         print the settings in effect (secrets hidden)
-  capi config example      print the commented file with every default`,
+  capi server config init         write a commented config file to fill in
+  capi server config validate     check a file for typos and wrong values
+  capi server config show         print the settings in effect (secrets hidden)
+  capi server config example      print the commented file with every default`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return c.showConfig("yaml") },
 	}
@@ -34,8 +34,8 @@ variables and flags (in that order of precedence, flags first).
 	show := &cobra.Command{
 		Use:   "show",
 		Short: "Print the settings in effect, with secrets hidden",
-		Example: `  capi config show
-  capi config show -o env     # as CAPIVARAFLOW_* variables, for an environment file`,
+		Example: `  capi server config show
+  capi server config show -o env     # as CAPIVARAFLOW_* variables, for an environment file`,
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error { return c.showConfig(output) },
 	}
@@ -60,9 +60,9 @@ variables and flags (in that order of precedence, flags first).
 		Long: `Writes a config file with every key, its explanation and its current value:
 the defaults, changed by any CAPIVARAFLOW_* variables or flags given. Secrets are
 always left empty. It never overwrites a file unless --force is given.`,
-		Example: `  capi config init                      # ./capivaraflow.yaml
-  capi config init -o /etc/capivaraflow/capivaraflow.yaml
-  CAPIVARAFLOW_PORT=8000 capivaraflow config init    # start from other values`,
+		Example: `  capi server config init                      # ./capivaraflow.yaml
+  capi server config init -o /etc/capivaraflow/capivaraflow.yaml
+  CAPIVARAFLOW_PORT=8000 capivaraflow server config init    # start from other values`,
 		Annotations: map[string]string{noConfig: "1"},
 		Args:        cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
@@ -91,7 +91,7 @@ always left empty. It never overwrites a file unless --force is given.`,
 			if err := f.Close(); err != nil {
 				return err
 			}
-			fmt.Fprintf(os.Stderr, "Wrote %s. Edit it, then check it with: capivaraflow config validate %s\n", out, out)
+			fmt.Fprintf(os.Stderr, "Wrote %s. Edit it, then check it with: capivaraflow server config validate %s\n", out, out)
 			return nil
 		},
 	}
@@ -101,8 +101,8 @@ always left empty. It never overwrites a file unless --force is given.`,
 	validate := &cobra.Command{
 		Use:   "validate [file]",
 		Short: "Check a config file for unknown keys and wrong values",
-		Example: `  capi config validate
-  capi config validate /opt/capivaraflow/config.yaml`,
+		Example: `  capi server config validate
+  capi server config validate /opt/capivaraflow/config.yaml`,
 		Annotations: map[string]string{noConfig: "1"},
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -116,7 +116,7 @@ always left empty. It never overwrites a file unless --force is given.`,
 					return err
 				}
 				if file = v.ConfigFileUsed(); file == "" {
-					return errors.New("no config file found; name one, or create it with: capivaraflow config init")
+					return errors.New("no config file found; name one, or create it with: capivaraflow server config init")
 				}
 			}
 			data, err := os.ReadFile(file)

@@ -563,7 +563,7 @@ func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
 }
 
 // personOrOwnKey allows a person signed in to the panel, and also an API key
-// of the REST API (capi ctl) that may change things: never a read-only key
+// of the REST API (capi) that may change things: never a read-only key
 // and never an agent working through MCP.
 func (s *Server) personOrOwnKey(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -573,7 +573,7 @@ func (s *Server) personOrOwnKey(h http.HandlerFunc) http.HandlerFunc {
 		}
 		key, _ := r.Context().Value(ctxAPIKey).(*store.APIKey)
 		if key == nil || key.ReadOnly || !key.Allows("api") || viaMCP(r) {
-			writeError(w, http.StatusForbidden, "signed_in_only", "this needs a person signed in to the panel, or an API key of capi ctl that is not read-only")
+			writeError(w, http.StatusForbidden, "signed_in_only", "this needs a person signed in to the panel, or an API key of capi that is not read-only")
 			return
 		}
 		h(w, r)
@@ -586,7 +586,7 @@ func scopeName(scope string) string {
 	if scope == "mcp" {
 		return "MCP (AI agents)"
 	}
-	return "the REST API and capi ctl"
+	return "the REST API and capi"
 }
 
 func userFrom(r *http.Request) domain.User {

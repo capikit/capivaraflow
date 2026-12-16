@@ -1,0 +1,62 @@
+module: openweather
+version: 1.0.0
+name: OpenWeather
+description: Weather now, the forecast of the next days and the coordinates of places, from OpenWeather.
+product: OpenWeather
+icon: cloud
+license: Apache-2.0
+hosts: [api.openweathermap.org]
+credentials:
+  - name: key
+    displayName: OpenWeather API key
+    fields:
+      - {name: key, label: API key, type: string, secret: true, required: true, description: 'In OpenWeather, open the account menu, then My API keys. A free account is enough; a new key can take a couple of hours to start working.'}
+nodes:
+  - type: current
+    displayName: Weather now
+    description: The current weather of a place, by name or by coordinates.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: place, label: Place, type: string, placeholder: 'Recife,BR', description: 'A city name, optionally with the state and country codes separated by commas. Empty uses the coordinates below.'}
+      - {name: lat, label: Latitude, type: string, placeholder: "-8.05"}
+      - {name: lon, label: Longitude, type: string, placeholder: "-34.88"}
+      - name: units
+        label: Units
+        type: options
+        default: metric
+        options: [{value: metric, label: 'Metric (°C, m/s)'}, {value: imperial, label: 'Imperial (°F, mph)'}, {value: standard, label: 'Kelvin (K, m/s)'}]
+      - {name: lang, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
+    script: openweather.js
+    agentHints: 'Output is {place, country, lat, lon, time, condition, description, icon, temperature, feelsLike, min, max, humidity, pressure, windSpeed, windDirection, clouds, rain, snow, sunrise, sunset}. Times are ISO dates in UTC; rain and snow are mm in the last hour. A name is turned into coordinates first.'
+  - type: forecast
+    displayName: Forecast for the next days
+    description: The forecast for the next five days in steps of three hours, one item per step.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: place, label: Place, type: string, placeholder: 'Recife,BR', description: 'A city name, optionally with the state and country codes separated by commas. Empty uses the coordinates below.'}
+      - {name: lat, label: Latitude, type: string, placeholder: "-8.05"}
+      - {name: lon, label: Longitude, type: string, placeholder: "-34.88"}
+      - name: units
+        label: Units
+        type: options
+        default: metric
+        options: [{value: metric, label: 'Metric (°C, m/s)'}, {value: imperial, label: 'Imperial (°F, mph)'}, {value: standard, label: 'Kelvin (K, m/s)'}]
+      - {name: lang, label: Language, type: string, default: en, placeholder: pt_br, description: 'The language of the descriptions, such as en, pt_br or es.'}
+      - {name: limit, label: At most, type: number, default: 40, description: 'Up to 40 (five days of eight steps).'}
+    script: openweather.js
+    agentHints: 'Each item is {place, country, time, condition, description, icon, temperature, feelsLike, min, max, humidity, windSpeed, clouds, chanceOfRain (0 to 1), rain, snow}. time is the start of the three hours, an ISO date in UTC; rain and snow are mm in those three hours.'
+  - type: geocode
+    displayName: Find a place's coordinates
+    description: The latitude and longitude of places with a given name, one item per place.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: place, label: Place, type: string, required: true, placeholder: 'Recife,BR', description: 'A city name, optionally with the state and country codes separated by commas.'}
+      - {name: limit, label: At most, type: number, default: 5, description: Up to 5.}
+    script: openweather.js
+    agentHints: 'Each item is {name, state, country, lat, lon, localNames}. localNames maps language codes to the name in that language.'

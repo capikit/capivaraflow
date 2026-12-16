@@ -1,4 +1,4 @@
-// Package ctl is `capi ctl`, the command-line client of an capivaraflow
+// Package ctl is `capi`, the command-line client of an capivaraflow
 // server. It talks only to the REST API, with an API key, so it works from
 // any machine and needs nothing from the server's own files.
 package ctl
@@ -22,7 +22,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Settings is what `capi ctl login` saves.
+// Settings is what `capi auth login` saves.
 type Settings struct {
 	Server    string `yaml:"server"`
 	Token     string `yaml:"token"`
@@ -35,7 +35,7 @@ type Settings struct {
 
 // serverFiles are where an capivaraflow server on this machine writes its
 // ctl.yaml (ctl_file): with CAPIVARAFLOW_DATA_DIR, the default ./data, and the
-// folder install.sh uses. Like kubectl on a k3s node, capi ctl uses it
+// folder install.sh uses. Like kubectl on a k3s node, capi uses it
 // when there is no login of your own.
 func serverFiles() []string {
 	var out []string
@@ -97,9 +97,9 @@ func Load() (Settings, error) {
 	}
 	if s.Server == "" || s.Token == "" {
 		if denied != "" {
-			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run capi ctl login URL, or sudo capi ctl ...", denied)
+			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run capi auth login URL, or sudo capi ...", denied)
 		}
-		return s, errors.New("not logged in: run capi ctl login URL (it opens the browser), or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN")
+		return s, errors.New("not logged in: run capi auth login URL (it opens the browser), or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN")
 	}
 	return s, nil
 }
@@ -162,7 +162,7 @@ type APIError struct {
 func (e *APIError) Error() string {
 	switch e.Status {
 	case http.StatusUnauthorized:
-		return "the server refused the token: run capi ctl login again"
+		return "the server refused the token: run capi auth login again"
 	case http.StatusForbidden:
 		return "not allowed: " + e.Message
 	}

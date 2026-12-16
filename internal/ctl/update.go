@@ -31,7 +31,7 @@ type updateStatus struct {
 }
 
 // serverUpdateCmd checks and installs releases on the server signed in to
-// (capi update does it for the binary on this machine).
+// (capi server update does it for the binary on this machine).
 func serverUpdateCmd() *cobra.Command {
 	var install bool
 	var timeout time.Duration
@@ -43,11 +43,11 @@ server makes a backup, installs the latest release (checked by its SHA-256)
 and restarts; the command waits until the new version answers, and says so
 when the server put the previous one back.
 
-This is about the server signed in to. "capi update" updates the capi binary
+This is about the server signed in to. "capi server update" updates the capi binary
 on this machine. It needs an instance administrator's API key that is not
 read-only, and a server installed as a service.`,
-		Example: `  capi ctl update
-  capi ctl update --install`,
+		Example: `  capi admin update
+  capi admin update --install`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -77,11 +77,11 @@ read-only, and a server installed as a service.`,
 				return nil
 			}
 			if !install {
-				fmt.Println("A new release is available: capi ctl update --install")
+				fmt.Println("A new release is available: capi admin update --install")
 				return nil
 			}
 			if !st.CanApply {
-				return errors.New("this server cannot update itself (it is not installed as a service); update it on the machine with: sudo capi update --install latest")
+				return errors.New("this server cannot update itself (it is not installed as a service); update it on the machine with: sudo capi server update --install latest")
 			}
 			want := st.Latest.Version
 			fmt.Printf("Backing up and asking for %s...\n", want)

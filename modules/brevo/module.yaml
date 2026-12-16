@@ -1,0 +1,77 @@
+module: brevo
+version: 1.0.0
+name: Brevo
+description: Transactional e-mail, contacts and lists of a Brevo account.
+product: Brevo
+icon: mail
+license: Apache-2.0
+hosts: [api.brevo.com]
+credentials:
+  - name: key
+    displayName: Brevo key
+    fields:
+      - {name: apiKey, label: API key, type: string, secret: true, required: true, description: 'In Brevo, open the account menu, then SMTP & API, API keys. It starts with xkeysib-.'}
+nodes:
+  - type: sendEmail
+    displayName: Send an e-mail
+    description: Sends a transactional e-mail, written here or from a template of the account.
+    category: communication
+    risk: write
+    credential: key
+    params:
+      - {name: to, label: To, type: string, required: true, description: 'One address, or several separated by commas.'}
+      - {name: fromEmail, label: From, type: string, description: 'An address of a sender or domain checked in Brevo. Empty uses the sender of the template.'}
+      - {name: fromName, label: Name of the sender, type: string}
+      - {name: template, label: Template, type: string, description: 'The number of a template of the account. Empty sends the subject and the text below.'}
+      - {name: subject, label: Subject, type: string}
+      - {name: text, label: Text, type: string, multiline: true}
+      - {name: html, label: The text is HTML, type: boolean, default: false}
+      - {name: values, label: Values of the template, type: json, description: 'An object with the values the template uses, for example {"name": "Ana"}.'}
+      - {name: replyTo, label: Answers go to, type: string}
+    script: brevo.js
+    agentHints: 'Give template (a number), or subject + text with fromEmail. values fills {{ params.name }} in the template. Output is {messageId, to}.'
+  - type: upsertContact
+    displayName: Add or update a contact
+    description: Adds a contact, or changes the one that has the same e-mail.
+    category: communication
+    risk: write
+    credential: key
+    params:
+      - {name: email, label: E-mail, type: string, required: true}
+      - {name: firstName, label: First name, type: string}
+      - {name: lastName, label: Last name, type: string}
+      - {name: attributes, label: Other fields, type: json, description: 'An object of attribute name and value, for example {"SMS": "+5581999990000"}.'}
+      - {name: lists, label: Lists, type: string, description: 'The numbers of the lists to put the contact in, separated by commas.'}
+    script: brevo.js
+    agentHints: 'First and last name go to the attributes FIRSTNAME and LASTNAME; accounts with other attribute names use attributes instead. Output is {email, id, created}; id is empty when the contact already existed.'
+  - type: getContact
+    displayName: Find a contact
+    description: One contact with its fields and lists, by e-mail address.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: email, label: E-mail, type: string, required: true}
+    script: brevo.js
+    agentHints: 'Output is {id, email, firstName, lastName, attributes, lists, blocked, createdAt, changedAt}. The step fails with 404 when there is no such contact.'
+  - type: addToList
+    displayName: Add to a list
+    description: Puts contacts that already exist in a list.
+    category: communication
+    risk: write
+    credential: key
+    params:
+      - {name: list, label: List, type: string, required: true, description: 'The number of the list (the # beside its name, or the id that List the lists gives).'}
+      - {name: emails, label: E-mail, type: string, required: true, description: 'One address, or several separated by commas.'}
+    script: brevo.js
+    agentHints: 'Up to 150 addresses per run. Output is {list, added, failed}: two lists of addresses. An address already in the list, or not a contact yet, comes in failed.'
+  - type: listLists
+    displayName: List the lists
+    description: The contact lists of the account, one item per list.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: limit, label: At most, type: number, default: 50}
+    script: brevo.js
+    agentHints: 'Each item is {id, name, contacts, folderId}. Up to 50 per run.'

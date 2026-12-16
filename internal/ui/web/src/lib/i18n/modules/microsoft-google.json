@@ -1,0 +1,454 @@
+{
+  "Read, add and change rows of Excel workbooks kept in OneDrive or SharePoint.": [
+    "Lê, adiciona e altera linhas de pastas de trabalho do Excel guardadas no OneDrive ou SharePoint.",
+    "Lee, agrega y cambia filas de libros de Excel guardados en OneDrive o SharePoint."
+  ],
+  "In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permission Files.ReadWrite.All. Workbooks are reached with work or school accounts.": [
+    "No Microsoft Entra admin center, registre um aplicativo com um endereço de redirecionamento Web e um segredo do cliente, e adicione a permissão delegada do Microsoft Graph Files.ReadWrite.All. As pastas de trabalho são acessadas com contas corporativas ou de estudante.",
+    "En el Microsoft Entra admin center, registra una aplicación con una dirección de redirección Web y un secreto de cliente, y agrega el permiso delegado de Microsoft Graph Files.ReadWrite.All. Los libros se acceden con cuentas profesionales o educativas."
+  ],
+  "Excel account": [
+    "Conta do Excel",
+    "Cuenta de Excel"
+  ],
+  "common accepts any Microsoft account; the id or domain of a directory accepts only its accounts.": [
+    "common aceita qualquer conta Microsoft; o id ou domínio de um diretório aceita só as contas dele.",
+    "common acepta cualquier cuenta Microsoft; el id o dominio de un directorio acepta solo sus cuentas."
+  ],
+  "Tenant": [
+    "Tenant",
+    "Tenant"
+  ],
+  "Adds a row at the end of a table, or after the last row in use of a sheet.": [
+    "Adiciona uma linha no fim de uma tabela, ou depois da última linha em uso de uma planilha.",
+    "Agrega una fila al final de una tabla, o después de la última fila en uso de una hoja."
+  ],
+  "Its path in the drive, its id or a sharing link.": [
+    "O caminho no drive, o id ou um link de compartilhamento.",
+    "Su ruta en el drive, su id o un enlace para compartir."
+  ],
+  "Workbook": [
+    "Pasta de trabalho",
+    "Libro"
+  ],
+  "Adds to this table instead of the sheet.": [
+    "Adiciona nesta tabela em vez da planilha.",
+    "Agrega a esta tabla en vez de a la hoja."
+  ],
+  "The sheets of a workbook, one item per sheet.": [
+    "As planilhas de uma pasta de trabalho, um item por planilha.",
+    "Las hojas de un libro, un elemento por hoja."
+  ],
+  "List sheets": [
+    "Listar planilhas",
+    "Listar hojas"
+  ],
+  "The tables of a workbook, one item per table.": [
+    "As tabelas de uma pasta de trabalho, um item por tabela.",
+    "Las tablas de un libro, un elemento por tabla."
+  ],
+  "List tables": [
+    "Listar tabelas",
+    "Listar tablas"
+  ],
+  "Rows of a sheet or of a table, one item per row, named by the header row.": [
+    "Linhas de uma planilha ou de uma tabela, um item por linha, nomeadas pela linha de cabeçalho.",
+    "Filas de una hoja o de una tabla, un elemento por fila, nombradas por la fila de encabezado."
+  ],
+  "Empty reads every cell in use of the sheet.": [
+    "Vazio lê todas as células em uso da planilha.",
+    "Vacío lee todas las celdas en uso de la hoja."
+  ],
+  "Reads this table instead of the sheet.": [
+    "Lê esta tabela em vez da planilha.",
+    "Lee esta tabla en vez de la hoja."
+  ],
+  "The contacts of a Google account.": [
+    "Os contatos de uma conta Google.",
+    "Los contactos de una cuenta de Google."
+  ],
+  "In Google Cloud, enable the People API and create an OAuth client of type Web application.": [
+    "No Google Cloud, ative a People API e crie um cliente OAuth do tipo Aplicativo da Web.",
+    "En Google Cloud, activa la People API y crea un cliente OAuth de tipo Aplicación web."
+  ],
+  "Google Contacts account": [
+    "Conta do Google Contacts",
+    "Cuenta de Google Contacts"
+  ],
+  "Adds a contact to the account.": [
+    "Adiciona um contato à conta.",
+    "Agrega un contacto a la cuenta."
+  ],
+  "Removes a contact from the account.": [
+    "Remove um contato da conta.",
+    "Quita un contacto de la cuenta."
+  ],
+  "Delete a contact": [
+    "Excluir um contato",
+    "Eliminar un contacto"
+  ],
+  "Contacts whose name, e-mail, phone or company starts with some words, one item per contact.": [
+    "Contatos cujo nome, e-mail, telefone ou empresa começa com algumas palavras, um item por contato.",
+    "Contactos cuyo nombre, e-mail, teléfono o empresa empieza con algunas palabras, un elemento por contacto."
+  ],
+  "Find contacts": [
+    "Buscar contatos",
+    "Buscar contactos"
+  ],
+  "Matches the start of words: \"ana\" finds Ana Souza and ana@example.com.": [
+    "Procura pelo início das palavras: \"ana\" encontra Ana Souza e ana@example.com.",
+    "Busca por el inicio de las palabras: \"ana\" encuentra a Ana Souza y ana@example.com."
+  ],
+  "The contacts of the account, one item per contact.": [
+    "Os contatos da conta, um item por contato.",
+    "Los contactos de la cuenta, un elemento por contacto."
+  ],
+  "List contacts": [
+    "Listar contatos",
+    "Listar contactos"
+  ],
+  "By first name": [
+    "Pelo nome",
+    "Por nombre"
+  ],
+  "By last name": [
+    "Pelo sobrenome",
+    "Por apellido"
+  ],
+  "Last changed first": [
+    "Alterados por último primeiro",
+    "Últimos modificados primero"
+  ],
+  "Changes the fields that are filled in; the others stay as they are.": [
+    "Altera os campos preenchidos; os outros ficam como estão.",
+    "Cambia los campos que están llenos; los demás quedan como están."
+  ],
+  "Its id.": [
+    "O id dele.",
+    "Su id."
+  ],
+  "Job title": [
+    "Cargo",
+    "Cargo"
+  ],
+  "Notes": [
+    "Observações",
+    "Notas"
+  ],
+  "Create Google Docs documents, read their text and write in them.": [
+    "Cria documentos do Google Docs, lê o texto deles e escreve neles.",
+    "Crea documentos de Google Docs, lee su texto y escribe en ellos."
+  ],
+  "In Google Cloud, enable the Google Docs API and create an OAuth client of type Web application.": [
+    "No Google Cloud, ative a Google Docs API e crie um cliente OAuth do tipo Aplicativo da Web.",
+    "En Google Cloud, activa la Google Docs API y crea un cliente OAuth de tipo Aplicación web."
+  ],
+  "Google Docs account": [
+    "Conta do Google Docs",
+    "Cuenta de Google Docs"
+  ],
+  "Writes text at the end of a document.": [
+    "Escreve texto no fim de um documento.",
+    "Escribe texto al final de un documento."
+  ],
+  "Add text to a document": [
+    "Adicionar texto a um documento",
+    "Agregar texto a un documento"
+  ],
+  "Start on a new line": [
+    "Começar numa linha nova",
+    "Empezar en una línea nueva"
+  ],
+  "Creates a document in the account, empty or with a text.": [
+    "Cria um documento na conta, vazio ou com um texto.",
+    "Crea un documento en la cuenta, vacío o con un texto."
+  ],
+  "Create a document": [
+    "Criar um documento",
+    "Crear un documento"
+  ],
+  "The text of a document, without its formatting.": [
+    "O texto de um documento, sem a formatação.",
+    "El texto de un documento, sin su formato."
+  ],
+  "Read a document": [
+    "Ler um documento",
+    "Leer un documento"
+  ],
+  "Swaps every occurrence of some texts in a document, as when filling in a template.": [
+    "Troca todas as ocorrências de alguns textos num documento, como ao preencher um modelo.",
+    "Cambia cada aparición de algunos textos en un documento, como al llenar una plantilla."
+  ],
+  "Replace text": [
+    "Substituir texto",
+    "Reemplazar texto"
+  ],
+  "Tell capital letters apart": [
+    "Diferenciar maiúsculas",
+    "Distinguir mayúsculas"
+  ],
+  "An object of the text to look for and the text to put in its place.": [
+    "Um objeto com o texto a procurar e o texto a colocar no lugar.",
+    "Un objeto con el texto a buscar y el texto a poner en su lugar."
+  ],
+  "Replacements": [
+    "Substituições",
+    "Reemplazos"
+  ],
+  "Lists and tasks of Google Tasks.": [
+    "Listas e tarefas do Google Tasks.",
+    "Listas y tareas de Google Tasks."
+  ],
+  "In Google Cloud, enable the Google Tasks API and create an OAuth client of type Web application.": [
+    "No Google Cloud, ative a Google Tasks API e crie um cliente OAuth do tipo Aplicativo da Web.",
+    "En Google Cloud, activa la Google Tasks API y crea un cliente OAuth de tipo Aplicación web."
+  ],
+  "Google Tasks account": [
+    "Conta do Google Tasks",
+    "Cuenta de Google Tasks"
+  ],
+  "Its id; empty is the main list of the account.": [
+    "O id dela; vazio é a lista principal da conta.",
+    "Su id; vacío es la lista principal de la cuenta."
+  ],
+  "Task list": [
+    "Lista de tarefas",
+    "Lista de tareas"
+  ],
+  "Removes a task from a list for good.": [
+    "Remove uma tarefa de uma lista de vez.",
+    "Quita una tarea de una lista para siempre."
+  ],
+  "Delete a task": [
+    "Excluir uma tarefa",
+    "Eliminar una tarea"
+  ],
+  "The task lists of the account, one item per list.": [
+    "As listas de tarefas da conta, um item por lista.",
+    "Las listas de tareas de la cuenta, un elemento por lista."
+  ],
+  "List task lists": [
+    "Listar listas de tarefas",
+    "Listar listas de tareas"
+  ],
+  "Bring the done ones too": [
+    "Trazer as concluídas também",
+    "Traer también las completadas"
+  ],
+  "Send and read the messages of Microsoft Teams channels.": [
+    "Envia e lê as mensagens de canais do Microsoft Teams.",
+    "Envía y lee los mensajes de canales de Microsoft Teams."
+  ],
+  "In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permissions Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Send and ChannelMessage.Read.All. An administrator of the organization has to consent to ChannelMessage.Read.All. Work or school accounts only.": [
+    "No Microsoft Entra admin center, registre um aplicativo com um endereço de redirecionamento Web e um segredo do cliente, e adicione as permissões delegadas do Microsoft Graph Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Send e ChannelMessage.Read.All. Um administrador da organização precisa consentir ChannelMessage.Read.All. Só contas corporativas ou de estudante.",
+    "En el Microsoft Entra admin center, registra una aplicación con una dirección de redirección Web y un secreto de cliente, y agrega los permisos delegados de Microsoft Graph Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Send y ChannelMessage.Read.All. Un administrador de la organización tiene que dar su consentimiento a ChannelMessage.Read.All. Solo cuentas profesionales o educativas."
+  ],
+  "Teams account": [
+    "Conta do Teams",
+    "Cuenta de Teams"
+  ],
+  "The channels of a team, one item per channel.": [
+    "Os canais de uma equipe, um item por canal.",
+    "Los canales de un equipo, un elemento por canal."
+  ],
+  "Its id, or the link of one of its channels.": [
+    "O id dela, ou o link de um dos canais dela.",
+    "Su id, o el enlace de uno de sus canales."
+  ],
+  "The teams the account is a member of, one item per team.": [
+    "As equipes de que a conta é membro, um item por equipe.",
+    "Los equipos de los que la cuenta es miembro, un elemento por equipo."
+  ],
+  "List teams": [
+    "Listar equipes",
+    "Listar equipos"
+  ],
+  "The latest messages of a channel, or the answers to one of them, one item per message.": [
+    "As últimas mensagens de um canal, ou as respostas a uma delas, um item por mensagem.",
+    "Los últimos mensajes de un canal, o las respuestas a uno de ellos, un elemento por mensaje."
+  ],
+  "Its id, or the link the channel menu gives (Get link to channel).": [
+    "O id dele, ou o link que o menu do canal dá (Get link to channel).",
+    "Su id, o el enlace que da el menú del canal (Get link to channel)."
+  ],
+  "The id of a message; empty reads the posts of the channel.": [
+    "O id de uma mensagem; vazio lê as publicações do canal.",
+    "El id de un mensaje; vacío lee las publicaciones del canal."
+  ],
+  "Answers to": [
+    "Respostas a",
+    "Respuestas a"
+  ],
+  "Its id; may stay empty when the channel is given as a link.": [
+    "O id dela; pode ficar vazio quando o canal é informado como link.",
+    "Su id; puede quedar vacío cuando el canal se indica como enlace."
+  ],
+  "Posts a message in a channel, or answers one of its messages.": [
+    "Publica uma mensagem num canal, ou responde a uma das mensagens dele.",
+    "Publica un mensaje en un canal, o responde a uno de sus mensajes."
+  ],
+  "The id of a message of the channel.": [
+    "O id de uma mensagem do canal.",
+    "El id de un mensaje del canal."
+  ],
+  "The title of a new post; not used in an answer.": [
+    "O título de uma nova publicação; não é usado numa resposta.",
+    "El título de una nueva publicación; no se usa en una respuesta."
+  ],
+  "Lists and tasks of Microsoft To Do.": [
+    "Listas e tarefas do Microsoft To Do.",
+    "Listas y tareas de Microsoft To Do."
+  ],
+  "In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permission Tasks.ReadWrite.": [
+    "No Microsoft Entra admin center, registre um aplicativo com um endereço de redirecionamento Web e um segredo do cliente, e adicione a permissão delegada do Microsoft Graph Tasks.ReadWrite.",
+    "En el Microsoft Entra admin center, registra una aplicación con una dirección de redirección Web y un secreto de cliente, y agrega el permiso delegado de Microsoft Graph Tasks.ReadWrite."
+  ],
+  "To Do account": [
+    "Conta do To Do",
+    "Cuenta de To Do"
+  ],
+  "Its name or id; empty is the main list (Tasks).": [
+    "O nome ou id dela; vazio é a lista principal (Tasks).",
+    "Su nombre o id; vacío es la lista principal (Tasks)."
+  ],
+  "Adds a task to a list.": [
+    "Adiciona uma tarefa a uma lista.",
+    "Agrega una tarea a una lista."
+  ],
+  "A date.": [
+    "Uma data.",
+    "Una fecha."
+  ],
+  "Important": [
+    "Importante",
+    "Importante"
+  ],
+  "The tasks of a list, one item per task.": [
+    "As tarefas de uma lista, um item por tarefa.",
+    "Las tareas de una lista, un elemento por tarea."
+  ],
+  "Only the ones not done": [
+    "Só as não concluídas",
+    "Solo las no completadas"
+  ],
+  "Files and folders of a OneDrive.": [
+    "Arquivos e pastas de um OneDrive.",
+    "Archivos y carpetas de un OneDrive."
+  ],
+  "In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permission Files.ReadWrite.All.": [
+    "No Microsoft Entra admin center, registre um aplicativo com um endereço de redirecionamento Web e um segredo do cliente, e adicione a permissão delegada do Microsoft Graph Files.ReadWrite.All.",
+    "En el Microsoft Entra admin center, registra una aplicación con una dirección de redirección Web y un secreto de cliente, y agrega el permiso delegado de Microsoft Graph Files.ReadWrite.All."
+  ],
+  "OneDrive account": [
+    "Conta do OneDrive",
+    "Cuenta de OneDrive"
+  ],
+  "Creates a folder, or gives the one that already has the name.": [
+    "Cria uma pasta, ou devolve a que já tem o nome.",
+    "Crea una carpeta, o devuelve la que ya tiene el nombre."
+  ],
+  "Its path in the drive, its id or a sharing link; empty is the top of the drive.": [
+    "O caminho no drive, o id ou um link de compartilhamento; vazio é a raiz do drive.",
+    "Su ruta en el drive, su id o un enlace para compartir; vacío es la raíz del drive."
+  ],
+  "Saves text as a file (text, CSV, JSON, HTML...).": [
+    "Salva texto como arquivo (texto, CSV, JSON, HTML...).",
+    "Guarda texto como archivo (texto, CSV, JSON, HTML...)."
+  ],
+  "When the name is taken": [
+    "Quando o nome já existe",
+    "Cuando el nombre ya existe"
+  ],
+  "Keep both": [
+    "Manter os dois",
+    "Mantener ambos"
+  ],
+  "Replace the file": [
+    "Substituir o arquivo",
+    "Reemplazar el archivo"
+  ],
+  "Stop with an error": [
+    "Parar com um erro",
+    "Detenerse con un error"
+  ],
+  "Files and folders inside a folder, one item per file.": [
+    "Arquivos e pastas dentro de uma pasta, um item por arquivo.",
+    "Archivos y carpetas dentro de una carpeta, un elemento por archivo."
+  ],
+  "Looks in the folder and in the ones inside it.": [
+    "Procura na pasta e nas que estão dentro dela.",
+    "Busca en la carpeta y en las que están dentro de ella."
+  ],
+  "The text of a file (text, CSV, JSON, HTML...).": [
+    "O texto de um arquivo (texto, CSV, JSON, HTML...).",
+    "El texto de un archivo (texto, CSV, JSON, HTML...)."
+  ],
+  "Makes a link that opens a file or folder.": [
+    "Cria um link que abre um arquivo ou pasta.",
+    "Crea un enlace que abre un archivo o carpeta."
+  ],
+  "Create a sharing link": [
+    "Criar um link de compartilhamento",
+    "Crear un enlace para compartir"
+  ],
+  "People of the organization": [
+    "Pessoas da organização",
+    "Personas de la organización"
+  ],
+  "Send e-mail and read the messages of an Outlook or Microsoft 365 mailbox.": [
+    "Envia e-mail e lê as mensagens de uma caixa do Outlook ou Microsoft 365.",
+    "Envía e-mail y lee los mensajes de un buzón de Outlook o Microsoft 365."
+  ],
+  "In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permissions Mail.ReadWrite and Mail.Send.": [
+    "No Microsoft Entra admin center, registre um aplicativo com um endereço de redirecionamento Web e um segredo do cliente, e adicione as permissões delegadas do Microsoft Graph Mail.ReadWrite e Mail.Send.",
+    "En el Microsoft Entra admin center, registra una aplicación con una dirección de redirección Web y un secreto de cliente, y agrega los permisos delegados de Microsoft Graph Mail.ReadWrite y Mail.Send."
+  ],
+  "Outlook account": [
+    "Conta do Outlook",
+    "Cuenta de Outlook"
+  ],
+  "Sends an answer to a message, in the same conversation.": [
+    "Envia uma resposta a uma mensagem, na mesma conversa.",
+    "Envía una respuesta a un mensaje, en la misma conversación."
+  ],
+  "Answer a message": [
+    "Responder a uma mensagem",
+    "Responder a un mensaje"
+  ],
+  "Answer everyone": [
+    "Responder a todos",
+    "Responder a todos"
+  ],
+  "Messages of a folder, newest first, one item per message.": [
+    "Mensagens de uma pasta, das mais novas para as mais antigas, um item por mensagem.",
+    "Mensajes de una carpeta, de los más nuevos a los más antiguos, un elemento por mensaje."
+  ],
+  "Archive": [
+    "Arquivo morto",
+    "Archivo"
+  ],
+  "Bin": [
+    "Lixeira",
+    "Papelera"
+  ],
+  "Drafts": [
+    "Rascunhos",
+    "Borradores"
+  ],
+  "Every folder": [
+    "Todas as pastas",
+    "Todas las carpetas"
+  ],
+  "Inbox": [
+    "Caixa de entrada",
+    "Bandeja de entrada"
+  ],
+  "Junk": [
+    "Lixo eletrônico",
+    "Correo no deseado"
+  ],
+  "Sent": [
+    "Itens enviados",
+    "Enviados"
+  ]
+}

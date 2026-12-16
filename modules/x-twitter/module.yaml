@@ -1,0 +1,68 @@
+module: x-twitter
+version: 1.0.0
+name: X
+description: Posts of X (formerly Twitter), through its API v2.
+product: X
+icon: send
+license: Apache-2.0
+hosts: [api.x.com]
+credentials:
+  - name: account
+    displayName: X account
+    oauth:
+      authUrl: "https://x.com/i/oauth2/authorize"
+      tokenUrl: "https://api.x.com/2/oauth2/token"
+      scopes: [tweet.read, tweet.write, users.read, offline.access]
+      clientAuth: header
+      help: In the X developer console, set up user authentication for the app as a web app (a confidential client) with read and write permission. X may bill the posts read, depending on the plan.
+nodes:
+  - type: publish
+    displayName: Publish a post
+    description: Publishes a text post from the connected account, alone or as a reply.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: replyTo, label: In answer to, type: string, description: The address or id of a post.}
+    script: x.js
+    agentHints: 'Output is {id, text, url}. The text is limited to 280 characters on accounts without a paid subscription.'
+  - type: search
+    displayName: Search recent posts
+    description: Posts of the last 7 days that match a search, newest first, one item per post.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Search, type: string, required: true, placeholder: "capivara lang:pt -is:retweet", description: 'Words and the operators of X, such as from:name, #tag, lang:pt and -is:retweet.'}
+      - name: order
+        label: Order by
+        type: options
+        default: recency
+        options: [{value: recency, label: Newest first}, {value: relevancy, label: Relevance}]
+      - {name: limit, label: At most, type: number, default: 10, description: Up to 100.}
+    script: x.js
+    agentHints: 'Each item is {id, text, author (user name), authorName, writtenAt, language, likes, reposts, replies, quotes, url}. X may bill each post read, and a search reads at least 10.'
+  - type: userPosts
+    displayName: Read a user's posts
+    description: The latest posts of an account, newest first, one item per post.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: user, label: User, type: string, placeholder: "@name", description: A user name or the address of a profile; empty is the connected account.}
+      - {name: replies, label: Include replies, type: boolean, default: false}
+      - {name: reposts, label: Include reposts, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 10, description: Up to 100.}
+    script: x.js
+    agentHints: 'Each item is {id, text, author (user name), authorName, writtenAt, language, likes, reposts, replies, quotes, url}.'
+  - type: deletePost
+    displayName: Delete a post
+    description: Deletes a post of the connected account.
+    category: communication
+    risk: destructive
+    credential: account
+    params:
+      - {name: post, label: Post, type: string, required: true, description: Its address or id.}
+    script: x.js
+    agentHints: 'Output is {id, deleted}.'

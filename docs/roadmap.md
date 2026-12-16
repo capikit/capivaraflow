@@ -35,7 +35,7 @@ Done: applications (replicas, probes, rolling updates, rollback, restart with
 back-off, secrets and files), routes with TLS (own certificates, ACME, and a DNS-proved wildcard certificate for servers on a private network), jobs
 (schedule, retries, concurrency policy), volumes, events, quotas, backups, the
 manifests folder, `apply` with a dry run, check runs of workflows with a plan (what
-each infrastructure step would change), service install through `capi service`.
+each infrastructure step would change), service install through `capi server service`.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
 
@@ -111,7 +111,7 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
   SQL databases; SQLite, Postgres and MySQL for capivaraflow itself through bun.
 - **Interface**: own visual identity with three themes; i18n en/pt-BR/es; editor
   undo/redo; embedded code editor.
-- **Operations**: `deploy/install.sh` installs the binary, `capi service` runs the
-  systemd service; updates approved in the app; `capi ctl` with `data_dir/ctl.yaml`
+- **Operations**: `deploy/install.sh` installs the binary, `capi server service` runs the
+  systemd service; updates approved in the app; `capi` with `data_dir/ctl.yaml`
   on the server and browser sign-in elsewhere; backups and offline restore; manifests
   folder; MCP server.

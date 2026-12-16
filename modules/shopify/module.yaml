@@ -1,0 +1,105 @@
+module: shopify
+version: 1.0.0
+name: Shopify
+description: Orders, products, stock and customers of a Shopify store.
+product: Shopify
+icon: shopping-cart
+license: Apache-2.0
+hosts: ["*.myshopify.com"]
+credentials:
+  - name: store
+    displayName: Shopify store
+    fields:
+      - {name: shop, label: Store, type: string, required: true, placeholder: my-store, description: 'The name before .myshopify.com in the address of the store''s admin.'}
+      - {name: token, label: Admin API access token, type: string, secret: true, description: 'Of a custom app made in the store''s admin (Settings, Apps, Develop apps); starts with shpat_. Leave it empty for an app made in the Dev Dashboard and fill in the two fields below.'}
+      - {name: clientId, label: Client ID, type: string, description: 'Of an app of the Dev Dashboard installed on the store (its Settings page).'}
+      - {name: clientSecret, label: Client secret, type: string, secret: true, description: 'The app needs the scopes read_orders, read_products, write_products, read_inventory, write_inventory, read_locations and read_customers.'}
+nodes:
+  - type: listOrders
+    displayName: List orders
+    description: The latest orders of the store, newest first, one item per order.
+    category: data
+    risk: read
+    credential: store
+    params:
+      - name: status
+        label: State
+        type: options
+        default: any
+        options: [{value: any, label: Any}, {value: open, label: Open}, {value: closed, label: Closed}, {value: cancelled, label: Cancelled}]
+      - name: payment
+        label: Payment
+        type: options
+        default: any
+        options: [{value: any, label: Any}, {value: paid, label: Paid}, {value: pending, label: Waiting for payment}, {value: refunded, label: Refunded}]
+      - {name: since, label: Since, type: string, placeholder: "2027-01-05", description: A date or a date and time.}
+      - {name: search, label: Search, type: string, description: 'In the search language of the orders page, for example email:ana@example.test or tag:wholesale.'}
+      - {name: limit, label: At most, type: number, default: 25}
+    script: shopify.js
+    agentHints: 'Each item is {id, number, createdAt, total, currency, payment, fulfillment, email, customerId, customerName, cancelled, url}. number is the name people see (#1001). Without the all-orders permission only the last 60 days come.'
+  - type: getOrder
+    displayName: Read an order
+    description: One order with its products and delivery address.
+    category: data
+    risk: read
+    credential: store
+    params:
+      - {name: order, label: Order, type: string, required: true, placeholder: "#1001", description: The number people see (#1001) or the id.}
+    script: shopify.js
+    agentHints: 'Output is the fields of List orders plus {note, tags, phone, products: [{title, quantity, sku, price}], shipTo: {name, address, city, region, zip, country, phone}}.'
+  - type: listProducts
+    displayName: List products
+    description: Products of the store, one item per product.
+    category: data
+    risk: read
+    credential: store
+    params:
+      - {name: search, label: Search, type: string, description: 'Words of the title, or the search language of the products page (sku:ABC-1, status:draft, vendor:Acme).'}
+      - {name: limit, label: At most, type: number, default: 25}
+    script: shopify.js
+    agentHints: 'Each item is {id, title, handle, status, vendor, kind, tags, stock, price, currency, sku, variantId, createdAt}. price, sku and variantId are of the first variant; stock is the total of every variant and location.'
+  - type: createProduct
+    displayName: Create a product
+    description: Adds a product with one price to the store.
+    category: data
+    risk: write
+    credential: store
+    params:
+      - {name: title, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true, description: Text or HTML.}
+      - {name: price, label: Price, type: number, description: In the currency of the store.}
+      - {name: sku, label: SKU, type: string}
+      - {name: vendor, label: Vendor, type: string}
+      - {name: kind, label: Product type, type: string}
+      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+      - name: status
+        label: State
+        type: options
+        default: DRAFT
+        options: [{value: DRAFT, label: Draft}, {value: ACTIVE, label: On sale}]
+    script: shopify.js
+    agentHints: 'Output is {id, title, handle, status, variantId, price, sku}. A product with stock control still needs Set the stock afterwards.'
+  - type: setStock
+    displayName: Set the stock
+    description: Writes how many units of a product are available at a location.
+    category: data
+    risk: write
+    credential: store
+    params:
+      - {name: sku, label: SKU, type: string, description: The SKU of the variant. Give this or the variant.}
+      - {name: variant, label: Variant, type: string, description: The id of the variant (variantId of List products).}
+      - {name: quantity, label: Quantity, type: number, required: true, default: 0, description: 'The number of units available, not a difference.'}
+      - {name: location, label: Location, type: string, description: 'The id of the location. Empty uses the first location of the store.'}
+    script: shopify.js
+    agentHints: 'quantity replaces the available stock (absolute, not +/-). Give sku or variant. Output is {variantId, sku, inventoryItemId, locationId, quantity, change}.'
+  - type: findCustomer
+    displayName: Find a customer
+    description: Customers with an e-mail address, a phone number or some words, one item per customer.
+    category: data
+    risk: read
+    credential: store
+    params:
+      - {name: query, label: Search for, type: string, required: true, description: 'An e-mail address, a phone number with country code, or a name.'}
+      - {name: limit, label: At most, type: number, default: 10}
+    script: shopify.js
+    agentHints: 'Each item is {id, name, firstName, lastName, email, phone, orders, spent, currency, tags, createdAt}. Stores on some plans hide e-mail and phone from apps: they come empty.'

@@ -1,0 +1,90 @@
+module: google-contacts
+version: 1.0.0
+name: Google Contacts
+description: The contacts of a Google account.
+product: Google Contacts
+icon: users
+license: Apache-2.0
+hosts: [people.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Contacts account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/contacts"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the People API and create an OAuth client of type Web application.
+nodes:
+  - type: find
+    displayName: Find contacts
+    description: Contacts whose name, e-mail, phone or company starts with some words, one item per contact.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Search, type: string, required: true, placeholder: ana@example.com, description: 'Matches the start of words: "ana" finds Ana Souza and ana@example.com.'}
+      - {name: limit, label: At most, type: number, default: 10}
+    script: contacts.js
+    agentHints: 'Each item is {id, name, firstName, lastName, email, emails, phone, phones, company, jobTitle, notes}; id is like people/c123. At most 30 results. A contact created a few seconds ago may not be found yet.'
+  - type: list
+    displayName: List contacts
+    description: The contacts of the account, one item per contact.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - name: order
+        label: Order
+        type: options
+        default: LAST_MODIFIED_DESCENDING
+        options:
+          - {value: LAST_MODIFIED_DESCENDING, label: Last changed first}
+          - {value: FIRST_NAME_ASCENDING, label: By first name}
+          - {value: LAST_NAME_ASCENDING, label: By last name}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: contacts.js
+    agentHints: 'Each item is {id, name, firstName, lastName, email, emails, phone, phones, company, jobTitle, notes}.'
+  - type: create
+    displayName: Create a contact
+    description: Adds a contact to the account.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: firstName, label: First name, type: string, required: true}
+      - {name: lastName, label: Last name, type: string}
+      - {name: email, label: E-mail, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: company, label: Company, type: string}
+      - {name: jobTitle, label: Job title, type: string}
+      - {name: notes, label: Notes, type: string, multiline: true}
+    script: contacts.js
+    agentHints: 'Output is the contact: {id, name, firstName, lastName, email, emails, phone, phones, company, jobTitle, notes}.'
+  - type: update
+    displayName: Change a contact
+    description: Changes the fields that are filled in; the others stay as they are.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: contact, label: Contact, type: string, required: true, placeholder: people/c1234567890, description: Its id.}
+      - {name: firstName, label: First name, type: string}
+      - {name: lastName, label: Last name, type: string}
+      - {name: email, label: E-mail, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: company, label: Company, type: string}
+      - {name: jobTitle, label: Job title, type: string}
+      - {name: notes, label: Notes, type: string, multiline: true}
+    script: contacts.js
+    agentHints: 'email and phone replace the first e-mail and the first phone of the contact, keeping the others. Output is the contact after the change.'
+  - type: delete
+    displayName: Delete a contact
+    description: Removes a contact from the account.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: contact, label: Contact, type: string, required: true, placeholder: people/c1234567890, description: Its id.}
+    script: contacts.js
+    agentHints: 'Output is {id, deleted}.'

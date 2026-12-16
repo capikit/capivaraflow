@@ -7,7 +7,7 @@ Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
 - **Master key** (32 bytes, base64). Read only from `CAPIVARAFLOW_MASTER_KEY`, from the file
   named by `CAPIVARAFLOW_MASTER_KEY_FILE` (Docker and Kubernetes secrets, systemd
   credentials), or from `--master-key-file`. capivaraflow never generates, stores or logs it.
-  `capi keygen` prints a new one.
+  `capi server keygen` prints a new one.
 - **Data keys**: one per workspace, created on first use. They are stored in the
   `data_keys` table **wrapped** (AES-256-GCM) by the master key. The associated data
   binds each wrapped key to its id and workspace.
@@ -17,7 +17,7 @@ Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by
 
 Startup behaviour:
 - Without a master key, the server does not start.
-- `capi service install` (run by `deploy/install.sh --server`) generates the key once and pipes it into `systemd-creds encrypt`;
+- `capi server service install` (run by `deploy/install.sh --server`) generates the key once and pipes it into `systemd-creds encrypt`;
   the service reads it from its private credentials directory. The plain key never
   touches disk (except the root-only fallback on systemd older than 250).
 - With the wrong key, the server does not start: `Check` fails on the first data key.
@@ -34,7 +34,7 @@ Updates (see [development.md](development.md#updates)):
 - Every request is in the audit log (`instance.update`).
 
 Rotation works like this:
-- `capi rotate-master-key` rewraps all data keys from `CAPIVARAFLOW_MASTER_KEY` to
+- `capi server rotate-master-key` rewraps all data keys from `CAPIVARAFLOW_MASTER_KEY` to
   `CAPIVARAFLOW_NEW_MASTER_KEY` in one transaction.
 - Sealed values are untouched.
 - Data key rotation (new active key per workspace) is supported by the format but not
@@ -98,13 +98,13 @@ Applications and jobs can take a variable or a file from a connection field
 
 Whoever can write to the manifests folder on the server's disk can create and change
 anything in any workspace (files act as the workspace's owner), the same as k3s's folder.
-Keep it owned by the capivaraflow user with mode 0700 (capivaraflow creates it so), or turn it off
+Keep it owned by the capivaraflow server users with mode 0700 (capivaraflow creates it so), or turn it off
 with `manifests.dir: off`. Every change still goes through the API and is audited with
 `via: manifests`.
 
 ### Backups
 
-Backups (Settings > Backups, `capi ctl backups`) hold the database, where
+Backups (Settings > Backups, `capi admin backups`) hold the database, where
 connections and AI keys are stored encrypted, but never the master key. A backup is
 useless for reading secrets without it, and restoring one needs the same key the server
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
@@ -119,15 +119,15 @@ Authentication is in [`internal/auth`](../internal/auth):
 - Browser sessions use opaque session tokens in an HttpOnly cookie. `secure_cookies`
   should be set behind HTTPS.
 - API keys use `Authorization: Bearer` and are stored as hashes. Each key has scopes
-  (`api`: REST and `capi ctl`; `mcp`: the [MCP endpoint](mcp.md)) and may be
+  (`api`: REST and `capi`; `mcp`: the [MCP endpoint](mcp.md)) and may be
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password or add users (`signedIn` routes). An update of the
   server may be asked for by an instance administrator's key of the `api` scope that is
-  not read-only (`capi ctl update --install`), never through MCP: it only installs a
+  not read-only (`capi admin update --install`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
-- Terminal sign-in (`capi ctl login URL`, `/cli-auth`): the terminal gets a short code
+- Terminal sign-in (`capi auth login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
   holder of the secret, and never reaches the page. Requests live 10 minutes, in memory,
@@ -139,7 +139,7 @@ Authentication is in [`internal/auth`](../internal/auth):
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
 - The first account is created by `/setup` while the database is empty; later ones by
-  admins or with `capi user create`.
+  admins or with `capi server users create`.
 
 ## Hardening of the HTTP surface
 
@@ -223,7 +223,7 @@ The choices that matter for safety:
 
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
-certificate. Settings → *Domain and HTTPS* (`capi ctl https`,
+certificate. Settings → *Domain and HTTPS* (`capi admin https`,
 `/api/v1/https`; instance administrators) does it through DNS instead:
 
 - The administrator has an account at a DNS service capivaraflow can write to: **DuckDNS**
@@ -302,7 +302,7 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` an
 ### Accounts and invites
 
 **Managing accounts.** Instance administrators see every account in Settings > Users
-(or `capi ctl users`): who is an administrator, who is disabled, the last sign-in. They
+(or `capi admin users`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
 the account's sessions), end its sessions, make or unmake an administrator, and
 **disable** an account: it cannot sign in and its sessions and API keys stop at once,
@@ -310,13 +310,13 @@ while everything it owns stays and its workflows keep running; enabling brings i
 Nobody disables or demotes themselves, and the last active administrator cannot be
 disabled or demoted. Giving a password and the administrator role need a person signed
 in (a session cookie), never an API key, so an agent holding a key cannot take over an
-account or promote one. On the server itself `capi user list|disable|enable|admin`
+account or promote one. On the server itself `capi server users list|disable|enable|admin`
 work on the database directly, for when nobody can sign in as an administrator. Every
 change is in the audit log (`user.*`). Accounts are not deleted: disabling is the way
 to take access away without losing what the person built.
 
 There is no open sign-up. An instance administrator creates an account (Settings, or
-`capi user create` on the server) or makes an **invite**: a link that works once and
+`capi server users create` on the server) or makes an **invite**: a link that works once and
 for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the
 administrator hands the link over. Whoever opens `/invite/<token>` chooses a name,
 e-mail and password and gets an account with a workspace of their own, never an
@@ -324,11 +324,11 @@ administrator. Only the token's hash is stored; the link is shown once, when mad
 Spending the invite and creating the account happen in one transaction, and the public
 endpoints are rate-limited and answer the same for a link that never existed, was used
 or expired. Making an invite needs a person signed in to the panel (or
-`capi user invite` on the server); `capi ctl invites` lists and cancels them.
+`capi server users invite` on the server); `capi admin invites` lists and cancels them.
 
 A password is typed twice when an account is created (setup and invites), since nothing
 is sent by e-mail to recover it. A person who cannot sign in gets a new one from whoever
-runs the server: `sudo capi user password --email ADDRESS` asks for it twice without
+runs the server: `sudo capi server users password --email ADDRESS` asks for it twice without
 showing it, ends that account's sessions and writes `auth.password` to the audit log.
 
 ## Terms of use, privacy and cookies
@@ -383,7 +383,7 @@ the step's *Logs* tab.
   step, with a connection the user creates (also for `localhost`). Code in any language
   other than JavaScript runs in a container, never on the host.
 - Docker steps use a *Docker host* connection, or the local socket when the operating
-  system lets the capivaraflow user reach it (the installer's `--docker` adds it to the
+  system lets the capivaraflow server users reach it (the installer's `--docker` adds it to the
   `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it
   only where workflow editors are trusted.
   Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
@@ -391,7 +391,7 @@ the step's *Logs* tab.
 - The built-in container engine refuses to run as root: run capivaraflow as a regular
   (system) user. Containers run in their own user namespace where only that user is
   mapped (as root inside), so a container process has no privileges on the host beyond
-  the capivaraflow user's, sees only its image's filesystem (`pivot_root`), its own processes
+  the capivaraflow server users's, sees only its image's filesystem (`pivot_root`), its own processes
   and, with the `isolated` network, no network but loopback. Image layers are unpacked
   with paths and links confined to the image root, and digests are checked. Before the
   workload starts, init applies the defaults established runtimes use
@@ -409,11 +409,11 @@ the step's *Logs* tab.
   - kernel files are hidden (`/proc/kcore`, `/proc/keys`, timers, `/sys/firmware`…)
     or read-only (`/proc/sys`, `/proc/sysrq-trigger`…), and a host `/sys` shown to
     host-network containers is read-only.
-  Treat container code as code run by the capivaraflow user with a reduced kernel surface,
+  Treat container code as code run by the capivaraflow server users with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
 - **What reaches the server itself is for the system workspace only**
   (`container.Spec.HostAccess`, `domain.hostAccess`): mounting a server folder (a
-  container's root is the capivaraflow user there, so it would read capivaraflow's database and
+  container's root is the capivaraflow server users there, so it would read capivaraflow's database and
   every workspace's files) and the server's network (capivaraflow's API and every port on
   127.0.0.1). An ordinary workspace gets named volumes and its private network. The
   definition is refused when saved and again by the engine when the container starts.

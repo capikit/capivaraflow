@@ -69,7 +69,7 @@ type Config struct {
 	UpdateAPIURL      string
 	UpdateDownloadURL string
 
-	// TLSCertFile and TLSKeyFile make capi serve HTTPS itself.
+	// TLSCertFile and TLSKeyFile make capi server start HTTPS itself.
 	TLSCertFile string
 	TLSKeyFile  string
 
@@ -96,7 +96,7 @@ type Config struct {
 	// LegalOperator and LegalContact name who runs the server, in its terms
 	// of use and privacy notice.
 	LegalOperator, LegalContact string
-	// CtlFile writes data_dir/ctl.yaml for capi ctl on the server.
+	// CtlFile writes data_dir/ctl.yaml for capi on the server.
 	CtlFile bool
 	// ManifestsDir is the folder applied automatically ("" when turned off).
 	ManifestsDir  string
@@ -136,7 +136,7 @@ func ReadFile(v *viper.Viper, configFile string) error {
 	if configFile == "" {
 		// Look for the file by its full name: viper's own search also accepts a
 		// file called just "capivaraflow", which is the binary itself when it is run
-		// from its own folder (./capivaraflow serve).
+		// from its own folder (./capivaraflow server start).
 		dirs := []string{"."}
 		if dir, err := os.UserConfigDir(); err == nil {
 			dirs = append(dirs, filepath.Join(dir, "capivaraflow"))

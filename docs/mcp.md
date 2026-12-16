@@ -1,6 +1,6 @@
 # MCP for external agents
 
-capivaraflow can be controlled in four ways: the panel, the REST API, `capi ctl` and MCP.
+capivaraflow can be controlled in four ways: the panel, the REST API, `capi` and MCP.
 MCP lets an agent harness (Claude Code, Codex, OpenCode, an IDE...) read, write and
 run workflows with tools.
 
@@ -51,7 +51,7 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
 - **Keys, not cookies.** `/mcp` accepts only `Authorization: Bearer` API keys with
   the `mcp` scope. A browser session never works there, so a web page cannot drive it
   through a signed-in user. Keys are stored hashed; the panel shows a key once.
-- **Scopes are separate.** A key works on the REST API and `capi ctl` (`api`), on
+- **Scopes are separate.** A key works on the REST API and `capi` (`api`), on
   MCP (`mcp`), or both, as chosen when it is created. MCP access is never granted by
   default.
 - **Read-only keys** see only the read tools, and the REST API refuses any change
@@ -63,7 +63,7 @@ key's user. Read tools carry `readOnlyHint`, `delete_workflow` carries
 - **Keys cannot widen their own access.** No API key can create or delete keys,
   change the password or add users; those need a person signed in to the panel. An
   update of the server is not reachable through MCP either (only from the panel, or
-  with `capi ctl update --install` and an administrator's key that is not read-only).
+  with `capi admin update --install` and an administrator's key that is not read-only).
 - **No secrets leave.** Connections are listed by name and type; workflow files carry
   no secret settings; execution data is what the workflow produced.
 - **DNS rebinding.** Requests with an `Origin` header are refused unless the origin is

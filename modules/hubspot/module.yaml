@@ -1,0 +1,94 @@
+module: hubspot
+version: 1.0.0
+name: HubSpot
+description: Contacts, deals and notes of a HubSpot CRM.
+product: HubSpot
+icon: users
+license: Apache-2.0
+hosts: [api.hubapi.com]
+credentials:
+  - name: app
+    displayName: HubSpot private app
+    fields:
+      - {name: token, label: Access token, type: string, secret: true, required: true, description: 'Of a private app (Settings, Integrations, Private Apps; called Legacy Apps in newer accounts) with the scopes crm.objects.contacts.read, crm.objects.contacts.write, crm.objects.deals.read and crm.objects.deals.write.'}
+nodes:
+  - type: findContact
+    displayName: Find a contact
+    description: Contacts with an e-mail address or some words, one item per contact.
+    category: data
+    risk: read
+    credential: app
+    params:
+      - {name: query, label: Search for, type: string, required: true, description: 'An e-mail address (exact), or words of the name, phone or company.'}
+      - {name: limit, label: At most, type: number, default: 10}
+    script: hubspot.js
+    agentHints: 'Each item is {id, email, firstName, lastName, phone, company, stage, createdAt, changedAt}. No item means nobody matched.'
+  - type: createContact
+    displayName: Create a contact
+    description: Adds a contact to the CRM.
+    category: data
+    risk: write
+    credential: app
+    params:
+      - {name: email, label: E-mail, type: string}
+      - {name: firstName, label: First name, type: string}
+      - {name: lastName, label: Last name, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: company, label: Company, type: string}
+      - {name: more, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
+    script: hubspot.js
+    agentHints: 'Output is {id, email, firstName, lastName, phone, company, stage, createdAt, changedAt}. HubSpot refuses a second contact with the same e-mail (409): find it first, or use Change a contact with the e-mail.'
+  - type: updateContact
+    displayName: Change a contact
+    description: Changes the filled-in fields of a contact.
+    category: data
+    risk: write
+    credential: app
+    params:
+      - {name: contact, label: Contact, type: string, required: true, description: Its id or its e-mail address.}
+      - {name: email, label: E-mail, type: string}
+      - {name: firstName, label: First name, type: string}
+      - {name: lastName, label: Last name, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: company, label: Company, type: string}
+      - {name: more, label: Other properties, type: json, description: 'An object of internal property name and value, for example {"jobtitle": "Buyer"}.'}
+    script: hubspot.js
+    agentHints: 'contact is an id or an e-mail address. Fields left empty stay as they are. Output has the same fields as Find a contact.'
+  - type: listDeals
+    displayName: List deals
+    description: The latest deals, newest first, one item per deal.
+    category: data
+    risk: read
+    credential: app
+    params:
+      - {name: stage, label: Stage, type: string, placeholder: closedwon, description: The internal name or id of a stage. Empty lists every stage.}
+      - {name: limit, label: At most, type: number, default: 25}
+    script: hubspot.js
+    agentHints: 'Each item is {id, name, amount, currency, stage, pipeline, closeDate, owner, createdAt, changedAt}. currency is empty in accounts with one currency. stage is the internal name (closedwon, closedlost, or a number in custom pipelines).'
+  - type: createDeal
+    displayName: Create a deal
+    description: Opens a deal, linked to a contact when one is given.
+    category: data
+    risk: write
+    credential: app
+    params:
+      - {name: name, label: Name, type: string, required: true}
+      - {name: amount, label: Amount, type: number}
+      - {name: stage, label: Stage, type: string, default: appointmentscheduled, description: 'The internal name or id of a stage of the pipeline (Settings, Objects, Deals, Pipelines).'}
+      - {name: pipeline, label: Pipeline, type: string, default: default, description: The internal name or id of the pipeline.}
+      - {name: closeDate, label: Expected to close on, type: string, placeholder: "2027-01-31"}
+      - {name: contact, label: Contact, type: string, description: The id of a contact to link the deal to.}
+    script: hubspot.js
+    agentHints: 'Output is {id, name, amount, currency, stage, pipeline, closeDate, owner, createdAt, changedAt}. contact takes a contact id (from Find a contact), not an e-mail.'
+  - type: addNote
+    displayName: Add a note
+    description: Writes a note on the timeline of a contact, a deal or both.
+    category: data
+    risk: write
+    credential: app
+    params:
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: contact, label: Contact, type: string, description: The id of the contact.}
+      - {name: deal, label: Deal, type: string, description: The id of the deal.}
+    script: hubspot.js
+    agentHints: 'Give contact, deal or both (ids). Output is {id, createdAt}.'

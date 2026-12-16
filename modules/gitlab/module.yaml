@@ -1,0 +1,129 @@
+module: gitlab
+version: 1.0.0
+name: GitLab
+description: Issues, merge requests and pipelines of projects on GitLab.com.
+product: GitLab
+icon: git-pull-request
+license: Apache-2.0
+hosts: [gitlab.com]
+credentials:
+  - name: token
+    displayName: GitLab token
+    fields:
+      - {name: token, label: Access token, type: string, secret: true, required: true, description: 'A personal, project or group access token with the api scope (Preferences, Access tokens).'}
+nodes:
+  - type: listIssues
+    displayName: List issues
+    description: The issues of a project, one item per issue.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - name: state
+        label: State
+        type: options
+        default: opened
+        options: [{value: opened, label: Open}, {value: closed, label: Closed}, {value: all, label: All}]
+      - {name: labels, label: Labels, type: string, description: Only issues with all of these labels (separated by commas).}
+      - {name: search, label: Words, type: string, description: Only issues whose title or description has these words.}
+      - {name: limit, label: At most, type: number, default: 20}
+    script: gitlab.js
+    agentHints: 'Each item is {number, id, title, description, state, labels, author, assignees, url, createdAt, updatedAt, closedAt}. number is what the other issue steps take.'
+  - type: createIssue
+    displayName: Create an issue
+    description: Opens an issue in a project.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: title, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true, description: Markdown is accepted.}
+      - {name: labels, label: Labels, type: string, description: Separated by commas.}
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05"}
+    script: gitlab.js
+    agentHints: 'Output is {number, id, title, state, url}.'
+  - type: commentIssue
+    displayName: Comment on an issue
+    description: Adds a comment to an issue.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: issue, label: Issue, type: string, required: true, description: Its number or address.}
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: Markdown is accepted.}
+    script: gitlab.js
+    agentHints: 'Output is {id, issue, createdAt}.'
+  - type: closeIssue
+    displayName: Close an issue
+    description: Closes an open issue.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: issue, label: Issue, type: string, required: true, description: Its number or address.}
+    script: gitlab.js
+    agentHints: 'Output is {number, id, title, state, url}.'
+  - type: listMergeRequests
+    displayName: List merge requests
+    description: The merge requests of a project, one item per merge request.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - name: state
+        label: State
+        type: options
+        default: opened
+        options: [{value: opened, label: Open}, {value: merged, label: Merged}, {value: closed, label: Closed}, {value: all, label: All}]
+      - {name: limit, label: At most, type: number, default: 20}
+    script: gitlab.js
+    agentHints: 'Each item is {number, id, title, state, draft, sourceBranch, targetBranch, author, url, createdAt, updatedAt, mergedAt}.'
+  - type: listPipelines
+    displayName: List pipelines
+    description: The latest pipelines of a project, newest first.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: ref, label: Branch or tag, type: string, description: Empty lists the pipelines of every branch.}
+      - {name: status, label: Status, type: string, placeholder: failed, description: 'Only pipelines in this status: running, pending, success, failed, canceled, skipped or manual.'}
+      - {name: limit, label: At most, type: number, default: 20}
+    script: gitlab.js
+    agentHints: 'Each item is {id, status, ref, sha, source, url, createdAt, updatedAt}.'
+  - type: startPipeline
+    displayName: Start a pipeline
+    description: Runs the pipeline of a branch or tag.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: ref, label: Branch or tag, type: string, required: true, default: main}
+      - {name: variables, label: Variables, type: json, description: 'An object of variable name and value, for example {"DEPLOY_TO": "staging"}.'}
+    script: gitlab.js
+    agentHints: 'Output is {id, status, ref, sha, source, url, createdAt, updatedAt}. The pipeline has only started; read its status later with List pipelines.'
+  - type: setCommitStatus
+    displayName: Set the status of a commit
+    description: Marks a commit as pending, running, passed or failed, as an outside check does.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: group/project, description: 'Its path (group/project), address or id.'}
+      - {name: sha, label: Commit, type: string, required: true, description: The commit's full hash.}
+      - name: state
+        label: State
+        type: options
+        default: success
+        options: [{value: pending, label: Pending}, {value: running, label: Running}, {value: success, label: Passed}, {value: failed, label: Failed}, {value: canceled, label: Canceled}]
+      - {name: name, label: Name of the check, type: string, default: capivaraflow}
+      - {name: description, label: Description, type: string}
+      - {name: link, label: Link, type: string, description: The address people open from the status.}
+    script: gitlab.js
+    agentHints: 'Output is {id, sha, state, name, link}.'

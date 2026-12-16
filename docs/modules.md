@@ -27,6 +27,23 @@ replaces the old one in place; workflows keep working because step types do not
 change. Removing a module leaves workflows that use it failing with an unknown step
 until it is installed again. Installs and removals go to the audit trail.
 
+Included today (one folder each in `modules/`):
+
+| Area | Modules |
+|---|---|
+| Google | `gmail`, `google-calendar`, `google-contacts`, `google-docs`, `google-drive`, `google-sheets`, `google-tasks`, `youtube` |
+| Microsoft | `outlook`, `onedrive`, `excel-online`, `microsoft-teams`, `microsoft-todo` |
+| Messaging | `whatsapp`, `slack-app`, `discord-bot` |
+| Work and projects | `notion`, `airtable`, `trello`, `todoist`, `asana`, `clickup`, `monday`, `linear`, `jira`, `zendesk`, `calendly`, `typeform` |
+| Development and operations | `github`, `gitlab`, `sentry`, `pagerduty` |
+| Sales, payments and marketing | `stripe`, `mercado-pago`, `shopify`, `hubspot`, `pipedrive`, `mailchimp`, `brevo` |
+| Files, social and media | `dropbox`, `s3-storage`, `instagram`, `facebook-pages`, `linkedin`, `x-twitter`, `elevenlabs` |
+| Data, language and AI | `exchange-rates`, `openweather`, `deepl`, `openai-media` (pictures, moderation, embeddings) |
+
+Their steps are actions (read, create, change); events from these services start a
+workflow through `trigger.webhook` where the service can call an address. Binary content
+(attachments, file uploads and downloads, audio) is not handled by module steps yet.
+
 Only `module.yaml`, `.js`, `.json`, `.md`, `.svg`, `.txt` and `LICENSE` files are
 copied from the archive: a module never brings programs.
 
@@ -170,7 +187,7 @@ a box.
    - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
      a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
      and fails while one of their texts has no pt-BR and es version in
-     `internal/ui/web/src/lib/i18n/modules.json` (keyed by the English text; texts that
+     a file of `internal/ui/web/src/lib/i18n/modules/` (any name; keyed by the English text; texts that
      `nodes.json` already has need no second entry, product names need none).
 
 Write names and descriptions in your own words; the rules in

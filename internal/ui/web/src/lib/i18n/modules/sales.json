@@ -1,0 +1,870 @@
+{
+  "Transactional e-mail, contacts and lists of a Brevo account.": [
+    "E-mails transacionais, contatos e listas de uma conta Brevo.",
+    "Correos transaccionales, contactos y listas de una cuenta de Brevo."
+  ],
+  "Puts contacts that already exist in a list.": [
+    "Coloca em uma lista contatos que já existem.",
+    "Pone en una lista contactos que ya existen."
+  ],
+  "The number of the list (the # beside its name, or the id that List the lists gives).": [
+    "O número da lista (o # ao lado do nome, ou o id que Listar as listas mostra).",
+    "El número de la lista (el # junto a su nombre, o el id que da Listar las listas)."
+  ],
+  "One contact with its fields and lists, by e-mail address.": [
+    "Um contato com seus campos e listas, pelo endereço de e-mail.",
+    "Un contacto con sus campos y listas, por dirección de correo."
+  ],
+  "Brevo key": [
+    "Chave do Brevo",
+    "Clave de Brevo"
+  ],
+  "In Brevo, open the account menu, then SMTP & API, API keys. It starts with xkeysib-.": [
+    "No Brevo, abra o menu da conta, depois SMTP & API, API keys. Ela começa com xkeysib-.",
+    "En Brevo, abre el menú de la cuenta, luego SMTP & API, API keys. Empieza con xkeysib-."
+  ],
+  "The contact lists of the account, one item per list.": [
+    "As listas de contatos da conta, um item por lista.",
+    "Las listas de contactos de la cuenta, un elemento por lista."
+  ],
+  "List the lists": [
+    "Listar as listas",
+    "Listar las listas"
+  ],
+  "Sends a transactional e-mail, written here or from a template of the account.": [
+    "Envia um e-mail transacional, escrito aqui ou a partir de um modelo da conta.",
+    "Envía un correo transaccional, escrito aquí o desde una plantilla de la cuenta."
+  ],
+  "An address of a sender or domain checked in Brevo. Empty uses the sender of the template.": [
+    "Um endereço de remetente ou domínio verificado no Brevo. Vazio usa o remetente do modelo.",
+    "Una dirección de remitente o dominio verificado en Brevo. Vacío usa el remitente de la plantilla."
+  ],
+  "Name of the sender": [
+    "Nome do remetente",
+    "Nombre del remitente"
+  ],
+  "The number of a template of the account. Empty sends the subject and the text below.": [
+    "O número de um modelo da conta. Vazio envia o assunto e o texto abaixo.",
+    "El número de una plantilla de la cuenta. Vacío envía el asunto y el texto de abajo."
+  ],
+  "An object with the values the template uses, for example {\"name\": \"Ana\"}.": [
+    "Um objeto com os valores que o modelo usa, por exemplo {\"name\": \"Ana\"}.",
+    "Un objeto con los valores que usa la plantilla, por ejemplo {\"name\": \"Ana\"}."
+  ],
+  "Values of the template": [
+    "Valores do modelo",
+    "Valores de la plantilla"
+  ],
+  "Adds a contact, or changes the one that has the same e-mail.": [
+    "Adiciona um contato, ou altera o que tem o mesmo e-mail.",
+    "Agrega un contacto, o cambia el que tiene el mismo correo."
+  ],
+  "Add or update a contact": [
+    "Adicionar ou atualizar um contato",
+    "Agregar o actualizar un contacto"
+  ],
+  "An object of attribute name and value, for example {\"SMS\": \"+5581999990000\"}.": [
+    "Um objeto de nome de atributo e valor, por exemplo {\"SMS\": \"+5581999990000\"}.",
+    "Un objeto de nombre de atributo y valor, por ejemplo {\"SMS\": \"+5581999990000\"}."
+  ],
+  "Other fields": [
+    "Outros campos",
+    "Otros campos"
+  ],
+  "The numbers of the lists to put the contact in, separated by commas.": [
+    "Os números das listas onde colocar o contato, separados por vírgulas.",
+    "Los números de las listas donde poner el contacto, separados por comas."
+  ],
+  "Lists": [
+    "Listas",
+    "Listas"
+  ],
+  "Contacts, deals and notes of a HubSpot CRM.": [
+    "Contatos, negócios e notas de um CRM HubSpot.",
+    "Contactos, negocios y notas de un CRM de HubSpot."
+  ],
+  "Writes a note on the timeline of a contact, a deal or both.": [
+    "Escreve uma nota na linha do tempo de um contato, de um negócio ou dos dois.",
+    "Escribe una nota en la línea de tiempo de un contacto, un negocio o ambos."
+  ],
+  "Add a note": [
+    "Adicionar uma nota",
+    "Agregar una nota"
+  ],
+  "The id of the contact.": [
+    "O id do contato.",
+    "El id del contacto."
+  ],
+  "Contact": [
+    "Contato",
+    "Contacto"
+  ],
+  "The id of the deal.": [
+    "O id do negócio.",
+    "El id del negocio."
+  ],
+  "Deal": [
+    "Negócio",
+    "Negocio"
+  ],
+  "HubSpot private app": [
+    "App privado do HubSpot",
+    "App privada de HubSpot"
+  ],
+  "Of a private app (Settings, Integrations, Private Apps; called Legacy Apps in newer accounts) with the scopes crm.objects.contacts.read, crm.objects.contacts.write, crm.objects.deals.read and crm.objects.deals.write.": [
+    "De um app privado (Settings, Integrations, Private Apps; chamado Legacy Apps em contas mais novas) com os escopos crm.objects.contacts.read, crm.objects.contacts.write, crm.objects.deals.read e crm.objects.deals.write.",
+    "De una app privada (Settings, Integrations, Private Apps; llamada Legacy Apps en cuentas más nuevas) con los scopes crm.objects.contacts.read, crm.objects.contacts.write, crm.objects.deals.read y crm.objects.deals.write."
+  ],
+  "Adds a contact to the CRM.": [
+    "Adiciona um contato ao CRM.",
+    "Agrega un contacto al CRM."
+  ],
+  "Create a contact": [
+    "Criar um contato",
+    "Crear un contacto"
+  ],
+  "Opens a deal, linked to a contact when one is given.": [
+    "Abre um negócio, ligado a um contato quando um for informado.",
+    "Abre un negocio, vinculado a un contacto cuando se indica uno."
+  ],
+  "Create a deal": [
+    "Criar um negócio",
+    "Crear un negocio"
+  ],
+  "Expected to close on": [
+    "Previsão de fechamento em",
+    "Cierre previsto el"
+  ],
+  "The id of a contact to link the deal to.": [
+    "O id de um contato para ligar ao negócio.",
+    "El id de un contacto para vincular al negocio."
+  ],
+  "The internal name or id of the pipeline.": [
+    "O nome interno ou id do funil.",
+    "El nombre interno o id del embudo."
+  ],
+  "The internal name or id of a stage of the pipeline (Settings, Objects, Deals, Pipelines).": [
+    "O nome interno ou id de uma etapa do funil (Settings, Objects, Deals, Pipelines).",
+    "El nombre interno o id de una etapa del embudo (Settings, Objects, Deals, Pipelines)."
+  ],
+  "Stage": [
+    "Etapa",
+    "Etapa"
+  ],
+  "Contacts with an e-mail address or some words, one item per contact.": [
+    "Contatos com um endereço de e-mail ou algumas palavras, um item por contato.",
+    "Contactos con una dirección de correo o algunas palabras, un elemento por contacto."
+  ],
+  "Find a contact": [
+    "Buscar um contato",
+    "Buscar un contacto"
+  ],
+  "An e-mail address (exact), or words of the name, phone or company.": [
+    "Um endereço de e-mail (exato), ou palavras do nome, telefone ou empresa.",
+    "Una dirección de correo (exacta), o palabras del nombre, teléfono o empresa."
+  ],
+  "Search for": [
+    "Buscar por",
+    "Buscar"
+  ],
+  "The latest deals, newest first, one item per deal.": [
+    "Os negócios mais recentes, do mais novo para o mais antigo, um item por negócio.",
+    "Los negocios más recientes, del más nuevo al más antiguo, un elemento por negocio."
+  ],
+  "The internal name or id of a stage. Empty lists every stage.": [
+    "O nome interno ou id de uma etapa. Vazio lista todas as etapas.",
+    "El nombre interno o id de una etapa. Vacío lista todas las etapas."
+  ],
+  "Changes the filled-in fields of a contact.": [
+    "Altera os campos preenchidos de um contato.",
+    "Cambia los campos completados de un contacto."
+  ],
+  "Change a contact": [
+    "Alterar um contato",
+    "Cambiar un contacto"
+  ],
+  "Company": [
+    "Empresa",
+    "Empresa"
+  ],
+  "Its id or its e-mail address.": [
+    "O id ou o endereço de e-mail.",
+    "Su id o su dirección de correo."
+  ],
+  "First name": [
+    "Nome",
+    "Nombre"
+  ],
+  "Last name": [
+    "Sobrenome",
+    "Apellido"
+  ],
+  "An object of internal property name and value, for example {\"jobtitle\": \"Buyer\"}.": [
+    "Um objeto de nome interno de propriedade e valor, por exemplo {\"jobtitle\": \"Buyer\"}.",
+    "Un objeto de nombre interno de propiedad y valor, por ejemplo {\"jobtitle\": \"Buyer\"}."
+  ],
+  "Other properties": [
+    "Outras propriedades",
+    "Otras propiedades"
+  ],
+  "Phone": [
+    "Telefone",
+    "Teléfono"
+  ],
+  "Audiences, subscribers and tags of a Mailchimp account.": [
+    "Públicos, assinantes e tags de uma conta Mailchimp.",
+    "Audiencias, suscriptores y etiquetas de una cuenta de Mailchimp."
+  ],
+  "One person of an audience, by e-mail address.": [
+    "Uma pessoa de um público, pelo endereço de e-mail.",
+    "Una persona de una audiencia, por dirección de correo."
+  ],
+  "Find a subscriber": [
+    "Buscar um assinante",
+    "Buscar un suscriptor"
+  ],
+  "The audience ID (Audience, Settings), or the id that List audiences gives.": [
+    "O ID do público (Audience, Settings), ou o id que Listar públicos mostra.",
+    "El ID de la audiencia (Audience, Settings), o el id que da Listar audiencias."
+  ],
+  "Audience": [
+    "Público",
+    "Audiencia"
+  ],
+  "Mailchimp key": [
+    "Chave do Mailchimp",
+    "Clave de Mailchimp"
+  ],
+  "In Mailchimp, open the profile, then Extras, API keys. Paste it whole, with the ending after the dash (-us21): it says which server holds the account. Keys made after June 2026 expire in a year.": [
+    "No Mailchimp, abra o perfil, depois Extras, API keys. Cole a chave inteira, com o final depois do traço (-us21): ele diz qual servidor guarda a conta. Chaves criadas depois de junho de 2026 expiram em um ano.",
+    "En Mailchimp, abre el perfil, luego Extras, API keys. Pégala completa, con el final después del guion (-us21): indica qué servidor tiene la cuenta. Las claves creadas después de junio de 2026 vencen en un año."
+  ],
+  "The audiences (lists) of the account, one item per audience.": [
+    "Os públicos (listas) da conta, um item por público.",
+    "Las audiencias (listas) de la cuenta, un elemento por audiencia."
+  ],
+  "List audiences": [
+    "Listar públicos",
+    "Listar audiencias"
+  ],
+  "The people of an audience, one item per person.": [
+    "As pessoas de um público, um item por pessoa.",
+    "Las personas de una audiencia, un elemento por persona."
+  ],
+  "List subscribers": [
+    "Listar assinantes",
+    "Listar suscriptores"
+  ],
+  "Removed after bounces": [
+    "Removido após devoluções",
+    "Eliminado tras rebotes"
+  ],
+  "Subscribed": [
+    "Inscrito",
+    "Suscrito"
+  ],
+  "Unsubscribed": [
+    "Descadastrado",
+    "Dado de baja"
+  ],
+  "Waiting for confirmation": [
+    "Aguardando confirmação",
+    "Esperando confirmación"
+  ],
+  "Puts tags on a person of an audience, or takes them off.": [
+    "Coloca tags em uma pessoa de um público, ou tira.",
+    "Pone etiquetas a una persona de una audiencia, o se las quita."
+  ],
+  "Tag a subscriber": [
+    "Marcar um assinante",
+    "Etiquetar un suscriptor"
+  ],
+  "Tags to add": [
+    "Tags para adicionar",
+    "Etiquetas para agregar"
+  ],
+  "Tags to remove": [
+    "Tags para remover",
+    "Etiquetas para quitar"
+  ],
+  "Adds a person to an audience, or changes the one already there with the same e-mail.": [
+    "Adiciona uma pessoa a um público, ou altera a que já está lá com o mesmo e-mail.",
+    "Agrega una persona a una audiencia, o cambia la que ya está con el mismo correo."
+  ],
+  "Add or update a subscriber": [
+    "Adicionar ou atualizar um assinante",
+    "Agregar o actualizar un suscriptor"
+  ],
+  "An object of merge tag and value, for example {\"PHONE\": \"+5581999990000\"}.": [
+    "Um objeto de merge tag e valor, por exemplo {\"PHONE\": \"+5581999990000\"}.",
+    "Un objeto de merge tag y valor, por ejemplo {\"PHONE\": \"+5581999990000\"}."
+  ],
+  "Also change the state of someone already there": [
+    "Alterar também o status de quem já está lá",
+    "Cambiar también el estado de quien ya está"
+  ],
+  "State of a new person": [
+    "Status de uma pessoa nova",
+    "Estado de una persona nueva"
+  ],
+  "Ask for confirmation by e-mail": [
+    "Pedir confirmação por e-mail",
+    "Pedir confirmación por correo"
+  ],
+  "Only transactional messages": [
+    "Só mensagens transacionais",
+    "Solo mensajes transaccionales"
+  ],
+  "Payments, payment links, Pix charges and refunds of a Mercado Pago account.": [
+    "Pagamentos, links de pagamento, cobranças Pix e reembolsos de uma conta Mercado Pago.",
+    "Pagos, enlaces de pago, cobros Pix y reembolsos de una cuenta de Mercado Pago."
+  ],
+  "Mercado Pago account": [
+    "Conta do Mercado Pago",
+    "Cuenta de Mercado Pago"
+  ],
+  "In Mercado Pago Developers, open Your integrations, the application, then Production credentials (or Test credentials to try it).": [
+    "No Mercado Pago Developers, abra Suas integrações, a aplicação, depois Credenciais de produção (ou Credenciais de teste para experimentar).",
+    "En Mercado Pago Developers, abre Tus integraciones, la aplicación, luego Credenciales de producción (o Credenciales de prueba para probar)."
+  ],
+  "Makes a checkout page where the buyer chooses how to pay.": [
+    "Cria uma página de checkout onde o comprador escolhe como pagar.",
+    "Crea una página de checkout donde el comprador elige cómo pagar."
+  ],
+  "The price of one unit.": [
+    "O preço de uma unidade.",
+    "El precio de una unidad."
+  ],
+  "The currency of the account's country (BRL, ARS, MXN...).": [
+    "A moeda do país da conta (BRL, ARS, MXN...).",
+    "La moneda del país de la cuenta (BRL, ARS, MXN...)."
+  ],
+  "Makes a Pix charge and gives its code to copy and its page with the QR code.": [
+    "Cria uma cobrança Pix e devolve o código para copiar e a página com o QR code.",
+    "Crea un cobro Pix y da su código para copiar y su página con el código QR."
+  ],
+  "Charge with Pix": [
+    "Cobrar com Pix",
+    "Cobrar con Pix"
+  ],
+  "E-mail of the buyer": [
+    "E-mail do comprador",
+    "Correo del comprador"
+  ],
+  "Zero keeps the 24 hours of Mercado Pago.": [
+    "Zero mantém as 24 horas do Mercado Pago.",
+    "Cero mantiene las 24 horas de Mercado Pago."
+  ],
+  "Valid for (minutes)": [
+    "Válido por (minutos)",
+    "Válido por (minutos)"
+  ],
+  "An address that receives the changes of the payment, for example a webhook of a workflow.": [
+    "Um endereço que recebe as mudanças do pagamento, por exemplo um webhook de um fluxo.",
+    "Una dirección que recibe los cambios del pago, por ejemplo un webhook de un flujo."
+  ],
+  "Notify the address": [
+    "Avisar o endereço",
+    "Notificar a la dirección"
+  ],
+  "Your own code for this sale, for example an order number; it comes back with the payment.": [
+    "Seu próprio código para esta venda, por exemplo um número de pedido; ele volta junto com o pagamento.",
+    "Tu propio código para esta venta, por ejemplo un número de pedido; vuelve con el pago."
+  ],
+  "Reference": [
+    "Referência",
+    "Referencia"
+  ],
+  "One payment with its state and amounts.": [
+    "Um pagamento com seu status e valores.",
+    "Un pago con su estado y montos."
+  ],
+  "Read a payment": [
+    "Ler um pagamento",
+    "Leer un pago"
+  ],
+  "The number of the payment, as it comes in a notification.": [
+    "O número do pagamento, como vem em uma notificação.",
+    "El número del pago, como llega en una notificación."
+  ],
+  "Gives the money of a payment back, all of it or a part.": [
+    "Devolve o dinheiro de um pagamento, todo ou uma parte.",
+    "Devuelve el dinero de un pago, todo o una parte."
+  ],
+  "Refund a payment": [
+    "Reembolsar um pagamento",
+    "Reembolsar un pago"
+  ],
+  "Zero refunds everything.": [
+    "Zero reembolsa tudo.",
+    "Cero reembolsa todo."
+  ],
+  "Payments received in a period, newest first, one item per payment.": [
+    "Pagamentos recebidos em um período, do mais novo para o mais antigo, um item por pagamento.",
+    "Pagos recibidos en un período, del más nuevo al más antiguo, un elemento por pago."
+  ],
+  "Find payments": [
+    "Buscar pagamentos",
+    "Buscar pagos"
+  ],
+  "The reference given when the charge was made, for example an order number.": [
+    "A referência informada quando a cobrança foi feita, por exemplo um número de pedido.",
+    "La referencia indicada al hacer el cobro, por ejemplo un número de pedido."
+  ],
+  "A date or a date and time. Empty looks at the last 30 days.": [
+    "Uma data ou uma data e hora. Vazio olha os últimos 30 dias.",
+    "Una fecha o una fecha y hora. Vacío mira los últimos 30 días."
+  ],
+  "Since": [
+    "Desde",
+    "Desde"
+  ],
+  "Approved": [
+    "Aprovado",
+    "Aprobado"
+  ],
+  "Cancelled": [
+    "Cancelado",
+    "Cancelado"
+  ],
+  "Refunded": [
+    "Reembolsado",
+    "Reembolsado"
+  ],
+  "Refused": [
+    "Recusado",
+    "Rechazado"
+  ],
+  "Under review": [
+    "Em análise",
+    "En revisión"
+  ],
+  "Waiting for payment": [
+    "Aguardando pagamento",
+    "Esperando pago"
+  ],
+  "People, deals, notes and activities of a Pipedrive account.": [
+    "Pessoas, negócios, notas e atividades de uma conta Pipedrive.",
+    "Personas, negocios, notas y actividades de una cuenta de Pipedrive."
+  ],
+  "Pipedrive account": [
+    "Conta do Pipedrive",
+    "Cuenta de Pipedrive"
+  ],
+  "The name before .pipedrive.com in the address of the account.": [
+    "O nome antes de .pipedrive.com no endereço da conta.",
+    "El nombre antes de .pipedrive.com en la dirección de la cuenta."
+  ],
+  "Company domain": [
+    "Domínio da empresa",
+    "Dominio de la empresa"
+  ],
+  "In Pipedrive, open Personal preferences, then API. It acts as the person it belongs to.": [
+    "No Pipedrive, abra Personal preferences, depois API. Ele age como a pessoa a quem pertence.",
+    "En Pipedrive, abre Personal preferences, luego API. Actúa como la persona a la que pertenece."
+  ],
+  "Puts a call, a meeting or a task on the agenda, linked to a deal or a person.": [
+    "Coloca uma ligação, uma reunião ou uma tarefa na agenda, ligada a um negócio ou a uma pessoa.",
+    "Pone una llamada, una reunión o una tarea en la agenda, vinculada a un negocio o a una persona."
+  ],
+  "Schedule an activity": [
+    "Agendar uma atividade",
+    "Programar una actividad"
+  ],
+  "Empty means today.": [
+    "Vazio significa hoje.",
+    "Vacío significa hoy."
+  ],
+  "Already done": [
+    "Já feita",
+    "Ya hecha"
+  ],
+  "The key of an activity type: call, meeting, task, deadline, email, lunch, or one of your own.": [
+    "A chave de um tipo de atividade: call, meeting, task, deadline, email, lunch, ou um dos seus.",
+    "La clave de un tipo de actividad: call, meeting, task, deadline, email, lunch, o uno propio."
+  ],
+  "Note": [
+    "Nota",
+    "Nota"
+  ],
+  "In UTC, hours and minutes. Empty makes it an activity of the whole day.": [
+    "Em UTC, horas e minutos. Vazio deixa como atividade do dia inteiro.",
+    "En UTC, horas y minutos. Vacío la deja como actividad de todo el día."
+  ],
+  "Time": [
+    "Hora",
+    "Hora"
+  ],
+  "Writes a note on a deal, a person or both.": [
+    "Escreve uma nota em um negócio, em uma pessoa ou nos dois.",
+    "Escribe una nota en un negocio, una persona o ambos."
+  ],
+  "The id of a person.": [
+    "O id de uma pessoa.",
+    "El id de una persona."
+  ],
+  "Person": [
+    "Pessoa",
+    "Persona"
+  ],
+  "Opens a deal, linked to a person when one is given.": [
+    "Abre um negócio, ligado a uma pessoa quando uma for informada.",
+    "Abre un negocio, vinculado a una persona cuando se indica una."
+  ],
+  "Empty uses the currency of the account.": [
+    "Vazio usa a moeda da conta.",
+    "Vacío usa la moneda de la cuenta."
+  ],
+  "Currency": [
+    "Moeda",
+    "Moneda"
+  ],
+  "The id of an organization.": [
+    "O id de uma organização.",
+    "El id de una organización."
+  ],
+  "Organization": [
+    "Organização",
+    "Organización"
+  ],
+  "The id of a stage. Empty puts the deal in the first stage.": [
+    "O id de uma etapa. Vazio coloca o negócio na primeira etapa.",
+    "El id de una etapa. Vacío pone el negocio en la primera etapa."
+  ],
+  "Adds a person to the contacts.": [
+    "Adiciona uma pessoa aos contatos.",
+    "Agrega una persona a los contactos."
+  ],
+  "Create a person": [
+    "Criar uma pessoa",
+    "Crear una persona"
+  ],
+  "People whose name, e-mail or phone has some text, one item per person.": [
+    "Pessoas cujo nome, e-mail ou telefone tem algum texto, um item por pessoa.",
+    "Personas cuyo nombre, correo o teléfono contiene algún texto, un elemento por persona."
+  ],
+  "An e-mail address (exact), or at least two letters of the name or phone.": [
+    "Um endereço de e-mail (exato), ou pelo menos duas letras do nome ou telefone.",
+    "Una dirección de correo (exacta), o al menos dos letras del nombre o teléfono."
+  ],
+  "Deals of the account, newest first, one item per deal.": [
+    "Negócios da conta, do mais novo para o mais antigo, um item por negócio.",
+    "Negocios de la cuenta, del más nuevo al más antiguo, un elemento por negocio."
+  ],
+  "List deals": [
+    "Listar negócios",
+    "Listar negocios"
+  ],
+  "The id of a person. Empty lists the deals of everyone.": [
+    "O id de uma pessoa. Vazio lista os negócios de todos.",
+    "El id de una persona. Vacío lista los negocios de todos."
+  ],
+  "The id of a stage. Empty lists every stage.": [
+    "O id de uma etapa. Vazio lista todas as etapas.",
+    "El id de una etapa. Vacío lista todas las etapas."
+  ],
+  "Lost": [
+    "Perdido",
+    "Perdido"
+  ],
+  "Won": [
+    "Ganho",
+    "Ganado"
+  ],
+  "Moves a deal to another stage, marks it won or lost, or changes its amount.": [
+    "Move um negócio para outra etapa, marca como ganho ou perdido, ou altera o valor.",
+    "Mueve un negocio a otra etapa, lo marca como ganado o perdido, o cambia su monto."
+  ],
+  "Move a deal": [
+    "Mover um negócio",
+    "Mover un negocio"
+  ],
+  "Reason of the loss": [
+    "Motivo da perda",
+    "Motivo de la pérdida"
+  ],
+  "The id of a stage.": [
+    "O id de uma etapa.",
+    "El id de una etapa."
+  ],
+  "Move to the stage": [
+    "Mover para a etapa",
+    "Mover a la etapa"
+  ],
+  "Orders, products, stock and customers of a Shopify store.": [
+    "Pedidos, produtos, estoque e clientes de uma loja Shopify.",
+    "Pedidos, productos, inventario y clientes de una tienda de Shopify."
+  ],
+  "Adds a product with one price to the store.": [
+    "Adiciona à loja um produto com um preço.",
+    "Agrega a la tienda un producto con un precio."
+  ],
+  "Create a product": [
+    "Criar um produto",
+    "Crear un producto"
+  ],
+  "Text or HTML.": [
+    "Texto ou HTML.",
+    "Texto o HTML."
+  ],
+  "Product type": [
+    "Tipo de produto",
+    "Tipo de producto"
+  ],
+  "In the currency of the store.": [
+    "Na moeda da loja.",
+    "En la moneda de la tienda."
+  ],
+  "SKU": [
+    "SKU",
+    "SKU"
+  ],
+  "Draft": [
+    "Rascunho",
+    "Borrador"
+  ],
+  "On sale": [
+    "À venda",
+    "A la venta"
+  ],
+  "Separated by commas.": [
+    "Separadas por vírgulas.",
+    "Separadas por comas."
+  ],
+  "Tags": [
+    "Tags",
+    "Etiquetas"
+  ],
+  "Vendor": [
+    "Fornecedor",
+    "Proveedor"
+  ],
+  "Customers with an e-mail address, a phone number or some words, one item per customer.": [
+    "Clientes com um endereço de e-mail, um telefone ou algumas palavras, um item por cliente.",
+    "Clientes con una dirección de correo, un teléfono o algunas palabras, un elemento por cliente."
+  ],
+  "Find a customer": [
+    "Buscar um cliente",
+    "Buscar un cliente"
+  ],
+  "An e-mail address, a phone number with country code, or a name.": [
+    "Um endereço de e-mail, um telefone com código do país, ou um nome.",
+    "Una dirección de correo, un teléfono con código de país, o un nombre."
+  ],
+  "One order with its products and delivery address.": [
+    "Um pedido com seus produtos e endereço de entrega.",
+    "Un pedido con sus productos y dirección de entrega."
+  ],
+  "Read an order": [
+    "Ler um pedido",
+    "Leer un pedido"
+  ],
+  "The number people see (#1001) or the id.": [
+    "O número que as pessoas veem (#1001) ou o id.",
+    "El número que ve la gente (#1001) o el id."
+  ],
+  "The latest orders of the store, newest first, one item per order.": [
+    "Os pedidos mais recentes da loja, do mais novo para o mais antigo, um item por pedido.",
+    "Los pedidos más recientes de la tienda, del más nuevo al más antiguo, un elemento por pedido."
+  ],
+  "List orders": [
+    "Listar pedidos",
+    "Listar pedidos"
+  ],
+  "Payment": [
+    "Pagamento",
+    "Pago"
+  ],
+  "Paid": [
+    "Pago",
+    "Pagado"
+  ],
+  "In the search language of the orders page, for example email:ana@example.test or tag:wholesale.": [
+    "Na linguagem de busca da página de pedidos, por exemplo email:ana@example.test ou tag:wholesale.",
+    "En el lenguaje de búsqueda de la página de pedidos, por ejemplo email:ana@example.test o tag:wholesale."
+  ],
+  "Products of the store, one item per product.": [
+    "Produtos da loja, um item por produto.",
+    "Productos de la tienda, un elemento por producto."
+  ],
+  "List products": [
+    "Listar produtos",
+    "Listar productos"
+  ],
+  "Words of the title, or the search language of the products page (sku:ABC-1, status:draft, vendor:Acme).": [
+    "Palavras do título, ou a linguagem de busca da página de produtos (sku:ABC-1, status:draft, vendor:Acme).",
+    "Palabras del título, o el lenguaje de búsqueda de la página de productos (sku:ABC-1, status:draft, vendor:Acme)."
+  ],
+  "Writes how many units of a product are available at a location.": [
+    "Informa quantas unidades de um produto estão disponíveis em um local.",
+    "Indica cuántas unidades de un producto hay disponibles en una ubicación."
+  ],
+  "Set the stock": [
+    "Definir o estoque",
+    "Definir el inventario"
+  ],
+  "The id of the location. Empty uses the first location of the store.": [
+    "O id do local. Vazio usa o primeiro local da loja.",
+    "El id de la ubicación. Vacío usa la primera ubicación de la tienda."
+  ],
+  "Location": [
+    "Local",
+    "Ubicación"
+  ],
+  "The number of units available, not a difference.": [
+    "O número de unidades disponíveis, não uma diferença.",
+    "El número de unidades disponibles, no una diferencia."
+  ],
+  "The SKU of the variant. Give this or the variant.": [
+    "O SKU da variante. Informe este ou a variante.",
+    "El SKU de la variante. Indica este o la variante."
+  ],
+  "The id of the variant (variantId of List products).": [
+    "O id da variante (variantId de Listar produtos).",
+    "El id de la variante (variantId de Listar productos)."
+  ],
+  "Shopify store": [
+    "Loja Shopify",
+    "Tienda de Shopify"
+  ],
+  "Of an app of the Dev Dashboard installed on the store (its Settings page).": [
+    "De um app do Dev Dashboard instalado na loja (na página Settings dele).",
+    "De una app del Dev Dashboard instalada en la tienda (en su página Settings)."
+  ],
+  "The app needs the scopes read_orders, read_products, write_products, read_inventory, write_inventory, read_locations and read_customers.": [
+    "O app precisa dos escopos read_orders, read_products, write_products, read_inventory, write_inventory, read_locations e read_customers.",
+    "La app necesita los scopes read_orders, read_products, write_products, read_inventory, write_inventory, read_locations y read_customers."
+  ],
+  "The name before .myshopify.com in the address of the store's admin.": [
+    "O nome antes de .myshopify.com no endereço do admin da loja.",
+    "El nombre antes de .myshopify.com en la dirección del admin de la tienda."
+  ],
+  "Store": [
+    "Loja",
+    "Tienda"
+  ],
+  "Of a custom app made in the store's admin (Settings, Apps, Develop apps); starts with shpat_. Leave it empty for an app made in the Dev Dashboard and fill in the two fields below.": [
+    "De um app personalizado criado no admin da loja (Settings, Apps, Develop apps); começa com shpat_. Deixe vazio para um app criado no Dev Dashboard e preencha os dois campos abaixo.",
+    "De una app personalizada creada en el admin de la tienda (Settings, Apps, Develop apps); empieza con shpat_. Déjalo vacío para una app creada en el Dev Dashboard y completa los dos campos de abajo."
+  ],
+  "Admin API access token": [
+    "Token de acesso da Admin API",
+    "Token de acceso de la Admin API"
+  ],
+  "Customers, payment links, payments and refunds of a Stripe account.": [
+    "Clientes, links de pagamento, pagamentos e reembolsos de uma conta Stripe.",
+    "Clientes, enlaces de pago, pagos y reembolsos de una cuenta de Stripe."
+  ],
+  "Adds a customer to the account.": [
+    "Adiciona um cliente à conta.",
+    "Agrega un cliente a la cuenta."
+  ],
+  "Create a customer": [
+    "Criar um cliente",
+    "Crear un cliente"
+  ],
+  "Makes a page where anyone with the link pays for one product.": [
+    "Cria uma página onde qualquer pessoa com o link paga por um produto.",
+    "Crea una página donde cualquiera con el enlace paga por un producto."
+  ],
+  "Create a payment link": [
+    "Criar um link de pagamento",
+    "Crear un enlace de pago"
+  ],
+  "In the main unit of the currency (10.50, not 1050).": [
+    "Na unidade principal da moeda (10.50, não 1050).",
+    "En la unidad principal de la moneda (10.50, no 1050)."
+  ],
+  "The id of a price of the product catalog. Empty: a new price is made from the fields below.": [
+    "O id de um preço do catálogo de produtos. Vazio: um preço novo é criado com os campos abaixo.",
+    "El id de un precio del catálogo de productos. Vacío: se crea un precio nuevo con los campos de abajo."
+  ],
+  "Price": [
+    "Preço",
+    "Precio"
+  ],
+  "Product name": [
+    "Nome do produto",
+    "Nombre del producto"
+  ],
+  "Quantity": [
+    "Quantidade",
+    "Cantidad"
+  ],
+  "An address the buyer is sent to after paying.": [
+    "Um endereço para onde o comprador é levado depois de pagar.",
+    "Una dirección a la que se envía al comprador después de pagar."
+  ],
+  "Afterwards go to": [
+    "Depois ir para",
+    "Después ir a"
+  ],
+  "Customers with an e-mail address, or the latest ones, one item per customer.": [
+    "Clientes com um endereço de e-mail, ou os mais recentes, um item por cliente.",
+    "Clientes con una dirección de correo, o los más recientes, un elemento por cliente."
+  ],
+  "Empty lists the latest customers.": [
+    "Vazio lista os clientes mais recentes.",
+    "Vacío lista los clientes más recientes."
+  ],
+  "One charge, from its id or the id of its payment.": [
+    "Uma cobrança, pelo id dela ou pelo id do seu pagamento.",
+    "Un cargo, por su id o por el id de su pago."
+  ],
+  "The id of a charge (ch_) or of a payment (pi_).": [
+    "O id de uma cobrança (ch_) ou de um pagamento (pi_).",
+    "El id de un cargo (ch_) o de un pago (pi_)."
+  ],
+  "Stripe key": [
+    "Chave do Stripe",
+    "Clave de Stripe"
+  ],
+  "In the Stripe dashboard, under Developers, API keys. A restricted key needs write access to Customers, Prices, Payment Links and Refunds, and read access to Charges and PaymentIntents.": [
+    "No painel do Stripe, em Developers, API keys. Uma chave restrita precisa de acesso de escrita a Customers, Prices, Payment Links e Refunds, e de leitura a Charges e PaymentIntents.",
+    "En el panel de Stripe, en Developers, API keys. Una clave restringida necesita acceso de escritura a Customers, Prices, Payment Links y Refunds, y de lectura a Charges y PaymentIntents."
+  ],
+  "Secret key": [
+    "Chave secreta",
+    "Clave secreta"
+  ],
+  "The latest charges of the account, newest first, one item per charge.": [
+    "As cobranças mais recentes da conta, da mais nova para a mais antiga, um item por cobrança.",
+    "Los cargos más recientes de la cuenta, del más nuevo al más antiguo, un elemento por cargo."
+  ],
+  "List payments": [
+    "Listar pagamentos",
+    "Listar pagos"
+  ],
+  "Only the charges of this customer.": [
+    "Só as cobranças deste cliente.",
+    "Solo los cargos de este cliente."
+  ],
+  "Customer": [
+    "Cliente",
+    "Cliente"
+  ],
+  "In the main unit of the currency. Zero refunds everything.": [
+    "Na unidade principal da moeda. Zero reembolsa tudo.",
+    "En la unidad principal de la moneda. Cero reembolsa todo."
+  ],
+  "Reason": [
+    "Motivo",
+    "Motivo"
+  ],
+  "Asked by the customer": [
+    "Pedido pelo cliente",
+    "Pedido por el cliente"
+  ],
+  "Fraud": [
+    "Fraude",
+    "Fraude"
+  ],
+  "Not given": [
+    "Não informado",
+    "No indicado"
+  ],
+  "Paid twice": [
+    "Pago duas vezes",
+    "Pagado dos veces"
+  ]
+}

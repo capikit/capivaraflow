@@ -16,10 +16,10 @@ import (
 )
 
 // ErrNoSystemd is returned on machines without systemd running, such as a
-// plain container image: there capivaraflow runs in the foreground (capi serve).
+// plain container image: there capivaraflow runs in the foreground (capi server start).
 var ErrNoSystemd = errors.New(`this machine is not running systemd (a container?), so capivaraflow cannot be installed as a service.
 Run it in the foreground instead and let the container runtime restart it:
-  CAPIVARAFLOW_MASTER_KEY_FILE=/path/to/key capi serve --address 0.0.0.0`)
+  CAPIVARAFLOW_MASTER_KEY_FILE=/path/to/key capi server start --address 0.0.0.0`)
 
 // HasSystemd reports whether systemd is the running init (sd_booted).
 func HasSystemd() bool {
@@ -27,7 +27,7 @@ func HasSystemd() bool {
 	return err == nil && fi.IsDir()
 }
 
-// Options are the choices of capivaraflow service install. Address, Port and
+// Options are the choices of capivaraflow server service install. Address, Port and
 // Docker only shape the first config.yaml; PublicPorts is kept once granted.
 type Options struct {
 	Address     string
@@ -59,7 +59,7 @@ func (in *Installer) warn(format string, a ...any) {
 // Install runs every step; self is the running binary, copied into Prefix.
 func (in *Installer) Install(ctx context.Context, self string) error {
 	if os.Geteuid() != 0 {
-		return errors.New("run as root: sudo capi service install")
+		return errors.New("run as root: sudo capi server service install")
 	}
 	if !HasSystemd() {
 		return ErrNoSystemd
@@ -91,7 +91,7 @@ func (in *Installer) Install(ctx context.Context, self string) error {
 		in.warn("could not start capivaraflow-update.path; updates approved in the app will not install: %v", err)
 	}
 	if in.NoStart {
-		in.say("Installed. Start it with: sudo capi service start")
+		in.say("Installed. Start it with: sudo capi server service start")
 		return nil
 	}
 	if err := run(ctx, "systemctl", "enable", "capivaraflow.service"); err != nil {
@@ -125,7 +125,7 @@ func (in *Installer) ensureUser(ctx context.Context) error {
 	if _, err := user.Lookup(in.User); err != nil {
 		in.say("Creating the system user %s", in.User)
 		if err := run(ctx, "useradd", "--system", "--user-group", "--home-dir", in.Home(), "--no-create-home",
-			"--shell", "/usr/sbin/nologin", "--comment", "capi service", in.User); err != nil {
+			"--shell", "/usr/sbin/nologin", "--comment", "capi server service", in.User); err != nil {
 			return err
 		}
 		in.changed = true
@@ -242,12 +242,12 @@ func (in *Installer) writeConfig(ctx context.Context) error {
 		in.changed = true
 	}
 	if out, err := exec.CommandContext(ctx, in.Bin(), "config", "validate", in.Config()).CombinedOutput(); err != nil {
-		in.warn("%s\nfix %s, then: sudo capi service restart", strings.TrimSpace(string(out)), in.Config())
+		in.warn("%s\nfix %s, then: sudo capi server service restart", strings.TrimSpace(string(out)), in.Config())
 	}
 	return nil
 }
 
-// masterKey creates the key once, piped straight from capi keygen into
+// masterKey creates the key once, piped straight from capi server keygen into
 // systemd-creds, so it never touches the disk in clear text.
 func (in *Installer) masterKey(ctx context.Context) (encrypted bool, err error) {
 	if exists(KeyEncrypted) {

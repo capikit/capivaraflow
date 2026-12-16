@@ -49,7 +49,7 @@ domain of its own.
 earlier message of the person (`Agent.SendFrom`): that message and everything after it
 leave the conversation and the new text takes its place. It serves an edited message and
 an answer asked for again (the same text sent anew). Only the conversation goes back:
-what the assistant built stays on the canvas. `capi ctl assistant ask … --replace-last`
+what the assistant built stays on the canvas. `capi assistant ask … --replace-last`
 does it for the last message.
 
 **Calls that never finished.** A turn can stop while a tool waits (the person stops it,
@@ -149,7 +149,7 @@ from the server for llama.cpp and Ollama, and is a safe value for cloud provider
 - **Failures**: if a summary fails, the turn goes on. Small models still have
   `fitHistory`.
 
-On request: the "Summarize conversation" menu item, `capi ctl assistant compact WORKFLOW
+On request: the "Summarize conversation" menu item, `capi assistant compact WORKFLOW
 [--focus TEXT]` or `POST /conversation/compact {focus, providerId, model}`. This
 summarises whatever the size, with an optional focus on what to keep in detail. External
 agents (Codex, OpenCode) keep their own conversation and are not summarised.
@@ -198,7 +198,7 @@ gives the numbers, marks where the automatic summary starts and has "Summarize
 conversation". It reads `GET /conversation/context?providerId=&model=` (`used`,
 `window`, `compactAt`, `small`). That route estimates the next call with the same measure
 that starts automatic summaries, so the meter and the trigger always agree.
-`capi ctl assistant WORKFLOW` prints the same line.
+`capi assistant WORKFLOW` prints the same line.
 
 The model menu lists each provider's models (`GET /providers/{id}/models`). The choice
 goes with every message (`providerId`, `model`), so a conversation can switch models

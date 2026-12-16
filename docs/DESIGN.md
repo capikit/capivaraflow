@@ -52,10 +52,10 @@ automação que roda sozinha (cron, webhook, eventos).
 
 | Comando | Função |
 |---|---|
-| `capi serve` | Tudo em um processo: API, UI, scheduler e workers (padrão) |
+| `capi server start` | Tudo em um processo: API, UI, scheduler e workers (padrão) |
 | `capivaraflow worker` | Só executa a fila. Para escala horizontal futura com Postgres/MySQL |
-| `capi migrate [up\|down\|status]` | Gerencia as migrations |
-| `capi user create --admin` | Cria o primeiro usuário pela linha de comando |
+| `capi server migrate [up\|down\|status]` | Gerencia as migrations |
+| `capi server users create --admin` | Cria o primeiro usuário pela linha de comando |
 | `capi version` | Mostra a versão |
 
 O parsing dos subcomandos usa a biblioteca padrão (`flag`), sem framework de CLI.
@@ -360,7 +360,7 @@ Só versões **publicadas** são ativadas pelos triggers automáticos.
 - A chave mestra vem só de `CAPIVARAFLOW_MASTER_KEY` ou `CAPIVARAFLOW_MASTER_KEY_FILE` (secrets do
   Docker/Kubernetes); nunca é gerada nem gravada pelo capivaraflow. Sem ela o servidor não sobe;
   com a chave errada, também não (erro claro na partida).
-- `capi keygen` gera uma chave; `capi rotate-master-key` recifra só as chaves de
+- `capi server keygen` gera uma chave; `capi server rotate-master-key` recifra só as chaves de
   dados com uma chave mestra nova.
 - Credenciais são escopadas por workspace e podem ser compartilhadas com usuários
   específicos.
@@ -481,7 +481,7 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 ## 14. Configuração e observabilidade
 
 - **Configuração:** **viper**: flags > variáveis `CAPIVARAFLOW_*` > `capivaraflow.yaml` > padrões
-  (exemplo em `capivaraflow.example.yaml`; `capi config` mostra o efetivo). CLI com **cobra**
+  (exemplo em `capivaraflow.example.yaml`; `capi server config` mostra o efetivo). CLI com **cobra**
   (`serve`, `migrate [status]`, `user create`, `config`, `version`, `completion`).
   Endereço padrão: `127.0.0.1:7731`.
 - **Logs:** `log/slog` (texto em dev, JSON em produção).

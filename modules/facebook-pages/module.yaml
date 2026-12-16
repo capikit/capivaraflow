@@ -1,0 +1,108 @@
+module: facebook-pages
+version: 1.0.0
+name: Facebook Pages
+description: Posts and comments of a Facebook page.
+product: Facebook Pages
+icon: users
+license: Apache-2.0
+hosts: [graph.facebook.com]
+credentials:
+  - name: page
+    displayName: Facebook page
+    fields:
+      - {name: token, label: Page access token, type: string, secret: true, required: true, description: 'A token of the page itself, made from a long-lived user token so it does not end, with pages_manage_posts, pages_read_engagement, pages_read_user_engagement and pages_manage_engagement.'}
+      - {name: pageId, label: Page ID, type: string, required: true, description: 'The number of the page, shown under About, in Page transparency.'}
+nodes:
+  - type: publishPost
+    displayName: Publish a post
+    description: Publishes a text post on the page, now or at a later time, with an optional link.
+    category: communication
+    risk: write
+    credential: page
+    params:
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: link, label: Link, type: string, placeholder: "https://…"}
+      - {name: scheduleAt, label: Publish at, type: string, placeholder: "2027-01-05T15:00:00Z", description: 'A date and time from 10 minutes to 30 days ahead; empty publishes now.'}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(credential.pageId).trim()) }}/feed"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body:
+        message: "{{ params.text }}"
+        link: "{{ params.link }}"
+        published: "{{ params.scheduleAt ? false : '' }}"
+        scheduled_publish_time: "{{ params.scheduleAt ? Math.floor(new Date(params.scheduleAt).getTime() / 1000) : '' }}"
+      output: "{{ ({ id: response.body.id, scheduled: !!params.scheduleAt }) }}"
+    agentHints: 'Output is {id, scheduled}. The id has the form pageId_postId and is what the comment steps take.'
+  - type: listPosts
+    displayName: List posts
+    description: The latest posts of the page, newest first, one item per post.
+    category: communication
+    risk: read
+    credential: page
+    params:
+      - {name: limit, label: At most, type: number, default: 25, description: Up to 100.}
+    request:
+      method: GET
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(credential.pageId).trim()) }}/feed"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query:
+        fields: "id,message,created_time,permalink_url"
+        limit: "{{ Math.max(1, Math.min(Number(params.limit) || 25, 100)) }}"
+      output: >-
+        {{ (response.body.data || []).map(p => ({ id: p.id, text: p.message || '', url: p.permalink_url || '',
+        publishedAt: String(p.created_time || '').replace(/\+0000$/, 'Z') })) }}
+    agentHints: 'Each item is {id, text, url, publishedAt}.'
+  - type: listComments
+    displayName: List a post's comments
+    description: The comments on a post of the page, one item per comment.
+    category: communication
+    risk: read
+    credential: page
+    params:
+      - {name: post, label: Post, type: string, required: true, description: The id of a post of the page.}
+      - {name: replies, label: Include replies to comments, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 25, description: Up to 100.}
+    request:
+      method: GET
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.post).trim()) }}/comments"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query:
+        fields: "id,message,from,created_time,like_count,comment_count,parent"
+        filter: "{{ params.replies ? 'stream' : 'toplevel' }}"
+        limit: "{{ Math.max(1, Math.min(Number(params.limit) || 25, 100)) }}"
+      output: >-
+        {{ (response.body.data || []).map(c => ({ id: c.id, text: c.message || '', author: (c.from || {}).name || '', authorId: (c.from || {}).id || '',
+        writtenAt: String(c.created_time || '').replace(/\+0000$/, 'Z'), likes: Number(c.like_count || 0), replies: Number(c.comment_count || 0),
+        replyTo: (c.parent || {}).id || '' })) }}
+    agentHints: 'Each item is {id, text, author, authorId, writtenAt, likes, replies (how many answers it has), replyTo (the comment it answers, or empty)}.'
+  - type: replyComment
+    displayName: Reply to a comment
+    description: Answers a comment as the page; with the id of a post it comments on the post.
+    category: communication
+    risk: write
+    credential: page
+    params:
+      - {name: comment, label: Comment, type: string, required: true, description: The id of a comment or of a post.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.comment).trim()) }}/comments"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {message: "{{ params.text }}"}
+      output: "{{ ({ id: response.body.id }) }}"
+    agentHints: 'Output is {id} of the new comment.'
+  - type: deletePost
+    displayName: Delete a post
+    description: Deletes a post of the page.
+    category: communication
+    risk: destructive
+    credential: page
+    params:
+      - {name: post, label: Post, type: string, required: true, description: The id of a post of the page.}
+    request:
+      method: DELETE
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.post).trim()) }}"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      output: "{{ ({ id: String(params.post).trim(), deleted: !!response.body.success }) }}"
+    agentHints: 'Output is {id, deleted}.'

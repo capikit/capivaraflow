@@ -104,7 +104,7 @@ func (c *cli) updateCmd() *cobra.Command {
 			}
 			fmt.Printf("installed: %s\nlatest:    %s (%s)\n", app.Version, r.Version, r.URL)
 			if update.Valid(app.Version) && update.Compare(r.Version, app.Version) > 0 {
-				fmt.Println("A new release is available: capi update --install latest")
+				fmt.Println("A new release is available: capi server update --install latest")
 			}
 			return nil
 		},

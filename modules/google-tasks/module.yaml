@@ -1,0 +1,73 @@
+module: google-tasks
+version: 1.0.0
+name: Google Tasks
+description: Lists and tasks of Google Tasks.
+product: Google Tasks
+icon: clipboard-list
+license: Apache-2.0
+hosts: [tasks.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Tasks account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/tasks"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Google Tasks API and create an OAuth client of type Web application.
+nodes:
+  - type: listLists
+    displayName: List task lists
+    description: The task lists of the account, one item per list.
+    category: data
+    risk: read
+    credential: account
+    script: tasks.js
+    agentHints: 'Each item is {id, name, changedAt}.'
+  - type: listTasks
+    displayName: List tasks
+    description: The tasks of a list, one item per task.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: Its id; empty is the main list of the account.}
+      - {name: done, label: Bring the done ones too, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: tasks.js
+    agentHints: 'Each item is {id, list, title, notes, done, due (a date such as 2027-01-05, or empty), completedAt, changedAt, parent, url}. List task lists gives the ids of the lists.'
+  - type: createTask
+    displayName: Create a task
+    description: Adds a task to a list.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: Its id; empty is the main list of the account.}
+      - {name: title, label: Title, type: string, required: true}
+      - {name: notes, label: Notes, type: string, multiline: true}
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05", description: A date.}
+    script: tasks.js
+    agentHints: 'Output is {id, list, title, notes, done, due, completedAt, changedAt, parent, url}. The service keeps only the date of due, not a time of day.'
+  - type: completeTask
+    displayName: Complete a task
+    description: Marks a task as done.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: Its id; empty is the main list of the account.}
+      - {name: task, label: Task, type: string, required: true, description: Its id.}
+    script: tasks.js
+    agentHints: 'Output is the task, with done true.'
+  - type: deleteTask
+    displayName: Delete a task
+    description: Removes a task from a list for good.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: Its id; empty is the main list of the account.}
+      - {name: task, label: Task, type: string, required: true, description: Its id.}
+    script: tasks.js
+    agentHints: 'Output is {id, list, deleted}.'

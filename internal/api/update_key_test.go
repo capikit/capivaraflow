@@ -11,7 +11,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// An administrator's key of capi ctl may ask for an update; a read-only key
+// An administrator's key of capi may ask for an update; a read-only key
 // and someone who is not an administrator may not.
 func TestUpdateAskedWithAKey(t *testing.T) {
 	f := ctlServer(t)

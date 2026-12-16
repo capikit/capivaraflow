@@ -180,6 +180,18 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					continue
 				}
 				jobs++
+			case "trigger.email":
+				minutes := numParam(n.Params, "minutes", 2)
+				if minutes < 1 {
+					minutes = 1
+				}
+				aw, n := aw, n
+				if _, err := c.AddFunc(fmt.Sprintf("@every %dm", int(minutes)), func() { s.pollEmail(aw, n) }); err != nil {
+					s.log.Warn("invalid mailbox interval", "workflow", aw.Workflow.ID, "error", err)
+					continue
+				}
+				go s.pollEmail(aw, n) // note where the folder is now, without waiting a whole interval
+				jobs++
 			case "trigger.feed":
 				minutes := numParam(n.Params, "minutes", 15)
 				if minutes < 1 {

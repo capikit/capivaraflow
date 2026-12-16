@@ -16,7 +16,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// CtlFileName is the file in data_dir that lets capi ctl on this machine
+// CtlFileName is the file in data_dir that lets capi on this machine
 // work without logging in, like k3s.yaml: the server's address and an API
 // key of its first administrator, readable by the server's user only.
 const CtlFileName = "ctl.yaml"
@@ -103,7 +103,7 @@ func (a *App) writeCtlFile(ctx context.Context, https bool) (bool, error) {
 	if err := saveCtlFile(file, s); err != nil {
 		return false, err
 	}
-	a.Log.Info("capi ctl on this machine uses " + file + " (copy it to ~/.config/capivaraflow/ctl.yaml elsewhere)")
+	a.Log.Info("capi on this machine uses " + file + " (copy it to ~/.config/capivaraflow/ctl.yaml elsewhere)")
 	return true, nil
 }
 
@@ -112,7 +112,7 @@ func saveCtlFile(file string, s ctl.Settings) error {
 	if err != nil {
 		return err
 	}
-	head := []byte("# capi ctl login for this server, written by capivaraflow (ctl_file).\n" +
+	head := []byte("# capi auth login for this server, written by capivaraflow (ctl_file).\n" +
 		"# Anyone who reads it acts as an administrator: keep it private.\n" +
 		"# On another machine: copy it to ~/.config/capivaraflow/ctl.yaml and change server.\n")
 	tmp := file + ".tmp"

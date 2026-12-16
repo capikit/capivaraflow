@@ -1,0 +1,83 @@
+module: zendesk
+version: 1.0.0
+name: Zendesk
+description: Support tickets of a Zendesk account.
+product: Zendesk
+icon: message-square
+license: Apache-2.0
+hosts: ["*.zendesk.com"]
+credentials:
+  - name: account
+    displayName: Zendesk account
+    fields:
+      - {name: subdomain, label: Subdomain, type: string, required: true, placeholder: acme, description: 'The name before .zendesk.com in the address of your Zendesk.'}
+      - {name: email, label: E-mail, type: string, required: true, description: The e-mail of the agent or administrator the token acts as.}
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'Created in the Admin Center, under Apps and integrations, Zendesk API. It acts with the permissions of that person.'}
+nodes:
+  - type: search
+    displayName: Find tickets
+    description: The tickets that match a search, most recently changed first.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Search, type: string, placeholder: 'status:open priority:high', description: 'Words, or conditions in Zendesk''s search syntax (status:open, requester:ana@example.test); empty lists every ticket.'}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: zendesk.js
+    agentHints: 'Each item is {id, subject, description, status, priority, type, tags, requester, assignee, url, createdAt, updatedAt}. requester and assignee are ids of people. query uses the search syntax: status:open, status<solved, tags:vip, created>2027-01-01.'
+  - type: getTicket
+    displayName: Read a ticket
+    description: One ticket with its first message.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: ticket, label: Ticket, type: string, required: true, description: Its number or address.}
+    script: zendesk.js
+    agentHints: 'Output is {id, subject, description, status, priority, type, tags, requester, assignee, url, createdAt, updatedAt}.'
+  - type: createTicket
+    displayName: Create a ticket
+    description: Opens a ticket in the name of a person.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: subject, label: Subject, type: string, required: true}
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: The first message of the ticket.}
+      - {name: requesterEmail, label: E-mail of the requester, type: string, description: Empty opens the ticket in the name of the connection's person.}
+      - {name: requesterName, label: Name of the requester, type: string, description: Used when the e-mail is of someone Zendesk does not know yet.}
+      - name: priority
+        label: Priority
+        type: options
+        default: none
+        options: [{value: none, label: None}, {value: low, label: Low}, {value: normal, label: Normal}, {value: high, label: High}, {value: urgent, label: Urgent}]
+      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+    script: zendesk.js
+    agentHints: 'Output is {id, subject, status, url}.'
+  - type: comment
+    displayName: Comment on a ticket
+    description: Adds a public reply or an internal note to a ticket.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: ticket, label: Ticket, type: string, required: true, description: Its number or address.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: public, label: Visible to the requester, type: boolean, default: true, description: Off writes an internal note that only agents see.}
+    script: zendesk.js
+    agentHints: 'Output is {id, subject, status, url}. A public comment is sent to the requester by e-mail.'
+  - type: setStatus
+    displayName: Change the status of a ticket
+    description: Sets a ticket as open, pending, on hold or solved.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: ticket, label: Ticket, type: string, required: true, description: Its number or address.}
+      - name: status
+        label: Status
+        type: options
+        default: solved
+        options: [{value: open, label: Open}, {value: pending, label: Pending}, {value: hold, label: On hold}, {value: solved, label: Solved}]
+    script: zendesk.js
+    agentHints: 'Output is {id, subject, status, url}. A solved ticket needs an assignee; Zendesk refuses it otherwise.'

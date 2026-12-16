@@ -27,19 +27,19 @@ func serviceCmd() *cobra.Command {
 that folder, plus the systemd units, the master key in /etc/credstore.encrypted and
 the link /usr/local/bin/capi. "uninstall --purge" removes all of it.
 
-A machine that only uses capi ctl needs none of this. Without systemd (a plain
-container image), run capi serve in the foreground instead.`,
+A machine that only uses capi needs none of this. Without systemd (a plain
+container image), run capi server start in the foreground instead.`,
 	}
 	var o service.Options
 	install := &cobra.Command{
 		Use:   "install",
 		Short: "Install or upgrade the service (idempotent)",
-		Long: `Copies this binary to /opt/capivaraflow/bin, creates the capivaraflow user, writes
+		Long: `Copies this binary to /opt/capivaraflow/bin, creates the capivaraflow server users, writes
 config.yaml and capivaraflow.env once, creates the master key (encrypted by systemd-creds),
 writes the systemd units and starts capivaraflow. Run it again after replacing the binary:
 it changes only what differs and restarts capivaraflow only then.`,
-		Example: `  sudo capi service install
-  sudo capi service install --address 0.0.0.0 --port 8000 --public-ports`,
+		Example: `  sudo capi server service install
+  sudo capi server service install --address 0.0.0.0 --port 8000 --public-ports`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			self, err := os.Executable()
@@ -59,15 +59,15 @@ it changes only what differs and restarts capivaraflow only then.`,
 			}
 			base := l.Endpoint(cmd.Context())
 			if !service.Healthy(cmd.Context(), base, 30*time.Second) {
-				return errors.New("capivaraflow did not answer yet; see: capivaraflow service logs")
+				return errors.New("capivaraflow did not answer yet; see: capivaraflow server service logs")
 			}
 			fmt.Printf(`==> capivaraflow is running: %s
     On a fresh install, open it to create the first administrator.
 
     Settings:  %s
     Secrets:   %s
-    After editing either:  sudo capi config validate && sudo capi service restart
-    Logs:      capi service logs -f
+    After editing either:  sudo capi server config validate && sudo capi server service restart
+    Logs:      capi server service logs -f
 
     Back up %s and the master key; without the key the data cannot be read.
 `, base, l.Config(), l.EnvFile(), l.Data())
@@ -105,14 +105,14 @@ it changes only what differs and restarts capivaraflow only then.`,
 			return l.Uninstall(cmd.Context(), purge, cmd.OutOrStdout())
 		},
 	}
-	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capivaraflow user")
+	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capivaraflow server users")
 	uninstall.Flags().BoolVar(&yes, "yes", false, "do not ask before --purge")
 
 	simple := func(use, short string, args ...string) *cobra.Command {
 		return &cobra.Command{Use: use, Short: short, Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				if !l.Installed() {
-					return errors.New("the service is not installed: sudo capi service install")
+					return errors.New("the service is not installed: sudo capi server service install")
 				}
 				return service.Systemctl(cmd.Context(), args...)
 			}}
@@ -123,7 +123,7 @@ it changes only what differs and restarts capivaraflow only then.`,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !l.Installed() {
-				fmt.Println("The service is not installed (sudo capi service install).")
+				fmt.Println("The service is not installed (sudo capi server service install).")
 				return nil
 			}
 			_ = service.Systemctl(cmd.Context(), "status", "--no-pager", "--lines=0")

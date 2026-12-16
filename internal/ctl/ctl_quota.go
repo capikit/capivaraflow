@@ -45,9 +45,9 @@ every application and job needs that limit.
 Instance administrators set it with the flags; 0 removes a cap and --clear
 removes them all. Lowering a quota below what is in use stops nothing: changes
 that would use more are refused until the workspace is back under it.`,
-		Example: `  capi ctl workspaces quota
-  capi ctl workspaces quota --memory 4096 --cpus 4 --replicas 10
-  capi ctl workspaces quota --clear`,
+		Example: `  capi workspace quota
+  capi workspace quota --memory 4096 --cpus 4 --replicas 10
+  capi workspace quota --clear`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

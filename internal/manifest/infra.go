@@ -421,7 +421,7 @@ func ExportImage(b domain.ImageBuild) ([]byte, error) {
 const InfraReference = `INFRASTRUCTURE FILES
 
 Applications, routes and jobs can be kept as YAML files and applied with
-"capi ctl apply -f FILE" (also the MCP apply tool). Applying the same file
+"capi apply -f FILE" (also the MCP apply tool). Applying the same file
 again changes nothing; a changed file updates the resource in place. The first
 key names the kind and the resource (lowercase letters, digits and dashes).
 

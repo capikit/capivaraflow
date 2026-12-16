@@ -1,0 +1,32 @@
+{
+  "sendEmail": {
+    "params": {"to": "ana@example.test, bia@example.test", "fromEmail": "shop@example.test", "fromName": "Shop", "subject": "Your order", "text": "It is on its way."},
+    "answers": [{"messageId": "<m1@example.test>"}],
+    "sent": ["POST https://api.brevo.com/v3/smtp/email", "\"textContent\":\"It is on its way.\"", "\"sender\":{\"email\":\"shop@example.test\",\"name\":\"Shop\"}"],
+    "expect": [{"messageId": "<m1@example.test>", "to": ["ana@example.test", "bia@example.test"]}]
+  },
+  "upsertContact": {
+    "params": {"email": "ana@example.test", "firstName": "Ana", "lists": "3, 7"},
+    "answers": [{"id": 42}],
+    "sent": ["POST https://api.brevo.com/v3/contacts", "\"FIRSTNAME\":\"Ana\"", "\"listIds\":[3,7]", "\"updateEnabled\":true"],
+    "expect": [{"email": "ana@example.test", "id": 42, "created": true}]
+  },
+  "getContact": {
+    "params": {"email": "ana@example.test"},
+    "answers": [{"id": 42, "email": "ana@example.test", "attributes": {"FIRSTNAME": "Ana"}, "listIds": [3], "emailBlacklisted": false, "createdAt": "2027-01-01T00:00:00Z", "modifiedAt": "2027-01-02T00:00:00Z"}],
+    "sent": ["GET https://api.brevo.com/v3/contacts/ana%40example.test"],
+    "expect": [{"id": 42, "email": "ana@example.test", "firstName": "Ana", "lastName": "", "attributes": {"FIRSTNAME": "Ana"}, "lists": [3], "blocked": false, "createdAt": "2027-01-01T00:00:00Z", "changedAt": "2027-01-02T00:00:00Z"}]
+  },
+  "addToList": {
+    "params": {"list": "#7", "emails": "ana@example.test; bia@example.test"},
+    "answers": [{"contacts": {"success": ["ana@example.test"], "failure": ["bia@example.test"]}}],
+    "sent": ["POST https://api.brevo.com/v3/contacts/lists/7/contacts/add"],
+    "expect": [{"list": 7, "added": ["ana@example.test"], "failed": ["bia@example.test"]}]
+  },
+  "listLists": {
+    "params": {"limit": 10},
+    "answers": [{"lists": [{"id": 7, "name": "Clients", "uniqueSubscribers": 120, "folderId": 1}]}],
+    "sent": ["GET https://api.brevo.com/v3/contacts/lists"],
+    "expect": [{"id": 7, "name": "Clients", "contacts": 120, "folderId": 1}]
+  }
+}

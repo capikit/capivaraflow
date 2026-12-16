@@ -5,7 +5,7 @@
 // Files directly in the folder go to the oldest workspace; files in a
 // subfolder go to the workspace with that name (or id). A file may hold
 // several documents separated by ---. Each document is applied the way
-// capi ctl apply does it, through the server's own REST API, acting as
+// capi apply does it, through the server's own REST API, acting as
 // the workspace's owner (the audit log says via "manifests"); workflows are
 // also published, so their triggers run. Deleting a file deletes nothing,
 // as in k3s: remove the resource itself.
