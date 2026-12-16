@@ -15,11 +15,29 @@ type secretsKey struct{}
 // workspace's connections. Only they may make an application or a job read
 // a connection it did not read before: a container someone controls can
 // reveal any value it is given, so this is as sensitive as seeing the
-// connection. Without the mark (editors, the assistant) existing
-// references may be kept but none added.
+// connection. Without the mark (editors) existing references may be kept
+// but none added. The assistant asks: it adds one only when an owner or
+// admin approves that very change (agent.applyInfra).
 func AllowSecrets(ctx context.Context) context.Context {
 	return context.WithValue(ctx, secretsKey{}, true)
 }
+
+// SecretsNeeded is the refusal of a change that makes an application or a
+// job read connections it did not read, asked without the permission. It
+// names them so that whoever has the permission can be asked (the assistant
+// does: see agent.applyInfra).
+type SecretsNeeded struct{ Connections []string }
+
+func (e *SecretsNeeded) Error() string {
+	return fmt.Sprintf("reading the connection %s needs the permission to manage connections (an owner or admin of the workspace)",
+		strings.Join(e.Connections, ", "))
+}
+
+// Unwrap keeps it a validation error for the API and the CLI.
+func (e *SecretsNeeded) Unwrap() error { return domain.Invalid("secrets", e.Error()) }
+
+// SecretsAllowed reports whether ctx carries that mark.
+func SecretsAllowed(ctx context.Context) bool { return secretsAllowed(ctx) }
 
 func secretsAllowed(ctx context.Context) bool {
 	ok, _ := ctx.Value(secretsKey{}).(bool)
@@ -40,8 +58,7 @@ func (m *Manager) checkSecrets(ctx context.Context, ws string, before, after []s
 		}
 	}
 	if len(added) > 0 && !secretsAllowed(ctx) {
-		return domain.Invalid("secrets", fmt.Sprintf("reading the connection %s needs the permission to manage connections (an owner or admin of the workspace)",
-			strings.Join(added, ", ")))
+		return &SecretsNeeded{Connections: added}
 	}
 	if len(after) == 0 {
 		return nil

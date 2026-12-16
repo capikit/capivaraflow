@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -323,6 +324,34 @@ func (c *nodeContext) Docker() (*docker.Client, error) {
 }
 
 func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }
+
+// Dial reaches an application of the workspace by its name, through the
+// orchestrator (the server itself is not in the containers' network, where
+// that name resolves), and any other host directly.
+func (c *nodeContext) Dial(ctx context.Context, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if d, ok := c.eng.opts.Services.(interface {
+		DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error)
+	}); ok && appName(host) {
+		if _, err := c.eng.opts.Services.Get(ctx, c.ex.WorkspaceID, host); err == nil {
+			n, err := strconv.Atoi(port)
+			if err != nil {
+				return nil, fmt.Errorf("port %q of %s is not a number", port, host)
+			}
+			return d.DialService(ctx, c.ex.WorkspaceID, host, n)
+		}
+	}
+	return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", addr)
+}
+
+// appName reports whether host could be an application's name: a single
+// label that is not an address of this machine.
+func appName(host string) bool {
+	return host != "" && host != "localhost" && !strings.Contains(host, ".") && net.ParseIP(host) == nil
+}
 
 func (c *nodeContext) Tables() (*userdata.Store, error) {
 	if c.eng.opts.UserData == nil {

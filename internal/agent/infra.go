@@ -76,6 +76,30 @@ func (r *run) approveInfra(summary string, diff []string) error {
 	return nil
 }
 
+// approveSecrets asks about a change that gives containers the values of
+// connections, whatever the mode, and takes only the yes of someone who may
+// manage the workspace's connections.
+func (r *run) approveSecrets(summary string, diff, connections []string) error {
+	names := strings.Join(connections, ", ")
+	ans, err := r.ask("infra", map[string]any{"diff": diff, "connections": connections,
+		"summary": summary + ". Its containers will read the connection " + names + " (only an owner or admin of the workspace can approve this)"})
+	if err != nil {
+		return err
+	}
+	if !ans.Approved {
+		msg := "The user did not allow this change."
+		if ans.Message != "" {
+			msg += " Their feedback: " + ans.Message
+		}
+		return errors.New(msg)
+	}
+	if !ans.ManagesConnections {
+		return errors.New("The person who approved may not manage the workspace's connections, so the containers cannot read " + names +
+			". Tell the user an owner or admin of the workspace has to approve this change, and stop here.")
+	}
+	return nil
+}
+
 func (r *run) applyInfra(in map[string]any) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
@@ -90,7 +114,17 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	} else if kind != "application" && kind != "route" && kind != "job" && kind != "image" {
 		return nil, fmt.Errorf("apply_infra takes application, route, job or image files, not %s", kind)
 	}
-	check, err := i.Apply(r.ctx, r.wsID, r.user.ID, data, true)
+	// A change that makes a container read a connection is as sensitive as
+	// seeing the connection: the assistant may not decide it. It is always
+	// shown to a person, auto mode included, and only an owner or admin of
+	// the workspace can approve it.
+	ctx := r.ctx
+	check, err := i.Apply(ctx, r.wsID, r.user.ID, data, true)
+	var need *infra.SecretsNeeded
+	if errors.As(err, &need) {
+		ctx = infra.AllowSecrets(ctx)
+		check, err = i.Apply(ctx, r.wsID, r.user.ID, data, true)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -105,10 +139,15 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := r.approveInfra(check.Message, lineDiff(string(before), string(after))); err != nil {
+	diff := lineDiff(string(before), string(after))
+	if need != nil {
+		if err := r.approveSecrets(check.Message, diff, need.Connections); err != nil {
+			return nil, err
+		}
+	} else if err := r.approveInfra(check.Message, diff); err != nil {
 		return nil, err
 	}
-	actx := domain.WithRevisionInfo(r.ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
+	actx := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
 	res, err := i.Apply(actx, r.wsID, r.user.ID, data, false)
 	if err != nil {
 		return nil, err

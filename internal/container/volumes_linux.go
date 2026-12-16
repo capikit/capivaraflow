@@ -67,7 +67,9 @@ func (n *Native) RemoveVolume(ctx context.Context, name string) error {
 		}
 	}
 	n.mu.Unlock()
-	return os.RemoveAll(path)
+	// A container user other than root (a database's own) owns files here:
+	// only root of the containers' namespace may remove them.
+	return n.removeTree(path)
 }
 
 // OpenVolumeFile opens a file inside a named volume. os.OpenInRoot keeps the

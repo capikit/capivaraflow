@@ -8,6 +8,7 @@ import (
 	"capivaraflow/internal/userdata"
 	"context"
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 	"sync"
@@ -213,6 +214,11 @@ type Context interface {
 	// ClaimVolumes records volume names as this workspace's before a step
 	// mounts them; a name another workspace owns is refused.
 	ClaimVolumes(names []string) error
+	// Dial opens a TCP connection to host:port for a step. A host that is
+	// the name of one of the workspace's applications reaches its container
+	// (no published port needed), as that name does between containers of
+	// the private network; any other host is dialled as usual.
+	Dial(ctx context.Context, addr string) (net.Conn, error)
 	// Tables returns the workspace's own data (tables of rows), kept apart
 	// from capivaraflow's database.
 	Tables() (*userdata.Store, error)

@@ -572,6 +572,8 @@ func (s *Server) resolveInteraction(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	role, _ := r.Context().Value(ctxRole).(domain.Role)
+	in.ManagesConnections = role.Can(domain.ActManageCreds)
 	if err := s.Agent.Resolve(wsID(r), chi.URLParam(r, "iid"), in); err != nil {
 		s.fail(w, r, err)
 		return

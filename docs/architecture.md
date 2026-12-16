@@ -701,7 +701,11 @@ ConfigMap/Secret volumes and Docker's `/run/secrets`, reduced:
   would; applications without configuration keep their old hash.
 - `infra.Manager` checks every reference when saving (the connection exists, is
   unique by name, has the field) and refuses new references unless the caller may
-  manage connections (`infra.AllowSecrets`, set by the API for owners and admins).
+  manage connections (`infra.AllowSecrets`, set by the API for owners and admins). The
+  refusal is an `infra.SecretsNeeded` naming the connections: the assistant's
+  `apply_infra` then asks a person whatever the mode, and applies the change only when
+  the one who approved may manage connections (`Answer.ManagesConnections`, set by the
+  API from their role).
 - Table `credential_refs` records which application or job reads which connection
   (kept by `store.SaveService`/`SaveJob` and the deletes), so a connection in use
   cannot be deleted or renamed. It also holds the optional `registry` connection
@@ -940,7 +944,12 @@ database capivaraflow itself uses. The file holds its own table definitions
 
 The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connections
 by the `postgres.query` and `mysql.query` steps; they have nothing to do with
-capivaraflow's database either.
+capivaraflow's database either. Both dial through `nodes.Context.Dial`: a host that is
+the name of an application of the workspace (a database in a container) is reached
+through `Orchestrator.DialService`, on the container's own port, so nothing needs
+publishing on the server; any other host is dialled as usual. One connection can
+then serve both sides: its password goes to the container
+(`POSTGRES_PASSWORD: { secret: NAME, key: password }`) and the SQL steps use it.
 
 ## Apps
 

@@ -36,7 +36,7 @@ func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 				Description: "In order: the first is " + strings.SplitN(placeholder, ",", 2)[0] + "."},
 			{Name: "timeout", Label: "Timeout (seconds)", Type: nodes.TNumber, Default: 30, NoExpr: true},
 		},
-		AgentHints: `Runs once per input item. A query that returns rows outputs one item per row (at most 5000); other statements output {"affected": n}. Use parameters (` + placeholder + `) with expressions for values. Set kind "write" for INSERT/UPDATE/DELETE/DDL. For data that only capivaraflow uses, prefer the built-in tables (table.*).`,
+		AgentHints: `Runs once per input item. A query that returns rows outputs one item per row (at most 5000); other statements output {"affected": n}. Use parameters (` + placeholder + `) with expressions for values. Set kind "write" for INSERT/UPDATE/DELETE/DDL. For data that only capivaraflow uses, prefer the built-in tables (table.*). The connection's host may be the name of an application of this workspace (a database in a container): it is reached by that name on the container's own port, with no published port.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		_, cred, err := c.Credential()
 		if err != nil {
@@ -46,6 +46,7 @@ func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 			return nil, fmt.Errorf("choose a %s connection", product)
 		}
 		db, err := openSQL(credType, cred)
+		dial := c.Dial
 		if err != nil {
 			return nil, err
 		}
@@ -62,7 +63,7 @@ func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 			for k, p := range list {
 				args[k] = p["value"]
 			}
-			ctx, cancel := context.WithTimeout(c.Ctx(), timeout)
+			ctx, cancel := context.WithTimeout(context.WithValue(c.Ctx(), sqlDialKey{}, dial), timeout)
 			defer cancel()
 			return runSQL(ctx, db, query, args, readOnly)
 		})
@@ -72,6 +73,22 @@ func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
 		return nodes.Main(out), nil
 	})
 }
+
+// The step's own dialler (nodes.Context.Dial) travels in the query's
+// context: both drivers dial through it, so a connection whose host is the
+// name of an application of the workspace reaches that container.
+type sqlDialKey struct{}
+
+func sqlDial(ctx context.Context, addr string) (net.Conn, error) {
+	if dial, ok := ctx.Value(sqlDialKey{}).(func(context.Context, string) (net.Conn, error)); ok && dial != nil {
+		return dial(ctx, addr)
+	}
+	return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", addr)
+}
+
+const mysqlNet = "capivaraflow"
+
+func init() { mysql.RegisterDialContext(mysqlNet, sqlDial) }
 
 func openSQL(credType string, cred map[string]any) (*sql.DB, error) {
 	host := strings.TrimSpace(str(cred["host"]))
@@ -88,6 +105,9 @@ func openSQL(credType string, cred map[string]any) (*sql.DB, error) {
 			pgdriver.WithAddr(net.JoinHostPort(host, port)), pgdriver.WithUser(str(cred["user"])),
 			pgdriver.WithPassword(str(cred["password"])), pgdriver.WithDatabase(str(cred["database"])),
 			pgdriver.WithApplicationName("capivaraflow"), pgdriver.WithTimeout(15 * time.Second),
+			func(c *pgdriver.Config) {
+				c.Dialer = func(ctx context.Context, _, addr string) (net.Conn, error) { return sqlDial(ctx, addr) }
+			},
 		}
 		if b, _ := strconv.ParseBool(fmt.Sprint(cred["insecure"])); b {
 			opts = append(opts, pgdriver.WithInsecure(true))
@@ -100,7 +120,7 @@ func openSQL(credType string, cred map[string]any) (*sql.DB, error) {
 			port = "3306"
 		}
 		cfg := mysql.NewConfig()
-		cfg.Net, cfg.Addr = "tcp", net.JoinHostPort(host, port)
+		cfg.Net, cfg.Addr = mysqlNet, net.JoinHostPort(host, port)
 		cfg.User, cfg.Passwd, cfg.DBName = str(cred["user"]), str(cred["password"]), str(cred["database"])
 		cfg.ParseTime, cfg.Timeout = true, 15*time.Second
 		if b, _ := strconv.ParseBool(fmt.Sprint(cred["tls"])); b {

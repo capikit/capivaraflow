@@ -302,8 +302,10 @@ files:
   the API and the audit log hold only names.
 - Editing the connection, or the env and files, replaces the application's copies one
   by one (jobs use the new value on their next run).
-- Only owners and admins (who manage connections) can add a reference; editors and the
-  assistant can change an application that keeps its references. A connection in use
+- Only owners and admins (who manage connections) can add a reference; editors can
+  change an application that keeps its references. The assistant may propose a new
+  reference: the change is always shown to a person (auto mode included) and only an
+  owner's or admin's approval applies it. A connection in use
   cannot be deleted or renamed.
 - At most 64 files and 1 MB of text together; use a volume for more.
 

@@ -68,6 +68,10 @@ type Answer struct {
 	Approved bool           `json:"approved"`
 	Answers  map[string]any `json:"answers,omitempty"`
 	Message  string         `json:"message,omitempty"`
+	// ManagesConnections says the person who answered may manage the
+	// workspace's connections. Set by the server from their role, never read
+	// from the request.
+	ManagesConnections bool `json:"-"`
 }
 
 type interaction struct {

@@ -571,6 +571,15 @@ CONFIGURATION AND SECRETS (applications and jobs)
   copies one by one. Only workspace owners and admins (who manage
   connections) can add a reference; a connection in use cannot be deleted or
   renamed. Files hold at most 1 MB of text together; use a volume for more.
+  The assistant may propose a reference: that change is always shown to a
+  person, and only an owner or admin can approve it.
+
+  A database for a workflow: one connection serves both sides. Create the
+  connection (postgres or mysql) with the application's name as host and the
+  container's port (5432, 3306), give its password to the container as above
+  (POSTGRES_PASSWORD: { secret: NAME, key: password }), and use the same
+  connection in the SQL steps: they reach the application by its name, so no
+  port needs publishing on the server.
 
 PRIVATE IMAGES (applications, jobs and image builds)
 

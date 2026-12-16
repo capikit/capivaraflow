@@ -57,8 +57,11 @@ Applications and jobs can take a variable or a file from a connection field
   not a hash of the value (a short hash of a weak password could be brute-forced);
 - adding a reference needs the permission to manage connections (owner, admin): a
   container its author controls can print any value it is given, so this is as
-  sensitive as seeing the connection. Editors and the assistant can keep existing
-  references but not add new ones. A connection in use cannot be deleted or renamed;
+  sensitive as seeing the connection. Editors can keep existing
+  references but not add new ones. The assistant cannot decide it either: a change of
+  its that adds a reference is always shown to a person, auto mode included, naming the
+  connection, and is applied only when an owner or admin approves it (an editor's
+  approval is refused). A connection in use cannot be deleted or renamed;
 - container views (`container.Info`) carry no environment. Limitations: like Docker
   and Kubernetes, the resolved values live in the running container's state under the
   data directory (built-in engine: `config.json`/`state.json` mode 0600 in a 0700
