@@ -85,13 +85,15 @@ type interaction struct {
 
 // Agent runs conversations.
 type Agent struct {
-	store  Store
-	eng    *engine.Engine
-	llm    Providers
-	bus    *eventbus.Bus
-	log    *slog.Logger
-	mu     sync.Mutex
-	runs   map[string]context.CancelFunc // conversation id -> cancel
+	store Store
+	eng   *engine.Engine
+	llm   Providers
+	bus   *eventbus.Bus
+	log   *slog.Logger
+	mu    sync.Mutex
+	runs  map[string]context.CancelFunc // conversation id -> cancel
+	// failed holds why the last turn of a conversation failed, until the next one starts.
+	failed map[string]string
 	asks   map[string]*interaction
 	maxIts int
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
@@ -116,7 +118,7 @@ func (a *Agent) SetUserData(d *userdata.Store) { a.data = d }
 
 // New creates an agent.
 func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {
-	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
+	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{}, failed: map[string]string{},
 		asks: map[string]*interaction{}, maxIts: 40, mcp: map[string]*mcpBinding{}}
 }
 
@@ -143,6 +145,13 @@ func (a *Agent) Busy(convID string) bool {
 	defer a.mu.Unlock()
 	_, ok := a.runs[convID]
 	return ok
+}
+
+// LastError says why the conversation's last turn failed ("" when it did not).
+func (a *Agent) LastError(convID string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.failed[convID]
 }
 
 // Send stores the user's message and starts the agent loop in background.
@@ -231,6 +240,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 			return err
 		}
 	}
+	a.mu.Lock()
+	delete(a.failed, conv.ID)
+	a.mu.Unlock()
 	go func() {
 		defer cancel()
 		defer a.finishRun(conv.ID)
@@ -240,6 +252,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
 			payload["error"] = err.Error()
+			a.mu.Lock()
+			a.failed[conv.ID] = err.Error()
+			a.mu.Unlock()
 			if why := llm.Problem(err); why != "" {
 				payload["reason"] = why
 			}

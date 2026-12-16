@@ -1,6 +1,7 @@
 package native
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,6 +17,8 @@ import (
 type extractField struct {
 	name, typ, description string
 	required               bool
+	// schema describes an object (or each object of a list) as JSON Schema.
+	schema map[string]any
 }
 
 func aiExtract() nodes.Node {
@@ -28,8 +31,11 @@ func aiExtract() nodes.Node {
 				{Name: "name", Label: "Name", Type: nodes.TString, NoExpr: true, Required: true},
 				{Name: "type", Label: "Type", Type: nodes.TOptions, Default: "string", NoExpr: true, Options: []nodes.Option{
 					{Value: "string", Label: "Text"}, {Value: "number", Label: "Number"}, {Value: "boolean", Label: "Yes or no"},
-					{Value: "date", Label: "Date"}, {Value: "list", Label: "List of texts"}}},
+					{Value: "date", Label: "Date"}, {Value: "list", Label: "List of texts"},
+					{Value: "object", Label: "Object"}, {Value: "objects", Label: "List of objects"}}},
 				{Name: "description", Label: "What it is", Type: nodes.TString, NoExpr: true},
+				{Name: "schema", Label: "Shape (JSON Schema)", Type: nodes.TJSON, NoExpr: true, ShowIf: map[string][]string{"type": {"object", "objects"}},
+					Description: `The keys of the object, e.g. {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}. For a list of objects, the shape of each one.`},
 				{Name: "required", Label: "Required", Type: nodes.TBoolean, Default: false, NoExpr: true},
 			}},
 			{Name: "instructions", Label: "Extra instructions", Type: nodes.TString, Multiline: true, NoExpr: true},
@@ -38,7 +44,7 @@ func aiExtract() nodes.Node {
 			{Name: "maxChars", Label: "Longest text (characters)", Type: nodes.TNumber, Default: 12000, NoExpr: true,
 				Description: "Longer texts are cut, so the prompt fits small context windows."},
 		}, append(aiModelParams(0), concurrencyParam())...),
-		AgentHints: `Adds an object under "field" (default "data") with one key per field. Types: string, number, boolean, date (written as YYYY-MM-DD), list (list of strings). Values not found in the text are null; a required field the model still leaves empty after one retry stays null and its name is listed in "<field>Missing". The answer is constrained by a JSON schema when the provider supports it (llama.cpp, OpenAI, Anthropic) and validated and corrected otherwise, so it works with small local models. Example: {"text":"{{ $json.email }}","fields":[{"name":"customer","type":"string","description":"person or company name","required":true},{"name":"amount","type":"number","description":"total in the invoice"},{"name":"due","type":"date"},{"name":"items","type":"list"}]}.`,
+		AgentHints: `Adds an object under "field" (default "data") with one key per field. Types: string, number, boolean, date (written as YYYY-MM-DD), list (list of strings), object and objects (an object, or a list of objects, shaped by the field's "schema", a JSON Schema of one object; keys left out of its "required" may be null). Values not found in the text are null; a required field the model still leaves empty after one retry stays null and its name is listed in "<field>Missing". The answer is constrained by a JSON schema when the provider supports it (llama.cpp, OpenAI, Anthropic) and validated and corrected otherwise, so it works with small local models. Example: {"text":"{{ $json.email }}","fields":[{"name":"customer","type":"string","description":"person or company name","required":true},{"name":"amount","type":"number","description":"total in the invoice"},{"name":"due","type":"date"},{"name":"items","type":"list"}]}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		call, err := newAICaller(c)
 		if err != nil {
@@ -123,6 +129,13 @@ func extractFields(c nodes.Context) ([]extractField, error) {
 	seen := map[string]bool{}
 	for _, m := range list {
 		f := extractField{name: str(m["name"]), typ: str(m["type"]), description: str(m["description"]), required: nodes.Truthy(m["required"])}
+		if f.typ == "object" || f.typ == "objects" {
+			sc, err := fieldSchema(m["schema"])
+			if err != nil {
+				return nil, fmt.Errorf("field %s: %w", f.name, err)
+			}
+			f.schema = sc
+		}
 		if f.name == "" {
 			continue
 		}
@@ -133,9 +146,9 @@ func extractFields(c nodes.Context) ([]extractField, error) {
 		switch f.typ {
 		case "":
 			f.typ = "string"
-		case "string", "number", "boolean", "date", "list":
+		case "string", "number", "boolean", "date", "list", "object", "objects":
 		default:
-			return nil, fmt.Errorf("field %s: unknown type %q (use string, number, boolean, date or list)", f.name, f.typ)
+			return nil, fmt.Errorf("field %s: unknown type %q (use string, number, boolean, date, list, object or objects)", f.name, f.typ)
 		}
 		out = append(out, f)
 	}
@@ -155,6 +168,12 @@ func extractPrompt(fields []extractField, extra string) string {
 			typ = "date YYYY-MM-DD"
 		case "list":
 			typ = "list of strings"
+		case "object", "objects":
+			shape, _ := json.Marshal(f.schema)
+			typ = "object shaped like " + string(shape)
+			if f.typ == "objects" {
+				typ = "list of objects, each shaped like " + string(shape)
+			}
 		}
 		b.WriteString("- " + f.name + " (" + typ)
 		if f.required {
@@ -189,6 +208,10 @@ func extractSchema(fields []extractField) map[string]any {
 			t = map[string]any{"type": "string", "format": "date"}
 		case "list":
 			t = map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+		case "object":
+			t = strictSchema(f.schema)
+		case "objects":
+			t = map[string]any{"type": "array", "items": strictSchema(f.schema)}
 		default:
 			t = map[string]any{"type": "string"}
 		}
@@ -261,6 +284,84 @@ var numberClean = regexp.MustCompile(`[^0-9eE+\-.,]`)
 
 // coerce converts a model's value to the field type; small models often
 // answer numbers as text ("R$ 1.234,50") or booleans as "yes".
+// fieldSchema reads an object field's JSON Schema (an object or its JSON text).
+func fieldSchema(v any) (map[string]any, error) {
+	if s, ok := v.(string); ok {
+		if strings.TrimSpace(s) == "" {
+			return nil, errors.New("describe the object's keys in schema")
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(s), &m); err != nil {
+			return nil, fmt.Errorf("schema is not JSON: %w", err)
+		}
+		v = m
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, errors.New("describe the object's keys in schema")
+	}
+	if props, _ := m["properties"].(map[string]any); len(props) == 0 {
+		return nil, errors.New(`schema needs "properties"`)
+	}
+	return m, nil
+}
+
+// strictSchema copies a JSON Schema into the form strict providers accept:
+// every object lists all its keys as required and allows no others, and a
+// key that was not required becomes nullable.
+func strictSchema(v any) map[string]any {
+	in, ok := v.(map[string]any)
+	if !ok {
+		return map[string]any{"type": "string"}
+	}
+	out := map[string]any{}
+	for k, x := range in {
+		out[k] = x
+	}
+	if items, ok := in["items"]; ok {
+		out["items"] = strictSchema(items)
+	}
+	props, isObj := in["properties"].(map[string]any)
+	if !isObj {
+		if in["type"] == "object" {
+			out["properties"], out["required"], out["additionalProperties"] = map[string]any{}, []any{}, false
+		}
+		return out
+	}
+	req := map[string]bool{}
+	if list, ok := in["required"].([]any); ok {
+		for _, r := range list {
+			req[fmt.Sprint(r)] = true
+		}
+	}
+	np := map[string]any{}
+	keys := make([]any, 0, len(props))
+	for k, p := range props {
+		sp := strictSchema(p)
+		if !req[k] {
+			sp = map[string]any{"anyOf": []any{sp, map[string]any{"type": "null"}}}
+		}
+		np[k] = sp
+		keys = append(keys, k)
+	}
+	out["type"], out["properties"], out["required"], out["additionalProperties"] = "object", np, keys, false
+	return out
+}
+
+// jsonish turns a value the model wrote as JSON text into the value.
+func jsonish(v any) any {
+	if s, ok := v.(string); ok {
+		t := strings.TrimSpace(s)
+		if strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[") {
+			var x any
+			if json.Unmarshal([]byte(t), &x) == nil {
+				return x
+			}
+		}
+	}
+	return v
+}
+
 func coerce(v any, typ string) (any, error) {
 	if v == nil {
 		return nil, nil
@@ -272,6 +373,28 @@ func coerce(v any, typ string) (any, error) {
 		}
 	}
 	switch typ {
+	case "object":
+		if m, ok := jsonish(v).(map[string]any); ok {
+			return m, nil
+		}
+		return nil, fmt.Errorf("expected an object, got %v", v)
+	case "objects":
+		list, ok := jsonish(v).([]any)
+		if !ok {
+			if m, isObj := jsonish(v).(map[string]any); isObj {
+				return []any{m}, nil
+			}
+			return nil, fmt.Errorf("expected a list of objects, got %v", v)
+		}
+		out := make([]any, 0, len(list))
+		for _, e := range list {
+			m, ok := jsonish(e).(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("expected a list of objects, got an element %v", e)
+			}
+			out = append(out, m)
+		}
+		return out, nil
 	case "number":
 		switch x := v.(type) {
 		case float64:

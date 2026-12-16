@@ -90,7 +90,7 @@ local models (llama.cpp with a 2B–4B model and an 8k context) as well as large
 | `ai.llm` | free prompt, text or JSON answer |
 | `ai.classify` | one output per category (`DynamicOutputs` on `categories`) plus `fallback` for "none fits", empty text or an unusable answer; optional several categories and a confidence score |
 | `ai.sentiment` | the same logic with positive/neutral/negative by default (custom list allowed) and an optional strength score |
-| `ai.extract` | fields (string, number, boolean, date, list; description; required) become an object on the item |
+| `ai.extract` | fields (string, number, boolean, date, list, object, objects with a JSON Schema of one object; description; required) become an object on the item |
 | `ai.summarize` | per item or all items together; map-reduce in parts of `chunkChars` for long input; length, style (paragraphs or bullets), language |
 | `ai.translate` | target and optional source language, keeps formatting, translates long texts in parts and joins them with the original whitespace |
 | `ai.agent` | tool-calling loop with tools that are other workflows (`CallWorkflow`) or web requests, at most `maxSteps` rounds, then asks for the final answer |

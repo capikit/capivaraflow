@@ -445,7 +445,7 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		msgs = []domain.Message{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
-		"pending": s.Agent.Pending(wf.ID)})
+		"pending": s.Agent.Pending(wf.ID), "lastError": s.Agent.LastError(conv.ID)})
 }
 
 // conversationContext reports how full the model's context window is for
