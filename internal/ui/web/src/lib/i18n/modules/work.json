@@ -1,0 +1,870 @@
+{
+  "Tasks of Asana projects.": [
+    "Tarefas de projetos do Asana.",
+    "Tareas de proyectos de Asana."
+  ],
+  "Adds a comment to a task.": [
+    "Adiciona um comentário a uma tarefa.",
+    "Añade un comentario a una tarea."
+  ],
+  "Comment on a task": [
+    "Comentar em uma tarefa",
+    "Comentar en una tarea"
+  ],
+  "Adds a task to a project.": [
+    "Adiciona uma tarefa a um projeto.",
+    "Añade una tarea a un proyecto."
+  ],
+  "The e-mail or id of a person, or me for the owner of the token.": [
+    "O e-mail ou id de uma pessoa, ou me para o dono do token.",
+    "El correo o id de una persona, o me para el dueño del token."
+  ],
+  "Assignee": [
+    "Responsável",
+    "Responsable"
+  ],
+  "The tasks of a project, one item per task.": [
+    "As tarefas de um projeto, um item por tarefa.",
+    "Las tareas de un proyecto, un elemento por tarea."
+  ],
+  "Tasks of a project": [
+    "Tarefas de um projeto",
+    "Tareas de un proyecto"
+  ],
+  "Include completed tasks": [
+    "Incluir tarefas concluídas",
+    "Incluir tareas completadas"
+  ],
+  "Asana token": [
+    "Token do Asana",
+    "Token de Asana"
+  ],
+  "Created in the developer console (app.asana.com/0/my-apps). It sees what the person who creates it sees.": [
+    "Criado no console de desenvolvedor (app.asana.com/0/my-apps). Ele vê o que a pessoa que o cria vê.",
+    "Se crea en la consola de desarrollador (app.asana.com/0/my-apps). Ve lo que ve la persona que lo crea."
+  ],
+  "Meetings booked through Calendly and the people in them.": [
+    "Reuniões agendadas pelo Calendly e as pessoas nelas.",
+    "Reuniones agendadas con Calendly y las personas que participan."
+  ],
+  "The kinds of meeting people can book with the owner of the token, with their booking address.": [
+    "Os tipos de reunião que as pessoas podem agendar com o dono do token, com o endereço de agendamento.",
+    "Los tipos de reunión que se pueden agendar con el dueño del token, con su dirección de reserva."
+  ],
+  "List kinds of meeting": [
+    "Listar tipos de reunião",
+    "Listar tipos de reunión"
+  ],
+  "Only the active ones": [
+    "Só os ativos",
+    "Solo los activos"
+  ],
+  "The meetings booked with the owner of the token, earliest first.": [
+    "As reuniões agendadas com o dono do token, as mais próximas primeiro.",
+    "Las reuniones agendadas con el dueño del token, las más próximas primero."
+  ],
+  "List booked meetings": [
+    "Listar reuniões agendadas",
+    "Listar reuniones agendadas"
+  ],
+  "Only meetings booked by this person.": [
+    "Só reuniões agendadas por esta pessoa.",
+    "Solo reuniones agendadas por esta persona."
+  ],
+  "E-mail of the guest": [
+    "E-mail do convidado",
+    "Correo del invitado"
+  ],
+  "Only meetings that start after this moment.": [
+    "Só reuniões que começam depois deste momento.",
+    "Solo reuniones que empiezan después de este momento."
+  ],
+  "Starting after": [
+    "Começando depois de",
+    "Que empiecen después de"
+  ],
+  "Canceled": [
+    "Canceladas",
+    "Canceladas"
+  ],
+  "Confirmed": [
+    "Confirmadas",
+    "Confirmadas"
+  ],
+  "Only meetings that start before this moment.": [
+    "Só reuniões que começam antes deste momento.",
+    "Solo reuniones que empiezan antes de este momento."
+  ],
+  "Starting before": [
+    "Começando antes de",
+    "Que empiecen antes de"
+  ],
+  "The people who booked a meeting, with their answers to the booking questions.": [
+    "As pessoas que agendaram uma reunião, com as respostas às perguntas do agendamento.",
+    "Las personas que agendaron una reunión, con sus respuestas a las preguntas de la reserva."
+  ],
+  "People in a meeting": [
+    "Pessoas em uma reunião",
+    "Personas en una reunión"
+  ],
+  "Its id or address (the id of List booked meetings).": [
+    "O id ou endereço (o id de Listar reuniões agendadas).",
+    "Su id o dirección (el id de Listar reuniones agendadas)."
+  ],
+  "Meeting": [
+    "Reunião",
+    "Reunión"
+  ],
+  "Calendly token": [
+    "Token do Calendly",
+    "Token de Calendly"
+  ],
+  "Created in Integrations and apps, API and webhooks. It reads the meetings of the person who creates it.": [
+    "Criado em Integrations and apps, API and webhooks. Ele lê as reuniões da pessoa que o cria.",
+    "Se crea en Integrations and apps, API and webhooks. Lee las reuniones de la persona que lo crea."
+  ],
+  "Tasks of ClickUp lists.": [
+    "Tarefas de listas do ClickUp.",
+    "Tareas de listas de ClickUp."
+  ],
+  "Notify everyone on the task": [
+    "Avisar todos na tarefa",
+    "Avisar a todos en la tarea"
+  ],
+  "A date or a date and time.": [
+    "Uma data, ou uma data e hora.",
+    "Una fecha, o una fecha y hora."
+  ],
+  "Low": [
+    "Baixa",
+    "Baja"
+  ],
+  "The name of a status of the list; empty uses the list's first status.": [
+    "O nome de um status da lista; vazio usa o primeiro status da lista.",
+    "El nombre de un estado de la lista; vacío usa el primer estado de la lista."
+  ],
+  "to do": [
+    "to do",
+    "to do"
+  ],
+  "Tasks of a list": [
+    "Tarefas de uma lista",
+    "Tareas de una lista"
+  ],
+  "Include closed tasks": [
+    "Incluir tarefas fechadas",
+    "Incluir tareas cerradas"
+  ],
+  "Moves a task to another status of its list.": [
+    "Move uma tarefa para outro status da lista.",
+    "Mueve una tarea a otro estado de su lista."
+  ],
+  "Change the status of a task": [
+    "Mudar o status de uma tarefa",
+    "Cambiar el estado de una tarea"
+  ],
+  "The name of a status of the task's list.": [
+    "O nome de um status da lista da tarefa.",
+    "El nombre de un estado de la lista de la tarea."
+  ],
+  "Status": [
+    "Status",
+    "Estado"
+  ],
+  "Its id or address.": [
+    "O id ou endereço.",
+    "Su id o dirección."
+  ],
+  "ClickUp token": [
+    "Token do ClickUp",
+    "Token de ClickUp"
+  ],
+  "A personal token (starts with pk_), generated in Settings, Apps. It sees what the person who creates it sees.": [
+    "Um token pessoal (começa com pk_), gerado em Settings, Apps. Ele vê o que a pessoa que o cria vê.",
+    "Un token personal (empieza con pk_), generado en Settings, Apps. Ve lo que ve la persona que lo crea."
+  ],
+  "Issues, merge requests and pipelines of projects on GitLab.com.": [
+    "Issues, merge requests e pipelines de projetos no GitLab.com.",
+    "Issues, merge requests y pipelines de proyectos en GitLab.com."
+  ],
+  "Closes an open issue.": [
+    "Fecha uma issue aberta.",
+    "Cierra una issue abierta."
+  ],
+  "Close an issue": [
+    "Fechar uma issue",
+    "Cerrar una issue"
+  ],
+  "Its number or address.": [
+    "O número ou endereço.",
+    "Su número o dirección."
+  ],
+  "Issue": [
+    "Issue",
+    "Issue"
+  ],
+  "Its path (group/project), address or id.": [
+    "O caminho (grupo/projeto), endereço ou id.",
+    "Su ruta (grupo/proyecto), dirección o id."
+  ],
+  "Only issues with all of these labels (separated by commas).": [
+    "Só issues com todos estes rótulos (separados por vírgulas).",
+    "Solo issues con todas estas etiquetas (separadas por comas)."
+  ],
+  "Only issues whose title or description has these words.": [
+    "Só issues cujo título ou descrição tem estas palavras.",
+    "Solo issues cuyo título o descripción tiene estas palabras."
+  ],
+  "The merge requests of a project, one item per merge request.": [
+    "Os merge requests de um projeto, um item por merge request.",
+    "Los merge requests de un proyecto, un elemento por merge request."
+  ],
+  "List merge requests": [
+    "Listar merge requests",
+    "Listar merge requests"
+  ],
+  "Merged": [
+    "Mesclados",
+    "Fusionados"
+  ],
+  "The latest pipelines of a project, newest first.": [
+    "Os pipelines mais recentes de um projeto, os mais novos primeiro.",
+    "Los pipelines más recientes de un proyecto, los más nuevos primero."
+  ],
+  "List pipelines": [
+    "Listar pipelines",
+    "Listar pipelines"
+  ],
+  "Empty lists the pipelines of every branch.": [
+    "Vazio lista os pipelines de todos os branches.",
+    "Vacío lista los pipelines de todas las ramas."
+  ],
+  "Branch or tag": [
+    "Branch ou tag",
+    "Rama o tag"
+  ],
+  "Only pipelines in this status: running, pending, success, failed, canceled, skipped or manual.": [
+    "Só pipelines neste status: running, pending, success, failed, canceled, skipped ou manual.",
+    "Solo pipelines en este estado: running, pending, success, failed, canceled, skipped o manual."
+  ],
+  "Marks a commit as pending, running, passed or failed, as an outside check does.": [
+    "Marca um commit como pendente, em execução, aprovado ou com falha, como faz uma verificação externa.",
+    "Marca un commit como pendiente, en ejecución, aprobado o fallido, como lo hace una verificación externa."
+  ],
+  "Set the status of a commit": [
+    "Definir o status de um commit",
+    "Definir el estado de un commit"
+  ],
+  "The address people open from the status.": [
+    "O endereço que as pessoas abrem a partir do status.",
+    "La dirección que se abre desde el estado."
+  ],
+  "Link": [
+    "Link",
+    "Enlace"
+  ],
+  "The commit's full hash.": [
+    "O hash completo do commit.",
+    "El hash completo del commit."
+  ],
+  "Pending": [
+    "Pendente",
+    "Pendiente"
+  ],
+  "Runs the pipeline of a branch or tag.": [
+    "Roda o pipeline de um branch ou tag.",
+    "Ejecuta el pipeline de una rama o tag."
+  ],
+  "Start a pipeline": [
+    "Iniciar um pipeline",
+    "Iniciar un pipeline"
+  ],
+  "An object of variable name and value, for example {\"DEPLOY_TO\": \"staging\"}.": [
+    "Um objeto de nome e valor de variável, por exemplo {\"DEPLOY_TO\": \"staging\"}.",
+    "Un objeto de nombre y valor de variable, por ejemplo {\"DEPLOY_TO\": \"staging\"}."
+  ],
+  "Variables": [
+    "Variáveis",
+    "Variables"
+  ],
+  "GitLab token": [
+    "Token do GitLab",
+    "Token de GitLab"
+  ],
+  "A personal, project or group access token with the api scope (Preferences, Access tokens).": [
+    "Um token de acesso pessoal, de projeto ou de grupo com o scope api (Preferences, Access tokens).",
+    "Un token de acceso personal, de proyecto o de grupo con el scope api (Preferences, Access tokens)."
+  ],
+  "Issues of a Jira Cloud site.": [
+    "Issues de um site do Jira Cloud.",
+    "Issues de un sitio de Jira Cloud."
+  ],
+  "Jira account": [
+    "Conta do Jira",
+    "Cuenta de Jira"
+  ],
+  "The e-mail of the Atlassian account that owns the token.": [
+    "O e-mail da conta Atlassian dona do token.",
+    "El correo de la cuenta de Atlassian dueña del token."
+  ],
+  "The name before .atlassian.net in the address of your Jira.": [
+    "O nome antes de .atlassian.net no endereço do seu Jira.",
+    "El nombre antes de .atlassian.net en la dirección de tu Jira."
+  ],
+  "Site": [
+    "Site",
+    "Sitio"
+  ],
+  "Created at id.atlassian.com, under Security, API tokens. It acts with the permissions of the account.": [
+    "Criado em id.atlassian.com, em Security, API tokens. Ele age com as permissões da conta.",
+    "Se crea en id.atlassian.com, en Security, API tokens. Actúa con los permisos de la cuenta."
+  ],
+  "Its key or address.": [
+    "A chave ou endereço.",
+    "Su clave o dirección."
+  ],
+  "Plain text; each line becomes a paragraph.": [
+    "Texto simples; cada linha vira um parágrafo.",
+    "Texto simple; cada línea se convierte en un párrafo."
+  ],
+  "Opens an issue in a project.": [
+    "Abre uma issue em um projeto.",
+    "Abre una issue en un proyecto."
+  ],
+  "Create an issue": [
+    "Criar uma issue",
+    "Crear una issue"
+  ],
+  "The account id of a person.": [
+    "O id da conta de uma pessoa.",
+    "El id de cuenta de una persona."
+  ],
+  "Its name as the site shows it; empty keeps the project's default.": [
+    "O nome como o site mostra; vazio mantém o padrão do projeto.",
+    "Su nombre como lo muestra el sitio; vacío mantiene el valor predeterminado del proyecto."
+  ],
+  "The project's key.": [
+    "A chave do projeto.",
+    "La clave del proyecto."
+  ],
+  "Its name as the project shows it (Task, Bug, Story).": [
+    "O nome como o projeto mostra (Task, Bug, Story).",
+    "Su nombre como lo muestra el proyecto (Task, Bug, Story)."
+  ],
+  "Kind of issue": [
+    "Tipo de issue",
+    "Tipo de issue"
+  ],
+  "One issue with its description as plain text.": [
+    "Uma issue com a descrição em texto simples.",
+    "Una issue con su descripción en texto simple."
+  ],
+  "Read an issue": [
+    "Ler uma issue",
+    "Leer una issue"
+  ],
+  "Takes an issue to another status of its workflow.": [
+    "Leva uma issue para outro status do seu fluxo.",
+    "Lleva una issue a otro estado de su flujo."
+  ],
+  "Move an issue to a status": [
+    "Mover uma issue para um status",
+    "Mover una issue a un estado"
+  ],
+  "The name of the status or of the transition that leads to it.": [
+    "O nome do status ou da transição que leva até ele.",
+    "El nombre del estado o de la transición que lleva a él."
+  ],
+  "The issues that match a JQL search, one item per issue.": [
+    "As issues que batem com uma busca JQL, um item por issue.",
+    "Las issues que coinciden con una búsqueda JQL, un elemento por issue."
+  ],
+  "Find issues": [
+    "Buscar issues",
+    "Buscar issues"
+  ],
+  "Jira refuses a search without a condition: name at least a project or a period.": [
+    "O Jira recusa uma busca sem condição: informe pelo menos um projeto ou um período.",
+    "Jira rechaza una búsqueda sin condición: indica al menos un proyecto o un período."
+  ],
+  "Search (JQL)": [
+    "Busca (JQL)",
+    "Búsqueda (JQL)"
+  ],
+  "Issues of a Linear workspace.": [
+    "Issues de um workspace do Linear.",
+    "Issues de un workspace de Linear."
+  ],
+  "Adds a comment to an issue.": [
+    "Adiciona um comentário a uma issue.",
+    "Añade un comentario a una issue."
+  ],
+  "Comment on an issue": [
+    "Comentar em uma issue",
+    "Comentar en una issue"
+  ],
+  "Its identifier (ENG-12), address or id.": [
+    "O identificador (ENG-12), endereço ou id.",
+    "Su identificador (ENG-12), dirección o id."
+  ],
+  "Markdown is accepted.": [
+    "Aceita Markdown.",
+    "Se acepta Markdown."
+  ],
+  "Opens an issue in a team.": [
+    "Abre uma issue em um time.",
+    "Abre una issue en un equipo."
+  ],
+  "The name of a state of the team; empty uses the team's first state.": [
+    "O nome de um estado do time; vazio usa o primeiro estado do time.",
+    "El nombre de un estado del equipo; vacío usa el primer estado del equipo."
+  ],
+  "The team's key (the letters before the number of its issues) or id.": [
+    "A chave do time (as letras antes do número das issues) ou id.",
+    "La clave del equipo (las letras antes del número de sus issues) o id."
+  ],
+  "Team": [
+    "Time",
+    "Equipo"
+  ],
+  "Linear API key": [
+    "Chave de API do Linear",
+    "Clave de API de Linear"
+  ],
+  "A personal API key, created in Settings, Security and access. It acts with the permissions of the person who creates it.": [
+    "Uma chave de API pessoal, criada em Settings, Security and access. Ela age com as permissões da pessoa que a cria.",
+    "Una clave de API personal, creada en Settings, Security and access. Actúa con los permisos de la persona que la crea."
+  ],
+  "The issues of the workspace, most recently changed first, narrowed by team, state or words.": [
+    "As issues do workspace, as alteradas mais recentemente primeiro, filtradas por time, estado ou palavras.",
+    "Las issues del workspace, las modificadas más recientemente primero, filtradas por equipo, estado o palabras."
+  ],
+  "Only issues in the state with this name.": [
+    "Só issues no estado com este nome.",
+    "Solo issues en el estado con este nombre."
+  ],
+  "In Progress": [
+    "In Progress",
+    "In Progress"
+  ],
+  "The team's key (the letters before the number of its issues); empty looks in every team.": [
+    "A chave do time (as letras antes do número das issues); vazio procura em todos os times.",
+    "La clave del equipo (las letras antes del número de sus issues); vacío busca en todos los equipos."
+  ],
+  "Only issues whose title or description has this text.": [
+    "Só issues cujo título ou descrição tem este texto.",
+    "Solo issues cuyo título o descripción tiene este texto."
+  ],
+  "Changes the state of an issue.": [
+    "Muda o estado de uma issue.",
+    "Cambia el estado de una issue."
+  ],
+  "Move an issue to a state": [
+    "Mover uma issue para um estado",
+    "Mover una issue a un estado"
+  ],
+  "The name of a state of the issue's team.": [
+    "O nome de um estado do time da issue.",
+    "El nombre de un estado del equipo de la issue."
+  ],
+  "Items of monday.com boards.": [
+    "Itens de quadros do monday.com.",
+    "Elementos de tableros de monday.com."
+  ],
+  "Writes an update (a comment) on an item.": [
+    "Escreve uma atualização (um comentário) em um item.",
+    "Escribe una actualización (un comentario) en un elemento."
+  ],
+  "Add an update to an item": [
+    "Adicionar uma atualização a um item",
+    "Añadir una actualización a un elemento"
+  ],
+  "Item": [
+    "Item",
+    "Elemento"
+  ],
+  "Adds an item to a board.": [
+    "Adiciona um item a um quadro.",
+    "Añade un elemento a un tablero."
+  ],
+  "Create an item": [
+    "Criar um item",
+    "Crear un elemento"
+  ],
+  "The group's id; empty uses the first group of the board.": [
+    "O id do grupo; vazio usa o primeiro grupo do quadro.",
+    "El id del grupo; vacío usa el primer grupo del tablero."
+  ],
+  "An object of column id and value, for example {\"status\": \"Done\", \"date4\": \"2027-01-05\", \"text\": \"hello\"}.": [
+    "Um objeto de id de coluna e valor, por exemplo {\"status\": \"Done\", \"date4\": \"2027-01-05\", \"text\": \"hello\"}.",
+    "Un objeto de id de columna y valor, por ejemplo {\"status\": \"Done\", \"date4\": \"2027-01-05\", \"text\": \"hello\"}."
+  ],
+  "Column values": [
+    "Valores das colunas",
+    "Valores de las columnas"
+  ],
+  "The items of a board, one item per row, with each column as plain text.": [
+    "Os itens de um quadro, um item por linha, com cada coluna em texto simples.",
+    "Los elementos de un tablero, uno por fila, con cada columna como texto simple."
+  ],
+  "Items of a board": [
+    "Itens de um quadro",
+    "Elementos de un tablero"
+  ],
+  "Sets the value of one column of an item.": [
+    "Define o valor de uma coluna de um item.",
+    "Define el valor de una columna de un elemento."
+  ],
+  "Change a column of an item": [
+    "Mudar uma coluna de um item",
+    "Cambiar una columna de un elemento"
+  ],
+  "The column's id (in the column's menu).": [
+    "O id da coluna (no menu da coluna).",
+    "El id de la columna (en el menú de la columna)."
+  ],
+  "As text: the label of a status, a date as 2027-01-05, a number. Empty clears the column.": [
+    "Como texto: o rótulo de um status, uma data como 2027-01-05, um número. Vazio limpa a coluna.",
+    "Como texto: la etiqueta de un estado, una fecha como 2027-01-05, un número. Vacío borra la columna."
+  ],
+  "monday.com token": [
+    "Token do monday.com",
+    "Token de monday.com"
+  ],
+  "A personal token, copied from the Developers page (your picture, Developers, API token). It sees the boards its owner sees.": [
+    "Um token pessoal, copiado da página Developers (sua foto, Developers, API token). Ele vê os quadros que o dono vê.",
+    "Un token personal, copiado de la página Developers (tu foto, Developers, API token). Ve los tableros que ve su dueño."
+  ],
+  "Alerts that call the person on duty, sent to a PagerDuty service.": [
+    "Alertas que chamam a pessoa de plantão, enviados a um serviço do PagerDuty.",
+    "Alertas que llaman a la persona de guardia, enviadas a un servicio de PagerDuty."
+  ],
+  "Tells PagerDuty that someone is taking care of an open alert.": [
+    "Avisa o PagerDuty que alguém está cuidando de um alerta aberto.",
+    "Avisa a PagerDuty que alguien se está ocupando de una alerta abierta."
+  ],
+  "Acknowledge an alert": [
+    "Reconhecer um alerta",
+    "Reconocer una alerta"
+  ],
+  "The key of the alert when it was opened.": [
+    "A chave do alerta quando ele foi aberto.",
+    "La clave de la alerta cuando se abrió."
+  ],
+  "Alert key": [
+    "Chave do alerta",
+    "Clave de la alerta"
+  ],
+  "PagerDuty integration": [
+    "Integração do PagerDuty",
+    "Integración de PagerDuty"
+  ],
+  "Of an Events API v2 integration added to a service (the service, Integrations, Add an integration). It can only send events to that service.": [
+    "De uma integração Events API v2 adicionada a um serviço (o serviço, Integrations, Add an integration). Ela só pode enviar eventos a esse serviço.",
+    "De una integración Events API v2 añadida a un servicio (el servicio, Integrations, Add an integration). Solo puede enviar eventos a ese servicio."
+  ],
+  "Integration key": [
+    "Chave de integração",
+    "Clave de integración"
+  ],
+  "Closes an open alert.": [
+    "Fecha um alerta aberto.",
+    "Cierra una alerta abierta."
+  ],
+  "Resolve an alert": [
+    "Resolver um alerta",
+    "Resolver una alerta"
+  ],
+  "Opens an alert on the service, or adds to the open one with the same key.": [
+    "Abre um alerta no serviço, ou soma ao alerta aberto com a mesma chave.",
+    "Abre una alerta en el servicio, o la suma a la alerta abierta con la misma clave."
+  ],
+  "Open an alert": [
+    "Abrir um alerta",
+    "Abrir una alerta"
+  ],
+  "An object with anything that helps the person on duty.": [
+    "Um objeto com qualquer coisa que ajude a pessoa de plantão.",
+    "Un objeto con cualquier cosa que ayude a la persona de guardia."
+  ],
+  "Details": [
+    "Detalhes",
+    "Detalles"
+  ],
+  "Events with the same key belong to one alert; empty lets PagerDuty make one.": [
+    "Eventos com a mesma chave pertencem a um só alerta; vazio deixa o PagerDuty criar um.",
+    "Los eventos con la misma clave pertenecen a una sola alerta; vacío deja que PagerDuty cree una."
+  ],
+  "An address shown with the alert.": [
+    "Um endereço mostrado com o alerta.",
+    "Una dirección que se muestra con la alerta."
+  ],
+  "Severity": [
+    "Gravidade",
+    "Gravedad"
+  ],
+  "Critical": [
+    "Crítico",
+    "Crítico"
+  ],
+  "Error": [
+    "Erro",
+    "Error"
+  ],
+  "Information": [
+    "Informação",
+    "Información"
+  ],
+  "Warning": [
+    "Aviso",
+    "Advertencia"
+  ],
+  "The machine or system with the problem.": [
+    "A máquina ou sistema com o problema.",
+    "La máquina o sistema con el problema."
+  ],
+  "Source": [
+    "Origem",
+    "Origen"
+  ],
+  "What is wrong, in one line.": [
+    "O que está errado, em uma linha.",
+    "Qué está mal, en una línea."
+  ],
+  "Summary": [
+    "Resumo",
+    "Resumen"
+  ],
+  "Errors that Sentry groups into issues, by project.": [
+    "Erros que o Sentry agrupa em issues, por projeto.",
+    "Errores que Sentry agrupa en issues, por proyecto."
+  ],
+  "One issue with its counts and dates.": [
+    "Uma issue com suas contagens e datas.",
+    "Una issue con sus conteos y fechas."
+  ],
+  "Its id (the number in its address) or address.": [
+    "O id (o número no endereço) ou endereço.",
+    "Su id (el número en su dirección) o dirección."
+  ],
+  "The issues of a project, one item per issue.": [
+    "As issues de um projeto, um item por issue.",
+    "Las issues de un proyecto, un elemento por issue."
+  ],
+  "Issues of a project": [
+    "Issues de um projeto",
+    "Issues de un proyecto"
+  ],
+  "How far back to look: a number and h (hours) or d (days).": [
+    "Até quando olhar para trás: um número e h (horas) ou d (dias).",
+    "Hasta cuándo mirar hacia atrás: un número y h (horas) o d (días)."
+  ],
+  "The project's slug or id; empty looks in every project.": [
+    "O slug ou id do projeto; vazio procura em todos os projetos.",
+    "El slug o id del proyecto; vacío busca en todos los proyectos."
+  ],
+  "In Sentry's search syntax (is:unresolved, level:error, words of the title); empty lists every issue.": [
+    "Na sintaxe de busca do Sentry (is:unresolved, level:error, palavras do título); vazio lista todas as issues.",
+    "En la sintaxis de búsqueda de Sentry (is:unresolved, level:error, palabras del título); vacío lista todas las issues."
+  ],
+  "First seen": [
+    "Visto pela primeira vez",
+    "Visto por primera vez"
+  ],
+  "Last seen": [
+    "Visto pela última vez",
+    "Visto por última vez"
+  ],
+  "Number of events": [
+    "Número de eventos",
+    "Número de eventos"
+  ],
+  "Number of people affected": [
+    "Número de pessoas afetadas",
+    "Número de personas afectadas"
+  ],
+  "Marks an issue as resolved.": [
+    "Marca uma issue como resolvida.",
+    "Marca una issue como resuelta."
+  ],
+  "Resolve an issue": [
+    "Resolver uma issue",
+    "Resolver una issue"
+  ],
+  "Sentry token": [
+    "Token do Sentry",
+    "Token de Sentry"
+  ],
+  "Its slug: the name after /organizations/ or before .sentry.io in the address.": [
+    "O slug: o nome depois de /organizations/ ou antes de .sentry.io no endereço.",
+    "Su slug: el nombre después de /organizations/ o antes de .sentry.io en la dirección."
+  ],
+  "A personal token (User settings, Personal tokens) or the token of an internal integration, with the scopes event:read and event:write.": [
+    "Um token pessoal (User settings, Personal tokens) ou o token de uma integração interna, com os scopes event:read e event:write.",
+    "Un token personal (User settings, Personal tokens) o el token de una integración interna, con los scopes event:read y event:write."
+  ],
+  "Auth token": [
+    "Token de autenticação",
+    "Token de autenticación"
+  ],
+  "Forms of a Typeform account and the answers people sent.": [
+    "Formulários de uma conta do Typeform e as respostas que as pessoas enviaram.",
+    "Formularios de una cuenta de Typeform y las respuestas que enviaron las personas."
+  ],
+  "The forms of the account, one item per form.": [
+    "Os formulários da conta, um item por formulário.",
+    "Los formularios de la cuenta, un elemento por formulario."
+  ],
+  "List forms": [
+    "Listar formulários",
+    "Listar formularios"
+  ],
+  "Only forms whose title has these words.": [
+    "Só formulários cujo título tem estas palavras.",
+    "Solo formularios cuyo título tiene estas palabras."
+  ],
+  "The responses people sent to a form, newest first, with each answer under the title of its question.": [
+    "As respostas enviadas a um formulário, as mais novas primeiro, com cada resposta sob o título da pergunta.",
+    "Las respuestas enviadas a un formulario, las más nuevas primero, con cada respuesta bajo el título de su pregunta."
+  ],
+  "Responses of a form": [
+    "Respostas de um formulário",
+    "Respuestas de un formulario"
+  ],
+  "Form": [
+    "Formulário",
+    "Formulario"
+  ],
+  "Include unfinished responses": [
+    "Incluir respostas não finalizadas",
+    "Incluir respuestas sin terminar"
+  ],
+  "Sent after": [
+    "Enviadas depois de",
+    "Enviadas después de"
+  ],
+  "Sent before": [
+    "Enviadas antes de",
+    "Enviadas antes de"
+  ],
+  "Typeform token": [
+    "Token do Typeform",
+    "Token de Typeform"
+  ],
+  "Created in the account settings, under Personal tokens, with the scopes forms:read and responses:read.": [
+    "Criado nas configurações da conta, em Personal tokens, com os scopes forms:read e responses:read.",
+    "Se crea en la configuración de la cuenta, en Personal tokens, con los scopes forms:read y responses:read."
+  ],
+  "Support tickets of a Zendesk account.": [
+    "Tickets de suporte de uma conta do Zendesk.",
+    "Tickets de soporte de una cuenta de Zendesk."
+  ],
+  "Zendesk account": [
+    "Conta do Zendesk",
+    "Cuenta de Zendesk"
+  ],
+  "The e-mail of the agent or administrator the token acts as.": [
+    "O e-mail do agente ou administrador em nome de quem o token age.",
+    "El correo del agente o administrador en cuyo nombre actúa el token."
+  ],
+  "The name before .zendesk.com in the address of your Zendesk.": [
+    "O nome antes de .zendesk.com no endereço do seu Zendesk.",
+    "El nombre antes de .zendesk.com en la dirección de tu Zendesk."
+  ],
+  "Subdomain": [
+    "Subdomínio",
+    "Subdominio"
+  ],
+  "Created in the Admin Center, under Apps and integrations, Zendesk API. It acts with the permissions of that person.": [
+    "Criado no Admin Center, em Apps and integrations, Zendesk API. Ele age com as permissões dessa pessoa.",
+    "Se crea en el Admin Center, en Apps and integrations, Zendesk API. Actúa con los permisos de esa persona."
+  ],
+  "Adds a public reply or an internal note to a ticket.": [
+    "Adiciona uma resposta pública ou uma nota interna a um ticket.",
+    "Añade una respuesta pública o una nota interna a un ticket."
+  ],
+  "Comment on a ticket": [
+    "Comentar em um ticket",
+    "Comentar en un ticket"
+  ],
+  "Off writes an internal note that only agents see.": [
+    "Desligado escreve uma nota interna que só os agentes veem.",
+    "Desactivado escribe una nota interna que solo ven los agentes."
+  ],
+  "Visible to the requester": [
+    "Visível para o solicitante",
+    "Visible para el solicitante"
+  ],
+  "Opens a ticket in the name of a person.": [
+    "Abre um ticket em nome de uma pessoa.",
+    "Abre un ticket en nombre de una persona."
+  ],
+  "Create a ticket": [
+    "Criar um ticket",
+    "Crear un ticket"
+  ],
+  "Empty opens the ticket in the name of the connection's person.": [
+    "Vazio abre o ticket em nome da pessoa da conexão.",
+    "Vacío abre el ticket en nombre de la persona de la conexión."
+  ],
+  "E-mail of the requester": [
+    "E-mail do solicitante",
+    "Correo del solicitante"
+  ],
+  "Used when the e-mail is of someone Zendesk does not know yet.": [
+    "Usado quando o e-mail é de alguém que o Zendesk ainda não conhece.",
+    "Se usa cuando el correo es de alguien que Zendesk aún no conoce."
+  ],
+  "Name of the requester": [
+    "Nome do solicitante",
+    "Nombre del solicitante"
+  ],
+  "The first message of the ticket.": [
+    "A primeira mensagem do ticket.",
+    "El primer mensaje del ticket."
+  ],
+  "One ticket with its first message.": [
+    "Um ticket com sua primeira mensagem.",
+    "Un ticket con su primer mensaje."
+  ],
+  "Read a ticket": [
+    "Ler um ticket",
+    "Leer un ticket"
+  ],
+  "The tickets that match a search, most recently changed first.": [
+    "Os tickets que batem com uma busca, os alterados mais recentemente primeiro.",
+    "Los tickets que coinciden con una búsqueda, los modificados más recientemente primero."
+  ],
+  "Find tickets": [
+    "Buscar tickets",
+    "Buscar tickets"
+  ],
+  "Words, or conditions in Zendesk's search syntax (status:open, requester:ana@example.test); empty lists every ticket.": [
+    "Palavras, ou condições na sintaxe de busca do Zendesk (status:open, requester:ana@example.test); vazio lista todos os tickets.",
+    "Palabras, o condiciones en la sintaxis de búsqueda de Zendesk (status:open, requester:ana@example.test); vacío lista todos los tickets."
+  ],
+  "status:open priority:high": [
+    "status:open priority:high",
+    "status:open priority:high"
+  ],
+  "Sets a ticket as open, pending, on hold or solved.": [
+    "Define um ticket como aberto, pendente, em espera ou resolvido.",
+    "Marca un ticket como abierto, pendiente, en espera o resuelto."
+  ],
+  "Change the status of a ticket": [
+    "Mudar o status de um ticket",
+    "Cambiar el estado de un ticket"
+  ],
+  "On hold": [
+    "Em espera",
+    "En espera"
+  ],
+  "Solved": [
+    "Resolvido",
+    "Resuelto"
+  ],
+  "Ticket": [
+    "Ticket",
+    "Ticket"
+  ]
+}

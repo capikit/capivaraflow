@@ -1,0 +1,75 @@
+module: s3-storage
+version: 1.0.0
+name: Amazon S3
+description: Objects of Amazon S3 buckets, as text.
+product: Amazon S3
+icon: hard-drive
+license: Apache-2.0
+hosts: ["*.amazonaws.com"]
+credentials:
+  - name: keys
+    displayName: Amazon S3 access key
+    fields:
+      - {name: accessKey, label: Access key ID, type: string, secret: true, required: true, description: 'Of an IAM user, under Security credentials. Its policy needs s3:ListBucket on the bucket and s3:GetObject, s3:PutObject and s3:DeleteObject on its objects.'}
+      - {name: secretKey, label: Secret access key, type: string, secret: true, required: true, description: 'Shown once, when the access key is created.'}
+      - {name: region, label: Region, type: string, required: true, default: us-east-1, placeholder: sa-east-1, description: The region of the buckets.}
+nodes:
+  - type: list
+    displayName: List objects
+    description: The objects of a bucket, or those whose key starts with some text, one item per object.
+    category: data
+    risk: read
+    credential: keys
+    params:
+      - {name: bucket, label: Bucket, type: string, required: true}
+      - {name: prefix, label: Key starts with, type: string, placeholder: reports/}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: s3.js
+    agentHints: 'Each item is {key, size, changedAt, etag}. Keys are full paths such as reports/2027/january.csv; there are no real folders.'
+  - type: read
+    displayName: Read a text object
+    description: The text of an object (text, CSV, JSON...).
+    category: data
+    risk: read
+    credential: keys
+    params:
+      - {name: bucket, label: Bucket, type: string, required: true}
+      - {name: key, label: Key, type: string, required: true, placeholder: reports/january.csv}
+    script: s3.js
+    agentHints: 'Output is {key, text, type, changedAt}. Objects up to 8 MB; not for pictures, audio or other binary objects.'
+  - type: write
+    displayName: Write a text object
+    description: Saves text as an object, replacing the one with the same key.
+    category: data
+    risk: write
+    credential: keys
+    params:
+      - {name: bucket, label: Bucket, type: string, required: true}
+      - {name: key, label: Key, type: string, required: true, placeholder: reports/january.csv}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+    script: s3.js
+    agentHints: 'Output is {bucket, key, etag}. An object with the same key is replaced without warning.'
+  - type: remove
+    displayName: Delete an object
+    description: Deletes an object from a bucket.
+    category: data
+    risk: destructive
+    credential: keys
+    params:
+      - {name: bucket, label: Bucket, type: string, required: true}
+      - {name: key, label: Key, type: string, required: true}
+    script: s3.js
+    agentHints: 'Output is {bucket, key, deleted}. It does not fail when the object was already gone.'
+  - type: link
+    displayName: Make a download link
+    description: A temporary address that lets anyone who has it download an object.
+    category: data
+    risk: read
+    credential: keys
+    params:
+      - {name: bucket, label: Bucket, type: string, required: true}
+      - {name: key, label: Key, type: string, required: true}
+      - {name: minutes, label: Valid for (minutes), type: number, default: 60, description: At most 7 days (10080).}
+    script: s3.js
+    agentHints: 'Output is {key, url, expiresAt, size, type}. It fails when the object does not exist. The link works without a connection until expiresAt.'

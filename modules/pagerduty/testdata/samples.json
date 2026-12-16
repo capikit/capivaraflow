@@ -1,0 +1,12 @@
+{"trigger": {"params": {"summary": "Checkout is failing", "source": "shop-1", "severity": "error", "key": "", "details": {"orders": 12}, "link": ""},
+  "answers": [{"status": "success", "message": "Event processed", "dedup_key": "k-123"}],
+  "sent": ["POST https://events.pagerduty.com/v2/enqueue", "{\"client\":\"capivaraflow\",\"event_action\":\"trigger\",\"payload\":{\"custom_details\":{\"orders\":12},\"severity\":\"error\",\"source\":\"shop-1\",\"summary\":\"Checkout is failing\"},\"routing_key\":\"SECRET-routingKey\"}"],
+  "expect": [{"key": "k-123", "status": "success", "message": "Event processed"}]},
+ "acknowledge": {"params": {"key": "k-123"},
+  "answers": [{"status": "success", "message": "Event processed", "dedup_key": "k-123"}],
+  "sent": ["{\"dedup_key\":\"k-123\",\"event_action\":\"acknowledge\",\"routing_key\":\"SECRET-routingKey\"}"],
+  "expect": [{"key": "k-123", "status": "success", "message": "Event processed"}]},
+ "resolve": {"params": {"key": "k-123"},
+  "answers": [{"status": "success", "message": "Event processed", "dedup_key": "k-123"}],
+  "sent": ["{\"dedup_key\":\"k-123\",\"event_action\":\"resolve\",\"routing_key\":\"SECRET-routingKey\"}"],
+  "expect": [{"key": "k-123", "status": "success", "message": "Event processed"}]}}

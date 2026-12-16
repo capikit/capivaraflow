@@ -1,0 +1,53 @@
+module: sentry
+version: 1.0.0
+name: Sentry
+description: Errors that Sentry groups into issues, by project.
+product: Sentry
+icon: activity
+license: Apache-2.0
+hosts: [sentry.io]
+credentials:
+  - name: token
+    displayName: Sentry token
+    fields:
+      - {name: organization, label: Organization, type: string, required: true, placeholder: acme, description: 'Its slug: the name after /organizations/ or before .sentry.io in the address.'}
+      - {name: token, label: Auth token, type: string, secret: true, required: true, description: 'A personal token (User settings, Personal tokens) or the token of an internal integration, with the scopes event:read and event:write.'}
+nodes:
+  - type: listIssues
+    displayName: Issues of a project
+    description: The issues of a project, one item per issue.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, placeholder: backend, description: The project's slug or id; empty looks in every project.}
+      - {name: query, label: Search, type: string, default: 'is:unresolved', description: 'In Sentry''s search syntax (is:unresolved, level:error, words of the title); empty lists every issue.'}
+      - name: sort
+        label: Order by
+        type: options
+        default: date
+        options: [{value: date, label: Last seen}, {value: new, label: First seen}, {value: freq, label: Number of events}, {value: user, label: Number of people affected}]
+      - {name: period, label: Period, type: string, default: 14d, placeholder: 14d, description: 'How far back to look: a number and h (hours) or d (days).'}
+      - {name: limit, label: At most, type: number, default: 25}
+    script: sentry.js
+    agentHints: 'Each item is {id, shortId, title, culprit, level, status, events, users, project, firstSeen, lastSeen, url}. id (a number) is what Read an issue and Resolve an issue take. At most 100 issues come back.'
+  - type: getIssue
+    displayName: Read an issue
+    description: One issue with its counts and dates.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: issue, label: Issue, type: string, required: true, description: Its id (the number in its address) or address.}
+    script: sentry.js
+    agentHints: 'Output is {id, shortId, title, culprit, level, status, events, users, project, firstSeen, lastSeen, url}.'
+  - type: resolveIssue
+    displayName: Resolve an issue
+    description: Marks an issue as resolved.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: issue, label: Issue, type: string, required: true, description: Its id (the number in its address) or address.}
+    script: sentry.js
+    agentHints: 'Output is {id, shortId, title, status, url}. Sentry opens the issue again when the error comes back.'

@@ -1,0 +1,97 @@
+module: instagram
+version: 1.0.0
+name: Instagram
+description: Posts and comments of an Instagram professional account (Instagram Graph API).
+product: Instagram
+icon: send
+license: Apache-2.0
+hosts: [graph.facebook.com]
+credentials:
+  - name: account
+    displayName: Instagram professional account
+    fields:
+      - {name: token, label: Access token, type: string, secret: true, required: true, description: 'A long-lived token from Facebook Login with instagram_basic, instagram_content_publish, instagram_manage_comments, instagram_manage_insights and pages_read_engagement. A system user token of the business does not end.'}
+      - {name: accountId, label: Instagram account ID, type: string, required: true, description: 'The number of the professional account linked to a Facebook page (the instagram_business_account of the page), not the user name.'}
+nodes:
+  - type: publishPicture
+    displayName: Publish a picture
+    description: Publishes a picture from a public address as a post, with an optional caption.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: image, label: Address of the picture, type: string, required: true, placeholder: "https://…", description: A JPEG that Instagram can download without signing in.}
+      - {name: caption, label: Caption, type: string, multiline: true}
+    script: publish.js
+    agentHints: 'Output is {id, url, publishedAt}. The picture must be a JPEG at a public https address; Instagram limits how many posts an account publishes this way per day.'
+  - type: listPosts
+    displayName: List recent posts
+    description: The latest posts of the account, newest first, one item per post.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: limit, label: At most, type: number, default: 25, description: Up to 100.}
+    request:
+      method: GET
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(credential.accountId).trim()) }}/media"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query:
+        fields: "id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count"
+        limit: "{{ Math.max(1, Math.min(Number(params.limit) || 25, 100)) }}"
+      output: >-
+        {{ (response.body.data || []).map(m => ({ id: m.id, caption: m.caption || '', kind: m.media_type, mediaUrl: m.media_url || '', url: m.permalink,
+        publishedAt: String(m.timestamp || '').replace(/\+0000$/, 'Z'), likes: Number(m.like_count || 0), comments: Number(m.comments_count || 0) })) }}
+    agentHints: 'Each item is {id, caption, kind (IMAGE, VIDEO or CAROUSEL_ALBUM), mediaUrl, url, publishedAt, likes, comments}.'
+  - type: postNumbers
+    displayName: Read a post's numbers
+    description: How many accounts a post reached and how they reacted to it.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: post, label: Post, type: string, required: true, description: The id of a post of the account.}
+    request:
+      method: GET
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.post).trim()) }}/insights"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query: {metric: "reach,views,likes,comments,saved,shares,total_interactions"}
+      output: >-
+        {{ (response.body.data || []).reduce((o, m) => { o[m.name] = Number(((m.values || [])[0] || {}).value || 0); return o; }, { id: String(params.post).trim() }) }}
+    agentHints: 'Output is {id, reach, views, likes, comments, saved, shares, total_interactions}. The id is the one List recent posts gives, not the address of the post. For feed posts and reels, not for stories.'
+  - type: listComments
+    displayName: List a post's comments
+    description: The comments on a post, one item per comment.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: post, label: Post, type: string, required: true, description: The id of a post of the account.}
+      - {name: limit, label: At most, type: number, default: 25, description: Up to 50.}
+    request:
+      method: GET
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.post).trim()) }}/comments"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      query:
+        fields: "id,text,username,timestamp,like_count"
+        limit: "{{ Math.max(1, Math.min(Number(params.limit) || 25, 50)) }}"
+      output: >-
+        {{ (response.body.data || []).map(c => ({ id: c.id, text: c.text || '', user: c.username || '',
+        writtenAt: String(c.timestamp || '').replace(/\+0000$/, 'Z'), likes: Number(c.like_count || 0) })) }}
+    agentHints: 'Each item is {id, text, user, writtenAt, likes}.'
+  - type: replyComment
+    displayName: Reply to a comment
+    description: Answers a comment on a post of the account.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: comment, label: Comment, type: string, required: true, description: The id of the comment.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+    request:
+      method: POST
+      url: "https://graph.facebook.com/v27.0/{{ encodeURIComponent(String(params.comment).trim()) }}/replies"
+      headers: {Authorization: "Bearer {{ credential.token }}"}
+      body: {message: "{{ params.text }}"}
+      output: "{{ ({ id: response.body.id, comment: String(params.comment).trim() }) }}"
+    agentHints: 'Output is {id (of the reply), comment}.'

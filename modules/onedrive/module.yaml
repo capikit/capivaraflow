@@ -1,0 +1,101 @@
+module: onedrive
+version: 1.0.0
+name: OneDrive
+description: Files and folders of a OneDrive.
+product: OneDrive
+icon: cloud
+license: Apache-2.0
+# Graph hands a file's bytes over from the storage hosts, not from itself.
+hosts: [graph.microsoft.com, "*.sharepoint.com", "*.1drv.com", "*.microsoftpersonalcontent.com"]
+credentials:
+  - name: account
+    displayName: OneDrive account
+    oauth:
+      authUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
+      tokenUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+      scopes: [offline_access, Files.ReadWrite.All]
+      help: 'In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permission Files.ReadWrite.All.'
+    fields:
+      - {name: tenant, label: Tenant, type: string, default: common, description: 'common accepts any Microsoft account; the id or domain of a directory accepts only its accounts.'}
+nodes:
+  - type: listFiles
+    displayName: List files
+    description: Files and folders inside a folder, one item per file.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: folder, label: Folder, type: string, placeholder: /Reports/2027, description: 'Its path in the drive, its id or a sharing link; empty is the top of the drive.'}
+      - {name: name, label: Name has, type: string, description: Looks in the folder and in the ones inside it.}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: onedrive.js
+    agentHints: 'Each item is {id, name, folder (true or false), type, size, changedAt, url, path}. Other steps accept path or id as the file.'
+  - type: readText
+    displayName: Read a text file
+    description: The text of a file (text, CSV, JSON, HTML...).
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: file, label: File, type: string, required: true, placeholder: /Reports/sales.csv, description: 'Its path in the drive, its id or a sharing link.'}
+    script: onedrive.js
+    agentHints: 'Output is {id, name, type, size, text}. Files up to 8 MB; not for pictures, Office documents or other binary files.'
+  - type: createText
+    displayName: Create a text file
+    description: Saves text as a file (text, CSV, JSON, HTML...).
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: name, label: Name, type: string, required: true, placeholder: report.csv}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: folder, label: Folder, type: string, placeholder: /Reports/2027, description: 'Its path in the drive, its id or a sharing link; empty is the top of the drive.'}
+      - {name: mime, label: Kind, type: string, default: text/plain, placeholder: text/csv}
+      - name: exists
+        label: When the name is taken
+        type: options
+        default: rename
+        options: [{value: rename, label: Keep both}, {value: replace, label: Replace the file}, {value: fail, label: Stop with an error}]
+    script: onedrive.js
+    agentHints: 'Output is {id, name, url, size}. With exists rename the saved name may differ (report 1.csv).'
+  - type: createFolder
+    displayName: Create a folder
+    description: Creates a folder, or gives the one that already has the name.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: name, label: Name, type: string, required: true}
+      - {name: parent, label: Inside the folder, type: string, placeholder: /Reports, description: 'Its path in the drive, its id or a sharing link; empty is the top of the drive.'}
+    script: onedrive.js
+    agentHints: 'Output is {id, name, url, created}; created is false when the folder was already there.'
+  - type: share
+    displayName: Create a sharing link
+    description: Makes a link that opens a file or folder.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: file, label: File, type: string, required: true, description: 'Its path in the drive, its id or a sharing link.'}
+      - name: role
+        label: May
+        type: options
+        default: view
+        options: [{value: view, label: See}, {value: edit, label: Change}]
+      - name: who
+        label: With
+        type: options
+        default: anonymous
+        options: [{value: anonymous, label: Anyone with the link}, {value: organization, label: People of the organization}]
+    script: onedrive.js
+    agentHints: 'Output is {id, url, role, who}. organization exists only in work or school accounts, and an organization may forbid anonymous links.'
+  - type: trash
+    displayName: Move to the bin
+    description: Moves a file or folder to the bin.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: file, label: File, type: string, required: true, description: 'Its path in the drive, its id or a sharing link.'}
+    script: onedrive.js
+    agentHints: 'Output is {file, deleted}.'

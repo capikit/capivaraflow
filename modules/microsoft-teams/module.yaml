@@ -1,0 +1,65 @@
+module: microsoft-teams
+version: 1.0.0
+name: Teams
+description: Send and read the messages of Microsoft Teams channels.
+product: Microsoft Teams
+icon: message-square
+license: Apache-2.0
+hosts: [graph.microsoft.com]
+credentials:
+  - name: account
+    displayName: Teams account
+    oauth:
+      authUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
+      tokenUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+      scopes: [offline_access, Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Send, ChannelMessage.Read.All]
+      help: 'In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permissions Team.ReadBasic.All, Channel.ReadBasic.All, ChannelMessage.Send and ChannelMessage.Read.All. An administrator of the organization has to consent to ChannelMessage.Read.All. Work or school accounts only.'
+    fields:
+      - {name: tenant, label: Tenant, type: string, default: common, description: 'common accepts any Microsoft account; the id or domain of a directory accepts only its accounts.'}
+nodes:
+  - type: listTeams
+    displayName: List teams
+    description: The teams the account is a member of, one item per team.
+    category: communication
+    risk: read
+    credential: account
+    script: teams.js
+    agentHints: 'Each item is {id, name, description}.'
+  - type: listChannels
+    displayName: List channels
+    description: The channels of a team, one item per channel.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: team, label: Team, type: string, required: true, description: 'Its id, or the link of one of its channels.'}
+    script: teams.js
+    agentHints: 'Each item is {id, name, description, url, kind (standard, private or shared)}.'
+  - type: sendMessage
+    displayName: Send a message
+    description: Posts a message in a channel, or answers one of its messages.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: team, label: Team, type: string, description: 'Its id; may stay empty when the channel is given as a link.'}
+      - {name: channel, label: Channel, type: string, required: true, description: 'Its id, or the link the channel menu gives (Get link to channel).'}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: html, label: The text is HTML, type: boolean, default: false}
+      - {name: subject, label: Subject, type: string, description: The title of a new post; not used in an answer.}
+      - {name: replyTo, label: In answer to, type: string, description: The id of a message of the channel.}
+    script: teams.js
+    agentHints: 'Output is {id, url, createdAt}. The message is posted as the connected person.'
+  - type: readMessages
+    displayName: Read messages
+    description: The latest messages of a channel, or the answers to one of them, one item per message.
+    category: communication
+    risk: read
+    credential: account
+    params:
+      - {name: team, label: Team, type: string, description: 'Its id; may stay empty when the channel is given as a link.'}
+      - {name: channel, label: Channel, type: string, required: true, description: 'Its id, or the link the channel menu gives (Get link to channel).'}
+      - {name: replyTo, label: Answers to, type: string, description: 'The id of a message; empty reads the posts of the channel.'}
+      - {name: limit, label: At most, type: number, default: 20}
+    script: teams.js
+    agentHints: 'Each item is {id, from, fromId, subject, text, html, createdAt, changedAt, replyTo, url}; text has the tags of html taken out. Posts come ordered by their latest activity, answers included. Notices of the system and deleted messages are left out.'

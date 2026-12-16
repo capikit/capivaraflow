@@ -1,0 +1,86 @@
+module: dropbox
+version: 1.0.0
+name: Dropbox
+description: Files and folders of a Dropbox account.
+product: Dropbox
+icon: cloud
+license: Apache-2.0
+hosts: [api.dropboxapi.com, content.dropboxapi.com]
+credentials:
+  - name: account
+    displayName: Dropbox account
+    oauth:
+      authUrl: "https://www.dropbox.com/oauth2/authorize"
+      tokenUrl: "https://api.dropboxapi.com/oauth2/token"
+      scopes: [files.metadata.read, files.content.read, files.content.write, sharing.read, sharing.write]
+      params: {token_access_type: offline}
+      help: In the Dropbox App Console, create an app with scoped access and tick these permissions before connecting.
+nodes:
+  - type: list
+    displayName: List a folder
+    description: The files and folders inside a folder, one item per entry.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: path, label: Folder, type: string, placeholder: /Reports, description: Empty looks at the top of the Dropbox.}
+      - {name: recursive, label: Include what is inside its folders, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: dropbox.js
+    agentHints: 'Each item is {id, name, path, folder (true or false), size, changedAt}. Paths start with a slash, for example /Reports/january.csv.'
+  - type: read
+    displayName: Read a text file
+    description: The text of a file (text, CSV, JSON...).
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: path, label: File, type: string, required: true, placeholder: /Reports/january.csv, description: Its path or id.}
+    script: dropbox.js
+    agentHints: 'Output is {id, name, path, size, changedAt, text}. Files up to 8 MB; not for pictures, audio or other binary files.'
+  - type: write
+    displayName: Write a text file
+    description: Saves text as a file (text, CSV, JSON, HTML...).
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: path, label: File, type: string, required: true, placeholder: /Reports/january.csv, description: Folders in the path are created when missing.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - name: ifExists
+        label: When the file exists
+        type: options
+        default: replace
+        options: [{value: replace, label: Replace it}, {value: keep, label: Save under another name}, {value: fail, label: Fail}]
+    script: dropbox.js
+    agentHints: 'Output is {id, name, path, size, changedAt}; with ifExists keep the path that comes out may differ from the one asked.'
+  - type: createFolder
+    displayName: Create a folder
+    description: Creates a folder.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: path, label: Folder, type: string, required: true, placeholder: /Reports/2027}
+    script: dropbox.js
+    agentHints: 'Output is {id, name, path}. It fails when the folder already exists.'
+  - type: share
+    displayName: Get a shared link
+    description: A link that opens a file or folder, created when it has none yet.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: path, label: File or folder, type: string, required: true}
+    script: dropbox.js
+    agentHints: 'Output is {url, id, name, path}. Anyone with the link can see the file, unless the account restricts links.'
+  - type: remove
+    displayName: Delete a file or folder
+    description: Deletes a file, or a folder with everything inside it.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: path, label: File or folder, type: string, required: true}
+    script: dropbox.js
+    agentHints: 'Output is {id, name, path, deleted}. Deleted files stay recoverable in Dropbox for some time, depending on the plan.'

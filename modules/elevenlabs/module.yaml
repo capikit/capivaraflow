@@ -1,0 +1,110 @@
+module: elevenlabs
+version: 1.0.0
+name: ElevenLabs
+description: Voices, models and usage of an ElevenLabs account. Audio itself is not handled.
+product: ElevenLabs
+icon: activity
+license: Apache-2.0
+hosts: [api.elevenlabs.io]
+credentials:
+  - name: key
+    displayName: ElevenLabs API key
+    fields:
+      - {name: key, label: API key, type: string, secret: true, required: true, description: 'Created under Developers, API keys. It needs read access to voices, models, user and speech history.'}
+nodes:
+  - type: listVoices
+    displayName: List voices
+    description: The voices the account can use, one item per voice.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: search, label: Words, type: string, description: 'Looked for in the name, description and labels.'}
+      - name: category
+        label: Kind
+        type: options
+        default: ""
+        options: [{value: "", label: All}, {value: premade, label: Ready-made}, {value: cloned, label: Cloned}, {value: generated, label: Designed}, {value: professional, label: Professional clone}]
+      - {name: limit, label: At most, type: number, default: 30, description: Up to 100.}
+    request:
+      method: GET
+      url: "https://api.elevenlabs.io/v2/voices"
+      headers: {xi-api-key: "{{ credential.key }}"}
+      query:
+        search: "{{ params.search }}"
+        category: "{{ params.category }}"
+        page_size: "{{ Math.max(1, Math.min(Number(params.limit) || 30, 100)) }}"
+      output: >-
+        {{ (response.body.voices || []).map(v => ({ id: v.voice_id, name: v.name, kind: v.category || '', description: v.description || '',
+        language: (v.labels || {}).language || '', accent: (v.labels || {}).accent || '', gender: (v.labels || {}).gender || '', age: (v.labels || {}).age || '',
+        sample: v.preview_url || '' })) }}
+    agentHints: 'Each item is {id, name, kind, description, language, accent, gender, age, sample (address of a short audio)}. The id is what other tools of the service call voice_id.'
+  - type: getVoice
+    displayName: Read a voice
+    description: The details of one voice.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: voice, label: Voice, type: string, required: true, description: The id of the voice.}
+    request:
+      method: GET
+      url: "https://api.elevenlabs.io/v1/voices/{{ encodeURIComponent(String(params.voice).trim()) }}"
+      headers: {xi-api-key: "{{ credential.key }}"}
+      output: >-
+        {{ ({ id: response.body.voice_id, name: response.body.name, kind: response.body.category || '', description: response.body.description || '',
+        language: (response.body.labels || {}).language || '', accent: (response.body.labels || {}).accent || '', gender: (response.body.labels || {}).gender || '',
+        age: (response.body.labels || {}).age || '', sample: response.body.preview_url || '' }) }}
+    agentHints: 'Output is {id, name, kind, description, language, accent, gender, age, sample}.'
+  - type: listModels
+    displayName: List models
+    description: The speech models the account can use, one item per model.
+    category: ai
+    risk: read
+    credential: key
+    params: []
+    request:
+      method: GET
+      url: "https://api.elevenlabs.io/v1/models"
+      headers: {xi-api-key: "{{ credential.key }}"}
+      output: >-
+        {{ (Array.isArray(response.body) ? response.body : []).map(m => ({ id: m.model_id, name: m.name, description: m.description || '', speech: !!m.can_do_text_to_speech,
+        voiceChange: !!m.can_do_voice_conversion, maxCharacters: Number(m.maximum_text_length_per_request || 0), languages: (m.languages || []).map(l => l.language_id) })) }}
+    agentHints: 'Each item is {id, name, description, speech (makes speech from text), voiceChange, maxCharacters, languages (codes)}.'
+  - type: usage
+    displayName: Read the plan's usage
+    description: How many characters the account used in this period and how many its plan allows.
+    category: ai
+    risk: read
+    credential: key
+    params: []
+    request:
+      method: GET
+      url: "https://api.elevenlabs.io/v1/user/subscription"
+      headers: {xi-api-key: "{{ credential.key }}"}
+      output: >-
+        {{ ({ plan: response.body.tier || '', status: response.body.status || '', used: Number(response.body.character_count || 0), limit: Number(response.body.character_limit || 0),
+        left: Math.max(0, Number(response.body.character_limit || 0) - Number(response.body.character_count || 0)),
+        resetsAt: response.body.next_character_count_reset_unix ? new Date(response.body.next_character_count_reset_unix * 1000).toISOString() : '' }) }}
+    agentHints: 'Output is {plan, status, used, limit, left, resetsAt}, counted in characters.'
+  - type: listHistory
+    displayName: List generated audio
+    description: The latest audio the account generated, newest first, with the text of each.
+    category: ai
+    risk: read
+    credential: key
+    params:
+      - {name: voice, label: Only of the voice, type: string, description: The id of a voice.}
+      - {name: limit, label: At most, type: number, default: 20, description: Up to 1000.}
+    request:
+      method: GET
+      url: "https://api.elevenlabs.io/v1/history"
+      headers: {xi-api-key: "{{ credential.key }}"}
+      query:
+        voice_id: "{{ params.voice }}"
+        page_size: "{{ Math.max(1, Math.min(Number(params.limit) || 20, 1000)) }}"
+      output: >-
+        {{ (response.body.history || []).map(h => ({ id: h.history_item_id, voice: h.voice_name || '', voiceId: h.voice_id || '', model: h.model_id || '', text: h.text || '',
+        characters: Math.max(0, Number(h.character_count_change_to || 0) - Number(h.character_count_change_from || 0)),
+        madeAt: h.date_unix ? new Date(h.date_unix * 1000).toISOString() : '' })) }}
+    agentHints: 'Each item is {id, voice, voiceId, model, text, characters, madeAt}. The audio itself cannot be downloaded by a step.'

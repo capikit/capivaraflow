@@ -1,0 +1,120 @@
+module: pipedrive
+version: 1.0.0
+name: Pipedrive
+description: People, deals, notes and activities of a Pipedrive account.
+product: Pipedrive
+icon: users
+license: Apache-2.0
+hosts: ["*.pipedrive.com"]
+credentials:
+  - name: account
+    displayName: Pipedrive account
+    fields:
+      - {name: domain, label: Company domain, type: string, required: true, placeholder: my-company, description: 'The name before .pipedrive.com in the address of the account.'}
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'In Pipedrive, open Personal preferences, then API. It acts as the person it belongs to.'}
+nodes:
+  - type: findPerson
+    displayName: Find a person
+    description: People whose name, e-mail or phone has some text, one item per person.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Search for, type: string, required: true, description: 'An e-mail address (exact), or at least two letters of the name or phone.'}
+      - {name: limit, label: At most, type: number, default: 10}
+    script: pipedrive.js
+    agentHints: 'Each item is {id, name, email, phone, emails, phones, organizationId, organization, ownerId}. No item means nobody matched.'
+  - type: createPerson
+    displayName: Create a person
+    description: Adds a person to the contacts.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: name, label: Name, type: string, required: true}
+      - {name: email, label: E-mail, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: organization, label: Organization, type: string, description: The id of an organization.}
+    script: pipedrive.js
+    agentHints: 'Output is {id, name, email, phone, emails, phones, organizationId, ownerId, createdAt}. Pipedrive accepts duplicates: run Find a person first.'
+  - type: listDeals
+    displayName: List deals
+    description: Deals of the account, newest first, one item per deal.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - name: status
+        label: State
+        type: options
+        default: open
+        options: [{value: open, label: Open}, {value: won, label: Won}, {value: lost, label: Lost}, {value: any, label: Any}]
+      - {name: stage, label: Stage, type: string, description: The id of a stage. Empty lists every stage.}
+      - {name: person, label: Person, type: string, description: The id of a person. Empty lists the deals of everyone.}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: pipedrive.js
+    agentHints: 'Each item is {id, title, value, currency, status, stageId, pipelineId, personId, organizationId, ownerId, expectedCloseDate, createdAt, changedAt}. Stages are numbers: read them from a deal already in the stage.'
+  - type: createDeal
+    displayName: Create a deal
+    description: Opens a deal, linked to a person when one is given.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: title, label: Title, type: string, required: true}
+      - {name: value, label: Amount, type: number}
+      - {name: currency, label: Currency, type: string, placeholder: BRL, description: Empty uses the currency of the account.}
+      - {name: person, label: Person, type: string, description: The id of a person.}
+      - {name: organization, label: Organization, type: string, description: The id of an organization.}
+      - {name: stage, label: Stage, type: string, description: The id of a stage. Empty puts the deal in the first stage.}
+      - {name: closeDate, label: Expected to close on, type: string, placeholder: "2027-01-31"}
+    script: pipedrive.js
+    agentHints: 'person, organization and stage are numeric ids. Output has the same fields as List deals.'
+  - type: updateDeal
+    displayName: Move a deal
+    description: Moves a deal to another stage, marks it won or lost, or changes its amount.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: deal, label: Deal, type: string, required: true, description: The id of the deal.}
+      - {name: stage, label: Move to the stage, type: string, description: The id of a stage.}
+      - name: status
+        label: State
+        type: options
+        default: keep
+        options: [{value: keep, label: As it is}, {value: open, label: Open}, {value: won, label: Won}, {value: lost, label: Lost}]
+      - {name: lostReason, label: Reason of the loss, type: string, showIf: {status: [lost]}}
+      - {name: title, label: Title, type: string}
+      - {name: value, label: Amount, type: number}
+    script: pipedrive.js
+    agentHints: 'Fields left empty stay as they are. Output has the same fields as List deals.'
+  - type: addNote
+    displayName: Add a note
+    description: Writes a note on a deal, a person or both.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: deal, label: Deal, type: string, description: The id of the deal.}
+      - {name: person, label: Person, type: string, description: The id of a person.}
+    script: pipedrive.js
+    agentHints: 'Give deal, person or both (numeric ids). Output is {id, dealId, personId, createdAt}.'
+  - type: addActivity
+    displayName: Schedule an activity
+    description: Puts a call, a meeting or a task on the agenda, linked to a deal or a person.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: subject, label: Subject, type: string, required: true}
+      - {name: kind, label: Kind, type: string, default: call, description: 'The key of an activity type: call, meeting, task, deadline, email, lunch, or one of your own.'}
+      - {name: date, label: Day, type: string, placeholder: "2027-01-31", description: Empty means today.}
+      - {name: time, label: Time, type: string, placeholder: "14:30", description: 'In UTC, hours and minutes. Empty makes it an activity of the whole day.'}
+      - {name: deal, label: Deal, type: string, description: The id of the deal.}
+      - {name: person, label: Person, type: string, description: The id of a person.}
+      - {name: note, label: Note, type: string, multiline: true}
+      - {name: done, label: Already done, type: boolean, default: false}
+    script: pipedrive.js
+    agentHints: 'kind is the key_string of an activity type (call, meeting, task...). time is HH:MM in UTC. Output is {id, subject, kind, date, time, done, dealId, personId}.'

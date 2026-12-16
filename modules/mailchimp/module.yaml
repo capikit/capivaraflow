@@ -1,0 +1,85 @@
+module: mailchimp
+version: 1.0.0
+name: Mailchimp
+description: Audiences, subscribers and tags of a Mailchimp account.
+product: Mailchimp
+icon: mail
+license: Apache-2.0
+hosts: ["*.api.mailchimp.com"]
+credentials:
+  - name: key
+    displayName: Mailchimp key
+    fields:
+      - {name: apiKey, label: API key, type: string, secret: true, required: true, description: 'In Mailchimp, open the profile, then Extras, API keys. Paste it whole, with the ending after the dash (-us21): it says which server holds the account. Keys made after June 2026 expire in a year.'}
+nodes:
+  - type: listAudiences
+    displayName: List audiences
+    description: The audiences (lists) of the account, one item per audience.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: limit, label: At most, type: number, default: 50}
+    script: mailchimp.js
+    agentHints: 'Each item is {id, name, members, unsubscribed, createdAt}. id is what the other steps take as audience.'
+  - type: listMembers
+    displayName: List subscribers
+    description: The people of an audience, one item per person.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: list, label: Audience, type: string, required: true, description: 'The audience ID (Audience, Settings), or the id that List audiences gives.'}
+      - name: status
+        label: State
+        type: options
+        default: any
+        options: [{value: any, label: Any}, {value: subscribed, label: Subscribed}, {value: pending, label: Waiting for confirmation}, {value: unsubscribed, label: Unsubscribed}, {value: cleaned, label: Removed after bounces}]
+      - {name: limit, label: At most, type: number, default: 100}
+    script: mailchimp.js
+    agentHints: 'Each item is {id, email, status, firstName, lastName, fields, tags, subscribedAt, changedAt}. fields holds every merge field (FNAME, LNAME...); tags is a list of names. Up to 1000 per run.'
+  - type: getMember
+    displayName: Find a subscriber
+    description: One person of an audience, by e-mail address.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: list, label: Audience, type: string, required: true, description: 'The audience ID (Audience, Settings), or the id that List audiences gives.'}
+      - {name: email, label: E-mail, type: string, required: true}
+    script: mailchimp.js
+    agentHints: 'Output is {id, email, status, firstName, lastName, fields, tags, subscribedAt, changedAt}. The step fails with 404 when the address is not in the audience.'
+  - type: upsertMember
+    displayName: Add or update a subscriber
+    description: Adds a person to an audience, or changes the one already there with the same e-mail.
+    category: communication
+    risk: write
+    credential: key
+    params:
+      - {name: list, label: Audience, type: string, required: true, description: 'The audience ID (Audience, Settings), or the id that List audiences gives.'}
+      - {name: email, label: E-mail, type: string, required: true}
+      - name: status
+        label: State of a new person
+        type: options
+        default: subscribed
+        options: [{value: subscribed, label: Subscribed}, {value: pending, label: Ask for confirmation by e-mail}, {value: unsubscribed, label: Unsubscribed}, {value: transactional, label: Only transactional messages}]
+      - {name: force, label: Also change the state of someone already there, type: boolean, default: false}
+      - {name: firstName, label: First name, type: string}
+      - {name: lastName, label: Last name, type: string}
+      - {name: fields, label: Other fields, type: json, description: 'An object of merge tag and value, for example {"PHONE": "+5581999990000"}.'}
+      - {name: tags, label: Tags, type: string, description: Separated by commas.}
+    script: mailchimp.js
+    agentHints: 'Output is {id, email, status, firstName, lastName, fields, tags, subscribedAt, changedAt}. Someone who unsubscribed stays so unless force is true. tags are added, never removed here.'
+  - type: tagMember
+    displayName: Tag a subscriber
+    description: Puts tags on a person of an audience, or takes them off.
+    category: communication
+    risk: write
+    credential: key
+    params:
+      - {name: list, label: Audience, type: string, required: true, description: 'The audience ID (Audience, Settings), or the id that List audiences gives.'}
+      - {name: email, label: E-mail, type: string, required: true}
+      - {name: add, label: Tags to add, type: string, description: Separated by commas.}
+      - {name: remove, label: Tags to remove, type: string, description: Separated by commas.}
+    script: mailchimp.js
+    agentHints: 'Tag names separated by commas; a tag that does not exist yet is made. Output is {email, added, removed}.'

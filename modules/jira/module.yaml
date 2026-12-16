@@ -1,0 +1,75 @@
+module: jira
+version: 1.0.0
+name: Jira
+description: Issues of a Jira Cloud site.
+product: Jira
+icon: clipboard-list
+license: Apache-2.0
+hosts: ["*.atlassian.net"]
+credentials:
+  - name: account
+    displayName: Jira account
+    fields:
+      - {name: site, label: Site, type: string, required: true, placeholder: acme, description: 'The name before .atlassian.net in the address of your Jira.'}
+      - {name: email, label: E-mail, type: string, required: true, description: The e-mail of the Atlassian account that owns the token.}
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'Created at id.atlassian.com, under Security, API tokens. It acts with the permissions of the account.'}
+nodes:
+  - type: search
+    displayName: Find issues
+    description: The issues that match a JQL search, one item per issue.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: jql, label: Search (JQL), type: string, required: true, placeholder: 'project = APP AND status = "To Do" ORDER BY created DESC', description: 'Jira refuses a search without a condition: name at least a project or a period.'}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: jira.js
+    agentHints: 'Each item is {key, id, summary, status, type, priority, assignee, reporter, labels, project, createdAt, updatedAt, due, url}. The JQL needs a condition (for example project = APP); only an ORDER BY is refused.'
+  - type: getIssue
+    displayName: Read an issue
+    description: One issue with its description as plain text.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: issue, label: Issue, type: string, required: true, placeholder: APP-12, description: Its key or address.}
+    script: jira.js
+    agentHints: 'Output is {key, id, summary, description, status, type, priority, assignee, reporter, labels, project, createdAt, updatedAt, due, url}.'
+  - type: createIssue
+    displayName: Create an issue
+    description: Opens an issue in a project.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: project, label: Project, type: string, required: true, placeholder: APP, description: The project's key.}
+      - {name: type, label: Kind of issue, type: string, required: true, default: Task, description: 'Its name as the project shows it (Task, Bug, Story).'}
+      - {name: summary, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true, description: Plain text; each line becomes a paragraph.}
+      - {name: labels, label: Labels, type: string, description: Separated by commas.}
+      - {name: priority, label: Priority, type: string, placeholder: High, description: Its name as the site shows it; empty keeps the project's default.}
+      - {name: assignee, label: Assignee, type: string, description: The account id of a person.}
+    script: jira.js
+    agentHints: 'Output is {key, id, url}. type is the name of an issue type of that project.'
+  - type: comment
+    displayName: Comment on an issue
+    description: Adds a comment to an issue.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: issue, label: Issue, type: string, required: true, placeholder: APP-12, description: Its key or address.}
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: Plain text; each line becomes a paragraph.}
+    script: jira.js
+    agentHints: 'Output is {id, issue, createdAt}.'
+  - type: move
+    displayName: Move an issue to a status
+    description: Takes an issue to another status of its workflow.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: issue, label: Issue, type: string, required: true, placeholder: APP-12, description: Its key or address.}
+      - {name: status, label: Status, type: string, required: true, placeholder: Done, description: The name of the status or of the transition that leads to it.}
+    script: jira.js
+    agentHints: 'Output is {key, status, url}. The status must be reachable from the current one; the error lists the ones that are.'

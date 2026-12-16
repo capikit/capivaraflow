@@ -1,0 +1,91 @@
+module: stripe
+version: 1.0.0
+name: Stripe
+description: Customers, payment links, payments and refunds of a Stripe account.
+product: Stripe
+icon: banknote
+license: Apache-2.0
+hosts: [api.stripe.com]
+credentials:
+  - name: key
+    displayName: Stripe key
+    fields:
+      - {name: secretKey, label: Secret key, type: string, secret: true, required: true, description: 'In the Stripe dashboard, under Developers, API keys. A restricted key needs write access to Customers, Prices, Payment Links and Refunds, and read access to Charges and PaymentIntents.'}
+nodes:
+  - type: findCustomer
+    displayName: Find a customer
+    description: Customers with an e-mail address, or the latest ones, one item per customer.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: email, label: E-mail, type: string, description: Empty lists the latest customers.}
+      - {name: limit, label: At most, type: number, default: 10}
+    script: stripe.js
+    agentHints: 'Each item is {id, name, email, phone, description, createdAt}. The e-mail must match exactly.'
+  - type: createCustomer
+    displayName: Create a customer
+    description: Adds a customer to the account.
+    category: data
+    risk: write
+    credential: key
+    params:
+      - {name: name, label: Name, type: string}
+      - {name: email, label: E-mail, type: string}
+      - {name: phone, label: Phone, type: string}
+      - {name: description, label: Description, type: string}
+    script: stripe.js
+    agentHints: 'Output is {id, name, email, phone, description, createdAt}. Stripe does not look for an existing customer with the same e-mail: run Find a customer first.'
+  - type: createPaymentLink
+    displayName: Create a payment link
+    description: Makes a page where anyone with the link pays for one product.
+    category: data
+    risk: write
+    credential: key
+    params:
+      - {name: price, label: Price, type: string, placeholder: price_..., description: 'The id of a price of the product catalog. Empty: a new price is made from the fields below.'}
+      - {name: product, label: Product name, type: string}
+      - {name: amount, label: Amount, type: number, description: 'In the main unit of the currency (10.50, not 1050).'}
+      - {name: currency, label: Currency, type: string, default: usd, placeholder: brl}
+      - {name: quantity, label: Quantity, type: number, default: 1}
+      - {name: redirect, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
+    script: stripe.js
+    agentHints: 'Give price (a price id), or product + amount + currency. amount is in the main unit of the currency (10.5 for 10.50), not in cents. Output is {id, url, active}.'
+  - type: listPayments
+    displayName: List payments
+    description: The latest charges of the account, newest first, one item per charge.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: customer, label: Customer, type: string, placeholder: cus_..., description: Only the charges of this customer.}
+      - {name: since, label: Since, type: string, placeholder: "2027-01-05", description: A date or a date and time.}
+      - {name: limit, label: At most, type: number, default: 20}
+    script: stripe.js
+    agentHints: 'Each item is {id, amount, currency, status, paid, refunded, amountRefunded, description, customer, email, paymentIntent, receiptUrl, createdAt}. Amounts are in the main unit of the currency. Up to 100 per run.'
+  - type: getPayment
+    displayName: Read a payment
+    description: One charge, from its id or the id of its payment.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: id, label: Payment, type: string, required: true, placeholder: ch_..., description: The id of a charge (ch_) or of a payment (pi_).}
+    script: stripe.js
+    agentHints: 'Takes a charge id (ch_) or a payment intent id (pi_). Output has the same fields as List payments.'
+  - type: refund
+    displayName: Refund a payment
+    description: Gives the money of a payment back, all of it or a part.
+    category: data
+    risk: destructive
+    credential: key
+    params:
+      - {name: id, label: Payment, type: string, required: true, placeholder: ch_..., description: The id of a charge (ch_) or of a payment (pi_).}
+      - {name: amount, label: Amount, type: number, default: 0, description: 'In the main unit of the currency. Zero refunds everything.'}
+      - name: reason
+        label: Reason
+        type: options
+        default: none
+        options: [{value: none, label: Not given}, {value: requested_by_customer, label: Asked by the customer}, {value: duplicate, label: Paid twice}, {value: fraudulent, label: Fraud}]
+    script: stripe.js
+    agentHints: 'amount is in the main unit of the currency; leave it at 0 for a full refund. Output is {id, amount, currency, status, charge, paymentIntent, createdAt}. A refund cannot be undone.'

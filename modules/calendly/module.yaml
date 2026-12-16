@@ -1,0 +1,53 @@
+module: calendly
+version: 1.0.0
+name: Calendly
+description: Meetings booked through Calendly and the people in them.
+product: Calendly
+icon: calendar-clock
+license: Apache-2.0
+hosts: [api.calendly.com]
+credentials:
+  - name: token
+    displayName: Calendly token
+    fields:
+      - {name: token, label: Personal access token, type: string, secret: true, required: true, description: 'Created in Integrations and apps, API and webhooks. It reads the meetings of the person who creates it.'}
+nodes:
+  - type: listEvents
+    displayName: List booked meetings
+    description: The meetings booked with the owner of the token, earliest first.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - name: status
+        label: Status
+        type: options
+        default: active
+        options: [{value: active, label: Confirmed}, {value: canceled, label: Canceled}, {value: all, label: All}]
+      - {name: from, label: Starting after, type: string, placeholder: "2027-01-05T00:00:00Z", description: Only meetings that start after this moment.}
+      - {name: to, label: Starting before, type: string, placeholder: "2027-01-12T00:00:00Z", description: Only meetings that start before this moment.}
+      - {name: email, label: E-mail of the guest, type: string, description: Only meetings booked by this person.}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: calendly.js
+    agentHints: 'Each item is {id, name, status, start, end, location, guests, eventType, createdAt}. Times are UTC; id is what People in a meeting takes. For the coming meetings give the current moment in the from setting.'
+  - type: listInvitees
+    displayName: People in a meeting
+    description: The people who booked a meeting, with their answers to the booking questions.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: event, label: Meeting, type: string, required: true, description: Its id or address (the id of List booked meetings).}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: calendly.js
+    agentHints: 'Each item is {id, name, email, status, timezone, answers, cancelUrl, rescheduleUrl, createdAt}. answers is an object of question and answer.'
+  - type: listEventTypes
+    displayName: List kinds of meeting
+    description: The kinds of meeting people can book with the owner of the token, with their booking address.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: activeOnly, label: Only the active ones, type: boolean, default: true}
+    script: calendly.js
+    agentHints: 'Each item is {id, name, slug, minutes, kind, active, url}. url is the page where people book.'

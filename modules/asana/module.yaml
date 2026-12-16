@@ -1,0 +1,61 @@
+module: asana
+version: 1.0.0
+name: Asana
+description: Tasks of Asana projects.
+product: Asana
+icon: badge-check
+license: Apache-2.0
+hosts: [app.asana.com]
+credentials:
+  - name: token
+    displayName: Asana token
+    fields:
+      - {name: token, label: Personal access token, type: string, secret: true, required: true, description: 'Created in the developer console (app.asana.com/0/my-apps). It sees what the person who creates it sees.'}
+nodes:
+  - type: listTasks
+    displayName: Tasks of a project
+    description: The tasks of a project, one item per task.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, description: Its address or id.}
+      - {name: completed, label: Include completed tasks, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: asana.js
+    agentHints: 'Each item is {id, name, notes, done, due, assignee, section, url, createdAt, updatedAt}. due is a date (2027-01-05) or a date and time.'
+  - type: createTask
+    displayName: Create a task
+    description: Adds a task to a project.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: project, label: Project, type: string, required: true, description: Its address or id.}
+      - {name: name, label: Title, type: string, required: true}
+      - {name: notes, label: Description, type: string, multiline: true}
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05", description: A date or a date and time.}
+      - {name: assignee, label: Assignee, type: string, description: 'The e-mail or id of a person, or me for the owner of the token.'}
+    script: asana.js
+    agentHints: 'Output is {id, name, url}.'
+  - type: completeTask
+    displayName: Complete a task
+    description: Marks a task as done.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: task, label: Task, type: string, required: true, description: Its address or id.}
+    script: asana.js
+    agentHints: 'Output is {id, name, done, url}.'
+  - type: comment
+    displayName: Comment on a task
+    description: Adds a comment to a task.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: task, label: Task, type: string, required: true, description: Its address or id.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+    script: asana.js
+    agentHints: 'Output is {id, task, createdAt}.'

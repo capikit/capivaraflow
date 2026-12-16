@@ -1,0 +1,69 @@
+module: linkedin
+version: 1.0.0
+name: LinkedIn
+description: Publish posts on LinkedIn as the connected person.
+product: LinkedIn
+icon: users
+license: Apache-2.0
+hosts: [api.linkedin.com]
+credentials:
+  - name: account
+    displayName: LinkedIn account
+    oauth:
+      authUrl: "https://www.linkedin.com/oauth/v2/authorization"
+      tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken"
+      scopes: [openid, profile, w_member_social]
+      help: In the LinkedIn developer portal, create an app and add the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect. The connection lasts 60 days and is then made again.
+nodes:
+  - type: publishText
+    displayName: Publish a text post
+    description: Publishes a text post on the feed of the connected person.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: 'A # before a word makes a hashtag.'}
+      - name: audience
+        label: Who sees it
+        type: options
+        default: public
+        options: [{value: public, label: Anyone}, {value: connections, label: Connections only}]
+    script: linkedin.js
+    agentHints: 'Output is {id, url}; the id looks like urn:li:share:123 and is what Delete a post takes. Mentions of people or companies are not made: an @ comes out as plain text.'
+  - type: publishLink
+    displayName: Publish a link
+    description: Publishes a post with a link shown as a card, with a title and a comment.
+    category: communication
+    risk: write
+    credential: account
+    params:
+      - {name: link, label: Link, type: string, required: true, placeholder: "https://…"}
+      - {name: title, label: Title of the card, type: string, required: true}
+      - {name: description, label: Description of the card, type: string}
+      - {name: text, label: Text, type: string, multiline: true}
+      - name: audience
+        label: Who sees it
+        type: options
+        default: public
+        options: [{value: public, label: Anyone}, {value: connections, label: Connections only}]
+    script: linkedin.js
+    agentHints: 'Output is {id, url}. LinkedIn does not read the page of the link: the card shows the title and description given here, without a picture.'
+  - type: profile
+    displayName: Read my profile
+    description: The name and picture of the connected person.
+    category: communication
+    risk: read
+    credential: account
+    params: []
+    script: linkedin.js
+    agentHints: 'Output is {id, name, firstName, lastName, picture, locale}.'
+  - type: deletePost
+    displayName: Delete a post
+    description: Deletes a post of the connected person.
+    category: communication
+    risk: destructive
+    credential: account
+    params:
+      - {name: post, label: Post, type: string, required: true, description: 'Its id (urn:li:share:… or urn:li:ugcPost:…), as the publishing steps give it.'}
+    script: linkedin.js
+    agentHints: 'Output is {id, deleted}. It does not fail when the post was already deleted.'

@@ -1,0 +1,39 @@
+module: typeform
+version: 1.0.0
+name: Typeform
+description: Forms of a Typeform account and the answers people sent.
+product: Typeform
+icon: text-cursor-input
+license: Apache-2.0
+hosts: [api.typeform.com]
+credentials:
+  - name: token
+    displayName: Typeform token
+    fields:
+      - {name: token, label: Personal access token, type: string, secret: true, required: true, description: 'Created in the account settings, under Personal tokens, with the scopes forms:read and responses:read.'}
+nodes:
+  - type: listForms
+    displayName: List forms
+    description: The forms of the account, one item per form.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: search, label: Words, type: string, description: Only forms whose title has these words.}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: typeform.js
+    agentHints: 'Each item is {id, title, url, createdAt, updatedAt}. id is what Responses of a form takes.'
+  - type: listResponses
+    displayName: Responses of a form
+    description: The responses people sent to a form, newest first, with each answer under the title of its question.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: form, label: Form, type: string, required: true, description: Its id or address.}
+      - {name: since, label: Sent after, type: string, placeholder: "2027-01-05T00:00:00Z"}
+      - {name: until, label: Sent before, type: string, placeholder: "2027-01-12T00:00:00Z"}
+      - {name: partial, label: Include unfinished responses, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: typeform.js
+    agentHints: 'Each item is {id, submittedAt, startedAt, answers, hidden}. answers is an object of question title and plain value (text, number, true or false, or a list for several choices). Responses of the last minutes may not be there yet.'

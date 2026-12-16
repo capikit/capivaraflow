@@ -1,0 +1,68 @@
+module: clickup
+version: 1.0.0
+name: ClickUp
+description: Tasks of ClickUp lists.
+product: ClickUp
+icon: list-end
+license: Apache-2.0
+hosts: [api.clickup.com]
+credentials:
+  - name: token
+    displayName: ClickUp token
+    fields:
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'A personal token (starts with pk_), generated in Settings, Apps. It sees what the person who creates it sees.'}
+nodes:
+  - type: listTasks
+    displayName: Tasks of a list
+    description: The tasks of a list, one item per task.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: list, label: List, type: string, required: true, description: Its id or address.}
+      - {name: closed, label: Include closed tasks, type: boolean, default: false}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: clickup.js
+    agentHints: 'Each item is {id, name, description, status, priority, assignees, tags, due, url, createdAt, updatedAt}. Dates are ISO strings; priority is urgent, high, normal, low or empty.'
+  - type: createTask
+    displayName: Create a task
+    description: Adds a task to a list.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: list, label: List, type: string, required: true, description: Its id or address.}
+      - {name: name, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true}
+      - {name: status, label: Status, type: string, placeholder: to do, description: The name of a status of the list; empty uses the list's first status.}
+      - name: priority
+        label: Priority
+        type: options
+        default: "0"
+        options: [{value: "0", label: None}, {value: "1", label: Urgent}, {value: "2", label: High}, {value: "3", label: Normal}, {value: "4", label: Low}]
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05T12:00:00Z", description: A date or a date and time.}
+    script: clickup.js
+    agentHints: 'Output is {id, name, status, url}.'
+  - type: setStatus
+    displayName: Change the status of a task
+    description: Moves a task to another status of its list.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: task, label: Task, type: string, required: true, description: Its id or address.}
+      - {name: status, label: Status, type: string, required: true, placeholder: complete, description: The name of a status of the task's list.}
+    script: clickup.js
+    agentHints: 'Output is {id, name, status, url}. The status is a name of the list (for example to do, in progress, complete).'
+  - type: comment
+    displayName: Comment on a task
+    description: Adds a comment to a task.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: task, label: Task, type: string, required: true, description: Its id or address.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: notify, label: Notify everyone on the task, type: boolean, default: false}
+    script: clickup.js
+    agentHints: 'Output is {id, task, createdAt}.'

@@ -1,0 +1,75 @@
+module: pagerduty
+version: 1.0.0
+name: PagerDuty
+description: Alerts that call the person on duty, sent to a PagerDuty service.
+product: PagerDuty
+icon: siren
+license: Apache-2.0
+hosts: [events.pagerduty.com]
+credentials:
+  - name: integration
+    displayName: PagerDuty integration
+    fields:
+      - {name: routingKey, label: Integration key, type: string, secret: true, required: true, description: 'Of an Events API v2 integration added to a service (the service, Integrations, Add an integration). It can only send events to that service.'}
+nodes:
+  - type: trigger
+    displayName: Open an alert
+    description: Opens an alert on the service, or adds to the open one with the same key.
+    category: communication
+    risk: write
+    credential: integration
+    params:
+      - {name: summary, label: Summary, type: string, required: true, description: 'What is wrong, in one line.'}
+      - {name: source, label: Source, type: string, required: true, default: capivaraflow, description: The machine or system with the problem.}
+      - name: severity
+        label: Severity
+        type: options
+        default: critical
+        options: [{value: critical, label: Critical}, {value: error, label: Error}, {value: warning, label: Warning}, {value: info, label: Information}]
+      - {name: key, label: Alert key, type: string, description: 'Events with the same key belong to one alert; empty lets PagerDuty make one.'}
+      - {name: details, label: Details, type: json, description: An object with anything that helps the person on duty.}
+      - {name: link, label: Link, type: string, description: An address shown with the alert.}
+    request:
+      method: POST
+      url: "https://events.pagerduty.com/v2/enqueue"
+      body:
+        routing_key: "{{ credential.routingKey }}"
+        event_action: trigger
+        dedup_key: "{{ params.key }}"
+        client: capivaraflow
+        client_url: "{{ params.link }}"
+        payload:
+          summary: "{{ String(params.summary || '').slice(0, 1024) }}"
+          source: "{{ params.source || 'capivaraflow' }}"
+          severity: "{{ params.severity || 'critical' }}"
+          custom_details: "{{ params.details && typeof params.details === 'object' && Object.keys(params.details).length ? params.details : '' }}"
+      output: "{{ ({ key: response.body.dedup_key || params.key || '', status: response.body.status || '', message: response.body.message || '' }) }}"
+    agentHints: 'Output is {key, status, message}. Keep key: Acknowledge an alert and Resolve an alert take it.'
+  - type: acknowledge
+    displayName: Acknowledge an alert
+    description: Tells PagerDuty that someone is taking care of an open alert.
+    category: communication
+    risk: write
+    credential: integration
+    params:
+      - {name: key, label: Alert key, type: string, required: true, description: The key of the alert when it was opened.}
+    request:
+      method: POST
+      url: "https://events.pagerduty.com/v2/enqueue"
+      body: {routing_key: "{{ credential.routingKey }}", event_action: acknowledge, dedup_key: "{{ params.key }}"}
+      output: "{{ ({ key: response.body.dedup_key || params.key || '', status: response.body.status || '', message: response.body.message || '' }) }}"
+    agentHints: 'Output is {key, status, message}.'
+  - type: resolve
+    displayName: Resolve an alert
+    description: Closes an open alert.
+    category: communication
+    risk: write
+    credential: integration
+    params:
+      - {name: key, label: Alert key, type: string, required: true, description: The key of the alert when it was opened.}
+    request:
+      method: POST
+      url: "https://events.pagerduty.com/v2/enqueue"
+      body: {routing_key: "{{ credential.routingKey }}", event_action: resolve, dedup_key: "{{ params.key }}"}
+      output: "{{ ({ key: response.body.dedup_key || params.key || '', status: response.body.status || '', message: response.body.message || '' }) }}"
+    agentHints: 'Output is {key, status, message}.'

@@ -1,0 +1,67 @@
+module: linear
+version: 1.0.0
+name: Linear
+description: Issues of a Linear workspace.
+product: Linear
+icon: circle-dashed
+license: Apache-2.0
+hosts: [api.linear.app]
+credentials:
+  - name: key
+    displayName: Linear API key
+    fields:
+      - {name: key, label: API key, type: string, secret: true, required: true, description: 'A personal API key, created in Settings, Security and access. It acts with the permissions of the person who creates it.'}
+nodes:
+  - type: listIssues
+    displayName: Find issues
+    description: The issues of the workspace, most recently changed first, narrowed by team, state or words.
+    category: data
+    risk: read
+    credential: key
+    params:
+      - {name: team, label: Team, type: string, placeholder: ENG, description: 'The team''s key (the letters before the number of its issues); empty looks in every team.'}
+      - {name: state, label: State, type: string, placeholder: In Progress, description: Only issues in the state with this name.}
+      - {name: words, label: Words, type: string, description: Only issues whose title or description has this text.}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: linear.js
+    agentHints: 'Each item is {id, key, title, description, state, priority, priorityName, assignee, team, due, url, createdAt, updatedAt}. key is the identifier people see (ENG-12); priority is 0 (none), 1 (urgent), 2 (high), 3 (medium) or 4 (low).'
+  - type: createIssue
+    displayName: Create an issue
+    description: Opens an issue in a team.
+    category: data
+    risk: write
+    credential: key
+    params:
+      - {name: team, label: Team, type: string, required: true, placeholder: ENG, description: The team's key (the letters before the number of its issues) or id.}
+      - {name: title, label: Title, type: string, required: true}
+      - {name: description, label: Description, type: string, multiline: true, description: Markdown is accepted.}
+      - name: priority
+        label: Priority
+        type: options
+        default: "0"
+        options: [{value: "0", label: None}, {value: "1", label: Urgent}, {value: "2", label: High}, {value: "3", label: Medium}, {value: "4", label: Low}]
+      - {name: state, label: State, type: string, placeholder: Todo, description: The name of a state of the team; empty uses the team's first state.}
+    script: linear.js
+    agentHints: 'Output is {id, key, title, state, url}.'
+  - type: setState
+    displayName: Move an issue to a state
+    description: Changes the state of an issue.
+    category: data
+    risk: write
+    credential: key
+    params:
+      - {name: issue, label: Issue, type: string, required: true, placeholder: ENG-12, description: 'Its identifier (ENG-12), address or id.'}
+      - {name: state, label: State, type: string, required: true, placeholder: Done, description: The name of a state of the issue's team.}
+    script: linear.js
+    agentHints: 'Output is {id, key, title, state, url}. The error lists the states of the team when the name is not one of them.'
+  - type: comment
+    displayName: Comment on an issue
+    description: Adds a comment to an issue.
+    category: data
+    risk: write
+    credential: key
+    params:
+      - {name: issue, label: Issue, type: string, required: true, placeholder: ENG-12, description: 'Its identifier (ENG-12), address or id.'}
+      - {name: text, label: Text, type: string, multiline: true, required: true, description: Markdown is accepted.}
+    script: linear.js
+    agentHints: 'Output is {id, issue, url, createdAt}.'

@@ -1,0 +1,75 @@
+module: microsoft-todo
+version: 1.0.0
+name: To Do
+description: Lists and tasks of Microsoft To Do.
+product: Microsoft To Do
+icon: badge-check
+license: Apache-2.0
+hosts: [graph.microsoft.com]
+credentials:
+  - name: account
+    displayName: To Do account
+    oauth:
+      authUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"
+      tokenUrl: "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+      scopes: [offline_access, Tasks.ReadWrite]
+      help: 'In the Microsoft Entra admin center, register an application with a Web redirect address and a client secret, and add the delegated Microsoft Graph permission Tasks.ReadWrite.'
+    fields:
+      - {name: tenant, label: Tenant, type: string, default: common, description: 'common accepts any Microsoft account; the id or domain of a directory accepts only its accounts.'}
+nodes:
+  - type: listLists
+    displayName: List task lists
+    description: The task lists of the account, one item per list.
+    category: data
+    risk: read
+    credential: account
+    script: todo.js
+    agentHints: 'Each item is {id, name, main (true for the list new tasks go to), shared}.'
+  - type: listTasks
+    displayName: List tasks
+    description: The tasks of a list, one item per task.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: 'Its name or id; empty is the main list (Tasks).'}
+      - {name: open, label: Only the ones not done, type: boolean, default: true}
+      - {name: limit, label: At most, type: number, default: 50}
+    script: todo.js
+    agentHints: 'Each item is {id, list, title, notes, done, important, due (a date such as 2027-01-05, or empty), createdAt, changedAt, completedAt}. Keep list with id: the other steps need both.'
+  - type: createTask
+    displayName: Create a task
+    description: Adds a task to a list.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: 'Its name or id; empty is the main list (Tasks).'}
+      - {name: title, label: Title, type: string, required: true}
+      - {name: notes, label: Notes, type: string, multiline: true}
+      - {name: due, label: Due, type: string, placeholder: "2027-01-05", description: A date.}
+      - {name: important, label: Important, type: boolean, default: false}
+    script: todo.js
+    agentHints: 'Output is {id, list, title, notes, done, important, due, createdAt, changedAt, completedAt}.'
+  - type: completeTask
+    displayName: Complete a task
+    description: Marks a task as done.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: 'Its name or id; empty is the main list (Tasks).'}
+      - {name: task, label: Task, type: string, required: true, description: Its id.}
+    script: todo.js
+    agentHints: 'Output is the task, with done true.'
+  - type: deleteTask
+    displayName: Delete a task
+    description: Removes a task from a list for good.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: list, label: Task list, type: string, description: 'Its name or id; empty is the main list (Tasks).'}
+      - {name: task, label: Task, type: string, required: true, description: Its id.}
+    script: todo.js
+    agentHints: 'Output is {id, list, deleted}.'

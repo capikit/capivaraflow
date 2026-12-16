@@ -1,0 +1,63 @@
+module: google-docs
+version: 1.0.0
+name: Google Docs
+description: Create Google Docs documents, read their text and write in them.
+product: Google Docs
+icon: file-text
+license: Apache-2.0
+hosts: [docs.googleapis.com]
+credentials:
+  - name: account
+    displayName: Google Docs account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/documents"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the Google Docs API and create an OAuth client of type Web application.
+nodes:
+  - type: createDocument
+    displayName: Create a document
+    description: Creates a document in the account, empty or with a text.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: title, label: Title, type: string, required: true}
+      - {name: text, label: Text, type: string, multiline: true}
+    script: docs.js
+    agentHints: 'Output is {id, title, url}.'
+  - type: readText
+    displayName: Read a document
+    description: The text of a document, without its formatting.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: document, label: Document, type: string, required: true, description: Its address or id.}
+    script: docs.js
+    agentHints: 'Output is {id, title, text, url}. Paragraphs are lines; the cells of a table row are separated by tabs.'
+  - type: appendText
+    displayName: Add text to a document
+    description: Writes text at the end of a document.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: document, label: Document, type: string, required: true, description: Its address or id.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+      - {name: newLine, label: Start on a new line, type: boolean, default: true}
+    script: docs.js
+    agentHints: 'Output is {id, url, added (the number of characters written)}.'
+  - type: replaceText
+    displayName: Replace text
+    description: Swaps every occurrence of some texts in a document, as when filling in a template.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: document, label: Document, type: string, required: true, description: Its address or id.}
+      - {name: values, label: Replacements, type: json, required: true, description: 'An object of the text to look for and the text to put in its place.'}
+      - {name: matchCase, label: Tell capital letters apart, type: boolean, default: true}
+    script: docs.js
+    agentHints: 'values is {"[name]": "Ana", "[total]": "10"}: any text may be a marker. Output is {id, url, changes (how many occurrences were replaced)}.'

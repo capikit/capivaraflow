@@ -1,0 +1,83 @@
+module: youtube
+version: 1.0.0
+name: YouTube
+description: Videos, channels and comments of YouTube.
+product: YouTube
+icon: play
+license: Apache-2.0
+hosts: [www.googleapis.com]
+credentials:
+  - name: account
+    displayName: YouTube account
+    oauth:
+      authUrl: "https://accounts.google.com/o/oauth2/v2/auth"
+      tokenUrl: "https://oauth2.googleapis.com/token"
+      scopes: ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"]
+      params: {access_type: offline, prompt: consent}
+      help: In Google Cloud, enable the YouTube Data API v3 and create an OAuth client of type Web application. Reading comments asks for the wider of the two permissions.
+nodes:
+  - type: search
+    displayName: Search videos
+    description: Videos that match some words, one item per video.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: query, label: Words, type: string, required: true}
+      - {name: channel, label: Only from the channel, type: string, placeholder: "@handle", description: 'A channel id, handle or address.'}
+      - name: order
+        label: Order by
+        type: options
+        default: relevance
+        options: [{value: relevance, label: Relevance}, {value: date, label: Newest first}, {value: viewCount, label: Most viewed}, {value: rating, label: Best rated}]
+      - {name: since, label: Published after, type: string, placeholder: "2027-01-01", description: A date.}
+      - {name: limit, label: At most, type: number, default: 10, description: Up to 50.}
+    script: youtube.js
+    agentHints: 'Each item is {id, title, description, channel, channelId, publishedAt, thumbnail, url}. A search costs 100 units of the daily quota of 10000, so prefer the other steps when the channel or video is known.'
+  - type: channelVideos
+    displayName: List a channel's latest videos
+    description: The videos a channel published last, newest first.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: channel, label: Channel, type: string, placeholder: "@handle", description: 'A channel id, handle or address; empty is the channel of the connected account.'}
+      - {name: limit, label: At most, type: number, default: 10, description: Up to 50.}
+    script: youtube.js
+    agentHints: 'Each item is {id, title, description, channel, channelId, publishedAt, thumbnail, url}.'
+  - type: channel
+    displayName: Read a channel
+    description: A channel's name, description and numbers.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: channel, label: Channel, type: string, placeholder: "@handle", description: 'A channel id, handle or address; empty is the channel of the connected account.'}
+    script: youtube.js
+    agentHints: 'Output is {id, title, description, handle, createdAt, country, subscribers, views, videos, thumbnail, url}.'
+  - type: video
+    displayName: Read a video
+    description: A video's title, description and numbers.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: video, label: Video, type: string, required: true, description: Its address or id.}
+    script: youtube.js
+    agentHints: 'Output is {id, title, description, channel, channelId, publishedAt, duration, views, likes, comments, tags, thumbnail, url}. duration is ISO 8601, such as PT4M13S.'
+  - type: comments
+    displayName: List a video's comments
+    description: The comments people left on a video, one item per comment.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: video, label: Video, type: string, required: true, description: Its address or id.}
+      - name: order
+        label: Order by
+        type: options
+        default: time
+        options: [{value: time, label: Newest first}, {value: relevance, label: Relevance}]
+      - {name: limit, label: At most, type: number, default: 20, description: Up to 100.}
+    script: youtube.js
+    agentHints: 'Each item is {id, author, text, likes, replies (how many answers it has), publishedAt, changedAt}. It fails when the video has comments turned off.'

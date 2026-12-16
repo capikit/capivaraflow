@@ -1,0 +1,62 @@
+module: monday
+version: 1.0.0
+name: monday.com
+description: Items of monday.com boards.
+product: monday.com
+icon: sheet
+license: Apache-2.0
+hosts: [api.monday.com]
+credentials:
+  - name: token
+    displayName: monday.com token
+    fields:
+      - {name: token, label: API token, type: string, secret: true, required: true, description: 'A personal token, copied from the Developers page (your picture, Developers, API token). It sees the boards its owner sees.'}
+nodes:
+  - type: listItems
+    displayName: Items of a board
+    description: The items of a board, one item per row, with each column as plain text.
+    category: data
+    risk: read
+    credential: token
+    params:
+      - {name: board, label: Board, type: string, required: true, description: Its address or id.}
+      - {name: limit, label: At most, type: number, default: 100}
+    script: monday.js
+    agentHints: 'Each item is {id, name, group, state, url, createdAt, updatedAt, columns}. columns is an object of column id and its text; the ids are what Create an item and Change a column take.'
+  - type: createItem
+    displayName: Create an item
+    description: Adds an item to a board.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: board, label: Board, type: string, required: true, description: Its address or id.}
+      - {name: name, label: Name, type: string, required: true}
+      - {name: group, label: Group, type: string, description: The group's id; empty uses the first group of the board.}
+      - {name: values, label: Column values, type: json, description: 'An object of column id and value, for example {"status": "Done", "date4": "2027-01-05", "text": "hello"}.'}
+    script: monday.js
+    agentHints: 'Output is {id, name, url}. values is keyed by column id (see columns in Items of a board), with text for most kinds of column.'
+  - type: setColumn
+    displayName: Change a column of an item
+    description: Sets the value of one column of an item.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: board, label: Board, type: string, required: true, description: Its address or id.}
+      - {name: item, label: Item, type: string, required: true, description: Its address or id.}
+      - {name: column, label: Column, type: string, required: true, placeholder: status, description: The column's id (in the column's menu).}
+      - {name: value, label: Value, type: string, description: 'As text: the label of a status, a date as 2027-01-05, a number. Empty clears the column.'}
+    script: monday.js
+    agentHints: 'Output is {id, name, column, value}. column is the id of the column, not its title.'
+  - type: addUpdate
+    displayName: Add an update to an item
+    description: Writes an update (a comment) on an item.
+    category: data
+    risk: write
+    credential: token
+    params:
+      - {name: item, label: Item, type: string, required: true, description: Its address or id.}
+      - {name: text, label: Text, type: string, multiline: true, required: true}
+    script: monday.js
+    agentHints: 'Output is {id, item, createdAt}.'

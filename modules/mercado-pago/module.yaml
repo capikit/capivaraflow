@@ -1,0 +1,85 @@
+module: mercado-pago
+version: 1.0.0
+name: Mercado Pago
+description: Payments, payment links, Pix charges and refunds of a Mercado Pago account.
+product: Mercado Pago
+icon: banknote
+license: Apache-2.0
+hosts: [api.mercadopago.com]
+credentials:
+  - name: account
+    displayName: Mercado Pago account
+    fields:
+      - {name: accessToken, label: Access token, type: string, secret: true, required: true, description: 'In Mercado Pago Developers, open Your integrations, the application, then Production credentials (or Test credentials to try it).'}
+nodes:
+  - type: searchPayments
+    displayName: Find payments
+    description: Payments received in a period, newest first, one item per payment.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: reference, label: Reference, type: string, description: 'The reference given when the charge was made, for example an order number.'}
+      - name: status
+        label: State
+        type: options
+        default: any
+        options: [{value: any, label: Any}, {value: approved, label: Approved}, {value: pending, label: Waiting for payment}, {value: in_process, label: Under review}, {value: rejected, label: Refused}, {value: refunded, label: Refunded}, {value: cancelled, label: Cancelled}]
+      - {name: since, label: Since, type: string, placeholder: "2027-01-05", description: 'A date or a date and time. Empty looks at the last 30 days.'}
+      - {name: until, label: Until, type: string, placeholder: "2027-01-31"}
+      - {name: limit, label: At most, type: number, default: 30}
+    script: mercado-pago.js
+    agentHints: 'Each item is {id, status, statusDetail, amount, currency, description, reference, method, kind, payerEmail, createdAt, approvedAt}. amount is in the main unit (reais, pesos). The period must be shorter than a year.'
+  - type: getPayment
+    displayName: Read a payment
+    description: One payment with its state and amounts.
+    category: data
+    risk: read
+    credential: account
+    params:
+      - {name: id, label: Payment, type: string, required: true, description: 'The number of the payment, as it comes in a notification.'}
+    script: mercado-pago.js
+    agentHints: 'Output is {id, status, statusDetail, amount, currency, refundedAmount, netAmount, description, reference, method, kind, payerEmail, createdAt, approvedAt}.'
+  - type: createLink
+    displayName: Create a payment link
+    description: Makes a checkout page where the buyer chooses how to pay.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: title, label: Product name, type: string, required: true}
+      - {name: amount, label: Amount, type: number, required: true, description: The price of one unit.}
+      - {name: quantity, label: Quantity, type: number, default: 1}
+      - {name: currency, label: Currency, type: string, default: BRL, description: 'The currency of the account''s country (BRL, ARS, MXN...).'}
+      - {name: reference, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
+      - {name: email, label: E-mail of the buyer, type: string}
+      - {name: redirect, label: Afterwards go to, type: string, placeholder: "https://…", description: An address the buyer is sent to after paying.}
+      - {name: notify, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
+    script: mercado-pago.js
+    agentHints: 'Output is {id, url, testUrl, reference}. url is the page to send to the buyer. The payment shows up in Find payments with the same reference.'
+  - type: createPix
+    displayName: Charge with Pix
+    description: Makes a Pix charge and gives its code to copy and its page with the QR code.
+    category: data
+    risk: write
+    credential: account
+    params:
+      - {name: amount, label: Amount, type: number, required: true}
+      - {name: email, label: E-mail of the buyer, type: string, required: true}
+      - {name: description, label: Description, type: string}
+      - {name: reference, label: Reference, type: string, description: 'Your own code for this sale, for example an order number; it comes back with the payment.'}
+      - {name: minutes, label: Valid for (minutes), type: number, default: 0, description: Zero keeps the 24 hours of Mercado Pago.}
+      - {name: notify, label: Notify the address, type: string, placeholder: "https://…", description: 'An address that receives the changes of the payment, for example a webhook of a workflow.'}
+    script: mercado-pago.js
+    agentHints: 'Only for accounts in Brazil with a Pix key. Output is {id, status, amount, currency, code, url, expiresAt, reference}: code is the text the buyer pastes in the bank app, url a page with the QR code. Read the payment later to know if it was paid.'
+  - type: refund
+    displayName: Refund a payment
+    description: Gives the money of a payment back, all of it or a part.
+    category: data
+    risk: destructive
+    credential: account
+    params:
+      - {name: id, label: Payment, type: string, required: true, description: 'The number of the payment, as it comes in a notification.'}
+      - {name: amount, label: Amount, type: number, default: 0, description: Zero refunds everything.}
+    script: mercado-pago.js
+    agentHints: 'Output is {id, payment, amount, status, createdAt}. Leave amount at 0 for a full refund. A refund cannot be undone.'
