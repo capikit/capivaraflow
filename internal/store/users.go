@@ -176,7 +176,7 @@ type APIKey struct {
 	Name string `json:"name"`
 	// Prefix is the start of the token, to recognise it; the rest is never stored.
 	Prefix string `json:"prefix"`
-	// Scopes lists where the key works: "api" (REST, capi ctl), "mcp".
+	// Scopes lists where the key works: "api" (REST, capi), "mcp".
 	Scopes     []string   `json:"scopes"`
 	ReadOnly   bool       `json:"readOnly"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`

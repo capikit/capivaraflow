@@ -45,13 +45,13 @@ func backupsCmd() *cobra.Command {
 		Long: `Lists the server's backups: its database (SQLite), the workspaces' tables,
 named volumes, certificates and installed modules, in one .tar.gz each. They
 are made on a schedule (03:00 every day on a new server) and old ones are
-deleted by count and by age; change both with capi ctl backups settings.
+deleted by count and by age; change both with capi admin backups settings.
 
 Restoring needs the server stopped: download a backup, stop capivaraflow and run
-capi backup restore FILE on the server (see capivaraflow backup restore --help).`,
-		Example: `  capi ctl backups
-  capi ctl backups create
-  capi ctl backups download capivaraflow-20261214-030000.tar.gz`,
+capi server restore FILE on the server (see capivaraflow server restore --help).`,
+		Example: `  capi admin backups
+  capi admin backups create
+  capi admin backups download capivaraflow-20261214-030000.tar.gz`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -104,7 +104,7 @@ func backupCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "create",
 		Short:   "Make a backup now (waits until it is done)",
-		Example: `  capi ctl backups create`,
+		Example: `  capi admin backups create`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -157,7 +157,7 @@ func backupDownloadCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "download NAME",
 		Short:   "Download a backup",
-		Example: `  capi ctl backups download capivaraflow-20261214-030000.tar.gz -o ~/backups/`,
+		Example: `  capi admin backups download capivaraflow-20261214-030000.tar.gz -o ~/backups/`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -200,7 +200,7 @@ func backupDeleteCmd() *cobra.Command {
 		Use:     "delete NAME",
 		Aliases: []string{"rm"},
 		Short:   "Delete a backup",
-		Example: `  capi ctl backups delete capivaraflow-20261214-030000.tar.gz`,
+		Example: `  capi admin backups delete capivaraflow-20261214-030000.tar.gz`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -242,10 +242,10 @@ them at once (no restart) and the server remembers them.
 The schedule is cron in the server's time: minute hour day month weekday.
 A backup is deleted when it is past the count (--keep) or older than
 --keep-days; 0 turns that limit off. The newest backup is never deleted.`,
-		Example: `  capi ctl backups settings
-  capi ctl backups settings --schedule "30 2 * * *"      # every day at 02:30
-  capi ctl backups settings --schedule "0 4 * * 0" --keep-days 60 --keep 0
-  capi ctl backups settings --off`,
+		Example: `  capi admin backups settings
+  capi admin backups settings --schedule "30 2 * * *"      # every day at 02:30
+  capi admin backups settings --schedule "0 4 * * 0" --keep-days 60 --keep 0
+  capi admin backups settings --off`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

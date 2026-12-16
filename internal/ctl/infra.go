@@ -21,19 +21,19 @@ import (
 )
 
 // InfraCommand builds `capi infra`: the containers, images and volumes
-// of the server, from the terminal. It uses the login of `capi ctl`.
+// of the server, from the terminal. It uses the login of `capi`.
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
 		Short: "Manage the server's applications, routes, jobs, containers, images, volumes and networks",
 		Long: `Manage the infrastructure of an capivaraflow workspace (applications, routes,
 jobs) and the server's containers, images and volumes, like a container tool
-would, through the server's API. It uses the login of "capi ctl login"
+would, through the server's API. It uses the login of "capi auth login"
 (or CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN).
 
 Applications, routes, jobs and images can also be kept as YAML files:
 "capi infra apply -f FILE", "capi infra export" and
-"capi ctl explain application".`,
+"capi explain application".`,
 		Example: `  capi infra apps
   capi infra apps status web --wait
   capi infra apps top
@@ -333,7 +333,7 @@ image pulled with a registry login or built by another workspace is theirs
 (instance administrators see every image).
 
 Images capivaraflow builds are named local/NAME and can be kept as definitions
-(see "capi ctl explain image"); "images builds" lists those.`,
+(see "capi explain image"); "images builds" lists those.`,
 		Example: `  capi infra images
   capi infra images build -t video-tools ./video
   capi infra images builds`,
@@ -424,7 +424,7 @@ func imageBuildCmd() *cobra.Command {
 		Short: "Build an image from a folder with a Dockerfile or a recipe",
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
--f; --recipe takes capivaraflow's YAML recipe instead (see "capi ctl explain
+-f; --recipe takes capivaraflow's YAML recipe instead (see "capi explain
 image"). The image is named local/NAME; applications and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,

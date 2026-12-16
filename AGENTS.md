@@ -72,14 +72,14 @@ is an integration reached through a Docker host connection. The vision and how e
   problem (their public source) before building it, then write our own version with only
   what capivaraflow needs, the way k3s is Kubernetes with just the essentials. Understand the
   logic; never copy code.
-- **One way in for every feature: the REST API.** The interface, the CLI (`capi ctl`,
-  `capi infra`), YAML files (`ctl apply`/`export`), MCP and the assistant all go through
+- **One way in for every feature: the REST API.** The interface, the CLI (`capi`),
+  YAML files (`capi apply`/`export`), MCP and the assistant all go through
   `/api/v1`, and the handlers call one service per area (`internal/infra.Manager` for
   infrastructure). Nothing may exist only in the interface: every field is in the REST API
   and in the YAML format (so `apply`/`export` round-trip it), and every action has a CLI
   command or is reachable with `apply`. Handlers never change state themselves; they
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
-  (served at `GET /api/v1/reference` and by `capi ctl api`); a test fails when one is missing.
+  (served at `GET /api/v1/reference` and by `capi api`); a test fails when one is missing.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. capivaraflow itself is Apache-2.0 (`LICENSE`).
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or
@@ -119,7 +119,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
-| Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen) ./dist/capivaraflow serve` (throwaway key: only for a scratch data dir) |
+| Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen) ./dist/capivaraflow server start` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
 | Publish a release | raise `VERSION` in the branch and merge it into `main`; `.github/workflows/release.yml` builds and publishes it |
@@ -131,8 +131,8 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            commands: serve, migrate, user (create, invite, password, list, disable, enable, admin), config, keygen, rotate-master-key, update, backup restore, service, version, ctl, infra
-internal/ctl            `capi ctl` (commands.go: verbs list/show/run/logs/export/apply; ctl_resources.go, ctl_data.go, ctl_workspace.go: noun groups for workflows, executions, interactions, assistant, tables, apps, projects, folders, connections, providers, members, keys, modules, audit) and `capi infra` (infra.go: containers, images, volumes, networks; infra_top.go: apps/containers top, images prune; infra_resources.go: apps, routes, jobs, apply, export; infra_events.go: events, describe): REST clients
+internal/cli            the root command (root.go: help headings, the hidden older forms) and `capi server`: start, migrate, config, users (create, invite, password, list, disable, enable, admin), keygen, rotate-master-key, update, restore, service; version
+internal/ctl            the client commands, REST clients (tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi ctl` kept hidden; commands.go: login, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; infra*.go: `capi infra`)
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -169,8 +169,8 @@ internal/autodeploy     the manifests folder: YAML files applied through the API
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
-deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi service install`
-internal/service        `capi service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
+deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install`
+internal/service        `capi server service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
 docs/                   documentation for humans and agents
 ```
@@ -182,7 +182,7 @@ docs/                   documentation for humans and agents
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
 - [docs/modules.md](docs/modules.md): node modules: the module.yaml format, installing, limits.
-- [docs/cli.md](docs/cli.md): `capi ctl` and the workflow YAML format.
+- [docs/cli.md](docs/cli.md): `capi` and the workflow YAML format.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, visual identity, editor.

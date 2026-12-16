@@ -446,7 +446,7 @@ func SlugOf(name string) string {
 }
 
 // AppGuide explains apps and their blocks to a model or a person writing
-// one by hand (assistant, MCP, `capi ctl explain app`).
+// one by hand (assistant, MCP, `capi explain app`).
 const AppGuide = `Apps are screens built from blocks; never write HTML in a Code step and never serve pages from a container for this: keep data in tables (table.* steps) and show it with an app.
 An app: {name, slug (lowercase-with-dashes: its name in files and routes, unique in the workspace; the app opens at /apps/<id>, and a route gives it a public address), access ("internal": signed-in members, the default; "restricted": members and the people the user gives a personal link to, made in the app's settings (Who can open it), for an app only some people outside the workspace may see; "public": anyone — only when the user asked for it), description, pages: [{title, path ("" for the home page), blocks: [...]}]}.
 A page: {title, path, sections: [{name, style, blocks}], filters, refresh}. Sections are bands one under the other, each with its own background and width and its own grid of blocks; "blocks" straight on the page is accepted and becomes one section. Use sections to build real pages: an opening band with a dark background and a large centred heading, a band of numbers, a band of charts.

@@ -69,7 +69,7 @@ You need a Linux server (amd64 or arm64). On a server with systemd:
 # on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with capi ctl
+# on your own machine: only the binary, to manage servers with capi
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
@@ -82,11 +82,11 @@ Settings) to create the first administrator.
 #### Managing the service
 
 ```bash
-sudo capi service install            # what --server does; run it again to upgrade
-sudo capi service start|stop|restart
-capi service status                  # the service, and whether the API answers
-capi service logs -f
-sudo capi service uninstall          # --purge also deletes data, settings and the key
+sudo capi server service install            # what --server does; run it again to upgrade
+sudo capi server service start|stop|restart
+capi server service status                  # the service, and whether the API answers
+capi server service logs -f
+sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
 New versions show up in Settings for the administrator, who approves the update. A backup is taken first, and if the new version does not start the previous one comes back.
@@ -97,8 +97,8 @@ Go and [bun](https://bun.sh) are needed.
 
 ```bash
 make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow serve                        # http://127.0.0.1:7731
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow server start                        # http://127.0.0.1:7731
 ```
 
 ### An example
@@ -139,13 +139,13 @@ steps:
 Everything the interface does goes through the REST API, so it is also a command:
 
 ```bash
-capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
-capi ctl list workflows
-capi ctl apply -f order.yaml --publish
-capi ctl run "New order from the website"
-capi ctl logs <execution>
-capi ctl export "New order from the website" > order.yaml
-capi ctl explain workflow                    # the file format; "explain types" lists every step
+capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi workflows
+capi apply -f order.yaml --publish
+capi workflows run "New order from the website"
+capi executions logs <execution>
+capi export "New order from the website" > order.yaml
+capi explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### From AI agents
@@ -221,7 +221,7 @@ Você precisa de um servidor Linux (amd64 ou arm64). Em um servidor com systemd:
 # on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with capi ctl
+# on your own machine: only the binary, to manage servers with capi
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
@@ -234,11 +234,11 @@ Configurações) para criar o primeiro administrador.
 #### Gerenciando o serviço
 
 ```bash
-sudo capi service install            # what --server does; run it again to upgrade
-sudo capi service start|stop|restart
-capi service status                  # the service, and whether the API answers
-capi service logs -f
-sudo capi service uninstall          # --purge also deletes data, settings and the key
+sudo capi server service install            # what --server does; run it again to upgrade
+sudo capi server service start|stop|restart
+capi server service status                  # the service, and whether the API answers
+capi server service logs -f
+sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
 Novas versões aparecem em Configurações para o administrador, que aprova a atualização. Um backup é feito antes, e se a versão nova não subir a anterior volta.
@@ -249,8 +249,8 @@ Novas versões aparecem em Configurações para o administrador, que aprova a at
 
 ```bash
 make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow serve                        # http://127.0.0.1:7731
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow server start                        # http://127.0.0.1:7731
 ```
 
 ### Um exemplo
@@ -291,13 +291,13 @@ steps:
 Tudo o que a interface faz passa pela API REST, então também é um comando:
 
 ```bash
-capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
-capi ctl list workflows
-capi ctl apply -f order.yaml --publish
-capi ctl run "New order from the website"
-capi ctl logs <execution>
-capi ctl export "New order from the website" > order.yaml
-capi ctl explain workflow                    # the file format; "explain types" lists every step
+capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi workflows
+capi apply -f order.yaml --publish
+capi workflows run "New order from the website"
+capi executions logs <execution>
+capi export "New order from the website" > order.yaml
+capi explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### Por agentes de IA
@@ -374,7 +374,7 @@ Necesitas un servidor Linux (amd64 o arm64). En un servidor con systemd:
 # on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
 
-# on your own machine: only the binary, to manage servers with capi ctl
+# on your own machine: only the binary, to manage servers with capi
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
@@ -387,11 +387,11 @@ Configuración) para crear el primer administrador.
 #### Gestionar el servicio
 
 ```bash
-sudo capi service install            # what --server does; run it again to upgrade
-sudo capi service start|stop|restart
-capi service status                  # the service, and whether the API answers
-capi service logs -f
-sudo capi service uninstall          # --purge also deletes data, settings and the key
+sudo capi server service install            # what --server does; run it again to upgrade
+sudo capi server service start|stop|restart
+capi server service status                  # the service, and whether the API answers
+capi server service logs -f
+sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
 Las versiones nuevas aparecen en Configuración para el administrador, que aprueba la actualización. Antes se hace una copia de seguridad, y si la versión nueva no arranca vuelve la anterior.
@@ -402,8 +402,8 @@ Hacen falta Go y [bun](https://bun.sh).
 
 ```bash
 make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow serve                        # http://127.0.0.1:7731
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
+./dist/capivaraflow server start                        # http://127.0.0.1:7731
 ```
 
 ### Un ejemplo
@@ -444,13 +444,13 @@ steps:
 Todo lo que hace la interfaz pasa por la API REST, así que también es un comando:
 
 ```bash
-capi ctl login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
-capi ctl list workflows
-capi ctl apply -f order.yaml --publish
-capi ctl run "New order from the website"
-capi ctl logs <execution>
-capi ctl export "New order from the website" > order.yaml
-capi ctl explain workflow                    # the file format; "explain types" lists every step
+capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi workflows
+capi apply -f order.yaml --publish
+capi workflows run "New order from the website"
+capi executions logs <execution>
+capi export "New order from the website" > order.yaml
+capi explain workflow                    # the file format; "explain types" lists every step
 ```
 
 ### Desde agentes de IA

@@ -80,7 +80,7 @@ func infraApplyCmd(only string) *cobra.Command {
 		Long: `Creates the resource named in each file, or updates it in place when it
 exists (by name). Applying the same file again changes nothing. A file may
 hold several resources separated by "---" lines, as "capi infra export"
-writes them. The formats: capi ctl explain application`,
+writes them. The formats: capi explain application`,
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -104,7 +104,7 @@ writes them. The formats: capi ctl explain application`,
 					case only != "" && kind != only:
 						err = fmt.Errorf("not a %s file (it starts with %s:); use capi infra apply -f", only, kind)
 					case !isInfraKind(kind):
-						err = fmt.Errorf("%s files are not infrastructure; use capi ctl apply -f", kind)
+						err = fmt.Errorf("%s files are not infrastructure; use capi apply -f", kind)
 					}
 					if err != nil {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
@@ -333,13 +333,13 @@ func appsCmd() *cobra.Command {
 		Short:   "List applications (kept running); inspect, scale, restart and remove them",
 		Long: `Applications are images capivaraflow keeps running: N copies, restarted when they
 fail, replaced one by one when they change, on stable ports. In YAML files
-they are "application:" (see: capi ctl explain application).`,
+they are "application:" (see: capi explain application).`,
 		Example: `  capi infra apps
   capi infra apps status web --wait
   capi infra apps scale web 3
   capi infra apps top
   capi infra apps logs web --tail 50
-  capi infra apps get web > web.yaml`,
+  capi infra apps show web > web.yaml`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -664,11 +664,11 @@ func routesCmd() *cobra.Command {
 		Aliases: []string{"route"},
 		Short:   "List routes (a domain or path to an application or app); inspect, check and remove them",
 		Long: `Routes send requests for a domain and path prefix to an application's port,
-or to an app. In YAML files they are "route:" (see: capi ctl explain route).`,
+or to an app. In YAML files they are "route:" (see: capi explain route).`,
 		Example: `  capi infra routes
   capi infra routes -A                  # every workspace and capivaraflow's own (administrators)
   capi infra routes check shop /health
-  capi infra routes get shop > shop-route.yaml`,
+  capi infra routes show shop > shop-route.yaml`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -805,7 +805,7 @@ func jobsCmd() *cobra.Command {
 		Aliases: []string{"job"},
 		Short:   "List jobs (run to completion); run them, see their runs and output",
 		Long: `Jobs are containers that run until they finish: on demand, on a cron
-schedule or from a workflow. In YAML files they are "job:" (see: capi ctl
+schedule or from a workflow. In YAML files they are "job:" (see: capi
 explain job).`,
 		Example: `  capi infra jobs
   capi infra jobs run backup --wait
@@ -1210,8 +1210,8 @@ func imageRemoveBuildCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rm-build NAME",
 		Short: "Delete an image definition (the image itself stays until removed with images rm)",
-		Example: `  capi infra images rm-build video-tools
-  capi infra images rm local/video-tools   # then the image too`,
+		Example: `  capi infra images delete-build video-tools
+  capi infra images delete local/video-tools   # then the image too`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

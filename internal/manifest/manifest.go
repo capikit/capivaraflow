@@ -1,5 +1,5 @@
 // Package manifest reads and writes workflows as simple YAML files, for
-// `capi ctl export/apply`, the MCP endpoint and version control.
+// `capi export/apply`, the MCP endpoint and version control.
 //
 //	workflow: Daily dollar rate
 //	project: General
@@ -317,7 +317,7 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 		if !ok {
 			msg := fmt.Sprintf("unknown type %q", s.Type)
 			if s.Type == "" {
-				msg = "missing type (see: capi ctl explain types)"
+				msg = "missing type (see: capi explain types)"
 			} else if near := nearest(s.Type, cat.typeNames()); near != "" {
 				msg += fmt.Sprintf("; did you mean %q?", near)
 			}
@@ -349,7 +349,7 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 				if near := nearest(k, names); near != "" {
 					msg += fmt.Sprintf("; did you mean %q?", near)
 				}
-				add(s.line, name, msg+fmt.Sprintf(" (see: capi ctl explain %s)", s.Type), true)
+				add(s.line, name, msg+fmt.Sprintf(" (see: capi explain %s)", s.Type), true)
 			}
 			n.Params[k] = normalize(v)
 		}
@@ -370,7 +370,7 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 		if s.Connection != "" {
 			id, ok := cat.ConnectionID(s.Connection)
 			if !ok {
-				add(s.line, name, fmt.Sprintf("there is no connection named %q (see: capi ctl list connections)", s.Connection), false)
+				add(s.line, name, fmt.Sprintf("there is no connection named %q (see: capi connections)", s.Connection), false)
 			}
 			n.Credential = id
 		}

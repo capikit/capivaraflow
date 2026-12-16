@@ -33,14 +33,14 @@ func tablesCmd() *cobra.Command {
 		Aliases: []string{"table"},
 		Short:   "List data tables; change columns, rows, import and export CSV, drop tables",
 		Long: `Data tables keep the workspace's own data (apart from capivaraflow's database).
-Create a table, or add columns, with a "table:" file and capi ctl apply
-(see: capi ctl explain table).`,
-		Example: `  capi ctl tables
-  capi ctl tables rows ls quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
-  capi ctl tables rows insert quotes --set coin=USD --set price=5.42
-  capi ctl tables import quotes quotes.csv --create
-  capi ctl tables export quotes -o quotes.csv
-  capi ctl tables alter quotes --rename price=bid --drop note`,
+Create a table, or add columns, with a "table:" file and capi apply
+(see: capi explain table).`,
+		Example: `  capi tables
+  capi tables rows ls quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
+  capi tables rows insert quotes --set coin=USD --set price=5.42
+  capi tables import quotes quotes.csv --create
+  capi tables export quotes -o quotes.csv
+  capi tables alter quotes --rename price=bid --drop note`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"tables"}, map[string]string{"output": output})
@@ -56,7 +56,7 @@ func tableGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "get NAME",
 		Short:   "Show a table's columns and row count",
-		Example: `  capi ctl tables get quotes -o json`,
+		Example: `  capi tables show quotes -o json`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -85,9 +85,9 @@ func tableAlterCmd() *cobra.Command {
 		Use:   "alter NAME",
 		Short: "Add, rename or drop columns",
 		Long: `Changes a table's columns. Types: text, number, boolean, date, json (see:
-capi ctl explain table). Dropping a column deletes its values.`,
-		Example: `  capi ctl tables alter quotes --add source:text --add when:date
-  capi ctl tables alter quotes --rename price=bid --drop note`,
+capi explain table). Dropping a column deletes its values.`,
+		Example: `  capi tables alter quotes --add source:text --add when:date
+  capi tables alter quotes --rename price=bid --drop note`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ch := map[string]any{}
@@ -138,7 +138,7 @@ func tableDropCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"drop", "remove", "delete"},
 		Short:   "Drop a table and all its rows",
-		Example: `  capi ctl tables rm old_quotes --yes`,
+		Example: `  capi tables delete old_quotes --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -166,11 +166,11 @@ func tableRowsCmd() *cobra.Command {
 		Long: `Values given with --set KEY=VALUE are read as JSON when they are valid JSON
 (numbers, true/false, null, objects, lists, "quoted text"); anything else is
 text. Quote to keep digits as text: --set code='"007"'.`,
-		Example: `  capi ctl tables rows ls quotes --limit 10 --sort -id
-  capi ctl tables rows insert quotes --set coin=USD --set price=5.42
-  capi ctl tables rows insert quotes -f rows.json
-  capi ctl tables rows update quotes 12 --set price=5.5
-  capi ctl tables rows rm quotes 12 13`,
+		Example: `  capi tables rows ls quotes --limit 10 --sort -id
+  capi tables rows insert quotes --set coin=USD --set price=5.42
+  capi tables rows insert quotes -f rows.json
+  capi tables rows update quotes 12 --set price=5.5
+  capi tables rows delete quotes 12 13`,
 	}
 	cmd.AddCommand(tableRowsListCmd(), tableRowsInsertCmd(), tableRowsUpdateCmd(), tableRowsDeleteCmd())
 	return cmd
@@ -183,8 +183,8 @@ func tableRowsListCmd() *cobra.Command {
 		Use:     "ls TABLE",
 		Aliases: []string{"list"},
 		Short:   "List rows (filter with --where, order with --sort)",
-		Example: `  capi ctl tables rows ls quotes --sort -id --limit 5
-  capi ctl tables rows ls quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
+		Example: `  capi tables rows ls quotes --sort -id --limit 5
+  capi tables rows ls quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -258,8 +258,8 @@ func tableRowsInsertCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "insert TABLE",
 		Short: "Insert a row (--set) or rows (a JSON/YAML object or list, --data or -f)",
-		Example: `  capi ctl tables rows insert quotes --set coin=USD --set price=5.42
-  echo '[{"coin":"EUR","price":6.1},{"coin":"GBP","price":7}]' | capi ctl tables rows insert quotes -f -`,
+		Example: `  capi tables rows insert quotes --set coin=USD --set price=5.42
+  echo '[{"coin":"EUR","price":6.1},{"coin":"GBP","price":7}]' | capi tables rows insert quotes -f -`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body, err := readDoc(data, file)
@@ -305,7 +305,7 @@ func tableRowsUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "update TABLE ID",
 		Short:   "Change columns of a row",
-		Example: `  capi ctl tables rows update quotes 12 --set price=5.5 --set note=null`,
+		Example: `  capi tables rows update quotes 12 --set price=5.5 --set note=null`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body, err := readDoc(data, file)
@@ -345,7 +345,7 @@ func tableRowsDeleteCmd() *cobra.Command {
 		Use:     "rm TABLE ID...",
 		Aliases: []string{"delete", "remove"},
 		Short:   "Delete rows by id",
-		Example: `  capi ctl tables rows rm quotes 12 13`,
+		Example: `  capi tables rows delete quotes 12 13`,
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -371,8 +371,8 @@ func tableImportCmd() *cobra.Command {
 		Long: `Adds every line of a CSV file as a row. The first line names the columns;
 columns the table lacks are added as text. With --create a missing table is
 made. FILE "-" reads standard input. Up to 20 MiB.`,
-		Example: `  capi ctl tables import quotes quotes.csv --create
-  cat export.csv | capi ctl tables import quotes -`,
+		Example: `  capi tables import quotes quotes.csv --create
+  cat export.csv | capi tables import quotes -`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var in io.Reader = os.Stdin
@@ -416,7 +416,7 @@ func tableExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "export TABLE",
 		Short:   "Write every row as CSV (up to 100 000)",
-		Example: `  capi ctl tables export quotes -o quotes.csv`,
+		Example: `  capi tables export quotes -o quotes.csv`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -461,12 +461,12 @@ func lowCodeAppsCmd() *cobra.Command {
 		Short:   "List low-code apps; print one as YAML, change who can open it or delete it",
 		Long: `Apps are pages of blocks bound to the workspace's tables and workflows,
 served at /apps/ID (a route gives one a public address). Create or change one with an "app:" file and
-capi ctl apply (see: capi ctl explain app). Infrastructure applications
+capi apply (see: capi explain app). Infrastructure applications
 (containers) are under capi infra apps.`,
-		Example: `  capi ctl apps
-  capi ctl apps get prices > prices.yaml
-  capi ctl apply -f prices.yaml
-  capi ctl apps rm prices --yes`,
+		Example: `  capi apps
+  capi apps show prices > prices.yaml
+  capi apply -f prices.yaml
+  capi apps delete prices --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"apps"}, map[string]string{"output": output})
@@ -478,7 +478,7 @@ capi ctl apply (see: capi ctl explain app). Infrastructure applications
 		Use:     "rm SLUG",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete an app (its tables and workflows stay)",
-		Example: `  capi ctl apps rm prices --yes`,
+		Example: `  capi apps delete prices --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -500,8 +500,8 @@ capi ctl apply (see: capi ctl explain app). Infrastructure applications
 		Use:   "access SLUG internal|restricted|public",
 		Short: "Change who can open an app",
 		Long: `internal: members of the workspace, signed in. restricted: whoever holds a
-personal link (capi ctl apps links). public: anyone with the address.`,
-		Example: `  capi ctl apps access prices public`,
+personal link (capi apps links). public: anyone with the address.`,
+		Example: `  capi apps access prices public`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -525,7 +525,7 @@ personal link (capi ctl apps links). public: anyone with the address.`,
 	cmd.AddCommand(&cobra.Command{
 		Use:     "get SLUG",
 		Short:   "Print an app as a YAML file (the format apply takes)",
-		Example: `  capi ctl apps get prices > prices.yaml`,
+		Example: `  capi apps show prices > prices.yaml`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return delegate(cmd, exportCmd(), args, map[string]string{"app": "true"})

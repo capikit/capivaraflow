@@ -15,13 +15,13 @@ func manifestsCmd() *cobra.Command {
 		Short: "The server's manifests folder: YAML files applied when they change (administrators)",
 		Long: `Shows the manifests folder (manifests.dir, data_dir/manifests by default) and
 what each file did. The server reads it every few seconds and applies new or
-changed files the way capi ctl apply --publish does: workflows, apps,
+changed files the way capi apply --publish does: workflows, apps,
 tables, applications, routes, jobs and images, several per file with ---.
 
 Files directly in the folder go to the oldest workspace; files in a subfolder
 go to the workspace with that name (or id). They act as the workspace's
 owner. Deleting a file deletes nothing: remove the resource itself.`,
-		Example: `  capi ctl manifests
+		Example: `  capi admin manifests
   sudo cp site.yaml /opt/capivaraflow/data/manifests/Marketing/`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

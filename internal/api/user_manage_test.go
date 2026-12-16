@@ -10,7 +10,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// Administrators switch accounts off and on with a key of capi ctl; a
+// Administrators switch accounts off and on with a key of capi; a
 // disabled account's own key stops working; making an administrator is left
 // to a person; the last administrator cannot be switched off.
 func TestAccountsManagedWithAKey(t *testing.T) {
