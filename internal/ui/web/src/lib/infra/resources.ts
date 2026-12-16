@@ -754,7 +754,7 @@ export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[
 			name: 'recipe',
 			label: 'Recipe',
 			type: 'code',
-			language: 'plain',
+			language: 'yaml',
 			noExpr: true,
 			showIf: { kind: ['recipe'] },
 			description: 'image.recipe.help'
@@ -763,7 +763,7 @@ export function imageSpecs(volumes: ParamOption[], editing: boolean): ParamSpec[
 			name: 'dockerfile',
 			label: 'Dockerfile',
 			type: 'code',
-			language: 'shell',
+			language: 'dockerfile',
 			noExpr: true,
 			showIf: { kind: ['dockerfile'] },
 			description: 'image.dockerfile.help'
@@ -923,8 +923,9 @@ function configSpecs(connections: ParamOption[]): ParamSpec[] {
 				{
 					name: 'content',
 					label: 'Content',
-					type: 'string',
-					multiline: true,
+					type: 'code',
+					language: 'plain',
+					noExpr: true,
 					showIf: { source: ['text'] }
 				},
 				{

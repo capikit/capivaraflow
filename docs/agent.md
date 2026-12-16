@@ -251,3 +251,11 @@ runs as (`opencode auth login`).
 3. Decide which subagent roles may use it (`subRoles[].Tools`).
 4. Add an i18n label `tool.<name>` (en, pt-BR, es) for the chat UI.
 5. Test it with the scripted fake provider in `agent_test.go`.
+
+## Naming a new workflow
+
+A workflow created without a name (`Untitled workflow`, in any of the interface's
+languages) is named from the first message of its conversation, as chat applications
+title a conversation: `naming.go` makes one small call to the same model beside the
+turn and renames the workflow (`workflow.meta` event) if nobody named it meanwhile.
+Only that first message does it; a workflow somebody named is never renamed.

@@ -51,7 +51,7 @@
 		onchange: (v: string) => void;
 	} = $props();
 
-	const FILES: Record<string, string> = { javascript: 'main.js', python: 'main.py', go: 'main.go', ruby: 'main.rb', php: 'main.php', shell: 'main.sh', sql: 'query.sql', json: 'data.json' };
+	const FILES: Record<string, string> = { javascript: 'main.js', python: 'main.py', go: 'main.go', ruby: 'main.rb', php: 'main.php', shell: 'main.sh', sql: 'query.sql', json: 'data.json', yaml: 'file.yaml', dockerfile: 'Dockerfile' };
 	const KEY = 'capivaraflow.code';
 	const saved = (() => {
 		try {

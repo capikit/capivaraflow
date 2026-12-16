@@ -47,6 +47,8 @@
 		json: 'JSON',
 		shell: 'Shell',
 		sql: 'SQL',
+		yaml: 'YAML',
+		dockerfile: 'Dockerfile',
 		go: 'Go',
 		ruby: 'Ruby',
 		php: 'PHP'
@@ -150,7 +152,7 @@
 						{...tip}
 						variant="secondary"
 						size="icon-xs"
-						class="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-focus-within/code:opacity-100 group-hover/code:opacity-100"
+						class="absolute top-1.5 right-1.5 opacity-70 transition-opacity hover:opacity-100 group-focus-within/code:opacity-100"
 						onclick={() => (expanded = true)}
 						aria-label={t('Open in full editor')}
 					>

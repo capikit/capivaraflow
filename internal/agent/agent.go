@@ -179,8 +179,17 @@ func (a *Agent) SendFrom(user domain.User, wf domain.Workflow, conv domain.Conve
 		// The context note is stored with the message so history stays
 		// append-only (keeps the prompt cache and replayed thinking valid).
 		parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
+		// The first message of a workflow nobody named also names it.
+		first := false
+		if replaceFrom == "" && Unnamed(wf.Name) {
+			before, err := a.store.Messages(r.ctx, conv.ID)
+			first = err == nil && len(before) == 0
+		}
 		var err error
 		msg, err = a.persist(r.ctx, conv.ID, "user", parts, "", "", llm.Usage{})
+		if err == nil && first {
+			go r.nameWorkflow(text)
+		}
 		return err
 	}, (*run).loop)
 	return msg, err

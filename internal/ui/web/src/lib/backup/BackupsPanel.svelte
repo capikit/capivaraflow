@@ -172,9 +172,9 @@
 			<Collapsible.Content>
 				<div class="mt-2 space-y-2 text-[13px] text-muted-foreground">
 					<p>{t('backup.restore.body')}</p>
-					<pre class="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">sudo systemctl stop capivaraflow
-sudo -u capivaraflow capivaraflow backup restore {s.dir}/{s.backups[0]?.name ?? 'capivaraflow-….tar.gz'}
-sudo systemctl start capivaraflow</pre>
+					<pre class="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs text-foreground">sudo capi service stop
+sudo -u capivaraflow capi backup restore {s.dir}/{s.backups[0]?.name ?? 'capivaraflow-….tar.gz'}
+sudo capi service start</pre>
 					<p>{t('backup.restore.key')}</p>
 				</div>
 			</Collapsible.Content>

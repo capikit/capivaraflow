@@ -25,6 +25,8 @@
 	import { php } from '@codemirror/lang-php';
 	import { ruby } from '@codemirror/legacy-modes/mode/ruby';
 	import { shell } from '@codemirror/legacy-modes/mode/shell';
+	import { yaml } from '@codemirror/legacy-modes/mode/yaml';
+	import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
 	import { linter, lintGutter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 	import { sql } from '@codemirror/lang-sql';
 	import { classHighlighter } from '@lezer/highlight';
@@ -119,6 +121,10 @@
 				return [StreamLanguage.define(shell), autocompletion()];
 			case 'sql':
 				return [sql(), autocompletion()];
+			case 'yaml':
+				return [StreamLanguage.define(yaml), indentUnit.of('  '), autocompletion()];
+			case 'dockerfile':
+				return [StreamLanguage.define(dockerFile), autocompletion()];
 			case 'plain':
 				return [autocompletion()];
 			default:
