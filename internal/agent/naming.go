@@ -35,7 +35,7 @@ func (r *run) nameWorkflow(text string) {
 	if len(text) > 2000 {
 		text = text[:2000]
 	}
-	resp, err := provider.Stream(ctx, llm.Request{Model: model, System: nameSystem,
+	resp, err := llm.StreamModels(ctx, provider, llm.Request{Model: model, System: nameSystem,
 		Messages:  []llm.Message{{Role: "user", Parts: []llm.Part{{Type: "text", Text: text}}}},
 		MaxTokens: 400, Effort: "low", Reasoning: offFor(r.opts.Effort)}, func(llm.Event) {})
 	if err != nil || resp == nil {

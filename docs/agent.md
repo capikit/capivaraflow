@@ -205,6 +205,11 @@ goes with every message (`providerId`, `model`), so a conversation can switch mo
 between turns; history is kept in a provider-neutral form. `effort` sets how much the
 model reasons: `off`, `low`, `medium`, `high` or `max`. Empty means high.
 
+A model field may list several models separated by commas (`a, b`), here, in the AI
+steps and as a provider's default: `llm.StreamModels` sends the call to the first and
+moves to the next only while one is busy (overloaded, rate limited, unreachable or
+silent) and has sent nothing yet. Context windows are read for the first.
+
 | Provider | Field set |
 |---|---|
 | Anthropic | `output_config.effort` on models with adaptive thinking (`off` becomes `low`) |

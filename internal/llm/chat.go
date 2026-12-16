@@ -27,7 +27,7 @@ func streamWithFallback(ctx context.Context, p Provider, r Request) (*Response, 
 // provider is busy or briefly unreachable.
 func streamRetrying(ctx context.Context, p Provider, r Request) (*Response, error) {
 	return Retry(ctx, 4, func() (*Response, bool, error) {
-		resp, err := p.Stream(ctx, r, func(Event) {})
+		resp, err := StreamModels(ctx, p, r, func(Event) {})
 		return resp, false, err
 	}, nil)
 }

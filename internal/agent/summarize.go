@@ -58,7 +58,7 @@ func toolsSize(tools []llm.Tool) int {
 // a safe value for the provider kind.
 func (r *run) contextWindow(p llm.Provider, kind, model string) int {
 	if cs, ok := p.(llm.ContextSizer); ok {
-		if n := cs.ContextWindow(r.ctx, model); n > 0 {
+		if n := cs.ContextWindow(r.ctx, llm.FirstModel(model)); n > 0 {
 			return n
 		}
 	}
@@ -405,7 +405,7 @@ const retries = 5
 func (r *run) stream(p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
 	return llm.Retry(r.ctx, retries, func() (*llm.Response, bool, error) {
 		started := false
-		resp, err := p.Stream(r.ctx, req, func(ev llm.Event) {
+		resp, err := llm.StreamModels(r.ctx, p, req, func(ev llm.Event) {
 			started = true
 			onEvent(ev)
 		})

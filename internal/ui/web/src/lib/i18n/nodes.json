@@ -3886,5 +3886,9 @@
   "Says on purpose that a step without conditions changes the whole table.": [
     "Diz de propósito que um passo sem condições altera a tabela inteira.",
     "Indica a propósito que un paso sin condiciones cambia toda la tabla."
+  ],
+  "Empty uses the provider default. Several, separated by commas, are tried in order while one is busy.": [
+    "Vazio usa o padrão do provedor. Vários, separados por vírgula, são tentados em ordem enquanto um estiver ocupado.",
+    "Vacío usa el predeterminado del proveedor. Varios, separados por comas, se prueban en orden mientras uno esté ocupado."
   ]
 }
