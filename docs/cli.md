@@ -122,7 +122,11 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `workspaces quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `modules` | installed node modules | `GET /modules` |
-| `users` | the server's accounts (instance administrators) | `GET /users` |
+| `users` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
+| `users show EMAIL` | an account and the workspaces it belongs to | `GET /users/{id}` |
+| `users edit EMAIL [--name N] [--email E]` | change an account's name or e-mail | `PATCH /users/{id}` |
+| `users disable EMAIL` / `users enable EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on | `PATCH /users/{id}` |
+| `users signout EMAIL` | end every session of an account | `POST /users/{id}/signout` |
 | `audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
 | `whoami` | server, account and workspace of this login | `GET /auth/me` |
 
@@ -161,7 +165,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `ctl login`/`logout` (API key); `capi user` |
 | profile, password | `GET`/`PATCH /auth/me` | `ctl whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
-| users | `GET`/`POST /users` | `ctl users`; create: panel or `capi user` |
+| users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `ctl users` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi user` on the server |
 | updates | `GET`/`POST /update` | `capi ctl update [--install]` (the server signed in to), `capi update` (this binary) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |

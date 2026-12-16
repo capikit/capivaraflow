@@ -96,7 +96,11 @@ func (c *cli) migrateCmd() *cobra.Command {
 }
 
 func (c *cli) userCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "user", Short: "Manage users"}
+	cmd := &cobra.Command{Use: "user", Short: "Accounts, on the server itself (no sign-in needed)",
+		Long: `Works on this server's database directly, without signing in: creating the
+first account, a new password or the administrator role for someone locked
+out, switching an account off. Run it on the server, as root or the service
+user. From anywhere else, "capi ctl users" does the day-to-day through the API.`}
 	var email, name string
 	var admin bool
 	create := &cobra.Command{
@@ -247,6 +251,7 @@ in the panel (Settings); capi ctl invites lists and cancels them.`,
 	invite.Flags().StringVar(&label, "for", "", "who the invite is for (a note for you)")
 	invite.Flags().IntVar(&days, "days", 7, "how many days the link works (1 to 30)")
 	cmd.AddCommand(invite)
+	cmd.AddCommand(c.userManageCmds()...)
 	return cmd
 }
 

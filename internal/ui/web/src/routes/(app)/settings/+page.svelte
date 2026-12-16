@@ -9,7 +9,11 @@
 	import ManifestsPanel from '#lib/manifests/ManifestsPanel.svelte';
 	import ModulesPanel from '#lib/modules/ModulesPanel.svelte';
 	import InvitesPanel from '#lib/invites/InvitesPanel.svelte';
-	import { Plus, Trash2, Copy, KeyRound, Terminal } from '@lucide/svelte';
+	import UsersPanel from '#lib/users/UsersPanel.svelte';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Users, Server } from '@lucide/svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
@@ -37,9 +41,32 @@
 		lastUsedAt?: string;
 	};
 
+	// The page in tabs: what is mine, what is this workspace's, and (for the
+	// server's administrators) its accounts and the server itself. The tab is
+	// in the address (?tab=); the older links with a # still land on the right one.
+	const anchors: Record<string, string> = { profile: 'account', invites: 'users', updates: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server' };
+	const tabs = $derived([
+		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
+		{ id: 'workspace', label: 'Workspace', icon: Building2 },
+		...(session.user?.isAdmin
+			? [
+					{ id: 'users', label: 'Users', icon: Users },
+					{ id: 'server', label: 'settings.tab.server', icon: Server }
+				]
+			: [])
+	]);
+	const tab = $derived.by(() => {
+		const want = page.url.searchParams.get('tab') ?? anchors[page.url.hash.slice(1)] ?? 'account';
+		return tabs.some((x) => x.id === want) ? want : 'account';
+	});
+	// A link with a # (the update notice, "Profile and password") scrolls to its section once the tab shows it.
+	$effect(() => {
+		const id = page.url.hash.slice(1);
+		if (id && anchors[id] === tab) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+	});
+
 	let members = $state<Member[]>([]);
 	let keys = $state<Key[]>([]);
-	let users = $state<User[]>([]);
 	let newToken = $state('');
 
 	let prov = $state({ kind: 'anthropic', name: '', apiKey: '', baseUrl: '', defaultModel: '' });
@@ -51,7 +78,6 @@
 	let newTokenMCP = $state(false);
 	const mcpURL = typeof location === 'undefined' ? '/mcp' : `${location.origin}/mcp`;
 	let profile = $state({ name: session.user?.name ?? '', currentPassword: '', newPassword: '' });
-	let nu = $state({ name: '', email: '', password: '' });
 
 	async function loadMembers(): Promise<Member[]> {
 		const raw = await api.get<{ userId: string; role: Role; user?: User }[]>(wsPath('/members'));
@@ -68,7 +94,6 @@
 		kinds = await api.get<ProviderKind[]>('/provider-kinds').catch(() => []);
 		members = await loadMembers().catch(() => []);
 		keys = await api.get<Key[]>('/api-keys').catch(() => []);
-		if (session.user?.isAdmin) users = await api.get<User[]>('/users').catch(() => []);
 	});
 
 	async function addProvider(e: SubmitEvent) {
@@ -153,17 +178,6 @@
 			});
 			session.user = r.user;
 			profile.currentPassword = profile.newPassword = '';
-			toast.success(t('Saved'));
-		} catch (e) {
-			err(e);
-		}
-	}
-	async function createUser(e: SubmitEvent) {
-		e.preventDefault();
-		try {
-			await api.post('/users', { ...nu, locale: i18n.locale });
-			nu = { name: '', email: '', password: '' };
-			users = await api.get<User[]>('/users');
 			toast.success(t('Saved'));
 		} catch (e) {
 			err(e);
@@ -327,7 +341,6 @@
 				{/if}
 			{/if}
 		{/snippet}
-		{@render section(t('AI providers'), t('providers.body'), providers)}
 
 		{#snippet profileForm()}
 			<form class="max-w-md" onsubmit={saveProfile}>
@@ -384,7 +397,6 @@
 				</Field.Group>
 			</form>
 		{/snippet}
-		{@render section(t('Profile'), session.user?.email ?? '', profileForm, 'profile')}
 
 		{#snippet membersList()}
 			<ul class="divide-y rounded-xl border bg-card">
@@ -444,48 +456,14 @@
 				</form>
 			{/if}
 		{/snippet}
-		{@render section(t('Members'), '', membersList)}
 
-		{#if session.user?.isAdmin}
-			{#snippet usersList()}
-				<ul class="divide-y rounded-xl border bg-card">
-					{#each users as u (u.id)}
-						<li class="flex items-center gap-3 px-4 py-3 text-sm">
-							<span class="flex-1 truncate font-medium">{u.name}</span>
-							<span class="truncate text-xs text-muted-foreground">{u.email}</span>
-						</li>
-					{/each}
-				</ul>
-				<form class="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]" onsubmit={createUser}>
-					<Input placeholder={t('Name')} bind:value={nu.name} required />
-					<Input type="email" placeholder={t('E-mail')} bind:value={nu.email} required />
-					<Input
-						type="password"
-						autocomplete="new-password"
-						placeholder={t('Password')}
-						bind:value={nu.password}
-						required
-						minlength={8}
-					/>
-					<Button type="submit" variant="outline">
-						<Plus data-icon="inline-start" />{t('New user')}
-					</Button>
-				</form>
-			{/snippet}
-			{@render section(t('Users'), '', usersList)}
+			{#snippet usersList()}<UsersPanel />{/snippet}
 			{#snippet invitesPanel()}<InvitesPanel />{/snippet}
-			{@render section(t('Invites'), t('invite.section.body'), invitesPanel, 'invites')}
 			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
-			{@render section(t('Updates'), t('update.body'), updatePanel)}
 			{#snippet httpsPanel()}<HttpsPanel />{/snippet}
-			{@render section(t('Domain and HTTPS'), t('https.body'), httpsPanel, 'https')}
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
-			{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
-			{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
 			{#snippet modulesPanel()}<div id="modules"><ModulesPanel /></div>{/snippet}
-			{@render section(t('Modules'), t('module.body'), modulesPanel)}
-		{/if}
 
 		{#snippet keysList()}
 			{#if newToken}
@@ -593,6 +571,36 @@
 				</div>
 			</form>
 		{/snippet}
-		{@render section(t('API keys'), t('apikeys.body'), keysList)}
+
+		<Tabs.Root value={tab} onValueChange={(v) => goto(v === 'account' ? '/settings' : `?tab=${v}`, { replaceState: true })}>
+			<div class="-mx-1 overflow-x-auto px-1">
+				<Tabs.List variant="line">
+					{#each tabs as tb (tb.id)}
+						<Tabs.Trigger value={tb.id}><tb.icon />{t(tb.label)}</Tabs.Trigger>
+					{/each}
+				</Tabs.List>
+			</div>
+			<Tabs.Content value="account" class="mt-8">
+				{@render section(t('Profile'), session.user?.email ?? '', profileForm, 'profile')}
+				{@render section(t('API keys'), t('apikeys.body'), keysList)}
+			</Tabs.Content>
+			<Tabs.Content value="workspace" class="mt-8">
+				{@render section(t('AI providers'), t('providers.body'), providers)}
+				{@render section(t('Members'), t('members.body'), membersList)}
+			</Tabs.Content>
+			{#if session.user?.isAdmin}
+				<Tabs.Content value="users" class="mt-8">
+					{@render section(t('Users'), t('users.body'), usersList)}
+					{@render section(t('Invites'), t('invite.section.body'), invitesPanel, 'invites')}
+				</Tabs.Content>
+				<Tabs.Content value="server" class="mt-8">
+					{@render section(t('Updates'), t('update.body'), updatePanel)}
+					{@render section(t('Domain and HTTPS'), t('https.body'), httpsPanel, 'https')}
+					{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
+					{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
+					{@render section(t('Modules'), t('module.body'), modulesPanel)}
+				</Tabs.Content>
+			{/if}
+		</Tabs.Root>
 	</div>
 </div>

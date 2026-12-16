@@ -22,6 +22,9 @@ type userRow struct {
 	Locale        string    `bun:",notnull,type:varchar(16),default:'en'"`
 	Welcomed      bool      `bun:",notnull,default:false"`
 	CreatedAt     time.Time `bun:",notnull"`
+	// Added by 20261216000001_user_state.
+	DisabledAt  *time.Time `bun:",nullzero"`
+	LastLoginAt *time.Time `bun:",nullzero"`
 }
 
 type sessionRow struct {

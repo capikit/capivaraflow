@@ -277,6 +277,20 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` an
 
 ### Accounts and invites
 
+**Managing accounts.** Instance administrators see every account in Settings > Users
+(or `capi ctl users`): who is an administrator, who is disabled, the last sign-in. They
+can change a name or e-mail, give a new password to someone who lost theirs (that ends
+the account's sessions), end its sessions, make or unmake an administrator, and
+**disable** an account: it cannot sign in and its sessions and API keys stop at once,
+while everything it owns stays and its workflows keep running; enabling brings it back.
+Nobody disables or demotes themselves, and the last active administrator cannot be
+disabled or demoted. Giving a password and the administrator role need a person signed
+in (a session cookie), never an API key, so an agent holding a key cannot take over an
+account or promote one. On the server itself `capi user list|disable|enable|admin`
+work on the database directly, for when nobody can sign in as an administrator. Every
+change is in the audit log (`user.*`). Accounts are not deleted: disabling is the way
+to take access away without losing what the person built.
+
 There is no open sign-up. An instance administrator creates an account (Settings, or
 `capi user create` on the server) or makes an **invite**: a link that works once and
 for at most 30 days (`internal/api/invite_handlers.go`). No e-mail is sent; the

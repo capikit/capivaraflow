@@ -127,7 +127,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "wrong e-mail or password")
 		return
 	}
+	if u.Disabled() {
+		// Said only to who knows the password, so it tells nobody else that
+		// the account exists.
+		_ = s.Store.Audit(r.Context(), domain.AuditEvent{UserID: u.ID, Actor: domain.ActorUser, Action: "auth.login.disabled", Target: u.Email, IP: ip, Via: "ui"})
+		writeError(w, http.StatusForbidden, "account_disabled", "this account was disabled; ask an administrator of this server")
+		return
+	}
 	s.startSession(w, r, u.ID)
+	_ = s.Store.TouchLogin(r.Context(), u.ID)
 	_ = s.Store.Audit(r.Context(), domain.AuditEvent{UserID: u.ID, Actor: domain.ActorUser, Action: "auth.login", Target: u.Email, IP: clientIP(r), Via: "ui"})
 	writeJSON(w, http.StatusOK, map[string]any{"user": u})
 }

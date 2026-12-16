@@ -12,7 +12,8 @@ import (
 
 func (r *userRow) toDomain() domain.User {
 	return domain.User{ID: r.ID, Email: r.Email, Name: r.Name, PasswordHash: r.PasswordHash,
-		IsAdmin: r.IsAdmin, Locale: r.Locale, Welcomed: r.Welcomed, CreatedAt: r.CreatedAt}
+		IsAdmin: r.IsAdmin, Locale: r.Locale, Welcomed: r.Welcomed, CreatedAt: r.CreatedAt,
+		DisabledAt: r.DisabledAt, LastLoginAt: r.LastLoginAt}
 }
 
 // CountUsers returns how many users exist (0 means setup is pending).
@@ -82,6 +83,37 @@ func (s *Store) UpdateUser(ctx context.Context, u domain.User) error {
 	return err
 }
 
+// UpdateAccount saves what an administrator changes on somebody's account:
+// name, e-mail, the administrator flag and whether it is disabled.
+func (s *Store) UpdateAccount(ctx context.Context, u domain.User) error {
+	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
+	_, err := s.db.NewUpdate().Model((*userRow)(nil)).
+		Set("name = ?", u.Name).Set("email = ?", u.Email).Set("is_admin = ?", u.IsAdmin).Set("disabled_at = ?", u.DisabledAt).
+		Where("id = ?", u.ID).Exec(ctx)
+	if isUnique(err) {
+		return domain.Invalid("email", "already in use")
+	}
+	return err
+}
+
+// TouchLogin records that the user signed in now.
+func (s *Store) TouchLogin(ctx context.Context, userID string) error {
+	_, err := s.db.NewUpdate().Model((*userRow)(nil)).Set("last_login_at = ?", now()).Where("id = ?", userID).Exec(ctx)
+	return err
+}
+
+// CountActiveAdmins returns how many administrators can still sign in.
+func (s *Store) CountActiveAdmins(ctx context.Context) (int, error) {
+	n, err := s.db.NewSelect().Model((*userRow)(nil)).Where("is_admin = ?", true).Where("disabled_at IS NULL").Count(ctx)
+	return int(n), err
+}
+
+// DeleteSessions signs a user out everywhere.
+func (s *Store) DeleteSessions(ctx context.Context, userID string) error {
+	_, err := s.db.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
+	return err
+}
+
 // --- sessions -------------------------------------------------------------
 
 // CreateSession stores a session by token hash.
@@ -104,7 +136,17 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string) (domain.User,
 		_ = s.DeleteSession(ctx, tokenHash)
 		return domain.User{}, domain.ErrNotFound
 	}
-	return s.UserByID(ctx, sess.UserID)
+	return s.activeUser(ctx, sess.UserID)
+}
+
+// activeUser is UserByID for signing in by a session or a key: a disabled
+// account is as if it were not there.
+func (s *Store) activeUser(ctx context.Context, id string) (domain.User, error) {
+	u, err := s.UserByID(ctx, id)
+	if err == nil && u.Disabled() {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return u, err
 }
 
 // DeleteSession removes a session.
@@ -197,7 +239,7 @@ func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, APIKe
 	}
 	t := now()
 	_, _ = s.db.NewUpdate().Model((*apiKeyRow)(nil)).Set("last_used_at = ?", t).Where("id = ?", r.ID).Exec(ctx)
-	u, err := s.UserByID(ctx, r.UserID)
+	u, err := s.activeUser(ctx, r.UserID)
 	return u, apiKeyOf(r), err
 }
 

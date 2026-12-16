@@ -14,7 +14,15 @@ type User struct {
 	// first visit.
 	Welcomed  bool      `json:"welcomed"`
 	CreatedAt time.Time `json:"createdAt"`
+	// DisabledAt: the account was switched off by an administrator; it
+	// cannot sign in and its sessions and API keys stop working.
+	DisabledAt *time.Time `json:"disabledAt,omitempty"`
+	// LastLoginAt is the last time the person signed in with their password.
+	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 }
+
+// Disabled reports whether the account was switched off.
+func (u User) Disabled() bool { return u.DisabledAt != nil }
 
 // Workspace groups workflows, credentials and conversations.
 type Workspace struct {
