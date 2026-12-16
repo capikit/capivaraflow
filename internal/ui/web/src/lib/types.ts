@@ -245,7 +245,7 @@ export interface App {
 	access: AppAccess; theme: AppTheme; pages: AppPage[]; createdAt: string; updatedAt: string;
 }
 /** An app as its visitors receive it. */
-export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean }
+export interface PublicApp { id: string; name: string; slug: string; description?: string; access: AppAccess; theme: App['theme']; pages: AppPage[]; canEdit: boolean; signedIn?: boolean }
 /** Something the system did to or noticed about an application, job or route; repeats are merged (count). */
 export interface InfraEvent {
 	id: string; workspaceId: string; projectId?: string; kind: 'application' | 'job' | 'route'; objectId: string; objectName: string;

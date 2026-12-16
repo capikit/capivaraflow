@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { page } from '$app/state';
-	import { Pencil, RefreshCw } from '@lucide/svelte';
+	import { LogOut, Pencil, RefreshCw } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
@@ -10,7 +10,7 @@
 	import { cn } from '#lib/utils.js';
 	import AppPageView from '#lib/apps/AppPageView.svelte';
 	import { themeClass, themeStyle } from '#lib/apps/style.js';
-	import { appHref } from '#lib/apps/mount.js';
+	import { appHref, mounted } from '#lib/apps/mount.js';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import type { PublicApp } from '#lib/types.js';
@@ -63,6 +63,13 @@
 				missing = needsLink ? t('app.links.needed') : e instanceof ApiError ? e.message : t('error.generic');
 			});
 	});
+	// At an address of its own the app is only the app: editing belongs to the
+	// panel (/apps/<id> there keeps the button), and the page itself signs out.
+	async function signOut() {
+		await api.post('/auth/logout').catch(() => {});
+		app = null;
+		arrived++;
+	}
 	const current = $derived(
 		app ? (app.pages.find((p) => p.path === (page.params.page ?? '')) ?? null) : null
 	);
@@ -135,12 +142,16 @@
 								<RefreshCw />
 							</Button>{/snippet}
 					</Tip>
-					{#if app.canEdit}<a
-							href="/apps/{app.id}/edit"
-							class={buttonVariants({ variant: 'outline', size: 'sm' })}
-						>
+					{#if app.canEdit && !mounted}<a href="/apps/{app.id}/edit" class={buttonVariants({ variant: 'outline', size: 'sm' })}>
 							<Pencil data-icon="inline-start" />{t('Edit')}
 						</a>{/if}
+					{#if mounted && app.signedIn}
+						<Tip text={t('Sign out')}>
+							{#snippet trigger(tip)}<Button variant="ghost" size="icon-sm" onclick={signOut} aria-label={t('Sign out')} {...tip}>
+									<LogOut />
+								</Button>{/snippet}
+						</Tip>
+					{/if}
 				</div>
 			</div>
 		</header>

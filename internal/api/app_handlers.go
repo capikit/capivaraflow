@@ -169,7 +169,10 @@ type publicApp struct {
 	Theme       domain.AppTheme  `json:"theme"`
 	Pages       []domain.AppPage `json:"pages"`
 	CanEdit     bool             `json:"canEdit"`
-	ID          string           `json:"id"`
+	// SignedIn: a member opened it with their account, so the page offers to
+	// sign out (at an address of its own nothing else does).
+	SignedIn bool   `json:"signedIn"`
+	ID       string `json:"id"`
 }
 
 func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
@@ -180,6 +183,7 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 	out := publicApp{Name: a.Name, Slug: a.Slug, Description: a.Description, Access: a.Access, Theme: a.Theme, Pages: a.Pages}
 	out.ID = a.ID
 	if user.ID != "" {
+		out.SignedIn = true
 		if role, err := s.Store.MemberRole(r.Context(), a.WorkspaceID, user.ID); err == nil && role.Can(domain.ActEdit) {
 			out.CanEdit = true
 		}
