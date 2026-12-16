@@ -171,6 +171,31 @@ type CompleteRequest struct {
 	Temperature *float64
 }
 
+// Pictures lets nodes create pictures with a configured AI provider. The
+// value returned by Context.LLM implements it when the server can.
+type Pictures interface {
+	Picture(ctx context.Context, req PictureRequest) (Picture, error)
+}
+
+// PictureRequest asks a provider for one picture.
+type PictureRequest struct {
+	WorkspaceID string
+	ProviderID  string
+	Model       string
+	Prompt      string
+	Width       int
+	Height      int
+	Seed        int
+	Steps       int
+}
+
+// Picture is a created picture.
+type Picture struct {
+	Data     []byte
+	MimeType string
+	Model    string
+}
+
 // Context is what the engine gives a node while it runs.
 type Context interface {
 	Ctx() context.Context

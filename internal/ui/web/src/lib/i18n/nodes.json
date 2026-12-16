@@ -3594,5 +3594,273 @@
   "Database": [
     "Banco de dados",
     "Base de datos"
+  ],
+  "1 is normal.": [
+    "1 é o normal.",
+    "1 es lo normal."
+  ],
+  "A list of scenes per item (a video per item)": [
+    "Uma lista de cenas por item (um vídeo por item)",
+    "Una lista de escenas por elemento (un vídeo por elemento)"
+  ],
+  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}.": [
+    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}.",
+    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}."
+  ],
+  "A list of {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.": [
+    "Uma lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.",
+    "Una lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}."
+  ],
+  "A picture from Create a picture, a path in the volume, or empty for a plain background.": [
+    "Uma imagem de Criar imagem, um caminho no volume, ou vazio para um fundo liso.",
+    "Una imagen de Crear imagen, una ruta en el volumen, o vacío para un fondo liso."
+  ],
+  "A short audio file in the volume.": [
+    "Um arquivo de áudio curto no volume.",
+    "Un archivo de audio corto en el volumen."
+  ],
+  "Added before every description, so a series of pictures keeps one look.": [
+    "Vai antes de toda descrição, para uma série de imagens manter o mesmo visual.",
+    "Se añade antes de cada descripción, para que una serie de imágenes mantenga el mismo estilo."
+  ],
+  "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses https://api.openai.com/v1.": [
+    "Endereço até /v1. O nome de uma aplicação do workspace serve como host. Vazio usa https://api.openai.com/v1.",
+    "Dirección hasta /v1. El nombre de una aplicación del espacio de trabajo sirve como host. Vacío usa https://api.openai.com/v1."
+  ],
+  "An audio file in the volume, looped under the voice.": [
+    "Um arquivo de áudio no volume, repetido por baixo da voz.",
+    "Un archivo de audio en el volumen, repetido bajo la voz."
+  ],
+  "Audio": [
+    "Áudio",
+    "Audio"
+  ],
+  "Audio from Text to speech or a path in the volume; the scene lasts as long as it.": [
+    "Áudio de Texto para voz ou um caminho no volume; a cena dura o mesmo que ele.",
+    "Audio de Texto a voz o una ruta en el volumen; la escena dura lo mismo que él."
+  ],
+  "Background colour": [
+    "Cor de fundo",
+    "Color de fondo"
+  ],
+  "Background music": [
+    "Música de fundo",
+    "Música de fondo"
+  ],
+  "Captions text": [
+    "Texto da legenda",
+    "Texto de los subtítulos"
+  ],
+  "Create a picture": [
+    "Criar imagem",
+    "Crear imagen"
+  ],
+  "Creates a picture from a description with one of the workspace's AI providers and keeps it in a volume.": [
+    "Cria uma imagem a partir de uma descrição com um dos provedores de IA do workspace e a guarda num volume.",
+    "Crea una imagen a partir de una descripción con uno de los proveedores de IA del espacio de trabajo y la guarda en un volumen."
+  ],
+  "Each input item is a scene (one video)": [
+    "Cada item de entrada é uma cena (um vídeo)",
+    "Cada elemento de entrada es una escena (un vídeo)"
+  ],
+  "ElevenLabs": [
+    "ElevenLabs",
+    "ElevenLabs"
+  ],
+  "Empty names it after the execution and the item.": [
+    "Vazio dá o nome da execução e do item.",
+    "Vacío lo nombra según la ejecución y el elemento."
+  ],
+  "Empty names it after the execution.": [
+    "Vazio dá o nome da execução.",
+    "Vacío lo nombra según la ejecución."
+  ],
+  "Empty uses black-forest-labs/flux.1-schnell on NVIDIA and gpt-image-1 on OpenAI.": [
+    "Vazio usa black-forest-labs/flux.1-schnell na NVIDIA e gpt-image-1 na OpenAI.",
+    "Vacío usa black-forest-labs/flux.1-schnell en NVIDIA y gpt-image-1 en OpenAI."
+  ],
+  "Empty uses the model's default.": [
+    "Vazio usa o padrão do modelo.",
+    "Vacío usa el valor por defecto del modelo."
+  ],
+  "Empty uses the service's default.": [
+    "Vazio usa o padrão do serviço.",
+    "Vacío usa el valor por defecto del servicio."
+  ],
+  "Extra fields the service accepts, sent as they are (numbers and true/false are converted).": [
+    "Campos extras que o serviço aceita, enviados como estão (números e true/false são convertidos).",
+    "Campos extra que acepta el servicio, enviados tal cual (números y true/false se convierten)."
+  ],
+  "File path in the volume": [
+    "Caminho do arquivo no volume",
+    "Ruta del archivo en el volumen"
+  ],
+  "Fixed text at the top": [
+    "Texto fixo no topo",
+    "Texto fijo arriba"
+  ],
+  "For a scene without audio.": [
+    "Para uma cena sem áudio.",
+    "Para una escena sin audio."
+  ],
+  "Frames per second": [
+    "Quadros por segundo",
+    "Fotogramas por segundo"
+  ],
+  "From 0 to 1.": [
+    "De 0 a 1.",
+    "De 0 a 1."
+  ],
+  "Height": [
+    "Altura",
+    "Alto"
+  ],
+  "Highlight colour": [
+    "Cor de destaque",
+    "Color de resaltado"
+  ],
+  "Landscape 1920×1080": [
+    "Horizontal 1920×1080",
+    "Horizontal 1920×1080"
+  ],
+  "Make a video": [
+    "Montar vídeo",
+    "Montar vídeo"
+  ],
+  "Memory (MB)": [
+    "Memória (MB)",
+    "Memoria (MB)"
+  ],
+  "More options": [
+    "Mais opções",
+    "Más opciones"
+  ],
+  "Music volume": [
+    "Volume da música",
+    "Volumen de la música"
+  ],
+  "Pause after each scene (seconds)": [
+    "Pausa depois de cada cena (segundos)",
+    "Pausa después de cada escena (segundos)"
+  ],
+  "Picture": [
+    "Imagem",
+    "Imagen"
+  ],
+  "Portrait 1080×1920": [
+    "Vertical 1080×1920",
+    "Vertical 1080×1920"
+  ],
+  "Puts pictures, spoken audio, captions and texts together into an MP4 video kept in a volume.": [
+    "Junta imagens, áudio falado, legendas e textos num vídeo MP4 guardado num volume.",
+    "Une imágenes, audio hablado, subtítulos y textos en un vídeo MP4 guardado en un volumen."
+  ],
+  "Scene length (seconds)": [
+    "Duração da cena (segundos)",
+    "Duración de la escena (segundos)"
+  ],
+  "Scenes": [
+    "Cenas",
+    "Escenas"
+  ],
+  "Scenes from": [
+    "Cenas a partir de",
+    "Escenas a partir de"
+  ],
+  "Seed": [
+    "Semente",
+    "Semilla"
+  ],
+  "Service address": [
+    "Endereço do serviço",
+    "Dirección del servicio"
+  ],
+  "Show captions": [
+    "Mostrar legendas",
+    "Mostrar subtítulos"
+  ],
+  "Slow zoom on pictures": [
+    "Zoom lento nas imagens",
+    "Zoom lento en las imágenes"
+  ],
+  "Sound between scenes": [
+    "Som entre as cenas",
+    "Sonido entre escenas"
+  ],
+  "Speech API (/audio/speech)": [
+    "API de voz (/audio/speech)",
+    "API de voz (/audio/speech)"
+  ],
+  "Speech service": [
+    "Serviço de voz",
+    "Servicio de voz"
+  ],
+  "Speed": [
+    "Velocidade",
+    "Velocidad"
+  ],
+  "Square 1080×1080": [
+    "Quadrado 1080×1080",
+    "Cuadrado 1080×1080"
+  ],
+  "Steps": [
+    "Passos",
+    "Pasos"
+  ],
+  "Text to speech": [
+    "Texto para voz",
+    "Texto a voz"
+  ],
+  "Texts on screen": [
+    "Textos na tela",
+    "Textos en pantalla"
+  ],
+  "The /audio/speech form is spoken by many services, including ones you run yourself as an application.": [
+    "O formato /audio/speech é aceito por muitos serviços, inclusive os que você roda como aplicação.",
+    "El formato /audio/speech lo aceptan muchos servicios, incluidos los que ejecutas tú mismo como aplicación."
+  ],
+  "The same seed and description give a similar picture. 0 picks one at random.": [
+    "A mesma semente e descrição dão uma imagem parecida. 0 escolhe uma ao acaso.",
+    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar."
+  ],
+  "The word being spoken and highlighted lines.": [
+    "A palavra sendo falada e as linhas destacadas.",
+    "La palabra que se dice y las líneas resaltadas."
+  ],
+  "Time limit (minutes)": [
+    "Tempo máximo (minutos)",
+    "Tiempo máximo (minutos)"
+  ],
+  "Turns a text into spoken audio with a speech service and keeps the WAV file in a volume.": [
+    "Transforma um texto em áudio falado com um serviço de voz e guarda o arquivo WAV num volume.",
+    "Convierte un texto en audio hablado con un servicio de voz y guarda el archivo WAV en un volumen."
+  ],
+  "Video path in the volume": [
+    "Caminho do vídeo no volume",
+    "Ruta del vídeo en el volumen"
+  ],
+  "Voice": [
+    "Voz",
+    "Voz"
+  ],
+  "What is said in the scene, shown as captions.": [
+    "O que é dito na cena, mostrado como legenda.",
+    "Lo que se dice en la escena, mostrado como subtítulos."
+  ],
+  "What the picture shows. Most picture models follow English best.": [
+    "O que a imagem mostra. A maioria dos modelos de imagem entende melhor em inglês.",
+    "Lo que muestra la imagen. La mayoría de los modelos de imagen siguen mejor el inglés."
+  ],
+  "Where the video is saved; pictures and audio given as paths are read from it too.": [
+    "Onde o vídeo é salvo; imagens e áudios dados como caminho também são lidos dele.",
+    "Donde se guarda el vídeo; las imágenes y audios dados como ruta también se leen de él."
+  ],
+  "Width": [
+    "Largura",
+    "Ancho"
+  ],
+  "Words per caption": [
+    "Palavras por legenda",
+    "Palabras por subtítulo"
   ]
 }
