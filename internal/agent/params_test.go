@@ -74,9 +74,29 @@ func TestWholeTableUpdates(t *testing.T) {
 	ops := []domain.PatchOp{
 		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t"}},
 		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t", "all": true}},
-		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t", "where": []any{map[string]any{"column": "id"}}}},
+		{Op: "add_node", Type: "table.update", Params: map[string]any{"table": "t", "filters": []any{map[string]any{"column": "id"}}}},
 	}
 	if bad := wholeTableUpdates(ops); len(bad) != 1 || !strings.HasPrefix(bad[0], "op 0") {
+		t.Fatalf("%v", bad)
+	}
+}
+
+type filterNode struct{}
+
+func (filterNode) Descriptor() nodes.Descriptor {
+	return nodes.Descriptor{Type: "test.filter", Params: []nodes.ParamSpec{{Name: "filters", Type: nodes.TCollection}}}
+}
+func (filterNode) Execute(nodes.Context) (nodes.Result, error) { return nil, nil }
+
+func TestWhereBecomesFilters(t *testing.T) {
+	reg := nodes.NewRegistry()
+	reg.Register(filterNode{})
+	ops := []domain.PatchOp{{Op: "add_node", Type: "test.filter", Params: map[string]any{"where": []any{"x"}}}}
+	normalizeParams(reg, domain.Graph{}, ops)
+	if _, ok := ops[0].Params["filters"]; !ok || ops[0].Params["where"] != nil {
+		t.Fatalf("%v", ops[0].Params)
+	}
+	if bad := unknownParams(reg, domain.Graph{}, ops); len(bad) != 0 {
 		t.Fatalf("%v", bad)
 	}
 }
