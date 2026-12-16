@@ -41,9 +41,9 @@ func TestIncludedModulesLoad(t *testing.T) {
 	}
 }
 
-// moduleTexts is where the interface keeps the pt-BR and es versions of the
+// moduleTexts is the folder (one JSON file per group of modules) where the interface keeps the pt-BR and es versions of the
 // texts of the modules that come with capivaraflow, keyed by the English text.
-const moduleTexts = "../ui/web/src/lib/i18n/modules.json"
+const moduleTexts = "../ui/web/src/lib/i18n/modules"
 
 // Every text a person reads from an included module (step names, help,
 // settings, options, connection fields) has a pt-BR and an es version.
@@ -55,13 +55,23 @@ func TestIncludedModulesTranslated(t *testing.T) {
 	if err := m.LoadAll(); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(moduleTexts)
+	files, err := os.ReadDir(moduleTexts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr map[string][]string
-	if err := json.Unmarshal(raw, &tr); err != nil {
-		t.Fatalf("%s: %v", moduleTexts, err)
+	tr := map[string][]string{}
+	for _, f := range files {
+		raw, err := os.ReadFile(moduleTexts + "/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var part map[string][]string
+		if err := json.Unmarshal(raw, &part); err != nil {
+			t.Fatalf("%s: %v", f.Name(), err)
+		}
+		for k, v := range part {
+			tr[k] = v
+		}
 	}
 	// A text the built-in steps already have needs no second entry.
 	if raw, err := os.ReadFile("../ui/web/src/lib/i18n/nodes.json"); err == nil {

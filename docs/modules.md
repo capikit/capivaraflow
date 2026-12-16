@@ -170,7 +170,7 @@ a box.
    - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
      a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
      and fails while one of their texts has no pt-BR and es version in
-     `internal/ui/web/src/lib/i18n/modules.json` (keyed by the English text; texts that
+     a file of `internal/ui/web/src/lib/i18n/modules/` (any name; keyed by the English text; texts that
      `nodes.json` already has need no second entry, product names need none).
 
 Write names and descriptions in your own words; the rules in
