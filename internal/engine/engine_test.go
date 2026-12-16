@@ -190,3 +190,37 @@ func TestCheckRunChangesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeAllModeFirstItem(t *testing.T) {
+	eng, _ := setup(t)
+	g, _, err := domain.ApplyPatch(domain.Graph{}, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "a", Type: "core.code", Name: "Rows", Params: map[string]any{
+			"code": "return [{json:{rows:[{id:7}]}},{json:{rows:[]}}]"}},
+		{Op: "add_node", ID: "b", Type: "core.code", Name: "First", Params: map[string]any{
+			"code": "return [{json:{id:$json.rows[0].id, n:items.length}}]"}},
+		{Op: "connect", Source: "t", Target: "a"},
+		{Op: "connect", Source: "a", Target: "b"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g}
+	if err := eng.Submit(context.Background(), ex); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := eng.Wait(ctx, "", ex.ID)
+	if err != nil || res.Status != domain.StatusSuccess {
+		t.Fatalf("%v %+v", err, res)
+	}
+	for _, r := range res.NodeRuns {
+		if r.NodeID == "b" {
+			out := r.Output["main"]
+			if len(out) != 1 || out[0]["id"] != float64(7) || out[0]["n"] != float64(2) {
+				t.Fatalf("%#v", out)
+			}
+		}
+	}
+}
