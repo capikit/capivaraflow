@@ -6,9 +6,11 @@
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { session, wsPath } from '#lib/session.svelte.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import type { Credential } from '#lib/types.js';
+	import type { Credential, OAuthStatus } from '#lib/types.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Copy, Link2, Unlink } from '@lucide/svelte';
 	import ParamField from './ParamField.svelte';
 	import { onMount } from 'svelte';
 
@@ -45,8 +47,9 @@
 	onMount(async () => {
 		if (!edit) return;
 		try {
-			const res = await api.get<{ fields: Record<string, unknown> }>(wsPath(`/credentials/${edit.id}`));
+			const res = await api.get<{ fields: Record<string, unknown>; oauth?: OAuthStatus }>(wsPath(`/credentials/${edit.id}`));
 			data = res.fields ?? {};
+			account = res.oauth ?? null;
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : t('error.generic');
 		} finally {
@@ -62,6 +65,25 @@
 			: session.credentialTypes
 	);
 
+	// Connections that sign in to an account: after saving, the person is
+	// sent to the service to give access and comes back to Connections.
+	let account = $state<OAuthStatus | null>(null);
+	const callback = `${location.origin}/api/v1/oauth/callback`;
+	async function authorize(id: string) {
+		const res = await api.post<{ url: string }>(wsPath(`/credentials/${id}/oauth/start`), { origin: location.origin });
+		location.href = res.url;
+	}
+	async function disconnect() {
+		if (!edit) return;
+		await api.del(wsPath(`/credentials/${edit.id}/oauth`));
+		account = { connected: false, renews: false };
+		toast.success(t('Account disconnected'));
+	}
+	async function copyCallback() {
+		await navigator.clipboard.writeText(callback);
+		toast.success(t('Copied'));
+	}
+
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
@@ -74,6 +96,10 @@
 						name: credName || ct?.displayName,
 						data
 					});
+			if (ct?.oauth && (!edit || (e.submitter as HTMLElement | null)?.dataset.connect)) {
+				await authorize(edit?.id ?? c.id);
+				return; // the browser is leaving for the service
+			}
 			toast.success(t('Saved'));
 			oncreated(c);
 		} catch (err) {
@@ -108,6 +134,33 @@
 				<ParamField spec={f} value={data[f.name] ?? (edit ? undefined : f.default)} onchange={(v) => (data[f.name] = v)} />
 			{/each}
 		{/if}
+		{#if ct?.oauth}
+			<div class="grid gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+				<div class="flex items-center justify-between gap-2">
+					<span class="font-medium">{t('Account')}</span>
+					{#if edit}
+						<Badge variant={account?.connected ? 'secondary' : 'outline'}>
+							{account?.connected ? t('Connected') : t('Not connected')}
+						</Badge>
+					{/if}
+				</div>
+				{#if account?.connected && account.connectedAt}
+					<p class="text-xs text-muted-foreground">
+						{t('oauth.since', { when: relTime(account.connectedAt) })}
+						{account.renews ? t('oauth.renews') : t('oauth.noRenew')}
+					</p>
+				{/if}
+				<p class="text-xs text-pretty text-muted-foreground">{t('oauth.callback')}</p>
+				<div class="flex items-center gap-2">
+					<code class="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1.5 font-mono text-xs">{callback}</code>
+					<Button variant="outline" size="icon-sm" type="button" onclick={copyCallback} aria-label={t('Copy')}><Copy /></Button>
+				</div>
+				{#if ct.oauth.help}<p class="text-xs text-pretty text-muted-foreground">{ct.oauth.help}</p>{/if}
+				{#if edit && account?.connected}
+					<div><Button variant="ghost" size="sm" type="button" onclick={disconnect}><Unlink data-icon="inline-start" />{t('Disconnect account')}</Button></div>
+				{/if}
+			</div>
+		{/if}
 		{#if edit && ct?.fields?.some((f) => f.secret)}
 			<p class="text-xs text-muted-foreground">{t('cred.edit.secrets')}</p>
 		{/if}
@@ -122,6 +175,15 @@
 		{#if oncancel}<Button variant="ghost" type="button" onclick={oncancel}>
 				{t('Cancel')}
 			</Button>{/if}
-		<Button type="submit" disabled={busy || loading}>{t('Save')}</Button>
+		{#if ct?.oauth && edit}
+			<Button type="submit" variant="outline" disabled={busy || loading}>{t('Save')}</Button>
+			<Button type="submit" data-connect="1" disabled={busy || loading}>
+				<Link2 data-icon="inline-start" />{account?.connected ? t('Connect again') : t('Connect account')}
+			</Button>
+		{:else if ct?.oauth}
+			<Button type="submit" disabled={busy || loading}><Link2 data-icon="inline-start" />{t('Save and connect account')}</Button>
+		{:else}
+			<Button type="submit" disabled={busy || loading}>{t('Save')}</Button>
+		{/if}
 	</div>
 </form>

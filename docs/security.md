@@ -45,6 +45,30 @@ Rotation works like this:
 - Never return secret fields from the API, put them in logs or show them to the agent.
 - Encrypt with the owning workspace id; decrypt with the id of the row being read.
 
+### Connections that sign in to an account (OAuth 2)
+
+Some connections are authorized in the browser (`internal/oauthconn`, on top of
+`golang.org/x/oauth2`). The person brings their own client ID and secret from the service;
+capivaraflow never ships a shared client.
+
+- **Start** (`POST /credentials/{id}/oauth/start`, needs the right to manage connections)
+  answers with the service's authorization address. It carries a random `state` and a PKCE
+  challenge (S256). The pending authorization lives in memory for ten minutes and is tied
+  to the workspace, the connection and the person who started it.
+- The callback address is built from the origin the caller sends, which must be the host
+  the request itself arrived at, so a code is never sent to another site.
+- **Callback** (`GET /api/v1/oauth/callback`, no session: the `state` is the proof) accepts
+  a `state` once, trades the code with the PKCE verifier and stores the tokens under
+  `_oauth` in the connection's sealed values. Keys starting with `_` are never returned by
+  the API and cannot be set through it.
+- **Use**: a step gets `accessToken` and the connection's other fields, never the refresh
+  token. A token within two minutes of its end is renewed first (one renewal per
+  connection at a time) and the new one is saved. A module can send it only to the hosts
+  it declares.
+- Errors from the service are reduced to its error code and description; token requests
+  and their bodies are never logged. Connecting and disconnecting are audited
+  (`credential.oauth.connect`, `credential.oauth.disconnect`).
+
 ### Secrets in applications and jobs
 
 Applications and jobs can take a variable or a file from a connection field

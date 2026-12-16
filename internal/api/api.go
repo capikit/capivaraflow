@@ -33,6 +33,7 @@ import (
 	"capivaraflow/internal/infra"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/modules"
+	"capivaraflow/internal/oauthconn"
 	"capivaraflow/internal/routing"
 	"capivaraflow/internal/scheduler"
 	"capivaraflow/internal/store"
@@ -63,6 +64,8 @@ type Deps struct {
 	Infra *infra.Manager
 	// Modules installs and removes node modules.
 	Modules *modules.Manager
+	// OAuth connects connections to accounts at outside services.
+	OAuth *oauthconn.Service
 	// UserData keeps the workspaces' tables (nil: no tables).
 	UserData *userdata.Store
 	// Media keeps the pictures workspaces upload for their apps.
@@ -145,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/setup", s.setupStatus)
 		r.Post("/setup", s.setup)
 		r.Post("/auth/login", s.login)
+		r.Get("/oauth/callback", s.oauthCallback) // the state it carries is the proof
 		// An invite link: whoever holds it creates their own account, once.
 		r.Get("/invite/{token}", s.openInvite)
 		r.Post("/invite/{token}", s.acceptInvite)
@@ -271,6 +275,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/credentials/{id}", s.need(domain.ActView, s.getCredential))
 				r.Patch("/credentials/{id}", s.need(domain.ActManageCreds, s.updateCredential))
 				r.Delete("/credentials/{id}", s.need(domain.ActManageCreds, s.deleteCredential))
+				r.Post("/credentials/{id}/oauth/start", s.need(domain.ActManageCreds, s.startOAuth))
+				r.Delete("/credentials/{id}/oauth", s.need(domain.ActManageCreds, s.disconnectOAuth))
 
 				r.Get("/providers", s.need(domain.ActView, s.listProviders))
 				r.Post("/providers", s.need(domain.ActManageWorkspace, s.createProvider))

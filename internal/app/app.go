@@ -40,6 +40,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/oauthconn"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/routing"
 	"capivaraflow/internal/runconfig"
@@ -66,6 +67,7 @@ type App struct {
 	LLM       *llm.Manager
 	Agent     *agent.Agent
 	Scheduler *scheduler.Scheduler
+	OAuth     *oauthconn.Service
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
@@ -211,6 +213,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		opts.Services, opts.Jobs, dialer = orch, runner, orch
 	}
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, opts, log)
+	oauth := &oauthconn.Service{Store: st, Vault: vault, Type: reg.Credential}
+	eng.SetCredentialResolver(oauth.Resolve)
 	ag := agent.New(st, eng, mgr, bus, log)
 	ag.SetUserData(udata)
 	ag.SetPublicURL(opts.PublicURL)
@@ -243,7 +247,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		backups.PackVolume = nat.PackVolume
 	}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, Events: rec, Backups: backups}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -319,7 +323,7 @@ func (a *App) Run(sig context.Context) error {
 	}
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
-		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
+		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
 		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
 		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})

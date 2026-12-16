@@ -119,16 +119,21 @@ func (m *Manager) load(dir string) error {
 	}
 	var cs []nodes.CredentialType
 	for _, c := range man.Credentials {
-		fields := make([]nodes.ParamSpec, len(c.Fields))
+		var fields []nodes.ParamSpec
+		if c.OAuth != nil {
+			fields = append(fields,
+				nodes.ParamSpec{Name: "clientId", Label: "Client ID", Type: "string", Required: true, NoExpr: true},
+				nodes.ParamSpec{Name: "clientSecret", Label: "Client secret", Type: "string", Secret: true, NoExpr: true})
+		}
+		fields = append(fields, c.Fields...)
 		var secret []string
-		for i, f := range c.Fields {
-			fields[i] = f
+		for _, f := range fields {
 			if f.Secret {
 				secret = append(secret, f.Name)
 			}
 		}
 		name := man.CredentialType(c.Name)
-		cs = append(cs, nodes.CredentialType{Name: name, DisplayName: c.DisplayName, Icon: in.info.Icon, Fields: fields, Secret: secret})
+		cs = append(cs, nodes.CredentialType{Name: name, DisplayName: c.DisplayName, Icon: in.info.Icon, Fields: fields, Secret: secret, OAuth: c.OAuth})
 		in.creds = append(in.creds, name)
 	}
 	if old := m.mods[man.Module]; old != nil {

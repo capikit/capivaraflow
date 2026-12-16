@@ -113,6 +113,7 @@ Every subcommand has `--help` with examples. Deletions ask to type the name, or 
 | `connections get NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
 | `connections create TYPE`, `connections edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
 | `connections rm NAME` | delete | `DELETE /credentials/{id}` |
+| `connections connect NAME`, `connections disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
 | `providers`, `providers kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
 | `providers create KIND`, `providers edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
 | `providers models NAME`, `providers rm NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |

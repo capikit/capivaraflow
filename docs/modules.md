@@ -61,6 +61,33 @@ Settings use the same names and types as built-in steps (`ParamSpec` in
 [nodes.md](nodes.md)): `showIf`, `options`, `multiline`, `secret`... Unknown keys are
 refused, so typos fail at install time instead of at run time.
 
+### Connections that sign in to an account: `oauth`
+
+A credential with `oauth` is authorized in the browser instead of holding a pasted token
+(OAuth 2, authorization code with PKCE):
+
+```yaml
+credentials:
+  - name: account
+    displayName: Example account
+    oauth:
+      authUrl: "https://accounts.example.com/oauth/authorize"
+      tokenUrl: "https://accounts.example.com/oauth/token"
+      scopes: [files.read, files.write]
+      params: {access_type: offline}   # optional: extra values for the authorization address
+      clientAuth: body                 # optional: where the token request carries the secret (body | header)
+      help: Create the client under Settings > Developers.
+    fields:                            # optional: other values ({name} in the addresses reads them)
+      - {name: tenant, label: Tenant, type: string, default: common}
+```
+
+capivaraflow adds the `clientId` and `clientSecret` fields itself: the person creates a
+client at the service (registering the callback address the form shows,
+`<server>/api/v1/oauth/callback`), saves the connection and presses **Connect account**.
+Steps then read `credential.accessToken`, which is renewed before it ends when the service
+gave a refresh token. Tokens are sealed with the connection and never returned by the API.
+The addresses must use HTTPS (plain HTTP only for this machine, while developing).
+
 ### Declarative steps: `request`
 
 ```yaml

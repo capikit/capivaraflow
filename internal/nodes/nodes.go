@@ -253,6 +253,25 @@ type CredentialType struct {
 	Icon        string      `json:"icon"`
 	Fields      []ParamSpec `json:"fields"`
 	Secret      []string    `json:"-"` // field names never echoed back
+	// OAuth, when set, makes this a connection that signs in to an account:
+	// the person authorizes it in the browser and steps get accessToken.
+	OAuth *OAuthSpec `json:"oauth,omitempty"`
+}
+
+// OAuthSpec says how a connection signs in to an account (OAuth 2,
+// authorization code). Addresses may name the connection's own fields in
+// braces ({tenant}).
+type OAuthSpec struct {
+	AuthURL  string   `json:"authUrl"`
+	TokenURL string   `json:"tokenUrl"`
+	Scopes   []string `json:"scopes,omitempty"`
+	// Params are extra values for the authorization address (access_type=offline...).
+	Params map[string]string `json:"params,omitempty"`
+	// ClientAuth says where the token request carries the client's secret:
+	// "body" (default) or "header".
+	ClientAuth string `json:"clientAuth,omitempty"`
+	// Help is shown next to the address to register at the service.
+	Help string `json:"help,omitempty"`
 }
 
 // Registry holds node and credential types.

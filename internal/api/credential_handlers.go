@@ -11,6 +11,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/oauthconn"
 )
 
 func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request) {
@@ -21,6 +22,16 @@ func (s *Server) listCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	if cs == nil {
 		cs = []domain.Credential{}
+	}
+	for i, c := range cs {
+		if ct, ok := s.Engine.Registry().Credential(c.Type); ok && ct.OAuth != nil {
+			data := map[string]any{}
+			if full, err := s.Store.Credential(r.Context(), c.WorkspaceID, c.ID); err == nil { // the list comes without values
+				_ = s.Vault.DecryptJSON(r.Context(), c.WorkspaceID, full.Data, &data)
+			}
+			on := oauthconn.StatusOf(data).Connected
+			cs[i].Connected = &on
+		}
 	}
 	writeJSON(w, http.StatusOK, cs)
 }
@@ -48,6 +59,11 @@ func (s *Server) createCredential(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, domain.Invalid(f.Name, "required"))
 				return
 			}
+		}
+	}
+	for k := range in.Data {
+		if strings.HasPrefix(k, "_") {
+			delete(in.Data, k)
 		}
 	}
 	enc, err := s.Vault.EncryptJSON(r.Context(), wsID(r), in.Data)
@@ -81,6 +97,9 @@ func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
 			secret[f] = true
 		}
 		for k, v := range data {
+			if strings.HasPrefix(k, "_") {
+				continue // kept by the server (tokens)
+			}
 			if secret[k] {
 				if toString(v) != "" {
 					public[k] = "••••••••"
@@ -91,7 +110,11 @@ func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c.Data = nil
-	writeJSON(w, http.StatusOK, map[string]any{"credential": c, "fields": public})
+	out := map[string]any{"credential": c, "fields": public}
+	if ct, ok := s.Engine.Registry().Credential(c.Type); ok && ct.OAuth != nil {
+		out["oauth"] = oauthconn.StatusOf(data)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
@@ -119,8 +142,8 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 		cur := map[string]any{}
 		_ = s.Vault.DecryptJSON(r.Context(), c.WorkspaceID, c.Data, &cur)
 		for k, v := range in.Data {
-			if toString(v) == "••••••••" {
-				continue // unchanged secret
+			if toString(v) == "••••••••" || strings.HasPrefix(k, "_") {
+				continue // unchanged secret; and what the server keeps is not for a caller to set
 			}
 			cur[k] = v
 		}

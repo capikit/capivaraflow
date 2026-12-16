@@ -36,6 +36,9 @@ type CredentialSpec struct {
 	Name        string            `json:"name"`
 	DisplayName string            `json:"displayName"`
 	Fields      []nodes.ParamSpec `json:"fields"`
+	// OAuth makes it a connection that signs in to an account. The client ID
+	// and secret fields are added by capivaraflow; Fields holds any others.
+	OAuth *nodes.OAuthSpec `json:"oauth,omitempty"`
 }
 
 // NodeSpec declares one step type. It runs Request or Script.
@@ -108,8 +111,24 @@ func (m *Manifest) check() error {
 	}
 	creds := map[string]bool{}
 	for _, c := range m.Credentials {
-		if !typeRe.MatchString(c.Name) || len(c.Fields) == 0 {
+		if !typeRe.MatchString(c.Name) || (len(c.Fields) == 0 && c.OAuth == nil) {
 			return fmt.Errorf("module %s: credential %q needs a name and fields", m.Module, c.Name)
+		}
+		if o := c.OAuth; o != nil {
+			for _, u := range []string{o.AuthURL, o.TokenURL} {
+				// Plain HTTP only for this machine, while developing (as for requests).
+				if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://localhost:") && !strings.HasPrefix(u, "http://127.0.0.1:") {
+					return fmt.Errorf("module %s: credential %q: oauth needs authUrl and tokenUrl over https", m.Module, c.Name)
+				}
+			}
+			if o.ClientAuth != "" && o.ClientAuth != "body" && o.ClientAuth != "header" {
+				return fmt.Errorf("module %s: credential %q: oauth clientAuth is body or header", m.Module, c.Name)
+			}
+			for _, f := range c.Fields {
+				if f.Name == "clientId" || f.Name == "clientSecret" || f.Name == "accessToken" {
+					return fmt.Errorf("module %s: credential %q: %s is added by capivaraflow for oauth", m.Module, c.Name, f.Name)
+				}
+			}
 		}
 		creds[c.Name] = true
 	}

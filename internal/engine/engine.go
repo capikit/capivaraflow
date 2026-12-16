@@ -83,6 +83,14 @@ type Engine struct {
 	wg     sync.WaitGroup
 	// draining: start no more executions (see Drain).
 	draining atomic.Bool
+	// resolve finishes a connection's values before a step gets them (the
+	// access token of one that signs in to an account).
+	resolve func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)
+}
+
+// SetCredentialResolver sets what finishes a connection's values for a step.
+func (e *Engine) SetCredentialResolver(f func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)) {
+	e.resolve = f
 }
 
 // New creates an engine.

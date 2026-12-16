@@ -18,7 +18,14 @@
 	let open = $state(false);
 	let editing = $state<Credential | null>(null);
 	const load = async () => (list = await api.get<Credential[]>(wsPath('/credentials')));
-	onMount(load);
+	onMount(() => {
+		load();
+		// Back from the service after giving a connection access.
+		const q = new URLSearchParams(location.search);
+		if (q.has('connected')) toast.success(t('Account connected'));
+		if (q.has('oauthError')) toast.error(t('oauth.failed', { why: q.get('oauthError') ?? '' }), { duration: 15000 });
+		if (q.has('connected') || q.has('oauthError')) history.replaceState(history.state, '', location.pathname);
+	});
 	const ct = (name: string) => session.credentialTypes.find((c) => c.name === name);
 
 	async function remove(c: Credential) {
@@ -58,7 +65,7 @@
 						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><Icon class="size-4" /></span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-medium">{c.name}</div>
-							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span></div>
+							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span>{#if c.connected === false}<span class="text-destructive">{t('Not connected')}</span>{/if}</div>
 						</div>
 						{#if can('credentials')}
 							<Button variant="ghost" size="icon-sm" onclick={() => (editing = c)} aria-label={t('Edit')}><Pencil /></Button>

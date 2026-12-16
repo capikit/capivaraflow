@@ -230,6 +230,11 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 	if err := c.eng.vault.DecryptJSON(c.ctx, cred.WorkspaceID, cred.Data, &data); err != nil {
 		return "", nil, fmt.Errorf("decrypt credential: %w", err)
 	}
+	if c.eng.resolve != nil {
+		if data, err = c.eng.resolve(c.ctx, cred, data); err != nil {
+			return "", nil, err
+		}
+	}
 	return cred.Type, data, nil
 }
 

@@ -547,7 +547,7 @@ history.`,
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd())
+	cmd.AddCommand(connectionTypesCmd(), connectionGetCmd(), connectionSaveCmd(true), connectionSaveCmd(false), connectionRemoveCmd(), connectionConnectCmd(), connectionDisconnectCmd())
 	return cmd
 }
 
@@ -622,6 +622,11 @@ func connectionGetCmd() *cobra.Command {
 			var out struct {
 				Credential domain.Credential `json:"credential"`
 				Fields     map[string]any    `json:"fields"`
+				OAuth      *struct {
+					Connected bool       `json:"connected"`
+					Renews    bool       `json:"renews"`
+					ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+				} `json:"oauth,omitempty"`
 			}
 			if err := c.Do(cmd.Context(), "GET", c.ws("/credentials/"+url.PathEscape(cred.ID)), nil, &out); err != nil {
 				return err
@@ -633,6 +638,16 @@ func connectionGetCmd() *cobra.Command {
 				t.row("Updated:", ago(out.Credential.UpdatedAt))
 				for _, k := range sortedKeys(out.Fields) {
 					t.row(k+":", fmt.Sprint(out.Fields[k])) // secrets come masked from the server
+				}
+				if o := out.OAuth; o != nil {
+					switch {
+					case !o.Connected:
+						t.row("Account:", "not connected (capi ctl connections connect)")
+					case o.Renews:
+						t.row("Account:", "connected; access is renewed automatically")
+					default:
+						t.row("Account:", "connected; connect again when the access ends")
+					}
 				}
 			})
 		},
@@ -1639,4 +1654,88 @@ func whoamiCmd() *cobra.Command {
 	}
 	outputFlag(cmd, &output)
 	return cmd
+}
+
+// connectionConnectCmd gives a connection access to an account: it prints the
+// address to open in a browser and waits until the service sends the person back.
+func connectionConnectCmd() *cobra.Command {
+	var wait time.Duration
+	cmd := &cobra.Command{
+		Use:   "connect NAME",
+		Short: "Connect a connection to an account (prints the address to open in a browser)",
+		Long: `For connections that sign in to an account (they have a client ID). Register
+the printed callback address at the service first, then open the address this
+command prints and give access. The command ends when the account is connected.`,
+		Example: `  capi ctl connections connect "Team calendar"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			path := c.ws("/credentials/" + url.PathEscape(cred.ID))
+			var out struct{ URL, RedirectURI string }
+			if err := c.Do(cmd.Context(), "POST", path+"/oauth/start", map[string]any{"origin": strings.TrimRight(c.Server, "/")}, &out); err != nil {
+				return err
+			}
+			fmt.Printf("Callback address (register it at the service): %s\n\nOpen this address in a browser and give access:\n\n%s\n\n", out.RedirectURI, out.URL)
+			if wait <= 0 {
+				return nil
+			}
+			fmt.Println("Waiting for the account...")
+			since := time.Now().Add(-time.Second)
+			deadline := time.Now().Add(wait)
+			for time.Now().Before(deadline) {
+				select {
+				case <-cmd.Context().Done():
+					return cmd.Context().Err()
+				case <-time.After(2 * time.Second):
+				}
+				var got struct {
+					OAuth struct {
+						Connected   bool       `json:"connected"`
+						ConnectedAt *time.Time `json:"connectedAt"`
+					} `json:"oauth"`
+				}
+				if err := c.Do(cmd.Context(), "GET", path, nil, &got); err != nil {
+					return err
+				}
+				if got.OAuth.Connected && got.OAuth.ConnectedAt != nil && got.OAuth.ConnectedAt.After(since) {
+					fmt.Printf("Connected %q.\n", cred.Name)
+					return nil
+				}
+			}
+			return fmt.Errorf("no answer in %s; run the command again when ready", wait)
+		},
+	}
+	cmd.Flags().DurationVar(&wait, "wait", 10*time.Minute, "how long to wait for the account (0: only print the address)")
+	return cmd
+}
+
+func connectionDisconnectCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "disconnect NAME",
+		Short:   "Forget the account a connection is connected to (its other fields stay)",
+		Example: `  capi ctl connections disconnect "Team calendar"`,
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			cred, err := c.findConnection(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			if err := c.Do(cmd.Context(), "DELETE", c.ws("/credentials/"+url.PathEscape(cred.ID)+"/oauth"), nil, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Disconnected %q.\n", cred.Name)
+			return nil
+		},
+	}
 }

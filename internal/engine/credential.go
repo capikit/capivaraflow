@@ -13,5 +13,8 @@ func (e *Engine) CredentialData(ctx context.Context, workspaceID, id string) (ma
 	if err := e.vault.DecryptJSON(ctx, cred.WorkspaceID, cred.Data, &data); err != nil {
 		return nil, err
 	}
+	if e.resolve != nil {
+		return e.resolve(ctx, cred, data)
+	}
 	return data, nil
 }
