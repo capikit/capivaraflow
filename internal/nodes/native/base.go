@@ -47,7 +47,7 @@ func All() []nodes.Node {
 	return append(append([]nodes.Node{
 		httpRequest(), llmNode(), sshCommand(),
 		aiClassify(), aiExtract(), aiSentiment(), aiSummarize(), aiTranslate(), aiAgent(),
-		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(),
+		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(), emailRead(), emailTrigger(), redisRun(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(), jobNode(), gitFetch(), imageBuild(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
@@ -96,6 +96,22 @@ func Credentials() []nodes.CredentialType {
 			secret("password", "Password"), s("from", "From address"),
 			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "starttls", Options: []nodes.Option{
 				{Value: "starttls", Label: "STARTTLS"}, {Value: "tls", Label: "TLS"}, {Value: "none", Label: "None"}}},
+		}, Secret: []string{"password"}},
+		{Name: "imap", DisplayName: "Mailbox (IMAP)", Icon: "mail", Fields: []nodes.ParamSpec{
+			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "imap.example.com"},
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 993}, s("username", "Username"),
+			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true, Required: true,
+				Description: "Where the mailbox has two-step sign-in, an app password created for capivaraflow."},
+			{Name: "security", Label: "Security", Type: nodes.TOptions, Default: "tls", Options: []nodes.Option{
+				{Value: "tls", Label: "TLS"}, {Value: "starttls", Label: "STARTTLS"}, {Value: "none", Label: "None"}}},
+			{Name: "insecure", Label: "Skip TLS verification", Type: nodes.TBoolean, Default: false},
+		}, Secret: []string{"password"}},
+		{Name: "redis", DisplayName: "Redis", Icon: "database", Fields: []nodes.ParamSpec{
+			{Name: "host", Label: "Host", Type: nodes.TString, Required: true, Placeholder: "redis.example.com"},
+			{Name: "port", Label: "Port", Type: nodes.TNumber, Default: 6379}, s("username", "Username"),
+			{Name: "password", Label: "Password", Type: nodes.TString, Secret: true},
+			{Name: "database", Label: "Database number", Type: nodes.TNumber, Default: 0},
+			{Name: "tls", Label: "Use TLS", Type: nodes.TBoolean, Default: false},
 		}, Secret: []string{"password"}},
 		{Name: "jenkins", DisplayName: "Jenkins", Icon: "hammer", Fields: []nodes.ParamSpec{
 			s("url", "Jenkins URL"), s("username", "Username"), secret("apiToken", "API token")}, Secret: []string{"apiToken"}},

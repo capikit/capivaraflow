@@ -175,6 +175,9 @@ later) and `Links` (the run's resume and approval addresses).
 | `trigger.form` | On form sent: a public form at `/form/<path>` with text, e-mail, number, long text, choice, checkbox and date fields, required marks, title, description and a message or redirect after sending |
 | `core.feed` | Read a news feed: RSS 2.0, RSS 1.0 and Atom (`encoding/xml`), limit, only entries after a date |
 | `trigger.feed` | On new feed entries: checks a feed every N minutes and starts a run with the entries not seen before (kept in `trigger_states`) |
+| `trigger.email` | When an e-mail arrives: checks a folder of a mailbox (an `imap` connection) every N minutes and starts a run with the messages that arrived since the last one it saw (the folder's UID, kept in `trigger_states`); mail from before the workflow was active starts nothing |
+| `email.read` | Read e-mails: the latest (or unread) messages of a folder, optionally marked as read; attachments by name only (`internal/mailbox`) |
+| `redis.run` | Redis: read or write, one operation per item on the user's Redis (a `redis` connection, `go-redis`): read, save (with an end and only-if-new), delete, exists, counter, expiry, find keys (SCAN), hashes, lists, publish, or any command as a list; risk by operation |
 | `trigger.telegram` | When a Telegram message arrives: reads the bot's new messages (long polling, `scheduler.pollTelegram`) and starts one run per message with `{chatId, text, fromName, …, message}`; the last update read is kept in `trigger_states`, and messages written before the workflow was active start nothing. One active workflow per bot |
 
 Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause

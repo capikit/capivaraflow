@@ -3314,5 +3314,201 @@
   "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
     "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
     "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
+  ],
+  "Reads the latest messages of a mailbox, one item per message.": [
+    "Lê as últimas mensagens de uma caixa de e-mail, um item por mensagem.",
+    "Lee los últimos mensajes de un buzón, un elemento por mensaje."
+  ],
+  "Read e-mails": [
+    "Ler e-mails",
+    "Leer correos"
+  ],
+  "Messages read by this step stop counting as unread in the mailbox.": [
+    "As mensagens lidas por esta etapa deixam de contar como não lidas na caixa.",
+    "Los mensajes leídos por este paso dejan de contar como no leídos en el buzón."
+  ],
+  "Mark as read": [
+    "Marcar como lida",
+    "Marcar como leído"
+  ],
+  "Only unread": [
+    "Só não lidas",
+    "Solo no leídos"
+  ],
+  "Checks a mailbox every few minutes and starts the workflow with the messages that arrived since the last check.": [
+    "Confere uma caixa de e-mail a cada poucos minutos e inicia o fluxo com as mensagens que chegaram desde a última conferência.",
+    "Revisa un buzón cada pocos minutos e inicia el flujo con los mensajes que llegaron desde la última revisión."
+  ],
+  "When an e-mail arrives": [
+    "Quando chegar um e-mail",
+    "Cuando llega un correo"
+  ],
+  "Most messages per run": [
+    "Máximo de mensagens por execução",
+    "Máximo de mensajes por ejecución"
+  ],
+  "Mailbox (IMAP)": [
+    "Caixa de e-mail (IMAP)",
+    "Buzón (IMAP)"
+  ],
+  "Where the mailbox has two-step sign-in, an app password created for capivaraflow.": [
+    "Onde a caixa tem verificação em duas etapas, uma senha de app criada para o capivaraflow.",
+    "Donde el buzón tiene verificación en dos pasos, una contraseña de aplicación creada para capivaraflow."
+  ],
+  "Host": [
+    "Servidor",
+    "Servidor"
+  ],
+  "Username": [
+    "Usuário",
+    "Usuario"
+  ],
+  "Password": [
+    "Senha",
+    "Contraseña"
+  ],
+  "Security": [
+    "Segurança",
+    "Seguridad"
+  ],
+  "Skip TLS verification": [
+    "Não verificar o certificado TLS",
+    "No verificar el certificado TLS"
+  ],
+  "Reads or changes a value on your Redis server: keys, counters, lists, hashes and messages to channels.": [
+    "Lê ou altera um valor no seu servidor Redis: chaves, contadores, listas, hashes e mensagens para canais.",
+    "Lee o cambia un valor en tu servidor Redis: claves, contadores, listas, hashes y mensajes a canales."
+  ],
+  "Redis: read or write": [
+    "Redis: ler ou gravar",
+    "Redis: leer o escribir"
+  ],
+  "Add": [
+    "Somar",
+    "Sumar"
+  ],
+  "The command and its arguments as a list.": [
+    "O comando e seus argumentos em uma lista.",
+    "El comando y sus argumentos en una lista."
+  ],
+  "Channel": [
+    "Canal",
+    "Canal"
+  ],
+  "An object of field and value.": [
+    "Um objeto de campo e valor.",
+    "Un objeto de campo y valor."
+  ],
+  "For Delete keys, several may be given separated by spaces.": [
+    "Em Apagar chaves, várias podem ser informadas separadas por espaços.",
+    "En Borrar claves, se pueden indicar varias separadas por espacios."
+  ],
+  "Key": [
+    "Chave",
+    "Clave"
+  ],
+  "A simple lock: the step tells whether it saved.": [
+    "Uma trava simples: a etapa informa se gravou.",
+    "Un bloqueo simple: el paso indica si guardó."
+  ],
+  "Only if the key does not exist": [
+    "Só se a chave não existir",
+    "Solo si la clave no existe"
+  ],
+  "Do": [
+    "Fazer",
+    "Hacer"
+  ],
+  "Another command": [
+    "Outro comando",
+    "Otro comando"
+  ],
+  "Delete keys": [
+    "Apagar chaves",
+    "Borrar claves"
+  ],
+  "Check that a key exists": [
+    "Conferir se uma chave existe",
+    "Comprobar si una clave existe"
+  ],
+  "Set when a key ends": [
+    "Definir quando uma chave expira",
+    "Definir cuándo caduca una clave"
+  ],
+  "Read a value": [
+    "Ler um valor",
+    "Leer un valor"
+  ],
+  "Read a hash": [
+    "Ler um hash",
+    "Leer un hash"
+  ],
+  "Save fields of a hash": [
+    "Gravar campos de um hash",
+    "Guardar campos de un hash"
+  ],
+  "Add to a counter": [
+    "Somar a um contador",
+    "Sumar a un contador"
+  ],
+  "Find keys": [
+    "Buscar chaves",
+    "Buscar claves"
+  ],
+  "Read a list": [
+    "Ler uma lista",
+    "Leer una lista"
+  ],
+  "Take from a list": [
+    "Tirar de uma lista",
+    "Sacar de una lista"
+  ],
+  "Send to a channel": [
+    "Enviar para um canal",
+    "Enviar a un canal"
+  ],
+  "Add to a list": [
+    "Adicionar a uma lista",
+    "Añadir a una lista"
+  ],
+  "Save a value": [
+    "Gravar um valor",
+    "Guardar un valor"
+  ],
+  "Keys like": [
+    "Chaves parecidas com",
+    "Claves parecidas a"
+  ],
+  "Empty or 0 keeps the value until it is deleted.": [
+    "Vazio ou 0 mantém o valor até ser apagado.",
+    "Vacío o 0 mantiene el valor hasta que se borre."
+  ],
+  "Ends after (seconds)": [
+    "Expira depois de (segundos)",
+    "Caduca después de (segundos)"
+  ],
+  "At": [
+    "Em",
+    "En"
+  ],
+  "The end": [
+    "O fim",
+    "El final"
+  ],
+  "The start": [
+    "O início",
+    "El inicio"
+  ],
+  "Text; an object or list is saved as JSON.": [
+    "Texto; um objeto ou lista é gravado como JSON.",
+    "Texto; un objeto o lista se guarda como JSON."
+  ],
+  "Database number": [
+    "Número do banco",
+    "Número de la base"
+  ],
+  "Use TLS": [
+    "Usar TLS",
+    "Usar TLS"
   ]
 }
