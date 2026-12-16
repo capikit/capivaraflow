@@ -20,8 +20,8 @@ func TestNotes(t *testing.T) {
 	if n == nil || n.Text != "## Intake" || n.Color != "blue" {
 		t.Fatalf("note not added: %+v", n)
 	}
-	// It frames both steps (Start at 0,0, Set one column to the right).
-	if n.Position.X >= 0 || n.Position.Y >= 0 || n.Position.X+n.Width < LayoutColumn+nodeW || n.Height < nodeH {
+	// It frames both steps and remembers them.
+	if len(NoteSteps(&g, n)) != 2 || len(n.Around) != 2 {
 		t.Fatalf("note does not frame the steps: %+v", n)
 	}
 	g, _, err = ApplyPatch(g, []PatchOp{{Op: "update_note", ID: id, Text: ptr("changed"), Width: ptr(10.0), Color: ptr("yellow")}})

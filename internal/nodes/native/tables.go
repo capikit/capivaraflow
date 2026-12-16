@@ -279,7 +279,7 @@ func tableUpdate() nodes.Node {
 			{Name: "values", Label: "Set", Type: nodes.TKeyValue, Required: true},
 			{Name: "all", Label: "Change every row when there is no condition", Type: nodes.TBoolean, NoExpr: true,
 				Description: "Says on purpose that a step without conditions changes the whole table."}},
-		AgentHints: `Runs once per input item; outputs {"updated": n}. Without filters it changes every row, so the assistant must give "where" (usually the row's id) or turn "all" on.`,
+		AgentHints: `Runs once per input item; outputs {"updated": n}. Without filters it changes every row, so give "filters" (usually [{"column":"id","op":"eq","value":"{{ $json.id }}"}]) or turn "all" on.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		s, name, err := tablesOf(c)
 		if err != nil {

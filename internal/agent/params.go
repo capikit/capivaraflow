@@ -46,6 +46,7 @@ func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) 
 			continue
 		}
 		liftStepSettings(op, node.Descriptor())
+		renameFilters(op, node.Descriptor())
 		for _, p := range node.Descriptor().Params {
 			m, isMap := op.Params[p.Name].(map[string]any)
 			if p.Type != nodes.TKeyValue || !isMap {
@@ -75,7 +76,7 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 	}
 	for _, k := range []string{"retryOnFail", "retry", "retries"} {
 		v, set := op.Params[k]
-		if !set || own[k] {
+		if !set || own[k] || v == nil { // null removes a key stored there before
 			continue
 		}
 		delete(op.Params, k)
@@ -85,7 +86,7 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 	}
 	for _, k := range []string{"continueOnFail", "continue_on_error", "continueOnError"} {
 		v, set := op.Params[k]
-		if !set || own[k] {
+		if !set || own[k] || v == nil {
 			continue
 		}
 		delete(op.Params, k)
@@ -93,6 +94,26 @@ func liftStepSettings(op *domain.PatchOp, d nodes.Descriptor) {
 			b := nodes.Truthy(v)
 			op.ContinueOnFail = &b
 		}
+	}
+}
+
+// renameFilters reads "where", the name models give table conditions, as
+// the steps' "filters" parameter.
+func renameFilters(op *domain.PatchOp, d nodes.Descriptor) {
+	v, set := op.Params["where"]
+	if !set || v == nil { // null removes a "where" stored before
+		return
+	}
+	hasFilters := false
+	for _, p := range d.Params {
+		if p.Name == "where" {
+			return
+		}
+		hasFilters = hasFilters || p.Name == "filters"
+	}
+	if _, both := op.Params["filters"]; hasFilters && !both {
+		op.Params["filters"] = v
+		delete(op.Params, "where")
 	}
 }
 
@@ -142,7 +163,7 @@ func unknownParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) []
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if !names[k] {
+			if !names[k] && op.Params[k] != nil { // null removes an unknown key: allowed
 				out = append(out, fmt.Sprintf("op %d: %s has no parameter %q (it has: %s)", i, typ, k, strings.Join(list, ", ")))
 			}
 		}
@@ -158,9 +179,9 @@ func wholeTableUpdates(ops []domain.PatchOp) []string {
 		if op.Op != "add_node" || op.Type != "table.update" {
 			continue
 		}
-		where, _ := op.Params["where"].([]any)
-		if len(where) == 0 && !nodes.Truthy(op.Params["all"]) {
-			out = append(out, fmt.Sprintf(`op %d: table.update without "where" changes every row of the table; add a condition (usually the row's id) or set "all": true if that is the intent`, i))
+		filters, _ := op.Params["filters"].([]any)
+		if len(filters) == 0 && !nodes.Truthy(op.Params["all"]) {
+			out = append(out, fmt.Sprintf(`op %d: table.update without "filters" changes every row of the table; add a condition (usually the row's id) or set "all": true if that is the intent`, i))
 		}
 	}
 	return out

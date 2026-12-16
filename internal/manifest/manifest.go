@@ -465,9 +465,9 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 		return g, probs
 	}
 
-	// Positions: keep the canvas when every step was already there, lay out
-	// the rest.
-	domain.AutoLayout(&g)
+	// Notes come first so that laying out new steps keeps the steps of a note
+	// together; then positions: keep the canvas when every step was already
+	// there, lay out the rest, and fit the notes around their steps.
 	for _, nt := range m.Notes {
 		note := domain.Note{ID: domain.NewID(), Text: nt.Text, Color: nt.Color, Width: 320, Height: 160}
 		if nt.Color != "" && !contains(domain.NoteColors, nt.Color) {
@@ -481,16 +481,23 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 			}
 		}
 		for _, a := range nt.Around {
-			if _, ok := byName[a]; !ok {
+			i, ok := byName[a]
+			if !ok {
 				add(nt.line, "", fmt.Sprintf("note: there is no step named %q", a), false)
+				continue
 			}
+			note.Around = append(note.Around, g.Nodes[i].ID)
 		}
-		if len(nt.Around) > 0 {
-			domain.FrameNote(&g, &note, nt.Around)
-		} else if note.Position == (domain.Position{}) {
+		if len(note.Around) == 0 && note.Position == (domain.Position{}) {
 			note.Position = domain.Position{X: 0, Y: -220}
 		}
 		g.Notes = append(g.Notes, note)
+	}
+	domain.AutoLayout(&g)
+	for i := range g.Notes {
+		if len(g.Notes[i].Around) > 0 {
+			domain.FrameNote(&g, &g.Notes[i], g.Notes[i].Around)
+		}
 	}
 	return g, probs
 }
@@ -612,8 +619,12 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 	}
 	for _, nt := range g.Notes {
 		note := Note{Text: nt.Text, Color: nt.Color}
-		for _, n := range g.Nodes {
-			if inside(n.Position, nt) {
+		around := nt.Around
+		if len(around) == 0 {
+			around = domain.NoteSteps(&g, &nt) // notes saved before they kept their steps
+		}
+		for _, id := range around {
+			if n := g.Node(id); n != nil {
 				note.Around = append(note.Around, n.Name)
 			}
 		}
@@ -626,10 +637,6 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-func inside(p domain.Position, n domain.Note) bool {
-	return p.X >= n.Position.X && p.Y >= n.Position.Y && p.X+260 <= n.Position.X+n.Width && p.Y+72 <= n.Position.Y+n.Height
 }
 
 func nextOf(g domain.Graph, cat Catalog, edges []domain.Edge, outs []string) *Next {
