@@ -553,7 +553,8 @@ everything else goes on to capivaraflow. Rules:
   are, and so do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
   for members shows its own sign-in form there, `lib/apps/AppSignIn.svelte`, because the
   panel's cookie belongs to another address, and once a member is in, its header has
-  *Sign out*; the *Edit* button stays in the panel's `/apps/<id>` only); any other `/api` path is a 404 there, and every other address under the route
+  *Sign out*; the *Edit* button stays in the panel's `/apps/<id>` only, and `/apps/<id>/edit` there
+  redirects to the app); any other `/api` path is a 404 there, and every other address under the route
   gets the frontend's page with `<meta name="capivaraflow-app" content="<id>" data-base="<path>">`
   (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
   (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses

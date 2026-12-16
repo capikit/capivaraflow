@@ -69,6 +69,12 @@ func TestRouter(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "page landing at /promo" {
 		t.Errorf("app route: %d %q", w.Code, w.Body.String())
 	}
+	// The panel's editor does not exist at an app's address: back to the app.
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "http://site.example.com/apps/site/edit", nil))
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+		t.Errorf("editor at an app's address: %d %s", w.Code, w.Header().Get("Location"))
+	}
 	// An app for members asks for the sign-in at its own address, so signing
 	// in and out reach capivaraflow there; the rest of the API still does not.
 	for path, want := range map[string]int{

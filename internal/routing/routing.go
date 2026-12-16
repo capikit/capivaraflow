@@ -168,6 +168,10 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	}
 	p := req.URL.Path
 	switch {
+	case p == "/apps/"+rt.AppID+"/edit" || strings.HasPrefix(p, "/apps/"+rt.AppID+"/edit/"):
+		// The editor is part of the panel, which does not exist here: the
+		// address shows the app instead of an editor that cannot load.
+		http.Redirect(w, req, rt.Path, http.StatusFound)
 	case appPath(rt.AppID, p), p == "/api/v1/auth/login", p == "/api/v1/auth/logout":
 		next.ServeHTTP(w, req)
 	case p == "/api" || strings.HasPrefix(p, "/api/"):
