@@ -970,6 +970,13 @@ database capivaraflow itself uses. The file holds its own table definitions
 - Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
   an error, so a typo does not vanish. Writing steps can create the table and add the
   columns new fields need (`EnsureTable`).
+- A table can belong to a project and a folder of it, like a workflow: `project_id` and
+  `folder_id` in `_capivaraflow_tables`, nullable (NULL is "no project"; older files get
+  the columns when opened, and their tables stay in no project). The file does not know
+  the projects, so the API checks the place (a project of the workspace, a folder of that
+  project) and refuses to delete a project or folder that still holds tables. Names stay
+  unique per workspace: steps, app blocks and MCP find a table by name wherever it is.
+  A table the assistant creates goes into the project of the workflow it is building.
 - One writer per workspace file; queries return at most 1000 rows.
 - Reached by the `table.*` steps (`Context.Tables()`), the REST API
   (`/workspaces/{ws}/tables…`, rows, query, CSV import and export), the Data page, the

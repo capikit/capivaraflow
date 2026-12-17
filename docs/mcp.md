@@ -52,7 +52,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_executions`, `get_execution` | yes | runs, each step's status; one step's full input and output |
 | `list_projects`, `list_connections` | yes | connections by name and type only |
 | `list_media` | yes | the pictures uploaded for the workspace's apps, with the address to use |
-| `list_tables`, `query_table` | yes | the workspace's data tables, and their rows (filters, sort, limit) |
+| `list_tables`, `query_table` | yes | the workspace's data tables with their project and folder (`project`: only one project's, `none` for those in no project), and their rows (filters, sort, limit) |
 | `add_rows` | no | adds rows to a data table |
 | `list_apps`, `get_app` | yes | the workspace's apps; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
