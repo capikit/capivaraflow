@@ -785,6 +785,9 @@ func (n *Native) adopt() {
 		}
 		if c.Pid > 0 && isInit(c.Pid, dir) {
 			c.done = make(chan struct{})
+			if !n.cg.restore(c.ID, c.Pid, c.Spec) && c.Spec.MemoryMB > 0 {
+				n.log.Warn("container memory limit not restored", "container", c.Name)
+			}
 			if isNamed(c.Spec.Network) {
 				if err := n.attachNetwork(c); err != nil {
 					n.log.Warn("container network not restored", "container", c.Name, "err", err)
