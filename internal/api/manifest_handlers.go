@@ -112,6 +112,14 @@ func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	case res.Created && !res.DryRun:
 		status = http.StatusCreated
 	}
+	if res.Workflow != nil {
+		wf := s.redactWorkflow(*res.Workflow)
+		res.Workflow = &wf
+	}
+	if res.Published != nil {
+		v := s.redactVersion(*res.Published)
+		res.Published = &v
+	}
 	writeJSON(w, status, res)
 }
 
@@ -229,7 +237,7 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun boo
 				return res, err
 			}
 			wf.Revision = rev
-			s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": g, "revision": rev, "by": "user", "userId": userFrom(r).ID})
+			s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": s.redactGraph(g), "revision": rev, "by": "user", "userId": userFrom(r).ID})
 		}
 		if metaChanged {
 			if err := s.Store.UpdateWorkflowMeta(ctx, wf.ID, wf.Name, wf.Description); err != nil {

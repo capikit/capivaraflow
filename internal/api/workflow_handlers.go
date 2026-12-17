@@ -74,13 +74,17 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		wf.Graph = in.Graph.Clone()
+		if err := s.keepSecrets(&wf.Graph, nil); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.Store.CreateWorkflow(r.Context(), wf); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.auditWorkflow(r, "workflow.create", *wf, nil)
-	writeJSON(w, http.StatusCreated, wf)
+	writeJSON(w, http.StatusCreated, s.redactWorkflow(*wf))
 }
 
 func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +92,7 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, wf)
+	writeJSON(w, http.StatusOK, s.redactWorkflow(wf))
 }
 
 func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +173,7 @@ func (s *Server) updateWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditWorkflow(r, "workflow.update", wf, changes)
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.meta", map[string]any{"name": wf.Name, "description": wf.Description, "errorWorkflowId": wf.ErrorWorkflowID})
-	writeJSON(w, http.StatusOK, wf)
+	writeJSON(w, http.StatusOK, s.redactWorkflow(wf))
 }
 
 func (s *Server) deleteWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -200,6 +204,10 @@ func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := in.Graph.Clone()
+	if err := s.keepSecrets(&g, &wf.Graph); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if err := g.Validate(); err != nil {
 		s.fail(w, r, err)
 		return
@@ -208,7 +216,7 @@ func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, domain.ErrConflict) {
 		cur, _ := s.Store.Workflow(r.Context(), wsID(r), wf.ID)
 		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "conflict",
-			"message": "the workflow changed in the meantime"}, "workflow": cur})
+			"message": "the workflow changed in the meantime"}, "workflow": s.redactWorkflow(cur)})
 		return
 	}
 	if err != nil {
@@ -216,8 +224,8 @@ func (s *Server) saveGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditWorkflow(r, "workflow.save", wf, map[string]any{"revision": rev, "nodes": len(g.Nodes)})
-	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": g, "revision": rev, "by": "user", "userId": userFrom(r).ID})
-	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": g})
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": s.redactGraph(g), "revision": rev, "by": "user", "userId": userFrom(r).ID})
+	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": s.redactGraph(g)})
 }
 
 // patchGraph applies patch operations from the UI with automatic retry on
@@ -248,6 +256,13 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		// A graph the editor sent holds only what the editor already has
+		// (stored secrets come to it as the mark): answering it as it is keeps
+		// a newly typed secret for the save that follows. The saved draft is
+		// the server's, so its secrets are hidden.
+		if in.Graph == nil {
+			next = s.redactGraph(next)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"revision": wf.Revision, "graph": next, "created": res.CreatedNodeIDs})
 		return
 	}
@@ -257,6 +272,9 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		next, res, err := domain.ApplyPatch(wf.Graph, in.Operations)
+		if err == nil {
+			err = s.keepSecrets(&next, &wf.Graph)
+		}
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -274,8 +292,8 @@ func (s *Server) patchGraph(w http.ResponseWriter, r *http.Request) {
 			ops = append(ops, string(o.Op))
 		}
 		s.auditWorkflow(r, "workflow.patch", wf, map[string]any{"revision": rev, "ops": ops})
-		s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "user", "userId": userFrom(r).ID})
-		writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": next, "created": res.CreatedNodeIDs})
+		s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": s.redactGraph(next), "revision": rev, "by": "user", "userId": userFrom(r).ID})
+		writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": s.redactGraph(next), "created": res.CreatedNodeIDs})
 		return
 	}
 	writeError(w, http.StatusConflict, "conflict", "the workflow kept changing; try again")
@@ -306,7 +324,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": v, "workflow": wf})
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.redactVersion(v), "workflow": s.redactWorkflow(wf)})
 }
 
 // publishWorkflow snapshots the draft as a new version and, when asked,
@@ -337,7 +355,7 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 	s.reloadTriggers()
 	wf.PublishedVersionID = &v.ID
 	wf.PublishedRevision = wf.Revision
-	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": v, "active": wf.Active, "revision": wf.Revision})
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": s.redactVersion(v), "active": wf.Active, "revision": wf.Revision})
 	return v, nil
 }
 
@@ -381,6 +399,9 @@ func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) {
 	if vs == nil {
 		vs = []domain.WorkflowVersion{}
 	}
+	for i := range vs {
+		vs[i] = s.redactVersion(vs[i])
+	}
 	writeJSON(w, http.StatusOK, vs)
 }
 
@@ -400,8 +421,8 @@ func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditWorkflow(r, "workflow.restore", wf, map[string]any{"version": v.Number})
-	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": v.Graph, "revision": rev, "by": "user"})
-	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": v.Graph})
+	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.updated", map[string]any{"graph": s.redactGraph(v.Graph), "revision": rev, "by": "user"})
+	writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "graph": s.redactGraph(v.Graph)})
 }
 
 func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
@@ -612,6 +633,7 @@ func (s *Server) getExecution(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	ex.Graph = s.redactGraph(ex.Graph)
 	writeJSON(w, http.StatusOK, ex)
 }
 
