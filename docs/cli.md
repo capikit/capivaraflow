@@ -242,9 +242,9 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
 | `assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
 | `assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
-| `rooms` | list (`--project`) with agents and whether one is answering | `GET /rooms` |
+| `rooms` | list (`--project`, `--workflow` for a workflow's own room) with agents and whether one is answering | `GET /rooms` |
 | `rooms show ROOM` | agents, decisions, tasks and the providers that receive the content | `GET /rooms/{id}` |
-| `rooms create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--project`, `--without-at everyone\|nobody` | `POST /rooms` |
+| `rooms create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--project`, `--without-at everyone\|nobody`; `--workflow NAME` opens that workflow's room, whose agents work on it when asked | `POST /rooms` |
 | `rooms say ROOM TEXT` | post and print the answers as they come; `--reply-to ID`, `--accept-providers` (agree to send the room's content to its providers), `--no-wait`, `--timeout` | `POST /rooms/{id}/messages` |
 | `rooms log ROOM` | the messages (`--last N`) | `GET /rooms/{id}/messages` |
 | `assistant interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |

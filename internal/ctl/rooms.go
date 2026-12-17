@@ -41,7 +41,9 @@ func roomsCmd() *cobra.Command {
 		Long: `A room is a discussion of the workspace's people and several AI agents, each
 with a name, a model and an instruction. Writing "@Name" calls that agent,
 "@all" every agent; a message without @ calls every agent once (or nobody,
-as the room says). Agents only talk: they have no tools in a room.`,
+as the room says). In a workspace room agents only talk; in a workflow's room
+(--workflow) they work on that workflow when asked, and every change waits for
+an approval.`,
 		Example: `  capi rooms
   capi rooms create Product --agent Astrinha=Claude --agent Claudinho=Local:qwen3
   capi rooms say Product "How do we simplify the WhatsApp flow?"
