@@ -54,7 +54,7 @@ Native nodes live in `internal/nodes/native` (integrations) or `internal/nodes/c
 func dockerRun() nodes.Node {
     return define(nodes.Descriptor{
         Type: "docker.run", DisplayName: "Docker: run container", Category: "infra", Product: "Docker",
-        Icon: "container", Risk: nodes.RiskWrite,
+        Icon: "container", Brand: "docker", Risk: nodes.RiskWrite,
         Description: "Starts a container from an image.",
         Credentials: []string{"dockerHost"},
         Params: []nodes.ParamSpec{{Name: "image", Label: "Image", Type: nodes.TString, Required: true}},
@@ -74,7 +74,14 @@ To finish a node:
 1. Register it in `All()` and any connection types in `Credentials()`.
 2. Use `c.Ctx()` for every network call, so timeouts and stop work.
 3. Return clear errors that tell the user what to fix; the agent reads them too.
-4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new.
+4. Add the icon to `internal/ui/web/src/lib/node-meta.ts` if it is new. An integration
+   also sets `Brand`, the product's logo as a [simple-icons](https://simpleicons.org) slug,
+   and imports it in `internal/ui/web/src/lib/brands.ts` (`TestBuiltinBrandsDrawn` fails
+   while it is missing there). `BrandBy` picks the logo from a setting instead: the git
+   trigger shows GitHub, GitLab or Gitea from `provider`, and Git otherwise. Steps that are
+   capivaraflow's own or a protocol (container.*, ssh.*, email.*, http.request) keep
+   their icon. `Brand` only describes the type (REST node types, `capi explain` shows it
+   as "Logo"); stored workflows do not hold it.
 5. Add a test for the logic that does not need the external system.
 6. Add pt-BR and es entries for its texts (name, description, labels, help, options, prose placeholders) to `internal/ui/web/src/lib/i18n/nodes.json`; `TestNodeTextsTranslated` in `internal/nodes/i18n_test.go` fails while one is missing.
 
