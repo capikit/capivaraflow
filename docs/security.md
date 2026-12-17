@@ -1,5 +1,8 @@
 # Security
 
+What capivaraflow guarantees, below. How every change is reviewed to keep it so (the
+checklist and the CI checks) is in [security-review.md](security-review.md).
+
 ## Secrets vault (envelope encryption)
 
 Implemented in [`internal/crypto`](../internal/crypto) and bootstrapped by

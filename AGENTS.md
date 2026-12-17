@@ -56,6 +56,13 @@ is an integration reached through a Docker host connection. The vision and how e
   Group changes: several small commits, few releases (production restarts on each
   update). Production is updated only from a published release.
 
+- **Every change is reviewed for security before its pull request**, following
+  [docs/security-review.md](docs/security-review.md): the code (authorization scoped to the
+  workspace, input limits, `internal/netguard` for outbound connections, audited writes)
+  *and* everything that could leak in the diff, commit messages, comments, docs, test data
+  and error messages (secrets, personal data, details of real servers). Write the review in
+  the pull request (the template asks for it). CI's Security workflow (gitleaks and
+  `scripts/check-private.sh`) must pass. A new large part gets a full security review.
 - **Conventional Commits, in English**:
   - format: `type(scope): summary`;
   - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
@@ -172,7 +179,8 @@ internal/update         release checks and verified self-update (GitHub releases
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install` (also `capi install`)
 internal/service        `capi server service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
-.github/workflows       CI (tests on pull requests and on main) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
+.github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
+scripts/                check-private.sh: personal and server data in a change's added lines and commit messages
 docs/                   documentation for humans and agents
 ```
 
@@ -189,4 +197,5 @@ docs/                   documentation for humans and agents
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, visual identity, editor.
 - [docs/security.md](docs/security.md): vault, auth, RBAC, risk levels.
+- [docs/security-review.md](docs/security-review.md): the security checklist for every change and what CI checks.
 - [docs/vision.md](docs/vision.md) and [docs/roadmap.md](docs/roadmap.md): where the product is going.

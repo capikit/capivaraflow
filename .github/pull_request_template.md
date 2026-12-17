@@ -1,0 +1,20 @@
+## What and why
+
+<!-- What changes for the people using capivaraflow, and why. -->
+
+## How it was tested
+
+<!-- Tests added, and what was tried on a development server (never production). -->
+
+## Security review
+
+See [docs/security-review.md](https://github.com/iagobragadasilva/capivaraflow/blob/main/docs/security-review.md). Say what applies and what you checked; "n/a" needs a reason.
+
+- [ ] No secrets, personal data or details of real servers in the diff, commit messages, comments, docs, test data or error messages
+- [ ] New routes: `reference.go` entry, workspace-scoped loads, read-only keys and MCP limited
+- [ ] Input bounded and validated; paths through `os.Root`; nothing user-given reaches a shell
+- [ ] Outbound connections to user-chosen addresses go through `internal/netguard`
+- [ ] Writes audited; security fixes have a test that fails without them
+- [ ] New dependencies: permissive license, pinned, checked by checksum
+
+Notes:
