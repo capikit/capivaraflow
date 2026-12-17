@@ -324,11 +324,13 @@ func (a *App) Run(sig context.Context) error {
 				return applyManifest(ctx, a.Store, apiSrv, ws, data)
 			}}
 	}
+	updates := a.updates(ctx)
+	autoUpdate := a.autoUpdates(ctx, updates)
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, SecureHost: secureHost(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
-		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
+		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
 		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
 	handler := a.Routes.Wrap(apiSrv.Handler())
 	if manifests != nil {
@@ -434,6 +436,40 @@ func (a *App) updates(ctx context.Context) *update.Checker {
 		}
 	}()
 	return k
+}
+
+// autoUpdates installs new releases on its own when an administrator chose
+// so (Settings > Updates, or update.auto in the configuration). It takes the
+// panel's path: a backup, then the request the root updater acts on. Nil
+// when update checks are off.
+func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {
+	if k == nil {
+		return nil
+	}
+	au := &update.Auto{Source: k, Defaults: update.AutoSettings{Mode: a.Cfg.UpdateAuto, At: a.Cfg.UpdateAutoAt},
+		Get: a.Store.Setting, Set: a.Store.SetSetting,
+		Apply: func(ctx context.Context, version string) (string, error) {
+			var backup func(context.Context) (string, error)
+			if a.Backups != nil {
+				backup = func(ctx context.Context) (string, error) {
+					info, err := a.Backups.Create(ctx, "update")
+					return info.Name, err
+				}
+			}
+			return k.RequestWithBackup(ctx, version, backup)
+		},
+		Audit: func(ctx context.Context, action, version string, details map[string]any) {
+			a.Log.Info("automatic update", "action", action, "version", version)
+			if err := a.Store.Audit(ctx, domain.AuditEvent{Actor: domain.ActorSystem, Action: action,
+				Target: version, TargetName: version, Details: details}); err != nil {
+				a.Log.Warn("audit failed", "error", err)
+			}
+		}}
+	if d := au.Defaults.Normalize(); d.Validate() != nil {
+		a.Log.Warn("update.auto / update.auto_at are not valid; only notifying", "error", d.Validate())
+	}
+	go au.Run(ctx)
+	return au
 }
 
 func (a *App) maintenance(ctx context.Context) {

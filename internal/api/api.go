@@ -82,6 +82,9 @@ type Deps struct {
 	Closing <-chan struct{}
 	// Updates reports new releases and asks for them to be installed.
 	Updates *update.Checker
+	// AutoUpdate installs new releases on its own when an administrator
+	// chose so (nil: update checks are off).
+	AutoUpdate *update.Auto
 	// Backups makes copies of the whole server (nil: not available).
 	Backups *backup.Manager
 	// HTTPS keeps the certificate proved through DNS (nil: not available).
@@ -118,6 +121,10 @@ func New(d Deps) *Server {
 }
 
 const sessionCookie = routing.SessionCookie
+
+// VersionHeader carries the server's version on authenticated answers of
+// /api/v1 (never on anonymous ones).
+const VersionHeader = "X-Capivaraflow-Version"
 
 type ctxKey int
 
@@ -204,6 +211,9 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/invites/{id}", s.deleteInvite)
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.personOrOwnKey(s.requestUpdate))
+			r.Get("/update/releases", s.updateReleases)
+			r.Get("/update/auto", s.autoUpdateStatus)
+			r.Put("/update/auto", s.personOrOwnKey(s.saveAutoUpdate))
 			r.Get("/manifests", s.listManifests)
 			r.Get("/https", s.getHTTPS)
 			r.Put("/https", s.saveHTTPS)
@@ -532,6 +542,11 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				writeError(w, http.StatusForbidden, "read_only", "this API key is read-only")
 				return
 			}
+		}
+		// Signed-in callers learn the server's version, so capi can say
+		// when it is older; anonymous ones never do.
+		if s.Version != "" {
+			w.Header().Set(VersionHeader, s.Version)
 		}
 		ctx := context.WithValue(r.Context(), ctxUser, user)
 		ctx = context.WithValue(ctx, ctxViaCookie, viaCookie)

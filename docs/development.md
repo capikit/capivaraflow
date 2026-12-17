@@ -285,7 +285,7 @@ The server looks up the latest GitHub release a minute after start and then twic
 day (`update.check`, on by default; `update.repository`, `update.api_url`,
 `update.download_url` for forks and mirrors). Instance administrators see a banner and
 the Updates section in Settings, with the release notes. Nothing installs until an
-administrator approves it:
+administrator approves it (or chose automatic updates, below):
 
 1. The server makes a backup of everything (trigger `update`, listed in Backups); if
    the backup fails, nothing is installed.
@@ -315,13 +315,52 @@ The rollback covers the binary. Data is not restored on its own: if a release ch
 the database before failing and the previous version cannot read it, restore the backup
 from step 1 with `capi server restore`.
 
-By hand: `capi server update` prints the installed and latest release;
-`sudo capi server update --install latest` installs it over the running binary.
+From any machine, `capi update` asks the server of the current context to do all of the
+above (after a question naming the target; `capi update list` shows the releases it can
+install). On the server's machine, for recovery with the server down: `capi server update`
+prints the installed and latest release; `sudo capi server update --install latest`
+installs it over this machine's binary. `capi self-update` replaces only the capi of a
+machine that is not a server.
 It prints each step as it runs (latest release, checksums, download, SHA-256, a trial
 run of the new binary, the replacement, and with `--restart` the restart and the health
 check): on a terminal the download is a bar redrawn in place with its speed, elsewhere
 (a pipe, the journal of the update unit) a line every 25%. `update.Client.Progress`
 is where the steps come from.
+
+### Automatic updates
+
+Settings > Updates has a choice, "Only notify" (the default) or "Install
+automatically" at a time of day (`HH:MM`, the server's local time). The same setting is
+`GET`/`PUT /api/v1/update/auto` `{mode: notify | auto, at: "04:00"}` (instance
+administrators; a change needs a person in the panel or a capi key that is not
+read-only, never MCP) and the configuration keys `update.auto` / `update.auto_at`.
+Precedence: what was saved in the panel or through the API (the instance setting
+`update.auto` in the database) wins; the configuration keys only give the value while
+nothing was saved (`source` in the answer says which: `panel` or `config`). An invalid
+configuration value falls back to "only notify".
+
+A goroutine (`update.Auto`, wired in `internal/app`) looks once a minute. `update.Decide`
+is the whole rule, a pure function of the time, the setting, the checker's view and the
+last attempt; it installs only when all of these hold:
+
+- the mode is `auto` and the server was installed as a service (the request file is
+  set; otherwise the panel says why it is unavailable and `PUT` refuses `auto`);
+- it is within the hour after the chosen time (so a restart at that very minute does
+  not skip the day); at the start of that hour the release is looked up again once;
+- the latest GitHub release is newer than the running version, and no update is
+  already asked for;
+- that release was not tried in today's window, and it never failed before.
+
+It then takes exactly the panel's path (`Checker.RequestWithBackup`: the backup, then
+the request file; steps 1 to 5 above), so only a verified GitHub release is installed
+and an unhealthy one rolls back. The attempt is recorded (instance setting
+`update.auto.last`) before asking, because the server restarts; the next server, or the
+same one after a rollback, reads the updater's result and records `ok` or `failed`.
+A failed release is never tried again on its own: the panel shows the error, and the
+next release or a manual update moves on. Audit log: `instance.update.settings` (a
+change of the setting), `instance.update.auto` (an attempt starts),
+`instance.update.auto.ok` and `instance.update.auto.failed`, the last three with the
+system as the actor.
 
 ## Branches and releases
 

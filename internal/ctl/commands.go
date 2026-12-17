@@ -34,7 +34,7 @@ func Command(annotations map[string]string) *cobra.Command {
 
 Start by connecting with an API key (Settings > API keys in the panel):
 
-  capi auth login --server https://capivaraflow.example.com
+  capi login https://capivaraflow.example.com
 
 In CI and scripts, set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN instead.`,
 		Example: `  capi workflows
@@ -63,10 +63,15 @@ func connect() (*Client, error) {
 		return nil, err
 	}
 	if c.Workspace == "" {
-		return nil, errors.New("no workspace chosen: run capi auth login again")
+		return nil, errors.New("no workspace chosen: run capi login again")
 	}
+	connected = c
 	return c, nil
 }
+
+// connected is the client of the command running, so a question asked
+// before a change can name its target first.
+var connected *Client
 
 // --- login ------------------------------------------------------------------
 
@@ -78,41 +83,51 @@ type workspace struct {
 
 func loginCmd() *cobra.Command {
 	var s Settings
-	var wsName string
+	var wsName, name string
 	var withToken bool
 	cmd := &cobra.Command{
-		Use:   "login [SERVER]",
-		Short: "Sign in to a server (opens the browser)",
-		Long: `Signs this terminal in to an capivaraflow server and remembers it for the next
-commands. It shows a code and opens the panel in the browser: check the code
-and press Authorize there, and the terminal gets its own API key (revocable in
+		Use:   "login URL",
+		Short: "Sign in to a server through the browser and save it as a context",
+		Long: `Signs this terminal in to a capivaraflow server and saves the login as a
+context: a name for that server (by default its host[:port], or --name), which
+becomes the current context. Every command then acts on the current context;
+see them all with "capi status", switch with "capi use NAME", or pick one for a
+single command with --context NAME.
+
+It shows a code and opens the panel in the browser: check the code and press
+Authorize there, and the terminal gets its own API key (revocable in
 Settings > API keys). Without a browser here, open the address it prints on any
-device.
+device. Logging in again to a saved server replaces its key.
 
 On the server itself no login is needed: capi reads the server's
-data_dir/ctl.yaml (see ctl_file), like kubectl on a k3s node.
+data_dir/ctl.yaml (see ctl_file) as the context "local", like kubectl on a k3s node.
 
 For scripts, pipe an API key instead (or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN):
 
-  echo "$TOKEN" | capi auth login https://capivaraflow.example.com
+  echo "$TOKEN" | capi login https://capivaraflow.example.com
 
-The login is kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
-		Example: `  capi auth login https://capivaraflow.example.com
-  capi auth login http://localhost:7731 --workspace Marketing
-  capi auth login https://capivaraflow.example.com --with-token   # type an API key`,
+The contexts are kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
+		Example: `  capi login https://capivaraflow.example.com
+  capi login https://capivaraflow.example.com --name prod
+  capi login http://localhost:7731 --name dev --workspace Marketing
+  capi login https://capivaraflow.example.com --with-token   # type an API key`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				s.Server = args[0]
 			}
 			if s.Server == "" {
-				return errors.New("name the server: capi auth login https://capivaraflow.example.com")
+				return errors.New("name the server: capi login https://capivaraflow.example.com")
 			}
 			if !strings.Contains(s.Server, "://") {
 				s.Server = "https://" + s.Server
 				if isLocal(s.Server) {
 					s.Server = "http://" + strings.TrimPrefix(s.Server, "https://")
 				}
+			}
+			ctxName, err := contextFor(s.Server, name)
+			if err != nil {
+				return err
 			}
 			approvedWS := ""
 			if s.Token == "" {
@@ -165,11 +180,12 @@ The login is kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
 				}
 			}
 			c.Settings.Workspace = chosen.ID
+			c.Settings.Context = ctxName
 			file, err := Save(c.Settings)
 			if err != nil {
 				return err
 			}
-			fmt.Printf("Logged in to %s as %s, workspace %q (%s).\nSaved in %s.\n", c.Server, me.User.Name, chosen.Name, chosen.Role, file)
+			fmt.Printf("Logged in to %s as %s, workspace %q (%s).\nSaved as the context %q, now the current one, in %s.\n", c.Server, me.User.Name, chosen.Name, chosen.Role, ctxName, file)
 			if c.Insecure {
 				fmt.Fprintln(os.Stderr, "warning: --insecure: the server's certificate is not checked. Use it only for tests.")
 			}
@@ -183,6 +199,7 @@ The login is kept in ~/.config/capivaraflow/ctl.yaml, readable by you only.`,
 	cmd.Flags().StringVar(&s.Token, "token", "", "API key instead of the browser (prefer --with-token, so it stays out of the shell history)")
 	cmd.Flags().BoolVar(&withToken, "with-token", false, "type or pipe an API key instead of signing in through the browser")
 	cmd.Flags().StringVar(&wsName, "workspace", "", "workspace to use (default: your first)")
+	cmd.Flags().StringVar(&name, "name", "", "name of the context (default: the server's host[:port])")
 	cmd.Flags().BoolVar(&s.Insecure, "insecure", false, "do not check the TLS certificate (self-signed test servers only)")
 	return cmd
 }
@@ -226,18 +243,55 @@ func readToken() (string, error) {
 
 func logoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout",
-		Short: "Forget the saved login",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			f, err := SettingsFile()
+		Use:   "logout [NAME]",
+		Short: "Forget a context (without a name, the current one)",
+		Long: `Forgets a saved context: its server address and API key are removed from
+ctl.yaml. The API key itself still works until it is deleted in the panel
+(Settings > API keys). The context "local" (this machine's server) is not saved
+and cannot be forgotten.`,
+		Example: `  capi logout
+  capi logout staging`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			f, _, err := readCtlFile()
 			if err != nil {
 				return err
 			}
-			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			name := contextFlag
+			if len(args) == 1 {
+				name = args[0]
+			}
+			if name == "" {
+				name = f.Current
+			}
+			if name == "" {
+				return errors.New("no current context to log out of; name one (see capi status)")
+			}
+			c, ok := f.find(name)
+			if !ok {
+				if name == LocalContext {
+					return errors.New(`"local" is this machine's server, read from its data_dir/ctl.yaml: there is no login to forget`)
+				}
+				return fmt.Errorf("no context named %q (%s)", name, knownNames(f))
+			}
+			keep := f.Contexts[:0]
+			for _, x := range f.Contexts {
+				if x.Name != name {
+					keep = append(keep, x)
+				}
+			}
+			f.Contexts = keep
+			wasCurrent := f.Current == name
+			if wasCurrent {
+				f.Current = ""
+			}
+			if _, err := writeCtlFile(f); err != nil {
 				return err
 			}
-			fmt.Println("Logged out. The API key itself still works until it is deleted in the panel.")
+			fmt.Printf("Logged out of %s (%s). The API key itself still works until it is deleted in the panel.\n", name, c.Server)
+			if wasCurrent && len(f.Contexts) > 0 {
+				fmt.Printf("There is no current context now: choose one with capi use NAME (%s).\n", strings.Join(f.names(), ", "))
+			}
 			return nil
 		},
 	}

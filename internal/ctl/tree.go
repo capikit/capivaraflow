@@ -10,6 +10,7 @@ import (
 
 // Groups of the command line (the headings of "capi --help").
 const (
+	GroupContext    = "context"
 	GroupAutomation = "automation"
 	GroupData       = "data"
 	GroupIntegrate  = "integrations"
@@ -22,13 +23,14 @@ const (
 // HelpGroups are the headings of "capi --help", in order.
 func HelpGroups() []*cobra.Group {
 	return []*cobra.Group{
+		{ID: GroupContext, Title: "Servers and updates (which server a command acts on: capi status):"},
 		{ID: GroupAutomation, Title: "Automations:"},
 		{ID: GroupData, Title: "Data and apps:"},
 		{ID: GroupIntegrate, Title: "Integrations:"},
 		{ID: GroupInfra, Title: "Infrastructure:"},
 		{ID: GroupWorkspace, Title: "Account and workspace:"},
-		{ID: GroupServer, Title: "Server:"},
 		{ID: GroupFiles, Title: "Files and reference:"},
+		{ID: GroupServer, Title: "Advanced: this machine (runs here, not through a context):"},
 	}
 }
 
@@ -60,7 +62,8 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	assistant := assistantCmd()
 	assistant.AddCommand(interactionsCmd())
 
-	auth := &cobra.Command{Use: "auth", Short: "Sign in to a server, sign out, and see which account is in use"}
+	// The older "capi auth login/logout/whoami", kept hidden for scripts.
+	auth := &cobra.Command{Use: "auth", Short: "Sign in to a server, sign out, and see which account is in use (also capi login, logout, status)", Hidden: true}
 	auth.AddCommand(loginCmd(), logoutCmd(), named(whoamiCmd(), "whoami", "status"))
 
 	ws := workspacesCmd()
@@ -69,12 +72,15 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	ws.Short = "Your workspaces, and the members, API keys, projects, folders and activity log of the one in use"
 	ws.AddCommand(membersCmd(), keysCmd(), projectsCmd(), foldersCmd(), auditCmd())
 
-	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, updates, HTTPS, manifests"}
-	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), serverUpdateCmd(), httpsCmd(), manifestsCmd())
+	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
+	oldUpdate := serverUpdateCmd()
+	oldUpdate.Hidden = true // the older form of capi update
+	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), oldUpdate, httpsCmd(), manifestsCmd())
 
 	infra := InfraCommand(nil)
 
 	out := []*cobra.Command{}
+	out = append(out, in(GroupContext, loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd())...)
 	out = append(out, in(GroupAutomation, workflows, executions, assistant)...)
 	out = append(out, in(GroupData, tablesCmd(), lowCodeAppsCmd(), mediaCmd())...)
 	out = append(out, in(GroupIntegrate, connectionsCmd(), providersCmd(), modulesCmd())...)
@@ -173,8 +179,9 @@ func Legacy(annotations map[string]string) *cobra.Command {
 	c.Hidden = true
 	c.Short = "The older form of the client commands (see capi --help)"
 	c.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		Begin(cmd)
 		if os.Getenv("CAPIVARAFLOW_NO_NOTICE") == "" {
-			fmt.Fprintln(os.Stderr, `note: "capi ctl ..." is the older form; the same commands are now "capi workflows", "capi executions", "capi auth login"... (capi --help)`)
+			fmt.Fprintln(os.Stderr, `note: "capi ctl ..." is the older form; the same commands are now "capi workflows", "capi executions", "capi login"... (capi --help)`)
 		}
 	}
 	for _, s := range c.Commands() {

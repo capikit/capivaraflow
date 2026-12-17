@@ -194,8 +194,8 @@ main() {
 	install_binary
 
 	if [ "$SERVER" -eq 0 ]; then
-		say "Done. Connect to a server with: capi auth login https://your-server"
-		[ "$(id -u)" -ne 0 ] || echo "    To run a server here: sudo capi server service install"
+		say "Done. Connect to a server with: capi login https://your-server"
+		[ "$(id -u)" -ne 0 ] || echo "    To run a server here: sudo capi install"
 		return
 	fi
 	if [ ! -d /run/systemd/system ]; then

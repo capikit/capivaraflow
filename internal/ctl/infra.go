@@ -28,7 +28,7 @@ func InfraCommand(annotations map[string]string) *cobra.Command {
 		Short: "Manage the server's applications, routes, jobs, containers, images, volumes and networks",
 		Long: `Manage the infrastructure of an capivaraflow workspace (applications, routes,
 jobs) and the server's containers, images and volumes, like a container tool
-would, through the server's API. It uses the login of "capi auth login"
+would, through the server's API. It uses the login of "capi login"
 (or CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN).
 
 Applications, routes, jobs and images can also be kept as YAML files:

@@ -131,8 +131,8 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 
 ```
 main.go                 cobra entry point
-internal/cli            the root command (root.go: help headings, the hidden older forms) and `capi server`: start, migrate, config, users (create, invite, password, list, disable, enable, admin), keygen, rotate-master-key, update, restore, service; version
-internal/ctl            the client commands, REST clients (tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi ctl` kept hidden; commands.go: login, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; infra*.go: `capi infra`)
+internal/cli            the root command (root.go: help headings, --context, the hidden older forms), `capi install`, `capi self-update` (selfupdate.go: this machine's capi only, refused on a server machine) and `capi server`: start, migrate, config, users (create, invite, password, list, disable, enable, admin), keygen, rotate-master-key, update (recovery), restore, service; version
+internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi update [VERSION|list]` on the current context's server; tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi auth`, `capi admin update`, `capi ctl` kept hidden; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; infra*.go: `capi infra`)
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -168,9 +168,9 @@ internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (m
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
-internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS)
+internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
-deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install`
+deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install` (also `capi install`)
 internal/service        `capi server service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
 docs/                   documentation for humans and agents

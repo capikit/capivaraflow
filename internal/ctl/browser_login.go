@@ -69,7 +69,7 @@ func browserLogin(ctx context.Context, s Settings) (token, workspace, user strin
 			return "", "", "", errors.New("the sign-in was refused in the browser")
 		}
 	}
-	return "", "", "", errors.New("nobody answered in 10 minutes; run capi auth login again")
+	return "", "", "", errors.New("nobody answered in 10 minutes; run capi login again")
 }
 
 // openBrowser tries to open link in the desktop's browser; false when there

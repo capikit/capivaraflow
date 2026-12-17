@@ -11,18 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
-
-	"go.yaml.in/yaml/v3"
 )
 
-// Settings is what `capi auth login` saves.
+// Settings is one server to talk to: what `capi login` saves as a context,
+// and what a server writes to its data_dir/ctl.yaml.
 type Settings struct {
 	Server    string `yaml:"server"`
 	Token     string `yaml:"token"`
@@ -31,103 +27,18 @@ type Settings struct {
 	Insecure bool `yaml:"insecure,omitempty"`
 	// From is the file the login was read from (not saved).
 	From string `yaml:"-"`
-}
-
-// serverFiles are where an capivaraflow server on this machine writes its
-// ctl.yaml (ctl_file): with CAPIVARAFLOW_DATA_DIR, the default ./data, and the
-// folder install.sh uses. Like kubectl on a k3s node, capi uses it
-// when there is no login of your own.
-func serverFiles() []string {
-	var out []string
-	if d := os.Getenv("CAPIVARAFLOW_DATA_DIR"); d != "" {
-		out = append(out, filepath.Join(d, "ctl.yaml"))
-	}
-	return append(out, filepath.Join("data", "ctl.yaml"), "/opt/capivaraflow/data/ctl.yaml")
-}
-
-// SettingsFile is where the login is kept (readable by its owner only).
-func SettingsFile() (string, error) {
-	if f := os.Getenv("CAPIVARAFLOW_CTL_CONFIG"); f != "" {
-		return f, nil
-	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "capivaraflow", "ctl.yaml"), nil
-}
-
-// Load reads the saved login, then lets CAPIVARAFLOW_SERVER, CAPIVARAFLOW_TOKEN and
-// CAPIVARAFLOW_WORKSPACE override it (for CI and scripts).
-func Load() (Settings, error) {
-	var s Settings
-	if f, err := SettingsFile(); err == nil {
-		if data, err := os.ReadFile(f); err == nil {
-			if err := yaml.Unmarshal(data, &s); err != nil {
-				return s, fmt.Errorf("%s: %w", f, err)
-			}
-			s.From = f
-		}
-	}
-	var denied string
-	if s.Token == "" && os.Getenv("CAPIVARAFLOW_CTL_CONFIG") == "" && os.Getenv("CAPIVARAFLOW_TOKEN") == "" {
-		for _, f := range serverFiles() {
-			data, err := os.ReadFile(f)
-			if errors.Is(err, fs.ErrPermission) && denied == "" {
-				denied = f
-			}
-			if err != nil {
-				continue
-			}
-			var srv Settings
-			if yaml.Unmarshal(data, &srv) == nil && srv.Token != "" {
-				s, s.From = srv, f
-				break
-			}
-		}
-	}
-	if v := os.Getenv("CAPIVARAFLOW_SERVER"); v != "" {
-		s.Server = v
-	}
-	if v := os.Getenv("CAPIVARAFLOW_TOKEN"); v != "" {
-		s.Token = v
-	}
-	if v := os.Getenv("CAPIVARAFLOW_WORKSPACE"); v != "" {
-		s.Workspace = v
-	}
-	if s.Server == "" || s.Token == "" {
-		if denied != "" {
-			return s, fmt.Errorf("not logged in, and this server's %s is readable only by its user: run capi auth login URL, or sudo capi ...", denied)
-		}
-		return s, errors.New("not logged in: run capi auth login URL (it opens the browser), or set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN")
-	}
-	return s, nil
-}
-
-// Save writes the login with owner-only permissions.
-func Save(s Settings) (string, error) {
-	f, err := SettingsFile()
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
-		return "", err
-	}
-	data, err := yaml.Marshal(s)
-	if err != nil {
-		return "", err
-	}
-	tmp := f + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return "", err
-	}
-	return f, os.Rename(tmp, f)
+	// Context is the name of the saved context it came from (not saved
+	// here: ctl.yaml keeps it as the context's name).
+	Context string `yaml:"-"`
 }
 
 // Client calls the REST API.
 type Client struct {
 	Settings
-	http *http.Client
+	// LastVersion is the server's version, from its last answer (empty
+	// when it did not say: an older server, or a request not signed in).
+	LastVersion string
+	http        *http.Client
 }
 
 // NewClient builds a client for the settings.
@@ -162,7 +73,7 @@ type APIError struct {
 func (e *APIError) Error() string {
 	switch e.Status {
 	case http.StatusUnauthorized:
-		return "the server refused the token: run capi auth login again"
+		return "the server refused the token: run capi login again"
 	case http.StatusForbidden:
 		return "not allowed: " + e.Message
 	}
@@ -197,11 +108,14 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
+	c.announce(method)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("cannot reach %s: %w", c.Server, err)
 	}
 	defer resp.Body.Close()
+	c.LastVersion = resp.Header.Get(VersionHeader)
+	warnVersion(c.LastVersion)
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return err
@@ -257,10 +171,13 @@ func (c *Client) Stream(ctx context.Context, method, path string, body io.Reader
 	}
 	hc := *c.http
 	hc.Timeout = 0
+	c.announce(method)
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach %s: %w", c.Server, err)
 	}
+	c.LastVersion = resp.Header.Get(VersionHeader)
+	warnVersion(c.LastVersion)
 	if resp.StatusCode >= 400 {
 		defer resp.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

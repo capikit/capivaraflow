@@ -1345,7 +1345,7 @@ func workspacesCmd() *cobra.Command {
 		Short:   "List your workspaces (* is the one in use); create one",
 		Example: `  capi workspace
   capi workspace create Marketing
-  capi auth login --server URL --workspace Marketing   # switch`,
+  capi login URL --workspace Marketing   # switch`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1384,7 +1384,7 @@ func workspacesCmd() *cobra.Command {
 			if err := c.Do(cmd.Context(), "POST", "/workspaces", map[string]any{"name": args[0]}, &w); err != nil {
 				return err
 			}
-			fmt.Printf("Created workspace %q (%s). Switch to it with: capi auth login --server %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
+			fmt.Printf("Created workspace %q (%s). Switch to it with: capi login %s --workspace %q\n", w.Name, w.ID, c.Server, w.Name)
 			return nil
 		},
 	})
