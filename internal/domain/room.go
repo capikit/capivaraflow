@@ -26,8 +26,8 @@ type Room struct {
 	// WorkflowID is set for a workflow's own room (one per workflow, shown
 	// in its editor next to the assistant).
 	WorkflowID string `json:"workflowId,omitempty"`
-	Name        string `json:"name"`
-	CreatedBy   string `json:"createdBy"`
+	Name       string `json:"name"`
+	CreatedBy  string `json:"createdBy"`
 	// PlainCalls says who answers a message with no @mention: everyone or nobody.
 	PlainCalls string `json:"plainCalls"`
 	// Acknowledged lists the AI providers (ids) someone confirmed may receive
