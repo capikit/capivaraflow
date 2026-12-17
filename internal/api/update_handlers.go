@@ -2,7 +2,13 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/robfig/cron/v3"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/update"
@@ -71,7 +77,7 @@ func (s *Server) autoUpdateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.AutoUpdate == nil {
-		writeJSON(w, http.StatusOK, update.AutoStatus{AutoSettings: update.AutoSettings{Mode: update.ModeNotify, At: update.DefaultAutoAt},
+		writeJSON(w, http.StatusOK, update.AutoStatus{AutoSettings: update.AutoSettings{Mode: update.ModeNotify, At: update.DefaultAutoAt}.Normalize().Filled(),
 			Source: "config", Unavailable: "checks-off"})
 		return
 	}
@@ -79,7 +85,8 @@ func (s *Server) autoUpdateStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveAutoUpdate chooses between only notifying and installing new releases
-// automatically at a time of day {mode: notify|auto, at: HH:MM}.
+// automatically on a schedule {mode: notify|auto, schedule: cron line} or,
+// as before, every day at a time of day {mode, at: HH:MM}.
 func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {
 		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
@@ -89,10 +96,20 @@ func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if len(in.Schedule) > 200 {
+		s.fail(w, r, domain.Invalid("schedule", "the schedule is too long"))
+		return
+	}
 	in = in.Normalize()
 	if _, _, err := update.ParseHHMM(in.At); err != nil {
 		s.fail(w, r, domain.Invalid("at", err.Error()))
 		return
+	}
+	if in.Schedule != "" {
+		if _, err := update.ParseSchedule(in.Schedule); err != nil {
+			s.fail(w, r, domain.Invalid("schedule", err.Error()))
+			return
+		}
 	}
 	if err := in.Validate(); err != nil {
 		s.fail(w, r, domain.Invalid("mode", err.Error()))
@@ -113,7 +130,7 @@ func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "instance.update.settings", Target: set.Mode, TargetName: set.Mode,
-		Details: map[string]any{"mode": set.Mode, "at": set.At, "previousMode": before.Mode, "previousAt": before.At}})
+		Details: map[string]any{"mode": set.Mode, "schedule": set.Cron(), "previousMode": before.Mode, "previousSchedule": before.Cron()}})
 	writeJSON(w, http.StatusOK, s.AutoUpdate.Status(r.Context()))
 }
 
@@ -134,4 +151,34 @@ func (s *Server) updateReleases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"current": s.Version, "releases": list})
+}
+
+// scheduleNext previews a cron line (?cron=, 5 fields or a descriptor such as
+// @daily) as the next times it comes, in the server's local time (?n=, 1 to
+// 10, default 3), so a person sees what a schedule means before saving it.
+// A line that does not parse answers 400 with why.
+func (s *Server) scheduleNext(w http.ResponseWriter, r *http.Request) {
+	line := strings.TrimSpace(r.URL.Query().Get("cron"))
+	if line == "" || len(line) > 200 {
+		s.fail(w, r, domain.Invalid("cron", "a cron line is needed: minute hour day month weekday (for example \"0 4 * * 1\")"))
+		return
+	}
+	n := 3
+	if v, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && v >= 1 && v <= 10 {
+		n = v
+	}
+	sched, err := cron.ParseStandard(line)
+	if err != nil {
+		s.fail(w, r, domain.Invalid("cron", fmt.Sprintf("%q is not a valid cron line: %v", line, err)))
+		return
+	}
+	next := []time.Time{}
+	t := time.Now()
+	for len(next) < n {
+		if t = sched.Next(t); t.IsZero() {
+			break
+		}
+		next = append(next, t)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"cron": line, "next": next})
 }

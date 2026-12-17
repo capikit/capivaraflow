@@ -157,9 +157,11 @@ update:
   api_url: https://api.github.com
   # where release files are downloaded from
   download_url: https://github.com
-  # notify: say a new release exists and let an administrator install it; auto: install it at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this
+  # notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this
   auto: notify
-  # time of day (HH:MM, server-local) when update.auto installs a new release
+  # when update.auto installs a new release: a cron line of 5 fields, server-local (for example "0 4 * * 1-5" is weekdays at 04:00). Empty: every day at update.auto_at
+  auto_schedule: ""
+  # time of day (HH:MM, server-local) when update.auto installs a new release, while update.auto_schedule is empty
   auto_at: "04:00"
 
 # Extra languages for the Code step, each run in a container image:

@@ -235,7 +235,7 @@ func IsServerMachine() (bool, string) { return thisMachine().IsServer() }
 func updateCmd() *cobra.Command {
 	var yes bool
 	var timeout time.Duration
-	var auto string
+	var auto, days string
 	cmd := &cobra.Command{
 		Use:   "update [VERSION]",
 		Short: "Update the server of the current context (see capi status) to the latest or a chosen release",
@@ -253,14 +253,21 @@ Without VERSION it installs the latest release; "capi update list" shows the
 releases the server can install. It needs an instance administrator's API key
 that is not read-only, and a server installed as a service.
 
---auto HH:MM makes the server install new releases on its own every day at that
-time (server-local), with the same backup and rollback; --auto off goes back to
-only notifying. Without a value change, "capi update --auto show" prints it.`,
+--auto makes the server install new releases on its own, with the same backup
+and rollback, at times of the server's clock:
+  --auto HH:MM                  every day at that time
+  --auto HH:MM --days mon-fri   only on those days (mon,wed,fri; sat; weekends)
+  --auto "0 4 * * 1"            a cron line: minute hour day month weekday
+--auto off goes back to only notifying; "capi update --auto show" prints the
+schedule in words and the next run.`,
 		Example: `  capi update
   capi update v0.1.29
   capi update list
   capi update --context staging --yes
   capi update --auto 04:00
+  capi update --auto 04:00 --days mon-fri
+  capi update --auto "0 4 * * 1"
+  capi update --auto show
   capi update --auto off`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -270,7 +277,10 @@ only notifying. Without a value change, "capi update --auto show" prints it.`,
 			}
 			ctx := cmd.Context()
 			if cmd.Flags().Changed("auto") {
-				return autoUpdate(ctx, c, auto)
+				return autoUpdate(ctx, c, auto, days)
+			}
+			if cmd.Flags().Changed("days") {
+				return errors.New("--days goes with --auto HH:MM, for example: capi update --auto 04:00 --days mon-fri")
 			}
 			var st updateStatus
 			if err := c.Do(ctx, "GET", "/update?refresh=1", nil, &st); err != nil {
@@ -344,42 +354,84 @@ only notifying. Without a value change, "capi update --auto show" prints it.`,
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before updating")
 	cmd.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "how long to wait for the new version")
-	cmd.Flags().StringVar(&auto, "auto", "", "install new releases on their own every day at HH:MM (server time); off to only notify; show to print the setting")
+	cmd.Flags().StringVar(&auto, "auto", "", `install new releases on their own: HH:MM (every day, or the --days), a cron line "M H * * D" (server time); off to only notify; show to print the setting`)
+	cmd.Flags().StringVar(&days, "days", "", "with --auto HH:MM: the days of the week, as mon-fri, mon,wed,fri or sat")
 	cmd.AddCommand(updateListCmd())
 	return cmd
 }
 
+// autoSchedule turns what follows --auto (and --days) into a cron line:
+// HH:MM is every day at that time, or on the --days; 5 fields are a cron line
+// as they are (the server checks them).
+func autoSchedule(value, days string) (string, error) {
+	if f := strings.Fields(value); len(f) == 5 {
+		if strings.TrimSpace(days) != "" {
+			return "", errors.New("--days goes with --auto HH:MM, not with a cron line (its last field is the weekday)")
+		}
+		return strings.Join(f, " "), nil
+	}
+	h, m, err := update.ParseHHMM(value)
+	if err != nil {
+		return "", fmt.Errorf("--auto takes HH:MM (for example 04:00), a cron line of 5 fields (for example \"0 4 * * 1\"), off or show; %q is none of them", value)
+	}
+	dow, err := cronDays(days)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d %d * * %s", m, h, dow), nil
+}
+
 // autoUpdate shows or changes whether the server installs new releases on its
-// own: "show", "off" or a time of day HH:MM.
-func autoUpdate(ctx context.Context, c *Client, value string) error {
+// own: "show", "off", a time of day HH:MM (with days) or a cron line.
+func autoUpdate(ctx context.Context, c *Client, value, days string) error {
 	var st struct {
 		Mode        string `json:"mode"`
+		Schedule    string `json:"schedule"`
 		At          string `json:"at"`
 		Unavailable string `json:"unavailable"`
 		Next        string `json:"next"`
 	}
 	value = strings.TrimSpace(strings.ToLower(value))
-	if value != "show" && value != "" {
-		in := map[string]string{"mode": "auto", "at": value}
-		if value == "off" || value == "notify" {
-			if err := c.Do(ctx, "GET", "/update/auto", nil, &st); err != nil {
-				return err
-			}
-			in = map[string]string{"mode": "notify", "at": st.At}
+	switch value {
+	case "show", "":
+		if strings.TrimSpace(days) != "" {
+			return errors.New("--days goes with --auto HH:MM, for example: capi update --auto 04:00 --days mon-fri")
+		}
+	case "off", "notify":
+		if err := c.Do(ctx, "GET", "/update/auto", nil, &st); err != nil {
+			return err
+		}
+		in := map[string]string{"mode": "notify", "at": st.At}
+		if st.Schedule != "" {
+			in["schedule"] = st.Schedule // kept for when it is turned on again
 		}
 		announceTarget(c.Context, c.Server)
 		if err := c.Do(ctx, "PUT", "/update/auto", in, nil); err != nil {
+			return err
+		}
+	default:
+		sched, err := autoSchedule(value, days)
+		if err != nil {
+			return err
+		}
+		announceTarget(c.Context, c.Server)
+		if err := c.Do(ctx, "PUT", "/update/auto", map[string]string{"mode": "auto", "schedule": sched}, nil); err != nil {
 			return err
 		}
 	}
 	if err := c.Do(ctx, "GET", "/update/auto", nil, &st); err != nil {
 		return err
 	}
+	sched := st.Schedule
+	if sched == "" {
+		sched, _ = update.DailyAt(st.At) // a server from before schedules
+	}
 	if st.Mode == "auto" {
-		fmt.Printf("Automatic updates: on, every day at %s (server time).\n", st.At)
+		line := "Automatic updates: on, " + describeSchedule(sched) + " (server time)"
 		if st.Next != "" {
-			fmt.Println("Next check:", st.Next)
+			line = "Automatic updates: on, " + describeSchedule(sched) + " (next: " + sayWhen(st.Next) + ", server time)"
 		}
+		fmt.Println(line + ".")
 	} else {
 		fmt.Println("Automatic updates: off (the server only says when a release is out).")
 	}

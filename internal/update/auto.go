@@ -1,12 +1,13 @@
 package update
 
 // Automatic updates. An administrator chooses "only notify" (the default) or
-// "install automatically" at a time of day, in the server's local time. Once
-// a minute the scheduler asks Decide whether to install now; when it says so,
+// "install automatically" on a schedule (a cron line in the server's local
+// time; older settings hold only a time of day, which means every day at that
+// time). Once a minute the scheduler asks Decide whether to install now; when it says so,
 // it takes exactly the path of the panel's Update button (Apply: a backup,
 // then the request file the root updater acts on, which installs the verified
 // GitHub release, waits for health and rolls back). Each release is tried at
-// most once a day, and a release that failed is never tried again on its own:
+// most once per scheduled run, and a release that failed is never tried again on its own:
 // the administrator sees why and waits for the next release or updates by hand.
 
 import (
@@ -19,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/robfig/cron/v3"
 )
 
 // The update modes.
@@ -30,8 +33,8 @@ const (
 // DefaultAutoAt is the time of day used when none is chosen.
 const DefaultAutoAt = "04:00"
 
-// autoWindow is how long after the chosen time an attempt may still start,
-// so a server that was restarting at that very minute does not skip the day.
+// autoWindow is how long after a scheduled time an attempt may still start,
+// so a server that was restarting at that very minute does not skip the run.
 const autoWindow = time.Hour
 
 // The outcomes of an automatic attempt.
@@ -54,18 +57,53 @@ func ParseHHMM(s string) (hour, minute int, err error) {
 	return hour, minute, nil
 }
 
-// AutoSettings is what the administrator chose.
-type AutoSettings struct {
-	Mode string `json:"mode"` // notify | auto
-	At   string `json:"at"`   // HH:MM, server-local time
+// ParseSchedule reads a cron line of the 5 standard fields (minute hour
+// day-of-month month day-of-week), in the server's local time.
+func ParseSchedule(line string) (cron.Schedule, error) {
+	line = strings.TrimSpace(line)
+	if len(strings.Fields(line)) != 5 {
+		return nil, fmt.Errorf("%q is not a cron line: it needs 5 fields, minute hour day month weekday (for example \"0 4 * * 1\" is every Monday at 04:00)", line)
+	}
+	s, err := cron.ParseStandard(line)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a valid cron line: %v", line, err)
+	}
+	return s, nil
 }
 
-// Normalize fills the defaults and trims the values.
+// DailyAt is the cron line of every day at a time of day HH:MM.
+func DailyAt(at string) (string, error) {
+	h, m, err := ParseHHMM(at)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d %d * * *", m, h), nil
+}
+
+// AutoSettings is what the administrator chose. Schedule, when set, wins;
+// an empty Schedule means every day at At (the form older settings have).
+type AutoSettings struct {
+	Mode     string `json:"mode"`     // notify | auto
+	Schedule string `json:"schedule"` // a cron line, 5 fields, server-local time
+	At       string `json:"at"`       // HH:MM, server-local time
+}
+
+// Normalize fills the defaults and trims the values. A Schedule whose
+// minute and hour are single numbers also sets At, so the time of day older
+// clients read stays meaningful.
 func (s AutoSettings) Normalize() AutoSettings {
 	s.Mode = strings.ToLower(strings.TrimSpace(s.Mode))
 	s.At = strings.TrimSpace(s.At)
+	s.Schedule = strings.Join(strings.Fields(s.Schedule), " ")
 	if s.Mode == "" {
 		s.Mode = ModeNotify
+	}
+	if f := strings.Fields(s.Schedule); len(f) == 5 {
+		m, errM := strconv.Atoi(f[0])
+		h, errH := strconv.Atoi(f[1])
+		if errM == nil && errH == nil && m >= 0 && m < 60 && h >= 0 && h < 24 {
+			s.At = fmt.Sprintf("%02d:%02d", h, m)
+		}
 	}
 	if s.At == "" {
 		s.At = DefaultAutoAt
@@ -73,13 +111,39 @@ func (s AutoSettings) Normalize() AutoSettings {
 	return s
 }
 
-// Validate checks the mode and the time of day.
+// Cron is the schedule in effect: Schedule, or every day at At.
+func (s AutoSettings) Cron() string {
+	if s.Schedule != "" {
+		return s.Schedule
+	}
+	c, err := DailyAt(s.At)
+	if err != nil {
+		return ""
+	}
+	return c
+}
+
+// Validate checks the mode, the time of day and the schedule.
 func (s AutoSettings) Validate() error {
 	if s.Mode != ModeNotify && s.Mode != ModeAuto {
 		return fmt.Errorf("mode must be %q or %q", ModeNotify, ModeAuto)
 	}
-	_, _, err := ParseHHMM(s.At)
-	return err
+	if _, _, err := ParseHHMM(s.At); err != nil {
+		return err
+	}
+	if s.Schedule != "" {
+		if _, err := ParseSchedule(s.Schedule); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Filled returns the settings with Schedule always set (derived from At
+// when it was empty), as the API shows them.
+func (s AutoSettings) Filled() AutoSettings {
+	s.Schedule = s.Cron()
+	return s
 }
 
 // AutoAttempt is the last automatic update and how it ended.
@@ -109,11 +173,11 @@ type AutoInput struct {
 const (
 	SkipNotify     = "notify"      // the mode is "only notify"
 	SkipNoService  = "no-service"  // not installed as a service
-	SkipNotYet     = "not-yet"     // outside the hour after the chosen time
+	SkipNotYet     = "not-yet"     // no scheduled time in the last hour
 	SkipUpToDate   = "up-to-date"  // no newer release known
 	SkipPending    = "pending"     // an update was already asked for
 	SkipFailed     = "failed"      // this release failed before: not retried
-	SkipTriedToday = "tried-today" // this release was already tried in today's window
+	SkipTriedToday = "tried-today" // this release was already tried in this scheduled run
 	Install        = "install"
 )
 
@@ -123,28 +187,49 @@ type Decision struct {
 	Reason  string
 }
 
-// windowStart is the last time the chosen time of day came, at or before now.
-func windowStart(now time.Time, at string) (time.Time, error) {
-	h, m, err := ParseHHMM(at)
-	if err != nil {
-		return time.Time{}, err
+// windowStart is the latest scheduled time at or before now, when it is
+// less than autoWindow ago; ok is false when there is none.
+func windowStart(now time.Time, sched cron.Schedule) (start time.Time, ok bool) {
+	// Next is strictly after its argument and works in whole seconds.
+	t := sched.Next(now.Add(-autoWindow))
+	if t.IsZero() || t.After(now) {
+		return time.Time{}, false
 	}
-	y, mo, d := now.Date()
-	start := time.Date(y, mo, d, h, m, 0, 0, now.Location())
-	if start.After(now) {
-		start = time.Date(y, mo, d-1, h, m, 0, 0, now.Location())
+	for i := 0; i < 3600; i++ {
+		n := sched.Next(t)
+		if n.IsZero() || n.After(now) {
+			break
+		}
+		t = n
 	}
-	return start, nil
+	return t, true
 }
 
-// NextAutoCheck is the next time the chosen time of day comes after now.
-func NextAutoCheck(now time.Time, at string) (time.Time, error) {
-	start, err := windowStart(now, at)
+// NextRuns lists the next n times a cron line comes after now.
+func NextRuns(line string, now time.Time, n int) ([]time.Time, error) {
+	sched, err := ParseSchedule(line)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]time.Time, 0, n)
+	t := now
+	for len(out) < n {
+		t = sched.Next(t)
+		if t.IsZero() {
+			break
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// NextAutoCheck is the next time the schedule comes after now.
+func NextAutoCheck(now time.Time, set AutoSettings) (time.Time, error) {
+	sched, err := ParseSchedule(set.Normalize().Cron())
 	if err != nil {
 		return time.Time{}, err
 	}
-	y, mo, d := start.Date()
-	return time.Date(y, mo, d+1, start.Hour(), start.Minute(), 0, 0, start.Location()), nil
+	return sched.Next(now), nil
 }
 
 // Decide says whether to install a release now. It is pure: time, settings,
@@ -157,8 +242,12 @@ func Decide(in AutoInput) Decision {
 	if !in.CanApply {
 		return Decision{Reason: SkipNoService}
 	}
-	start, err := windowStart(in.Now, set.At)
-	if err != nil || in.Now.Sub(start) >= autoWindow {
+	sched, err := ParseSchedule(set.Cron())
+	if err != nil {
+		return Decision{Reason: SkipNotYet}
+	}
+	start, due := windowStart(in.Now, sched)
+	if !due {
 		return Decision{Reason: SkipNotYet}
 	}
 	if in.Latest == nil || !Valid(in.Current) || Compare(in.Latest.Version, in.Current) <= 0 {
@@ -197,7 +286,7 @@ type Auto struct {
 	Now      func() time.Time
 
 	mu        sync.Mutex
-	refreshed time.Time // when the release list was last looked up at the chosen time
+	refreshed time.Time // when the release list was last looked up at a scheduled time
 }
 
 // The instance settings Auto keeps.
@@ -228,7 +317,7 @@ func (a *Auto) Settings(ctx context.Context) (AutoSettings, string) {
 	}
 	d := a.Defaults.Normalize()
 	if d.Validate() != nil {
-		d = AutoSettings{Mode: ModeNotify, At: DefaultAutoAt}
+		d = AutoSettings{Mode: ModeNotify, At: DefaultAutoAt}.Normalize()
 	}
 	return d, "config"
 }
@@ -290,7 +379,7 @@ type AutoStatus struct {
 // automatic attempt ended.
 func (a *Auto) Status(ctx context.Context) AutoStatus {
 	set, src := a.Settings(ctx)
-	st := AutoStatus{AutoSettings: set, Source: src, Last: a.Last(ctx)}
+	st := AutoStatus{AutoSettings: set.Filled(), Source: src, Last: a.Last(ctx)}
 	if a.Source == nil {
 		st.Unavailable = "checks-off"
 	} else if !a.Source.Status(ctx, false).CanApply {
@@ -300,12 +389,14 @@ func (a *Auto) Status(ctx context.Context) AutoStatus {
 	}
 	if st.Available && set.Mode == ModeAuto {
 		now := a.now()
-		if start, err := windowStart(now, set.At); err == nil {
-			next, _ := NextAutoCheck(now, set.At)
-			if now.Sub(start) < autoWindow && (st.Last == nil || st.Last.At.Before(start)) {
+		if sched, err := ParseSchedule(set.Cron()); err == nil {
+			next := sched.Next(now)
+			if start, due := windowStart(now, sched); due && (st.Last == nil || st.Last.At.Before(start)) {
 				next = now.Truncate(time.Minute).Add(time.Minute)
 			}
-			st.Next = &next
+			if !next.IsZero() {
+				st.Next = &next
+			}
 		}
 	}
 	return st
@@ -339,10 +430,10 @@ func (a *Auto) Tick(ctx context.Context) Decision {
 	st := a.Source.Status(ctx, false)
 	in := AutoInput{Now: now, Settings: set, Current: st.Current, Latest: st.Latest,
 		CanApply: st.CanApply, Pending: st.Pending, Last: last}
-	// At the chosen time the release list is looked up again once, so a
+	// At a scheduled time the release list is looked up again once, so a
 	// release published since the last check (twice a day) is not missed.
-	if set.Mode == ModeAuto && st.CanApply {
-		if start, err := windowStart(now, set.At); err == nil && now.Sub(start) < autoWindow && a.refreshed.Before(start) {
+	if sched, err := ParseSchedule(set.Cron()); err == nil && set.Mode == ModeAuto && st.CanApply {
+		if start, due := windowStart(now, sched); due && a.refreshed.Before(start) {
 			a.refreshed = now
 			st = a.Source.Status(ctx, true)
 			in.Latest, in.Current, in.Pending = st.Latest, st.Current, st.Pending
