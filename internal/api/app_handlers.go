@@ -848,6 +848,6 @@ func (s *Server) enterApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: appLinkCookie(a.ID), Value: in.Key, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true,
-		Secure: s.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode})
+		Secure: s.secureRequest(r), SameSite: http.SameSiteLaxMode})
 	w.WriteHeader(http.StatusNoContent)
 }

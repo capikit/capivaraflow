@@ -195,6 +195,11 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
+- **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
+  max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
+  capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
+  trust as `X-Forwarded-For`; anyone else's header is ignored), or with `secure_cookies`
+  on. Never on plain HTTP, so an install reached only over HTTP is not locked out.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
   `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
@@ -231,8 +236,8 @@ The choices that matter for safety:
 - **Public listeners serve only routes.** On `https_addr`/`http_addr` capivaraflow's own
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
-- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by capivaraflow, since a
-  wrong one locks browsers out for its whole max-age; applications can send their own.
+- **Redirects** from HTTP to HTTPS use 308. Applications behind routes get no HSTS header
+  from capivaraflow (they can send their own); capivaraflow's own pages do, as below.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
   service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.

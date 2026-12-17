@@ -129,6 +129,7 @@ const (
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	r.Use(s.transportSecurity) // before realIP: it needs the connection's peer
 	r.Use(s.realIP)
 	r.Use(s.requestLogger)
 	r.Use(middleware.Recoverer)
