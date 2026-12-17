@@ -25,8 +25,11 @@ func (c *cli) updateCmd() *cobra.Command {
 	var install, request, restart, health string
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Check for a new release, or install one",
-		Long: "Without flags, prints the installed and the latest release.\n" +
+		Short: "Recovery: install a release on this machine's binary while the server is down",
+		Long: "Acts on THIS machine's binary, not through a context: to update a running server, use\n" +
+			"\"capi update\" (it backs up and restarts safely). This is for recovery, and for the\n" +
+			"capivaraflow-update service.\n\n" +
+			"Without flags, prints the installed and the latest release.\n" +
 			"--install VERSION (or \"latest\") replaces this binary with that release, after checking its SHA-256.\n" +
 			"--request FILE installs the version an administrator approved in the web app (used by the\n" +
 			"capivaraflow-update systemd unit); it only accepts a release newer than this one.\n" +

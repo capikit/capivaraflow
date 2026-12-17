@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"capivaraflow/internal/update"
 )
 
 // updateStatus is what GET /update answers.
@@ -30,8 +33,8 @@ type updateStatus struct {
 	} `json:"last"`
 }
 
-// serverUpdateCmd checks and installs releases on the server signed in to
-// (capi server update does it for the binary on this machine).
+// serverUpdateCmd is the older "capi admin update [--install]", kept hidden
+// for scripts: it acts like capi update, without asking.
 func serverUpdateCmd() *cobra.Command {
 	var install bool
 	var timeout time.Duration
@@ -77,7 +80,7 @@ read-only, and a server installed as a service.`,
 				return nil
 			}
 			if !install {
-				fmt.Println("A new release is available: capi admin update --install")
+				fmt.Println("A new release is available: capi update")
 				return nil
 			}
 			if !st.CanApply {
@@ -132,4 +135,197 @@ func (c *Client) waitUpdated(ctx context.Context, want string, since time.Time, 
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+// releaseList is what GET /update/releases answers.
+type releaseList struct {
+	Current  string           `json:"current"`
+	Disabled bool             `json:"disabled"`
+	Releases []update.Release `json:"releases"`
+}
+
+// releaseRow is one line of capi update list and capi self-update list.
+type releaseRow struct {
+	Version     string    `json:"version"`
+	PublishedAt time.Time `json:"publishedAt"`
+	Current     bool      `json:"current"`
+	Newer       bool      `json:"newer"`
+	URL         string    `json:"url,omitempty"`
+}
+
+// ReleaseRows marks, in a list of releases, the one running and the newer ones.
+func ReleaseRows(list []update.Release, current string) []releaseRow {
+	rows := []releaseRow{}
+	for _, r := range list {
+		rows = append(rows, releaseRow{Version: r.Version, PublishedAt: r.PublishedAt, URL: r.URL,
+			Current: update.Compare(r.Version, current) == 0 && update.Valid(current),
+			Newer:   olderThan(current, r.Version)})
+	}
+	return rows
+}
+
+// PrintReleases prints release rows as a table (or JSON/YAML).
+func PrintReleases(output string, rows []releaseRow) error {
+	return render(output, rows, func(t *table) {
+		t.head("VERSION", "PUBLISHED", "")
+		for _, r := range rows {
+			note := ""
+			switch {
+			case r.Current:
+				note = "installed"
+			case r.Newer:
+				note = "newer"
+			}
+			published := "-"
+			if !r.PublishedAt.IsZero() {
+				published = r.PublishedAt.Format("2006-01-02")
+			}
+			t.row(r.Version, published, note)
+		}
+	})
+}
+
+// thisMachine is where capi looks for a server on this machine. Tests
+// replace it.
+var thisMachine = update.ThisMachine
+
+// IsServerMachine reports whether this machine runs a capivaraflow server
+// (see update.Machine), and why.
+func IsServerMachine() (bool, string) { return thisMachine().IsServer() }
+
+// updateCmd updates the server of the current context, through its API.
+func updateCmd() *cobra.Command {
+	var yes bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "update [VERSION]",
+		Short: "Update the server of the current context (see capi status) to the latest or a chosen release",
+		Long: `Updates the SERVER of the current context (see capi status; --context NAME
+picks another), through its API. It does not touch this machine's capi: that is
+"capi self-update".
+
+It names the server and the versions and asks before going on (--yes skips the
+question). The server then backs up, installs the release (its SHA-256
+checked) and restarts, and the command waits until the new version answers. If
+the new version does not come up, the server puts the previous one back and
+the command says so.
+
+Without VERSION it installs the latest release; "capi update list" shows the
+releases the server can install. It needs an instance administrator's API key
+that is not read-only, and a server installed as a service.`,
+		Example: `  capi update
+  capi update v0.1.29
+  capi update list
+  capi update --context staging --yes`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			var st updateStatus
+			if err := c.Do(ctx, "GET", "/update?refresh=1", nil, &st); err != nil {
+				return err
+			}
+			if st.Disabled {
+				return errors.New("update checks are turned off on this server")
+			}
+			want := ""
+			if len(args) == 1 {
+				want = args[0]
+				if !strings.HasPrefix(want, "v") {
+					want = "v" + want
+				}
+				if !update.Valid(want) {
+					return fmt.Errorf("%q is not a release version (see capi update list)", args[0])
+				}
+				if !olderThan(st.Current, want) {
+					return fmt.Errorf("the server runs %s: %s is not newer, and going back is not supported", st.Current, want)
+				}
+				var rl releaseList
+				if err := c.Do(ctx, "GET", "/update/releases", nil, &rl); err != nil {
+					return err
+				}
+				found := false
+				for _, r := range rl.Releases {
+					found = found || r.Version == want
+				}
+				if !found {
+					return fmt.Errorf("%s is not a published release (see capi update list)", want)
+				}
+			} else {
+				if st.Error != "" {
+					return errors.New("the server could not look for releases: " + st.Error)
+				}
+				if !st.Available || st.Latest == nil {
+					announceTarget(c.Context, c.Server)
+					fmt.Printf("The server runs %s, the latest release.\n", st.Current)
+					return nil
+				}
+				want = st.Latest.Version
+			}
+			if !st.CanApply {
+				return errors.New("this server cannot update itself (it is not installed as a service); on its machine run: sudo capi server update --install " + want)
+			}
+			announceTarget(c.Context, c.Server)
+			if err := confirm(yes, fmt.Sprintf("Server: %s → %s. Back up, install and restart?", st.Current, want)); err != nil {
+				return err
+			}
+			fmt.Printf("Backing up and asking for %s...\n", want)
+			var asked struct {
+				Backup string `json:"backup"`
+			}
+			if err := c.Do(ctx, "POST", "/update", map[string]string{"version": want}, &asked); err != nil {
+				return err
+			}
+			if asked.Backup != "" {
+				fmt.Println("backup:", asked.Backup)
+			}
+			fmt.Printf("Installing and restarting; waiting for %s to answer...\n", want)
+			if err := c.waitUpdated(ctx, want, time.Now(), timeout); err != nil {
+				return err
+			}
+			if olderThan(Version, want) {
+				if server, _ := IsServerMachine(); !server {
+					fmt.Printf("This machine's capi is %s, older than the server now: capi self-update\n", Version)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before updating")
+	cmd.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "how long to wait for the new version")
+	cmd.AddCommand(updateListCmd())
+	return cmd
+}
+
+// updateListCmd lists the releases the server of the current context can install.
+func updateListCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List the releases the server of the current context can install (newer ones marked)",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			var rl releaseList
+			if err := c.Do(cmd.Context(), "GET", "/update/releases", nil, &rl); err != nil {
+				return err
+			}
+			if rl.Disabled {
+				return errors.New("update checks are turned off on this server")
+			}
+			if !quiet {
+				fmt.Fprintf(stderr, "Releases for %s (%s), which runs %s:\n", c.Context, c.Server, rl.Current)
+			}
+			return PrintReleases(output, ReleaseRows(rl.Releases, rl.Current))
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
 }

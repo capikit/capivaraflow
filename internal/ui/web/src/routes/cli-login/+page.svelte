@@ -11,7 +11,7 @@
 	import AuthShell from '../AuthShell.svelte';
 	import type { User, Workspace } from '#lib/types.js';
 
-	// A terminal asked to sign in (capi auth login URL) and opened this page.
+	// A terminal asked to sign in (capi login URL) and opened this page.
 	// The person compares the code with the one in the terminal and authorizes
 	// it: the terminal then receives its own API key, never this page.
 	type Request = { code: string; name: string; ip: string; createdAt: string; expiresAt: string };

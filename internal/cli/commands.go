@@ -18,6 +18,7 @@ import (
 
 	"capivaraflow/internal/app"
 	"capivaraflow/internal/auth"
+	"capivaraflow/internal/ctl"
 	"capivaraflow/internal/domain"
 )
 
@@ -279,11 +280,27 @@ func askNewPassword() (string, error) {
 	return string(a), nil
 }
 
+// versionCmd prints this capi's version on the first line (scripts read it)
+// and, when there is a context, the version of its server.
 func versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Annotations: map[string]string{noConfig: "1"},
 		Use:         "version",
-		Short:       "Print the version",
-		Run:         func(*cobra.Command, []string) { fmt.Println(app.Version) },
+		Short:       "Print this capi's version, and the version of the current context's server",
+		Args:        cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			fmt.Println(app.Version)
+			name, server, v, err := ctl.ServerVersion(cmd.Context())
+			switch {
+			case name == "":
+				// no context: only this capi
+			case err != nil:
+				fmt.Printf("server %s (%s): not reachable\n", name, server)
+			case v == "":
+				fmt.Printf("server %s (%s): version unknown\n", name, server)
+			default:
+				fmt.Printf("server %s (%s): %s\n", name, server, v)
+			}
+		},
 	}
 }

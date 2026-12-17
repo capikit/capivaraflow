@@ -103,7 +103,7 @@ func (a *App) writeCtlFile(ctx context.Context, https bool) (bool, error) {
 	if err := saveCtlFile(file, s); err != nil {
 		return false, err
 	}
-	a.Log.Info("capi on this machine uses " + file + " (copy it to ~/.config/capivaraflow/ctl.yaml elsewhere)")
+	a.Log.Info("capi on this machine uses " + file + " as the context \"local\"")
 	return true, nil
 }
 
@@ -112,9 +112,9 @@ func saveCtlFile(file string, s ctl.Settings) error {
 	if err != nil {
 		return err
 	}
-	head := []byte("# capi auth login for this server, written by capivaraflow (ctl_file).\n" +
-		"# Anyone who reads it acts as an administrator: keep it private.\n" +
-		"# On another machine: copy it to ~/.config/capivaraflow/ctl.yaml and change server.\n")
+	head := []byte("# This server's own login, written by capivaraflow (ctl_file): capi on this\n" +
+		"# machine uses it as the context \"local\". Anyone who reads it acts as an\n" +
+		"# administrator: keep it private. On another machine, run capi login URL.\n")
 	tmp := file + ".tmp"
 	if err := os.WriteFile(tmp, append(head, data...), 0o600); err != nil {
 		return err

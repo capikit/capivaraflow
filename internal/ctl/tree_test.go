@@ -20,6 +20,7 @@ func TestCommandTree(t *testing.T) {
 		"tables show", "tables rows insert", "tables delete", "apps show", "apps links create", "media upload",
 		"connections show", "connections create", "connections connect", "providers models", "modules",
 		"infra apps scale", "infra routes", "infra jobs run", "infra containers", "infra images build",
+		"login", "logout", "use", "status", "update", "update list",
 		"auth login", "auth logout", "auth whoami",
 		"workspace list", "workspace create", "workspace members add", "workspace keys", "workspace projects show", "workspace folders move", "workspace audit",
 		"admin users disable", "admin invites delete", "admin backups create", "admin update", "admin https set", "admin manifests",
@@ -36,6 +37,12 @@ func TestCommandTree(t *testing.T) {
 	for path, want := range map[string]string{"tables get": "show", "apps rm": "delete", "workflows rm": "delete", "auth status": "whoami", "workflows ls": "list"} {
 		if c, _, err := root.Find(strings.Fields(path)); err != nil || c.Name() != want {
 			t.Errorf("capi %s = %v, want %s", path, c.Name(), want)
+		}
+	}
+	// The older forms stay, hidden: capi auth ... and capi admin update.
+	for _, path := range []string{"auth", "admin update"} {
+		if c, _, _ := root.Find(strings.Fields(path)); c == nil || !c.Hidden {
+			t.Errorf("capi %s should answer, hidden", path)
 		}
 	}
 	// Every visible top-level command sits under a heading, and the client
