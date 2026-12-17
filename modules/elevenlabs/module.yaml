@@ -4,6 +4,7 @@ name: ElevenLabs
 description: Voices, models and usage of an ElevenLabs account. Audio itself is not handled.
 product: ElevenLabs
 icon: activity
+brand: elevenlabs
 license: Apache-2.0
 hosts: [api.elevenlabs.io]
 credentials:

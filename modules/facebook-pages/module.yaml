@@ -4,6 +4,7 @@ name: Facebook Pages
 description: Posts and comments of a Facebook page.
 product: Facebook Pages
 icon: users
+brand: facebook
 license: Apache-2.0
 hosts: [graph.facebook.com]
 credentials:

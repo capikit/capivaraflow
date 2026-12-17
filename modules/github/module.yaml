@@ -4,6 +4,7 @@ name: GitHub
 description: Issues, releases and commit checks of GitHub repositories.
 product: GitHub
 icon: git-pull-request
+brand: github
 license: MIT
 hosts: [api.github.com]
 credentials:

@@ -123,7 +123,7 @@ func mongoPlain(v any) any {
 func mongoRun() nodes.Node {
 	show := func(ops ...string) map[string][]string { return map[string][]string{"operation": ops} }
 	return define(nodes.Descriptor{
-		Type: "mongodb.run", DisplayName: "MongoDB: read or write", Category: "data", Layer: "data", Product: "MongoDB", Icon: "database",
+		Type: "mongodb.run", DisplayName: "MongoDB: read or write", Category: "data", Layer: "data", Product: "MongoDB", Brand: "mongodb", Icon: "database",
 		Risk: nodes.RiskWrite, Credentials: []string{"mongodb"},
 		RiskBy:      &nodes.RiskBy{Param: "operation", Values: mongoRisk},
 		Description: "Finds, adds, changes or deletes documents of a collection on your MongoDB server.",

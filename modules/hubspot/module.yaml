@@ -4,6 +4,7 @@ name: HubSpot
 description: Contacts, deals and notes of a HubSpot CRM.
 product: HubSpot
 icon: users
+brand: hubspot
 license: Apache-2.0
 hosts: [api.hubapi.com]
 credentials:

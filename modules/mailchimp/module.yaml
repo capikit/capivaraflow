@@ -4,6 +4,7 @@ name: Mailchimp
 description: Audiences, subscribers and tags of a Mailchimp account.
 product: Mailchimp
 icon: mail
+brand: mailchimp
 license: Apache-2.0
 hosts: ["*.api.mailchimp.com"]
 credentials:

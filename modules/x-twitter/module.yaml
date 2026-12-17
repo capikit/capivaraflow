@@ -4,6 +4,7 @@ name: X
 description: Posts of X (formerly Twitter), through its API v2.
 product: X
 icon: send
+brand: x
 license: Apache-2.0
 hosts: [api.x.com]
 credentials:

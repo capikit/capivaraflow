@@ -4,6 +4,7 @@ name: Linear
 description: Issues of a Linear workspace.
 product: Linear
 icon: circle-dashed
+brand: linear
 license: Apache-2.0
 hosts: [api.linear.app]
 credentials:

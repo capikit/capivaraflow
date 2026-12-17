@@ -4,6 +4,7 @@ name: Brevo
 description: Transactional e-mail, contacts and lists of a Brevo account.
 product: Brevo
 icon: mail
+brand: brevo
 license: Apache-2.0
 hosts: [api.brevo.com]
 credentials:

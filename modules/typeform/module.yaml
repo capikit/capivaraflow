@@ -4,6 +4,7 @@ name: Typeform
 description: Forms of a Typeform account and the answers people sent.
 product: Typeform
 icon: text-cursor-input
+brand: typeform
 license: Apache-2.0
 hosts: [api.typeform.com]
 credentials:

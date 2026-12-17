@@ -4,6 +4,7 @@ name: Google Drive
 description: Files and folders of a Google Drive.
 product: Google Drive
 icon: cloud
+brand: googledrive
 license: Apache-2.0
 hosts: [www.googleapis.com]
 credentials:

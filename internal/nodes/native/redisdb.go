@@ -49,7 +49,7 @@ var redisRisk = map[string]nodes.Risk{
 func redisRun() nodes.Node {
 	show := func(ops ...string) map[string][]string { return map[string][]string{"operation": ops} }
 	return define(nodes.Descriptor{
-		Type: "redis.run", DisplayName: "Redis: read or write", Category: "data", Layer: "data", Product: "Redis", Icon: "database",
+		Type: "redis.run", DisplayName: "Redis: read or write", Category: "data", Layer: "data", Product: "Redis", Brand: "redis", Icon: "database",
 		Risk: nodes.RiskWrite, Credentials: []string{"redis"},
 		RiskBy:      &nodes.RiskBy{Param: "operation", Values: redisRisk},
 		Description: "Reads or changes a value on your Redis server: keys, counters, lists, hashes and messages to channels.",

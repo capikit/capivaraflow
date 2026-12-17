@@ -4,6 +4,7 @@ name: Stripe
 description: Customers, payment links, payments and refunds of a Stripe account.
 product: Stripe
 icon: banknote
+brand: stripe
 license: Apache-2.0
 hosts: [api.stripe.com]
 credentials:

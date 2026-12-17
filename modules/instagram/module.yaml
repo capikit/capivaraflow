@@ -4,6 +4,7 @@ name: Instagram
 description: Posts and comments of an Instagram professional account (Instagram Graph API).
 product: Instagram
 icon: send
+brand: instagram
 license: Apache-2.0
 hosts: [graph.facebook.com]
 credentials:

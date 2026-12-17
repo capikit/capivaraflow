@@ -120,6 +120,28 @@ func ExplainTypes(ds []nodes.Descriptor) string {
 	return b.String()
 }
 
+// explainBrand names the logo a step type is drawn with (a simple-icons
+// slug), and the ones a setting picks: "git (provider: github=github, ...)".
+func explainBrand(d nodes.Descriptor) string {
+	if d.BrandBy == nil || len(d.BrandBy.Values) == 0 {
+		return d.Brand
+	}
+	keys := make([]string, 0, len(d.BrandBy.Values))
+	for k := range d.BrandBy.Values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + "=" + d.BrandBy.Values[k]
+	}
+	by := d.BrandBy.Param + ": " + strings.Join(parts, ", ")
+	if d.Brand == "" {
+		return "by " + by
+	}
+	return d.Brand + " (" + by + ")"
+}
+
 // ExplainType describes one step type: what it does, its settings and an
 // example step.
 func ExplainType(d nodes.Descriptor) string {
@@ -149,6 +171,9 @@ func ExplainType(d nodes.Descriptor) string {
 	}
 	if d.Risk != "" {
 		fmt.Fprintf(&b, "Risk: %s\n", d.Risk)
+	}
+	if brand := explainBrand(d); brand != "" {
+		fmt.Fprintf(&b, "Logo: %s\n", brand)
 	}
 	if len(d.Params) > 0 {
 		b.WriteString("\nSETTINGS (with:)\n")
