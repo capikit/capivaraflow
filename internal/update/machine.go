@@ -1,0 +1,69 @@
+package update
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// Machine says where to look for a capivaraflow server on this machine. The
+// zero value is not useful: start from ThisMachine, which tests replace.
+type Machine struct {
+	// Executable is the running binary, symlinks resolved.
+	Executable string
+	// ServiceBinary is the binary the service runs (/opt/capivaraflow/bin/capivaraflow).
+	ServiceBinary string
+	// Units are the systemd unit files of a capivaraflow service.
+	Units []string
+	// DataDirs are folders a server on this machine keeps its database in.
+	DataDirs []string
+}
+
+// ThisMachine is the layout capi server service install creates, plus the
+// data_dir named by CAPIVARAFLOW_DATA_DIR and the one beside this binary
+// (PREFIX/bin/capivaraflow and PREFIX/data).
+func ThisMachine() Machine {
+	m := Machine{
+		ServiceBinary: "/opt/capivaraflow/bin/capivaraflow",
+		Units:         []string{"/etc/systemd/system/capivaraflow.service", "/lib/systemd/system/capivaraflow.service", "/usr/lib/systemd/system/capivaraflow.service"},
+		DataDirs:      []string{"/opt/capivaraflow/data"},
+	}
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		m.Executable = exe
+		m.DataDirs = append(m.DataDirs, filepath.Join(filepath.Dir(filepath.Dir(exe)), "data"))
+	}
+	if d := os.Getenv("CAPIVARAFLOW_DATA_DIR"); d != "" {
+		m.DataDirs = append(m.DataDirs, d)
+	}
+	return m
+}
+
+// IsServer reports whether this machine runs a capivaraflow server, and why:
+// the running binary is the service's, a capivaraflow service unit is
+// installed, or a server's database is in one of the data folders. A file
+// that exists but cannot be read (the service's 0700 data_dir) still counts.
+func (m Machine) IsServer() (bool, string) {
+	if m.Executable != "" && m.ServiceBinary != "" && filepath.Clean(m.Executable) == filepath.Clean(m.ServiceBinary) {
+		return true, "this capi is the service's binary " + m.ServiceBinary
+	}
+	for _, u := range m.Units {
+		if exists(u) {
+			return true, "the service unit " + u + " is installed"
+		}
+	}
+	for _, d := range m.DataDirs {
+		if exists(filepath.Join(d, "capivaraflow.db")) {
+			return true, "a server's database is in " + d
+		}
+	}
+	return false, ""
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil || errors.Is(err, fs.ErrPermission)
+}

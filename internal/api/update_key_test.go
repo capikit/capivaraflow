@@ -54,3 +54,61 @@ func TestUpdateAskedWithAKey(t *testing.T) {
 		t.Fatalf("not an administrator: %d", code)
 	}
 }
+
+// The server's version goes only to callers who are signed in: anonymous
+// requests, refused or public, never see it in the header.
+func TestVersionHeaderOnlyWhenSignedIn(t *testing.T) {
+	f := ctlServer(t)
+	f.api.Version = "v1.2.3"
+	get := func(method, path, token string) http.Header {
+		t.Helper()
+		req, _ := http.NewRequest(method, f.server+"/api/v1"+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.Header
+	}
+	if v := get("GET", "/auth/me", os.Getenv("CAPIVARAFLOW_TOKEN")).Get(VersionHeader); v != "v1.2.3" {
+		t.Fatalf("signed in: %q", v)
+	}
+	for _, c := range []struct{ method, path, token string }{
+		{"GET", "/auth/me", ""}, {"GET", "/auth/me", "lf_wrong"}, {"GET", "/health", ""}, {"GET", "/setup", ""},
+		{"POST", "/cli-auth/poll", ""}, {"GET", "/update", ""}, {"GET", "/no-such-route", ""},
+	} {
+		if v := get(c.method, c.path, c.token).Get(VersionHeader); v != "" {
+			t.Errorf("%s %s anonymous: got the version %q", c.method, c.path, v)
+		}
+	}
+}
+
+// Releases are listed for administrators only; without an updater the
+// answer says so.
+func TestUpdateReleasesRoute(t *testing.T) {
+	f := ctlServer(t)
+	get := func(token string) int {
+		t.Helper()
+		req, _ := http.NewRequest("GET", f.server+"/api/v1/update/releases", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if code := get(os.Getenv("CAPIVARAFLOW_TOKEN")); code != http.StatusOK {
+		t.Fatalf("administrator: %d", code)
+	}
+	ana := &domain.User{Email: "ana@example.com", Name: "Ana"}
+	if err := f.st.CreateUser(context.Background(), ana); err != nil {
+		t.Fatal(err)
+	}
+	if code := get(f.key(t, ana.ID, "ana")); code != http.StatusForbidden {
+		t.Fatalf("not an administrator: %d", code)
+	}
+}

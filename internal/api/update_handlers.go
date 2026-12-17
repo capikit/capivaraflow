@@ -56,3 +56,22 @@ func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 		Details: map[string]any{"from": s.Version, "backup": backupName}})
 	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version, "backup": backupName})
 }
+
+// updateReleases lists the releases this server can install, newest first,
+// with the one it runs. ?refresh=1 looks them up again now.
+func (s *Server) updateReleases(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		return
+	}
+	if s.Updates == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"current": s.Version, "disabled": true, "releases": []any{}})
+		return
+	}
+	list, err := s.Updates.Releases(r.Context(), r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "releases", "the releases could not be listed: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"current": s.Version, "releases": list})
+}
