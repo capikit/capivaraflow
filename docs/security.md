@@ -307,7 +307,9 @@ Workspace roles and their actions (`domain/user.go`):
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
 Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
-only by instance administrators, so a workspace's owner cannot raise its own cap.
+only by instance administrators, so a workspace's owner cannot raise its own cap. An
+administrator sets the quota of any workspace, member or not, from the panel or with a
+`capi` key that is not read-only (never through MCP).
 ### Workspaces are the tenants
 
 Everything a person makes belongs to a workspace, and every route under

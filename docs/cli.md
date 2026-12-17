@@ -134,7 +134,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `auth login [SERVER]`, `auth logout` | connect (below), forget the saved login | `POST /cli-auth` |
 | `auth whoami` (also `status`) | server, account and workspace of this login | `GET /auth/me` |
 | `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
-| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
+| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace projects`, `workspace projects show NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |

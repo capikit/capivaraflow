@@ -223,6 +223,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/credential-types", s.credentialTypes)
 			r.Get("/workspaces", s.listWorkspaces)
 			r.Post("/workspaces", s.createWorkspace)
+			// Outside the workspace's own routes: instance administrators
+			// set quotas of workspaces they are not members of.
+			r.Get("/workspaces/{ws}/quota", s.getQuota)
+			r.Put("/workspaces/{ws}/quota", s.personOrOwnKey(s.setQuota))
 
 			r.Route("/workspaces/{ws}", func(r chi.Router) {
 				r.Use(s.workspace)
@@ -230,8 +234,6 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
 				r.Delete("/members/{userId}", s.need(domain.ActManageMembers, s.removeMember))
-				r.Get("/quota", s.need(domain.ActView, s.getQuota))
-				r.Put("/quota", s.signedIn(s.setQuota))
 
 				r.Get("/projects", s.need(domain.ActView, s.listProjects))
 				r.Post("/projects", s.need(domain.ActEdit, s.createProject))
