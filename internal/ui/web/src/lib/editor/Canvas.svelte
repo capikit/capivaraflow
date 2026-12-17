@@ -13,6 +13,7 @@
 	import { editorUI } from './context';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { catColor } from '#lib/node-meta.js';
+	import { SECRET_MARK } from '#lib/types.js';
 	import { can } from '#lib/session.svelte.js';
 
 	const ui = editorUI();
@@ -188,8 +189,12 @@
 	function duplicateStep(id: string) {
 		const n = ed.node(id);
 		if (!n) return;
+		// A saved secret comes as the mark, which only keeps a step's own
+		// value: the copy starts without it.
+		const params = structuredClone($state.snapshot(n.params ?? {})) as Record<string, unknown>;
+		for (const [k, v] of Object.entries(params)) if (v === SECRET_MARK) delete params[k];
 		ed.patch([{ op: 'add_node', id: Math.random().toString(36).slice(2, 10), type: n.type, name: `${n.name} (${t('copy')})`,
-			params: structuredClone($state.snapshot(n.params ?? {})), credential: n.credential,
+			params, credential: n.credential,
 			position: { x: (n.position?.x ?? 0) + 40, y: (n.position?.y ?? 0) + 60 } }]);
 	}
 	function stepsSelected(): string[] {

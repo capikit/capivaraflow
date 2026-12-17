@@ -73,7 +73,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"query": str("words such as 'telegram', 'schedule', 'ssh', 'branch'")})},
 		{Name: "get_node_type", Description: "Full description of a node type: parameters with types and defaults, output ports, accepted credential types, risk and usage hints. Read this before using a type.",
 			Schema: obj(map[string]any{"type": str("node type id")}, "type")},
-		{Name: "get_workflow", Description: "Current draft of the workflow: nodes (id, name, type, params, credential), connections and canvas notes.",
+		{Name: "get_workflow", Description: "Current draft of the workflow: nodes (id, name, type, params, credential), connections and canvas notes. A secret parameter that is set shows as \"" + nodes.SecretPlaceholder + "\": leave it as it is to keep it, and never copy it to a new step.",
 			Schema: obj(map[string]any{})},
 		{Name: "apply_patch", Description: "Change the workflow draft atomically with a list of operations (add/update/remove nodes, connect/disconnect, add/update/remove canvas notes). The canvas updates live. Returns the ids of created nodes and validation errors, if any.",
 			Schema: obj(map[string]any{
@@ -355,7 +355,7 @@ func (r *run) getWorkflow(map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := compactGraph(wf.Graph)
+	out := compactGraph(r.a.eng.Registry().RedactGraph(wf.Graph))
 	out["name"], out["description"], out["revision"] = wf.Name, wf.Description, wf.Revision
 	return out, nil
 }
@@ -450,11 +450,14 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 			return nil, err
 		}
 		next, res, err := domain.ApplyPatch(wf.Graph, ops)
+		if err == nil {
+			err = r.a.eng.Registry().KeepSecrets(&next, &wf.Graph)
+		}
 		if err != nil {
 			return nil, err
 		}
 		if r.opts.Mode == domain.AgentAsk && attempt == 0 {
-			ans, err := r.ask("patch", map[string]any{"summary": summary, "operations": ops, "preview": next})
+			ans, err := r.ask("patch", map[string]any{"summary": summary, "operations": ops, "preview": r.a.eng.Registry().RedactGraph(next)})
 			if err != nil {
 				return nil, err
 			}
@@ -485,7 +488,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 				}
 			}
 		}
-		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "agent",
+		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent",
 			"summary": summary, "changed": changed})
 		_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 			Action: "workflow.patch", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant", Details: map[string]any{"summary": summary, "ops": len(ops)}})
@@ -493,7 +496,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 		for idx, id := range res.CreatedNodeIDs {
 			created[fmt.Sprint(idx)] = id
 		}
-		out := map[string]any{"ok": true, "revision": rev, "createdNodeIds": created, "workflow": compactGraph(next)}
+		out := map[string]any{"ok": true, "revision": rev, "createdNodeIds": created, "workflow": compactGraph(r.a.eng.Registry().RedactGraph(next))}
 		if todo := r.unfinished(next); len(todo) > 0 {
 			out["unfinished"] = todo
 			out["note"] = "The change was saved, but the workflow is not complete yet: fix every line of \"unfinished\" with update_node (params) and connect before you test or finish."
@@ -548,6 +551,9 @@ func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error
 			return nil, err
 		}
 		next, _, err := domain.ApplyPatch(wf.Graph, ops)
+		if err == nil {
+			err = r.a.eng.Registry().KeepSecrets(&next, &wf.Graph)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -558,7 +564,7 @@ func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error
 		if err != nil {
 			return nil, err
 		}
-		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": next, "revision": rev, "by": "agent", "summary": summary})
+		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent", "summary": summary})
 		return map[string]any{"ok": true, "revision": rev}, nil
 	}
 	return nil, errors.New("conflict while saving")
