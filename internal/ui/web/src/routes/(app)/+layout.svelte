@@ -22,7 +22,8 @@
 		PanelLeftClose,
 		PanelLeftOpen,
 		UserRound,
-		Compass
+		Compass,
+		MessagesSquare
 	} from '@lucide/svelte';
 	import { toggleMode, mode } from 'mode-watcher';
 	import { api } from '#lib/api.js';
@@ -105,6 +106,13 @@
 			match: (p) => p.startsWith('/infra')
 		},
 		{
+			href: '/rooms',
+			label: 'Rooms',
+			desc: 'nav.rooms.d',
+			icon: MessagesSquare,
+			match: (p) => p.startsWith('/rooms')
+		},
+		{
 			href: '/executions',
 			label: 'History',
 			desc: 'nav.history.d',
@@ -149,7 +157,7 @@
 	// The project the panel shows (ProjectScope): loaded per workspace. The
 	// list pages carry it in their address as ?project=: a link with it
 	// chooses it, and changing the choice rewrites the address.
-	const scopedPages = ['/data', '/apps', '/infra'];
+	const scopedPages = ['/data', '/apps', '/infra', '/rooms'];
 	$effect(() => {
 		if (session.loaded && session.wsId) loadScope();
 	});

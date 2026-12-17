@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { tick } from 'svelte';
+	import { goto } from '$app/navigation';
 	import {
 		ArrowUp,
 		Square,
@@ -25,10 +26,10 @@
 		PanelLeftClose,
 		Copy,
 		Pencil,
-		Minus
+		Minus,
+		MessagesSquare
 	} from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Command from '#lib/components/ui/command/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -45,6 +46,7 @@
 	import StreamingText from './StreamingText.svelte';
 	import InteractionCard from './InteractionCard.svelte';
 	import ContextMeter from './ContextMeter.svelte';
+	import ModelPicker from '#lib/components/ModelPicker.svelte';
 
 	const { ed } = editorUI();
 	// onhide: set when the panel can be folded away (the desktop editor).
@@ -226,28 +228,10 @@
 		ed.effort = e;
 		localStorage.setItem('capivaraflow.effort', e);
 	}
-	// Models of each provider, loaded when its submenu opens.
-	let models = $state<Record<string, string[] | 'loading' | 'error'>>({});
-	async function loadModels(id: string) {
-		if (models[id] && models[id] !== 'error') return;
-		models[id] = 'loading';
-		try {
-			const res = await api.get<{ models: string[] }>(wsPath(`/providers/${id}/models`));
-			models[id] = res.models ?? [];
-		} catch {
-			models[id] = 'error';
-		}
-	}
-	// One window chooses the model: every provider with its models, and a
-	// search box across all of them.
+	// One window chooses the model (ModelPicker).
 	let modelsOpen = $state(false);
 	function openModels() {
 		modelsOpen = true;
-		for (const p of session.providers) if (p.installed !== false) loadModels(p.id);
-	}
-	function chooseModel(id: string, model = '') {
-		setProvider(id, model);
-		modelsOpen = false;
 	}
 
 	// --- what a person can do with a message --------------------------------
@@ -343,50 +327,7 @@
 	}
 </script>
 
-<Command.Dialog
-	bind:open={modelsOpen}
-	title={t('Model')}
-	description={t('Search models')}
-	class="sm:max-w-lg"
->
-	<Command.Input placeholder={t('Search models')} />
-	<Command.List class="max-h-[60dvh]">
-		<Command.Empty>{t('chat.models.none')}</Command.Empty>
-		{#each session.providers as p (p.id)}
-			{@const list = models[p.id]}
-			<Command.Group heading={p.name}>
-				{#if p.installed === false}
-					<p class="px-2 py-1.5 text-[12.5px] text-muted-foreground">{t('provider.notInstalled')}</p>
-				{:else}
-					<Command.Item value="{p.name} {t('Default')} {p.defaultModel}" onSelect={() => chooseModel(p.id)}>
-						<span class="min-w-0 flex-1">
-							{p.defaultModel || t('chat.model.auto')}
-							<span class="block text-xs text-muted-foreground">{t('chat.model.default')}</span>
-						</span>
-						{#if provider?.id === p.id && !ed.model}<Check class="size-4 shrink-0" />{/if}
-					</Command.Item>
-					{#if list === 'loading'}
-						<p class="flex items-center gap-2 px-2 py-1.5 text-[12.5px] text-muted-foreground">
-							<Loader class="size-3.5 animate-spin" />{t('Loading')}…
-						</p>
-					{:else if list === 'error'}
-						<p class="px-2 py-1.5 text-[12.5px] text-muted-foreground">{t('chat.models.error')}</p>
-					{:else if list}
-						{#each list.filter((m) => m !== p.defaultModel) as m (m)}
-							<Command.Item value="{p.name} {m}" onSelect={() => chooseModel(p.id, m)}>
-								<span class="min-w-0 flex-1 break-all">{m}</span>
-								{#if provider?.id === p.id && ed.model === m}<Check class="size-4 shrink-0" />{/if}
-							</Command.Item>
-						{/each}
-					{/if}
-				{/if}
-			</Command.Group>
-		{/each}
-	</Command.List>
-	<div class="flex justify-end border-t px-3 py-2 text-[12.5px]">
-		<a href="/settings" class="font-medium underline underline-offset-2">{t('AI providers')}</a>
-	</div>
-</Command.Dialog>
+<ModelPicker bind:open={modelsOpen} providerId={provider?.id ?? ''} model={ed.model} onchoose={(id, m) => setProvider(id, m)} />
 
 {#snippet toolLine(p: Part, live?: string)}
 	{@const r = p.id ? results.get(p.id) : undefined}
@@ -650,6 +591,10 @@
 				<MoreHorizontal class="size-4" />
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end" class="w-60">
+				<DropdownMenu.Item onclick={() => goto('/rooms' + (ed.wf?.projectId ? `?project=${ed.wf.projectId}` : ''))}>
+					<MessagesSquare class="size-4" />{t('chat.openRooms')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Separator />
 				<DropdownMenu.Item disabled={ed.busy || !editable || !visible.length} onclick={compact}>
 					<Layers class="size-4" />{t('chat.compact')}
 				</DropdownMenu.Item>

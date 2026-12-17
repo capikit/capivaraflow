@@ -270,3 +270,29 @@ export interface InfraEvent {
 	id: string; workspaceId: string; projectId?: string; kind: 'application' | 'job' | 'route'; objectId: string; objectName: string;
 	type: 'normal' | 'warning'; reason: string; message: string; count: number; firstSeen: string; lastSeen: string;
 }
+
+/** Agent rooms: people and several AI agents discussing (internal/room). */
+export interface Room {
+	id: string; workspaceId: string; projectId?: string; name: string; createdBy: string;
+	plainCalls: 'everyone' | 'nobody'; acknowledged: string[]; createdAt: string; updatedAt: string;
+}
+export interface RoomListItem extends Room { agents: string[]; busy: boolean }
+export interface RoomParticipant {
+	id: string; roomId: string; name: string; providerId: string; model?: string; instruction?: string; position: number; createdAt: string;
+}
+export type RoomMessageState = 'thinking' | 'answered' | 'failed' | 'stopped';
+export interface RoomMessage {
+	id: string; roomId: string; seq: number; authorKind: 'person' | 'agent'; authorId: string; authorName: string;
+	provider?: string; model?: string; text: string; replyTo?: string; roundId?: string; kind: 'message' | 'comment' | 'task';
+	state?: RoomMessageState; error?: string; decision?: boolean; mentions?: string[]; taskId?: string; createdAt: string;
+}
+export type RoomTaskState = 'assigned' | 'running' | 'done' | 'failed';
+export interface RoomTask {
+	id: string; roomId: string; messageId?: string; assigneeId: string; scope: string; workflowId?: string; state: RoomTaskState;
+	createdBy: string; approvedBy?: string; conversationId?: string; resultMessageId?: string; error?: string; createdAt: string; updatedAt: string;
+}
+export interface RoomProvider { id: string; kind: string; name: string; remote: boolean; found: boolean }
+export interface RoomView {
+	room: Room; participants: RoomParticipant[]; tasks: RoomTask[]; decisions: RoomMessage[]; providers: RoomProvider[];
+	busy: boolean; pending: (Interaction & { onlyBy?: string })[]; canPost: boolean; canManage: boolean;
+}
