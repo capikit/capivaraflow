@@ -305,7 +305,9 @@ server's addresses, so addresses are handed out without leaking who has what:
 - every route that names a thing by id (`/workflows/{id}/versions`, `/jobs/{jid}/runs/{run}`,
   …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
   belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
-  asks for another workspace's workflow versions and gets 404;
+  asks for another workspace's workflow versions and gets 404. A job run is stopped
+  only through its own job (`jobs.Runner.Stop(ctx, jobID, runID)` refuses a run of
+  another job with not found, and the stop is audited only once it worked);
 - container code of different workspaces runs under the same system user and kernel
   (see *Execution safety*): fine between people who trust each other, not yet a
   boundary against a hostile tenant.

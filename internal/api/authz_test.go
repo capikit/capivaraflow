@@ -2,16 +2,21 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"capivaraflow/internal/auth"
+	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/jobs"
 )
 
 // tenants is the fixture's admin with workspace A, and a second user who
@@ -133,5 +138,98 @@ func TestSetupRefusesBeforeHashing(t *testing.T) {
 	ok := `{"name":"Z","email":"z@example.com","password":"` + strings.Repeat("a", 256) + `"}`
 	if code, body := send(t, "POST", f.server+"/api/v1/users", ok, cookie); code != http.StatusCreated || hashes.Load() != 1 {
 		t.Fatalf("256-byte password: %d %s, hashes %d", code, body, hashes.Load())
+	}
+}
+
+// heldEngine runs containers that keep running until they are stopped.
+type heldEngine struct {
+	container.Engine
+	mu   sync.Mutex
+	n    int
+	ctrs map[string]chan int
+}
+
+func (e *heldEngine) EnsureImage(context.Context, string, container.Auth, bool, container.Progress) error {
+	return nil
+}
+
+func (e *heldEngine) Run(context.Context, container.Spec) (container.Info, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.n++
+	id := fmt.Sprintf("c%d", e.n)
+	e.ctrs[id] = make(chan int, 1)
+	return container.Info{ID: id}, nil
+}
+
+func (e *heldEngine) ctr(id string) chan int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.ctrs[id]
+}
+
+func (e *heldEngine) Wait(ctx context.Context, id string) (int, error) {
+	select {
+	case code := <-e.ctr(id):
+		return code, nil
+	case <-ctx.Done():
+		return -1, ctx.Err()
+	}
+}
+
+func (e *heldEngine) Stop(_ context.Context, id string, _ time.Duration) error {
+	select {
+	case e.ctr(id) <- 137:
+	default:
+	}
+	return nil
+}
+
+func (e *heldEngine) Remove(context.Context, string, bool) error { return nil }
+
+func (e *heldEngine) Logs(context.Context, string, int) ([]container.LogLine, error) { return nil, nil }
+
+// A job's run is stopped only through its own job: naming another
+// workspace's run under one's own job finds nothing.
+func TestJobRunStopsOnlyThroughItsJob(t *testing.T) {
+	f := twoTenants(t)
+	ctx := context.Background()
+	runner := jobs.New(f.st, &heldEngine{ctrs: map[string]chan int{}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.api.Infra.Jobs = runner
+	ja, err := f.st.SaveJob(ctx, domain.Job{WorkspaceID: f.ws, Name: "a-job", Image: "test/app:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jb, err := f.st.SaveJob(ctx, domain.Job{WorkspaceID: f.wsB, Name: "b-job", Image: "test/app:1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := runner.Launch(ctx, ja, "manual", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for runner.Running(ja.ID) != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("the run never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	code, body, _ := doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.wsB+"/jobs/"+jb.Name+"/runs/"+run.ID+"/stop", f.keyB, nil)
+	if code != http.StatusNotFound {
+		t.Fatalf("B stopping A's run through B's job: %d %s, want 404", code, body)
+	}
+	if runner.Running(ja.ID) != 1 {
+		t.Fatal("A's run was stopped from another workspace")
+	}
+	code, body, _ = doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.ws+"/jobs/"+ja.Name+"/runs/"+run.ID+"/stop", f.keyA, nil)
+	if code != http.StatusNoContent {
+		t.Fatalf("A stopping own run: %d %s, want 204", code, body)
+	}
+	for runner.Running(ja.ID) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the run did not stop")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

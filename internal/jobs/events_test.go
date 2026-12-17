@@ -71,7 +71,7 @@ func TestRunEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(10 * time.Second)
-	for r.Stop(ctx, run.ID) != nil {
+	for r.Stop(ctx, long.ID, run.ID) != nil {
 		if time.Now().After(deadline) {
 			t.Fatal("the run never started")
 		}

@@ -134,12 +134,18 @@ func (s *Server) jobRuns(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopJobRun(w http.ResponseWriter, r *http.Request) {
+	if s.Infra.Jobs == nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "containers are unavailable on this server")
+		return
+	}
 	j, ok := s.loadJob(w, r)
-	if !ok || s.Infra.Jobs == nil {
+	if !ok {
 		return
 	}
 	run := chi.URLParam(r, "run")
-	if err := s.Infra.Jobs.Stop(r.Context(), run); err != nil {
+	// The runner checks that the run is one of this job's: the job was
+	// loaded scoped to the workspace, the run id came from the URL.
+	if err := s.Infra.Jobs.Stop(r.Context(), j.ID, run); err != nil {
 		s.fail(w, r, err)
 		return
 	}
