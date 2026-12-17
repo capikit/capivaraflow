@@ -50,7 +50,8 @@ STEP FIELDS
   next                where the result goes, when it is not the step below (see BRANCHES)
   disabled            true to skip the step
   retry               times to retry when it fails
-  continue_on_error   true to go on with the error as the result
+  continue_on_error   true to go on with the error as the result; in steps
+                      that work item by item, only the failing item gets it
   notes               a note for people reading the workflow
 
 BRANCHES

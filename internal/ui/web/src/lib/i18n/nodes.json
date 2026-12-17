@@ -4142,5 +4142,13 @@
   "Where the result goes on the item (dot paths allowed). The other fields stay.": [
     "Onde o resultado fica no item (caminhos com ponto valem). Os outros campos continuam.",
     "Dónde va el resultado en el elemento (se admiten rutas con punto). Los demás campos se mantienen."
+  ],
+  "Once for the whole step": [
+    "Uma vez para o passo inteiro",
+    "Una vez para todo el paso"
+  ],
+  "Off: the operation runs once per input item (8 items, 8 starts). On: it runs once, with the first item's values, and gives one item.": [
+    "Desligado: a operação roda uma vez por item de entrada (8 itens, 8 inícios). Ligado: roda uma vez, com os valores do primeiro item, e gera um item.",
+    "Apagado: la operación se ejecuta una vez por elemento de entrada (8 elementos, 8 inicios). Encendido: se ejecuta una vez, con los valores del primer elemento, y da un elemento."
   ]
 }

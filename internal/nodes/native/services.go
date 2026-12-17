@@ -53,10 +53,12 @@ func serviceNode() nodes.Node {
 			{Name: "cpus", Label: "CPU limit per copy", Type: nodes.TNumber, Placeholder: "0.5", ShowIf: showOps("apply")},
 			{Name: "wait", Label: "Wait until it is ready", Type: nodes.TBoolean, Default: true, ShowIf: showOps("apply", "restart", "start")},
 			{Name: "tail", Label: "Last lines", Type: nodes.TNumber, Default: 100, ShowIf: showOps("logs")},
+			{Name: "once", Label: "Once for the whole step", Type: nodes.TBoolean, Default: false, NoExpr: true, ShowIf: showOps("apply", "restart", "stop", "start", "remove", "logs", "get"),
+				Description: "Off: the operation runs once per input item (8 items, 8 starts). On: it runs once, with the first item's values, and gives one item."},
 		},
 		AgentHints: `Declares a long-running service that capivaraflow keeps alive by itself (restarts failed copies, rolling updates with no downtime, balances connections on the service ports). ` +
 			`Use it for anything that must stay up (web apps, APIs, databases); use container.manage for one-off containers. ` +
-			`"apply" is idempotent: same params = {"changed":false}. Output: {"name","image","replicas","ready","updating","endpoints":[{"address","target"}],"changed","action"}. ` +
+			`"apply" is idempotent: same params = {"changed":false}. It runs once per input item; set "once": true to run it once for the step (first item's values). Output: {"name","image","replicas","ready","updating","endpoints":[{"address","target"}],"changed","action"}. ` +
 			`Ports: {"port": server port, "target": container port, "public": false = only this server (127.0.0.1)}. network "private" (default) is the workspace's network: internet access, and other applications reach it by its name; "isolated" has no network; "host" shares the server's network and runs one copy when it publishes ports. ` +
 			`Example: {"operation":"apply","name":"web","image":"nginx:1.27-alpine","replicas":2,"ports":[{"port":8080,"target":80}]}.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
@@ -80,7 +82,11 @@ func serviceNode() nodes.Node {
 			}
 			return nodes.Main(out), nil
 		}
-		out, err := perItem(c, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
+		in := c.Input()
+		if once, _ := c.Bool("once", 0); once && len(in) > 1 {
+			in = in[:1]
+		}
+		out, err := perItemOf(c, in, 1, func(i int, _ domain.Item) ([]domain.Item, error) {
 			name, err := c.String("name", i)
 			if err != nil {
 				return nil, err
