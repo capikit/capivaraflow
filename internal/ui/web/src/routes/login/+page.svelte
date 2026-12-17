@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api.js';
+	import { safeNext } from '#lib/safe-next.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -25,8 +26,7 @@
 		error = '';
 		try {
 			await api.post('/auth/login', { email, password });
-			const next = page.url.searchParams.get('next');
-			goto(next && next.startsWith('/') ? next : '/', { replaceState: true });
+			goto(safeNext(page.url.searchParams.get('next')), { replaceState: true });
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : t('error.generic');
 		} finally {

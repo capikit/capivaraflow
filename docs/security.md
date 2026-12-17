@@ -166,6 +166,9 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
   a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
   signed-in person who opens it.
+- **After signing in**, the page goes to its `?next=` only when that is a path of the same
+  site: `//host`, `/\host`, full addresses and anything the browser would read as
+  another origin send the person to `/` instead (no open redirect from the sign-in page).
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
