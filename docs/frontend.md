@@ -32,7 +32,7 @@ src/
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
-    (app)/data/            Data: tables grouped by project, then folder ("No project" last), a project filter (?project=ID|none), rows of the chosen table (?table=)
+    (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
     (app)/infra/           Infrastructure: tabs composed from lib/infra panels (?tab=)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
@@ -43,9 +43,25 @@ src/
     brands.ts              the product logos steps may show (NodeType.brand / brandBy), one simple-icons import each
     components/StepIcon.svelte  a step's mark: its brand logo when there is one, else its Lucide icon
     editor/                editor state and components
-    workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables), PlacePicker (project and folder selects), WorkflowPicker, folder helpers
+    workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables; projectOnly for apps and infrastructure), PlacePicker (project and folder selects), WorkflowPicker, folder helpers,
+                           scope.svelte.ts + ProjectScope (the project the panel shows) and ProjectHeading
     audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
 ```
+
+## The project selector
+
+Under the logo of the rail (an icon with a tooltip when it is narrow) and in the phone's
+top bar, `ProjectScope` chooses what the panel shows: every project, one project, or the
+items in no project. `lib/workspace/scope.svelte.ts` keeps the choice per workspace in
+the browser (`capivaraflow.project.<workspace>`) and the workspace's projects with their
+counts. Data, Apps and Infrastructure carry it in the address as `?project=ID|none`: a
+link with it chooses it, and changing the choice rewrites the address. Automations shows
+the chosen project's card and workflows (workflows always have a project, so "No
+project" shows none); Data, Apps and every Infrastructure tab show only the chosen
+project's items, and "All projects" groups them by project (`byProject`, "No project"
+last). What is created goes into the chosen project. Opening a project's page chooses
+it. Apps and infrastructure move with "Move to…" (`MoveDialog` with `projectOnly`: a
+`POST …/move`); their forms have no project field when editing.
 
 ## Phones and small screens
 
@@ -278,14 +294,14 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   duplicate, move, delete.
 - Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).
   The table's "⋯" menu has "Move to…" (project and folder); a new table goes into the
-  project the page is showing, and its dialog has the same project and folder picker.
+  project the panel is showing, and its dialog has the same project and folder picker.
   The grid also has a tick per row and one for the page, a bar for what is ticked (copy
   as JSON, delete), a "⋯" menu on each row and a footer with the rows per page (kept in
   the browser) and the pages.
-- Apps list: open, edit, who can open it (members, personal links, anyone), delete; the
-  same in the row's "⋯" menu.
-- Infrastructure: applications, routes and jobs (what their "⋯" menu has), volumes
-  (browse files, copy name, delete), containers (logs, terminal, copy name, stop or start, delete)
+- Apps list: open, edit, move to another project, who can open it (members, personal
+  links, anyone), delete; the same in the row's "⋯" menu.
+- Infrastructure: applications, routes and jobs (what their "⋯" menu has, "Move to…"
+  included), volumes (browse files, copy name, move, delete), containers (logs, terminal, copy name, stop or start, delete)
   and images (copy name).
 - Connections (edit, delete), executions (open the run, open the workflow, copy the
   error) and accounts in Settings (see below).

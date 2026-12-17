@@ -23,7 +23,7 @@ Pillar 1 is implemented. Integrations beyond the built-in core come as node modu
 installed at run time; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
+served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
 applications kept running with health checks and rolling updates, routes (domain or path
 to an application or app), jobs (run to completion, on a schedule or from a workflow) and
 volumes, on a built-in container engine (no Docker or root needed: private networks with
@@ -176,7 +176,7 @@ internal/dnscert        HTTPS on a private network: a name at a DNS service (Duc
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow; retry.go: retries with back-off; concurrency.go: overlapping scheduled runs (skip, queue, replace)
 internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start; registry.go: the registry connection (login) each image pull uses
 internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches
-internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP)
+internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP); projects.go: which project a resource is in, and moves
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI and OpenCode adapters)
