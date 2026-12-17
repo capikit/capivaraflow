@@ -807,6 +807,33 @@ var _ = eventbus.WorkflowTopic
 // unfinished lists what keeps a graph from running as it stands: required
 // parameters left empty and steps nothing leads to. It goes back with every
 // patch, so a model that adds bare nodes sees at once what is missing.
+// shown reports whether a setting is visible for these values (its showIf
+// holds): a hidden required setting is not missing.
+func shown(p nodes.ParamSpec, specs []nodes.ParamSpec, params map[string]any) bool {
+	for k, vals := range p.ShowIf {
+		v, ok := params[k]
+		if !ok || v == nil {
+			for _, sp := range specs {
+				if sp.Name == k {
+					v = sp.Default
+				}
+			}
+		}
+		cur := fmt.Sprint(v)
+		if v == nil {
+			cur = ""
+		}
+		match := false
+		for _, want := range vals {
+			match = match || want == cur
+		}
+		if !match {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *run) unfinished(g domain.Graph) []string {
 	var out []string
 	reached := map[string]bool{}
@@ -821,7 +848,7 @@ func (r *run) unfinished(g domain.Graph) []string {
 		d := node.Descriptor()
 		var missing []string
 		for _, p := range d.Params {
-			if !p.Required {
+			if !p.Required || !shown(p, d.Params, n.Params) {
 				continue
 			}
 			if v, set := n.Params[p.Name]; !set || v == nil || v == "" {

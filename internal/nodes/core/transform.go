@@ -15,7 +15,7 @@ import (
 // building blocks the assistant combines instead of writing Code.
 func transform() []nodes.Node {
 	return []nodes.Node{
-		splitList(), summarize(), dedupe(), renameFields(), compareInputs(),
+		splitList(), summarize(), dedupe(), renameFields(), compareInputs(), textNode(),
 		datetimeNode(), cryptoNode(), jwtNode(),
 		htmlNode(), xmlNode(), markdownNode(), csvNode(), jsonNode(),
 		fileMake(), fileRead(),
