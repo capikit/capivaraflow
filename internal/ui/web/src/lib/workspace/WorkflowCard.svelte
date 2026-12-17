@@ -17,7 +17,8 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can, nodeType } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import { iconFor, catColor } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
+	import { catColor } from '#lib/node-meta.js';
 	import type { WorkflowSummary, Workflow } from '#lib/types.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -129,7 +130,6 @@
 				>
 					{#each (w.nodeTypes ?? []).slice(0, 6) as nt, i}
 						{@const d = nodeType(nt)}
-						{@const Icon = iconFor(d?.icon)}
 						{#if i > 0}<span class="h-px w-2.5 shrink-0 bg-border"></span>{/if}
 						<Tip text={d?.displayName ?? nt}>
 							{#snippet trigger(tip)}<span
@@ -137,7 +137,7 @@
 									style:color={catColor(d?.category)}
 									{...tip}
 								>
-									<Icon class="size-3.5" strokeWidth={2.1} />
+									<StepIcon type={d} class="size-3.5" strokeWidth={2.1} />
 								</span>{/snippet}
 						</Tip>
 					{/each}

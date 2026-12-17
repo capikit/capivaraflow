@@ -2,7 +2,8 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { session } from '#lib/session.svelte.js';
-	import { categories, iconFor, stepColor } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
+	import { categories, stepColor } from '#lib/node-meta.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { NodeType } from '#lib/types.js';
 
@@ -146,7 +147,6 @@
 			<Command.Group heading={g.heading}>
 				{#each g.items as e (e.key)}
 					{@const n = e.n}
-					{@const Icon = iconFor(n.icon)}
 					<Command.Item
 						value={e.title}
 						keywords={[e.key, n.product ?? '', e.description]}
@@ -162,7 +162,7 @@
 								n
 							)} 15%, var(--card)); color: {stepColor(n)}"
 						>
-							<Icon class="size-4" />
+							<StepIcon type={n} node={e.preset} class="size-4" />
 						</span>
 						<span class="min-w-0 flex-1">
 							<span class="block text-sm font-medium">{e.title}</span>

@@ -58,6 +58,8 @@ export interface ParamSpec {
 }
 export interface NodeType {
 	type: string; version: number; displayName: string; description: string; category: string; layer: string; product?: string; icon: string;
+	/** The product's logo (a simple-icons slug), drawn instead of icon; brandBy picks it from a setting. */
+	brand?: string; brandBy?: { param: string; values: Record<string, string> };
 	kind: 'trigger' | 'action' | 'logic'; risk: 'read' | 'write' | 'destructive'; params: ParamSpec[];
 	inputs: string[]; outputs: string[]; dynamicOutputs?: { param: string; labelKey?: string; fallback: boolean };
 	credentials?: string[]; agentHints?: string; source: string;
