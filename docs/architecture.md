@@ -906,6 +906,17 @@ conversation turn. Its tools are:
 
 External agents (the Codex CLI) get the same tools over an internal MCP endpoint.
 
+`internal/room` runs agent rooms: several agents (each a provider, model and
+instruction) and people of a workspace in one discussion. It decides who answers a
+message (mentions, replies, the room's setting), builds each agent's context
+(`context.go`: system prompt, decisions, quoted message, recent messages fitted to the
+window), runs one round per room (local providers one at a time, remote APIs
+`llm.room_parallel` at once) as plain completions without tools, and streams to
+`room:<id>`. Tasks (`tasks.go`) run only after the creator or an administrator approves
+them, through the assistant in Ask mode on a room conversation of the workflow
+(`conversations.room_id`), with approvals limited to the same people
+(`agent.Options.ApproveBy`). See [agent.md](agent.md#rooms-several-agents-and-people-in-one-discussion).
+
 ## LLM providers
 
 [`internal/llm`](../internal/llm) exposes the `Provider` interface (streaming chat with

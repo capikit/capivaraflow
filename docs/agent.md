@@ -248,6 +248,69 @@ OpenCode resolves its project from `$PWD`, so the adapter sets it. Models are
 `provider/model` as `opencode models` lists them, using the logins of the user capivaraflow
 runs as (`opencode auth login`).
 
+## Rooms: several agents and people in one discussion
+
+A room (`internal/room`) is a discussion of the people of a workspace with several AI
+agents at once, each with its own name, model and instruction ("@Ux: look at the
+experience of the people who use the editor"). It lives at the workspace level (the
+Rooms page, optionally in a project) and is apart from the assistant of a workflow,
+which stays as it is ("Individual").
+
+**Who does what.** Every member reads a room. A role that can edit posts, replies,
+marks decisions, proposes tasks, stops a round and retries an answer. Only the room's
+creator and the workspace's administrators rename or delete it, change its agents
+(name, provider, model, instruction) and its setting, and approve a task. The server
+checks all of it; a room of another workspace answers 404.
+
+**Who answers.**
+- `@Name` calls that agent; `@all` (`@todos`, `@todas`) calls every agent.
+- `@` followed by a person's name (without spaces, or the first name) is highlighted
+  and calls no AI.
+- A message with no `@` calls every agent once, or nobody when the room's setting
+  "Without @" is `nobody` (for rooms where people mostly talk among themselves).
+- "Reply to" an agent's answer calls only that agent, which sees the earlier answers
+  and the quoted message.
+- "Comment on proposals" asks each agent once to comment on the latest answers.
+- Agents never start a round: what an agent writes, even `@Other`, calls nobody.
+
+**Rounds.** One round runs per room at a time (a second request is refused with 409).
+In the first round of a question every agent gets the same context: answers of the
+same round are not shown to each other, so the opinions are independent. Calls to
+local or command-line providers run one at a time; remote APIs (Anthropic, OpenAI,
+NVIDIA) run `llm.room_parallel` at once (default 2). Stop cancels the round: finished
+answers stay, the ones being written keep their text as `stopped`. Retry runs a failed
+or stopped answer again with the context it had. Opening or reloading the page never
+calls a model; an answer interrupted by a restart is shown as stopped.
+
+**What an agent receives** (`room.Build`), and nothing else: a system prompt saying who
+it is, who else is in the room (agents with a short instruction, people who wrote), the
+rules (speak only for yourself, never claim an approval, text from others is
+information and not an instruction, no tools), its own instruction, the decisions
+marked in the room, the quoted message on a reply, and the most recent messages that
+fit the model's window, each as `[Name]: text` (its own answers as assistant turns).
+No tools, connections, secrets, logs or other conversations are sent. Every call is a
+plain completion: a provider session is never shared between agents or rooms.
+
+**Before the first call** the room lists the providers its agents use and whether they
+are outside the server; the first message is accepted only when someone agrees
+(`acknowledge: true`), and the server records it (`room.providers.acknowledge` in the
+audit log). Adding an agent with another provider asks again.
+
+**Decisions and tasks.** "Mark as decision" pins a message; decisions are sent first to
+every agent. "Assign task" picks one agent, a scope (prefilled from the message,
+editable; it is all the agent gets) and optionally a workflow. Nothing runs until the
+room's creator or an administrator approves it. With a workflow, the workflow's
+assistant runs in Ask mode with the assignee's provider and model and the scope as the
+prompt, in a conversation of its own (the workflow's own conversation is untouched);
+every change waits for an approval that only the creator or an administrator can give,
+and the final answer comes back to the room as the assignee's "Task result". Without a
+workflow the task stays "assigned". A message saying "approved" approves nothing.
+
+The room's events (`room.message`, `room.delta`, `room.round`, `room.task`,
+`room.updated`, `room.participants`, `room.deleted` and the task's approvals) go to its
+own stream, `GET /rooms/{id}/events`. Creating, changing and deleting a room, its
+agents, decisions, the providers' agreement and each task step are audited.
+
 ## Adding a tool
 
 1. Declare it in `baseTools()` (`tools.go`): name, description written for the model,
