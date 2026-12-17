@@ -575,7 +575,7 @@
 		{/snippet}
 
 		<Tabs.Root value={tab} onValueChange={(v) => goto(v === 'account' ? '/settings' : `?tab=${v}`, { replaceState: true })}>
-			<div class="-mx-1 overflow-x-auto px-1">
+			<div class="-mx-1 overflow-x-auto overflow-y-hidden px-1 pb-1.5">
 				<Tabs.List variant="line">
 					{#each tabs as tb (tb.id)}
 						<Tabs.Trigger value={tb.id}><tb.icon />{t(tb.label)}</Tabs.Trigger>
