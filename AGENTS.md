@@ -179,7 +179,7 @@ internal/events         event history of applications, jobs and routes (Kubernet
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP); projects.go: which project a resource is in, and moves
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
-internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI and OpenCode adapters)
+internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)

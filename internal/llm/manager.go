@@ -200,6 +200,8 @@ func Build(kind, baseURL, apiKey, model string) (Provider, error) {
 		return NewOpenCode(baseURL, model), nil
 	case "claudecode":
 		return NewClaudeCode(baseURL, model), nil
+	case "antigravity":
+		return NewAntigravity(baseURL, model), nil
 	case "nvidia":
 		if baseURL == "" {
 			baseURL = NvidiaBaseURL
