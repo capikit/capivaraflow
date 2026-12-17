@@ -53,6 +53,8 @@ rules:
   | Toasts | `svelte-sonner` |
   | Text, long text | `Input`, `Textarea` (no raw `<input>`) |
   | One choice from a list | `OptionSelect` (`lib/components/OptionSelect.svelte`, built on shadcn `Select`); never `NativeSelect` or `<select>` |
+  | Time of day | `TimePicker` (`lib/components/TimePicker.svelte`: hours and minutes as two `OptionSelect`s); never `<input type="time">` |
+  | How often something runs | `SchedulePicker` (`lib/components/SchedulePicker.svelte`, logic in `lib/schedule.ts`): frequency in words, days as a `ToggleGroup`, a custom cron line with its next runs; each page passes the choices it allows |
   | Hint on hover or focus | `Tip` (`lib/components/Tip.svelte`, built on shadcn `Tooltip`); never the `title` attribute. Inside menus, show the hint as text in the menu |
   | Grids of records | `Table` on desktop, `Item` cards on phones |
   | Right-click actions | `ContextMenu`, always mirrored by a visible control |

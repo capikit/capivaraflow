@@ -4,11 +4,12 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
+	import SchedulePicker from '#lib/components/SchedulePicker.svelte';
+	import { describeSchedule, type Every } from '#lib/schedule.js';
 
-	// Only notify, or install new releases on their own at a time of day. The
+	// Only notify, or install new releases on their own on a schedule. The
 	// server decides once a minute; this shows the choice, the next planned
 	// check and how the last automatic attempt ended.
 	interface Attempt {
@@ -16,20 +17,31 @@
 		error?: string; rolledBack?: boolean; endedAt?: string;
 	}
 	interface AutoStatus {
-		mode: 'notify' | 'auto'; at: string; source: 'panel' | 'config';
+		mode: 'notify' | 'auto'; schedule: string; at: string; source: 'panel' | 'config';
 		available: boolean; unavailable?: 'no-service' | 'checks-off'; next?: string; last?: Attempt;
 	}
 
 	let s = $state<AutoStatus | null>(null);
 	let mode = $state('notify');
-	let at = $state('04:00');
+	let schedule = $state('');
+	let ready = $state(true);
+	let version = $state(0); // remounts the picker with what the server kept
 	let saving = $state(false);
+	const choices: Every[] = ['day', 'weekdays', 'days', 'week', 'month', 'cron'];
+
+	// A server from before schedules sends only the time of day: every day.
+	function cronOf(out: AutoStatus) {
+		if (out.schedule) return out.schedule;
+		const [h, m] = (out.at || '04:00').split(':').map((x) => +x || 0);
+		return `${m} ${h} * * *`;
+	}
 	let error = $state('');
 
 	function take(out: AutoStatus) {
 		s = out;
 		mode = out.mode;
-		at = out.at;
+		schedule = cronOf(out);
+		version++;
 	}
 
 	onMount(async () => {
@@ -40,14 +52,14 @@
 		}
 	});
 
-	const changed = $derived(!!s && (mode !== s.mode || at !== s.at));
+	const changed = $derived(!!s && (mode !== s.mode || (mode === 'auto' && schedule !== cronOf(s))));
 
 	async function save(e: Event) {
 		e.preventDefault();
 		saving = true;
 		error = '';
 		try {
-			take(await api.put<AutoStatus>('/update/auto', { mode, at }));
+			take(await api.put<AutoStatus>('/update/auto', { mode, schedule }));
 			toast.success(t('Saved'));
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : t('error.generic');
@@ -63,7 +75,7 @@
 		{#if !s.available}
 			<p class="mt-1 text-[13px] text-muted-foreground">{t(s.unavailable === 'checks-off' ? 'update.auto.checksOff' : 'update.auto.noService')}</p>
 		{:else}
-			<div class="mt-3 grid gap-3 sm:grid-cols-2">
+			<div class="mt-3 grid gap-3 sm:max-w-xs">
 				<Field.Field>
 					<Field.FieldLabel for="au-mode">{t('update.auto.mode')}</Field.FieldLabel>
 					<OptionSelect
@@ -77,21 +89,24 @@
 						]}
 					/>
 				</Field.Field>
-				{#if mode === 'auto'}
-					<Field.Field>
-						<Field.FieldLabel for="au-at">{t('update.auto.at')}</Field.FieldLabel>
-						<Input id="au-at" type="time" bind:value={at} required />
-					</Field.Field>
-				{/if}
 			</div>
+			{#if mode === 'auto'}
+				<div class="mt-3">
+					{#key version}
+						<SchedulePicker id="au" bind:value={schedule} bind:ready {choices} />
+					{/key}
+				</div>
+			{/if}
 			{#if mode === 'auto'}<p class="mt-2 text-xs text-muted-foreground">{t('update.auto.help')}</p>{/if}
 			<p class="mt-2 text-xs text-muted-foreground">
-				{#if s.mode === 'auto' && s.next}{t('update.auto.next', { when: relTime(s.next) })}{/if}
+				{#if s.mode === 'auto'}
+					<span class="block">{t('update.auto.current', { schedule: describeSchedule(cronOf(s)) })}{#if s.next}{' · ' + t('update.auto.next', { when: relTime(s.next) })}{/if}</span>
+				{/if}
 				{#if s.source === 'config'}<span class="block">{t('update.auto.fromConfig')}</span>{/if}
 			</p>
 			{#if error}<p class="mt-2 text-[13px] text-destructive" role="alert">{error}</p>{/if}
 			<div class="mt-3 flex justify-end">
-				<Button type="submit" size="sm" variant="outline" disabled={!changed || saving}>{t('Save')}</Button>
+				<Button type="submit" size="sm" variant="outline" disabled={!changed || (mode === 'auto' && !ready) || saving}>{t('Save')}</Button>
 			</div>
 		{/if}
 

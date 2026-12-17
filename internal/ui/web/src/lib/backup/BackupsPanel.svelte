@@ -11,7 +11,7 @@
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import BackupSchedule from './BackupSchedule.svelte';
-	import { parseSchedule } from './schedule.js';
+	import { describeSchedule } from '#lib/schedule.js';
 
 	// Backups of the whole server (administrators): made on a schedule or now,
 	// downloaded, deleted. Restoring needs the server stopped, so the panel
@@ -76,25 +76,6 @@
 		return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
 	}
 
-	// The schedule in words; anything unusual as the cron line itself.
-	function scheduleText(cron: string) {
-		const p = parseSchedule(cron);
-		switch (p.every) {
-			case 'hours':
-				return t('backup.schedule.hours', { n: p.hours });
-			case 'day':
-				return t('backup.schedule.daily', { time: p.time });
-			case 'week':
-				return t('backup.schedule.weekly', { time: p.time, day: weekday(p.weekday) });
-			case 'month':
-				return t('backup.schedule.monthly', { time: p.time, day: p.day });
-		}
-		return t('backup.schedule.cron', { cron });
-	}
-	function weekday(d: number) {
-		// 2023-01-01 was a Sunday (cron day 0).
-		return new Date(2023, 0, 1 + (d % 7)).toLocaleDateString(undefined, { weekday: 'long' });
-	}
 	function retention(st: State) {
 		if (st.keep > 0 && st.keepDays > 0) return t('backup.keep.both', { n: st.keep, days: st.keepDays });
 		if (st.keep > 0) return t('backup.keep', { n: st.keep });
@@ -111,7 +92,7 @@
 	{:else}
 		<div class="flex flex-wrap items-start gap-3">
 			<p class="min-w-60 flex-1 text-[13px] text-muted-foreground">
-				{s.schedule ? scheduleText(s.schedule) : t('backup.schedule.off')}
+				{s.schedule ? describeSchedule(s.schedule) : t('backup.schedule.off')}
 				{#if s.next}· {t('backup.next', { when: relTime(s.next) })}{/if}
 				· {retention(s)}
 				<br />
