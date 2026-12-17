@@ -3603,9 +3603,9 @@
     "Uma lista de cenas por item (um vídeo por item)",
     "Una lista de escenas por elemento (un vídeo por elemento)"
   ],
-  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}.": [
-    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}.",
-    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\"}."
+  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" are the word timings from Time the speech.": [
+    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" são os tempos das palavras de Marcar o tempo da fala.",
+    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" son los tiempos de las palabras de Medir el tiempo del habla."
   ],
   "A list of {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.": [
     "Uma lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.",
@@ -3890,5 +3890,53 @@
   "Empty uses the provider default. Several, separated by commas, are tried in order while one is busy.": [
     "Vazio usa o padrão do provedor. Vários, separados por vírgula, são tentados em ordem enquanto um estiver ocupado.",
     "Vacío usa el predeterminado del proveedor. Varios, separados por comas, se prueban en orden mientras uno esté ocupado."
+  ],
+  "Finds when each word of a text is spoken in its audio, for captions and lip sync.": [
+    "Descobre quando cada palavra de um texto é dita no áudio, para legendas e sincronia labial.",
+    "Encuentra cuándo se dice cada palabra de un texto en su audio, para subtítulos y sincronía labial."
+  ],
+  "Time the speech": [
+    "Marcar o tempo da fala",
+    "Medir el tiempo del habla"
+  ],
+  "A WAV file from Text to speech or a path in the volume.": [
+    "Um arquivo WAV de Texto para voz ou um caminho no volume.",
+    "Un archivo WAV de Texto a voz o una ruta en el volumen."
+  ],
+  "How syllables and numbers are read.": [
+    "Como as sílabas e os números são lidos.",
+    "Cómo se leen las sílabas y los números."
+  ],
+  "English": [
+    "Inglês",
+    "Inglés"
+  ],
+  "Spanish": [
+    "Espanhol",
+    "Español"
+  ],
+  "Portuguese": [
+    "Português",
+    "Portugués"
+  ],
+  "What is said in the audio, as written.": [
+    "O que é dito no áudio, como está escrito.",
+    "Lo que se dice en el audio, tal como está escrito."
+  ],
+  "Where an audio given as a path is read from.": [
+    "De onde é lido um áudio dado como caminho.",
+    "De dónde se lee un audio dado como ruta."
+  ],
+  "From Time the speech: times the captions to the voice. Empty estimates them from the words' lengths.": [
+    "De Marcar o tempo da fala: sincroniza as legendas com a voz. Vazio as estima pelo tamanho das palavras.",
+    "De Medir el tiempo del habla: sincroniza los subtítulos con la voz. Vacío los estima por la longitud de las palabras."
+  ],
+  "Word timings": [
+    "Tempos das palavras",
+    "Tiempos de las palabras"
+  ],
+  "Spoken language": [
+    "Idioma falado",
+    "Idioma hablado"
   ]
 }

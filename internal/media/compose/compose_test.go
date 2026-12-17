@@ -90,3 +90,39 @@ func TestArgs(t *testing.T) {
 		t.Errorf("plain plan: %s", args)
 	}
 }
+
+func TestCaptionsTimedByWords(t *testing.T) {
+	p := Plan{Captions: true, Words: 2, Scenes: []Scene{{Audio: "/a.wav", Duration: 3, Caption: "one two three",
+		Words: []Word{{"one", 0.2, 0.5}, {"two", 1.4, 1.8}, {"three", 2.0, 2.6}}}}}
+	if err := p.Check(); err != nil {
+		t.Fatal(err)
+	}
+	a := p.ASS()
+	for _, want := range []string{
+		"Dialogue: 2,0:00:00.00,0:00:01.40,Caption,", // the first word from the scene's start to the next word
+		"Dialogue: 2,0:00:01.40,0:00:02.00,Caption,", // "two" until "three" begins
+		"Dialogue: 2,0:00:02.00,0:00:03.00,Caption,", // the last word stays until the scene ends
+	} {
+		if !strings.Contains(a, want) {
+			t.Errorf("ASS lacks %q:\n%s", want, a)
+		}
+	}
+}
+
+func TestCaptionTimes(t *testing.T) {
+	timed := []Word{{"Na", 0, 0.2}, {"conta", 0.2, 0.6}, {"trinta", 1, 1.4}, {"potes.", 1.4, 2}}
+	// Same words: one to one.
+	if at := captionTimes(strings.Fields("Na conta trinta potes."), timed, 9); at[2] != 1 || at[4] != 2 {
+		t.Errorf("one to one: %v", at)
+	}
+	// A caption written differently ("30" for "trinta") follows the timed
+	// words by position.
+	at := captionTimes(strings.Fields("Na conta 30 potes."), timed, 9)
+	if len(at) != 5 || at[0] != 0 || at[1] < 0.15 || at[1] > 0.4 || at[2] < 0.6 || at[2] > 1.2 || at[3] < at[2] || at[4] != 2 {
+		t.Errorf("by position: %v", at)
+	}
+	// Without timed words the time is shared out by length.
+	if at := captionTimes([]string{"ab", "ab"}, nil, 2); at[1] != 1 || at[2] != 2 {
+		t.Errorf("estimate: %v", at)
+	}
+}

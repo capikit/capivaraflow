@@ -32,13 +32,15 @@ func videoNode() nodes.Node {
 			{Name: "source", Label: "Scenes from", Type: nodes.TOptions, Default: "items", NoExpr: true, Options: []nodes.Option{
 				{Value: "items", Label: "Each input item is a scene (one video)"}, {Value: "list", Label: "A list of scenes per item (a video per item)"}}},
 			{Name: "scenes", Label: "Scenes", Type: nodes.TJSON, Default: "{{ $json.scenes }}", ShowIf: map[string][]string{"source": {"list"}},
-				Description: `A list of {"image","audio","caption","duration","overlays"}.`},
+				Description: `A list of {"image","audio","caption","duration","overlays","words"}; "words" are the word timings from Time the speech.`},
 			{Name: "image", Label: "Picture", Type: nodes.TString, Default: "{{ $json.image }}", ShowIf: map[string][]string{"source": {"items"}},
 				Description: "A picture from Create a picture, a path in the volume, or empty for a plain background."},
 			{Name: "audio", Label: "Audio", Type: nodes.TString, Default: "{{ $json.audio }}", ShowIf: map[string][]string{"source": {"items"}},
 				Description: "Audio from Text to speech or a path in the volume; the scene lasts as long as it."},
 			{Name: "caption", Label: "Captions text", Type: nodes.TString, Multiline: true, ShowIf: map[string][]string{"source": {"items"}},
 				Description: "What is said in the scene, shown as captions."},
+			{Name: "timing", Label: "Word timings", Type: nodes.TJSON, Default: "{{ $json.timing }}", ShowIf: map[string][]string{"source": {"items"}},
+				Description: "From Time the speech: times the captions to the voice. Empty estimates them from the words' lengths."},
 			{Name: "duration", Label: "Scene length (seconds)", Type: nodes.TNumber, ShowIf: map[string][]string{"source": {"items"}},
 				Description: "For a scene without audio."},
 			{Name: "overlays", Label: "Texts on screen", Type: nodes.TJSON, ShowIf: map[string][]string{"source": {"items"}},
@@ -65,6 +67,7 @@ func videoNode() nodes.Node {
 		AgentHints: `Renders with ffmpeg in a container of the built-in engine (the image is downloaded once). ` +
 			`source "items": every input item is a scene, in order, and one video comes out; typical chain: split the scenes into items → media.speech (audio) → media.image (image) → media.video. ` +
 			`source "list": each item holds "scenes" (a list) and gets its own video. A scene lasts as long as its audio plus "gap" (or "duration" without audio). ` +
+			`Captions are timed by word timings when a scene has them (media.align after media.speech writes them to "timing", which "items" scenes read by default; a "list" scene takes them as "words"); otherwise they are estimated from the words' lengths. ` +
 			`Overlays are texts over the scene: {"lines":["A","B"],"position":"top|center|bottom","style":"box|plain","size":"small|medium|large","reveal":true (lines appear one by one),"highlightLast":true}. ` +
 			`Output under "field" (default "video"): {"volume","path","fileName","mimeType","size","duration"}; save "path" in a table column and an app's video block (same volume) plays it.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
@@ -106,7 +109,7 @@ func videoNode() nodes.Node {
 		scenes := make([]any, len(in))
 		for i := range in {
 			s := map[string]any{}
-			for _, k := range []string{"image", "audio", "caption", "duration", "overlays"} {
+			for _, k := range []string{"image", "audio", "caption", "duration", "overlays", "timing"} {
 				v, err := c.Param(k, i)
 				if err != nil {
 					return nil, fmt.Errorf("scene %d %s: %w", i+1, k, err)
@@ -221,6 +224,46 @@ func num(v any) float64 {
 		return f
 	}
 	return 0
+}
+
+// parseWords reads word timings: the output of Time the speech
+// ({"words":[...],"duration"}), its list of words alone, or either as JSON
+// text. Nothing (or an empty text) means none.
+func parseWords(v any) ([]compose.Word, error) {
+	if s, ok := v.(string); ok {
+		if strings.TrimSpace(s) == "" {
+			return nil, nil
+		}
+		var x any
+		if err := json.Unmarshal([]byte(s), &x); err != nil {
+			return nil, fmt.Errorf("word timings: not JSON: %w", err)
+		}
+		v = x
+	}
+	if m, ok := v.(map[string]any); ok {
+		v = m["words"]
+	}
+	if v == nil {
+		return nil, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, errors.New(`word timings: expected {"words":[{"text","start","end"}]} from Time the speech`)
+	}
+	out := make([]compose.Word, 0, len(list))
+	for k, e := range list {
+		m, ok := e.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("word timings: word %d is not {text, start, end}", k+1)
+		}
+		w := compose.Word{Start: num(m["start"]), End: num(m["end"])}
+		w.Text, _ = m["text"].(string)
+		if w.End < w.Start {
+			w.End = w.Start
+		}
+		out = append(out, w)
+	}
+	return out, nil
 }
 
 func parseOverlays(v any) ([]compose.Overlay, error) {
@@ -340,6 +383,13 @@ func renderVideo(c nodes.Context, i int, scenes []any) (map[string]any, error) {
 			s.Caption = cap
 		}
 		if s.Overlays, err = parseOverlays(m["overlays"]); err != nil {
+			return nil, fmt.Errorf("scene %d %w", k+1, err)
+		}
+		timing := m["words"]
+		if timing == nil {
+			timing = m["timing"]
+		}
+		if s.Words, err = parseWords(timing); err != nil {
 			return nil, fmt.Errorf("scene %d %w", k+1, err)
 		}
 		p.Scenes = append(p.Scenes, s)

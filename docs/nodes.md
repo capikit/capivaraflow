@@ -181,6 +181,7 @@ for the workspace and writes inside it with `os.Root`, so a path cannot leave it
 |---|---|---|
 | `media.speech` | Text to speech | A text to a WAV file through a `/audio/speech` service (hosted, or a speech server run as an application of the workspace and reached by its name), or ElevenLabs; adds the length in seconds |
 | `media.image` | Create a picture | A description (plus a fixed style) to a picture with the workspace's NVIDIA or OpenAI-compatible provider (`nodes.Pictures`, implemented in `internal/llm/pictures.go`) |
+| `media.align` | Time the speech | A WAV and the text spoken in it to `{"words":[{"text","start","end"}],"duration"}`, for karaoke captions and lip sync |
 | `media.video` | Make a video | Scenes (picture, audio, captions, texts on screen) to an MP4 |
 
 How `media.video` works:
@@ -189,7 +190,17 @@ How `media.video` works:
 - Pictures and audio files from another volume, and file objects, are copied in through `Spec.Files`.
 - The typeface is Montserrat ExtraBold (SIL Open Font License, `internal/media/compose/fonts/OFL.txt`), embedded and handed to libass through `fontsdir`.
 
+- Captions are timed by a scene's word timings when it has them (`timing` for `items` scenes, read from `{{ $json.timing }}` by default; `words` in a `list` scene): one to one when the caption has the same words, otherwise by each word's position in the text. Without them the time is shared out by the words' lengths.
+
 An app's video block on the same volume plays the result.
+
+How `media.align` works (`internal/media/align`, pure Go, no models or downloads):
+- `ReadWAV` reads 16-bit PCM (mono, stereo, streamed files of unknown size) into mono samples.
+- Loudness in 20 ms windows every 10 ms, with a threshold between the recording's quiet floor and its loud peaks, finds the voiced stretches and the silences inside the speech.
+- Each written word weighs its syllables (vowel groups, with rough Portuguese, Spanish and English diphthong and hiatus rules) plus a little per letter; numbers count as the words they are read as (`SpellNumber`: "240" is "duzentos e quarenta", "doscientos cuarenta", "two hundred forty").
+- A dynamic programme decides which silences hold which word boundaries: a stretch whose speaking rate is far from the overall rate costs more, a silence left inside words costs its length, and a sentence end or comma earns a bonus for a silence. Inside a stretch words follow the voiced time. Every time stays inside the audio.
+- On a 12-second Portuguese speech the word starts are within about 0.08 s of a speech recogniser's on average.
+- `Visemes(words, lang, fps, frames, loudness)` gives one mouth shape per frame (X rest, A closed m/b/p, B teeth, C open e, D wide a, E round o, F pucker u/w, G lip on teeth f/v), each held at least two frames; quiet frames rest. `Loudness` measures each video frame from 0 to 1. Both are for steps that animate characters.
 
 ## Steps that steer the run
 

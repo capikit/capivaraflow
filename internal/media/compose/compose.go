@@ -49,8 +49,20 @@ type Scene struct {
 	// Duration in seconds: the audio's length, or the scene's own length.
 	Duration float64
 	// Caption is the spoken text, shown as captions while the audio plays.
-	Caption  string
+	Caption string
+	// Words, when given, time the captions: when each word is spoken, in
+	// seconds from the start of the scene's audio (from the media.align
+	// step). Without them the time is shared out by the words' lengths.
+	Words    []Word
 	Overlays []Overlay
+}
+
+// Word is a spoken word and when it is said, in seconds from the start of
+// its scene.
+type Word struct {
+	Text  string  `json:"text"`
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
 }
 
 // Plan is a whole video.
@@ -234,17 +246,13 @@ func (p Plan) ASS() string {
 			speak = length
 		}
 		words := strings.Fields(s.Caption)
-		weights := make([]float64, len(words))
-		sum := 0.0
-		for k, w := range words {
-			weights[k] = float64(utf8.RuneCountInString(w)) + 1
-			sum += weights[k]
+		at := captionTimes(words, s.Words, speak)
+		for k := range at {
+			at[k] = math.Min(at[k], length)
 		}
-		t := start
 		for g := 0; g < len(words); g += p.Words {
 			end := min(g+p.Words, len(words))
 			for k := g; k < end; k++ {
-				d := speak * weights[k] / sum
 				var line []string
 				for j := g; j < end; j++ {
 					w := assText(words[j])
@@ -257,16 +265,93 @@ func (p Plan) ASS() string {
 				if k == g {
 					pop = "{\\fscx112\\fscy112\\t(0,90,\\fscx100\\fscy100)}"
 				}
-				to := t + d
+				from, to := start+at[k], start+at[k+1]
+				if k == 0 {
+					from = start
+				}
 				if end == len(words) && k == end-1 {
 					to = start + length // the last words stay until the scene ends
 				}
-				ev(2, t, to, "Caption", pop+strings.Join(line, " "))
-				t += d
+				ev(2, from, to, "Caption", pop+strings.Join(line, " "))
 			}
 		}
 	}
 	return b.String()
+}
+
+// captionTimes returns when each caption word starts, in seconds from the
+// start of its scene, plus the end of the speech as a last entry. With timed
+// words it follows them: one to one when the caption has the same number of
+// words, otherwise by the position of each caption word in the text, mapped
+// onto the timed words by their letters. Without them, the speaking time is
+// shared out by the words' lengths.
+func captionTimes(words []string, timed []Word, speak float64) []float64 {
+	at := make([]float64, len(words)+1)
+	clean := timed[:0:0]
+	for _, w := range timed {
+		if w.End >= w.Start && w.Start >= 0 {
+			clean = append(clean, w)
+		}
+	}
+	if len(clean) == 0 {
+		sum := 0.0
+		for _, w := range words {
+			sum += float64(utf8.RuneCountInString(w)) + 1
+		}
+		t := 0.0
+		for k, w := range words {
+			at[k] = t
+			t += speak * (float64(utf8.RuneCountInString(w)) + 1) / sum
+		}
+		at[len(words)] = speak
+		return at
+	}
+	last := clean[len(clean)-1].End
+	if len(clean) == len(words) {
+		for k, w := range clean {
+			at[k] = w.Start
+		}
+		at[len(words)] = last
+		return monotonic(at)
+	}
+	// Character positions of both texts, from 0 to 1.
+	pos := func(ws []string) []float64 {
+		out := make([]float64, len(ws)+1)
+		for k, w := range ws {
+			out[k+1] = out[k] + float64(utf8.RuneCountInString(w)) + 1
+		}
+		for k := range out {
+			out[k] /= out[len(ws)]
+		}
+		return out
+	}
+	texts := make([]string, len(clean))
+	for k, w := range clean {
+		texts[k] = w.Text
+	}
+	cp, tp := pos(words), pos(texts)
+	for k := range words {
+		x := cp[k]
+		j := 0
+		for j+1 < len(clean) && tp[j+1] <= x {
+			j++
+		}
+		frac := 0.0
+		if d := tp[j+1] - tp[j]; d > 0 {
+			frac = math.Min((x-tp[j])/d, 1)
+		}
+		at[k] = clean[j].Start + frac*(clean[j].End-clean[j].Start)
+	}
+	at[len(words)] = last
+	return monotonic(at)
+}
+
+// monotonic keeps times from going backwards.
+func monotonic(at []float64) []float64 {
+	for k := 1; k < len(at); k++ {
+		at[k] = math.Max(at[k], at[k-1])
+	}
+	return at
 }
 
 func (p Plan) overlay(b *strings.Builder, ev func(int, float64, float64, string, string), o Overlay, start, length float64, hl string) {
