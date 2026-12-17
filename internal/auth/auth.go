@@ -59,10 +59,17 @@ func CheckPassword(encoded, password string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
+// MaxPasswordBytes caps a new password: hashing is costly on purpose, and a
+// huge password must not make it costlier.
+const MaxPasswordBytes = 256
+
 // ValidatePassword enforces a minimal password policy.
 func ValidatePassword(pw string) error {
 	if len(pw) < 8 {
 		return errors.New("password must have at least 8 characters")
+	}
+	if len(pw) > MaxPasswordBytes {
+		return errors.New("password must have at most 256 bytes")
 	}
 	return nil
 }

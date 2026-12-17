@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,7 +22,8 @@ type Anthropic struct {
 func NewAnthropic(apiKey, baseURL, defaultModel string) *Anthropic {
 	// The assistant retries with its own waits and tells the user, so the
 	// SDK's silent retries are off.
-	opts := []option.RequestOption{option.WithMaxRetries(0)}
+	// Its connections pass the outbound guard: the base URL is configurable.
+	opts := []option.RequestOption{option.WithMaxRetries(0), option.WithHTTPClient(netguard.Client(0))}
 	if apiKey != "" {
 		opts = append(opts, option.WithAPIKey(apiKey))
 	}

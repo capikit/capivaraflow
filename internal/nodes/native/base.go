@@ -4,6 +4,7 @@ package native
 
 import (
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -127,7 +128,10 @@ func Credentials() []nodes.CredentialType {
 	}
 }
 
-var httpClient = &http.Client{Timeout: 5 * time.Minute}
+// httpClient is for the integrations' own requests (Jenkins, AWX, chat
+// services...): through the outbound guard, since their addresses come from
+// connections and steps.
+var httpClient = netguard.Client(5 * time.Minute)
 
 // doJSON sends a request with an optional JSON body and decodes the reply.
 func doJSON(ctx context.Context, client *http.Client, method, url string, headers map[string]string, body any) (int, any, http.Header, error) {

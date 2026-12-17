@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,5 +61,39 @@ func TestValidate(t *testing.T) {
 	probs := Validate([]byte("prot: 1\nport: \"8000\"\ndb:\n  driver: oracle\nworkers: many\ncode_runtimes: [{id: x}]\n"))
 	if len(probs) != 3 || !probs[0].Warning || probs[0].Line != 1 || probs[1].Key != "db.driver" || probs[2].Key != "workers" {
 		t.Fatalf("problems: %+v", probs)
+	}
+}
+
+// outbound.allow takes only CIDR ranges, addresses and host names.
+func TestValidateOutboundAllow(t *testing.T) {
+	if p := Validate([]byte("outbound:\n  allow: [127.0.0.1/32, \"::1\", ollama.lan]\n  allow_private: true\n")); len(p) != 0 {
+		t.Fatalf("good entries: %v", p)
+	}
+	if p := Validate([]byte("outbound:\n  allow: [\"http://ollama:11434\"]\n")); len(p) != 1 || !strings.Contains(p[0].Message, "outbound.allow") {
+		t.Fatalf("bad entry: %v", p)
+	}
+}
+
+// secure_cookies left unset is told apart from one set to false, so the
+// server can treat public_host as HTTPS only in the first case.
+func TestSecureCookiesSet(t *testing.T) {
+	if c := Load(New()); c.SecureCookies || c.SecureCookiesSet {
+		t.Fatalf("default: %+v", c)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "capivaraflow.yaml")
+	if err := os.WriteFile(p, []byte("secure_cookies: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := New()
+	if err := ReadFile(v, p); err != nil {
+		t.Fatal(err)
+	}
+	if c := Load(v); c.SecureCookies || !c.SecureCookiesSet {
+		t.Fatalf("false in the file: %+v", c)
+	}
+	t.Setenv("CAPIVARAFLOW_SECURE_COOKIES", "true")
+	if c := Load(New()); !c.SecureCookies || !c.SecureCookiesSet {
+		t.Fatalf("true in the environment: %+v", c)
 	}
 }

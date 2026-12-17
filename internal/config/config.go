@@ -28,8 +28,12 @@ type Config struct {
 
 	Workers       int
 	SecureCookies bool
-	LogFormat     string // text | json
-	LogLevel      string
+	// SecureCookiesSet: secure_cookies was set in the file or the
+	// environment. When it was not, requests for public_host (served over
+	// HTTPS) get Secure cookies anyway.
+	SecureCookiesSet bool
+	LogFormat        string // text | json
+	LogLevel         string
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
@@ -47,6 +51,8 @@ type Config struct {
 	ImageGCInterval time.Duration
 	// VolumeUploadMaxMB is the largest file one upload writes into a volume.
 	VolumeUploadMaxMB int
+	// BuildContextMaxMB caps an uploaded build context, sent and unpacked.
+	BuildContextMaxMB int
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
@@ -89,6 +95,10 @@ type Config struct {
 	MCPEnabled bool
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For counts.
 	TrustedProxies []string
+	// OutboundAllowPrivate and OutboundAllow open private ranges and chosen
+	// addresses to outbound connections (internal/netguard).
+	OutboundAllowPrivate bool
+	OutboundAllow        []string
 	// MCPAllowedOrigins lists browser origins allowed to call /mcp.
 	MCPAllowedOrigins []string
 
@@ -202,57 +212,60 @@ func BindDBFlags(v *viper.Viper, fs *pflag.FlagSet) {
 // Load builds the Config from a viper instance.
 func Load(v *viper.Viper) *Config {
 	cfg := &Config{
-		Address:           v.GetString("address"),
-		UpdateCheck:       v.GetBool("update.check"),
-		UpdateRepository:  v.GetString("update.repository"),
-		UpdateRequestFile: v.GetString("update.request_file"),
-		UpdateAPIURL:      strings.TrimRight(v.GetString("update.api_url"), "/"),
-		UpdateDownloadURL: strings.TrimRight(v.GetString("update.download_url"), "/"),
-		Port:              v.GetString("port"),
-		DataDir:           v.GetString("data_dir"),
-		MasterKeyFile:     v.GetString("master_key_file"),
-		DBDriver:          strings.ToLower(v.GetString("db.driver")),
-		DBDSN:             v.GetString("db.dsn"),
-		Workers:           v.GetInt("workers"),
-		SecureCookies:     v.GetBool("secure_cookies"),
-		LogFormat:         v.GetString("log.format"),
-		LogLevel:          v.GetString("log.level"),
-		ExecTimeout:       v.GetDuration("exec.timeout"),
-		ExecRetentionDays: v.GetInt("exec.retention_days"),
-		DrainTimeout:      v.GetDuration("exec.drain_timeout"),
-		DockerHost:        v.GetString("docker_host"),
-		ContainerEngine:   v.GetString("container_engine"),
-		ImageGCHigh:       v.GetInt("containers.image_gc_high"),
-		ImageGCLow:        v.GetInt("containers.image_gc_low"),
-		ImageGCInterval:   v.GetDuration("containers.image_gc_interval"),
-		VolumeUploadMaxMB: v.GetInt("containers.volume_upload_max_mb"),
-		AutoMigrate:       v.GetBool("auto_migrate"),
-		DefaultLLMModel:   v.GetString("llm.default_model"),
-		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),
-		OpenAIAPIKey:      v.GetString("llm.openai_api_key"),
-		OpenAIBaseURL:     v.GetString("llm.openai_base_url"),
-		OllamaBaseURL:     strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
-		NvidiaAPIKey:      v.GetString("llm.nvidia_api_key"),
-		File:              v.ConfigFileUsed(),
-		TLSCertFile:       v.GetString("tls.cert_file"),
-		TLSKeyFile:        v.GetString("tls.key_file"),
-		HTTPAddr:          strings.TrimSpace(v.GetString("http_addr")),
-		HTTPSAddr:         strings.TrimSpace(v.GetString("https_addr")),
-		PublicHost:        strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v.GetString("public_host"))), "."),
-		ACMEEnabled:       v.GetBool("acme.enabled"),
-		ACMEEmail:         strings.TrimSpace(v.GetString("acme.email")),
-		ACMEDirectory:     strings.TrimSpace(v.GetString("acme.directory")),
-		MCPEnabled:        v.GetBool("mcp.enabled"),
-		TrustedProxies:    list(v.GetStringSlice("trusted_proxies")),
-		MCPAllowedOrigins: list(v.GetStringSlice("mcp.allowed_origins")),
-		BackupSchedule:    strings.TrimSpace(v.GetString("backup.schedule")),
-		ManifestsDir:      strings.TrimSpace(v.GetString("manifests.dir")),
-		CtlFile:           v.GetBool("ctl_file"),
-		LegalOperator:     strings.TrimSpace(v.GetString("legal.operator")),
-		LegalContact:      strings.TrimSpace(v.GetString("legal.contact")),
-		BackupKeep:        v.GetInt("backup.keep"),
-		BackupDir:         strings.TrimSpace(v.GetString("backup.dir")),
-		BackupVolumes:     v.GetBool("backup.volumes"),
+		Address:              v.GetString("address"),
+		UpdateCheck:          v.GetBool("update.check"),
+		UpdateRepository:     v.GetString("update.repository"),
+		UpdateRequestFile:    v.GetString("update.request_file"),
+		UpdateAPIURL:         strings.TrimRight(v.GetString("update.api_url"), "/"),
+		UpdateDownloadURL:    strings.TrimRight(v.GetString("update.download_url"), "/"),
+		Port:                 v.GetString("port"),
+		DataDir:              v.GetString("data_dir"),
+		MasterKeyFile:        v.GetString("master_key_file"),
+		DBDriver:             strings.ToLower(v.GetString("db.driver")),
+		DBDSN:                v.GetString("db.dsn"),
+		Workers:              v.GetInt("workers"),
+		SecureCookies:        v.GetBool("secure_cookies"),
+		LogFormat:            v.GetString("log.format"),
+		LogLevel:             v.GetString("log.level"),
+		ExecTimeout:          v.GetDuration("exec.timeout"),
+		ExecRetentionDays:    v.GetInt("exec.retention_days"),
+		DrainTimeout:         v.GetDuration("exec.drain_timeout"),
+		DockerHost:           v.GetString("docker_host"),
+		ContainerEngine:      v.GetString("container_engine"),
+		ImageGCHigh:          v.GetInt("containers.image_gc_high"),
+		ImageGCLow:           v.GetInt("containers.image_gc_low"),
+		ImageGCInterval:      v.GetDuration("containers.image_gc_interval"),
+		VolumeUploadMaxMB:    v.GetInt("containers.volume_upload_max_mb"),
+		AutoMigrate:          v.GetBool("auto_migrate"),
+		DefaultLLMModel:      v.GetString("llm.default_model"),
+		AnthropicAPIKey:      v.GetString("llm.anthropic_api_key"),
+		OpenAIAPIKey:         v.GetString("llm.openai_api_key"),
+		OpenAIBaseURL:        v.GetString("llm.openai_base_url"),
+		OllamaBaseURL:        strings.TrimRight(v.GetString("llm.ollama_base_url"), "/"),
+		NvidiaAPIKey:         v.GetString("llm.nvidia_api_key"),
+		File:                 v.ConfigFileUsed(),
+		TLSCertFile:          v.GetString("tls.cert_file"),
+		TLSKeyFile:           v.GetString("tls.key_file"),
+		HTTPAddr:             strings.TrimSpace(v.GetString("http_addr")),
+		HTTPSAddr:            strings.TrimSpace(v.GetString("https_addr")),
+		PublicHost:           strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v.GetString("public_host"))), "."),
+		ACMEEnabled:          v.GetBool("acme.enabled"),
+		ACMEEmail:            strings.TrimSpace(v.GetString("acme.email")),
+		ACMEDirectory:        strings.TrimSpace(v.GetString("acme.directory")),
+		MCPEnabled:           v.GetBool("mcp.enabled"),
+		TrustedProxies:       list(v.GetStringSlice("trusted_proxies")),
+		MCPAllowedOrigins:    list(v.GetStringSlice("mcp.allowed_origins")),
+		OutboundAllowPrivate: v.GetBool("outbound.allow_private"),
+		OutboundAllow:        list(v.GetStringSlice("outbound.allow")),
+		BackupSchedule:       strings.TrimSpace(v.GetString("backup.schedule")),
+		ManifestsDir:         strings.TrimSpace(v.GetString("manifests.dir")),
+		CtlFile:              v.GetBool("ctl_file"),
+		LegalOperator:        strings.TrimSpace(v.GetString("legal.operator")),
+		LegalContact:         strings.TrimSpace(v.GetString("legal.contact")),
+		BackupKeep:           v.GetInt("backup.keep"),
+		BackupDir:            strings.TrimSpace(v.GetString("backup.dir")),
+		BackupVolumes:        v.GetBool("backup.volumes"),
+		BuildContextMaxMB:    v.GetInt("containers.build_context_max_mb"),
 	}
 	switch strings.ToLower(cfg.ManifestsDir) {
 	case "":
@@ -270,6 +283,8 @@ func Load(v *viper.Viper) *Config {
 		cfg.CodeRuntimesErr = err
 	}
 	cfg.AllowedEnvVars = list(v.GetStringSlice("allowed_env"))
+	_, inEnv := os.LookupEnv("CAPIVARAFLOW_SECURE_COOKIES")
+	cfg.SecureCookiesSet = v.InConfig("secure_cookies") || inEnv
 	if cfg.TLSCertFile != "" {
 		cfg.SecureCookies = true
 	}

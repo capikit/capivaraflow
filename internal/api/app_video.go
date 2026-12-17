@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -195,8 +196,33 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.URL.Query().Get("download") == "1" && propBool(b.Props, "download") {
+	ctype, inline := playable(fi.Name())
+	w.Header().Set("Content-Type", ctype)
+	if !inline || (r.URL.Query().Get("download") == "1" && propBool(b.Props, "download")) {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": safeFileName(fi.Name())}))
 	}
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+}
+
+// playableTypes are the files a video block shows in the page: audio, video
+// and raster pictures. The type comes from this list, never from the
+// system's table or the file's bytes.
+var playableTypes = map[string]string{
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg",
+	".mov": "video/quicktime", ".mkv": "video/x-matroska",
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
+	".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif",
+}
+
+// playable gives the type to serve a file with and whether it may be shown
+// inline. Anything else (HTML, SVG, scripts, documents) goes as an
+// attachment of type application/octet-stream, so a file a job wrote in a
+// volume never renders on capivaraflow's own origin.
+func playable(name string) (ctype string, inline bool) {
+	if t, ok := playableTypes[strings.ToLower(filepath.Ext(name))]; ok {
+		return t, true
+	}
+	return "application/octet-stream", false
 }

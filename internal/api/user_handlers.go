@@ -159,7 +159,7 @@ func (s *Server) setUserPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("password", err.Error()))
 		return
 	}
-	h, err := auth.HashPassword(in.Password)
+	h, err := s.hashPassword(r.Context(), in.Password)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -178,13 +178,14 @@ func (s *Server) setUserPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// signOutUser ends every session of an account.
+// signOutUser ends every session of an account and revokes its API keys:
+// "sign out everywhere" leaves nothing that still acts as the account.
 func (s *Server) signOutUser(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.account(w, r)
 	if !ok {
 		return
 	}
-	if err := s.Store.DeleteSessions(r.Context(), u.ID); err != nil {
+	if err := s.Store.SignOutEverywhere(r.Context(), u.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}

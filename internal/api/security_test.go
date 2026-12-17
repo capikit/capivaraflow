@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,8 +14,9 @@ func TestRealIP(t *testing.T) {
 	seen := ""
 	h := s.realIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = clientIP(r) }))
 	for _, c := range []struct{ peer, xff, want string }{
-		{"203.0.113.9:1234", "1.2.3.4", "203.0.113.9"},    // a stranger's header is ignored
-		{"127.0.0.1:1234", "1.2.3.4", "1.2.3.4"},          // a proxy on this machine
+		{"203.0.113.9:1234", "1.2.3.4", "203.0.113.9"}, // a stranger's header is ignored
+		{"127.0.0.1:1234", "1.2.3.4", "127.0.0.1"},     // loopback is not a proxy unless listed
+		{"[::1]:1234", "1.2.3.4", "::1"},
 		{"10.1.1.1:1234", "6.6.6.6, 1.2.3.4", "1.2.3.4"},  // what the client claimed comes first and is not believed
 		{"10.1.1.1:1234", "1.2.3.4, 10.2.2.2", "1.2.3.4"}, // a chain of trusted proxies
 		{"127.0.0.1:1234", "not-an-ip", "127.0.0.1"},
@@ -29,6 +31,38 @@ func TestRealIP(t *testing.T) {
 		if seen != c.want {
 			t.Errorf("peer %s, header %q: got %s, want %s", c.peer, c.xff, seen, c.want)
 		}
+	}
+}
+
+// Loopback is trusted as a proxy only when trusted_proxies lists it: a
+// workflow or any program on the server could otherwise forge the address.
+func TestTrustedPeer(t *testing.T) {
+	plain := &Server{trusted: parseProxies([]string{"203.0.113.0/24"}, nil)}
+	for _, ip := range []string{"127.0.0.1", "127.9.9.9", "::1", "::ffff:127.0.0.1", "10.0.0.1"} {
+		if plain.trustedPeer(net.ParseIP(ip)) {
+			t.Errorf("%s trusted without being listed", ip)
+		}
+	}
+	if !plain.trustedPeer(net.ParseIP("203.0.113.7")) || plain.trustedPeer(nil) {
+		t.Error("listed range")
+	}
+	local := &Server{trusted: parseProxies([]string{"127.0.0.1", "::1"}, nil)}
+	for _, ip := range []string{"127.0.0.1", "::1", "::ffff:127.0.0.1"} {
+		if !local.trustedPeer(net.ParseIP(ip)) {
+			t.Errorf("%s listed but not trusted", ip)
+		}
+	}
+	if local.trustedPeer(net.ParseIP("127.0.0.2")) {
+		t.Error("only the listed address")
+	}
+	seen := ""
+	h := local.realIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = clientIP(r) }))
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr, seen = "127.0.0.1:1234", ""
+	r.Header.Set("X-Forwarded-For", "1.2.3.4")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if seen != "1.2.3.4" {
+		t.Fatalf("a listed local proxy: got %s", seen)
 	}
 }
 

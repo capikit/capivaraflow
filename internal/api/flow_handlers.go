@@ -147,7 +147,8 @@ func (s *Server) sendForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"executionId": ex.ID, "afterSubmit": form.AfterSubmit, "message": form.Message}
-	if form.AfterSubmit == "redirect" && form.RedirectURL != "" {
+	// The page goes there on capivaraflow's origin: only http(s) or a path.
+	if form.AfterSubmit == "redirect" && safeRedirect(form.RedirectURL) {
 		out["redirectUrl"] = form.RedirectURL
 	}
 	writeJSON(w, http.StatusOK, out)

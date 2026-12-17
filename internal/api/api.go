@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"strings"
@@ -51,8 +52,12 @@ type Deps struct {
 	Vault         *crypto.Vault
 	Log           *slog.Logger
 	SecureCookies bool
-	Version       string
-	SPA           http.Handler
+	// SecureHost: requests for this host (public_host, served over HTTPS)
+	// are treated as HTTPS, for cookies and HSTS, even when secure_cookies is
+	// off; set only when secure_cookies was not set explicitly.
+	SecureHost string
+	Version    string
+	SPA        http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
 	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).
@@ -128,6 +133,7 @@ const (
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	r.Use(s.transportSecurity) // before realIP: it needs the connection's peer
 	r.Use(s.realIP)
 	r.Use(s.requestLogger)
 	r.Use(middleware.Recoverer)
@@ -217,6 +223,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/credential-types", s.credentialTypes)
 			r.Get("/workspaces", s.listWorkspaces)
 			r.Post("/workspaces", s.createWorkspace)
+			// Outside the workspace's own routes: instance administrators
+			// set quotas of workspaces they are not members of.
+			r.Get("/workspaces/{ws}/quota", s.getQuota)
+			r.Put("/workspaces/{ws}/quota", s.personOrOwnKey(s.setQuota))
 
 			r.Route("/workspaces/{ws}", func(r chi.Router) {
 				r.Use(s.workspace)
@@ -224,8 +234,6 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/members", s.need(domain.ActManageMembers, s.addMember))
 				r.Patch("/members/{userId}", s.need(domain.ActManageMembers, s.updateMember))
 				r.Delete("/members/{userId}", s.need(domain.ActManageMembers, s.removeMember))
-				r.Get("/quota", s.need(domain.ActView, s.getQuota))
-				r.Put("/quota", s.signedIn(s.setQuota))
 
 				r.Get("/projects", s.need(domain.ActView, s.listProjects))
 				r.Post("/projects", s.need(domain.ActEdit, s.createProject))
@@ -659,12 +667,17 @@ func parseProxies(list []string, log *slog.Logger) []*net.IPNet {
 	return out
 }
 
+// trustedPeer reports whether ip is a reverse proxy listed in
+// trusted_proxies. Loopback is not trusted on its own: anything on this
+// machine (a workflow's HTTP step, before the outbound guard, or any local
+// program) could then forge X-Forwarded-For and dodge the per-address rate
+// limits. A proxy on this machine is listed like any other (127.0.0.1, ::1).
 func (s *Server) trustedPeer(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
-	if ip.IsLoopback() {
-		return true // a reverse proxy on this machine
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
 	}
 	for _, n := range s.trusted {
 		if n.Contains(ip) {
@@ -749,6 +762,15 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if r.Header.Get("Authorization") == "" && !jsonBody(r) {
+		// Without a key the caller may be a browser, and a page of another
+		// site can post a form (text/plain, urlencoded) or a typeless body
+		// with the visitor's cookies: on /auth/login that signs them in to
+		// the attacker's account (login CSRF). Only JSON is read, which a
+		// cross-site page cannot send without the browser asking first.
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send the body as JSON (Content-Type: application/json)")
+		return false
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(v); err != nil {
@@ -756,4 +778,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// jsonBody reports whether the request says its body is JSON
+// (application/json, with or without parameters such as charset).
+func jsonBody(r *http.Request) bool {
+	t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && t == "application/json"
 }

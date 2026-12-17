@@ -74,6 +74,7 @@ func TestConfigSecretsNeverInClear(t *testing.T) {
 		}
 		req, _ := http.NewRequest(method, srv.URL+"/ws/ws"+path, rd)
 		req.Header.Set("X-Test-Role", role)
+		req.Header.Set("Content-Type", "application/json")
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

@@ -134,7 +134,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `auth login [SERVER]`, `auth logout` | connect (below), forget the saved login | `POST /cli-auth` |
 | `auth whoami` (also `status`) | server, account and workspace of this login | `GET /auth/me` |
 | `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
-| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
+| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace projects`, `workspace projects show NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
@@ -144,7 +144,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
 | `admin users` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
 | `admin users show EMAIL`, `admin users edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
-| `admin users disable\|enable EMAIL`, `admin users signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session | `PATCH /users/{id}`, `POST /users/{id}/signout` |
+| `admin users disable\|enable EMAIL`, `admin users signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
 | `admin invites`, `admin invites delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
 | `admin update`, `admin update --install` | the release the server runs and the latest one; `--install` has the server back up, install the latest release and restart, and waits for it to answer (`--timeout`); an administrator's key that is not read-only. `capi server update` is for the binary on this machine | `GET`/`POST /update` |
 | `admin backups`, `admin backups create\|download NAME\|delete NAME`, `admin backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi server restore FILE` | `/backups` |
@@ -408,7 +408,7 @@ networks, with the login of `capi` and only through the REST API
 | `infra apps shell NAME [-- CMD...]` | a terminal in a running copy of the application (bash where the image has it, else sh): keys as typed, the window's size, the exit code; `-u USER`, `--copy CONTAINER`; audited, closed after 30 minutes idle (`GET /containers/{id}/shell`, a WebSocket) |
 | `infra images` | the images this workspace may use (administrators: all) |
 | `infra images pull IMAGE` | download an image |
-| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
+| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds. The context may weigh up to `containers.build_context_max_mb` (1024 MB), sent and unpacked |
 | `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
 | `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |

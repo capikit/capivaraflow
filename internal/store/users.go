@@ -114,6 +114,19 @@ func (s *Store) DeleteSessions(ctx context.Context, userID string) error {
 	return err
 }
 
+// SignOutEverywhere ends every session of a user and revokes every API key
+// of theirs, in one transaction: whoever stole a session or a key (one
+// minted through cli-auth too) is out.
+func (s *Store) SignOutEverywhere(ctx context.Context, userID string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ?", userID).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewDelete().Model((*apiKeyRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
+		return err
+	})
+}
+
 // --- sessions -------------------------------------------------------------
 
 // CreateSession stores a session by token hash.

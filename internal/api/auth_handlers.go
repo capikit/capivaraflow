@@ -33,6 +33,35 @@ type credentialsInput struct {
 	Locale    string `json:"locale"`
 }
 
+// hashPasswordFunc is the password hasher; tests replace it to count calls.
+var hashPasswordFunc = auth.HashPassword
+
+// hashPassword hashes a new password under the same semaphore as sign-in
+// checks: argon2id takes memory on purpose, so only a few run at once.
+func (s *Server) hashPassword(ctx context.Context, pw string) (string, error) {
+	select {
+	case s.hashing <- struct{}{}:
+		defer func() { <-s.hashing }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	return hashPasswordFunc(pw)
+}
+
+// checkPassword compares a password with a stored hash under the hashing
+// semaphore.
+func (s *Server) checkPassword(ctx context.Context, hash, pw string) bool {
+	select {
+	case s.hashing <- struct{}{}:
+		defer func() { <-s.hashing }()
+	case <-ctx.Done():
+		return false
+	}
+	return auth.CheckPassword(hash, pw)
+}
+
+// validateAccount checks a new account's fields; the password's length is
+// capped (auth.MaxPasswordBytes) before anything hashes it.
 func validateAccount(in credentialsInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return domain.Invalid("name", "required")
@@ -51,11 +80,20 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	// Setup is done once: refuse before the costly hash, so a flood of
+	// anonymous requests costs nothing. Bootstrap checks again for a race.
+	if n, err := s.Store.CountUsers(r.Context()); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if n > 0 {
+		writeError(w, http.StatusConflict, "already_setup", "setup was already completed; sign in instead")
+		return
+	}
 	if err := validateAccount(in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	hash, err := auth.HashPassword(in.Password)
+	hash, err := s.hashPassword(r.Context(), in.Password)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -88,7 +126,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID str
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", Expires: exp, HttpOnly: true,
-		Secure: s.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode})
+		Secure: s.secureRequest(r), SameSite: http.SameSiteLaxMode})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +182,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.Store.DeleteSession(r.Context(), auth.HashToken(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secureRequest(r), SameSite: http.SameSiteLaxMode})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -195,15 +233,22 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		u.Welcomed = *in.Welcomed
 	}
 	if in.NewPassword != "" {
-		if !auth.CheckPassword(u.PasswordHash, in.CurrentPassword) {
-			s.fail(w, r, domain.Invalid("currentPassword", "wrong password"))
-			return
-		}
 		if err := auth.ValidatePassword(in.NewPassword); err != nil {
 			s.fail(w, r, domain.Invalid("newPassword", err.Error()))
 			return
 		}
-		h, err := auth.HashPassword(in.NewPassword)
+		// Guessing the current password with a stolen session is slowed
+		// down like signing in: the same per-account limit, by user id.
+		if !s.loginUser.allow("me|" + u.ID) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many password attempts; wait a minute and try again")
+			return
+		}
+		if len(in.CurrentPassword) > 1024 || !s.checkPassword(r.Context(), u.PasswordHash, in.CurrentPassword) {
+			s.fail(w, r, domain.Invalid("currentPassword", "wrong password"))
+			return
+		}
+		h, err := s.hashPassword(r.Context(), in.NewPassword)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -314,7 +359,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	hash, err := auth.HashPassword(in.Password)
+	hash, err := s.hashPassword(r.Context(), in.Password)
 	if err != nil {
 		s.fail(w, r, err)
 		return

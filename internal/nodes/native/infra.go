@@ -2,6 +2,7 @@ package native
 
 import (
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -125,8 +126,7 @@ func dialSSH(ctx context.Context, cred map[string]any, host string) (*ssh.Client
 		}
 	}
 	cfg := &ssh.ClientConfig{User: credString(cred, "username"), Auth: auths, HostKeyCallback: hostKeyCb, Timeout: 15 * time.Second}
-	d := net.Dialer{Timeout: 15 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	conn, err := netguard.DialTimeout(15*time.Second)(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, host, fmt.Errorf("connect to %s: %w", host, err)
 	}
@@ -310,7 +310,9 @@ func awxLaunch() nodes.Node {
 		base := strings.TrimRight(credString(cred, "url"), "/")
 		client := httpClient
 		if b, _ := strconv.ParseBool(credString(cred, "insecure")); b {
-			client = &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // user opt-in
+			tr := netguard.Transport()
+			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // user opt-in
+			client = &http.Client{Timeout: 5 * time.Minute, Transport: tr}
 		}
 		auth := map[string]string{"Authorization": "Bearer " + credString(cred, "token")}
 		wait, _ := c.Bool("wait", 0)

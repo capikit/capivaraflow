@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"capivaraflow/internal/netguard"
 	"capivaraflow/internal/userdata"
 	"context"
 	"errors"
@@ -320,7 +321,7 @@ func (c *nodeContext) Docker() (*docker.Client, error) {
 	} else if typ == "dockerHost" {
 		host, _ = data["host"].(string)
 	}
-	cli, err := docker.New(host)
+	cli, err := docker.NewGuarded(host)
 	if err != nil {
 		return nil, fmt.Errorf("docker connection: %w", err)
 	}
@@ -331,7 +332,9 @@ func (c *nodeContext) WorkflowID() string { return c.ex.WorkflowID }
 
 // Dial reaches an application of the workspace by its name, through the
 // orchestrator (the server itself is not in the containers' network, where
-// that name resolves), and any other host directly.
+// that name resolves), and any other host directly through the outbound
+// guard (internal/netguard): loopback, metadata and private addresses are
+// refused unless the server configuration opens them.
 func (c *nodeContext) Dial(ctx context.Context, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -348,7 +351,7 @@ func (c *nodeContext) Dial(ctx context.Context, addr string) (net.Conn, error) {
 			return d.DialService(ctx, c.ex.WorkspaceID, host, n)
 		}
 	}
-	return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", addr)
+	return netguard.DialTimeout(15*time.Second)(ctx, "tcp", addr)
 }
 
 // appName reports whether host could be an application's name: a single

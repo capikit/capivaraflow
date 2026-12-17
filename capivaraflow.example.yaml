@@ -26,7 +26,7 @@ data_dir: data
 master_key_file: ""
 # workflow steps run at the same time
 workers: 8
-# mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy
+# mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP
 secure_cookies: false
 # apply database migrations on start
 auto_migrate: true
@@ -38,7 +38,7 @@ container_engine: auto
 allowed_env: []
 # write data_dir/ctl.yaml, an administrator's API key for capi on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings
 ctl_file: true
-# addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored
+# addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed; everyone else's is ignored. A proxy on this machine counts only when listed (127.0.0.1, ::1)
 trusted_proxies: []
 
 # HTTPS. With a certificate and key capivaraflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies
@@ -81,6 +81,8 @@ containers:
   image_gc_interval: 5m
   # largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB
   volume_upload_max_mb: 512
+  # largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB
+  build_context_max_mb: 1024
 
 # Workflow executions
 exec:
@@ -101,7 +103,7 @@ llm:
   openai_api_key: ""
   # any OpenAI-compatible endpoint
   openai_base_url: https://api.openai.com/v1
-  # e.g. http://localhost:11434
+  # e.g. http://localhost:11434 (loopback must then be in outbound.allow, e.g. [127.0.0.1/32])
   ollama_base_url: ""
   # or NVIDIA_API_KEY (build.nvidia.com)
   nvidia_api_key: ""
@@ -135,6 +137,13 @@ legal:
   operator: ""
   # where users write about their data or the terms: an e-mail address or a page
   contact: ""
+
+# Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md
+outbound:
+  # let outbound connections reach private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10): servers on the LAN
+  allow_private: false
+  # CIDR ranges, addresses or host names always allowed, even loopback, e.g. [127.0.0.1/32] for a model server on this machine or [192.168.1.20] for a LAN Jenkins
+  allow: []
 
 # New releases, looked up on GitHub twice a day; an administrator approves each update in Settings
 update:

@@ -389,10 +389,12 @@
 								id="me-new"
 								type="password"
 								autocomplete="new-password"
+								maxlength={256}
 								bind:value={profile.newPassword}
 							/>
 						</Field.Field>
 					</div>
+					<Field.Description>{t('profile.password.keys')}</Field.Description>
 					<div><Button type="submit">{t('Save')}</Button></div>
 				</Field.Group>
 			</form>

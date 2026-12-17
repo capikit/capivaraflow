@@ -1,6 +1,7 @@
 package native
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
@@ -161,11 +162,13 @@ func sendMail(ctx context.Context, cred map[string]any, to []string, subject, te
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	var conn net.Conn
 	var err error
-	d := net.Dialer{Timeout: 20 * time.Second}
-	if credString(cred, "security") == "tls" {
-		conn, err = tls.DialWithDialer(&d, "tcp", addr, &tls.Config{ServerName: host})
-	} else {
-		conn, err = d.DialContext(ctx, "tcp", addr)
+	conn, err = netguard.DialTimeout(20*time.Second)(ctx, "tcp", addr)
+	if err == nil && credString(cred, "security") == "tls" {
+		tc := tls.Client(conn, &tls.Config{ServerName: host})
+		if err = tc.HandshakeContext(ctx); err != nil {
+			conn.Close()
+		}
+		conn = tc
 	}
 	if err != nil {
 		return err

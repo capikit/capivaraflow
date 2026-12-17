@@ -113,7 +113,13 @@ func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, do
 		writeError(w, http.StatusForbidden, "csrf", "missing X-Requested-With header")
 		return a, domain.User{}, false
 	}
-	user, signed := s.optionalUser(r)
+	user, signed, readOnly := s.optionalUser(r)
+	if readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// A read-only key never writes, through app routes either (rows,
+		// forms and buttons), whatever the app's access.
+		writeError(w, http.StatusForbidden, "read_only", "this API key is read-only")
+		return a, domain.User{}, false
+	}
 	if a.Access == domain.AppPublic {
 		return a, user, true
 	}
@@ -148,16 +154,20 @@ func (s *Server) openApp(w http.ResponseWriter, r *http.Request) (domain.App, do
 }
 
 // optionalUser identifies the caller by session cookie or API key, if any.
-func (s *Server) optionalUser(r *http.Request) (domain.User, bool) {
+// readOnly reports a read-only API key, which may only read.
+func (s *Server) optionalUser(r *http.Request) (u domain.User, signed, readOnly bool) {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		u, k, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
-		return u, err == nil && k.Allows("api")
+		if err != nil {
+			return domain.User{}, false, false
+		}
+		return u, k.Allows("api"), k.ReadOnly
 	}
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		u, err := s.Store.SessionUser(r.Context(), auth.HashToken(c.Value))
-		return u, err == nil
+		return u, err == nil, false
 	}
-	return domain.User{}, false
+	return domain.User{}, false, false
 }
 
 // publicApp is what the page needs to draw an app.
@@ -838,6 +848,6 @@ func (s *Server) enterApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: appLinkCookie(a.ID), Value: in.Key, Path: "/", MaxAge: 365 * 24 * 3600, HttpOnly: true,
-		Secure: s.SecureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode})
+		Secure: s.secureRequest(r), SameSite: http.SameSiteLaxMode})
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -110,7 +110,10 @@ useless for reading secrets without it, and restoring one needs the same key the
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
 administrators can list, make, download or delete them, and each action is audited
 (`instance.backup.*`). Keep a copy on another disk or machine (`backup.dir`), and keep
-the master key somewhere else.
+the master key somewhere else. The offline restore (`capi server restore`) writes every
+entry through an `os.Root` of the data directory or of each volume: links in the archive
+are recreated as they were (a volume's links point inside its container), but no entry is
+written through a link that leads outside those folders.
 
 ## Authentication
 
@@ -126,7 +129,9 @@ Authentication is in [`internal/auth`](../internal/auth):
   not read-only (`capi admin update --install`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
-- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
+- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
+  it also counts as on for requests to `public_host`, and a trusted proxy's
+  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
 - Terminal sign-in (`capi auth login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
@@ -138,6 +143,12 @@ Authentication is in [`internal/auth`](../internal/auth):
   k3s.yaml: anyone who can read it acts as that administrator. It is `0600` in the
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
+- JSON bodies are read only when the request says `Content-Type: application/json`
+  (a `charset` parameter is fine), unless it carries an `Authorization` header (a key,
+  which a page of another site cannot send). Otherwise the answer is 415. Without this,
+  a page of another site could post a form to `/auth/login` with the visitor's browser
+  and sign them in to the attacker's account (login CSRF). Webhooks, hosted forms, file
+  uploads and CSV imports read their own body types and are not affected.
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `capi server users create`.
 
@@ -149,14 +160,44 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   minute), answered with 429. At most four password checks run at once: argon2id takes
   19 MB each on purpose, so a flood of sign-ins cannot exhaust memory. Failed attempts on
   an existing account are in the audit log (`auth.login.failed`).
+- **Hashing a new password** (setup, invites, accounts made by an administrator, a new
+  password given by one, a password change) runs under the same limit of four at once.
+  New passwords are at most 256 bytes (`auth.MaxPasswordBytes`), refused with 400 before
+  anything hashes them. `POST /setup` counts the accounts first and answers 409 at once
+  when one exists, and accepting an invite checks the link before hashing, so anonymous
+  floods of either cost no hashing.
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
-  from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
-  else's header is ignored, so it cannot dodge rate limits or forge the audit log.
-- **Changing the password** signs the account out everywhere else.
+  from a reverse proxy listed in `trusted_proxies`; anyone else's header is ignored, so it
+  cannot dodge rate limits or forge the audit log. Loopback is not trusted on its own: a
+  reverse proxy on the same machine must be listed (`trusted_proxies: [127.0.0.1, ::1]`).
+- **Checking the current password** in `PATCH /auth/me` (changing the password) counts
+  against the same per-account limit as signing in (10 a minute, keyed by the user id),
+  answered with 429, so a stolen session cannot guess it quickly.
+- **Changing the password** signs the account out everywhere else. API keys keep
+  working (the profile form says so, next to the API keys to revoke).
+- **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,
+  `capi admin users signout`) ends every session of the account **and revokes all its
+  API keys**, in one transaction, so a stolen session or key (one minted through
+  terminal sign-in too) stops at once. The confirmation says the keys go too. If the
+  account holds the key of `data_dir/ctl.yaml`, that file works again after the next
+  start, which writes a new key.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
   a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
   signed-in person who opens it.
+- **Headers of a workflow's answer** (`internal/api/answer_headers.go`): a webhook
+  answer is served on capivaraflow's own origin, so it never sets `Set-Cookie`,
+  `Set-Cookie2`, `Content-Security-Policy*`, `Strict-Transport-Security`,
+  `X-Frame-Options`, `X-Content-Type-Options`, `Access-Control-*`, `Clear-Site-Data`,
+  `Refresh` or hop-by-hop headers (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `TE`,
+  `Trailer`, `Upgrade`, `Proxy-*`); names are compared without case. capivaraflow's own
+  security headers are written after the workflow's, so they always win. A `Location`
+  must be a relative path or an absolute `http(s)://` address: other schemes
+  (`javascript:`, `data:`…), `//host`, `/\host`, backslashes, spaces and control
+  characters are dropped. A hosted form's "go to an address" follows the same rule.
+- **After signing in**, the page goes to its `?next=` only when that is a path of the same
+  site: `//host`, `/\host`, full addresses and anything the browser would read as
+  another origin send the person to `/` instead (no open redirect from the sign-in page).
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
@@ -169,11 +210,28 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- **CSV downloads** (a table's export, the audit log) put a `'` before text that starts
+  with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet shows it as text
+  instead of running it as a formula (rows can come from visitors of public forms).
+  Numbers are written as they are, and importing the file back removes the `'`. The
+  `core.csv` step writes what the workflow gives it, unchanged.
+- **Files of a video block** (from a volume) are shown in the page only when they are
+  audio, video or raster pictures (PNG, JPEG, GIF, WebP, AVIF), with a type from
+  capivaraflow's own list; anything else, HTML and SVG included, comes as an attachment
+  of type `application/octet-stream`, always with `nosniff`, so a file a job wrote never
+  renders on capivaraflow's address.
+- **Read-only API keys** only read through apps too: every app action that is not a
+  `GET` (rows, forms, buttons) answers 403 to a read-only key, whatever the app's access.
 - **Git triggers** (`trigger.git`, `internal/gitevent`) always need a secret and refuse a
   request that does not prove it the host's way: an HMAC-SHA256 of the body for GitHub,
   Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
+- **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
+  max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
+  capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
+  trust as `X-Forwarded-For`; anyone else's header is ignored), or with `secure_cookies`
+  on. Never on plain HTTP, so an install reached only over HTTP is not locked out.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
   `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
@@ -183,10 +241,77 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 
-Known limits, by design: workflows and code steps of a member can reach whatever the
-server can reach on its network (it is an automation tool), and members with edit rights
-in a workspace run containers there. Give edit rights to people you trust, and keep
+Known limits, by design: workflows and code steps of a member can reach the internet (it
+is an automation tool), and members with edit rights in a workspace run containers there.
+The server's own addresses and its network are closed to them by the outbound guard
+below, unless the administrator opens them. Give edit rights to people you trust, and keep
 capivaraflow's port behind your firewall unless you mean to publish it.
+
+## Outbound connections (SSRF guard)
+
+Every connection that a workspace member, a workflow or the assistant can point at an
+address goes through one guarded dialer (`internal/netguard`). It checks the **resolved**
+address on the socket, at connect time, so a name that resolves to a refused address, a
+DNS answer that changes between two lookups and every redirect hop are all covered.
+
+| Destination | Default | Opened by |
+|---|---|---|
+| Loopback (127.0.0.0/8, ::1), unspecified (0.0.0.0/8, ::), link-local (169.254.0.0/16 with the cloud metadata address 169.254.169.254, fe80::/10), multicast and broadcast, also as IPv4-mapped IPv6 (::ffff:127.0.0.1) | refused | `outbound.allow` only |
+| Private ranges: 10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10 | refused | `outbound.allow_private: true` or `outbound.allow` |
+| Everything else (the internet) | allowed | |
+
+- `outbound.allow_private` (bool, default `false`): opens the private ranges, for servers
+  on the LAN (Jenkins, AWX, Docker hosts, SSH, databases, a model server).
+- `outbound.allow` (list, default `[]`): CIDR ranges, single addresses or host names that
+  are always allowed, whatever range they are in. A host name allows connections made to
+  it and to the addresses it resolves to. Entries that are none of these stop the server
+  from starting (`capi server config validate` reports them).
+
+```yaml
+outbound:
+  allow_private: false
+  allow: [127.0.0.1/32, 192.168.1.20, jenkins.lan]
+```
+
+What goes through the guard: the HTTP Request step (any host that is not the name of an
+application of the workspace, which still goes over the private network), the
+assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
+OpenAI-compatible, Ollama, NVIDIA, their base URLs and the pictures they return), text to
+speech, node modules' HTTP steps and module downloads, the integrations' own requests
+(Jenkins, AWX, chat services), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
+MongoDB and Redis connections, Docker host connections over `tcp://` and image pulls from
+registries. There is no exemption for the system workspace.
+
+Guarded clients ignore `HTTP_PROXY`/`HTTPS_PROXY`: a proxy would make the connection on
+capivaraflow's behalf, past the check. A refusal names the key that opens it, e.g.
+`outbound connection to localhost (127.0.0.1) is blocked: loopback addresses are refused
+(add it to outbound.allow in the server configuration to allow it)`.
+
+Not guarded, on purpose: what the server's own configuration names (`db.dsn`,
+`docker_host`, `acme.directory`, `update.*`, the DNS services of the DNS certificate),
+health checks and routes to the workspace's own applications (the private network), and
+a Docker host connection to a `unix://` socket, whose access is granted by the operating
+system's file permissions. The Codex CLI and OpenCode providers run as separate programs
+and make their own connections.
+
+### Upgrade note (2026-12)
+
+Servers that worked before may need one of these settings:
+
+- **A model server on this machine** (Ollama at `http://localhost:11434`, a provider on
+  loopback, `llm.ollama_base_url`): add its address, e.g.
+  `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
+  including those a workspace administrator adds in Settings and the ones from the
+  server's environment.
+- **Servers on the LAN** (Jenkins, AWX, SSH hosts, Docker hosts, databases, mail, a
+  registry, a model server): set `outbound.allow_private: true`, or list just those
+  addresses in `outbound.allow`.
+- **A reverse proxy on the same machine** in front of capivaraflow: add it to
+  `trusted_proxies` (`[127.0.0.1, ::1]`), or every visitor will appear with the proxy's
+  address (and share its rate limits). A server reached directly or only through a remote
+  proxy (such as a CDN whose ranges are listed) needs no change.
+- Servers that reach the internet only through an HTTP proxy: guarded clients no longer
+  use it.
 
 ## Automatic HTTPS for routes (ACME)
 
@@ -210,13 +335,17 @@ The choices that matter for safety:
 - **Public listeners serve only routes.** On `https_addr`/`http_addr` capivaraflow's own
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
-- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by capivaraflow, since a
-  wrong one locks browsers out for its whole max-age; applications can send their own.
+- **Redirects** from HTTP to HTTPS use 308. Applications behind routes get no HSTS header
+  from capivaraflow (they can send their own); capivaraflow's own pages do, as below.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
   service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.
-- With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
-  for `tls.*`, because the local `address:port` may still be plain HTTP).
+- With `public_host` set and `secure_cookies` left unset (in the file and the
+  environment), requests for `public_host` are treated as HTTPS: their cookies are
+  `Secure` and they get HSTS. Requests to the local `address:port` (often plain HTTP on
+  the LAN) keep plain cookies, so signing in there still works. Set `secure_cookies:
+  true` to make every cookie Secure, or `false` if `public_host` is served over plain
+  HTTP.
 
 
 ## Domain and HTTPS through DNS (DNS challenge)
@@ -272,7 +401,9 @@ Workspace roles and their actions (`domain/user.go`):
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
 Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
-only by instance administrators, so a workspace's owner cannot raise its own cap.
+only by instance administrators, so a workspace's owner cannot raise its own cap. An
+administrator sets the quota of any workspace, member or not, from the panel or with a
+`capi` key that is not read-only (never through MCP).
 ### Workspaces are the tenants
 
 Everything a person makes belongs to a workspace, and every route under
@@ -286,6 +417,12 @@ server's addresses, so addresses are handed out without leaking who has what:
 - a route's address belongs to one workspace (`infra.Manager.routeFree`): another
   workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
   that contains or sits inside one already taken. The refusal does not say whose it is;
+- every route that names a thing by id (`/workflows/{id}/versions`, `/jobs/{jid}/runs/{run}`,
+  …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
+  belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
+  asks for another workspace's workflow versions and gets 404. A job run is stopped
+  only through its own job (`jobs.Runner.Stop(ctx, jobID, runID)` refuses a run of
+  another job with not found, and the stop is audited only once it worked);
 - container code of different workspaces runs under the same system user and kernel
   (see *Execution safety*): fine between people who trust each other, not yet a
   boundary against a hostile tenant.
@@ -304,7 +441,8 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` an
 **Managing accounts.** Instance administrators see every account in Settings > Users
 (or `capi admin users`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
-the account's sessions), end its sessions, make or unmake an administrator, and
+the account's sessions), sign it out everywhere (its sessions end and its API keys are
+revoked), make or unmake an administrator, and
 **disable** an account: it cannot sign in and its sessions and API keys stop at once,
 while everything it owns stays and its workflows keep running; enabling brings it back.
 Nobody disables or demotes themselves, and the last active administrator cannot be
@@ -427,6 +565,10 @@ the step's *Logs* tab.
   attachments sent as `application/octet-stream` with `nosniff`, so a page a container
   wrote never runs in capivaraflow's origin. Uploads stop at
   `containers.volume_upload_max_mb`; writes and deletes are audited.
+- An uploaded build context (`capi infra images build`) stops at
+  `containers.build_context_max_mb` (1024 MB), both as sent and once unpacked, so a small
+  compressed archive cannot fill the disk; an imported image archive cannot unpack to
+  more than its own size.
 - The image is not trusted while its root is prepared: init still sees the server's
   files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
   target) is resolved inside the container's root (`rootDir`), and a mount goes through

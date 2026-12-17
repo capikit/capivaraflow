@@ -49,7 +49,24 @@ add a key there and the example, `init` and `validate` follow. The repository's
 
 HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and capivaraflow serves HTTPS itself
 (TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
-without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`.
+without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`; a
+proxy on the same machine also goes in `trusted_proxies` (`[127.0.0.1, ::1]`).
+
+Outbound connections of workflows, the assistant and providers refuse loopback, link-local
+and private addresses ([security.md](security.md#outbound-connections-ssrf-guard)). On a
+development machine with a local model server or test services, open them in the
+configuration of that server only:
+
+```yaml
+outbound:
+  allow: [127.0.0.1/32, "::1"]   # Ollama on localhost, a local mock API
+  allow_private: true            # services on the LAN
+```
+
+In tests, the httptest servers listen on loopback: a package whose tests reach them
+through guarded clients calls `netguard.AllowLoopbackForTests()` from a `_test.go` file
+(see `internal/llm/outbound_test.go`), and a test of the refusals uses `netguard.Swap`.
+Production defaults are never changed for tests.
 
 Automatic HTTPS for routes (certificates from Let's Encrypt or another ACME CA for each
 route domain; see [architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)):
@@ -69,7 +86,9 @@ Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. 
 below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
 ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_HTTP_ADDR`,
 `CAPIVARAFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
-behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is on the
+behind HTTPS, requests for it get Secure cookies by themselves while `secure_cookies` is
+left unset; set `secure_cookies: true` for every address, or `false` if `public_host` is
+plain HTTP. The routes' certificate state is on the
 *Routes* tab, in `GET /routes` (`tlsStatus`) and in `capi infra routes`.
 
 | Setting | Default |
@@ -81,6 +100,7 @@ behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is 
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
 | Image cleanup (built-in engine) | `containers.image_gc_high` (85) and `image_gc_low` (80): disk use in percent at which unused images are removed and where it stops; `image_gc_interval` (5m); high 0 turns it off |
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
+| Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Extra Code languages | `code_runtimes` list in `capivaraflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 

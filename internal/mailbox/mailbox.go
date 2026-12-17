@@ -4,6 +4,7 @@
 package mailbox
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -78,7 +79,7 @@ func (a Account) dial(ctx context.Context) (*client.Client, error) {
 	}
 	addr := net.JoinHostPort(a.Host, strconv.Itoa(port))
 	conf := &tls.Config{ServerName: a.Host, InsecureSkipVerify: a.Insecure, MinVersion: tls.VersionTLS12}
-	d := &net.Dialer{Timeout: dialTimeout}
+	d := netguard.Dialer(dialTimeout) // the mail server comes from a connection: through the outbound guard
 	var c *client.Client
 	var err error
 	switch sec {

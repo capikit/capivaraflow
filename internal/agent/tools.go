@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"capivaraflow/internal/netguard"
 	"capivaraflow/internal/userdata"
 	"context"
 	"encoding/json"
@@ -753,6 +754,8 @@ var (
 	nlRe    = regexp.MustCompile(`\n{3,}`)
 )
 
+var fetchClient = netguard.Client(0)
+
 func (r *run) fetchURL(in map[string]any) (any, error) {
 	u := s(in, "url")
 	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
@@ -768,7 +771,10 @@ func (r *run) fetchURL(in map[string]any) (any, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "capivaraflow-agent")
-	resp, err := http.DefaultClient.Do(req)
+	// Through the outbound guard: the address may come from a page the
+	// assistant read (prompt injection), so it must not reach this server's
+	// own API, the cloud metadata service or the LAN.
+	resp, err := fetchClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

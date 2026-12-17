@@ -256,16 +256,12 @@ func downloadName(resp *http.Response, u *url.URL) string {
 
 // dialTransport is the default transport with connections opened by dial
 // (nodes.Context.Dial), so a host that names an application of the
-// workspace reaches it. Such a single-label name skips any proxy, which
-// could not resolve it; other hosts keep the environment's proxy and TLS.
+// workspace reaches it and every other host passes the outbound guard
+// (internal/netguard), redirects included. No proxy from the environment is
+// used: it would fetch the address on capivaraflow's behalf, past the guard.
 func dialTransport(dial func(ctx context.Context, addr string) (net.Conn, error)) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) { return dial(ctx, addr) }
-	t.Proxy = func(r *http.Request) (*url.URL, error) {
-		if h := r.URL.Hostname(); h != "" && !strings.Contains(h, ".") && net.ParseIP(h) == nil {
-			return nil, nil
-		}
-		return http.ProxyFromEnvironment(r)
-	}
+	t.Proxy = nil
 	return t
 }

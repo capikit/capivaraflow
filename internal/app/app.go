@@ -7,6 +7,7 @@ import (
 	"capivaraflow/internal/backup"
 	"capivaraflow/internal/dnscert"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -134,6 +135,12 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 // New wires the application.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	log := NewLogger(cfg)
+	// Every outbound connection a workflow, the assistant or a connection
+	// makes passes this policy (loopback, metadata and private ranges are
+	// refused unless the configuration opens them).
+	if err := netguard.Configure(netguard.Config{AllowPrivate: cfg.OutboundAllowPrivate, Allow: cfg.OutboundAllow}); err != nil {
+		return nil, err
+	}
 	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)
 	if err != nil {
 		return nil, err
@@ -225,7 +232,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	routes.UseEvents(rec)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
-		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20}
+		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
 	if im.Builder != nil {
 		eng.SetImages(im)
 	}
@@ -318,7 +325,7 @@ func (a *App) Run(sig context.Context) error {
 			}}
 	}
 	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
-		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
+		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, SecureHost: secureHost(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
 		Closing: closing, Updates: a.updates(ctx), Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins,
