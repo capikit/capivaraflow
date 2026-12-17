@@ -15,7 +15,7 @@ import (
 	"capivaraflow/internal/llm"
 )
 
-// External agents (the Codex, Claude Code and OpenCode CLIs) run their own
+// External agents (the Codex, Claude Code, Antigravity and OpenCode CLIs) run their own
 // loop and reach the assistant's tools through a small MCP server (streamable
 // HTTP, JSON responses). Each turn gets a one-off bearer token bound to its run, so
 // the tools act only on that workflow and conversation, with the same mode
@@ -211,7 +211,7 @@ func randID() string {
 }
 
 // external runs a turn on an agent with its own loop (Codex, Claude Code,
-// OpenCode).
+// Antigravity, OpenCode).
 func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error {
 	r.extKind = info.Kind
 	if r.a.mcpURL == "" {
@@ -232,8 +232,7 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 		instructions = r.sub.role.system()
 	}
 	instructions += externalNote
-	res, err := ext.Turn(r.ctx, llm.ExternalTurn{SessionID: session, Instructions: instructions,
-		Prompt: prompt, Model: model, MCPURL: r.a.mcpURL, MCPToken: tok}, func(ev llm.ExternalEvent) {
+	onEvent := func(ev llm.ExternalEvent) {
 		switch ev.Type {
 		case "thinking":
 			r.emit("agent.thinking", map[string]any{"text": ev.Text})
@@ -251,13 +250,19 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 			r.emit("agent.delta", map[string]any{"text": ev.Text})
 			_ = r.save("assistant", parts, info.Kind, model, llm.Usage{})
 		}
-	})
+	}
+	res, err := ext.Turn(r.ctx, llm.ExternalTurn{SessionID: session, Instructions: instructions,
+		Prompt: prompt, Model: model, Effort: r.opts.Effort, MCPURL: r.a.mcpURL, MCPToken: tok}, onEvent)
 	if err != nil && session != "" && r.ctx.Err() == nil && res.Text == "" &&
 		(errors.Is(err, llm.ErrSessionNotFound) || strings.Contains(err.Error(), "thread")) {
-		// The saved session is gone (e.g. another machine): start over with the transcript.
+		// The saved session is gone (e.g. another machine): start over with
+		// the transcript, keeping the new session's answer and id.
 		_, prompt = externalPrompt("", hist)
-		res, err = ext.Turn(r.ctx, llm.ExternalTurn{Instructions: instructions, Prompt: prompt,
-			Model: model, MCPURL: r.a.mcpURL, MCPToken: tok}, func(ev llm.ExternalEvent) {})
+		mu.Lock()
+		sessionID = ""
+		mu.Unlock()
+		_, err = ext.Turn(r.ctx, llm.ExternalTurn{Instructions: instructions, Prompt: prompt,
+			Model: model, Effort: r.opts.Effort, MCPURL: r.a.mcpURL, MCPToken: tok}, onEvent)
 	}
 	return err
 }

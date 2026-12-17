@@ -98,7 +98,7 @@ needs a key or a base URL, a model hint, and its **access**:
 - `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Ollama, OpenAI-compatible) that
   need only a key or a server address;
 - `cli`: coding tools installed on the server that capivaraflow adapts (Codex CLI, Claude Code
-  CLI, OpenCode),
+  CLI, Antigravity CLI, OpenCode),
   with their own login, plan and agent loop.
 
 `GET /api/v1/provider-kinds` returns the catalog, with `installed` for CLI kinds
@@ -153,7 +153,7 @@ from the server for llama.cpp and Ollama, and is a safe value for cloud provider
 On request: the "Summarize conversation" menu item, `capi assistant compact WORKFLOW
 [--focus TEXT]` or `POST /conversation/compact {focus, providerId, model}`. This
 summarises whatever the size, with an optional focus on what to keep in detail. External
-agents (Codex, Claude Code, OpenCode) keep their own conversation and are not summarised.
+agents (Codex, Claude Code, Antigravity, OpenCode) keep their own conversation and are not summarised.
 
 ## When the provider fails (retries)
 
@@ -220,7 +220,7 @@ silent) and has sent nothing yet. Context windows are read for the first.
 OpenAI-compatible providers get no reasoning field unless the user picks a level. So
 models that cannot reason never receive a field they would reject.
 
-## External agents (Codex CLI, Claude Code CLI, OpenCode)
+## External agents (Codex CLI, Claude Code CLI, Antigravity CLI, OpenCode)
 
 Providers implementing `llm.ExternalAgent` run their own loop. capivaraflow uses this to work
 with a ChatGPT plan through the official Codex CLI (`codex exec --json`), and the flow
@@ -279,9 +279,71 @@ claude -p --output-format stream-json --verbose --include-partial-messages
   name. The base URL field, as for Codex, may name the `claude` program when it is not
   on the server's `PATH`.
 
+Antigravity (`llm/antigravity.go`, kind `antigravity`) uses a Google AI plan through
+Google's Antigravity CLI, `agy`, with the prompt on stdin as a stream-json message (never
+on the command line):
+
+```
+agy --gemini_dir STATE --no-server --input-format stream-json --output-format stream-json
+  --agent capivaraflow --settings RUN/settings.json --disable-slash-commands --sandbox
+  [--conversation=ID] [--model=MODEL] [--effort=LEVEL]
+```
+
+- `STATE` (`--gemini_dir`, an undocumented flag of the CLI) is a private directory,
+  `$XDG_CACHE_HOME/capivaraflow/antigravity` (by default under `~/.cache`, 0700) of the user capivaraflow runs as, used in
+  place of `~/.gemini`. Conversations, projects, logs, global MCP servers, plugins and
+  hooks live there, so the runs never appear in, read or change that user's own
+  Antigravity. The sign-in is in the system keyring and is shared: run `agy login` once
+  as that user. Without a keyring the CLI keeps the sign-in in a file under its state
+  directory; then sign in with `agy --gemini_dir ~/.cache/capivaraflow/antigravity login`.
+  `--no-server` runs an embedded server for the turn, never the shared one, and
+  `AGY_CLI_DISABLE_AUTO_UPDATE=1` keeps the CLI from updating itself.
+- `RUN` is a private temporary directory (0700, files 0600) removed after the turn. The
+  CLI runs in its empty `RUN/ws`, whose `.agents/` holds:
+  - `agents/capivaraflow.md`: the agent the run uses. capivaraflow's prompt is its whole
+    system prompt, and `excludeDefaultComponents: true` with `tools: []` drops every
+    built-in tool (shell, files, web, browser, subagents);
+  - `mcp_config.json`: the `capivaraflow` server with the MCP URL and the turn's token in
+    an `Authorization` header. Its tools are loaded up front (`eager`, names read from
+    the endpoint's `tools/list` with that token) and listed in `enabledTools`; lazy tools
+    would need a file-reading tool the agent does not have;
+  - `hooks.json`: a `PreToolUse` hook that denies every built-in tool by name.
+  `RUN/settings.json`, outside the workspace, holds session-only settings (`--settings`
+  is never saved): the default mode, so anything not allowed needs an approval that a
+  headless run refuses; `deny` rules for `command(*)`, `read_file(*)`, `write_file(*)`,
+  `read_url(*)` and `execute_url(*)`; `allow` only for `mcp(capivaraflow/*)`; the terminal
+  sandbox on; and the workspace trusted. (`toolPermission: strict` would refuse the MCP
+  tools too.)
+- What the model gets was checked against the CLI 1.6 by pointing it at a local
+  stand-in for the model API: capivaraflow's MCP tools (`mcp_capivaraflow_*`), the MCP
+  resource tools (`list_resources`, `read_resource`, limited to the agent's servers) and
+  `manage_task` (background tasks, which the agent cannot start), which the hook refuses.
+  Built-in tools such as `run_command` or `view_file` are unknown to it. As a last
+  guard, a run that completes any other tool is stopped with an error.
+- The process gets an allow-listed environment (`HOME`, `PATH`, locale, proxies and
+  certificates, `DBUS_SESSION_BUS_ADDRESS` for the keyring): no `CAPIVARAFLOW_*`
+  variable or API key reaches it.
+- The conversation id comes from the CLI's `init` event and is stored as a `session`
+  part; later turns pass `--conversation`. The CLI reads the workspace's
+  customizations on every run, so a resumed conversation gets the new token; the
+  agent's prompt is the one the conversation started with. An unknown id
+  (`conversation "ID" not found`) becomes `llm.ErrSessionNotFound`, and the turn starts
+  a new conversation with the transcript.
+- Text arrives as `text_delta` steps; plain completions stream them and are given at
+  most 10 minutes.
+- Failures become `llm.CLIError`: not signed in (`auth`: run `agy login` once on the
+  server, as the user capivaraflow runs as), the plan's quota (`quota`; `agy usage` shows
+  it), unknown model or model and effort that do not fit (`model`), rate limit, overload
+  and a timeout (`silent`). A missing CLI says so in plain words.
+- Models come from `agy models` (read with the private state, cached ten minutes; a
+  fixed list when it fails). Their names carry the thinking level
+  (`gemini-4-hydrogen-low`); when the conversation sets an effort, the level is taken off
+  the name and passed as `--effort` (`off` is `none`), since the CLI refuses both. The base
+  URL field may name the `agy` program when it is not on the server's `PATH`.
+
 Inside workflows, these providers serve plain completions only: the `ai.agent` step
 (tool calls to other workflows and web requests) needs an API provider, and says so
-when given Codex, Claude Code or OpenCode.
+when given Codex, Claude Code, Antigravity or OpenCode.
 
 OpenCode resolves its project from `$PWD`, so the adapter sets it. Models are
 `provider/model` as `opencode models` lists them, using the logins of the user capivaraflow

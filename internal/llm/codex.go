@@ -45,6 +45,7 @@ type ExternalTurn struct {
 	Instructions string // system prompt, used when starting a session
 	Prompt       string
 	Model        string
+	Effort       string // off, low, medium, high or max; "" leaves the CLI's default (used by Antigravity)
 	MCPURL       string // capivaraflow tools, as a streamable HTTP MCP server
 	MCPToken     string
 }

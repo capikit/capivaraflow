@@ -157,5 +157,5 @@ and the agent use it (see below).
   (`tls.*` or a reverse proxy) whenever an agent connects over a network.
 
 The older `/api/mcp/agent` endpoint is different: it gives the coding tools that power
-the built-in assistant (Codex, Claude Code, OpenCode) the assistant's tools for one turn, with a
+the built-in assistant (Codex, Claude Code, Antigravity, OpenCode) the assistant's tools for one turn, with a
 token made for that turn.
