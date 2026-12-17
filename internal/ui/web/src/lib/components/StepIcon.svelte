@@ -37,7 +37,7 @@
 		aria-hidden="true"
 		data-brand={logo.title}
 	>
-		<path d={logo.path} />
+		<path d={logo.path} fill-rule={logo.rule} clip-rule={logo.rule} />
 	</svg>
 {:else}
 	<Icon class={cls} {style} {strokeWidth} />

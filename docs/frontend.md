@@ -10,7 +10,12 @@ embedded into the binary by `internal/ui`. Stack:
 - svelte-sonner for toasts;
 - @lucide/svelte for icons;
 - simple-icons (CC0) for the logos of the products integration steps talk to, imported
-  one by one in `lib/brands.ts`.
+  one by one in `lib/brands.ts`;
+- the logos of AI providers and coding tools (Claude, OpenAI, Codex, Antigravity,
+  NVIDIA, Ollama, OpenCode) from lobe-icons (MIT, LobeHub), copied into `lib/ai-brands.ts`
+  by provider kind and drawn by `ProviderIcon`: agents in rooms, the model picker, the
+  assistant's model button and the providers list. A kind without a logo (an
+  OpenAI-compatible server) shows a generic icon.
 
 ## Layout
 
@@ -41,6 +46,7 @@ src/
     i18n/                  dict.ts (en, pt-BR, es) and t(), relTime(), duration()
     node-meta.ts           icon and category colour per node
     brands.ts              the product logos steps may show (NodeType.brand / brandBy), one simple-icons import each
+    ai-brands.ts           the AI providers' logos by provider kind (ProviderIcon)
     components/StepIcon.svelte  a step's mark: its brand logo when there is one, else its Lucide icon
     editor/                editor state and components
     workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables; projectOnly for apps and infrastructure), PlacePicker (project and folder selects), WorkflowPicker, folder helpers,

@@ -2,6 +2,7 @@
 	// One window chooses a model: every provider of the workspace with its
 	// models, and a search across all of them. The assistant's model menu and
 	// the agents of a room use it.
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import { Check, Loader } from '@lucide/svelte';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { api } from '#lib/api.js';
@@ -58,6 +59,7 @@
 						value="{p.name} {t('Default')} {p.defaultModel}"
 						onSelect={() => choose(p.id)}
 					>
+						<ProviderIcon kind={p.kind} />
 						<span class="min-w-0 flex-1">
 							{p.defaultModel || t('chat.model.auto')}
 							<span class="block text-xs text-muted-foreground">{t('chat.model.default')}</span>
@@ -73,6 +75,7 @@
 					{:else if list}
 						{#each list.filter((m) => m !== p.defaultModel) as m (m)}
 							<Command.Item value="{p.name} {m}" onSelect={() => choose(p.id, m)}>
+								<ProviderIcon kind={p.kind} />
 								<span class="min-w-0 flex-1 break-all">{m}</span>
 								{#if providerId === p.id && model === m}<Check class="size-4 shrink-0" />{/if}
 							</Command.Item>
