@@ -34,7 +34,8 @@
 		onstop,
 		oncomment,
 		oncancelreply,
-		ondelegate
+		ondelegate,
+		compact = false
 	}: {
 		agents: RoomParticipant[];
 		people: Person[];
@@ -48,6 +49,8 @@
 		oncancelreply: () => void;
 		/** a workflow room: the text becomes a task for one agent */
 		ondelegate?: (text: string) => void;
+		/** a narrow panel: the hint shows only when replying */
+		compact?: boolean;
 	} = $props();
 
 	let text = $state('');
@@ -205,9 +208,13 @@
 			class="block max-h-48 min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] outline-none focus:ring-0 max-md:text-base"
 		></textarea>
 		<div class="flex flex-wrap items-center gap-2 px-2 pb-2">
-			<span class="min-w-0 flex-1 pl-1 text-[11.5px] text-pretty text-muted-foreground @max-[30rem]:basis-full">
-				{hint}
-			</span>
+			{#if !compact || replyTo}
+				<span class="min-w-0 flex-1 pl-1 text-[11.5px] text-pretty text-muted-foreground @max-[30rem]:basis-full">
+					{hint}
+				</span>
+			{:else}
+				<span class="flex-1"></span>
+			{/if}
 			<Tip text={t('room.comment.d')}>
 				{#snippet trigger(tip)}<Button
 						{...tip}

@@ -35,6 +35,7 @@
 	import RoomComposer from './RoomComposer.svelte';
 	import ParticipantsSheet from './ParticipantsSheet.svelte';
 	import TaskDialog from './TaskDialog.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 
 	let {
 		rs,
@@ -173,12 +174,28 @@
 	<div class={cn('flex h-full min-h-0 w-full flex-col', !embedded && 'mx-auto max-w-4xl')}>
 		<header class="flex shrink-0 flex-col gap-2 border-b px-3 py-2.5 sm:px-5">
 			<div class="flex min-w-0 items-center gap-2">
-				{#if title}{@render title()}{:else}<span
+				{#if embedded}
+					<!-- in the editor's side panel the workflow names the room: the
+					     line holds the agents (names only) to leave room for text -->
+					<div class="flex min-w-0 flex-1 flex-wrap gap-1">
+						{#each rs.participants as p (p.id)}
+							<Tip text={p.model || t('Agent')}>
+								{#snippet trigger(tip)}<Badge {...tip} variant="outline" class="max-w-full">
+										<Bot class="text-agent" />@{p.name}
+									</Badge>{/snippet}
+							</Tip>
+						{:else}
+							<span class="text-[12.5px] text-muted-foreground">{t('No agents yet')}</span>
+						{/each}
+					</div>
+				{:else if title}{@render title()}{:else}<span
 						class="min-w-0 flex-1 truncate text-[13px] font-medium"
 					>
 						{rs.room.name}
 					</span>{/if}
-				{#if rs.busy}<Badge variant="secondary"><Spinner />{t('Answering')}</Badge>{/if}
+				{#if rs.busy}<Badge variant="secondary"><Spinner /><span class={embedded ? 'sr-only' : ''}>
+							{t('Answering')}
+						</span></Badge>{/if}
 				<Button variant="outline" size="sm" onclick={() => (agentsOpen = true)}>
 					<Users data-icon="inline-start" /><span class={embedded ? 'sr-only' : 'hidden sm:inline'}>
 						{t('Agents')}
@@ -186,17 +203,19 @@
 				</Button>
 				{@render actions?.()}
 			</div>
-			<div class="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
-				{#each rs.participants as p (p.id)}
-					<Badge variant="outline" class="max-w-full">
-						<Bot class="text-agent" />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
-								· {p.model}
-							</span>{/if}
-					</Badge>
-				{:else}
-					<span class="text-[12.5px] text-muted-foreground">{t('No agents yet')}</span>
-				{/each}
-			</div>
+			{#if !embedded}
+				<div class="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
+					{#each rs.participants as p (p.id)}
+						<Badge variant="outline" class="max-w-full">
+							<Bot class="text-agent" />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
+									· {p.model}
+								</span>{/if}
+						</Badge>
+					{:else}
+						<span class="text-[12.5px] text-muted-foreground">{t('No agents yet')}</span>
+					{/each}
+				</div>
+			{/if}
 		</header>
 
 		{#if rs.decisions.length}
@@ -355,16 +374,17 @@
 						<Alert.Title>{t('room.providers.title')}</Alert.Title>
 						<Alert.Description class="flex flex-col gap-2">
 							<span>{t('room.providers.d')}</span>
-							<ul class="flex flex-col gap-1">
+							<!-- one chip per provider; whether it is remote or kept by you
+							     shows on hover, so the notice stays short in a side panel -->
+							<ul class="flex flex-wrap gap-1.5">
 								{#each rs.unconfirmed as p (p.id)}
-									<li class="flex flex-wrap items-center gap-x-1.5">
-										{#if p.remote}<Globe class="size-3.5" />{:else}<Server class="size-3.5" />{/if}
-										<span class="font-medium">
-											{p.found ? p.name || p.kind : t('Unknown provider')}
-										</span>
-										<span class="text-muted-foreground">
-											{p.remote ? t('room.provider.remote') : t('room.provider.local')}
-										</span>
+									<li>
+										<Tip text={p.remote ? t('room.provider.remote') : t('room.provider.local')}>
+											{#snippet trigger(tip)}<Badge {...tip} variant="outline">
+													{#if p.remote}<Globe />{:else}<Server />{/if}
+													{p.found ? p.name || p.kind : t('Unknown provider')}
+												</Badge>{/snippet}
+										</Tip>
 									</li>
 								{/each}
 							</ul>
@@ -377,6 +397,7 @@
 					</Alert.Root>
 				{/if}
 				<RoomComposer
+					compact={embedded}
 					agents={rs.participants}
 					people={rs.people.filter((p) => p.id !== session.user?.id)}
 					{replyTo}
