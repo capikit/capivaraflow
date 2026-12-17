@@ -4,7 +4,7 @@
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { ParamSpec } from '#lib/types.js';
+	import { SECRET_MARK, type ParamSpec } from '#lib/types.js';
 	import Self from './ParamField.svelte';
 	import CodeField from './CodeField.svelte';
 	import type { StudioContext } from './CodeStudio.svelte';
@@ -15,7 +15,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { cn } from '#lib/utils.js';
-	import { Maximize2 } from '@lucide/svelte';
+	import { Maximize2, KeyRound, X } from '@lucide/svelte';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 
 	let {
 		spec,
@@ -58,6 +59,10 @@
 					? JSON.stringify(value, null, 2)
 					: String(value)
 	);
+	// A secret that is saved comes as the mark: it shows as set, and only a
+	// new value (or clearing it) is sent back; the mark itself keeps it.
+	let changing = $state(false);
+	const secretSet = $derived(spec.secret && value === SECRET_MARK);
 	const isExpr = $derived(typeof value === 'string' && value.includes('{{'));
 	const exprCls = 'font-mono text-[12.5px] border-agent/50! bg-agent-soft!';
 
@@ -218,6 +223,39 @@
 				</Button>
 			{/if}
 		</div>
+	{:else if secretSet && !changing}
+		<InputGroup.Root>
+			<InputGroup.Addon><KeyRound /></InputGroup.Addon>
+			<InputGroup.Input id="p-{spec.name}" type="password" value={SECRET_MARK} readonly disabled aria-label={t('secret.set')} />
+			<InputGroup.Addon align="inline-end">
+				<InputGroup.Text class="text-xs">{t('secret.set')}</InputGroup.Text>
+				{#if !readonly}
+					<InputGroup.Button onclick={() => (changing = true)}>{t('Change')}</InputGroup.Button>
+					<InputGroup.Button size="icon-xs" aria-label={t('secret.clear')} onclick={() => onchange('')}><X /></InputGroup.Button>
+				{/if}
+			</InputGroup.Addon>
+		</InputGroup.Root>
+	{:else if secretSet}
+		<InputGroup.Root>
+			<!-- svelte-ignore a11y_autofocus -->
+			<InputGroup.Input
+				id="p-{spec.name}"
+				type="password"
+				autocomplete="new-password"
+				autofocus
+				placeholder={t('secret.new')}
+				onchange={(e) => {
+					const v = e.currentTarget.value;
+					if (v !== '') {
+						changing = false;
+						onchange(v);
+					}
+				}}
+			/>
+			<InputGroup.Addon align="inline-end">
+				<InputGroup.Button onclick={() => (changing = false)}>{t('Cancel')}</InputGroup.Button>
+			</InputGroup.Addon>
+		</InputGroup.Root>
 	{:else}
 		<Input
 			id="p-{spec.name}"

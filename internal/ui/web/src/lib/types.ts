@@ -15,6 +15,10 @@ export interface GraphNote {
 	/** Ids of the steps the note frames; the automatic layout fits it around them. */
 	around?: string[];
 }
+/** What the server shows instead of a secret's value (a step's secret
+ * parameter, a connection's secret field). Sending it back keeps the value. */
+export const SECRET_MARK = '••••••••';
+
 export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'] as const;
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNote[] }
 export interface Workflow {

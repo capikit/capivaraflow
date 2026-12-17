@@ -87,7 +87,9 @@ NOTES ON THE CANVAS
       color: blue                           # yellow blue green pink purple gray
 
 Positions on the canvas are worked out automatically. Secrets never appear in
-the file: they stay in connections, and secret settings keep their saved value.
+the file: they stay in connections, and a secret setting that is set shows as
+•••••••• (leave it, or leave the setting out, to keep the saved value;
+write a new value to replace it, or "" to clear it).
 
   capi export "Daily dollar rate" > rate.yaml
   capi apply -f rate.yaml              # create or update the draft
@@ -248,7 +250,7 @@ func writeParams(b *strings.Builder, ps []nodes.ParamSpec, indent string) {
 			tags = append(tags, fmt.Sprintf("default %v", p.Default))
 		}
 		if p.Secret {
-			tags = append(tags, "secret: kept on the server, never exported")
+			tags = append(tags, "secret: never shown; exported as "+nodes.SecretPlaceholder+", which keeps the saved value")
 		}
 		fmt.Fprintf(b, "%s  (%s)\n", head, strings.Join(tags, ", "))
 		desc := p.Label

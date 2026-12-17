@@ -604,8 +604,11 @@ Rules:
 - Positions are laid out automatically; on update, steps keep their position, id and
   test data by name, and unchanged links keep their ids, so applying the same file again
   changes nothing (no new revision).
-- Connections are referred to by name. Secret settings are never exported and keep
-  their saved value on apply. Settings left at their default are not exported.
+- Connections are referred to by name. A secret setting (a webhook's `secret`, for
+  example) is exported as `••••••••` when it is set, never as its value. On apply, that
+  mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
+  clears it; the mark on a step that has no saved secret is an error. Settings left at
+  their default are not exported.
 - `notes:` adds canvas notes; `around:` frames steps.
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a
