@@ -266,6 +266,11 @@ One identity, the control cabinet, with a light (default) and a dark mode. No gr
   illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`).
   `static/favicon.svg`, `lib/assets/favicon.svg`, the PNG icons (`icon-192`, `icon-512`,
   `apple-touch-icon`) and `docs/images/logo.png` are the same picture in other sizes;
+- the art is made as pictures, never redrawn as SVG: the sign-in panel shows a low-poly
+  capybara on a lily pad under the moon (`lib/assets/welcome.webp`), and
+  `lib/components/Mascot.svelte` shows the capybara mascot on a transparent background in a
+  pose (`neutral`, `thinking` in the empty assistant chat, `oops` on the error page,
+  `sleeping` when there are no rooms, `waving` above the sign-in form on narrow screens);
 - type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
   JetBrains Mono for code only;
 - radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and
