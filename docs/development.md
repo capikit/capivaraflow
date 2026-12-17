@@ -381,11 +381,14 @@ Nobody commits to `main`. The path of a change:
 1. A branch off `main` (`feat/...`, `fix/...`, `chore/...`), in small Conventional Commits.
 2. A pull request: CI runs on it.
 3. A try on a development server (a scratch data directory, a throwaway master key).
-4. A merge into `main` when the block is done. If the branch raised `VERSION`, the merge
-   publishes that release; if not, nothing is published and the work waits for the next
-   one. Prefer few releases that carry several changes: every update restarts the servers
-   that install it. A fix for something broken in production does not wait.
-5. Servers install the published release (Settings > Updates, or `capi server update`).
+4. A merge into `main` when the block is done, **without** raising `VERSION`: nothing is
+   published, and the work waits in `main` for the next release.
+5. A release: a small pull request that only raises `VERSION` and says, in plain words,
+   what the batch brings. About once a week at most, or when the owner asks: every update
+   restarts the servers that install it, and every version is one more to follow. An urgent
+   security fix, or a fix for something broken in production, is released at once.
+6. Servers install the published release (Settings > Updates, automatically at the time
+   chosen there, or `capi update`).
 
 
 `make build` produces `dist/capivaraflow`; the version comes from `git describe`

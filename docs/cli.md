@@ -139,7 +139,7 @@ as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
 The client and the server are the same release, so they stay compatible; the CLI only
 warns when it is older than the server.
 
-**`capi update`, `capi update VERSION`, `capi update list`** act on the **server of the current
+**`capi update`, `capi update VERSION`, `capi update list [--all]`** act on the **server of the current
 context** (or `--context NAME`), through the API. `update list` shows the releases the server
 can install, newest first, marking the one it runs and the newer ones. `update` names the
 target and asks first:
@@ -202,8 +202,8 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `use NAME` | switch the current context (`local`: this machine's server) | none |
 | `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`) | `GET /update`, `GET /update/releases`, `POST /update` |
-| `update list` | the releases that server can install, newest first (installed and newer marked); `-o json\|yaml` | `GET /update/releases` |
-| `self-update [VERSION]`, `self-update list` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
+| `update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
+| `self-update [VERSION]`, `self-update list [--all]` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
 | `--context NAME` | global flag: one command against another context, without switching | |
 
