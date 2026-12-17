@@ -159,7 +159,7 @@ internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence + migrations
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
-internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip
+internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip
 internal/netguard       the one way out for addresses users choose: a dialer and HTTP client that check the resolved address (loopback, link-local, private ranges refused unless outbound.allow / outbound.allow_private open them); every outbound client of steps, the assistant, providers and connections uses it
 internal/oauthconn      connections that sign in to an account (OAuth 2 with PKCE on golang.org/x/oauth2): authorization address, callback, sealed tokens, renewal before use
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
@@ -183,7 +183,7 @@ internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, N
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
-internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
+internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore

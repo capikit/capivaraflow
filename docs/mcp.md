@@ -59,7 +59,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_infra`, `get_infra` | yes | the workspace's applications (with the CPU and memory they use, when measurable), routes and jobs, each with its project (`project`: only one project's, by name or id, `none` for those in no project); one of them as its YAML file, with `project:` when it is in one |
 | `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
 | `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
-| `explain` | yes | the workflow, app and table formats, the step types, one type's settings |
+| `explain` | yes | the workflow, app and table formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |

@@ -30,18 +30,43 @@ func logic() []nodes.Node {
 			Description: "Routes each item to true or false based on a condition.",
 			Outputs:     []string{"true", "false"},
 			Params: []nodes.ParamSpec{
-				{Name: "condition", Label: "Condition", Type: nodes.TString, Required: true,
+				{Name: "mode", Label: "Check", Type: nodes.TOptions, Default: "expression", NoExpr: true, Options: []nodes.Option{
+					{Value: "expression", Label: "An expression"}, {Value: "compare", Label: "Compare a value"}}},
+				{Name: "condition", Label: "Condition", Type: nodes.TString, Required: true, ShowIf: map[string][]string{"mode": {"expression"}},
 					Placeholder: "{{ $json.total > 500 }}", Description: "A JavaScript expression evaluated for each item."},
+				{Name: "value", Label: "Value", Type: nodes.TString, Placeholder: "{{ $json.text }}", ShowIf: map[string][]string{"mode": {"compare"}},
+					Description: "Usually a field of the item."},
+				{Name: "operator", Label: "Operator", Type: nodes.TOptions, Default: "equals", NoExpr: true, ShowIf: map[string][]string{"mode": {"compare"}},
+					Options: compareOperators},
+				{Name: "compareTo", Label: "Compare to", Type: nodes.TString, ShowIf: map[string][]string{"mode": {"compare"}}},
+				{Name: "caseSensitive", Label: "Case sensitive", Type: nodes.TBoolean, Default: true, NoExpr: true, ShowIf: map[string][]string{"mode": {"compare"}}},
 			},
-			AgentHints: `Connect from sourcePort "true" or "false". Example: {"condition":"{{ $json.status === 'paid' && $json.total > 500 }}"}.`,
+			AgentHints: `Connect from sourcePort "true" or "false". Expression mode (default): {"condition":"{{ $json.status === 'paid' && $json.total > 500 }}"}. ` +
+				`Compare mode needs no code: {"mode":"compare","value":"{{ $json.text }}","operator":"startsWith","compareTo":"!ai "}; ` +
+				`operators: equals, notEquals, contains, notContains, startsWith, endsWith, isEmpty, isNotEmpty, greaterThan, lessThan (numbers); caseSensitive defaults to true.`,
 		}, func(c nodes.Context) (nodes.Result, error) {
 			res := nodes.Result{"true": {}, "false": {}}
+			mode, _ := c.Raw("mode").(string)
+			if mode == "" {
+				// Steps saved before compare mode existed have only a condition.
+				mode = "expression"
+			}
 			for i, it := range c.Input() {
-				v, err := c.Param("condition", i)
-				if err != nil {
-					return nil, err
+				var ok bool
+				if mode == "compare" {
+					v, err := compareParams(c, i)
+					if err != nil {
+						return nil, err
+					}
+					ok = v
+				} else {
+					v, err := c.Param("condition", i)
+					if err != nil {
+						return nil, err
+					}
+					ok = nodes.Truthy(v)
 				}
-				if nodes.Truthy(v) {
+				if ok {
 					res["true"] = append(res["true"], it)
 				} else {
 					res["false"] = append(res["false"], it)

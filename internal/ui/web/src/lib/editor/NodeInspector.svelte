@@ -12,8 +12,11 @@
 		Plus,
 		ArrowDownToLine,
 		ArrowUpFromLine,
-		ScrollText
+		ScrollText,
+		Copy
 	} from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -83,6 +86,19 @@
 				)
 		)
 	);
+	// A module trigger's public address: the workflow's own, or one per step
+	// when the workflow has several such triggers.
+	const hookUrl = $derived.by(() => {
+		if (nt?.webhook !== 'module' || !n || !ed.wf) return '';
+		const own = ed.graph.nodes.filter((x) => !x.disabled && nodeType(x.type)?.webhook === 'module');
+		const first = own[0]?.id === n.id;
+		return `${location.origin}/hooks/m/${ed.wf.id}${first ? '' : '/' + n.id}`;
+	});
+	const hookLive = $derived(!!ed.wf?.active && !!ed.wf?.publishedVersionId);
+	function copyHook() {
+		navigator.clipboard.writeText(hookUrl);
+		toast.success(t('Copied'));
+	}
 	const usable = $derived(creds.filter((c) => nt?.credentials?.includes(c.type)));
 
 	const input = $derived.by<Item[]>(() => {
@@ -229,6 +245,22 @@
 													</Button>{/if}
 											</div>
 										{/if}
+									</Field.Field>
+								{/if}
+								{#if hookUrl}
+									<Field.Field>
+										<Field.Label for="hook-url">{t('hook.address')}</Field.Label>
+										<InputGroup.Root>
+											<InputGroup.Input id="hook-url" readonly value={hookUrl} class="font-mono text-xs" />
+											<InputGroup.Addon align="inline-end">
+												<InputGroup.Button size="icon-xs" onclick={copyHook} aria-label={t('Copy')}>
+													<Copy />
+												</InputGroup.Button>
+											</InputGroup.Addon>
+										</InputGroup.Root>
+										<Field.Description class="text-xs">
+											{hookLive ? t('hook.address.live') : t('hook.address.off')}
+										</Field.Description>
 									</Field.Field>
 								{/if}
 								{#each visible as p (p.name)}

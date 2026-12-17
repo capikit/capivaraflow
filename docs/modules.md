@@ -24,8 +24,9 @@ its place only while the installed one has a newer version. Any other module is
 installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
 up in every palette, under Integrations, by product. Installing a newer version
 replaces the old one in place; workflows keep working because step types do not
-change. Removing a module leaves workflows that use it failing with an unknown step
-until it is installed again. Installs and removals go to the audit trail.
+change. Removing a module leaves workflows that use its steps failing with an unknown step
+until it is installed again; it is refused while active workflows start with one of its
+triggers. Installs and removals go to the audit trail.
 
 Included today (one folder each in `modules/`):
 
@@ -40,9 +41,12 @@ Included today (one folder each in `modules/`):
 | Files, social and media | `dropbox`, `s3-storage`, `instagram`, `facebook-pages`, `linkedin`, `x-twitter`, `elevenlabs` |
 | Data, language and AI | `exchange-rates`, `openweather`, `deepl`, `openai-media` (pictures, moderation, embeddings) |
 
-Their steps are actions (read, create, change); events from these services start a
-workflow through `trigger.webhook` where the service can call an address. Binary content
-(attachments, file uploads and downloads, audio) is not handled by module steps yet.
+Their steps are actions (read, create, change). A module may also declare **triggers**
+that start a workflow from the service's own webhook calls, with the service's handshake
+and signature checked by capivaraflow ([Triggers](#triggers-triggers)); `whatsapp` has one.
+Events of other services still start a workflow through `trigger.webhook` where the
+service can call an address. Binary content (attachments, file uploads and downloads,
+audio) is not handled by module steps yet.
 
 Only `module.yaml`, `.js`, `.json`, `.md`, `.svg`, `.txt` and `LICENSE` files are
 copied from the archive: a module never brings programs.
@@ -64,7 +68,7 @@ credentials:                  # optional: kinds of secret, filled in under Conne
     displayName: Exchange token
     fields:
       - {name: token, label: Token, type: string, secret: true}
-nodes:
+nodes:                        # steps (and/or triggers:, see Triggers)
   - type: latest              # the step type is exchange-rates.latest
     displayName: Get exchange rates
     description: Today's rate of one currency against others.
@@ -155,6 +159,122 @@ execution log). Expressions and scripts also have the `$h` helpers (`base64`, `b
 `hmacSha256`, `form`, `uuid`...). It has no file, process, network or workflow access beyond that. It
 stops after 5 minutes.
 
+## Triggers: `triggers`
+
+A trigger starts a workflow when the service calls capivaraflow. Each active workflow
+whose first step is a module trigger gets its own address, **`/hooks/m/<workflow id>`**
+(and `/hooks/m/<workflow id>/<step id>` for each further one, when a workflow has several).
+The editor shows it with a copy button, to paste in the service's webhook settings. It
+answers only while the workflow is published and active, keeps its address when the
+module is updated, and runs the trigger code of the module installed at that moment.
+
+```yaml
+credentials:
+  - name: app
+    displayName: Example app
+    fields:
+      - {name: token, label: Token, type: string, secret: true}
+      - {name: verifyToken, label: Verify token, type: string, secret: true}
+      - {name: secret, label: Signing secret, type: string, secret: true}
+triggers:
+  - type: orderPaid              # the step type is example.orderPaid
+    displayName: Order paid
+    description: Starts the workflow when an order is paid.
+    credential: app              # the connection holding the secrets below
+    params:                      # settings, as for steps; filters read them
+      - name: currency
+        label: Only in these currencies
+        type: string
+        noExpr: true
+        placeholder: "USD, EUR"
+    verify:                      # optional: the subscription handshake (a GET)
+      query: {mode: hub.mode, token: hub.verify_token, challenge: hub.challenge}
+      expectMode: subscribe      # optional
+      tokenFrom: verifyToken     # the connection field the token must equal
+    signature:                   # required; {scheme: none} for a service that signs nothing
+      scheme: hmac-sha256        # hmac-sha256 | hmac-sha1 | token | none
+      header: X-Example-Signature
+      prefix: "sha256="          # optional, before the hash
+      keyFrom: secret            # the connection field holding the key
+      encoding: hex              # hex (default) | base64
+    events: events.js            # turns one delivery into events
+    filters:                     # keep events whose field is one of the setting's values
+      - {param: currency, field: currency}
+    idField: orderId             # or a list ([orderId, status]): an event seen before starts nothing
+    output:                      # the fields of an event, with samples
+      - {name: orderId, description: the order, sample: ord_123}
+      - {name: currency, sample: USD}
+      - {name: total, sample: 10.5}
+```
+
+```js
+// events.js: input is {body, query, params}; body is the parsed JSON body.
+function execute(input) {
+  return (input.body.orders || []).map(function (o) {
+    return { orderId: o.id, currency: o.currency, total: o.amount / 100 };
+  });
+}
+```
+
+What capivaraflow does with a call, in order:
+
+1. **Limits**: the body may hold 1 MB; each workflow takes 600 calls a minute.
+2. **Handshake**: a `GET` answers `verify`: the mode must be `expectMode`, the token must
+   equal the connection field `tokenFrom` (compared in constant time), and the challenge
+   is sent back as plain text. A trigger without `verify` refuses `GET`.
+3. **Signature**, before anything reads the body: `hmac-sha256` and `hmac-sha1` compute
+   the keyed hash of the raw body with the connection field `keyFrom` and compare it, in
+   constant time, with the header (after `prefix`, in `encoding`); `token` compares the
+   header with the field. A missing or wrong header, another scheme, or a connection
+   without the key is refused with 403.
+4. **Events**: the `events` script runs in the same sandbox as script steps, without
+   `http.request`, for at most 2 seconds; it returns a list of flat objects (at most 500,
+   64 KB each). An error or a timeout answers 500 and is logged without the body.
+5. **Filters**: a filter keeps the events whose `field` is one of the values of the
+   setting `param` (comma-separated, case ignored; empty, `all` or `*` keep everything).
+6. **Deduplication**: an event whose `idField` value (joined, when a list) was seen in the
+   last 8 days for this workflow starts nothing, so the service's retries are safe. Only a
+   hash of the id is kept (`trigger_events`).
+7. **Runs**: one queued run per event, whose input is the event itself. The call is
+   answered at once with `{"received", "started", "duplicates", "filtered"}`.
+
+Neither the body, the signature nor the connection's values are logged, and an execution
+keeps only its event. A test run of the draft gets the sample event made from `output`,
+so the steps after the trigger can be built before the service calls. Triggers are checked
+when the module is installed (the connection fields they name, the filters, `idField`,
+the script's syntax). A module whose triggers start active workflows cannot be removed,
+and an update cannot drop such a trigger: deactivate those workflows first.
+
+## WhatsApp: receiving messages
+
+The `whatsapp` module's trigger **Message received** (`whatsapp.messageReceived`) takes
+the webhook calls of the WhatsApp Business Platform (Cloud API). Set it up once:
+
+1. In the Meta developers site, create an app of the Business type and add the WhatsApp
+   product to it. Note the **phone number ID** shown next to the business number (not the
+   number itself).
+2. In the business settings, create a system user, give it the app and the
+   `whatsapp_business_messaging` permission, and create a **permanent token** for it.
+3. In the app settings (Basic), show and copy the **app secret**.
+4. Choose a **verify token**: any long random value.
+5. In capivaraflow, create a **WhatsApp business number** connection with the token, the
+   phone number ID, the verify token and the app secret.
+6. Build the workflow with the trigger **Message received** and that connection
+   ([an example](examples/whatsapp-cloud-ai-reply.yaml)), then publish and activate it.
+   The trigger shows its webhook address: copy it.
+7. In the app's WhatsApp configuration, edit the webhook: paste the address as the
+   callback URL and the verify token, and verify it (capivaraflow answers the check).
+   Then subscribe the `messages` field.
+
+Each message starts one run with `{kind, messageId, from, name, timestamp, type, text,
+phoneNumberId, replyTo}` and, for pictures, audio, video, documents and stickers,
+`mediaId`, `mimeType`, `caption`, `filename`. Delivery and read statuses are a separate
+kind (`status`, with `status` and `recipientId`), off by default. **Reply to a message**
+(`whatsapp.reply`) answers the person who wrote, from the number that received it, quoting
+their message: map the trigger's event as the message (by default the current item), so
+the number never comes from anything else. Outside the 24 hours after the person last
+wrote, only templates are delivered (`whatsapp.sendTemplate`).
+
 ## Limits
 
 These apply to declarative steps and scripts alike:
@@ -200,7 +320,9 @@ outlook, pipedrive, s3-storage and slack-app.
      send the connection's secret. `modules/<id>/testdata/samples.json` gives a step its
      settings, the answers of the service and what must be sent or come out:
      `{"<type>": {"params": {...}, "credential": {...}, "answers": [...], "sent": ["text in a request"], "expect": [items]}}`.
-     Give at least the steps with logic (scripts, shaped output) a sample.
+     Give at least the steps with logic (scripts, shaped output) a sample. Every
+     **trigger** must refuse an unsigned call and answer its handshake; its sample gives a
+     delivery and the events it makes: `{"<trigger>": {"params": {...}, "body": {...}, "expect": [events]}}`.
    - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
      a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
      and fails while one of their texts has no pt-BR and es version in

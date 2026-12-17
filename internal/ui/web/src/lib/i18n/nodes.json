@@ -4030,5 +4030,117 @@
   "Large": [
     "Grande",
     "Grande"
+  ],
+  "An expression": [
+    "Uma expressão",
+    "Una expresión"
+  ],
+  "Case sensitive": [
+    "Diferenciar maiúsculas",
+    "Distinguir mayúsculas"
+  ],
+  "Change text": [
+    "Alterar texto",
+    "Cambiar texto"
+  ],
+  "Check": [
+    "Verificar",
+    "Verificar"
+  ],
+  "Compare a value": [
+    "Comparar um valor",
+    "Comparar un valor"
+  ],
+  "Compare to": [
+    "Comparar com",
+    "Comparar con"
+  ],
+  "Contains": [
+    "Contém",
+    "Contiene"
+  ],
+  "Does not contain": [
+    "Não contém",
+    "No contiene"
+  ],
+  "Ends with": [
+    "Termina com",
+    "Termina con"
+  ],
+  "Is empty": [
+    "Está vazio",
+    "Está vacío"
+  ],
+  "Is equal to": [
+    "É igual a",
+    "Es igual a"
+  ],
+  "Is greater than": [
+    "É maior que",
+    "Es mayor que"
+  ],
+  "Is less than": [
+    "É menor que",
+    "Es menor que"
+  ],
+  "Is not empty": [
+    "Não está vazio",
+    "No está vacío"
+  ],
+  "Is not equal to": [
+    "Não é igual a",
+    "No es igual a"
+  ],
+  "Lowercase": [
+    "Minúsculas",
+    "Minúsculas"
+  ],
+  "Operator": [
+    "Operador",
+    "Operador"
+  ],
+  "Remove text at the end": [
+    "Remover texto do fim",
+    "Quitar texto del final"
+  ],
+  "Remove text at the start": [
+    "Remover texto do início",
+    "Quitar texto del inicio"
+  ],
+  "Removes a prefix or a suffix, replaces, trims or changes the case of a text, and puts the result in a field.": [
+    "Remove um prefixo ou sufixo, substitui, apara ou muda maiúsculas e minúsculas de um texto e coloca o resultado num campo.",
+    "Quita un prefijo o un sufijo, reemplaza, recorta o cambia mayúsculas y minúsculas de un texto y pone el resultado en un campo."
+  ],
+  "Replace text": [
+    "Substituir texto",
+    "Reemplazar texto"
+  ],
+  "Starts with": [
+    "Começa com",
+    "Empieza con"
+  ],
+  "Text to remove or replace": [
+    "Texto a remover ou substituir",
+    "Texto a quitar o reemplazar"
+  ],
+  "Trim spaces": [
+    "Aparar espaços",
+    "Recortar espacios"
+  ],
+  "Trim spaces from the result": [
+    "Aparar espaços do resultado",
+    "Recortar espacios del resultado"
+  ],
+  "Uppercase": [
+    "Maiúsculas",
+    "Mayúsculas"
+  ],
+  "Usually a field of the item.": [
+    "Geralmente um campo do item.",
+    "Normalmente un campo del elemento."
+  ],
+  "Where the result goes on the item (dot paths allowed). The other fields stay.": [
+    "Onde o resultado fica no item (caminhos com ponto valem). Os outros campos continuam.",
+    "Dónde va el resultado en el elemento (se admiten rutas con punto). Los demás campos se mantienen."
   ]
 }

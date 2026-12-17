@@ -4,4 +4,20 @@
  "sendTemplate": {"params": {"to": "5511999990000", "template": "order_ready", "values": ["Ana", 3]},
   "sent": ["\"components\":[{\"parameters\":[{\"text\":\"Ana\",\"type\":\"text\"},{\"text\":\"3\",\"type\":\"text\"}],\"type\":\"body\"}]", "\"name\":\"order_ready\""]},
  "sendMedia": {"params": {"to": "5511999990000", "kind": "document", "link": "https://example.test/a.pdf", "filename": "a.pdf"},
-  "sent": ["\"document\":{\"filename\":\"a.pdf\",\"link\":\"https://example.test/a.pdf\"}"]}}
+  "sent": ["\"document\":{\"filename\":\"a.pdf\",\"link\":\"https://example.test/a.pdf\"}"]},
+ "reply": {"params": {"message": {"kind": "message", "messageId": "wamid.IN1", "from": "5511999990000", "phoneNumberId": "100000000000001", "text": "!ia Oi"}, "text": "Olá"},
+  "answers": [{"messages": [{"id": "wamid.OUT1"}], "contacts": [{"wa_id": "5511999990000"}]}],
+  "sent": ["/v21.0/100000000000001/messages", "\"to\":\"5511999990000\"", "\"context\":{\"message_id\":\"wamid.IN1\"}", "\"text\":{\"body\":\"Olá\",\"preview_url\":false}"],
+  "expect": [{"id": "wamid.OUT1", "to": "5511999990000", "replyTo": "wamid.IN1"}]},
+ "messageReceived": {"params": {"events": "message,status"},
+  "body": {"object": "whatsapp_business_account", "entry": [{"id": "200000000000002", "changes": [{"field": "messages", "value": {
+    "messaging_product": "whatsapp", "metadata": {"display_phone_number": "15550000000", "phone_number_id": "100000000000001"},
+    "contacts": [{"profile": {"name": "Ana"}, "wa_id": "5511999990000"}],
+    "messages": [
+      {"from": "5511999990000", "id": "wamid.A", "timestamp": "1765972800", "type": "text", "text": {"body": "!ia Quanto é 7 vezes 8?"}},
+      {"from": "5511999990000", "id": "wamid.B", "timestamp": "1765972801", "type": "image", "image": {"id": "MEDIA1", "mime_type": "image/jpeg", "caption": "foto"}, "context": {"id": "wamid.A"}}],
+    "statuses": [{"id": "wamid.OUT1", "status": "delivered", "timestamp": "1765972802", "recipient_id": "5511999990000"}]}}]}]},
+  "expect": [
+    {"kind": "message", "messageId": "wamid.A", "from": "5511999990000", "name": "Ana", "timestamp": "2025-12-17T12:00:00.000Z", "type": "text", "text": "!ia Quanto é 7 vezes 8?", "phoneNumberId": "100000000000001", "replyTo": ""},
+    {"kind": "message", "messageId": "wamid.B", "from": "5511999990000", "name": "Ana", "timestamp": "2025-12-17T12:00:01.000Z", "type": "image", "text": "", "phoneNumberId": "100000000000001", "replyTo": "wamid.A", "mediaId": "MEDIA1", "mimeType": "image/jpeg", "caption": "foto"},
+    {"kind": "status", "messageId": "wamid.OUT1", "status": "delivered", "recipientId": "5511999990000", "timestamp": "2025-12-17T12:00:02.000Z", "phoneNumberId": "100000000000001", "type": "status"}]}}

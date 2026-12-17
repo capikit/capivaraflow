@@ -841,6 +841,18 @@ export const dict: Record<string, [string, string, string]> = {
 	'summary.conditions': ['{n} conditions', '{n} condições', '{n} condiciones'],
 	'summary.rules': ['{n} routes', '{n} caminhos', '{n} rutas'],
 	'summary.wait': ['Waits {n}', 'Espera {n}', 'Espera {n}'],
+	'hook.summary': ['Called by the service', 'Chamado pelo serviço', 'Llamado por el servicio'],
+	'hook.address': ['Webhook address', 'Endereço do webhook', 'Dirección del webhook'],
+	'hook.address.live': [
+		'Paste this address in the service\'s webhook settings. It answers while the workflow is published and active.',
+		'Cole este endereço nas configurações de webhook do serviço. Ele responde enquanto o fluxo estiver publicado e ativo.',
+		'Pega esta dirección en la configuración de webhook del servicio. Responde mientras el flujo esté publicado y activo.'
+	],
+	'hook.address.off': [
+		'Paste this address in the service\'s webhook settings, then publish and activate the workflow: until then it does not answer.',
+		'Cole este endereço nas configurações de webhook do serviço e depois publique e ative o fluxo: até lá ele não responde.',
+		'Pega esta dirección en la configuración de webhook del servicio y luego publica y activa el flujo: hasta entonces no responde.'
+	],
 	'summary.call': ['Runs another workflow and waits', 'Executa outro fluxo e espera', 'Ejecuta otro flujo y espera'],
 	'summary.aiSort': ['Sorts into {n} outputs', 'Separa em {n} saídas', 'Separa en {n} salidas'],
 	'summary.aiFields': ['Pulls out {n} fields', 'Extrai {n} campos', 'Extrae {n} campos'],

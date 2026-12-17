@@ -867,6 +867,9 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 [`internal/scheduler`](../internal/scheduler) activates the triggers of every
 **published and active** workflow:
 - **cron** schedules, through robfig/cron;
+- **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
+  active workflow whose trigger comes from a module (handshake, signature, events script,
+  filters, deduplication in `trigger_events`, one queued run per event);
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
@@ -1090,6 +1093,7 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 | `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
 | `/webhook/*`, `/webhook-test/*` | workflow webhooks |
 | `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
+| `/hooks/m/{workflow}`, `/hooks/m/{workflow}/{step}` | a module trigger's address: the service's handshake (GET) and signed deliveries, one run per event ([modules.md](modules.md#triggers-triggers)) |
 | `/api/v1/forms/*`, `/api/v1/approvals/{execution}/{token}` | public: hosted forms and approval pages (SPA pages `/form/*`, `/form-test/*`, `/approval/*`) |
 | `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
 | `/mcp` | MCP for agent harnesses: API keys of the `mcp` scope ([mcp.md](mcp.md)) |

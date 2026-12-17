@@ -38,6 +38,7 @@ func (s *Server) installModule(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "source": in.Source, "hosts": info.Hosts}})
+	s.reloadTriggers() // its triggers may be new, or gone
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -52,9 +53,11 @@ func (s *Server) removeModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Modules.Remove(id); err != nil {
+		// Refused too while active workflows start with its triggers.
 		s.fail(w, r, domain.Invalid("module", err.Error()))
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.remove", Target: id, TargetName: id})
+	s.reloadTriggers()
 	w.WriteHeader(http.StatusNoContent)
 }

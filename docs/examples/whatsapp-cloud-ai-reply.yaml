@@ -1,0 +1,57 @@
+# Answers WhatsApp messages that start with "!ia " with a model's answer.
+#
+# Needs: a "WhatsApp business number" connection with the access token, the
+# phone number ID, the verify token and the app secret (docs/whatsapp.md), and
+# an AI provider named NVIDIA (Settings > AI providers).
+#
+#   capi apply -f docs/examples/whatsapp-cloud-ai-reply.yaml
+#
+# Then publish and activate it, and paste the address the trigger shows in
+# the editor (/hooks/m/<workflow id>) as the webhook's callback URL at Meta.
+workflow: WhatsApp AI reply
+description: Answers messages starting with "!ia " using a model, quoting the question.
+
+steps:
+  - name: WhatsApp message
+    type: whatsapp.messageReceived
+    connection: WhatsApp business number
+    with:
+      events: message
+      types: text
+
+  - name: Starts with !ia?
+    type: core.if
+    with:
+      mode: compare
+      value: "{{ $json.text }}"
+      operator: startsWith
+      compareTo: "!ia "
+      caseSensitive: false
+    next:
+      true: Question
+      false: end
+
+  - name: Question
+    type: core.text
+    with:
+      value: "{{ $json.text }}"
+      operation: removePrefix
+      find: "!ia "
+      caseSensitive: false
+      field: question
+
+  - name: Ask the model
+    type: ai.llm
+    with:
+      provider: NVIDIA
+      model: nvidia/nemotron-3.5-bolt-e4b
+      system: Answer briefly, in the language of the question.
+      prompt: "{{ $json.question }}"
+      field: answer
+
+  - name: Reply
+    type: whatsapp.reply
+    connection: WhatsApp business number
+    with:
+      message: "{{ $('WhatsApp message').item.json }}"
+      text: "{{ $json.answer }}"

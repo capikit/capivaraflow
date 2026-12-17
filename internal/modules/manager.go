@@ -44,6 +44,7 @@ type Info struct {
 	License     string   `json:"license,omitempty"`
 	Hosts       []string `json:"hosts"`
 	Nodes       []string `json:"nodes"`
+	Triggers    []string `json:"triggers"`
 	Credentials []string `json:"credentials"`
 	Source      string   `json:"source,omitempty"`
 	InstalledAt string   `json:"installedAt,omitempty"`
@@ -72,6 +73,13 @@ type Manager struct {
 	// Included holds the modules that come with capivaraflow, one folder each.
 	// A module installed with the same name takes its place.
 	Included fs.FS
+	// InUse counts the active workflows that start with one of these
+	// trigger types. A module whose triggers are in use is not removed,
+	// and an update may not drop them.
+	InUse func(types []string) int
+	// Transport replaces the outbound guard of module steps' requests. Only
+	// tests set it, to answer for a service from a local fake.
+	Transport http.RoundTripper
 
 	mu   sync.Mutex
 	mods map[string]*installed
@@ -167,8 +175,16 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	for _, spec := range man.Nodes {
 		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
 		n.client = newClient(n)
+		if m.Transport != nil {
+			n.client.Transport = m.Transport
+		}
 		ns = append(ns, n)
 		in.types = append(in.types, n.Descriptor().Type)
+	}
+	for _, spec := range man.Triggers {
+		t := &trigger{m: man, spec: spec, code: code[spec.Events]}
+		ns = append(ns, t)
+		in.types = append(in.types, t.Descriptor().Type)
 	}
 	var cs []nodes.CredentialType
 	for _, c := range man.Credentials {
@@ -207,7 +223,7 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
-		Icon: man.Icon, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Credentials: []string{}}
+		Icon: man.Icon, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
 	for _, n := range man.Nodes {
 		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
 	}
@@ -250,6 +266,16 @@ func readFS(root fs.FS) (Manifest, map[string]string, error) {
 		}
 		code[n.Script] = string(b)
 	}
+	for _, t := range man.Triggers {
+		b, err := fs.ReadFile(root, t.Events)
+		if err != nil {
+			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
+		}
+		if err := checkScript(string(b)); err != nil {
+			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
+		}
+		code[t.Events] = string(b)
+	}
 	return man, code, nil
 }
 
@@ -269,7 +295,7 @@ func (m *Manager) List() []Info {
 		out = append(out, in.info)
 	}
 	for name, e := range m.bad {
-		out = append(out, Info{Module: name, Name: name, Error: e, Hosts: []string{}, Nodes: []string{}, Credentials: []string{}})
+		out = append(out, Info{Module: name, Name: name, Error: e, Hosts: []string{}, Nodes: []string{}, Triggers: []string{}, Credentials: []string{}})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Module < out[j].Module })
 	return out
@@ -290,6 +316,11 @@ func (m *Manager) Remove(id string) error {
 	}
 	if in != nil && in.info.Included {
 		return fmt.Errorf("module %s comes with capivaraflow and cannot be removed", id)
+	}
+	if in != nil {
+		if err := m.checkInUse(id, in.info.Triggers, m.includedTriggers(id)); err != nil {
+			return err
+		}
 	}
 	if err := os.RemoveAll(filepath.Join(m.Dir, id)); err != nil {
 		return err
@@ -418,6 +449,11 @@ func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) 
 	if m.mods == nil {
 		m.mods, m.bad = map[string]*installed{}, map[string]string{}
 	}
+	if old := m.mods[man.Module]; old != nil {
+		if err := m.checkInUse(man.Module, old.info.Triggers, triggerTypes(man)); err != nil {
+			return Info{}, err
+		}
+	}
 	dst := filepath.Join(m.Dir, man.Module)
 	old := dst + ".old"
 	_ = os.RemoveAll(old)
@@ -516,4 +552,48 @@ func newer(a, b string) bool {
 		}
 	}
 	return false
+}
+
+// checkInUse refuses to take away trigger types (those in had and not in
+// keep) that active workflows start with: their address would stop
+// answering without anyone noticing. Callers hold mu.
+func (m *Manager) checkInUse(module string, had, keep []string) error {
+	if m.InUse == nil {
+		return nil
+	}
+	kept := map[string]bool{}
+	for _, t := range keep {
+		kept[t] = true
+	}
+	var gone []string
+	for _, t := range had {
+		if !kept[t] {
+			gone = append(gone, t)
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	if n := m.InUse(gone); n > 0 {
+		return fmt.Errorf("module %s: %d active workflow(s) start with its triggers (%s); deactivate them first",
+			module, n, strings.Join(gone, ", "))
+	}
+	return nil
+}
+
+// includedTriggers lists the trigger types of the copy of a module that
+// comes with capivaraflow (none when there is no such copy).
+func (m *Manager) includedTriggers(id string) []string {
+	if m.Included == nil {
+		return nil
+	}
+	sub, err := fs.Sub(m.Included, id)
+	if err != nil {
+		return nil
+	}
+	man, _, err := readFS(sub)
+	if err != nil {
+		return nil
+	}
+	return triggerTypes(man)
 }
