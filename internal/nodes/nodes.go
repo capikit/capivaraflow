@@ -144,9 +144,16 @@ type Descriptor struct {
 	// items it would return with "changed" and "action" telling what it
 	// would do. Steps that change things and do not set it are skipped in
 	// a check run.
-	Check    bool   `json:"check,omitempty"`
-	Source   string `json:"source"` // core | native | manifest | script | mcp
-	Disabled bool   `json:"disabled,omitempty"`
+	Check bool `json:"check,omitempty"`
+	// Webhook says the trigger listens at a public address capivaraflow
+	// gives the workflow: "module" is /hooks/m/<workflow id> (a module's
+	// trigger, see HookTrigger), shown in the editor to paste at the service.
+	Webhook string `json:"webhook,omitempty"`
+	// Sample is an example of the item the trigger starts a run with: the
+	// editor's test runs use it, and the assistant reads its fields.
+	Sample   map[string]any `json:"sample,omitempty"`
+	Source   string         `json:"source"` // core | native | manifest | script | mcp
+	Disabled bool           `json:"disabled,omitempty"`
 }
 
 // Result maps output port names to items.

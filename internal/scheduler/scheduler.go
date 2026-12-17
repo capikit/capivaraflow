@@ -76,18 +76,35 @@ type Scheduler struct {
 	log   *slog.Logger
 	mu    sync.RWMutex
 	cron  *cron.Cron
-	hooks map[string]Webhook // path -> route
-	forms map[string]Form    // path -> hosted form
+	hooks map[string]Webhook    // path -> route
+	mods  map[string]ModuleHook // "<workflow id>" and "<workflow id>/<node id>" -> module trigger
+	forms map[string]Form       // path -> hosted form
 	jobs  int
 	polls sync.Map // workflow/node -> polling now
 	// Secrets reads a connection's values, for triggers that sign in
 	// somewhere to look for news (a Telegram bot's messages).
 	Secrets func(ctx context.Context, workspaceID, credentialID string) (map[string]any, error)
+	// IsHook reports whether a step type is a trigger that listens at
+	// /hooks/m/<workflow id> (a module's trigger, nodes.HookTrigger).
+	IsHook func(typ string) bool
+}
+
+// ModuleHook is an active workflow that starts from a module trigger's
+// public address.
+type ModuleHook struct {
+	WorkspaceID string
+	WorkflowID  string
+	VersionID   string
+	NodeID      string
+	Type        string
+	Params      map[string]any
+	Credential  string
+	Graph       domain.Graph
 }
 
 // New creates a scheduler.
 func New(st Store, sub Submitter, log *slog.Logger) *Scheduler {
-	return &Scheduler{store: st, sub: sub, log: log, hooks: map[string]Webhook{}, forms: map[string]Form{}}
+	return &Scheduler{store: st, sub: sub, log: log, hooks: map[string]Webhook{}, forms: map[string]Form{}, mods: map[string]ModuleHook{}}
 }
 
 // Start loads triggers.
@@ -118,10 +135,22 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	c := cron.New()
 	hooks := map[string]Webhook{}
 	forms := map[string]Form{}
+	mods := map[string]ModuleHook{}
 	jobs := 0
 	for _, aw := range active {
 		for _, n := range aw.Version.Graph.Nodes {
 			if n.Disabled {
+				continue
+			}
+			if s.IsHook != nil && s.IsHook(n.Type) {
+				h := ModuleHook{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
+					NodeID: n.ID, Type: n.Type, Params: n.Params, Credential: n.Credential, Graph: aw.Version.Graph}
+				// The workflow's address is its first module trigger's; each
+				// one also answers at <workflow id>/<node id>.
+				if _, taken := mods[aw.Workflow.ID]; !taken {
+					mods[aw.Workflow.ID] = h
+				}
+				mods[aw.Workflow.ID+"/"+n.ID] = h
 				continue
 			}
 			switch n.Type {
@@ -209,12 +238,12 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	c.Start()
 	s.mu.Lock()
 	old := s.cron
-	s.cron, s.hooks, s.forms, s.jobs = c, hooks, forms, jobs
+	s.cron, s.hooks, s.forms, s.jobs, s.mods = c, hooks, forms, jobs, mods
 	s.mu.Unlock()
 	if old != nil {
 		old.Stop()
 	}
-	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks), "forms", len(forms))
+	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks), "forms", len(forms), "moduleHooks", len(mods))
 	return nil
 }
 
@@ -224,6 +253,33 @@ func (s *Scheduler) Webhook(path string) (Webhook, bool) {
 	defer s.mu.RUnlock()
 	h, ok := s.hooks[NormalizePath(path)]
 	return h, ok
+}
+
+// ModuleHook looks up the module trigger listening at /hooks/m/<key>, where
+// key is a workflow id, or a workflow id and a step id.
+func (s *Scheduler) ModuleHook(key string) (ModuleHook, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	h, ok := s.mods[NormalizePath(key)]
+	return h, ok
+}
+
+// HooksInUse counts the active workflows that start with one of these
+// module trigger types.
+func (s *Scheduler) HooksInUse(types []string) int {
+	want := map[string]bool{}
+	for _, t := range types {
+		want[t] = true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	wfs := map[string]bool{}
+	for _, h := range s.mods {
+		if want[h.Type] {
+			wfs[h.WorkflowID] = true
+		}
+	}
+	return len(wfs)
 }
 
 func (s *Scheduler) fire(aw store.ActiveWorkflow, nodeID string) {

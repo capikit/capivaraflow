@@ -103,6 +103,9 @@ func TestOfficialModulesRun(t *testing.T) {
 			for _, n := range man.Nodes {
 				found = found || n.Type == name
 			}
+			for _, tr := range man.Triggers {
+				found = found || tr.Type == name
+			}
 			if !found {
 				t.Errorf("%s: samples.json names a step that does not exist: %s", e.Name(), name)
 			}

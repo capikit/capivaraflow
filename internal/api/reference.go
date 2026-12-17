@@ -255,6 +255,8 @@ var entryPoints = []entryPoint{
 	{"*", "/webhook/*", "workflow webhooks"},
 	{"*", "/webhook-test/*", "workflow webhooks of a draft being tested"},
 	{"*", "/webhook-resume/{exec}/{token}", "resume a waiting run"},
+	{"*", "/hooks/m/{wf}", "a module trigger's address for an active workflow: GET answers the service's subscription handshake, POST takes signed deliveries (1 MB, rate-limited, deduplicated); one run per event"},
+	{"*", "/hooks/m/{wf}/{node}", "the same for one trigger step, when a workflow has several"},
 	{"GET", "/.well-known/oauth-protected-resource", "MCP sign-in: protected resource metadata (RFC 9728) of /mcp"},
 	{"GET", "/.well-known/oauth-protected-resource/mcp", "the same, at the address made from /mcp"},
 	{"GET", "/.well-known/oauth-authorization-server", "MCP sign-in: authorization server metadata (RFC 8414)"},
