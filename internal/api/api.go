@@ -659,12 +659,17 @@ func parseProxies(list []string, log *slog.Logger) []*net.IPNet {
 	return out
 }
 
+// trustedPeer reports whether ip is a reverse proxy listed in
+// trusted_proxies. Loopback is not trusted on its own: anything on this
+// machine (a workflow's HTTP step, before the outbound guard, or any local
+// program) could then forge X-Forwarded-For and dodge the per-address rate
+// limits. A proxy on this machine is listed like any other (127.0.0.1, ::1).
 func (s *Server) trustedPeer(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
-	if ip.IsLoopback() {
-		return true // a reverse proxy on this machine
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
 	}
 	for _, n := range s.trusted {
 		if n.Contains(ip) {
