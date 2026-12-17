@@ -197,6 +197,7 @@ func IsServerMachine() (bool, string) { return thisMachine().IsServer() }
 func updateCmd() *cobra.Command {
 	var yes bool
 	var timeout time.Duration
+	var auto string
 	cmd := &cobra.Command{
 		Use:   "update [VERSION]",
 		Short: "Update the server of the current context (see capi status) to the latest or a chosen release",
@@ -212,11 +213,17 @@ the command says so.
 
 Without VERSION it installs the latest release; "capi update list" shows the
 releases the server can install. It needs an instance administrator's API key
-that is not read-only, and a server installed as a service.`,
+that is not read-only, and a server installed as a service.
+
+--auto HH:MM makes the server install new releases on its own every day at that
+time (server-local), with the same backup and rollback; --auto off goes back to
+only notifying. Without a value change, "capi update --auto show" prints it.`,
 		Example: `  capi update
   capi update v0.1.29
   capi update list
-  capi update --context staging --yes`,
+  capi update --context staging --yes
+  capi update --auto 04:00
+  capi update --auto off`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -224,6 +231,9 @@ that is not read-only, and a server installed as a service.`,
 				return err
 			}
 			ctx := cmd.Context()
+			if cmd.Flags().Changed("auto") {
+				return autoUpdate(ctx, c, auto)
+			}
 			var st updateStatus
 			if err := c.Do(ctx, "GET", "/update?refresh=1", nil, &st); err != nil {
 				return err
@@ -296,8 +306,49 @@ that is not read-only, and a server installed as a service.`,
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before updating")
 	cmd.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "how long to wait for the new version")
+	cmd.Flags().StringVar(&auto, "auto", "", "install new releases on their own every day at HH:MM (server time); off to only notify; show to print the setting")
 	cmd.AddCommand(updateListCmd())
 	return cmd
+}
+
+// autoUpdate shows or changes whether the server installs new releases on its
+// own: "show", "off" or a time of day HH:MM.
+func autoUpdate(ctx context.Context, c *Client, value string) error {
+	var st struct {
+		Mode        string `json:"mode"`
+		At          string `json:"at"`
+		Unavailable string `json:"unavailable"`
+		Next        string `json:"next"`
+	}
+	value = strings.TrimSpace(strings.ToLower(value))
+	if value != "show" && value != "" {
+		in := map[string]string{"mode": "auto", "at": value}
+		if value == "off" || value == "notify" {
+			if err := c.Do(ctx, "GET", "/update/auto", nil, &st); err != nil {
+				return err
+			}
+			in = map[string]string{"mode": "notify", "at": st.At}
+		}
+		announceTarget(c.Context, c.Server)
+		if err := c.Do(ctx, "PUT", "/update/auto", in, nil); err != nil {
+			return err
+		}
+	}
+	if err := c.Do(ctx, "GET", "/update/auto", nil, &st); err != nil {
+		return err
+	}
+	if st.Mode == "auto" {
+		fmt.Printf("Automatic updates: on, every day at %s (server time).\n", st.At)
+		if st.Next != "" {
+			fmt.Println("Next check:", st.Next)
+		}
+	} else {
+		fmt.Println("Automatic updates: off (the server only says when a release is out).")
+	}
+	if st.Unavailable != "" {
+		fmt.Println("Not available on this server:", st.Unavailable)
+	}
+	return nil
 }
 
 // updateListCmd lists the releases the server of the current context can install.

@@ -143,6 +143,8 @@ context** (or `--context NAME`), through the API. `update list` shows the releas
 can install, newest first, marking the one it runs and the newer ones. `update` names the
 target and asks first:
 
+`capi update --auto 04:00` makes the server install new releases on its own every day at that time (server time), with the same backup and rollback; `capi update --auto off` goes back to only telling you; `capi update --auto show` prints the setting. The panel has the same choice in Settings > Updates.
+
 ```
 $ capi update
 → prod (https://capivaraflow.tech)
@@ -327,7 +329,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | profile, password | `GET`/`PATCH /auth/me` | `capi status`, `capi auth whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `ctl users` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi server users` on the server |
-| updates | `GET`/`POST /update`, `GET /update/releases` | `capi update [VERSION]`, `capi update list` (the current context's server), `capi self-update` (this machine's capi), `capi server update` (recovery on the server's machine) |
+| updates | `GET`/`POST /update`, `GET /update/releases` | `capi update [VERSION]`, `capi update list`, `capi update --auto HH:MM|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi self-update` (this machine's capi), `capi server update` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |
