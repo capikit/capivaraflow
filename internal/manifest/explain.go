@@ -87,7 +87,9 @@ NOTES ON THE CANVAS
       color: blue                           # yellow blue green pink purple gray
 
 Positions on the canvas are worked out automatically. Secrets never appear in
-the file: they stay in connections, and secret settings keep their saved value.
+the file: they stay in connections, and a secret setting that is set shows as
+•••••••• (leave it, or leave the setting out, to keep the saved value;
+write a new value to replace it, or "" to clear it).
 
   capi export "Daily dollar rate" > rate.yaml
   capi apply -f rate.yaml              # create or update the draft
@@ -154,6 +156,10 @@ func ExplainType(d nodes.Descriptor) string {
 	case len(d.Inputs) == 0:
 		b.WriteString("Starts the workflow (a trigger).\n")
 	}
+	if d.Webhook == "module" {
+		b.WriteString("Address: /hooks/m/<workflow id>, once the workflow is published and active (the editor shows it\n" +
+			"  to copy); set it as the webhook address at the service.\n")
+	}
 	if d.DynamicOutputs != nil {
 		fmt.Fprintf(&b, "Outputs: one per entry of %q (0, 1, ...)", d.DynamicOutputs.Param)
 		if d.DynamicOutputs.Fallback {
@@ -178,6 +184,17 @@ func ExplainType(d nodes.Descriptor) string {
 	if len(d.Params) > 0 {
 		b.WriteString("\nSETTINGS (with:)\n")
 		writeParams(&b, d.Params, "  ")
+	}
+	if len(d.Sample) > 0 {
+		b.WriteString("\nEVENT (each one starts a run; sample values)\n")
+		keys := make([]string, 0, len(d.Sample))
+		for k := range d.Sample {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "  %-16s %v\n", k, d.Sample[k])
+		}
 	}
 	b.WriteString("\nEXAMPLE\n\n")
 	step := map[string]any{"name": d.DisplayName, "type": d.Type}
@@ -248,7 +265,7 @@ func writeParams(b *strings.Builder, ps []nodes.ParamSpec, indent string) {
 			tags = append(tags, fmt.Sprintf("default %v", p.Default))
 		}
 		if p.Secret {
-			tags = append(tags, "secret: kept on the server, never exported")
+			tags = append(tags, "secret: never shown; exported as "+nodes.SecretPlaceholder+", which keeps the saved value")
 		}
 		fmt.Fprintf(b, "%s  (%s)\n", head, strings.Join(tags, ", "))
 		desc := p.Label

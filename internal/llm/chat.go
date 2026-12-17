@@ -44,7 +44,7 @@ func rejectedRequest(err error) bool {
 }
 
 // SupportsTools tells whether a provider can call tools for a workflow step:
-// API providers can; agents with their own loop (Codex CLI, OpenCode) only
+// API providers can; agents with their own loop (Codex CLI, Claude Code, OpenCode) only
 // call capivaraflow's assistant tools.
 func SupportsTools(p Provider) bool {
 	_, external := p.(ExternalAgent)

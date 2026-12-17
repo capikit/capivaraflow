@@ -32,6 +32,8 @@ type Manifest struct {
 	Hosts       []string         `json:"hosts"` // the only hosts it may call; "*.example.com" for subdomains
 	Credentials []CredentialSpec `json:"credentials,omitempty"`
 	Nodes       []NodeSpec       `json:"nodes"`
+	// Triggers start workflows from the service's webhook calls.
+	Triggers []TriggerSpec `json:"triggers,omitempty"`
 }
 
 // CredentialSpec declares a kind of secret the module's steps use.
@@ -105,7 +107,7 @@ func (m *Manifest) check() error {
 	if m.Version == "" || m.Name == "" {
 		return fmt.Errorf("module %s: version and name are required", m.Module)
 	}
-	if len(m.Nodes) == 0 {
+	if len(m.Nodes) == 0 && len(m.Triggers) == 0 {
 		return fmt.Errorf("module %s: it declares no nodes", m.Module)
 	}
 	if m.Brand != "" && !brandRe.MatchString(m.Brand) {
@@ -172,7 +174,7 @@ func (m *Manifest) check() error {
 			return fmt.Errorf("%s: risk must be read, write or destructive", where)
 		}
 	}
-	return nil
+	return m.checkTriggers(creds, seen)
 }
 
 // CredentialType is the name a module credential is registered under.

@@ -48,7 +48,7 @@ always open a step and change it yourself.
 
 ### What you can do with it
 
-- **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules).
+- **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules; modules can also start workflows from a service's events).
 - **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
 - **Infrastructure:** applications kept running with health checks and rolling updates, routes with automatic HTTPS, scheduled jobs and volumes, on a built-in container engine.
@@ -205,7 +205,7 @@ pode abrir um passo e mudar por conta própria.
 
 ### O que dá para fazer
 
-- **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis).
+- **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis; os módulos também podem iniciar fluxos a partir dos eventos de um serviço).
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
 - **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
@@ -363,7 +363,7 @@ abrir un paso y cambiarlo tú.
 
 ### Qué puedes hacer
 
-- **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables).
+- **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables; los módulos también pueden iniciar flujos a partir de los eventos de un servicio).
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
 - **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.

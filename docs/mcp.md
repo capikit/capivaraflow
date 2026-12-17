@@ -59,7 +59,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_infra`, `get_infra` | yes | the workspace's applications (with the CPU and memory they use, when measurable), routes and jobs, each with its project (`project`: only one project's, by name or id, `none` for those in no project); one of them as its YAML file, with `project:` when it is in one |
 | `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
 | `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
-| `explain` | yes | the workflow, app and table formats, the step types, one type's settings |
+| `explain` | yes | the workflow, app and table formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
@@ -159,5 +159,5 @@ and the agent use it (see below).
   (`tls.*` or a reverse proxy) whenever an agent connects over a network.
 
 The older `/api/mcp/agent` endpoint is different: it gives the coding tools that power
-the built-in assistant (Codex, OpenCode) the assistant's tools for one turn, with a
+the built-in assistant (Codex, Claude Code, OpenCode) the assistant's tools for one turn, with a
 token made for that turn.

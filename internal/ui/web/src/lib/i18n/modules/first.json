@@ -835,10 +835,6 @@
   "Ver",
   "Ver"
  ],
- "Send WhatsApp messages from a business number (WhatsApp Business Platform, Cloud API).": [
-  "Envia mensagens de WhatsApp por um número comercial (WhatsApp Business Platform, Cloud API).",
-  "Envía mensajes de WhatsApp desde un número de empresa (WhatsApp Business Platform, Cloud API)."
- ],
  "Send a file": [
   "Enviar um arquivo",
   "Enviar un archivo"
@@ -1078,5 +1074,69 @@
  "tomorrow at 9am": [
   "tomorrow at 9am",
   "tomorrow at 9am"
+ ],
+ "Send and receive WhatsApp messages on a business number (WhatsApp Business Platform, Cloud API).": [
+  "Envia e recebe mensagens de WhatsApp num número comercial (WhatsApp Business Platform, Cloud API).",
+  "Envía y recibe mensajes de WhatsApp en un número de empresa (WhatsApp Business Platform, Cloud API)."
+ ],
+ "Starts the workflow for each message sent to the business number (and, if chosen, for delivery and read statuses).": [
+  "Inicia o fluxo para cada mensagem enviada ao número comercial (e, se escolhido, para os status de entrega e leitura).",
+  "Inicia el flujo por cada mensaje enviado al número de empresa (y, si se elige, por los estados de entrega y lectura)."
+ ],
+ "Message received": [
+  "Mensagem recebida",
+  "Mensaje recibido"
+ ],
+ "Delivery and read statuses": [
+  "Status de entrega e leitura",
+  "Estados de entrega y lectura"
+ ],
+ "Messages": [
+  "Mensagens",
+  "Mensajes"
+ ],
+ "Messages and statuses": [
+  "Mensagens e status",
+  "Mensajes y estados"
+ ],
+ "Empty: every type. Types: text, image, audio, video, document, sticker, location, contacts, interactive, button, reaction.": [
+  "Vazio: todos os tipos. Tipos: text, image, audio, video, document, sticker, location, contacts, interactive, button, reaction.",
+  "Vacío: todos los tipos. Tipos: text, image, audio, video, document, sticker, location, contacts, interactive, button, reaction."
+ ],
+ "Only these message types": [
+  "Só estes tipos de mensagem",
+  "Solo estos tipos de mensaje"
+ ],
+ "Only to receive messages: the app secret (App settings, Basic). It proves each call comes from Meta.": [
+  "Só para receber mensagens: a chave secreta do app (Configurações do app, Básico). Ela prova que cada chamada vem da Meta.",
+  "Solo para recibir mensajes: la clave secreta de la app (Configuración de la app, Básica). Prueba que cada llamada viene de Meta."
+ ],
+ "App secret": [
+  "Chave secreta do app",
+  "Clave secreta de la app"
+ ],
+ "Only to receive messages: a value you choose and type again in the webhook settings of the app.": [
+  "Só para receber mensagens: um valor que você escolhe e digita de novo nas configurações de webhook do app.",
+  "Solo para recibir mensajes: un valor que eliges y vuelves a escribir en la configuración de webhook de la app."
+ ],
+ "Verify token": [
+  "Token de verificação",
+  "Token de verificación"
+ ],
+ "Answers a message received by the trigger Message received, to the person who wrote it, quoting their message.": [
+  "Responde a uma mensagem recebida pelo gatilho Mensagem recebida, para quem a escreveu, citando a mensagem.",
+  "Responde a un mensaje recibido por el disparador Mensaje recibido, a quien lo escribió, citando su mensaje."
+ ],
+ "Reply to a message": [
+  "Responder a uma mensagem",
+  "Responder a un mensaje"
+ ],
+ "The event of the trigger Message received (its from, messageId and phoneNumberId). The answer goes to whoever wrote it.": [
+  "O evento do gatilho Mensagem recebida (seus from, messageId e phoneNumberId). A resposta vai para quem escreveu.",
+  "El evento del disparador Mensaje recibido (sus from, messageId y phoneNumberId). La respuesta va a quien escribió."
+ ],
+ "Message to reply to": [
+  "Mensagem a responder",
+  "Mensaje a responder"
  ]
 }

@@ -235,6 +235,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	ag.SetMCPURL("http://" + net.JoinHostPort(mcpHost, cfg.Port) + "/api/mcp/agent")
 	sch := scheduler.New(st, eng, log)
 	sch.Secrets = eng.CredentialData
+	sch.IsHook = func(typ string) bool {
+		n, ok := reg.Get(typ)
+		_, hook := n.(nodes.HookTrigger)
+		return ok && hook
+	}
+	mods.InUse = sch.HooksInUse
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,

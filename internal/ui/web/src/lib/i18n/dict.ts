@@ -350,6 +350,9 @@ export const dict: Record<string, [string, string, string]> = {
 	'oauth.callback': ['At the service, where you create the client ID, register this address as the authorized redirect address:', 'No serviço, onde você cria o client ID, cadastre este endereço como endereço de redirecionamento autorizado:', 'En el servicio, donde creas el client ID, registra esta dirección como dirección de redirección autorizada:'],
 	'oauth.failed': ['The account was not connected: {why}', 'A conta não foi conectada: {why}', 'La cuenta no se conectó: {why}'],
 	'cred.edit.title': ['Change {name}', 'Alterar {name}', 'Cambiar {name}'],
+	'secret.set': ['Set', 'Definido', 'Definido'],
+	'secret.new': ['Type the new value', 'Digite o novo valor', 'Escribe el valor nuevo'],
+	'secret.clear': ['Clear the secret', 'Apagar o segredo', 'Borrar el secreto'],
 	'cred.edit.secrets': ['Secret values are not shown. Leave them as they are to keep what is saved, or type a new value to replace it.', 'Os valores secretos não são exibidos. Deixe como estão para manter o que está salvo, ou digite um novo valor para trocar.', 'Los valores secretos no se muestran. Déjalos como están para conservar lo guardado, o escribe un valor nuevo para reemplazarlo.'],
 	'Type': ['Type', 'Tipo', 'Tipo'],
 	'Created': ['Created', 'Criado', 'Creado'],
@@ -360,6 +363,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'API key': ['API key', 'Chave de API', 'Clave de API'],
 	'Base URL': ['Base URL', 'URL base', 'URL base'],
 	'provider.codex.d': ['Uses your ChatGPT plan through the Codex CLI on this server. Install it and run codex login first.', 'Usa o seu plano do ChatGPT pelo Codex CLI instalado neste servidor. Instale e rode codex login antes.', 'Usa tu plan de ChatGPT mediante Codex CLI en este servidor. Instálalo y ejecuta codex login antes.'],
+	'provider.claudecode.d': ['Uses your Claude plan through the Claude Code CLI on this server. Install it and run claude once, as the user capivaraflow runs as, to sign in.', 'Usa o seu plano do Claude pelo Claude Code CLI instalado neste servidor. Instale e rode claude uma vez, com o usuário que roda o capivaraflow, para fazer login.', 'Usa tu plan de Claude mediante Claude Code CLI en este servidor. Instálalo y ejecuta claude una vez, con el usuario que ejecuta capivaraflow, para iniciar sesión.'],
 	'provider.opencode.d': ['Uses the models you signed in to in OpenCode on this server (subscriptions, local models, gateways). Install it and run opencode auth login as the user capivaraflow runs as.', 'Usa os modelos em que você fez login no OpenCode neste servidor (assinaturas, modelos locais, gateways). Instale e rode opencode auth login com o usuário que roda o capivaraflow.', 'Usa los modelos en los que iniciaste sesión en OpenCode en este servidor (suscripciones, modelos locales, gateways). Instálalo y ejecuta opencode auth login con el usuario que ejecuta capivaraflow.'],
 	'Updates': ['Updates', 'Atualizações', 'Actualizaciones'],
 	Modules: ['Modules', 'Módulos', 'Módulos'],
@@ -838,6 +842,18 @@ export const dict: Record<string, [string, string, string]> = {
 	'summary.conditions': ['{n} conditions', '{n} condições', '{n} condiciones'],
 	'summary.rules': ['{n} routes', '{n} caminhos', '{n} rutas'],
 	'summary.wait': ['Waits {n}', 'Espera {n}', 'Espera {n}'],
+	'hook.summary': ['Called by the service', 'Chamado pelo serviço', 'Llamado por el servicio'],
+	'hook.address': ['Webhook address', 'Endereço do webhook', 'Dirección del webhook'],
+	'hook.address.live': [
+		'Paste this address in the service\'s webhook settings. It answers while the workflow is published and active.',
+		'Cole este endereço nas configurações de webhook do serviço. Ele responde enquanto o fluxo estiver publicado e ativo.',
+		'Pega esta dirección en la configuración de webhook del servicio. Responde mientras el flujo esté publicado y activo.'
+	],
+	'hook.address.off': [
+		'Paste this address in the service\'s webhook settings, then publish and activate the workflow: until then it does not answer.',
+		'Cole este endereço nas configurações de webhook do serviço e depois publique e ative o fluxo: até lá ele não responde.',
+		'Pega esta dirección en la configuración de webhook del servicio y luego publica y activa el flujo: hasta entonces no responde.'
+	],
 	'summary.call': ['Runs another workflow and waits', 'Executa outro fluxo e espera', 'Ejecuta otro flujo y espera'],
 	'summary.aiSort': ['Sorts into {n} outputs', 'Separa em {n} saídas', 'Separa en {n} salidas'],
 	'summary.aiFields': ['Pulls out {n} fields', 'Extrai {n} campos', 'Extrae {n} campos'],

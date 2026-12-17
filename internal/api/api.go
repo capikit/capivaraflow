@@ -109,26 +109,28 @@ type Deps struct {
 // Server holds the HTTP handlers.
 type Server struct {
 	Deps
-	router     http.Handler  // set by Handler; the MCP endpoint calls the API through it
-	appLimiter *rateLimiter  // public app forms and buttons
-	cliLimiter *rateLimiter  // terminal sign-in requests
-	oauthReg   *rateLimiter  // MCP sign-in: client registrations per address
-	oauthAuth  *rateLimiter  // MCP sign-in: authorization requests per address
-	oauthTok   *rateLimiter  // MCP sign-in: token requests per address
-	loginIP    *rateLimiter  // sign-in attempts per address
-	loginUser  *rateLimiter  // sign-in attempts per account
-	hashing    chan struct{} // password checks running at once
-	trusted    []*net.IPNet  // proxies whose X-Forwarded-For is believed
-	cli        cliRequests
-	oauth      oauthPending
+	router      http.Handler  // set by Handler; the MCP endpoint calls the API through it
+	appLimiter  *rateLimiter  // public app forms and buttons
+	cliLimiter  *rateLimiter  // terminal sign-in requests
+	oauthReg    *rateLimiter  // MCP sign-in: client registrations per address
+	oauthAuth   *rateLimiter  // MCP sign-in: authorization requests per address
+	oauthTok    *rateLimiter  // MCP sign-in: token requests per address
+	loginIP     *rateLimiter  // sign-in attempts per address
+	loginUser   *rateLimiter  // sign-in attempts per account
+	hookLimiter *rateLimiter  // module trigger deliveries per workflow
+	hashing     chan struct{} // password checks running at once
+	trusted     []*net.IPNet  // proxies whose X-Forwarded-For is believed
+	cli         cliRequests
+	oauth       oauthPending
 }
 
 // New creates the API server.
 func New(d Deps) *Server {
 	return &Server{Deps: d, appLimiter: newRateLimiter(20), cliLimiter: newRateLimiter(10),
 		loginIP: newRateLimiter(20), loginUser: newRateLimiter(10), hashing: make(chan struct{}, 4), trusted: parseProxies(d.TrustedProxies, d.Log),
-		cli:      cliRequests{byID: map[string]*cliRequest{}},
-		oauthReg: newRateLimiter(10), oauthAuth: newRateLimiter(30), oauthTok: newRateLimiter(60),
+		cli:         cliRequests{byID: map[string]*cliRequest{}},
+		hookLimiter: newRateLimiter(hookPerMinute),
+		oauthReg:    newRateLimiter(10), oauthAuth: newRateLimiter(30), oauthTok: newRateLimiter(60),
 		oauth: oauthPending{reqs: map[string]*oauthRequest{}, codes: map[string]*oauthCode{}}}
 }
 
@@ -161,6 +163,9 @@ func (s *Server) Handler() http.Handler {
 	r.HandleFunc("/webhook/*", s.webhook(false))
 	r.HandleFunc("/webhook-test/*", s.webhook(true))
 	r.HandleFunc("/webhook-resume/{exec}/{token}", s.resumeWebhook)
+	// Module triggers: a service calls the workflow's own address.
+	r.HandleFunc("/hooks/m/{wf}", s.moduleHook)
+	r.HandleFunc("/hooks/m/{wf}/{node}", s.moduleHook)
 	// Tools for external agents (Codex); authenticated by a per-turn token.
 	r.HandleFunc("/api/mcp/agent", s.Agent.ServeMCP)
 	// Control of capivaraflow for external agents (Claude Code, Codex, ...),
@@ -547,7 +552,7 @@ func (s *Server) requestLogger(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/webhook") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/webhook") || strings.HasPrefix(r.URL.Path, "/hooks/") {
 			s.Log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(), "duration", time.Since(start).Round(time.Millisecond))
 		}
 	})

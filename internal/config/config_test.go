@@ -42,15 +42,15 @@ func TestReadFileIgnoresBinaryNamedCapivaraflow(t *testing.T) {
 	}
 }
 
-// capivaraflow.example.yaml in the repository is generated; it must match the code.
+// deploy/config.example.yaml in the repository is generated; it must match the code.
 func TestExampleFileIsCurrent(t *testing.T) {
 	want := Example()
-	got, err := os.ReadFile("../../capivaraflow.example.yaml")
+	got, err := os.ReadFile("../../deploy/config.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Fatal("capivaraflow.example.yaml is out of date: run `go run . config example > capivaraflow.example.yaml`")
+		t.Fatal("deploy/config.example.yaml is out of date: run `go run . server config example > deploy/config.example.yaml`")
 	}
 	if probs := Validate(want); len(probs) > 0 {
 		t.Fatalf("the example does not validate: %v", probs)

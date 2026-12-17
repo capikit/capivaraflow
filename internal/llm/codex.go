@@ -51,7 +51,7 @@ type ExternalTurn struct {
 
 // ExternalEvent is progress from an external agent.
 type ExternalEvent struct {
-	Type string // text | thinking | session (Text holds the session id)
+	Type string // text | delta | thinking | session (Text holds the session id)
 	Text string
 }
 
@@ -231,9 +231,17 @@ func externalStream(ctx context.Context, ext ExternalAgent, name string, req Req
 	if req.JSON {
 		b.WriteString("Respond with a single JSON object and nothing else.\n")
 	}
+	streamed := false // an agent that sends deltas also sends the whole text after them
 	res, err := ext.Turn(ctx, ExternalTurn{Instructions: req.System, Prompt: b.String(), Model: req.Model},
 		func(ev ExternalEvent) {
-			if ev.Type == "text" && onEvent != nil {
+			if onEvent == nil {
+				return
+			}
+			switch {
+			case ev.Type == "delta":
+				streamed = true
+				onEvent(Event{Type: "text_delta", Text: ev.Text})
+			case ev.Type == "text" && !streamed:
 				onEvent(Event{Type: "text_delta", Text: ev.Text})
 			}
 		})

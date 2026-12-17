@@ -867,6 +867,9 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 [`internal/scheduler`](../internal/scheduler) activates the triggers of every
 **published and active** workflow:
 - **cron** schedules, through robfig/cron;
+- **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
+  active workflow whose trigger comes from a module (handshake, signature, events script,
+  filters, deduplication in `trigger_events`, one queued run per event);
 - **webhooks**: `/webhook/<path>` runs the published version, and `/webhook-test/<path>`
   runs the draft while the editor listens;
 - **hosted forms** (`trigger.form`): the SPA page `/form/<path>` (`/form-test/<path>` for
@@ -904,7 +907,7 @@ conversation turn. Its tools are:
 - request a connection;
 - delegate to subagents.
 
-External agents (the Codex CLI) get the same tools over an internal MCP endpoint.
+External agents (the Codex and Claude Code CLIs, OpenCode) get the same tools over an internal MCP endpoint.
 
 `internal/room` runs agent rooms: several agents (each a provider, model and
 instruction) and people of a workspace in one discussion. It decides who answers a
@@ -928,7 +931,7 @@ Workflow AI steps use the manager through `nodes.LLM.Complete` (one turn, option
 a JSON schema and a temperature: `Request.Schema` becomes `response_format: json_schema`
 on OpenAI-compatible servers, llama.cpp included, and structured outputs on Anthropic) and
 `nodes.ToolLLM.Chat` (one turn of a tool-calling conversation, for `ai.agent`; refused
-with `nodes.ErrNoToolCalls` for Codex CLI and OpenCode). See [nodes.md](nodes.md#ai-steps).
+with `nodes.ErrNoToolCalls` for Codex CLI, Claude Code CLI and OpenCode). See [nodes.md](nodes.md#ai-steps).
 
 ## Persistence
 
@@ -1101,6 +1104,7 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 | `/api/v1/workspaces/{ws}/workflows/{id}/events` | SSE stream for the editor |
 | `/webhook/*`, `/webhook-test/*` | workflow webhooks |
 | `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
+| `/hooks/m/{workflow}`, `/hooks/m/{workflow}/{step}` | a module trigger's address: the service's handshake (GET) and signed deliveries, one run per event ([modules.md](modules.md#triggers-triggers)) |
 | `/api/v1/forms/*`, `/api/v1/approvals/{execution}/{token}` | public: hosted forms and approval pages (SPA pages `/form/*`, `/form-test/*`, `/approval/*`) |
 | `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
 | `/mcp` | MCP for agent harnesses: API keys of the `mcp` scope ([mcp.md](mcp.md)) |

@@ -43,7 +43,7 @@ func triggers() []nodes.Node {
 				{Name: "respond", Label: "Respond", Type: nodes.TOptions, Default: "immediately", NoExpr: true, Options: []nodes.Option{
 					{Value: "immediately", Label: "Immediately (202)"}, {Value: "lastNode", Label: "When the last step finishes, with its output"},
 					{Value: "respondNode", Label: "With an \"Answer the request\" step"}}},
-				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true,
+				{Name: "secret", Label: "Secret header value", Type: nodes.TString, NoExpr: true, Secret: true,
 					Description: "When set, requests must send it in the X-Webhook-Secret header."},
 			},
 			AgentHints: `Production URL: /webhook/<path> (published + active). Test URL: /webhook-test/<path> (draft). Output item: {"body":..., "query":{...}, "headers":{...}, "method":"POST"}. Reference fields with {{ $json.body.field }}. ` +

@@ -22,11 +22,29 @@ type Node interface {
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
-| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` renders a password field |
+| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` marks a parameter that holds a secret (see below) |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
 | `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
+
+### Secret parameters
+
+A parameter that holds a secret typed in the step itself (a webhook's shared secret, a
+signing key) sets `Secret: true` in its `ParamSpec` (or `secret: true` in a module's
+`module.yaml`). The rule is generic, so nothing else is needed:
+
+- the editor shows it as a password field, and once saved as *Set* with *Change* and a
+  clear button, never with its value;
+- every read path (API, YAML export, MCP, the assistant, live events, execution history)
+  shows `nodes.SecretPlaceholder` (`••••••••`) when it is set;
+- a write that sends the mark back keeps the stored value, a new value replaces it and an
+  empty one clears it; the mark on a new or copied step is refused.
+
+Only top-level parameters are hidden (a test refuses `Secret` inside a collection's
+`Fields`). Credentials for an outside service belong in a connection type instead; keep
+an inline secret parameter for values the workflow itself defines, and say in its
+description that a connection is safer when one exists.
 
 ## Check runs
 
@@ -114,8 +132,8 @@ How they stay reliable with small models (`ai_kit.go`):
 - when the server rejects a schema or temperature (HTTP 400/422), the manager sends the
   request once more without them.
 
-`ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI
-and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
+`ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI,
+Claude Code CLI and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
 characters each. `TestAILocalModel` runs the steps against a real server when
 `CAPIVARAFLOW_TEST_LLM_URL` and `CAPIVARAFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
 
@@ -132,6 +150,7 @@ noted, keeps the item's other fields, and writes its result to a field it names 
 | `core.summarize` | Group and summarize | Groups by one or more fields; per group: count, count distinct, sum, average, min, max, first, last, join as text, list, distinct list |
 | `core.dedupe` | Remove duplicates | Compares all fields, chosen fields or all but some; keeps first or last; optional case-insensitive; removed items go to the `duplicates` output |
 | `core.rename` | Rename fields | From → to with dot paths (moves fields in and out of objects), plus an optional regular-expression rename, top level or nested |
+| `core.text` | Change text | Removes a prefix or a suffix (left as it is when absent), replaces every occurrence, trims or changes case, with or without case sensitivity; the result goes to `field` (default `text`). `core.if` has a matching compare mode (equals, contains, starts/ends with, empty, greater/less than) so text decisions need no code |
 | `core.compare` | Compare lists | Inputs `a` and `b` matched by key fields; outputs `onlyA`, `onlyB`, `same`, `different` (with the changed dot paths) |
 | `core.datetime` | Date and time | Now, read, format (presets or `DD/MM/YYYY`-style patterns), add/subtract, difference in a unit, start/end of minute…year, change time zone, extract a part. Time zones are embedded (`time/tzdata`) |
 | `core.crypto` | Encode and hash | MD5/SHA-1/SHA-256/384/512 hashes and HMAC (hex or Base64), random strings, UUIDs, Base64, URL and hex encode/decode |
@@ -225,6 +244,7 @@ later) and `Links` (the run's resume and approval addresses).
 | `email.read` | Read e-mails: the latest (or unread) messages of a folder, optionally marked as read; attachments by name only (`internal/mailbox`) |
 | `redis.run` | Redis: read or write, one operation per item on the user's Redis (a `redis` connection, `go-redis`): read, save (with an end and only-if-new), delete, exists, counter, expiry, find keys (SCAN), hashes, lists, publish, or any command as a list; risk by operation |
 | `mongodb.run` | MongoDB: read or write on the user's MongoDB (a `mongodb` connection, the official Go driver): find (filter, order, limit), count, add, change (plain fields become `$set`; many, upsert), delete (never with an empty filter), pipeline; settings in extended JSON, ids and dates come out as text. `MONGODB_TEST_URI` runs its test against a real server |
+| module triggers | A module's `triggers:` (e.g. `whatsapp.messageReceived`) implement `nodes.HookTrigger`: the scheduler registers active workflows at `/hooks/m/<workflow id>`, and `internal/api/hook_handlers.go` checks size and rate, the handshake, the signature, runs the events script and filters, deduplicates (`trigger_events`) and queues one run per event ([modules.md](modules.md#triggers-triggers)) |
 | `trigger.telegram` | When a Telegram message arrives: reads the bot's new messages (long polling, `scheduler.pollTelegram`) and starts one run per message with `{chatId, text, fromName, …, message}`; the last update read is kept in `trigger_states`, and messages written before the workflow was active start nothing. One active workflow per bot |
 
 Waits live in memory: a restart ends them (the run fails as interrupted; the server waits for running steps before it stops, not for pauses), and one pause
