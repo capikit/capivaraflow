@@ -228,7 +228,11 @@ export interface ImageBuild {
 
 export type ColumnType = 'text' | 'number' | 'boolean' | 'date' | 'json';
 export type DataColumn = { name: string; type: ColumnType };
-export type DataTable = { name: string; columns: DataColumn[]; rows: number; createdAt: string; updatedAt: string };
+export type DataTable = {
+	name: string; columns: DataColumn[]; rows: number; createdAt: string; updatedAt: string;
+	/** Where the table sits; "" for no project (or the project root). */
+	projectId: string; folderId: string;
+};
 export type DataRow = Record<string, unknown> & { id: number; created_at: string; updated_at: string };
 
 /** A low-code app: pages of blocks bound to tables and workflows. */

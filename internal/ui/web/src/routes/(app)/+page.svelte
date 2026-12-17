@@ -168,4 +168,4 @@
 </div>
 
 <NameDialog bind:open={newProject} title={t('New project')} action={t('Create')} description="" onsubmit={createProject} />
-<MoveDialog bind:open={moveOpen} workflow={moving} onmoved={load} />
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/workflows/${moving.id}` : ''} onmoved={load} />
