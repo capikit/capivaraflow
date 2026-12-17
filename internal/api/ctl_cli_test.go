@@ -24,6 +24,7 @@ import (
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/nodes/core"
 	"capivaraflow/internal/nodes/native"
+	"capivaraflow/internal/room"
 	"capivaraflow/internal/scheduler"
 	"capivaraflow/internal/script"
 	"capivaraflow/internal/store"
@@ -69,7 +70,8 @@ func ctlServer(t *testing.T) *ctlFixture {
 	t.Cleanup(func() { ud.Close() })
 	eng := engine.New(reg, script.New(2*time.Second), st, bus, vault, mgr, engine.Options{Workers: 1, Timeout: time.Minute, UserData: ud}, log)
 	ag := agent.New(st, eng, mgr, bus, log)
-	s := New(Deps{Store: st, Engine: eng, Agent: ag, LLM: mgr, Scheduler: scheduler.New(st, eng, log), Bus: bus, Vault: vault,
+	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: 2, Tasks: room.AgentTasks{Agent: ag, Store: st}}
+	s := New(Deps{Store: st, Engine: eng, Agent: ag, Rooms: rooms, LLM: mgr, Scheduler: scheduler.New(st, eng, log), Bus: bus, Vault: vault,
 		Log: log, Infra: &infra.Manager{Store: st}, UserData: ud, Media: &media.Library{Dir: t.TempDir(), Records: st}})
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)

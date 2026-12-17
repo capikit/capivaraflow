@@ -162,6 +162,7 @@ AI coding agents can drive capivaraflow through its MCP endpoint, `https://<serv
 - **Interface:** SvelteKit, Tailwind CSS and shadcn-svelte, embedded in the binary. English, Portuguese and Spanish.
 - **Database:** SQLite by default; Postgres or MySQL/MariaDB if you prefer.
 - **AI:** hosted model services, any endpoint that speaks the common chat API, or models running on your own machine. You bring the provider; without one, everything except the assistant still works.
+- **Rooms:** ask several AI agents at once, each with its own model and role, next to the people of the workspace; they answer independently, comment on each other's proposals, and only an approved task runs.
 - **Secrets:** encrypted in the database with a master key that capivaraflow never writes to disk.
 
 ### Documentation
@@ -318,6 +319,7 @@ Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `ht
 - **Interface:** SvelteKit, Tailwind CSS e shadcn-svelte, embutida no binário. Inglês, português e espanhol.
 - **Banco:** SQLite por padrão; Postgres ou MySQL/MariaDB se preferir.
 - **IA:** serviços de modelos na nuvem, qualquer endpoint que fale a API de chat comum, ou modelos rodando na sua máquina. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
+- **Salas:** pergunte a vários agentes de IA ao mesmo tempo, cada um com seu modelo e papel, junto com as pessoas do workspace; eles respondem de forma independente, comentam as propostas uns dos outros, e só uma tarefa aprovada é executada.
 - **Segredos:** cifrados no banco com uma chave mestra que o capivaraflow nunca grava em disco.
 
 ### Documentação
@@ -475,6 +477,7 @@ Los agentes de IA para programación controlan capivaraflow por su endpoint MCP,
 - **Interfaz:** SvelteKit, Tailwind CSS y shadcn-svelte, integrada en el binario. Inglés, portugués y español.
 - **Base de datos:** SQLite por defecto; Postgres o MySQL/MariaDB si lo prefieres.
 - **IA:** servicios de modelos en la nube, cualquier endpoint que hable la API de chat común, o modelos en tu propia máquina. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.
+- **Salas:** pregunta a varios agentes de IA a la vez, cada uno con su modelo y su papel, junto a las personas del espacio; responden de forma independiente, comentan las propuestas de los demás, y solo se ejecuta una tarea aprobada.
 - **Secretos:** cifrados en la base con una clave maestra que capivaraflow nunca escribe en disco.
 
 ### Documentación

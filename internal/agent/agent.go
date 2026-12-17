@@ -55,6 +55,16 @@ type Options struct {
 	Effort string `json:"effort,omitempty"`
 	// Subagents picks the model of each subagent role; empty uses the assistant's.
 	Subagents map[string]SubagentModel `json:"subagents,omitempty"`
+
+	// Set by the server for a room's task, never read from a request.
+	// Topic receives the turn's agent.* events instead of the workflow's
+	// topic (the editor of the workflow keeps its own conversation);
+	// ApproveBy is the only person besides workspace administrators who may
+	// answer the turn's approvals and questions; OnDone is called when the
+	// turn ends.
+	Topic     string      `json:"-"`
+	ApproveBy string      `json:"-"`
+	OnDone    func(error) `json:"-"`
 }
 
 // SubagentModel is the provider and model chosen for a subagent role.
@@ -72,6 +82,10 @@ type Answer struct {
 	// workspace's connections. Set by the server from their role, never read
 	// from the request.
 	ManagesConnections bool `json:"-"`
+	// UserID and Admin say who answered (Admin: may manage the workspace's
+	// members). Set by the server, never read from the request.
+	UserID string `json:"-"`
+	Admin  bool   `json:"-"`
 }
 
 type interaction struct {
@@ -79,6 +93,8 @@ type interaction struct {
 	workflowID  string
 	workspaceID string
 	convID      string
+	approveBy   string // when set: only this user or an administrator answers
+	room        bool   // a room task's interaction, not the editor's
 	payload     map[string]any
 	ch          chan Answer
 }
@@ -231,8 +247,12 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	a.runs[conv.ID] = cancel
 	a.mu.Unlock()
 
+	topic := eventbus.WorkflowTopic(wf.ID)
+	if opts.Topic != "" {
+		topic = opts.Topic
+	}
 	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts,
-		topic: eventbus.WorkflowTopic(wf.ID), inspected: map[string]bool{}}
+		topic: topic, inspected: map[string]bool{}}
 	if prepare != nil {
 		if err := prepare(r); err != nil {
 			a.finishRun(conv.ID)
@@ -263,6 +283,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 			payload["stopped"] = true
 		}
 		a.bus.Publish(r.topic, "agent.finished", payload)
+		if opts.OnDone != nil {
+			opts.OnDone(err)
+		}
 	}()
 	return nil
 }
@@ -306,6 +329,9 @@ func (a *Agent) Resolve(workspaceID, id string, ans Answer) error {
 	if !ok || it.workspaceID != workspaceID {
 		return domain.ErrNotFound
 	}
+	if it.approveBy != "" && !ans.Admin && ans.UserID != it.approveBy {
+		return fmt.Errorf("%w: only the room's creator or a workspace administrator may answer this", domain.ErrForbidden)
+	}
 	select {
 	case it.ch <- ans:
 		return nil
@@ -321,7 +347,21 @@ func (a *Agent) Pending(workflowID string) []map[string]any {
 	defer a.mu.Unlock()
 	out := []map[string]any{}
 	for _, it := range a.asks {
-		if it.workflowID == workflowID {
+		if it.workflowID == workflowID && !it.room {
+			out = append(out, it.payload)
+		}
+	}
+	return out
+}
+
+// PendingConversation returns the interactions waiting on one
+// conversation (a room task's), so the room can show them again.
+func (a *Agent) PendingConversation(convID string) []map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []map[string]any{}
+	for _, it := range a.asks {
+		if it.convID == convID {
 			out = append(out, it.payload)
 		}
 	}
@@ -334,7 +374,11 @@ func (r *run) ask(kind string, payload map[string]any) (Answer, error) {
 	payload["id"] = id
 	payload["kind"] = kind
 	payload["conversationId"] = r.conv.ID
-	it := &interaction{id: id, workflowID: r.wfID, workspaceID: r.wsID, convID: r.conv.ID, payload: payload, ch: make(chan Answer, 1)}
+	if r.opts.ApproveBy != "" {
+		payload["onlyBy"] = r.opts.ApproveBy
+	}
+	it := &interaction{id: id, workflowID: r.wfID, workspaceID: r.wsID, convID: r.conv.ID, payload: payload, ch: make(chan Answer, 1),
+		approveBy: r.opts.ApproveBy, room: r.opts.Topic != ""}
 	r.a.mu.Lock()
 	r.a.asks[id] = it
 	r.a.mu.Unlock()

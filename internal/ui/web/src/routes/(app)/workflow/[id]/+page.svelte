@@ -19,6 +19,7 @@
 		Workflow as WorkflowIcon,
 		ListOrdered,
 		CircleAlert,
+		X,
 		ListChecks,
 		Settings2,
 		Ellipsis,
@@ -169,7 +170,22 @@
 	const autoTrigger = $derived(
 		ed.graph.nodes.some((n) => ['trigger.schedule', 'trigger.webhook', 'trigger.git'].includes(n.type))
 	);
-	const idle = $derived(ready && autoTrigger && (!published || !ed.wf?.active));
+	// The notice can be closed; it stays closed for this workflow and state
+	// (a draft, or published but off) on this browser.
+	const idleKey = $derived(`capivaraflow.idle.${ed.wf?.id}.${published ? 'off' : 'draft'}`);
+	let idleClosed = $state<Record<string, boolean>>({});
+	function closeIdle() {
+		idleClosed = { ...idleClosed, [idleKey]: true };
+		try {
+			localStorage.setItem(idleKey, '1');
+		} catch {
+			/* private mode: closed for this visit only */
+		}
+	}
+	const idleHidden = $derived(
+		idleClosed[idleKey] || (typeof localStorage !== 'undefined' && localStorage.getItem(idleKey) === '1')
+	);
+	const idle = $derived(ready && autoTrigger && (!published || !ed.wf?.active) && !idleHidden);
 
 	function heroSubmit() {
 		const v = heroText.trim();
@@ -529,7 +545,7 @@
 		{#if idle}
 			<div
 				transition:reveal
-				class="flex shrink-0 items-center gap-2.5 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-2 text-[14px]"
+				class="flex shrink-0 items-center gap-2 border-b bg-[color-mix(in_oklch,var(--warning)_12%,var(--background))] px-3 py-1.5 text-[13px]"
 				role="status"
 			>
 				<CircleAlert class="size-4 shrink-0 text-warning" />
@@ -539,6 +555,9 @@
 						{published ? t('Switch on') : t('Publish')}
 					</Button>
 				{/if}
+				<Button variant="ghost" size="icon-sm" class="shrink-0" aria-label={t('Close')} onclick={closeIdle}>
+					<X />
+				</Button>
 
 			</div>
 		{/if}

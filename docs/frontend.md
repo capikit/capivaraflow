@@ -63,6 +63,18 @@ last). What is created goes into the chosen project. Opening a project's page ch
 it. Apps and infrastructure move with "Move to…" (`MoveDialog` with `projectOnly`: a
 `POST …/move`); their forms have no project field when editing.
 
+## Rooms
+
+`routes/(app)/rooms` lists the workspace's rooms (by project) and opens one.
+`lib/rooms/room.svelte.ts` keeps a room live from its event stream (messages,
+streamed text by message, tasks, approvals). `RoomMessageItem` shows the author (a
+person, or `@Agent` with model and state), the quoted message and the actions (Reply
+to, Mark as decision, Assign task, Retry, also on right-click); `RoomComposer` suggests
+agents, people and `@all` after `@` (Popover + Command driven from the textarea's
+keys); `ParticipantsSheet` edits the agents with the shared `ModelPicker` (also used by
+the assistant panel); `TaskDialog` assigns a task. On phones the decisions and tasks
+strips start closed.
+
 ## Phones and small screens
 
 The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):

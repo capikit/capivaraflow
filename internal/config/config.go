@@ -67,6 +67,8 @@ type Config struct {
 	OpenAIBaseURL   string
 	OllamaBaseURL   string
 	NvidiaAPIKey    string
+	// RoomParallel is how many agents on hosted APIs answer at once in a room.
+	RoomParallel int
 
 	// UpdateCheck looks up new releases on GitHub (twice a day).
 	UpdateCheck bool
@@ -250,6 +252,7 @@ func Load(v *viper.Viper) *Config {
 		VolumeUploadMaxMB:    v.GetInt("containers.volume_upload_max_mb"),
 		AutoMigrate:          v.GetBool("auto_migrate"),
 		DefaultLLMModel:      v.GetString("llm.default_model"),
+		RoomParallel:         v.GetInt("llm.room_parallel"),
 		AnthropicAPIKey:      v.GetString("llm.anthropic_api_key"),
 		OpenAIAPIKey:         v.GetString("llm.openai_api_key"),
 		OpenAIBaseURL:        v.GetString("llm.openai_base_url"),

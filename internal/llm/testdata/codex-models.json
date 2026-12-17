@@ -1,0 +1,9 @@
+{
+  "models": [
+    {"slug": "gpt-test-mini", "display_name": "GPT-Test-Mini", "visibility": "list", "supported_in_api": true, "priority": 3},
+    {"slug": "gpt-test-hidden", "display_name": "GPT-Test-Hidden", "visibility": "hide", "supported_in_api": true, "priority": 2},
+    {"slug": "gpt-test-max", "display_name": "GPT-Test-Max", "visibility": "list", "supported_in_api": true, "priority": 1, "base_instructions": "ignored"},
+    {"slug": "", "visibility": "list", "priority": 4},
+    {"slug": "gpt-test-max", "visibility": "list", "priority": 5}
+  ]
+}

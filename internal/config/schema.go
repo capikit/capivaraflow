@@ -94,6 +94,7 @@ var Keys = []Key{
 	{Name: "llm.openai_api_key", Default: "", Help: "or OPENAI_API_KEY", Secret: true},
 	{Name: "llm.openai_base_url", Default: "https://api.openai.com/v1", Help: "any OpenAI-compatible endpoint"},
 	{Name: "llm.ollama_base_url", Default: "", Help: "e.g. http://localhost:11434 (loopback must then be in outbound.allow, e.g. [127.0.0.1/32])"},
+	{Name: "llm.room_parallel", Default: 2, Help: "agent rooms: how many agents on hosted APIs (Anthropic, OpenAI, NVIDIA) answer at once in a round; agents on local servers and CLI tools always answer one at a time"},
 	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
 
 	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint and MCP sign-in; each agent needs an API key with the mcp scope, made in Settings or by signing in through the browser"},

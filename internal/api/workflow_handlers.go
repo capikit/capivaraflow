@@ -601,6 +601,7 @@ func (s *Server) resolveInteraction(w http.ResponseWriter, r *http.Request) {
 	}
 	role, _ := r.Context().Value(ctxRole).(domain.Role)
 	in.ManagesConnections = role.Can(domain.ActManageCreds)
+	in.UserID, in.Admin = userFrom(r).ID, role.Can(domain.ActManageMembers)
 	if err := s.Agent.Resolve(wsID(r), chi.URLParam(r, "iid"), in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -657,6 +658,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.stream(w, r, eventbus.WorkflowTopic(wf.ID))
+}
+
+// stream sends a topic's events as server-sent events until the client
+// leaves or the server shuts down.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "no_stream", "streaming unsupported")
@@ -666,7 +673,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
-	ch, cancel := s.Bus.Subscribe(eventbus.WorkflowTopic(wf.ID))
+	ch, cancel := s.Bus.Subscribe(topic)
 	defer cancel()
 	fmt.Fprint(w, "retry: 2000\n\n")
 	flusher.Flush()

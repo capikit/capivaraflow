@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Codex drives the OpenAI Codex CLI ("codex exec"), so a ChatGPT plan can
@@ -22,6 +24,10 @@ type Codex struct {
 	model string
 	once  sync.Once
 	dir   string
+
+	mu       sync.Mutex
+	models   []string
+	modelsAt time.Time
 }
 
 // NewCodex creates a Codex provider. bin defaults to "codex" on PATH.
@@ -35,9 +41,86 @@ func NewCodex(bin, model string) *Codex {
 func (c *Codex) Kind() string         { return "codex" }
 func (c *Codex) DefaultModel() string { return c.model }
 
-// Models returns no fixed list: Codex picks the plan's default model when
-// none is set, and the user may type any model their plan offers.
-func (c *Codex) Models(ctx context.Context) ([]string, error) { return nil, nil }
+// codexModels is the fallback list when "codex debug models" cannot be
+// read: the models the CLI lists for ChatGPT plans, newest first. Any other
+// model the plan offers may be typed too.
+var codexModels = []string{
+	"gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol",
+	"gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna",
+}
+
+// codexModelsTTL is how long a model list read from the CLI is reused.
+const codexModelsTTL = 10 * time.Minute
+
+// Models lists the models the CLI offers in its picker ("codex debug
+// models", the CLI's model catalog refreshed for the signed-in plan), cached
+// for ten minutes, or a fallback list when the CLI cannot say. The command
+// only reads the catalog: it sends no prompt and changes no setting.
+func (c *Codex) Models(ctx context.Context) ([]string, error) {
+	c.mu.Lock()
+	if c.models != nil && time.Since(c.modelsAt) < codexModelsTTL {
+		defer c.mu.Unlock()
+		return append([]string(nil), c.models...), nil
+	}
+	c.mu.Unlock()
+	list := codexModels
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.bin, "debug", "models")
+	cmd.Dir = c.workdir()
+	cmd.Env = codexEnv(os.Environ())
+	cmd.Stdin = nil
+	if out, err := cmd.Output(); err == nil {
+		if l := parseCodexModels(out); len(l) > 0 {
+			list = l
+		}
+	}
+	c.mu.Lock()
+	c.models, c.modelsAt = list, time.Now()
+	c.mu.Unlock()
+	return append([]string(nil), list...), nil
+}
+
+// codexEnv is the server's environment without capivaraflow's own
+// settings (CAPIVARAFLOW_*, such as the master key or a database address):
+// the CLI needs its own sign-in, never the server's secrets.
+func codexEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "CAPIVARAFLOW_") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// parseCodexModels reads the JSON catalog of "codex debug models": the
+// models shown in the CLI's picker (visibility "list"), by priority.
+func parseCodexModels(out []byte) []string {
+	var cat struct {
+		Models []struct {
+			Slug       string `json:"slug"`
+			Visibility string `json:"visibility"`
+			Priority   int    `json:"priority"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(out, &cat) != nil {
+		return nil
+	}
+	ms := cat.Models
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].Priority < ms[j].Priority })
+	var l []string
+	seen := map[string]bool{}
+	for _, m := range ms {
+		id := strings.TrimSpace(m.Slug)
+		if id == "" || seen[id] || strings.ContainsAny(id, " /") || (m.Visibility != "" && m.Visibility != "list") {
+			continue
+		}
+		seen[id] = true
+		l = append(l, id)
+	}
+	return l
+}
 
 // ExternalTurn is one user turn handed to an agent that runs its own loop.
 type ExternalTurn struct {
@@ -126,7 +209,7 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = c.workdir()
-	cmd.Env = append(os.Environ(), "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
+	cmd.Env = append(codexEnv(os.Environ()), "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
 	cmd.Stdin = nil
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

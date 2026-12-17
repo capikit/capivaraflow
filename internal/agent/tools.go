@@ -488,7 +488,7 @@ func (r *run) applyPatch(in map[string]any) (any, error) {
 				}
 			}
 		}
-		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent",
+		r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent",
 			"summary": summary, "changed": changed})
 		_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 			Action: "workflow.patch", Target: r.wfID, WorkflowID: r.wfID, Via: "assistant", Details: map[string]any{"summary": summary, "ops": len(ops)}})
@@ -524,7 +524,7 @@ func (r *run) setInfo(in map[string]any) (any, error) {
 	if err := r.a.store.UpdateWorkflowMeta(r.ctx, wf.ID, name, desc); err != nil {
 		return nil, err
 	}
-	r.a.bus.Publish(r.topic, "workflow.meta", map[string]any{"name": name, "description": desc})
+	r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.meta", map[string]any{"name": name, "description": desc})
 	return map[string]any{"ok": true}, nil
 }
 
@@ -564,7 +564,7 @@ func (r *run) applyPatchDirect(ops []domain.PatchOp, summary string) (any, error
 		if err != nil {
 			return nil, err
 		}
-		r.a.bus.Publish(r.topic, "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent", "summary": summary})
+		r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.updated", map[string]any{"graph": r.a.eng.Registry().RedactGraph(next), "revision": rev, "by": "agent", "summary": summary})
 		return map[string]any{"ok": true, "revision": rev}, nil
 	}
 	return nil, errors.New("conflict while saving")

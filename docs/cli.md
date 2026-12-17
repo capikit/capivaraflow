@@ -242,6 +242,11 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
 | `assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
 | `assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
+| `rooms` | list (`--project`, `--workflow` for a workflow's own room) with agents and whether one is answering | `GET /rooms` |
+| `rooms show ROOM` | agents, decisions, tasks and the providers that receive the content | `GET /rooms/{id}` |
+| `rooms create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--project`, `--without-at everyone\|nobody`; `--workflow NAME` opens that workflow's room, whose agents work on it when asked | `POST /rooms` |
+| `rooms say ROOM TEXT` | post and print the answers as they come; `--reply-to ID`, `--accept-providers` (agree to send the room's content to its providers), `--no-wait`, `--timeout` | `POST /rooms/{id}/messages` |
+| `rooms log ROOM` | the messages (`--last N`) | `GET /rooms/{id}/messages` |
 | `assistant interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
 
 ### Data and apps
@@ -363,6 +368,8 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `ctl executions [stop]`, `ctl show execution`, `ctl logs` |
 | editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear` | `ctl assistant [ask\|stop\|clear]` |
 | editor: approve, answer the assistant | `POST /interactions/{id}` | `ctl interactions [approve\|reject\|answer]` |
+| rooms: list, create, open, post | `GET`/`POST /rooms`, `GET /rooms/{id}`, `GET`/`POST /rooms/{id}/messages` | `ctl rooms [show\|create\|say\|log]` |
+| rooms: agents, settings, delete, comment, stop, retry, decisions, tasks | `PATCH`/`DELETE /rooms/{id}`, `POST`/`PATCH`/`DELETE /rooms/{id}/participants[/{p}]`, `POST /rooms/{id}/comment\|stop`, `POST /messages/{m}/retry\|decision`, `GET`/`POST /rooms/{id}/tasks`, `POST /tasks/{t}/approve` | REST (`capi api`); panel |
 | data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `ctl tables [get\|create\|move\|alter\|rm]`, `ctl apply` (`table:`), `ctl export --kind table` |
 | table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `ctl tables rows [ls\|insert\|update\|rm]` |
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |

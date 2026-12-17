@@ -151,7 +151,7 @@ The frontend uses **bun**. Before committing, run at least `go test ./...` and
 ```
 main.go                 cobra entry point
 internal/cli            the root command (root.go: help headings, --context, the hidden older forms), `capi install`, `capi self-update` (selfupdate.go: this machine's capi only, refused on a server machine) and `capi server`: start, migrate, config, users (create, invite, password, list, disable, enable, admin), keygen, rotate-master-key, update (recovery), restore, service; version
-internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi update [VERSION|list]` on the current context's server; tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi auth`, `capi admin update`, `capi ctl` kept hidden; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; infra*.go: `capi infra`)
+internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi update [VERSION|list]` on the current context's server; tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi auth`, `capi admin update`, `capi ctl` kept hidden; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; rooms.go: `capi rooms`; infra*.go: `capi infra`)
 internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
@@ -179,6 +179,7 @@ internal/events         event history of applications, jobs and routes (Kubernet
 internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP); projects.go: which project a resource is in, and moves
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
+internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)

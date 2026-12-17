@@ -11,7 +11,12 @@ import (
 // ConversationForWorkflow returns the workflow's conversation, creating it.
 func (s *Store) ConversationForWorkflow(ctx context.Context, wf domain.Workflow, userID string) (domain.Conversation, error) {
 	var r conversationRow
-	err := s.db.NewSelect().Model(&r).Where("workflow_id = ?", wf.ID).Order("created_at DESC").Limit(1).Scan(ctx)
+	// A room task's conversation is about the workflow too, but it is the
+	// room's: the editor keeps showing the workflow's own conversation.
+	err := s.db.NewSelect().Model(&r).Where("workflow_id = ?", wf.ID).
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			return q.Where("room_id IS NULL").WhereOr("room_id = ''")
+		}).Order("created_at DESC").Limit(1).Scan(ctx)
 	if err == nil {
 		return domain.Conversation{ID: r.ID, WorkspaceID: r.WorkspaceID, WorkflowID: r.WorkflowID, Title: r.Title,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}, nil
@@ -23,6 +28,16 @@ func (s *Store) ConversationForWorkflow(ctx context.Context, wf domain.Workflow,
 		CreatedBy: userID, CreatedAt: now()}
 	_, err = s.db.NewInsert().Model(&conversationRow{ID: c.ID, WorkspaceID: c.WorkspaceID, WorkflowID: c.WorkflowID,
 		Title: c.Title, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt}).Exec(ctx)
+	return c, err
+}
+
+// CreateRoomConversation starts the assistant conversation a room task
+// runs in: about the task's workflow, but apart from its own conversation.
+func (s *Store) CreateRoomConversation(ctx context.Context, wf domain.Workflow, roomID, title, userID string) (domain.Conversation, error) {
+	c := domain.Conversation{ID: domain.NewID(), WorkspaceID: wf.WorkspaceID, WorkflowID: wf.ID, Title: title,
+		CreatedBy: userID, CreatedAt: now()}
+	_, err := s.db.NewInsert().Model(&conversationRow{ID: c.ID, WorkspaceID: c.WorkspaceID, WorkflowID: c.WorkflowID,
+		Title: c.Title, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, RoomID: roomID}).Exec(ctx)
 	return c, err
 }
 
