@@ -125,7 +125,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
 		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. " + AppGuide,
 			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}, "app")},
-		{Name: "list_infra", Description: "List this workspace's infrastructure: applications (kept running, with ready copies), routes (address → target) and jobs (schedule, last run).",
+		{Name: "list_infra", Description: "List this workspace's infrastructure: applications (kept running, with ready copies), routes (address → target), jobs (schedule, last run) and images, each with the project it is in. What you create goes into the project of this workflow unless the file names another (project: NAME).",
 			Schema: obj(map[string]any{})},
 		{Name: "get_infra", Description: "Read an application, route or job as its YAML file, before changing it with apply_infra.",
 			Schema: obj(map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"application", "route", "job", "image"}}, "name": str("its name")}, "kind", "name")},

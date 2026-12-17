@@ -23,12 +23,17 @@ import (
 // Images capivaraflow builds (image definitions) and the server's image list.
 
 func (s *Server) listImageBuilds(w http.ResponseWriter, r *http.Request) {
+	project, all, err := s.projectFilter(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	list, err := s.Infra.Images(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nonNil(list))
+	writeJSON(w, http.StatusOK, inProject(list, project, all, func(x domain.ImageBuild) string { return x.ProjectID }))
 }
 
 func (s *Server) getImageBuild(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +410,6 @@ func (s *Server) saveImageBuild(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.auditEvent(r, domain.AuditEvent{Action: "image.save", Target: saved.ID, TargetName: saved.Name})
+	s.auditEvent(r, domain.AuditEvent{Action: "image.save", Target: saved.ID, TargetName: saved.Name, ProjectID: saved.ProjectID})
 	writeJSON(w, http.StatusOK, saved)
 }

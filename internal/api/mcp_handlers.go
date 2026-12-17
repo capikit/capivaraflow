@@ -123,7 +123,7 @@ func mcpTools() []mcpTool {
 				"rows":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 			}), "table", "rows")},
 		{Name: "list_apps", Title: "List apps", Annotations: read,
-			Description: "Lists the low-code apps of the workspace: name, slug, address, who can open them.",
+			Description: "Lists the low-code apps of the workspace: name, slug, project, address, who can open them.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "get_app", Title: "Get an app", Annotations: read,
 			Description: "Returns an app in full (pages and blocks with their settings).",
@@ -132,10 +132,10 @@ func mcpTools() []mcpTool {
 			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
 		{Name: "list_infra", Title: "List applications, routes and jobs", Annotations: read,
-			Description: "Lists the workspace's infrastructure: applications (with ready copies and their CPU and memory use), routes (address and target) and jobs (schedule and last run).",
-			InputSchema: obj(withWorkspace(map[string]any{}))},
+			Description: "Lists the workspace's infrastructure: applications (with ready copies and their CPU and memory use), routes (address and target) and jobs (schedule and last run), each with the project it is in (left out when in none). Names are unique in the workspace, whatever the project.",
+			InputSchema: obj(withWorkspace(map[string]any{"project": str("Only this project (name); \"none\" for what is in no project")}))},
 		{Name: "get_infra", Title: "Get an application, route or job as YAML", Annotations: read,
-			Description: "Returns an application, route or job as its YAML file, ready to change and apply again.",
+			Description: "Returns an application, route, job or image as its YAML file, ready to change and apply again; project: names the project it is in.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": str("application, route or job"), "name": str("Its name")}), "kind", "name")},
 		{Name: "apply_infra", Title: "Create or update an application, route or job from YAML", Annotations: write, write: true,
 			Description: `Creates or updates (by name) an application, route or job from its YAML file; applying the same file again changes nothing. Call explain with topic "application" for the format. Use dry_run to check it first.`,
@@ -522,14 +522,31 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		return jsonText(map[string]any{"added": len(out), "rows": out}), nil
 	case "list_infra":
 		var apps, routes, jobs []map[string]any
-		if err := c.call("GET", c.wsPath("/services"), nil, &apps); err != nil {
+		q := ""
+		if p := argString(a, "project"); p != "" {
+			q = "?project=" + url.QueryEscape(p)
+		}
+		if err := c.call("GET", c.wsPath("/services"+q), nil, &apps); err != nil {
 			return "", err
 		}
-		if err := c.call("GET", c.wsPath("/routes"), nil, &routes); err != nil {
+		if err := c.call("GET", c.wsPath("/routes"+q), nil, &routes); err != nil {
 			return "", err
 		}
-		if err := c.call("GET", c.wsPath("/jobs"), nil, &jobs); err != nil {
+		if err := c.call("GET", c.wsPath("/jobs"+q), nil, &jobs); err != nil {
 			return "", err
+		}
+		names, err := c.projectNames()
+		if err != nil {
+			return "", err
+		}
+		for _, list := range [][]map[string]any{apps, routes, jobs} {
+			for _, x := range list {
+				pid, _ := x["projectId"].(string)
+				x["project"] = nil
+				if n, ok := names[pid]; ok && pid != "" {
+					x["project"] = n
+				}
+			}
 		}
 		// What the applications use now, when the engine can measure it.
 		var usage struct {
@@ -555,9 +572,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			}
 		}
 		return jsonText(map[string]any{
-			"applications": pick(apps, []string{"name", "image", "replicas", "stopped", "ready", "restarts", "lastError", "usage"}),
-			"routes":       pick(routes, []string{"name", "host", "path", "service", "port", "app", "stripPath", "tls", "tlsStatus"}),
-			"jobs":         pick(jobs, []string{"name", "image", "schedule", "paused", "running", "nextRun", "lastRun"}),
+			"applications": pick(apps, []string{"name", "project", "image", "replicas", "stopped", "ready", "restarts", "lastError", "usage"}),
+			"routes":       pick(routes, []string{"name", "project", "host", "path", "service", "port", "app", "stripPath", "tls", "tlsStatus"}),
+			"jobs":         pick(jobs, []string{"name", "project", "image", "schedule", "paused", "running", "nextRun", "lastRun"}),
 		}), nil
 	case "get_infra":
 		var data []byte
@@ -603,10 +620,17 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if err := c.call("GET", c.wsPath("/apps"), nil, &list); err != nil {
 			return "", err
 		}
+		names, err := c.projectNames()
+		if err != nil {
+			return "", err
+		}
 		for _, x := range list {
 			x["address"] = "/apps/" + fmt.Sprint(x["id"])
+			if pid, _ := x["projectId"].(string); pid != "" {
+				x["project"] = names[pid]
+			}
 		}
-		return jsonText(pick(list, []string{"id", "name", "slug", "address", "access", "updatedAt"})), nil
+		return jsonText(pick(list, []string{"id", "name", "slug", "project", "address", "access", "updatedAt"})), nil
 	case "get_app":
 		var app map[string]any
 		if err := c.call("GET", c.wsPath("/apps/"+url.PathEscape(argString(a, "app"))), nil, &app); err != nil {
@@ -790,16 +814,9 @@ func (c *mcpCaller) listTables(project string) (string, error) {
 	if err := c.call("GET", c.wsPath(path), nil, &list); err != nil {
 		return "", err
 	}
-	var projects []struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := c.call("GET", c.wsPath("/projects"), nil, &projects); err != nil {
+	names, err := c.projectNames()
+	if err != nil {
 		return "", err
-	}
-	names := map[string]string{}
-	for _, p := range projects {
-		names[p.ID] = p.Name
 	}
 	folders := map[string]map[string]string{} // project id → folder id → path
 	folderPath := func(pid, fid string) string {
@@ -834,6 +851,22 @@ func (c *mcpCaller) listTables(project string) (string, error) {
 		out = append(out, row)
 	}
 	return jsonText(out), nil
+}
+
+// projectNames maps the workspace's project ids to their names.
+func (c *mcpCaller) projectNames() (map[string]string, error) {
+	var projects []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := c.call("GET", c.wsPath("/projects"), nil, &projects); err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, p := range projects {
+		names[p.ID] = p.Name
+	}
+	return names, nil
 }
 
 func (c *mcpCaller) projectID(name string) (string, error) {

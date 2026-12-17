@@ -713,7 +713,7 @@ func imageRebuildCmd() *cobra.Command {
 // --- volumes ---------------------------------------------------------------
 
 func volumesCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	cmd := &cobra.Command{
 		Use:     "volumes",
 		Aliases: []string{"volume"},
@@ -723,6 +723,8 @@ mount them. With the built-in container engine, files go in and out of a
 volume from here too: "files" lists them, "cp" copies them either way (folders
 included) and "rm" deletes them. A path in a volume is written VOLUME:PATH.`,
 		Example: `  capi infra volumes
+  capi infra volumes --project "Web shop"
+  capi infra volumes move assets --project "Web shop"
   capi infra volumes files assets chars
   capi infra volumes cp ./hero.yaml assets:chars/hero.yaml
   capi infra volumes cp ./backgrounds assets:
@@ -737,15 +739,20 @@ included) and "rm" deletes them. A path in a volume is written VOLUME:PATH.`,
 				return err
 			}
 			var list []struct {
-				Name   string   `json:"name"`
-				SizeMB float64  `json:"sizeMb"`
-				UsedBy []string `json:"usedBy"`
+				Name      string   `json:"name"`
+				SizeMB    float64  `json:"sizeMb"`
+				UsedBy    []string `json:"usedBy"`
+				ProjectID string   `json:"projectId"`
 			}
-			if err := c.Do(cmd.Context(), "GET", c.ws("/volumes"), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", c.ws("/volumes"+projectQuery(projectName)), nil, &list); err != nil {
+				return err
+			}
+			projectOf, err := c.projectNamer(cmd.Context())
+			if err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("VOLUME", "SIZE", "USED BY")
+				t.head("VOLUME", "PROJECT", "SIZE", "USED BY")
 				for _, v := range list {
 					size := "-"
 					if v.SizeMB >= 0 {
@@ -755,13 +762,14 @@ included) and "rm" deletes them. A path in a volume is written VOLUME:PATH.`,
 					if used == "" {
 						used = "-"
 					}
-					t.row(v.Name, size, used)
+					t.row(v.Name, projectOf(v.ProjectID), size, used)
 				}
 			})
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(volumeFilesCmd(), volumeCpCmd(), volumeRmCmd())
+	projectFlag(cmd, &projectName, "volumes")
+	cmd.AddCommand(volumeFilesCmd(), volumeCpCmd(), volumeRmCmd(), infraMoveCmd("volume", "/volumes"))
 	return cmd
 }
 

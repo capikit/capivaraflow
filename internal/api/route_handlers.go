@@ -11,11 +11,17 @@ import (
 )
 
 func (s *Server) listRoutes(w http.ResponseWriter, r *http.Request) {
+	project, all, err := s.projectFilter(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	list, err := s.Store.Routes(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	list = inProject(list, project, all, func(x domain.Route) string { return x.ProjectID })
 	writeJSON(w, http.StatusOK, s.Infra.RouteViews(list))
 }
 

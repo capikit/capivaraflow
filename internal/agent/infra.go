@@ -119,6 +119,11 @@ func (r *run) applyInfra(in map[string]any) (any, error) {
 	// shown to a person, auto mode included, and only an owner or admin of
 	// the workspace can approve it.
 	ctx := r.ctx
+	// What it creates goes into the project of the workflow being built,
+	// unless the file names another one.
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil && wf.ProjectID != "" {
+		ctx = infra.WithProject(ctx, wf.ProjectID)
+	}
 	check, err := i.Apply(ctx, r.wsID, r.user.ID, data, true)
 	var need *infra.SecretsNeeded
 	if errors.As(err, &need) {

@@ -65,6 +65,7 @@ func splitDocs(data []byte) [][]byte {
 func infraApplyCmd(only string) *cobra.Command {
 	var files []string
 	var dryRun bool
+	var projectName string
 	what := "applications, routes, jobs and image definitions"
 	example := `  capi infra apply -f web.yaml
   capi infra apply -f web.yaml -f web-route.yaml --dry-run
@@ -80,7 +81,8 @@ func infraApplyCmd(only string) *cobra.Command {
 		Long: `Creates the resource named in each file, or updates it in place when it
 exists (by name). Applying the same file again changes nothing. A file may
 hold several resources separated by "---" lines, as "capi infra export"
-writes them. The formats: capi explain application`,
+writes them. A file's project: puts the resource in that project; --project
+does the same for the files that name none. The formats: capi explain application`,
 		Example: example,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -111,6 +113,9 @@ writes them. The formats: capi explain application`,
 						bad++
 						continue
 					}
+					if projectName != "" && manifest.FileProject(doc) == "" {
+						doc = manifest.WithProject(doc, projectName)
+					}
 					msg, err := applyResource(cmd.Context(), c, kind, doc, dryRun)
 					if err != nil {
 						fmt.Fprintf(os.Stderr, "%s: error: %v\n", f, err)
@@ -128,6 +133,7 @@ writes them. The formats: capi explain application`,
 	}
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "YAML file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the files; change nothing")
+	cmd.Flags().StringVar(&projectName, "project", "", "put the resources of files that name no project in this one (by name)")
 	return cmd
 }
 
@@ -326,15 +332,18 @@ func readiness(s serviceView) string {
 }
 
 func appsCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	cmd := &cobra.Command{
 		Use:     "apps",
 		Aliases: []string{"app", "applications", "application"},
 		Short:   "List applications (kept running); inspect, scale, restart and remove them",
 		Long: `Applications are images capivaraflow keeps running: N copies, restarted when they
 fail, replaced one by one when they change, on stable ports. In YAML files
-they are "application:" (see: capi explain application).`,
+they are "application:" (see: capi explain application). An application can
+belong to a project; its name stays unique in the workspace.`,
 		Example: `  capi infra apps
+  capi infra apps --project "Web shop"
+  capi infra apps move web --project "Web shop"
   capi infra apps status web --wait
   capi infra apps scale web 3
   capi infra apps top
@@ -347,23 +356,28 @@ they are "application:" (see: capi explain application).`,
 				return err
 			}
 			var list []serviceView
-			if err := c.Do(cmd.Context(), "GET", c.ws("/services"), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", c.ws("/services"+projectQuery(projectName)), nil, &list); err != nil {
+				return err
+			}
+			projectOf, err := c.projectNamer(cmd.Context())
+			if err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("NAME", "IMAGE", "READY", "RESTARTS", "PORTS", "UPDATED")
+				t.head("NAME", "PROJECT", "IMAGE", "READY", "RESTARTS", "PORTS", "UPDATED")
 				for _, s := range list {
 					ports := make([]string, 0, len(s.Ports))
 					for _, p := range s.Ports {
 						ports = append(ports, fmt.Sprintf("%d->%d", p.Port, p.Target))
 					}
-					t.row(s.Name, s.Image, readiness(s), fmt.Sprint(s.Status.Restarts), dash(strings.Join(ports, ",")), ago(s.UpdatedAt))
+					t.row(s.Name, projectOf(s.ProjectID), s.Image, readiness(s), fmt.Sprint(s.Status.Restarts), dash(strings.Join(ports, ",")), ago(s.UpdatedAt))
 				}
 			})
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(appShellCmd())
+	projectFlag(cmd, &projectName, "applications")
+	cmd.AddCommand(appShellCmd(), infraMoveCmd("application", "/services"))
 	cmd.AddCommand(
 		getCmd("application", "Print an application as YAML (or JSON with its state)", func(ctx context.Context, c *Client, n string) (any, error) {
 			return c.service(ctx, n)
@@ -657,7 +671,7 @@ func (c *Client) route(ctx context.Context, name string) (domain.Route, error) {
 }
 
 func routesCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	var all bool
 	cmd := &cobra.Command{
 		Use:     "routes",
@@ -666,6 +680,8 @@ func routesCmd() *cobra.Command {
 		Long: `Routes send requests for a domain and path prefix to an application's port,
 or to an app. In YAML files they are "route:" (see: capi explain route).`,
 		Example: `  capi infra routes
+  capi infra routes --project "Web shop"
+  capi infra routes move shop --project "Web shop"
   capi infra routes -A                  # every workspace and capivaraflow's own (administrators)
   capi infra routes check shop /health
   capi infra routes show shop > shop-route.yaml`,
@@ -676,18 +692,24 @@ or to an app. In YAML files they are "route:" (see: capi explain route).`,
 				return err
 			}
 			var list []domain.RouteView
-			path := c.ws("/routes")
+			path := c.ws("/routes" + projectQuery(projectName))
 			if all {
 				path = "/routes"
 			}
 			if err := c.Do(cmd.Context(), "GET", path, nil, &list); err != nil {
 				return err
 			}
+			projectOf := func(string) string { return "-" }
+			if !all {
+				if projectOf, err = c.projectNamer(cmd.Context()); err != nil {
+					return err
+				}
+			}
 			return render(output, list, func(t *table) {
 				if all {
 					t.head("WORKSPACE", "NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
 				} else {
-					t.head("NAME", "ADDRESS", "TO", "HTTPS", "UPDATED")
+					t.head("NAME", "PROJECT", "ADDRESS", "TO", "HTTPS", "UPDATED")
 				}
 				for _, r := range list {
 					to := fmt.Sprintf("application %s:%d", r.Service, r.Port)
@@ -705,13 +727,14 @@ or to an app. In YAML files they are "route:" (see: capi explain route).`,
 						t.row(r.Workspace, r.Name, host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
 						continue
 					}
-					t.row(r.Name, host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
+					t.row(r.Name, projectOf(r.ProjectID), host+r.Path, to, httpsState(r.TLSStatus), ago(r.UpdatedAt))
 				}
 			})
 		},
 	}
 	cmd.Flags().BoolVarP(&all, "all-workspaces", "A", false, "routes of every workspace, the system one included (instance administrators)")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	projectFlag(cmd, &projectName, "routes")
 	cmd.AddCommand(
 		getCmd("route", "Print a route as YAML (or JSON)", func(ctx context.Context, c *Client, n string) (any, error) {
 			return c.route(ctx, n)
@@ -719,6 +742,7 @@ or to an app. In YAML files they are "route:" (see: capi explain route).`,
 		infraApplyCmd("route"),
 		removeCmd("route", "/routes", "Remove a route"),
 		routeCheckCmd(),
+		infraMoveCmd("route", "/routes"),
 	)
 	return cmd
 }
@@ -799,7 +823,7 @@ func (c *Client) jobRuns(ctx context.Context, job string) ([]domain.JobRun, erro
 }
 
 func jobsCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	cmd := &cobra.Command{
 		Use:     "jobs",
 		Aliases: []string{"job"},
@@ -808,6 +832,8 @@ func jobsCmd() *cobra.Command {
 schedule or from a workflow. In YAML files they are "job:" (see: capi
 explain job).`,
 		Example: `  capi infra jobs
+  capi infra jobs --project none
+  capi infra jobs move backup --project Operations
   capi infra jobs run backup --wait
   capi infra jobs runs backup
   capi infra jobs logs backup`,
@@ -818,11 +844,15 @@ explain job).`,
 				return err
 			}
 			var list []jobView
-			if err := c.Do(cmd.Context(), "GET", c.ws("/jobs"), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", c.ws("/jobs"+projectQuery(projectName)), nil, &list); err != nil {
+				return err
+			}
+			projectOf, err := c.projectNamer(cmd.Context())
+			if err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("NAME", "IMAGE", "SCHEDULE", "NEXT", "LAST RUN", "WHEN")
+				t.head("NAME", "PROJECT", "IMAGE", "SCHEDULE", "NEXT", "LAST RUN", "WHEN")
 				for _, j := range list {
 					last, when := "-", "-"
 					if j.LastRun != nil {
@@ -841,7 +871,7 @@ explain job).`,
 					if j.NextRun != nil && !j.Paused {
 						next = j.NextRun.Local().Format("2006-01-02 15:04")
 					}
-					t.row(j.Name, j.Image, sched, next, last, when)
+					t.row(j.Name, projectOf(j.ProjectID), j.Image, sched, next, last, when)
 				}
 			})
 		},
@@ -860,7 +890,9 @@ explain job).`,
 		jobStopCmd(),
 		jobPauseCmd(true),
 		jobPauseCmd(false),
+		infraMoveCmd("job", "/jobs"),
 	)
+	projectFlag(cmd, &projectName, "jobs")
 	return cmd
 }
 
