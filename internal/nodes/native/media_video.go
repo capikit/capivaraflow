@@ -411,6 +411,19 @@ func renderVideo(c nodes.Context, i int, scenes []any) (map[string]any, error) {
 	}
 	in.files[p.SubtitlesFile] = []byte(p.ASS())
 	in.files[p.FontsDir+"/font.ttf"] = compose.Font
+	c.Log("rendering %d scenes, %.1f seconds", len(p.Scenes), total)
+	ref, err := runFFmpeg(c, i, volume, rel, p.Args(), in.files)
+	if err != nil {
+		return nil, err
+	}
+	c.Audit("media.video.render", volume+"/"+rel, map[string]any{"scenes": len(p.Scenes), "seconds": total})
+	ref["duration"] = total
+	return ref, nil
+}
+
+// runFFmpeg runs the video renderer with the step's volume mounted at
+// volMount and returns the reference of the file it writes at rel.
+func runFFmpeg(c nodes.Context, i int, volume, rel string, args []string, files map[string][]byte) (map[string]any, error) {
 	eng, err := c.Containers()
 	if err != nil {
 		return nil, err
@@ -445,10 +458,9 @@ func renderVideo(c nodes.Context, i int, scenes []any) (map[string]any, error) {
 	if mem <= 0 {
 		mem = 2048
 	}
-	c.Log("rendering %d scenes, %.1f seconds", len(p.Scenes), total)
 	started := time.Now()
-	res, err := eng.RunOnce(ctx, container.Spec{Image: FFmpegImage, Entrypoint: []string{"/ffmpeg"}, Cmd: p.Args(), WorkDir: workDir,
-		Env: map[string]string{"HOME": "/tmp"}, MemoryMB: int64(mem), Network: container.NetworkNone, Files: in.files,
+	res, err := eng.RunOnce(ctx, container.Spec{Image: FFmpegImage, Entrypoint: []string{"/ffmpeg"}, Cmd: args, WorkDir: workDir,
+		Env: map[string]string{"HOME": "/tmp"}, MemoryMB: int64(mem), Network: container.NetworkNone, Files: files,
 		Mounts: []container.Mount{{Source: volume, Target: volMount}},
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: c.WorkspaceID(), container.LabelWorkflow: c.WorkflowID(), container.LabelRole: "code"}})
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -470,8 +482,5 @@ func renderVideo(c nodes.Context, i int, scenes []any) (map[string]any, error) {
 		return nil, fmt.Errorf("the renderer finished but %s is not in volume %s", rel, volume)
 	}
 	c.Log("video ready in %s", time.Since(started).Round(time.Second))
-	c.Audit("media.video.render", volume+"/"+rel, map[string]any{"scenes": len(p.Scenes), "seconds": total})
-	ref := fileRef(volume, rel, "video/mp4", fi.Size())
-	ref["duration"] = total
-	return ref, nil
+	return fileRef(volume, rel, "video/mp4", fi.Size()), nil
 }

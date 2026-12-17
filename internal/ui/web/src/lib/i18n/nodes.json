@@ -3938,5 +3938,97 @@
   "Spoken language": [
     "Idioma falado",
     "Idioma hablado"
+  ],
+  "Draws flat 2D characters that talk, move and change poses over backgrounds, timed by the speech, into an MP4 video kept in a volume.": [
+    "Desenha personagens 2D que falam, se movem e mudam de pose sobre cenários, no tempo da fala, num vídeo MP4 guardado num volume.",
+    "Dibuja personajes 2D que hablan, se mueven y cambian de pose sobre fondos, al ritmo del habla, en un vídeo MP4 guardado en un volumen."
+  ],
+  "Animate characters": [
+    "Animar personagens",
+    "Animar personajes"
+  ],
+  "The spoken audio (a WAV from Text to speech or a path in the volume); the video lasts as long as it plus the tail.": [
+    "O áudio falado (um WAV de Texto para voz ou um caminho no volume); o vídeo dura o mesmo que ele mais o final.",
+    "El audio hablado (un WAV de Texto a voz o una ruta en el volumen); el vídeo dura lo mismo que él más el final."
+  ],
+  "Captions in capitals": [
+    "Legendas em maiúsculas",
+    "Subtítulos en mayúsculas"
+  ],
+  "Names to drawing files in the volume, e.g. {\"host\":\"characters/host.yaml\"}. The drawing format is in docs/animation.md.": [
+    "Nomes para arquivos de desenho no volume, por exemplo {\"host\":\"characters/host.yaml\"}. O formato do desenho está em docs/animation.md.",
+    "Nombres a archivos de dibujo en el volumen, por ejemplo {\"host\":\"characters/host.yaml\"}. El formato del dibujo está en docs/animation.md."
+  ],
+  "Without audio, or to make the video longer than the audio.": [
+    "Sem áudio, ou para deixar o vídeo mais longo que o áudio.",
+    "Sin audio, o para que el vídeo dure más que el audio."
+  ],
+  "Length (seconds)": [
+    "Duração (segundos)",
+    "Duración (segundos)"
+  ],
+  "How words turn into mouth shapes.": [
+    "Como as palavras viram formas da boca.",
+    "Cómo las palabras se vuelven formas de la boca."
+  ],
+  "What to do": [
+    "O que fazer",
+    "Qué hacer"
+  ],
+  "List what each character can do": [
+    "Listar o que cada personagem sabe fazer",
+    "Listar lo que cada personaje puede hacer"
+  ],
+  "Make the video": [
+    "Fazer o vídeo",
+    "Hacer el vídeo"
+  ],
+  "A list of {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; times are seconds or {\"word\": n}.": [
+    "Uma lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; os tempos são segundos ou {\"word\": n}.",
+    "Una lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; los tiempos son segundos o {\"word\": n}."
+  ],
+  "A list of {\"at\",\"file\",\"volume\"}: short audio files in the volume played at a time.": [
+    "Uma lista de {\"at\",\"file\",\"volume\"}: áudios curtos do volume tocados num momento.",
+    "Una lista de {\"at\",\"file\",\"volume\"}: audios cortos del volumen que suenan en un momento."
+  ],
+  "Sound effects": [
+    "Efeitos sonoros",
+    "Efectos de sonido"
+  ],
+  "Time after the speech (seconds)": [
+    "Tempo depois da fala (segundos)",
+    "Tiempo después del habla (segundos)"
+  ],
+  "Without word timings, this text is timed against the audio here.": [
+    "Sem os tempos das palavras, este texto é sincronizado com o áudio aqui.",
+    "Sin los tiempos de las palabras, este texto se sincroniza con el audio aquí."
+  ],
+  "Spoken text": [
+    "Texto falado",
+    "Texto hablado"
+  ],
+  "Where the drawings, pictures and sounds are read from and the video is saved.": [
+    "De onde vêm os desenhos, imagens e sons, e onde o vídeo é salvo.",
+    "De dónde se leen los dibujos, imágenes y sonidos, y dónde se guarda el vídeo."
+  ],
+  "From Time the speech: {\"words\":[...],\"duration\"} or the list of {\"text\",\"start\",\"end\"}. They time captions, lip sync and {\"word\": n}.": [
+    "De Marcar o tempo da fala: {\"words\":[...],\"duration\"} ou a lista de {\"text\",\"start\",\"end\"}. Marcam o tempo das legendas, da boca e de {\"word\": n}.",
+    "De Medir el tiempo del habla: {\"words\":[...],\"duration\"} o la lista de {\"text\",\"start\",\"end\"}. Marcan el tiempo de los subtítulos, la boca y {\"word\": n}."
+  ],
+  "How many frames are drawn at once; empty uses every processor (at most 8).": [
+    "Quantos quadros são desenhados ao mesmo tempo; vazio usa todos os processadores (no máximo 8).",
+    "Cuántos cuadros se dibujan a la vez; vacío usa todos los procesadores (como máximo 8)."
+  ],
+  "Drawing threads": [
+    "Linhas de desenho",
+    "Hilos de dibujo"
+  ],
+  "Caption size": [
+    "Tamanho das legendas",
+    "Tamaño de los subtítulos"
+  ],
+  "Large": [
+    "Grande",
+    "Grande"
   ]
 }

@@ -126,3 +126,47 @@ func TestCaptionTimes(t *testing.T) {
 		t.Errorf("estimate: %v", at)
 	}
 }
+
+func TestFramesPlan(t *testing.T) {
+	p := Plan{Captions: true, Upper: true, Phrases: true, CaptionScale: 1.4, Words: 3,
+		Frames: "/work/vol/.tmp/%05d.jpg", SubtitlesFile: "/work/subs.ass", FontsDir: "/work/fonts", Output: "/work/vol/out.mp4",
+		Scenes: []Scene{{Audio: "/work/vol/v.wav", Duration: 4, Caption: "one two, three four five six seven eight nine ten",
+			Words: []Word{{"one", 0, 0.3}, {"two,", 0.4, 0.7}, {"three", 1, 1.2}, {"four", 1.3, 1.5}, {"five", 1.6, 1.8},
+				{"six", 1.9, 2}, {"seven", 2.1, 2.2}, {"eight", 2.3, 2.4}, {"nine", 2.5, 2.6}, {"ten", 2.7, 2.8}}}},
+		Sounds: []Sound{{At: 1.25, File: "/work/vol/pop.wav", Volume: 0.5}},
+		Texts:  []Text{{Overlay: Overlay{Lines: []string{"BOARD"}}, Start: 1, End: 2}},
+	}
+	if err := p.Check(); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(p.Args(), " ")
+	for _, want := range []string{
+		"-framerate 30 -start_number 0 -i /work/vol/.tmp/%05d.jpg", "[0:v]setsar=1", "[vcat]subtitles=",
+		"-i /work/vol/v.wav", "-i /work/vol/pop.wav", "volume=0.500,adelay=1250|1250[s0]", "amix=inputs=2",
+	} {
+		if !strings.Contains(args, want) {
+			t.Errorf("args lack %q:\n%s", want, args)
+		}
+	}
+	if strings.Contains(args, "concat=n=1:v=1") || strings.Contains(args, "color=c=") {
+		t.Errorf("a frames plan still makes its own picture:\n%s", args)
+	}
+	a := p.ASS()
+	for _, want := range []string{
+		"Style: Caption,Montserrat ExtraBold,126,", // 1920*0.047*1.4
+		"ONE{\\c&HFFFFFF&} TWO\\N", "BOARD",
+	} {
+		if !strings.Contains(strings.ReplaceAll(a, "\n", "\\N"), want) {
+			t.Errorf("ASS lacks %q:\n%s", want, a)
+		}
+	}
+	// A phrase ends at the comma, which is not shown; a long group is shrunk.
+	if strings.Contains(a, "TWO,") || !strings.Contains(a, "THREE{\\c&HFFFFFF&} FOUR FIVE") || !strings.Contains(a, "\\fscx") {
+		t.Errorf("phrases:\n%s", a)
+	}
+	bad := p
+	bad.Sounds = []Sound{{At: 1}}
+	if bad.Check() == nil {
+		t.Error("a sound without a file was accepted")
+	}
+}

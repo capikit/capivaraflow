@@ -183,6 +183,7 @@ for the workspace and writes inside it with `os.Root`, so a path cannot leave it
 | `media.image` | Create a picture | A description (plus a fixed style) to a picture with the workspace's NVIDIA or OpenAI-compatible provider (`nodes.Pictures`, implemented in `internal/llm/pictures.go`) |
 | `media.align` | Time the speech | A WAV and the text spoken in it to `{"words":[{"text","start","end"}],"duration"}`, for karaoke captions and lip sync |
 | `media.video` | Make a video | Scenes (picture, audio, captions, texts on screen) to an MP4 |
+| `media.animate` | Animate characters | Drawing files (characters, props, backgrounds) moved on a timeline timed by the speech, with lip sync, camera shots, captions and sound cues, to an MP4; `mode: describe` lists each character's poses, expressions and channels. The drawing format and the timeline are in [animation.md](animation.md) |
 
 How `media.video` works:
 - `internal/media/compose` plans the video without I/O: an ASS subtitle file and the ffmpeg arguments. The ASS file holds the karaoke captions, the texts on screen (box or plain, optionally revealed line by line) and a fixed header. The ffmpeg arguments cover the slow zoom, scene concatenation, background music and a sound between scenes.
