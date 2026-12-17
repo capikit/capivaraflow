@@ -415,6 +415,9 @@ networks, with the login of `capi` and only through the REST API
 | `infra images rm IMAGE` | remove an image (instance administrators) |
 | `infra images prune` | remove every image no container uses and no application, job or image definition names (instance administrators; `POST /images/prune`). The server also does it on its own, least recently used first, when the disk is above `containers.image_gc_high` |
 | `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
+| `infra volumes files VOLUME [DIR]` | the files and folders in a folder of a volume, with size and modification time (`GET /volumes/{vol}/files?path=`; `-o json`) |
+| `infra volumes cp SRC DST` | copy a file or folder into a volume or out of it; one side is `VOLUME:PATH` (`VOLUME:` is its root). Like `cp -r`: into an existing folder (or a DST ending in `/`) it keeps its name. Uploads make the volume and missing folders and replace files (`PUT /volumes/{vol}/files/content?path=`, up to `containers.volume_upload_max_mb`, 512 MB); a file downloaded to `-` goes to standard output. Built-in engine only |
+| `infra volumes rm VOLUME:PATH [-r]` | delete a file of a volume, or a folder and what it holds with `-r` (`DELETE /volumes/{vol}/files?path=`) |
 | `infra networks` | the workspace's networks, with each container's address |
 
 ## Workflow files

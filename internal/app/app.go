@@ -224,7 +224,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
-		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval}}
+		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
+		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20}
 	if im.Builder != nil {
 		eng.SetImages(im)
 	}

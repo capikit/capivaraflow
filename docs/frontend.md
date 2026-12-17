@@ -282,7 +282,7 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - Apps list: open, edit, who can open it (members, personal links, anyone), delete; the
   same in the row's "⋯" menu.
 - Infrastructure: applications, routes and jobs (what their "⋯" menu has), volumes
-  (copy name, delete), containers (logs, terminal, copy name, stop or start, delete)
+  (browse files, copy name, delete), containers (logs, terminal, copy name, stop or start, delete)
   and images (copy name).
 - Connections (edit, delete), executions (open the run, open the workflow, copy the
   error) and accounts in Settings (see below).
@@ -344,7 +344,8 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 
 `routes/(app)/infra/+page.svelte` only loads data and lays out tabs; each tab is a panel
 in `lib/infra/` (`ServicesPanel`, `RoutesPanel`, `JobsPanel`, `VolumesPanel`,
-`ContainersPanel`, `ImagesPanel`). Create and edit forms are `ResourceSheet` (a side
+`ContainersPanel`, `ImagesPanel`). `VolumeFilesSheet` browses a volume's folders, downloads
+files and, for editors, uploads (button or drop) and deletes them. Create and edit forms are `ResourceSheet` (a side
 sheet) drawing `SpecForm`, the same field specs and `ParamField` controls that steps and
 app blocks use. `lib/infra/resources.ts` holds each resource's fields and the
 conversion between the resource and the form values (tested with `bun test`).

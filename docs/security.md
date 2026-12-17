@@ -419,6 +419,14 @@ the step's *Logs* tab.
   definition is refused when saved and again by the engine when the container starts.
 - A volume belongs to the first workspace that named it, also for containers a workflow
   step starts (`Store.ClaimVolumes`).
+- Files of a volume reached through the API (`/volumes/{vol}/files`, `capi infra volumes
+  cp`): viewers list and download, editors upload and delete, and only in volumes of
+  their workspace (an upload to a name another workspace owns is refused). Every path
+  goes through an `os.Root` opened on the volume: absolute paths and `..` are refused,
+  and a link a container left inside cannot lead out of it. Downloads are always
+  attachments sent as `application/octet-stream` with `nosniff`, so a page a container
+  wrote never runs in capivaraflow's origin. Uploads stop at
+  `containers.volume_upload_max_mb`; writes and deletes are audited.
 - The image is not trusted while its root is prepared: init still sees the server's
   files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
   target) is resolved inside the container's root (`rootDir`), and a mount goes through

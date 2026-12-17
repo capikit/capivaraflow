@@ -717,8 +717,20 @@ func volumesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "volumes",
 		Aliases: []string{"volume"},
-		Short:   "List this workspace's volumes and what uses them",
-		Args:    cobra.NoArgs,
+		Short:   "List this workspace's volumes and what uses them; copy files in and out",
+		Long: `List this workspace's volumes, their size and the applications and jobs that
+mount them. With the built-in container engine, files go in and out of a
+volume from here too: "files" lists them, "cp" copies them either way (folders
+included) and "rm" deletes them. A path in a volume is written VOLUME:PATH.`,
+		Example: `  capi infra volumes
+  capi infra volumes files assets chars
+  capi infra volumes cp ./hero.yaml assets:chars/hero.yaml
+  capi infra volumes cp ./backgrounds assets:
+  capi infra volumes cp renders:out ./out
+  capi infra volumes rm assets:chars/old.yaml
+  capi infra volumes rm renders:tmp -r
+  capi infra volumes rm renders`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
 			if err != nil {
@@ -749,23 +761,7 @@ func volumesCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(&cobra.Command{
-		Use:     "rm VOLUME",
-		Aliases: []string{"remove"},
-		Short:   "Delete a volume's files (nothing may use it)",
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/volumes/"+url.PathEscape(args[0])), nil, nil); err != nil {
-				return err
-			}
-			fmt.Println(args[0], "removed")
-			return nil
-		},
-	})
+	cmd.AddCommand(volumeFilesCmd(), volumeCpCmd(), volumeRmCmd())
 	return cmd
 }
 

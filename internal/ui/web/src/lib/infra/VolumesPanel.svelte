@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HardDrive, Trash2, Copy } from '@lucide/svelte';
+	import { HardDrive, Trash2, Copy, FolderOpen } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { VolumeView } from '#lib/types.js';
@@ -11,9 +11,17 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { remove } from './actions.js';
+	import VolumeFilesSheet from './VolumeFilesSheet.svelte';
 
 	// Volumes: named folders that keep files across containers and updates.
 	let { volumes, reload }: { volumes: VolumeView[] | null; reload: () => unknown } = $props();
+
+	let filesOf = $state('');
+	let filesOpen = $state(false);
+	function browse(name: string) {
+		filesOf = name;
+		filesOpen = true;
+	}
 
 	function size(mb: number) {
 		if (mb < 0) return '—';
@@ -57,8 +65,15 @@
 							</Badge>{:else}<span class="text-xs">{t('Not used')}</span>{/each}
 					</Item.Description>
 				</Item.Content>
-				{#if can('edit')}
-					<Item.Actions>
+				<Item.Actions>
+					<Tip text={t('infra.files.open')}>
+						{#snippet trigger(tip)}
+							<Button {...tip} variant="ghost" size="icon-sm" aria-label={t('infra.files.open')} onclick={() => browse(v.name)}>
+								<FolderOpen />
+							</Button>
+						{/snippet}
+					</Tip>
+					{#if can('edit')}
 						<Tip text={v.usedBy.length ? t('infra.volume.inUse') : t('Delete')}>
 							{#snippet trigger(tip)}
 								<span {...tip}>
@@ -80,11 +95,12 @@
 								</span>
 							{/snippet}
 						</Tip>
-					</Item.Actions>
-				{/if}
+					{/if}
+				</Item.Actions>
 			</Item.Root>
 			{/snippet}</ContextMenu.Trigger>
 			<ContextMenu.Content class="w-52">
+				<ContextMenu.Item onSelect={() => browse(v.name)}><FolderOpen />{t('infra.files.open')}</ContextMenu.Item>
 				<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(v.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
 				{#if can('edit')}
 					<ContextMenu.Separator />
@@ -101,3 +117,5 @@
 		{/each}
 	</Item.Group>
 {/if}
+
+<VolumeFilesSheet bind:open={filesOpen} volume={filesOf} changed={reload} />

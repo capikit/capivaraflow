@@ -808,6 +808,20 @@ its files. Engines that keep volumes implement `container.VolumeStore` (sizes fo
 built-in engine). The page lists a workspace's volumes with who mounts them; a volume
 can be deleted only when nothing mounts it.
 
+Files go in and out of a volume without a workflow (character drawings, pictures, music
+for media steps in; their results out) through
+`/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete), used by
+`capi infra volumes files|cp|rm` and the page's *Files* sheet. The handlers validate and
+audit (`infra.volume.file.write`, `infra.volume.file.delete`); `infra.Manager`
+(`volume_files.go`) does the work on an `os.Root` that the engine opens on the volume
+(`container.VolumeRoots`, built-in engine only; with Docker the routes answer 501, as
+Docker keeps volumes inside the daemon). Paths are relative: an absolute path or `..` is
+refused, and the root keeps links a container left from reaching outside the volume. An
+upload claims the name for the workspace (like a step would), makes missing folders,
+streams to a file beside the target that is renamed into place, and stops at
+`containers.volume_upload_max_mb` (512 MB). A folder is deleted only with
+`recursive=true`.
+
 ## Docker integration
 
 `internal/docker` is a small Docker Engine API client over the daemon socket (standard

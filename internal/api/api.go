@@ -349,6 +349,10 @@ func (s *Server) Handler() http.Handler {
 				r.Delete("/media/{id}", s.need(domain.ActEdit, s.deleteMedia))
 				r.Get("/volumes", s.need(domain.ActView, s.listVolumes))
 				r.Delete("/volumes/{vol}", s.need(domain.ActEdit, s.deleteVolume))
+				r.Get("/volumes/{vol}/files", s.need(domain.ActView, s.listVolumeFiles))
+				r.Delete("/volumes/{vol}/files", s.need(domain.ActEdit, s.deleteVolumePath))
+				r.Get("/volumes/{vol}/files/content", s.need(domain.ActView, s.downloadVolumeFile))
+				r.Put("/volumes/{vol}/files/content", s.need(domain.ActEdit, s.uploadVolumeFile))
 				r.Get("/containers", s.need(domain.ActView, s.listContainers))
 				r.Route("/containers/{cid}", func(r chi.Router) {
 					r.Get("/logs", s.need(domain.ActView, s.containerLogs))
