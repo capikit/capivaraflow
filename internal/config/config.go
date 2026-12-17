@@ -79,10 +79,12 @@ type Config struct {
 	// GitHub Enterprise serving the same paths can stand in.
 	UpdateAPIURL      string
 	UpdateDownloadURL string
-	// UpdateAuto (notify | auto) and UpdateAutoAt (HH:MM) are the automatic
+	// UpdateAuto (notify | auto), UpdateAutoSchedule (a cron line) and
+	// UpdateAutoAt (HH:MM, used while the schedule is empty) are the automatic
 	// update setting a server starts with; the panel's choice wins.
-	UpdateAuto   string
-	UpdateAutoAt string
+	UpdateAuto         string
+	UpdateAutoSchedule string
+	UpdateAutoAt       string
 
 	// TLSCertFile and TLSKeyFile make capi server start HTTPS itself.
 	TLSCertFile string
@@ -227,6 +229,7 @@ func Load(v *viper.Viper) *Config {
 		UpdateDownloadURL:    strings.TrimRight(v.GetString("update.download_url"), "/"),
 		UpdateAuto:           v.GetString("update.auto"),
 		UpdateAutoAt:         v.GetString("update.auto_at"),
+		UpdateAutoSchedule:   v.GetString("update.auto_schedule"),
 		Port:                 v.GetString("port"),
 		DataDir:              strings.TrimSpace(v.GetString("data_dir")),
 		MasterKeyFile:        v.GetString("master_key_file"),

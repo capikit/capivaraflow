@@ -214,6 +214,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/update/releases", s.updateReleases)
 			r.Get("/update/auto", s.autoUpdateStatus)
 			r.Put("/update/auto", s.personOrOwnKey(s.saveAutoUpdate))
+			r.Get("/schedule/next", s.scheduleNext)
 			r.Get("/manifests", s.listManifests)
 			r.Get("/https", s.getHTTPS)
 			r.Put("/https", s.saveHTTPS)

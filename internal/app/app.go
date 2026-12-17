@@ -451,7 +451,7 @@ func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {
 	if k == nil {
 		return nil
 	}
-	au := &update.Auto{Source: k, Defaults: update.AutoSettings{Mode: a.Cfg.UpdateAuto, At: a.Cfg.UpdateAutoAt},
+	au := &update.Auto{Source: k, Defaults: update.AutoSettings{Mode: a.Cfg.UpdateAuto, At: a.Cfg.UpdateAutoAt, Schedule: a.Cfg.UpdateAutoSchedule},
 		Get: a.Store.Setting, Set: a.Store.SetSetting,
 		Apply: func(ctx context.Context, version string) (string, error) {
 			var backup func(context.Context) (string, error)
@@ -471,7 +471,7 @@ func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {
 			}
 		}}
 	if d := au.Defaults.Normalize(); d.Validate() != nil {
-		a.Log.Warn("update.auto / update.auto_at are not valid; only notifying", "error", d.Validate())
+		a.Log.Warn("update.auto / update.auto_schedule / update.auto_at are not valid; only notifying", "error", d.Validate())
 	}
 	go au.Run(ctx)
 	return au

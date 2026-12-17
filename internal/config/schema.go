@@ -110,8 +110,9 @@ var Keys = []Key{
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
 	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},
-	{Name: "update.auto", Default: "notify", Help: "notify: say a new release exists and let an administrator install it; auto: install it at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this"},
-	{Name: "update.auto_at", Default: "04:00", Help: "time of day (HH:MM, server-local) when update.auto installs a new release"},
+	{Name: "update.auto", Default: "notify", Help: "notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this"},
+	{Name: "update.auto_schedule", Default: "", Help: "when update.auto installs a new release: a cron line of 5 fields, server-local (for example \"0 4 * * 1-5\" is weekdays at 04:00). Empty: every day at update.auto_at"},
+	{Name: "update.auto_at", Default: "04:00", Help: "time of day (HH:MM, server-local) when update.auto installs a new release, while update.auto_schedule is empty"},
 }
 
 // freeformKeys may hold anything (validated where they are used).

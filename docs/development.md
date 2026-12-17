@@ -342,14 +342,27 @@ is where the steps come from.
 ### Automatic updates
 
 Settings > Updates has a choice, "Only notify" (the default) or "Install
-automatically" at a time of day (`HH:MM`, the server's local time). The same setting is
-`GET`/`PUT /api/v1/update/auto` `{mode: notify | auto, at: "04:00"}` (instance
-administrators; a change needs a person in the panel or a capi key that is not
-read-only, never MCP) and the configuration keys `update.auto` / `update.auto_at`.
+automatically" on a schedule, in the server's local time. The schedule is picked in plain
+words with the shared schedule picker (`SchedulePicker.svelte`, also used by Backups):
+every day, weekdays, certain days of the week, once a week, once a month (day 1 to 28) or
+a custom cron line, with the next three runs previewed by `GET /api/v1/schedule/next`.
+It is stored as a cron line of 5 fields (minute hour day month weekday).
+
+The same setting is `GET`/`PUT /api/v1/update/auto` (instance administrators; a change
+needs a person in the panel or a capi key that is not read-only, never MCP). `PUT` takes
+`{mode: notify | auto, schedule: "0 4 * * 1-5"}`, or the older `{mode, at: "04:00"}`
+meaning every day at that time; a schedule that is not 5 valid fields (robfig/cron's
+standard parser; descriptors such as `@daily` are refused) answers 400. `GET` returns
+`mode`, `schedule` (always filled: from `at` when only a time of day was saved), `at`,
+`next`, `source`, `available` and `last`. Settings saved before schedules existed hold
+only `{mode, at}` and keep working as every day at `at`.
+
 Precedence: what was saved in the panel or through the API (the instance setting
-`update.auto` in the database) wins; the configuration keys only give the value while
-nothing was saved (`source` in the answer says which: `panel` or `config`). An invalid
-configuration value falls back to "only notify".
+`update.auto` in the database) wins; then the configuration key `update.auto_schedule`
+(a cron line, default empty); then `update.auto_at` (every day at that time). `update.auto`
+gives the mode. The configuration keys only give the value while nothing was saved
+(`source` in the answer says which: `panel` or `config`). An invalid configuration value
+falls back to "only notify".
 
 A goroutine (`update.Auto`, wired in `internal/app`) looks once a minute. `update.Decide`
 is the whole rule, a pure function of the time, the setting, the checker's view and the
@@ -357,11 +370,14 @@ last attempt; it installs only when all of these hold:
 
 - the mode is `auto` and the server was installed as a service (the request file is
   set; otherwise the panel says why it is unavailable and `PUT` refuses `auto`);
-- it is within the hour after the chosen time (so a restart at that very minute does
-  not skip the day); at the start of that hour the release is looked up again once;
+- the latest scheduled time at or before now is less than an hour ago (so a restart at
+  that very minute does not skip the run); at the start of that hour the release is
+  looked up again once;
 - the latest GitHub release is newer than the running version, and no update is
   already asked for;
-- that release was not tried in today's window, and it never failed before.
+- that release was not already tried in this scheduled run (an attempt at or after the
+  scheduled time; a restart inside the hour does not try again), and it never failed
+  before.
 
 It then takes exactly the panel's path (`Checker.RequestWithBackup`: the backup, then
 the request file; steps 1 to 5 above), so only a verified GitHub release is installed

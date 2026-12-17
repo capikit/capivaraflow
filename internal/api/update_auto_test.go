@@ -3,11 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"capivaraflow/internal/auth"
 	"capivaraflow/internal/domain"
@@ -41,7 +44,7 @@ func TestAutoUpdateSetting(t *testing.T) {
 	admin := os.Getenv("CAPIVARAFLOW_TOKEN")
 
 	code, out := call("GET", admin, "")
-	if code != http.StatusOK || out["mode"] != "notify" || out["at"] != "04:00" || out["source"] != "config" || out["available"] != true {
+	if code != http.StatusOK || out["mode"] != "notify" || out["at"] != "04:00" || out["schedule"] != "0 4 * * *" || out["source"] != "config" || out["available"] != true {
 		t.Fatalf("default: %d %v", code, out)
 	}
 	code, out = call("PUT", admin, `{"mode":"auto","at":"03:15"}`)
@@ -53,11 +56,26 @@ func TestAutoUpdateSetting(t *testing.T) {
 			t.Fatalf("%s: %d", bad, code)
 		}
 	}
+	if out["schedule"] != "15 3 * * *" {
+		t.Fatalf("schedule from at: %v", out)
+	}
 	if s, _ := f.api.AutoUpdate.Settings(ctx); s.At != "03:15" {
 		t.Fatalf("a refused change was kept: %+v", s)
 	}
+	code, out = call("PUT", admin, `{"mode":"auto","schedule":"30 2 * * 1-5"}`)
+	if code != http.StatusOK || out["schedule"] != "30 2 * * 1-5" || out["at"] != "02:30" || out["next"] == nil {
+		t.Fatalf("save a schedule: %d %v", code, out)
+	}
+	for _, bad := range []string{`{"mode":"auto","schedule":"0 4 * *"}`, `{"mode":"auto","schedule":"0 25 * * *"}`, `{"mode":"auto","schedule":"@daily"}`} {
+		if code, out := call("PUT", admin, bad); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(out), "cron") {
+			t.Fatalf("%s: %d %v", bad, code, out)
+		}
+	}
+	if s, _ := f.api.AutoUpdate.Settings(ctx); s.Cron() != "30 2 * * 1-5" {
+		t.Fatalf("a refused schedule was kept: %+v", s)
+	}
 	evs, _ := f.st.ListAudit(ctx, domain.AuditQuery{ActionPrefix: "instance.update.settings"})
-	if len(evs) != 1 {
+	if len(evs) != 2 {
 		t.Fatalf("audit: %d events", len(evs))
 	}
 
@@ -87,5 +105,42 @@ func TestAutoUpdateSetting(t *testing.T) {
 	}
 	if code, out := call("GET", admin, ""); code != http.StatusOK || out["unavailable"] != "no-service" {
 		t.Fatalf("not a service, status: %d %v", code, out)
+	}
+}
+
+// The preview of a cron line: the next times, or a 400 that says why.
+func TestScheduleNext(t *testing.T) {
+	f := ctlServer(t)
+	get := func(q string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", f.server+"/api/v1/schedule/next?"+q, nil)
+		req.Header.Set("Authorization", "Bearer "+os.Getenv("CAPIVARAFLOW_TOKEN"))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	code, out := get("cron=" + url.QueryEscape("0 4 * * 1"))
+	next, _ := out["next"].([]any)
+	if code != http.StatusOK || len(next) != 3 {
+		t.Fatalf("weekly: %d %v", code, out)
+	}
+	for _, v := range next {
+		at, err := time.Parse(time.RFC3339, v.(string))
+		if err != nil || at.Weekday() != time.Monday || at.Hour() != 4 || at.Minute() != 0 {
+			t.Fatalf("not Monday 04:00: %v %v", v, err)
+		}
+	}
+	if code, out := get("cron=" + url.QueryEscape("0 4 * * *") + "&n=5"); code != http.StatusOK || len(out["next"].([]any)) != 5 {
+		t.Fatalf("n=5: %d %v", code, out)
+	}
+	for _, bad := range []string{"", "cron=" + url.QueryEscape("0 4 * *"), "cron=" + url.QueryEscape("61 4 * * *")} {
+		if code, _ := get(bad); code != http.StatusBadRequest {
+			t.Fatalf("%q: %d", bad, code)
+		}
 	}
 }

@@ -7,12 +7,18 @@ import (
 	"time"
 )
 
+// at is a time on Thursday 2026-12-17 (UTC).
 func at(h, m int) time.Time { return time.Date(2026, 12, 17, h, m, 0, 0, time.UTC) }
+
+// day is a time on another day of that week: 21 is Monday, 20 Sunday.
+func day(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.UTC) }
 
 func TestDecide(t *testing.T) {
 	newer := &Release{Version: "v0.2.0"}
-	auto := AutoSettings{Mode: ModeAuto, At: "04:00"}
-	base := AutoInput{Now: at(4, 0), Settings: auto, Current: "v0.1.0", Latest: newer, CanApply: true}
+	daily := AutoSettings{Mode: ModeAuto, Schedule: "0 4 * * *"}
+	base := AutoInput{Now: at(4, 0), Settings: daily, Current: "v0.1.0", Latest: newer, CanApply: true}
+	weekly := func(in *AutoInput) { in.Settings.Schedule = "0 4 * * 1" } // Mondays at 04:00
+	weekdays := func(in *AutoInput) { in.Settings.Schedule = "30 2 * * 1-5" }
 	cases := []struct {
 		name string
 		edit func(*AutoInput)
@@ -22,11 +28,16 @@ func TestDecide(t *testing.T) {
 		{"an hour after the time", func(in *AutoInput) { in.Now = at(5, 0) }, SkipNotYet},
 		{"time reached with a newer release", func(*AutoInput) {}, Install},
 		{"late in the window", func(in *AutoInput) { in.Now = at(4, 59) }, Install},
-		{"same version already tried today", func(in *AutoInput) {
+		{"same version already tried in this run", func(in *AutoInput) {
 			in.Now = at(4, 30)
 			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0), Outcome: OutcomePending}
 		}, SkipTriedToday},
-		{"same version tried yesterday, still not installed", func(in *AutoInput) {
+		{"a restart inside the hour does not try again", func(in *AutoInput) {
+			in.Now = at(4, 45)
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 2), Outcome: OutcomeOK}
+		}, SkipTriedToday},
+		{"a restart inside the hour, not tried yet", func(in *AutoInput) { in.Now = at(4, 45) }, Install},
+		{"same version tried in the previous run, still not installed", func(in *AutoInput) {
 			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0).AddDate(0, 0, -1), Outcome: OutcomePending}
 		}, Install},
 		{"a failed version is not retried", func(in *AutoInput) {
@@ -42,9 +53,41 @@ func TestDecide(t *testing.T) {
 		{"up to date", func(in *AutoInput) { in.Current = "v0.2.0" }, SkipUpToDate},
 		{"no release known", func(in *AutoInput) { in.Latest = nil }, SkipUpToDate},
 		{"an update already asked for", func(in *AutoInput) { in.Pending = "v0.2.0" }, SkipPending},
+		{"an invalid schedule installs nothing", func(in *AutoInput) { in.Settings.Schedule = "0 4 * *" }, SkipNotYet},
+
+		{"weekly: not on a Thursday", weekly, SkipNotYet},
+		{"weekly: Monday at the time", func(in *AutoInput) { weekly(in); in.Now = day(21, 4, 10) }, Install},
+		{"weekly: Monday an hour later", func(in *AutoInput) { weekly(in); in.Now = day(21, 5, 0) }, SkipNotYet},
+		{"weekly: tried last Monday, not installed", func(in *AutoInput) {
+			weekly(in)
+			in.Now = day(21, 4, 0)
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: day(14, 4, 0), Outcome: OutcomePending}
+		}, Install},
+
+		{"weekdays: Thursday", func(in *AutoInput) { weekdays(in); in.Now = at(2, 30) }, Install},
+		{"weekdays: before the time", func(in *AutoInput) { weekdays(in); in.Now = at(2, 29) }, SkipNotYet},
+		{"weekdays: Sunday", func(in *AutoInput) { weekdays(in); in.Now = day(20, 2, 40) }, SkipNotYet},
+
+		{"midnight: just after", func(in *AutoInput) { in.Settings.Schedule = "0 0 * * *"; in.Now = at(0, 0) }, Install},
+		{"midnight: the minute before", func(in *AutoInput) { in.Settings.Schedule = "0 0 * * *"; in.Now = at(23, 59) }, SkipNotYet},
 		{"a window across midnight", func(in *AutoInput) {
-			in.Settings.At = "23:30"
+			in.Settings = AutoSettings{Mode: ModeAuto, At: "23:30"}
 			in.Now = at(0, 10)
+		}, Install},
+		{"a window across midnight on Monday only", func(in *AutoInput) {
+			in.Settings.Schedule = "30 23 * * 0" // Sunday 23:30
+			in.Now = day(21, 0, 10)              // Monday 00:10
+		}, Install},
+
+		{"old at-only setting: at the time", func(in *AutoInput) {
+			in.Settings = AutoSettings{Mode: ModeAuto, At: "04:00"}
+		}, Install},
+		{"old at-only setting: outside the hour", func(in *AutoInput) {
+			in.Settings = AutoSettings{Mode: ModeAuto, At: "04:00"}
+			in.Now = at(6, 0)
+		}, SkipNotYet},
+		{"the schedule wins over at", func(in *AutoInput) {
+			in.Settings = AutoSettings{Mode: ModeAuto, At: "06:00", Schedule: "0 4 * * *"}
 		}, Install},
 	}
 	for _, c := range cases {
@@ -75,14 +118,53 @@ func TestParseHHMM(t *testing.T) {
 	}
 }
 
+func TestParseSchedule(t *testing.T) {
+	for _, ok := range []string{"0 4 * * *", "30 2 * * 1-5", "0 4 * * 1,3,5", "0 4 1 * *", "*/15 * * * *", " 0  4 * * 0 "} {
+		if _, err := ParseSchedule(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "@daily", "@every 1h", "0 4 * *", "0 4 * * * *", "60 4 * * *", "0 24 * * *", "0 4 * * 8", "a b c d e"} {
+		if _, err := ParseSchedule(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestAutoSettingsSchedule(t *testing.T) {
+	s := AutoSettings{Mode: "AUTO", At: "05:15"}.Normalize()
+	if s.Cron() != "15 5 * * *" || s.Filled().Schedule != "15 5 * * *" {
+		t.Fatalf("at only: %+v %q", s, s.Cron())
+	}
+	s = AutoSettings{Mode: "auto", Schedule: " 0  4  * * 1 "}.Normalize()
+	if s.Schedule != "0 4 * * 1" || s.At != "04:00" || s.Validate() != nil {
+		t.Fatalf("schedule: %+v", s)
+	}
+	s = AutoSettings{Mode: "auto", Schedule: "*/30 * * * *", At: "02:00"}.Normalize()
+	if s.At != "02:00" || s.Cron() != "*/30 * * * *" {
+		t.Fatalf("schedule without one time: %+v", s)
+	}
+	if err := (AutoSettings{Mode: "auto", Schedule: "0 4 * *"}).Normalize().Validate(); err == nil {
+		t.Fatal("a 4-field schedule was accepted")
+	}
+}
+
 func TestNextAutoCheck(t *testing.T) {
-	n, _ := NextAutoCheck(at(3, 0), "04:00")
+	n, _ := NextAutoCheck(at(3, 0), AutoSettings{At: "04:00"})
 	if !n.Equal(at(4, 0)) {
 		t.Fatalf("before the time: %v", n)
 	}
-	n, _ = NextAutoCheck(at(5, 0), "04:00")
+	n, _ = NextAutoCheck(at(5, 0), AutoSettings{At: "04:00"})
 	if !n.Equal(at(4, 0).AddDate(0, 0, 1)) {
 		t.Fatalf("after the time: %v", n)
+	}
+	n, _ = NextAutoCheck(at(5, 0), AutoSettings{Schedule: "0 4 * * 1"})
+	if !n.Equal(day(21, 4, 0)) {
+		t.Fatalf("weekly: %v", n)
+	}
+	runs, err := NextRuns("0 4 * * 1-5", at(5, 0), 3)
+	if err != nil || len(runs) != 3 || !runs[0].Equal(day(18, 4, 0)) || !runs[1].Equal(day(21, 4, 0)) || !runs[2].Equal(day(22, 4, 0)) {
+		t.Fatalf("weekdays: %v %v", runs, err)
 	}
 }
 
@@ -174,14 +256,33 @@ func TestAutoSettingsPrecedence(t *testing.T) {
 	a := &Auto{Defaults: AutoSettings{Mode: "auto", At: "02:30"},
 		Get: func(_ context.Context, k string) (string, error) { return kv[k], nil },
 		Set: func(_ context.Context, k, v string) error { kv[k] = v; return nil }}
-	if s, src := a.Settings(ctx); s.Mode != ModeAuto || s.At != "02:30" || src != "config" {
+	if s, src := a.Settings(ctx); s.Mode != ModeAuto || s.At != "02:30" || s.Cron() != "30 2 * * *" || src != "config" {
 		t.Fatalf("config: %+v %s", s, src)
+	}
+	// update.auto_schedule wins over update.auto_at
+	a.Defaults.Schedule = "0 3 * * 6"
+	if s, _ := a.Settings(ctx); s.Cron() != "0 3 * * 6" {
+		t.Fatalf("config schedule: %+v", s)
 	}
 	if _, err := a.Configure(ctx, AutoSettings{Mode: "notify", At: "05:00"}); err != nil {
 		t.Fatal(err)
 	}
-	if s, src := a.Settings(ctx); s.Mode != ModeNotify || s.At != "05:00" || src != "panel" {
+	if s, src := a.Settings(ctx); s.Mode != ModeNotify || s.At != "05:00" || s.Cron() != "0 5 * * *" || src != "panel" {
 		t.Fatalf("panel: %+v %s", s, src)
+	}
+	// a stored setting from before schedules (only mode and at) still reads
+	kv[SettingAuto] = `{"mode":"auto","at":"01:45"}`
+	if s, src := a.Settings(ctx); s.Mode != ModeAuto || s.Cron() != "45 1 * * *" || src != "panel" {
+		t.Fatalf("old stored setting: %+v %s", s, src)
+	}
+	if _, err := a.Configure(ctx, AutoSettings{Mode: "auto", Schedule: "0 4 * * 1-5"}); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := a.Settings(ctx); s.Cron() != "0 4 * * 1-5" || s.At != "04:00" {
+		t.Fatalf("schedule stored: %+v", s)
+	}
+	if _, err := a.Configure(ctx, AutoSettings{Mode: "auto", Schedule: "@daily"}); err == nil {
+		t.Fatal("a descriptor was accepted")
 	}
 	if _, err := a.Configure(ctx, AutoSettings{Mode: "auto", At: "25:00"}); err == nil {
 		t.Fatal("bad time accepted")
