@@ -27,6 +27,6 @@
 	<!-- The low-poly capybara on a lily pad at night, running a small flow. The
 	     picture fills the panel, the same in light and dark mode. -->
 	<aside class="relative hidden overflow-hidden border-l bg-[#0b1630] lg:block" aria-hidden="true">
-		<img src={welcome} alt="" class="absolute inset-0 size-full object-cover object-[72%_50%]" />
+		<img src={welcome} alt="" class="absolute inset-0 size-full object-cover object-[82%_50%]" />
 	</aside>
 </div>
