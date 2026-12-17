@@ -169,6 +169,11 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- **CSV downloads** (a table's export, the audit log) put a `'` before text that starts
+  with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet shows it as text
+  instead of running it as a formula (rows can come from visitors of public forms).
+  Numbers are written as they are, and importing the file back removes the `'`. The
+  `core.csv` step writes what the workflow gives it, unchanged.
 - **Read-only API keys** only read through apps too: every app action that is not a
   `GET` (rows, forms, buttons) answers 403 to a read-only key, whatever the app's access.
 - **Git triggers** (`trigger.git`, `internal/gitevent`) always need a secret and refuse a

@@ -313,14 +313,21 @@ func cell(v any) string {
 	case nil:
 		return ""
 	case string:
-		return x
+		return csvSafe(x)
 	case map[string]any, []any:
 		b, _ := json.Marshal(x)
 		return string(b)
 	case float64:
+		// Numbers stay numbers: -5 is not a formula.
 		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case int:
+		return strconv.Itoa(x)
+	case bool:
+		return strconv.FormatBool(x)
 	}
-	return fmt.Sprint(v)
+	return csvSafe(fmt.Sprint(v))
 }
 
 // importCSV adds the rows of a CSV file (first line: column names). Columns
@@ -358,7 +365,7 @@ func (s *Server) importCSV(w http.ResponseWriter, r *http.Request) {
 		row := map[string]any{}
 		for i, v := range rec {
 			if i < len(head) && head[i] != "" && head[i] != "id" && head[i] != "created_at" && head[i] != "updated_at" {
-				row[head[i]] = v
+				row[head[i]] = csvUnsafe(v)
 			}
 		}
 		rows = append(rows, row)
