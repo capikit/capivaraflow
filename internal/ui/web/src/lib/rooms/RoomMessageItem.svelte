@@ -87,7 +87,10 @@
 {/snippet}
 
 <ContextMenu.Root>
-	<ContextMenu.Trigger class="group/msg relative flex min-w-0 gap-2.5 rounded-md py-1 hover:bg-muted/40" data-message={m.id}>
+	<ContextMenu.Trigger
+		class="group/msg relative flex min-w-0 gap-2.5 rounded-md py-1 hover:bg-muted/40"
+		data-message={m.id}
+	>
 		<span
 			class={cn(
 				'mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold',

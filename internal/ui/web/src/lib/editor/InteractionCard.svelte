@@ -14,8 +14,18 @@
 	import { editorUI } from './context';
 	import CredentialForm from './CredentialForm.svelte';
 
-	let { it }: { it: Interaction } = $props();
+	type Answer = { approved: boolean; answers?: Record<string, unknown>; message?: string };
+	let {
+		it,
+		onresolve
+	}: {
+		it: Interaction;
+		/** who answers it (default: the editor's assistant conversation) */
+		onresolve?: (it: Interaction, answer: Answer) => Promise<void> | void;
+	} = $props();
 	const { ed } = editorUI();
+	const resolve = (it: Interaction, answer: Answer) =>
+		onresolve ? onresolve(it, answer) : ed.resolve(it, answer);
 	let feedback = $state('');
 	let answers = $state<Record<string, string | string[]>>({});
 
@@ -128,20 +138,20 @@
 							onkeydown={(e) => {
 								if (e.key === 'Enter' && !e.isComposing && complete) {
 									e.preventDefault();
-									ed.resolve(it, { approved: true, answers: $state.snapshot(answers) });
+									resolve(it, { approved: true, answers: $state.snapshot(answers) });
 								}
 							}}
 						/>
 					</div>
 				{/each}
 				<div class="flex justify-end gap-2">
-					<Button size="sm" variant="ghost" onclick={() => ed.resolve(it, { approved: false })}>
+					<Button size="sm" variant="ghost" onclick={() => resolve(it, { approved: false })}>
 						{t('Skip')}
 					</Button>
 					<Button
 						size="sm"
 						disabled={!complete}
-						onclick={() => ed.resolve(it, { approved: true, answers: $state.snapshot(answers) })}
+						onclick={() => resolve(it, { approved: true, answers: $state.snapshot(answers) })}
 					>
 						{t('Answer')}
 					</Button>
@@ -151,8 +161,8 @@
 			<CredentialForm
 				type={it.credentialType}
 				name={it.name}
-				oncreated={(c) => ed.resolve(it, { approved: true, answers: { credentialId: c.id } })}
-				oncancel={() => ed.resolve(it, { approved: false })}
+				oncreated={(c) => resolve(it, { approved: true, answers: { credentialId: c.id } })}
+				oncancel={() => resolve(it, { approved: false })}
 			/>
 		{:else}
 			<Input
@@ -164,11 +174,11 @@
 				<Button
 					size="sm"
 					variant="ghost"
-					onclick={() => ed.resolve(it, { approved: false, message: feedback })}
+					onclick={() => resolve(it, { approved: false, message: feedback })}
 				>
 					{t('Reject')}
 				</Button>
-				<Button size="sm" onclick={() => ed.resolve(it, { approved: true, message: feedback })}>
+				<Button size="sm" onclick={() => resolve(it, { approved: true, message: feedback })}>
 					{it.kind === 'run' ? t('Allow run') : t('Approve')}
 				</Button>
 			</div>

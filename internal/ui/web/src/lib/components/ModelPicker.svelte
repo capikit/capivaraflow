@@ -82,7 +82,10 @@
 			</Command.Group>
 		{/each}
 	</Command.List>
-	<div class="flex justify-end border-t px-3 py-2 text-[12.5px]">
-		<a href="/settings" class="font-medium underline underline-offset-2">{t('AI providers')}</a>
+	<div class="flex items-center justify-between gap-3 border-t px-3 py-2 text-[12.5px]">
+		<span class="text-pretty text-muted-foreground">{t('models.more')}</span>
+		<a href="/settings" class="shrink-0 font-medium underline underline-offset-2">
+			{t('Settings')} → {t('AI providers')}
+		</a>
 	</div>
 </Command.Dialog>

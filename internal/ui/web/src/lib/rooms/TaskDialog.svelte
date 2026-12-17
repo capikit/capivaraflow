@@ -3,6 +3,7 @@
 	// the message, editable) and, optionally, the workflow it works on. The
 	// room's creator or an administrator confirms it, and only then it runs;
 	// others propose it for them to approve.
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -21,8 +22,9 @@
 	let {
 		open = $bindable(false),
 		rs,
-		from
-	}: { open?: boolean; rs: RoomState; from: RoomMessage | null } = $props();
+		from,
+		scope: initial = ''
+	}: { open?: boolean; rs: RoomState; from: RoomMessage | null; scope?: string } = $props();
 
 	let assignee = $state('');
 	let scope = $state('');
@@ -30,21 +32,33 @@
 	let workflows = $state<WorkflowSummary[]>([]);
 	let saving = $state(false);
 	let error = $state('');
+	// A workflow room's tasks work on its workflow.
+	const fixed = $derived(rs.room?.workflowId ?? '');
 
+	// Fill the form when it opens; later changes of the room must not wipe
+	// what is being written.
 	$effect(() => {
-		if (!open) return;
-		error = '';
-		scope = from?.text ?? '';
-		assignee =
-			from?.authorKind === 'agent' && rs.participants.some((p) => p.id === from.authorId)
-				? from.authorId
-				: (rs.participants[0]?.id ?? '');
-		workflow = 'none';
-		api
-			.get<WorkflowSummary[]>(wsPath('/workflows'))
-			.then((w) => (workflows = w))
-			.catch(() => {});
+		if (open) untrack(reset);
 	});
+	function reset() {
+		error = '';
+		scope = initial || (from?.text ?? '');
+		// The agent the text opens with ("@Ana add a retry"), the author of
+		// the message, or the first agent.
+		const lead = /^\s*@([\p{L}\p{N}][\p{L}\p{N}_.-]*)/u.exec(scope)?.[1]?.toLowerCase();
+		const named = rs.participants.find((p) => p.name.toLowerCase() === lead);
+		assignee =
+			named?.id ??
+			(from?.authorKind === 'agent' && rs.participants.some((p) => p.id === from.authorId)
+				? from.authorId
+				: (rs.participants[0]?.id ?? ''));
+		workflow = fixed || 'none';
+		if (!fixed)
+			api
+				.get<WorkflowSummary[]>(wsPath('/workflows'))
+				.then((w) => (workflows = w))
+				.catch(() => {});
+	}
 	const agentOptions = $derived(
 		rs.participants.map((p) => ({
 			value: p.id,
@@ -68,8 +82,14 @@
 				messageId: from?.id ?? ''
 			});
 			if (rs.canManage) {
-				await api.post(rs.path(`/tasks/${task.id}/approve`));
-				toast.success(workflow === 'none' ? t('room.task.assigned') : t('room.task.running'));
+				const done = await api.post<RoomTask>(rs.path(`/tasks/${task.id}/approve`));
+				toast.success(
+					done.state === 'queued'
+						? t('room.task.queued')
+						: workflow === 'none'
+							? t('room.task.assigned')
+							: t('room.task.running')
+				);
 			} else toast.success(t('room.task.proposed'));
 			open = false;
 		} catch (err) {
@@ -109,13 +129,19 @@
 					<Field.Description>{t('room.task.scope.d')}</Field.Description>
 					{#if error}<Field.Error>{error}</Field.Error>{/if}
 				</Field.Field>
-				<Field.Field>
-					<Field.Label for="task-workflow">{t('Workflow')}</Field.Label>
-					<OptionSelect id="task-workflow" bind:value={workflow} options={workflowOptions} />
-					<Field.Description>
-						{workflow === 'none' ? t('room.task.noworkflow.d') : t('room.task.workflow.d')}
-					</Field.Description>
-				</Field.Field>
+				{#if fixed}
+					<p class="text-[12.5px] text-pretty text-muted-foreground">
+						{t('room.task.thisworkflow.d')}
+					</p>
+				{:else}
+					<Field.Field>
+						<Field.Label for="task-workflow">{t('Workflow')}</Field.Label>
+						<OptionSelect id="task-workflow" bind:value={workflow} options={workflowOptions} />
+						<Field.Description>
+							{workflow === 'none' ? t('room.task.noworkflow.d') : t('room.task.workflow.d')}
+						</Field.Description>
+					</Field.Field>
+				{/if}
 			</Field.Group>
 			{#if !rs.canManage}
 				<Alert.Root>

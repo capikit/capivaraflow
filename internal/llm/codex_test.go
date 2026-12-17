@@ -67,3 +67,10 @@ func TestCodexModels(t *testing.T) {
 		t.Errorf("fallback %v %v", l, err)
 	}
 }
+
+func TestCodexEnvDropsServerSettings(t *testing.T) {
+	env := codexEnv([]string{"HOME=/h", "CAPIVARAFLOW_MASTER_KEY=x", "PATH=/bin", "CAPIVARAFLOW_DATABASE_URL=y"})
+	if len(env) != 2 || env[0] != "HOME=/h" || env[1] != "PATH=/bin" {
+		t.Fatalf("env = %v", env)
+	}
+}

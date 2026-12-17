@@ -68,6 +68,7 @@ func (c *Codex) Models(ctx context.Context) ([]string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin, "debug", "models")
 	cmd.Dir = c.workdir()
+	cmd.Env = codexEnv(os.Environ())
 	cmd.Stdin = nil
 	if out, err := cmd.Output(); err == nil {
 		if l := parseCodexModels(out); len(l) > 0 {
@@ -78,6 +79,19 @@ func (c *Codex) Models(ctx context.Context) ([]string, error) {
 	c.models, c.modelsAt = list, time.Now()
 	c.mu.Unlock()
 	return append([]string(nil), list...), nil
+}
+
+// codexEnv is the server's environment without capivaraflow's own
+// settings (CAPIVARAFLOW_*, such as the master key or a database address):
+// the CLI needs its own sign-in, never the server's secrets.
+func codexEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "CAPIVARAFLOW_") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // parseCodexModels reads the JSON catalog of "codex debug models": the
@@ -195,7 +209,7 @@ func (c *Codex) Turn(ctx context.Context, t ExternalTurn, onEvent func(ExternalE
 
 	cmd := exec.CommandContext(ctx, c.bin, args...)
 	cmd.Dir = c.workdir()
-	cmd.Env = append(os.Environ(), "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
+	cmd.Env = append(codexEnv(os.Environ()), "CAPIVARAFLOW_MCP_TOKEN="+t.MCPToken)
 	cmd.Stdin = nil
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

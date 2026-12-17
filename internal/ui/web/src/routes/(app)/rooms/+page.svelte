@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { Plus, MessagesSquare, Bot } from '@lucide/svelte';
+	import { Plus, MessagesSquare, Bot, Workflow } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -102,6 +102,9 @@
 											</Item.Description>
 										</Item.Content>
 										<Item.Actions>
+											{#if r.workflowName}<Badge variant="outline" class="max-w-40">
+													<Workflow /><span class="truncate">{r.workflowName}</span>
+												</Badge>{/if}
 											{#if r.busy}<Badge variant="secondary">
 													<Spinner />{t('Answering')}
 												</Badge>{/if}

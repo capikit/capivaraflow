@@ -12,7 +12,8 @@
 		Bot,
 		User,
 		Users,
-		CornerDownRight
+		CornerDownRight,
+		ClipboardList
 	} from '@lucide/svelte';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
@@ -32,7 +33,8 @@
 		onsend,
 		onstop,
 		oncomment,
-		oncancelreply
+		oncancelreply,
+		ondelegate
 	}: {
 		agents: RoomParticipant[];
 		people: Person[];
@@ -44,6 +46,8 @@
 		onstop: () => void;
 		oncomment: () => void;
 		oncancelreply: () => void;
+		/** a workflow room: the text becomes a task for one agent */
+		ondelegate?: (text: string) => void;
 	} = $props();
 
 	let text = $state('');
@@ -163,7 +167,7 @@
 	);
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="@container flex flex-col gap-1.5">
 	{#if replyTo}
 		<div
 			class="flex min-w-0 items-center gap-2 rounded-md border bg-muted/50 px-2.5 py-1.5 text-[12.5px]"
@@ -212,14 +216,31 @@
 						disabled={busy || !canComment}
 						onclick={oncomment}
 					>
-						<MessagesSquare data-icon="inline-start" /><span class="max-sm:sr-only">
+						<MessagesSquare data-icon="inline-start" /><span class="@max-[30rem]:sr-only">
 							{t('Comment on proposals')}
 						</span>
 					</Button>{/snippet}
 			</Tip>
+			{#if ondelegate}
+				<Tip text={t('room.delegate.d')}>
+					{#snippet trigger(tip)}<Button
+							{...tip}
+							size="sm"
+							variant="outline"
+							disabled={!text.trim()}
+							onclick={() => {
+								ondelegate?.(text.trim());
+							}}
+						>
+							<ClipboardList data-icon="inline-start" /><span class="@max-[30rem]:sr-only">
+								{t('Delegate')}
+							</span>
+						</Button>{/snippet}
+				</Tip>
+			{/if}
 			{#if busy}
 				<Button size="sm" variant="secondary" onclick={onstop}>
-					<Square data-icon="inline-start" /><span class="max-sm:sr-only">{t('Stop')}</span>
+					<Square data-icon="inline-start" /><span class="@max-[30rem]:sr-only">{t('Stop')}</span>
 				</Button>
 			{/if}
 			<Button
