@@ -25,7 +25,8 @@
 	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { api } from '#lib/api.js';
 	import { nodeType, wsPath, can } from '#lib/session.svelte.js';
-	import { iconFor, catColor } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
+	import { catColor } from '#lib/node-meta.js';
 	import { t, duration, i18n } from '#lib/i18n/index.svelte.js';
 	import type { Credential, Item } from '#lib/types.js';
 	import { editorUI } from './context';
@@ -44,7 +45,6 @@
 	const n = $derived(id ? ed.node(id) : undefined);
 	const nt = $derived(n ? nodeType(n.type) : undefined);
 	const specOf = (name: string) => nt?.params.find((p) => p.name === name);
-	const Icon = $derived(iconFor(nt?.icon));
 	const color = $derived(catColor(nt?.category));
 	const run = $derived(id ? ed.runs[id] : undefined);
 
@@ -156,7 +156,7 @@
 				style:background="color-mix(in oklch, {color} 13%, var(--card))"
 				style:color
 			>
-				<Icon class="size-[18px]" />
+				<StepIcon type={nt} node={n} class="size-[18px]" />
 			</span>
 			<div class="min-w-0 flex-1">
 				<input

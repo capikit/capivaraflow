@@ -4,6 +4,7 @@ name: Shopify
 description: Orders, products, stock and customers of a Shopify store.
 product: Shopify
 icon: shopping-cart
+brand: shopify
 license: Apache-2.0
 hosts: ["*.myshopify.com"]
 credentials:

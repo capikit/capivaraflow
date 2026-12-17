@@ -52,6 +52,8 @@ func triggers() []nodes.Node {
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.git", DisplayName: "When the code changes", Category: "trigger", Icon: "git-branch", Kind: nodes.KindTrigger,
+			Brand:       "git",
+			BrandBy:     &nodes.BrandBy{Param: "provider", Values: map[string]string{"github": "github", "gitlab": "gitlab", "gitea": "gitea"}},
 			Description: "Starts the workflow when a git host (GitHub, GitLab, Gitea or Forgejo) reports a push, a tag or a pull request.",
 			Params: []nodes.ParamSpec{
 				{Name: "provider", Label: "Git host", Type: nodes.TOptions, Default: "github", NoExpr: true, Options: []nodes.Option{

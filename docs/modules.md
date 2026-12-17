@@ -56,6 +56,7 @@ name: Exchange rates
 description: Reference exchange rates published by central banks.
 product: Frankfurter          # the outside product (shown in the palette)
 icon: banknote                # see Icons
+brand: stripe                 # optional: the product's logo, a simple-icons slug (see Icons)
 license: MIT
 hosts: [api.frankfurter.app]  # the only hosts its steps may call (*.example.com for subdomains)
 credentials:                  # optional: kinds of secret, filled in under Connections
@@ -166,10 +167,23 @@ These apply to declarative steps and scripts alike:
 
 ## Icons
 
-`banknote`, `bell`, `calendar`, `chart-line`, `cloud`, `database`, `file-text`,
-`git-pull-request`, `puzzle`, `shopping-cart` and `users`, plus the ones the built-in
-steps use (`globe`, `mail`, `send`, `server`, `message-square`...). Unknown names show
-a box.
+`icon` is a line icon: `banknote`, `bell`, `calendar`, `chart-line`, `cloud`, `database`,
+`file-text`, `git-pull-request`, `puzzle`, `shopping-cart` and `users`, plus the ones the
+built-in steps use (`globe`, `mail`, `send`, `server`, `message-square`...). Unknown names
+show a box.
+
+`brand` is the product's logo, named by its [simple-icons](https://simpleicons.org) slug
+(`stripe`, `notion`, `googlesheets`). The canvas, the step picker and the step panel
+draw it instead of `icon`, in the same colour the icon would have (the step's layer or
+category colour), so every mark reads the same way in light and dark mode. The interface
+carries only the logos it imports one by one in `internal/ui/web/src/lib/brands.ts`; a
+slug it does not carry, or a module without `brand`, shows `icon`. An official module's
+brand must be in that file (`go test ./internal/modules` checks it). Some products have
+no logo in simple-icons (it removed several on their owners' request, such as Microsoft's
+and Amazon's, LinkedIn and Slack): leave `brand` out for them, so they keep their icon.
+Official modules without a logo today: excel-online, exchange-rates, google-contacts,
+linkedin, microsoft-teams, microsoft-todo, monday, onedrive, openai-media, openweather,
+outlook, pipedrive, s3-storage and slack-app.
 
 ## Writing one
 

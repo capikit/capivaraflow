@@ -2,7 +2,8 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import { Handle, Position } from '@xyflow/svelte';
 	import { Check, X, Pin, Plus, Play, Ban, Loader, Zap } from '@lucide/svelte';
-	import { iconFor, stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
+	import { stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { editorUI } from './context';
@@ -18,7 +19,6 @@
 
 	const n = $derived(data.node);
 	const nt = $derived(nodeType(n.type));
-	const Icon = $derived(iconFor(nt?.icon));
 	const color = $derived(stepColor(nt));
 	const outs = $derived(outputsOf(nt, n));
 	const isTrigger = $derived(nt?.kind === 'trigger');
@@ -95,7 +95,7 @@
 		<!-- the wire: the layer's colour along the top edge -->
 		<span class="absolute inset-x-0 top-0 h-[3px]" style:background={color}></span>
 		<div class="flex items-center gap-2 px-3 pt-2.5">
-			<Icon class="size-[15px] shrink-0" style="color: {color}" strokeWidth={2.1} />
+			<StepIcon type={nt} node={n} class="size-[15px] shrink-0" style="color: {color}" strokeWidth={2.1} />
 			<span class="min-w-0 flex-1 truncate text-[12px] font-medium text-muted-foreground">
 				{nt?.displayName ?? n.type}
 			</span>

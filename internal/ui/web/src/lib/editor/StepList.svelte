@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Plus, Zap, CornerDownRight } from '@lucide/svelte';
-	import { iconFor, stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
+	import { stepColor, outputsOf, portLabel, summary } from '#lib/node-meta.js';
 	import { nodeType } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
@@ -46,7 +47,6 @@
 	<ol class="mx-auto grid max-w-xl grid-cols-[minmax(0,1fr)] gap-2">
 		{#each ordered as n, i (n.id)}
 			{@const nt = nodeType(n.type)}
-			{@const Icon = iconFor(nt?.icon)}
 			{@const color = stepColor(nt)}
 			{@const run = ed.live[n.id]?.status ?? ed.runs[n.id]?.status}
 			{@const outs = outputsOf(nt, n)}
@@ -65,7 +65,7 @@
 					<span class="absolute inset-x-0 top-0 h-[3px]" style:background={color}></span>
 					<span class="flex items-center gap-2 px-3 pt-3">
 						<span class="w-5 text-[12px] text-muted-foreground tabular-nums">{i + 1}</span>
-						<Icon class="size-4 shrink-0" style="color: {color}" />
+						<StepIcon type={nt} node={n} class="size-4 shrink-0" style="color: {color}" />
 						<span class="min-w-0 flex-1 truncate text-[12.5px] font-medium text-muted-foreground">{nt?.displayName ?? n.type}</span>
 						{#if run === 'success'}<span class="size-2.5 rounded-full bg-success"></span>{:else if run === 'error'}<span class="size-2.5 rounded-full bg-destructive"></span>{/if}
 					</span>

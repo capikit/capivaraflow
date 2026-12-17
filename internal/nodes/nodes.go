@@ -117,8 +117,15 @@ type Descriptor struct {
 	// names no other product.
 	Product string `json:"product,omitempty"`
 	Icon    string `json:"icon"`
-	Kind    Kind   `json:"kind"`
-	Risk    Risk   `json:"risk"`
+	// Brand is the product's logo, as a simple-icons slug ("docker"). The
+	// interface draws it instead of Icon, and falls back to Icon when the
+	// type has no brand or the logo is not in the interface's set. It only
+	// describes the type: stored workflows do not hold it.
+	Brand string `json:"brand,omitempty"`
+	// BrandBy picks the logo from a parameter's value (a git host).
+	BrandBy *BrandBy `json:"brandBy,omitempty"`
+	Kind    Kind     `json:"kind"`
+	Risk    Risk     `json:"risk"`
 	// RiskBy refines Risk from a parameter (usually "operation"): listing
 	// containers is read, removing them destructive. Risk stays the highest.
 	RiskBy         *RiskBy         `json:"riskBy,omitempty"`
@@ -527,6 +534,34 @@ func RiskFor(d Descriptor, n domain.Node) Risk {
 		return r
 	}
 	return d.Risk
+}
+
+// BrandBy maps the values of one parameter to a brand logo (a simple-icons
+// slug): the git trigger shows the logo of the host it listens to.
+type BrandBy struct {
+	Param  string            `json:"param"`
+	Values map[string]string `json:"values"`
+}
+
+// BrandFor is the brand logo of one configured node: the slug for its
+// parameter value when the descriptor declares BrandBy, otherwise the
+// descriptor's Brand. Empty: the step has no brand and shows its icon.
+func BrandFor(d Descriptor, n domain.Node) string {
+	if d.BrandBy == nil {
+		return d.Brand
+	}
+	v, ok := n.Params[d.BrandBy.Param].(string)
+	if !ok {
+		for _, p := range d.Params {
+			if p.Name == d.BrandBy.Param {
+				v, _ = p.Default.(string)
+			}
+		}
+	}
+	if b, ok := d.BrandBy.Values[v]; ok {
+		return b
+	}
+	return d.Brand
 }
 
 // Images builds the workspace's images (defined on the Infrastructure page).

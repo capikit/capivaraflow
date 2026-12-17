@@ -4,6 +4,7 @@ name: Google Docs
 description: Create Google Docs documents, read their text and write in them.
 product: Google Docs
 icon: file-text
+brand: googledocs
 license: Apache-2.0
 hosts: [docs.googleapis.com]
 credentials:

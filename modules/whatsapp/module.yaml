@@ -4,6 +4,7 @@ name: WhatsApp
 description: Send WhatsApp messages from a business number (WhatsApp Business Platform, Cloud API).
 product: WhatsApp
 icon: message-square
+brand: whatsapp
 license: Apache-2.0
 hosts: [graph.facebook.com]
 credentials:

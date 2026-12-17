@@ -19,12 +19,15 @@ import (
 
 // Manifest is a module.yaml.
 type Manifest struct {
-	Module      string           `json:"module"` // id: lowercase letters, digits, dashes
-	Version     string           `json:"version"`
-	Name        string           `json:"name"`
-	Description string           `json:"description,omitempty"`
-	Product     string           `json:"product,omitempty"`
-	Icon        string           `json:"icon,omitempty"`
+	Module      string `json:"module"` // id: lowercase letters, digits, dashes
+	Version     string `json:"version"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Product     string `json:"product,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	// Brand is the product's logo as a simple-icons slug ("stripe"); the
+	// interface draws it instead of Icon when it has that logo.
+	Brand       string           `json:"brand,omitempty"`
 	License     string           `json:"license,omitempty"`
 	Hosts       []string         `json:"hosts"` // the only hosts it may call; "*.example.com" for subdomains
 	Credentials []CredentialSpec `json:"credentials,omitempty"`
@@ -71,6 +74,7 @@ type RequestSpec struct {
 }
 
 var idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+var brandRe = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
 var typeRe = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]{0,39}$`)
 
 // Parse reads and checks a module.yaml.
@@ -103,6 +107,9 @@ func (m *Manifest) check() error {
 	}
 	if len(m.Nodes) == 0 {
 		return fmt.Errorf("module %s: it declares no nodes", m.Module)
+	}
+	if m.Brand != "" && !brandRe.MatchString(m.Brand) {
+		return fmt.Errorf("module %s: brand %q must be a simple-icons slug (lowercase letters and digits)", m.Module, m.Brand)
 	}
 	for _, h := range m.Hosts {
 		if h == "" || strings.ContainsAny(h, "/: ") || h == "*" || strings.Count(h, "*") > 1 || (strings.Contains(h, "*") && !strings.HasPrefix(h, "*.")) {

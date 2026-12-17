@@ -4,6 +4,7 @@ name: Google Tasks
 description: Lists and tasks of Google Tasks.
 product: Google Tasks
 icon: clipboard-list
+brand: googletasks
 license: Apache-2.0
 hosts: [tasks.googleapis.com]
 credentials:

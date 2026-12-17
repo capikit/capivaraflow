@@ -4,6 +4,7 @@ name: Todoist
 description: Tasks of a Todoist account.
 product: Todoist
 icon: badge-check
+brand: todoist
 license: Apache-2.0
 hosts: [api.todoist.com]
 credentials:

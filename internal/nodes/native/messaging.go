@@ -20,7 +20,7 @@ import (
 
 func telegramSend() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "telegram.sendMessage", DisplayName: "Telegram: send message", Product: "Telegram", Category: "communication", Icon: "send", Risk: nodes.RiskWrite,
+		Type: "telegram.sendMessage", DisplayName: "Telegram: send message", Product: "Telegram", Brand: "telegram", Category: "communication", Icon: "send", Risk: nodes.RiskWrite,
 		Description: "Sends a message from a Telegram bot to a chat.",
 		Credentials: []string{"telegramApi"},
 		Params: []nodes.ParamSpec{

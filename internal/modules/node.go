@@ -34,7 +34,7 @@ type node struct {
 func (n *node) Descriptor() nodes.Descriptor {
 	d := nodes.Descriptor{
 		Type: n.m.Module + "." + n.spec.Type, Version: 1, DisplayName: n.spec.DisplayName, Description: n.spec.Description,
-		Category: n.spec.Category, Product: n.m.Product, Icon: n.spec.Icon, Kind: nodes.KindAction, Risk: n.spec.Risk,
+		Category: n.spec.Category, Product: n.m.Product, Icon: n.spec.Icon, Brand: n.m.Brand, Kind: nodes.KindAction, Risk: n.spec.Risk,
 		Params: n.spec.Params, Inputs: []string{"main"}, Outputs: []string{"main"}, AgentHints: n.spec.AgentHints, Source: "module",
 	}
 	if d.Category == "" {

@@ -4,6 +4,7 @@ name: GitLab
 description: Issues, merge requests and pipelines of projects on GitLab.com.
 product: GitLab
 icon: git-pull-request
+brand: gitlab
 license: Apache-2.0
 hosts: [gitlab.com]
 credentials:

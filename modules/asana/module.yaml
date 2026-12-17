@@ -4,6 +4,7 @@ name: Asana
 description: Tasks of Asana projects.
 product: Asana
 icon: badge-check
+brand: asana
 license: Apache-2.0
 hosts: [app.asana.com]
 credentials:

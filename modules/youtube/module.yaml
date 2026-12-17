@@ -4,6 +4,7 @@ name: YouTube
 description: Videos, channels and comments of YouTube.
 product: YouTube
 icon: play
+brand: youtube
 license: Apache-2.0
 hosts: [www.googleapis.com]
 credentials:

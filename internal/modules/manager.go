@@ -39,6 +39,7 @@ type Info struct {
 	Description string   `json:"description,omitempty"`
 	Product     string   `json:"product,omitempty"`
 	Icon        string   `json:"icon,omitempty"`
+	Brand       string   `json:"brand,omitempty"`
 	License     string   `json:"license,omitempty"`
 	Hosts       []string `json:"hosts"`
 	Nodes       []string `json:"nodes"`
@@ -205,7 +206,7 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
-		Icon: man.Icon, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Credentials: []string{}}
+		Icon: man.Icon, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Credentials: []string{}}
 	for _, n := range man.Nodes {
 		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
 	}

@@ -20,9 +20,9 @@ import (
 // External databases are the user's own (PostgreSQL, MySQL/MariaDB), reached
 // through a connection. They have nothing to do with capivaraflow's database.
 
-func sqlQueryNode(typ, product, credType, placeholder string) nodes.Node {
+func sqlQueryNode(typ, product, brand, credType, placeholder string) nodes.Node {
 	return define(nodes.Descriptor{
-		Type: typ, DisplayName: product + ": run SQL", Category: "data", Layer: "data", Product: product, Icon: "database",
+		Type: typ, DisplayName: product + ": run SQL", Category: "data", Layer: "data", Product: product, Brand: brand, Icon: "database",
 		Risk: nodes.RiskWrite, Credentials: []string{credType},
 		RiskBy:      &nodes.RiskBy{Param: "kind", Values: map[string]nodes.Risk{"read": nodes.RiskRead, "write": nodes.RiskWrite}},
 		Description: "Runs SQL on your " + product + " database and returns the rows.",
@@ -204,7 +204,7 @@ func scanSQL(rows *sql.Rows) ([]domain.Item, error) {
 
 func sqlNodes() []nodes.Node {
 	return []nodes.Node{
-		sqlQueryNode("postgres.query", "PostgreSQL", "postgres", "$1, $2…"),
-		sqlQueryNode("mysql.query", "MySQL", "mysql", "?, ?…"),
+		sqlQueryNode("postgres.query", "PostgreSQL", "postgresql", "postgres", "$1, $2…"),
+		sqlQueryNode("mysql.query", "MySQL", "mysql", "mysql", "?, ?…"),
 	}
 }

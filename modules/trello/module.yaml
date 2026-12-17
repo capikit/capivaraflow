@@ -4,6 +4,7 @@ name: Trello
 description: Cards and lists of Trello boards.
 product: Trello
 icon: clipboard-list
+brand: trello
 license: Apache-2.0
 hosts: [api.trello.com]
 credentials:

@@ -90,7 +90,7 @@ func TelegramMessage(u map[string]any) (domain.Item, bool) {
 
 func telegramTrigger() nodes.Node {
 	return define(nodes.Descriptor{
-		Type: "trigger.telegram", DisplayName: "When a Telegram message arrives", Product: "Telegram", Category: "trigger", Icon: "send", Kind: nodes.KindTrigger,
+		Type: "trigger.telegram", DisplayName: "When a Telegram message arrives", Product: "Telegram", Brand: "telegram", Category: "trigger", Icon: "send", Kind: nodes.KindTrigger,
 		Description: "Starts the workflow each time someone writes to your Telegram bot.",
 		Credentials: []string{"telegramApi"},
 		Params: []nodes.ParamSpec{

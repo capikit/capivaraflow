@@ -4,6 +4,7 @@ name: Airtable
 description: Records of Airtable bases.
 product: Airtable
 icon: database
+brand: airtable
 license: Apache-2.0
 hosts: [api.airtable.com]
 credentials:

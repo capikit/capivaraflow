@@ -4,6 +4,7 @@ name: Calendly
 description: Meetings booked through Calendly and the people in them.
 product: Calendly
 icon: calendar-clock
+brand: calendly
 license: Apache-2.0
 hosts: [api.calendly.com]
 credentials:
