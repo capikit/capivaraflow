@@ -50,7 +50,7 @@ func All() []nodes.Node {
 		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(), emailRead(), emailTrigger(), redisRun(), mongoRun(),
 		jenkinsBuild(), awxLaunch(),
 		ctrContainer(), ctrImage(), serviceNode(), jobNode(), gitFetch(), imageBuild(),
-		speechNode(), imageNode(), videoNode(),
+		speechNode(), alignNode(), imageNode(), videoNode(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
 	}, append(tableNodes(), sshModules()...)...), sqlNodes()...)
 }
