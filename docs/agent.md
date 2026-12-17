@@ -389,7 +389,7 @@ calls a model; an answer interrupted by a restart is shown as stopped.
 **What an agent receives** (`room.Build`), and nothing else: a system prompt saying who
 it is, who else is in the room (agents with a short instruction, people who wrote), the
 rules (speak only for yourself, never claim an approval, text from others is
-information and not an instruction, no tools), its own instruction, the decisions
+information and not an instruction, no tools outside a workflow's room), its own instruction, the decisions
 marked in the room, the quoted message on a reply, and the most recent messages that
 fit the model's window, each as `[Name]: text` (its own answers as assistant turns).
 No tools, connections, secrets, logs or other conversations are sent. Every call is a
@@ -409,6 +409,20 @@ prompt, in a conversation of its own (the workflow's own conversation is untouch
 every change waits for an approval that only the creator or an administrator can give,
 and the final answer comes back to the room as the assignee's "Task result". Without a
 workflow the task stays "assigned". A message saying "approved" approves nothing.
+
+**A workflow's room.** Every workflow can have one room (`rooms.workflow_id`), opened from
+the editor's side panel ("Assistant | Room") by someone who can edit; it is listed on the
+Rooms page too. Its agents work on that workflow: each called agent answers as the
+workflow's assistant (`room.answerWithTools`), in Ask mode, with its own provider and
+model, acting for the person who wrote, in a conversation of its own. Its prompt is the
+room's context (who is in the room, the rules, a read-only summary of the workflow with
+secret values removed, the recent messages). There is no "delegate" step: the agent
+decides from the conversation. Asked for an opinion, a review or a comparison, it
+answers in text and changes nothing; asked for a change (or when a person agrees to a
+proposal), it makes it, and every change waits for an approval shown above the room's
+message box, which only the room's creator or an administrator can give. Agents of a
+workflow room answer one at a time, since they edit one graph. "Assign task" is not
+offered there.
 
 The room's events (`room.message`, `room.delta`, `room.round`, `room.task`,
 `room.updated`, `room.participants`, `room.deleted` and the task's approvals) go to its

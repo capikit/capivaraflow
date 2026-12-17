@@ -1988,8 +1988,6 @@ export const dict: Record<string, [string, string, string]> = {
 	"room.workflow.d": ["A room lets several AI agents discuss this workflow with you, and take tasks on it that wait for approval.", "Uma sala deixa vários agentes de IA discutirem este fluxo com você e assumirem tarefas nele, que esperam aprovação.", "Una sala deja que varios agentes de IA hablen de este flujo contigo y asuman tareas en él, que esperan aprobación."],
 	"room.workflow.open": ["Open the room", "Abrir a sala", "Abrir la sala"],
 	"Open in Rooms": ["Open in Rooms", "Abrir em Salas", "Abrir en Salas"],
-	"Delegate": ["Delegate", "Delegar", "Delegar"],
-	"room.delegate.d": ["Make this text a task for one agent on this workflow (it waits for approval)", "Transforma este texto em tarefa de um agente neste fluxo (espera aprovação)", "Convierte este texto en una tarea de un agente en este flujo (espera aprobación)"],
 	"room.task.thisworkflow.d": ["The assistant works on this workflow in Ask mode: every change waits for approval in the room. Tasks on this workflow run one at a time.", "O assistente trabalha neste fluxo no modo Perguntar: cada mudança espera aprovação na sala. As tarefas deste fluxo rodam uma por vez.", "El asistente trabaja en este flujo en modo Preguntar: cada cambio espera aprobación en la sala. Las tareas de este flujo se ejecutan de una en una."],
 	"room.task.queued": ["Approved; it waits for the task working on this workflow", "Aprovada; espera a tarefa que está trabalhando neste fluxo", "Aprobada; espera a la tarea que trabaja en este flujo"],
 	"task.queued": ["Queued", "Na fila", "En cola"],

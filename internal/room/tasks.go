@@ -30,6 +30,10 @@ type TaskRun struct {
 	Task       domain.RoomTask
 	Assignee   domain.RoomParticipant
 	WorkflowID string
+	// Prompt and Title, when set, replace the task's own wording: a
+	// workflow room's agents answer the room through the same runner.
+	Prompt string
+	Title  string
 }
 
 // TaskStore is what tasks persist besides the room's messages.
@@ -286,12 +290,19 @@ func (at AgentTasks) Run(ctx context.Context, t TaskRun, done func(string, error
 	if err != nil {
 		return "", err
 	}
-	conv, err := at.Store.CreateRoomConversation(ctx, wf, t.Room.ID, "Room task: "+oneLine(t.Task.Scope, 80), t.User.ID)
+	title := "Room task: " + oneLine(t.Task.Scope, 80)
+	if t.Title != "" {
+		title = t.Title
+	}
+	conv, err := at.Store.CreateRoomConversation(ctx, wf, t.Room.ID, title, t.User.ID)
 	if err != nil {
 		return "", err
 	}
 	prompt := fmt.Sprintf("A task from the room %q, assigned to you (%s) and approved by %s:\n\n%s",
 		t.Room.Name, t.Assignee.Name, t.User.Name, t.Task.Scope)
+	if t.Prompt != "" {
+		prompt = t.Prompt
+	}
 	opts := agent.Options{Mode: domain.AgentAsk, ProviderID: t.Assignee.ProviderID, Model: t.Assignee.Model,
 		Topic: Topic(t.Room.ID), ApproveBy: t.Room.CreatedBy}
 	opts.OnDone = func(err error) {

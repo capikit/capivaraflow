@@ -289,6 +289,9 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 				pending = append(pending, s.Rooms.Tasks.Pending(t.ConversationID)...)
 			}
 		}
+		for _, c := range s.Rooms.Answering(rm.ID) {
+			pending = append(pending, s.Rooms.Tasks.Pending(c)...)
+		}
 	}
 	role, _ := r.Context().Value(ctxRole).(domain.Role)
 	if ps == nil {
@@ -570,7 +573,7 @@ func (s *Server) commentRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := len(rm.Acknowledged)
-	answers, err := s.Rooms.Comment(r.Context(), rm, in.Acknowledge)
+	answers, err := s.Rooms.Comment(r.Context(), userFrom(r), rm, in.Acknowledge)
 	if err != nil {
 		s.roomFail(w, r, err)
 		return
@@ -599,7 +602,7 @@ func (s *Server) retryRoomMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := len(rm.Acknowledged)
-	m, err := s.Rooms.Retry(r.Context(), rm, chi.URLParam(r, "mid"), in.Acknowledge)
+	m, err := s.Rooms.Retry(r.Context(), userFrom(r), rm, chi.URLParam(r, "mid"), in.Acknowledge)
 	if err != nil {
 		s.roomFail(w, r, err)
 		return

@@ -61,6 +61,9 @@ type Service struct {
 	// Parallel is how many agents on remote API providers answer at once
 	// in a round; agents on local servers and CLI tools answer one at a time.
 	Parallel int
+	// answering holds the assistant conversations a workflow room's agents
+	// are answering in, per room, so a reloaded room shows their approvals.
+	answering map[string]map[string]bool
 	// Tasks runs approved tasks (nil: tasks stay assigned).
 	Tasks TaskRunner
 	// Workflows summarises a workflow room's workflow for its agents
@@ -176,7 +179,7 @@ func (s *Service) Send(ctx context.Context, user domain.User, room domain.Room, 
 		s.release(room.ID)
 		return Posted{}, err
 	}
-	answers, err := s.startRound(ctx, room, rd, called, &msg, domain.RoomKindMessage, nil)
+	answers, err := s.startRound(ctx, user, room, rd, called, &msg, domain.RoomKindMessage, nil)
 	return Posted{Message: msg, Answers: answers}, err
 }
 
@@ -208,7 +211,7 @@ func calledBy(m domain.Mentions, agents []domain.RoomParticipant, quoted *domain
 
 // Comment starts a round in which every agent answers the latest round's
 // proposals once.
-func (s *Service) Comment(ctx context.Context, room domain.Room, acknowledge bool) ([]domain.RoomMessage, error) {
+func (s *Service) Comment(ctx context.Context, user domain.User, room domain.Room, acknowledge bool) ([]domain.RoomMessage, error) {
 	agents, err := s.Store.RoomParticipants(ctx, room.ID)
 	if err != nil {
 		return nil, err
@@ -236,12 +239,12 @@ func (s *Service) Comment(ctx context.Context, room domain.Room, acknowledge boo
 	if err != nil {
 		return nil, err
 	}
-	return s.startRound(ctx, room, rd, agents, nil, domain.RoomKindComment, nil)
+	return s.startRound(ctx, user, room, rd, agents, nil, domain.RoomKindComment, nil)
 }
 
 // Retry runs again one answer that failed or was stopped, with the context
 // it had: only that agent is called.
-func (s *Service) Retry(ctx context.Context, room domain.Room, messageID string, acknowledge bool) (domain.RoomMessage, error) {
+func (s *Service) Retry(ctx context.Context, user domain.User, room domain.Room, messageID string, acknowledge bool) (domain.RoomMessage, error) {
 	m, err := s.Store.RoomMessage(ctx, room.ID, messageID)
 	if err != nil {
 		return domain.RoomMessage{}, err
@@ -268,7 +271,7 @@ func (s *Service) Retry(ctx context.Context, room domain.Room, messageID string,
 		return domain.RoomMessage{}, err
 	}
 	rd.id = m.RoundID // the same round: the same context, without the others' answers
-	out, err := s.startRound(ctx, room, rd, agents[i:i+1], nil, m.Kind, &m)
+	out, err := s.startRound(ctx, user, room, rd, agents[i:i+1], nil, m.Kind, &m)
 	if err != nil {
 		return domain.RoomMessage{}, err
 	}
@@ -342,7 +345,7 @@ func (s *Service) update(ctx context.Context, m domain.RoomMessage) {
 // startRound writes a thinking answer for each agent (or reuses the one
 // being retried) and answers them in the background. The history each agent
 // gets is read now, once, so every agent of the round sees the same one.
-func (s *Service) startRound(ctx context.Context, room domain.Room, rd *round, agents []domain.RoomParticipant,
+func (s *Service) startRound(ctx context.Context, user domain.User, room domain.Room, rd *round, agents []domain.RoomParticipant,
 	trigger *domain.RoomMessage, kind string, retry *domain.RoomMessage) ([]domain.RoomMessage, error) {
 	answers := make([]domain.RoomMessage, 0, len(agents))
 	if retry != nil {
@@ -403,7 +406,8 @@ func (s *Service) startRound(ctx context.Context, room domain.Room, rd *round, a
 	rd.cancel = cancel
 	s.mu.Unlock()
 	s.Bus.Publish(Topic(room.ID), "room.round", map[string]any{"roundId": rd.id, "running": true})
-	in := roundInput{room: room, roundID: rd.id, kind: kind, agents: all, history: history, decisions: decisions, quoted: quoted}
+	in := roundInput{room: room, roundID: rd.id, kind: kind, agents: all, history: history, decisions: decisions, quoted: quoted,
+		user: user, tools: room.WorkflowID != "" && s.Tasks != nil}
 	if room.WorkflowID != "" && s.Workflows != nil {
 		in.workflow, _ = s.Workflows.Summary(ctx, room.WorkspaceID, room.WorkflowID)
 	}
@@ -427,6 +431,10 @@ type roundInput struct {
 	decisions []domain.RoomMessage
 	quoted    *domain.RoomMessage
 	workflow  string // a workflow room's read-only summary of its workflow
+	// tools: a workflow room's agents answer as the workflow's assistant
+	// (Ask mode, every change approved), acting for user, who wrote.
+	tools bool
+	user  domain.User
 }
 
 // run answers every called agent: those on remote API providers a few at a
@@ -443,7 +451,8 @@ func (s *Service) run(ctx context.Context, in roundInput, agents []domain.RoomPa
 	for i, a := range agents {
 		j := job{agent: a, msg: answers[i]}
 		j.p, j.info, j.err = s.Providers.Get(ctx, in.room.WorkspaceID, a.ProviderID)
-		if j.err == nil && Remote(j.info.Kind) {
+		// A workflow room's agents edit one graph: they answer one at a time.
+		if j.err == nil && Remote(j.info.Kind) && !in.tools {
 			remote = append(remote, j)
 		} else {
 			serial = append(serial, j)
@@ -506,6 +515,10 @@ func (s *Service) answer(ctx context.Context, in roundInput, a domain.RoomPartic
 	window := contextWindow(ctx, p, info.Kind, model)
 	req := Build(in, a, window)
 	req.Model = model
+	if in.tools {
+		s.answerWithTools(ctx, in, a, m, req)
+		return
+	}
 	var mu sync.Mutex
 	var text strings.Builder
 	var pending strings.Builder

@@ -47,7 +47,8 @@
 		busy: boolean;
 		onreply: (m: RoomMessage) => void;
 		ondecision: (m: RoomMessage) => void;
-		ontask: (m: RoomMessage) => void;
+		/** none in a workflow room: its agents act from the conversation */
+		ontask?: (m: RoomMessage) => void;
 		onretry: (m: RoomMessage) => void;
 	} = $props();
 
@@ -168,7 +169,7 @@
 						() => ondecision(m),
 						!finished
 					)}
-					{@render act(t('Assign task'), ClipboardList, () => ontask(m), !finished)}
+					{#if ontask}{@render act(t('Assign task'), ClipboardList, () => ontask?.(m), !finished)}{/if}
 					{#if agent && failed && m.kind !== 'task'}{@render act(
 							t('Retry'),
 							RotateCw,
@@ -189,9 +190,11 @@
 				<ContextMenu.Item disabled={!finished} onclick={() => ondecision(m)}>
 					{#if m.decision}<PinOff />{t('Unmark decision')}{:else}<Pin />{t('Mark as decision')}{/if}
 				</ContextMenu.Item>
-				<ContextMenu.Item disabled={!finished} onclick={() => ontask(m)}>
-					<ClipboardList />{t('Assign task')}
-				</ContextMenu.Item>
+				{#if ontask}
+					<ContextMenu.Item disabled={!finished} onclick={() => ontask?.(m)}>
+						<ClipboardList />{t('Assign task')}
+					</ContextMenu.Item>
+				{/if}
 				{#if agent && failed && m.kind !== 'task'}
 					<ContextMenu.Item disabled={busy} onclick={() => onretry(m)}>
 						<RotateCw />{t('Retry')}

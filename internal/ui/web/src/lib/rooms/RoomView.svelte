@@ -67,10 +67,6 @@
 	const wide = untrack(() => !embedded) && typeof window !== 'undefined' && window.innerWidth >= 640;
 	let decisionsOpen = $state(wide);
 	let tasksOpen = $state(wide);
-	// A task waiting for an approval opens the strip.
-	$effect(() => {
-		if (rs.pending.length) tasksOpen = true;
-	});
 
 	const byId = $derived(new Map(rs.messages.map((m) => [m.id, m])));
 	const names = $derived([
@@ -140,12 +136,6 @@
 	function assign(m: RoomMessage | null) {
 		taskFrom = m;
 		taskScope = m?.text ?? '';
-		taskOpen = true;
-	}
-	// "Delegate": the text being written becomes a task's scope.
-	function delegate(text: string) {
-		taskFrom = null;
-		taskScope = text;
 		taskOpen = true;
 	}
 	async function approve(id: string) {
@@ -246,15 +236,12 @@
 			</Collapsible.Root>
 		{/if}
 
-		{#if rs.tasks.length || rs.pending.length}
+		{#if rs.tasks.length}
 			<Collapsible.Root bind:open={tasksOpen} class="shrink-0 border-b px-3 sm:px-5">
 				<Collapsible.Trigger
 					class="group flex w-full items-center gap-2 py-2 text-[12.5px] font-medium"
 				>
 					<ClipboardList class="size-3.5" />{t('Tasks')} ({rs.tasks.length})
-					{#if rs.pending.length}<Badge variant="destructive">
-							{t('Waiting for approval')}
-						</Badge>{/if}
 					<ChevronDown
 						class="ml-auto size-3.5 transition-transform group-data-[state=closed]:-rotate-90"
 					/>
@@ -284,37 +271,6 @@
 								<span class="text-muted-foreground">{t('room.task.noRun')}</span>
 							{/if}
 						</div>
-					{/each}
-					{#each rs.pending as it (it.id)}
-						{#if approval}{@render approval(it)}{:else}
-							<Alert.Root>
-								<ShieldAlert />
-								<Alert.Title>{t('room.pending.title')}</Alert.Title>
-								<Alert.Description class="flex flex-col gap-2">
-									<span>{it.summary ?? it.reason ?? t('interaction.' + it.kind)}</span>
-									{#if it.questions}
-										{#each it.questions as q (q.id)}
-											<label class="flex flex-col gap-1">
-												<span>{q.question}</span>
-												<Input bind:value={answers[it.id + q.id]} disabled={!rs.canManage} />
-											</label>
-										{/each}
-									{/if}
-									{#if rs.canManage}
-										<div class="flex gap-2">
-											<Button size="sm" onclick={() => resolve(it.id, true, it.questions)}>
-												<Check data-icon="inline-start" />{t('Approve')}
-											</Button>
-											<Button size="sm" variant="outline" onclick={() => resolve(it.id, false)}>
-												<X data-icon="inline-start" />{t('Reject')}
-											</Button>
-										</div>
-									{:else}
-										<span class="text-muted-foreground">{t('room.pending.who')}</span>
-									{/if}
-								</Alert.Description>
-							</Alert.Root>
-						{/if}
 					{/each}
 				</Collapsible.Content>
 			</Collapsible.Root>
@@ -357,7 +313,7 @@
 						busy={rs.busy}
 						onreply={(x) => (replyTo = x)}
 						ondecision={decision}
-						ontask={assign}
+						ontask={rs.room.workflowId ? undefined : assign}
 						onretry={retry}
 					/>
 				{/each}
@@ -368,6 +324,43 @@
 			<div
 				class="shrink-0 border-t px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
 			>
+				<!-- what the agents wait on (a change to approve, a question),
+				     above the box, where the person is looking -->
+				{#if rs.pending.length}
+					<div class="mb-2 flex max-h-[45dvh] flex-col gap-2 overflow-y-auto">
+					{#each rs.pending as it (it.id)}
+						{#if approval}{@render approval(it)}{:else}
+							<Alert.Root>
+								<ShieldAlert />
+								<Alert.Title>{t('room.pending.title')}</Alert.Title>
+								<Alert.Description class="flex flex-col gap-2">
+									<span>{it.summary ?? it.reason ?? t('interaction.' + it.kind)}</span>
+									{#if it.questions}
+										{#each it.questions as q (q.id)}
+											<label class="flex flex-col gap-1">
+												<span>{q.question}</span>
+												<Input bind:value={answers[it.id + q.id]} disabled={!rs.canManage} />
+											</label>
+										{/each}
+									{/if}
+									{#if rs.canManage}
+										<div class="flex gap-2">
+											<Button size="sm" onclick={() => resolve(it.id, true, it.questions)}>
+												<Check data-icon="inline-start" />{t('Approve')}
+											</Button>
+											<Button size="sm" variant="outline" onclick={() => resolve(it.id, false)}>
+												<X data-icon="inline-start" />{t('Reject')}
+											</Button>
+										</div>
+									{:else}
+										<span class="text-muted-foreground">{t('room.pending.who')}</span>
+									{/if}
+								</Alert.Description>
+							</Alert.Root>
+						{/if}
+					{/each}
+					</div>
+				{/if}
 				{#if rs.unconfirmed.length && !agreed && rs.participants.length}
 					<Alert.Root class="mb-2">
 						<ShieldAlert />
@@ -408,7 +401,6 @@
 					onstop={stopRound}
 					oncomment={comment}
 					oncancelreply={() => (replyTo = null)}
-					ondelegate={rs.room.workflowId ? delegate : undefined}
 				/>
 			</div>
 		{:else}

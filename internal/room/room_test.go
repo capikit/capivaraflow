@@ -285,7 +285,7 @@ func TestCommentRoundOncePerAgent(t *testing.T) {
 	f := setup(t)
 	f.send(t, "Ideas?", "")
 	f.wait(t)
-	answers, err := f.svc.Comment(context.Background(), f.room, false)
+	answers, err := f.svc.Comment(context.Background(), domain.User{}, f.room, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestFailureAndRetry(t *testing.T) {
 		t.Fatalf("failed answer: %+v", failed)
 	}
 	fail = false
-	if _, err := f.svc.Retry(context.Background(), f.room, failed.ID, false); err != nil {
+	if _, err := f.svc.Retry(context.Background(), domain.User{}, f.room, failed.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	f.wait(t)
@@ -419,7 +419,7 @@ func TestFailureAndRetry(t *testing.T) {
 	if again.State != domain.RoomAnswered || again.Error != "" {
 		t.Fatalf("after retry: %+v", again)
 	}
-	if _, err := f.svc.Retry(context.Background(), f.room, failed.ID, false); err == nil {
+	if _, err := f.svc.Retry(context.Background(), domain.User{}, f.room, failed.ID, false); err == nil {
 		t.Fatal("an answered message cannot be retried")
 	}
 }
@@ -682,5 +682,57 @@ func TestWorkflowRoomSummary(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("the context lacks %q", want)
 		}
+	}
+}
+
+// toolRunner answers at once and keeps what each run received.
+type toolRunner struct {
+	mu   sync.Mutex
+	runs []room.TaskRun
+}
+
+func (r *toolRunner) Run(_ context.Context, t room.TaskRun, done func(string, error)) (string, error) {
+	r.mu.Lock()
+	r.runs = append(r.runs, t)
+	r.mu.Unlock()
+	go done("Added a retry to Fetch orders; it waits for your approval.", nil)
+	return "conv", nil
+}
+func (r *toolRunner) Stop(string)                     {}
+func (r *toolRunner) Pending(string) []map[string]any { return nil }
+
+// In a workflow room an agent answers as the workflow's assistant, acting
+// for the person who wrote: no plain completion, the room's conversation
+// as its prompt, and whether to change anything left to the conversation.
+func TestWorkflowRoomAnswersWithTools(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	wf := &domain.Workflow{WorkspaceID: f.ws.ID, Name: "Orders", CreatedBy: f.user.ID}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	f.room.WorkflowID = wf.ID
+	run := &toolRunner{}
+	f.svc.Tasks = run
+	posted := f.send(t, "@Astrinha add a retry to the HTTP step", "")
+	f.wait(t)
+	if n := len(f.calls.of("p-astrinha")); n != 0 {
+		t.Fatalf("plain completions: %d", n)
+	}
+	if len(run.runs) != 1 {
+		t.Fatalf("runs: %d", len(run.runs))
+	}
+	r := run.runs[0]
+	if r.User.ID != f.user.ID || r.WorkflowID != wf.ID || r.Assignee.ID != f.astr.ID {
+		t.Fatalf("run: %+v", r)
+	}
+	for _, want := range []string{"add a retry to the HTTP step", "Decide from the conversation", "never send the person to another agent"} {
+		if !strings.Contains(r.Prompt, want) {
+			t.Errorf("the prompt lacks %q", want)
+		}
+	}
+	m, err := f.st.RoomMessage(ctx, f.room.ID, posted.Answers[0].ID)
+	if err != nil || m.State != domain.RoomAnswered || !strings.Contains(m.Text, "Added a retry") {
+		t.Fatalf("answer: %+v %v", m, err)
 	}
 }
