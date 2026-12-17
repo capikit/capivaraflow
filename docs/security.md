@@ -157,6 +157,16 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
   a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
   signed-in person who opens it.
+- **Headers of a workflow's answer** (`internal/api/answer_headers.go`): a webhook
+  answer is served on capivaraflow's own origin, so it never sets `Set-Cookie`,
+  `Set-Cookie2`, `Content-Security-Policy*`, `Strict-Transport-Security`,
+  `X-Frame-Options`, `X-Content-Type-Options`, `Access-Control-*`, `Clear-Site-Data`,
+  `Refresh` or hop-by-hop headers (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `TE`,
+  `Trailer`, `Upgrade`, `Proxy-*`); names are compared without case. capivaraflow's own
+  security headers are written after the workflow's, so they always win. A `Location`
+  must be a relative path or an absolute `http(s)://` address: other schemes
+  (`javascript:`, `data:`…), `//host`, `/\host`, backslashes, spaces and control
+  characters are dropped. A hosted form's "go to an address" follows the same rule.
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
