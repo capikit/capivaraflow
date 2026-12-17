@@ -106,8 +106,8 @@ func mcpTools() []mcpTool {
 			Description: "Lists the pictures uploaded to the workspace for its apps: name, type, size and the url to put in an image block, a card or a background.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "list_tables", Title: "List data tables", Annotations: read,
-			Description: "Lists the tables of the workspace's own data (kept apart from capivaraflow's database): name, columns with types, row count.",
-			InputSchema: obj(withWorkspace(map[string]any{}))},
+			Description: "Lists the tables of the workspace's own data (kept apart from capivaraflow's database): name, project and folder, columns with types, row count. Table names are unique in the workspace: steps and apps use the name, whatever the project.",
+			InputSchema: obj(withWorkspace(map[string]any{"project": str("Only this project (name); \"none\" for tables in no project")}))},
 		{Name: "query_table", Title: "Read rows of a table", Annotations: read,
 			Description: "Reads rows of a data table. where: [{column, op, value}] with op eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty. sort: a column, - in front for largest first.",
 			InputSchema: obj(withWorkspace(map[string]any{
@@ -497,11 +497,7 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		}
 		return jsonText(pick(list, []string{"name", "type", "size", "url"})), nil
 	case "list_tables":
-		var list []map[string]any
-		if err := c.call("GET", c.wsPath("/tables"), nil, &list); err != nil {
-			return "", err
-		}
-		return jsonText(list), nil
+		return c.listTables(argString(a, "project"))
 	case "query_table":
 		q := map[string]any{"limit": 100}
 		if w, ok := a["where"]; ok {
@@ -782,6 +778,62 @@ func (c *mcpCaller) findWorkflow(ref string) (mcpWorkflow, error) {
 		return mcpWorkflow{}, fmt.Errorf("%d workflows are named %q; use an id: %s", len(hits), ref, strings.Join(ids, ", "))
 	}
 	return mcpWorkflow{}, fmt.Errorf("no workflow named %q (see list_workflows)", ref)
+}
+
+// listTables lists the tables with the names of their project and folder.
+func (c *mcpCaller) listTables(project string) (string, error) {
+	path := "/tables"
+	if project != "" {
+		path += "?project=" + url.QueryEscape(project)
+	}
+	var list []map[string]any
+	if err := c.call("GET", c.wsPath(path), nil, &list); err != nil {
+		return "", err
+	}
+	var projects []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := c.call("GET", c.wsPath("/projects"), nil, &projects); err != nil {
+		return "", err
+	}
+	names := map[string]string{}
+	for _, p := range projects {
+		names[p.ID] = p.Name
+	}
+	folders := map[string]map[string]string{} // project id → folder id → path
+	folderPath := func(pid, fid string) string {
+		if fid == "" {
+			return ""
+		}
+		if _, ok := folders[pid]; !ok {
+			var v struct {
+				Folders []domain.Folder `json:"folders"`
+			}
+			paths := map[string]string{}
+			if c.call("GET", c.wsPath("/projects/"+url.PathEscape(pid)), nil, &v) == nil {
+				for _, f := range v.Folders {
+					paths[f.ID] = domain.FolderPath(v.Folders, f.ID)
+				}
+			}
+			folders[pid] = paths
+		}
+		return folders[pid][fid]
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, t := range list {
+		pid, _ := t["projectId"].(string)
+		fid, _ := t["folderId"].(string)
+		row := map[string]any{"name": t["name"], "project": names[pid], "columns": t["columns"], "rows": t["rows"], "updatedAt": t["updatedAt"]}
+		if pid == "" {
+			row["project"] = nil
+		}
+		if f := folderPath(pid, fid); f != "" {
+			row["folder"] = f
+		}
+		out = append(out, row)
+	}
+	return jsonText(out), nil
 }
 
 func (c *mcpCaller) projectID(name string) (string, error) {

@@ -248,7 +248,9 @@ name, the command lists their ids. Every command has `--help` with examples.
 
 | Command | Does | REST |
 |---|---|---|
-| `tables`, `tables show NAME` | list; columns of one | `GET /tables`, `GET /tables/{t}` |
+| `tables`, `tables show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
+| `tables create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
+| `tables move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
 | `tables alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
 | `tables delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
 | `tables rows TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
@@ -283,9 +285,9 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace projects`, `workspace projects show NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
-| `workspace projects create NAME`, `workspace projects edit\|rename`, `workspace projects delete NAME` | `--description`; a workspace keeps at least one project | `POST`/`PATCH`/`DELETE /projects` |
+| `workspace projects create NAME`, `workspace projects edit\|rename`, `workspace projects delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows or tables is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
 | `workspace folders` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
-| `workspace folders create NAME`, `workspace folders rename FOLDER NEW`, `workspace folders move FOLDER`, `workspace folders delete FOLDER` | `--parent`, `--root`; only empty folders are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
+| `workspace folders create NAME`, `workspace folders rename FOLDER NEW`, `workspace folders move FOLDER`, `workspace folders delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
 | `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
 | `admin users` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
 | `admin users show EMAIL`, `admin users edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
@@ -360,7 +362,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `ctl executions [stop]`, `ctl show execution`, `ctl logs` |
 | editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear` | `ctl assistant [ask\|stop\|clear]` |
 | editor: approve, answer the assistant | `POST /interactions/{id}` | `ctl interactions [approve\|reject\|answer]` |
-| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `ctl tables [get\|alter\|rm]`, `ctl apply` (`table:`) |
+| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `ctl tables [get\|create\|move\|alter\|rm]`, `ctl apply` (`table:`), `ctl export --kind table` |
 | table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `ctl tables rows [ls\|insert\|update\|rm]` |
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
@@ -375,7 +377,9 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 
 A file that starts with `app:` describes an app; applying it replaces the app with
 the same slug. One that starts with `table:` creates the table or adds the columns it
-lacks, never removing anything. `capi explain app` and `explain table` print
+lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
+in that project) place a new table and move an existing one there, while a file without
+them leaves the table where it is. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files

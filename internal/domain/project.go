@@ -52,3 +52,21 @@ func FolderCycle(id, newParent string, parentOf map[string]string) bool {
 	}
 	return false
 }
+
+// FolderPath is a folder's place in its project, such as "Reports/Daily".
+func FolderPath(fs []Folder, id string) string {
+	byID := make(map[string]Folder, len(fs))
+	for _, f := range fs {
+		byID[f.ID] = f
+	}
+	var parts []string
+	for seen := 0; id != "" && seen < 64; seen++ {
+		f, ok := byID[id]
+		if !ok {
+			break
+		}
+		parts = append([]string{f.Name}, parts...)
+		id = f.ParentID
+	}
+	return strings.Join(parts, "/")
+}

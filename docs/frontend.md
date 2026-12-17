@@ -32,6 +32,7 @@ src/
     (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
+    (app)/data/            Data: tables grouped by project, then folder ("No project" last), a project filter (?project=ID|none), rows of the chosen table (?table=)
     (app)/infra/           Infrastructure: tabs composed from lib/infra panels (?tab=)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
@@ -42,7 +43,7 @@ src/
     brands.ts              the product logos steps may show (NodeType.brand / brandBy), one simple-icons import each
     components/StepIcon.svelte  a step's mark: its brand logo when there is one, else its Lucide icon
     editor/                editor state and components
-    workspace/             WorkflowCard, NameDialog, MoveDialog, WorkflowPicker, folder helpers
+    workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables), PlacePicker (project and folder selects), WorkflowPicker, folder helpers
     audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
 ```
 
@@ -276,6 +277,8 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - Workflow rows (`WorkflowCard.svelte`): open, open in a new tab, activate, rename,
   duplicate, move, delete.
 - Data page: rows (copy, edit, duplicate, delete) and column headers (sort, rename, delete).
+  The table's "⋯" menu has "Move to…" (project and folder); a new table goes into the
+  project the page is showing, and its dialog has the same project and folder picker.
   The grid also has a tick per row and one for the page, a bar for what is ticked (copy
   as JSON, delete), a "⋯" menu on each row and a footer with the rows per page (kept in
   the browser) and the pages.

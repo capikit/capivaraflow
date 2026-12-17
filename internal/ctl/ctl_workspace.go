@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -40,31 +41,24 @@ type projectDetail struct {
 }
 
 func (c *Client) projectDetail(cmd *cobra.Command, id string) (projectDetail, error) {
+	return c.projectDetailCtx(cmd.Context(), id)
+}
+
+func (c *Client) projectDetailCtx(ctx context.Context, id string) (projectDetail, error) {
 	var d projectDetail
-	return d, c.Do(cmd.Context(), "GET", c.ws("/projects/"+url.PathEscape(id)), nil, &d)
+	return d, c.Do(ctx, "GET", c.ws("/projects/"+url.PathEscape(id)), nil, &d)
 }
 
 // folderPath is a folder's place in its project, such as "Reports/Daily".
-func folderPath(fs []domain.Folder, id string) string {
-	byID := map[string]domain.Folder{}
-	for _, f := range fs {
-		byID[f.ID] = f
-	}
-	var parts []string
-	for seen := 0; id != "" && seen < 64; seen++ {
-		f, ok := byID[id]
-		if !ok {
-			break
-		}
-		parts = append([]string{f.Name}, parts...)
-		id = f.ParentID
-	}
-	return strings.Join(parts, "/")
-}
+func folderPath(fs []domain.Folder, id string) string { return domain.FolderPath(fs, id) }
 
 // findFolder finds a folder of a project by id, name or path ("A/B").
 func (c *Client) findFolder(cmd *cobra.Command, projectID, ref string) (domain.Folder, error) {
-	d, err := c.projectDetail(cmd, projectID)
+	return c.findFolderCtx(cmd.Context(), projectID, ref)
+}
+
+func (c *Client) findFolderCtx(ctx context.Context, projectID, ref string) (domain.Folder, error) {
+	d, err := c.projectDetailCtx(ctx, projectID)
 	if err != nil {
 		return domain.Folder{}, err
 	}

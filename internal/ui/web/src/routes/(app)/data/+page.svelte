@@ -17,7 +17,10 @@
 		ArrowDown,
 		ChevronLeft,
 		ChevronRight,
-		Table2
+		Table2,
+		FolderKanban,
+		Folder as FolderIcon,
+		FolderInput
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
@@ -38,7 +41,10 @@
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import RowEditor from '#lib/data/RowEditor.svelte';
 	import { show } from '#lib/data/format.js';
-	import type { ColumnType, DataColumn, DataRow, DataTable } from '#lib/types.js';
+	import type { ColumnType, DataColumn, DataRow, DataTable, Folder, ProjectSummary, ProjectView } from '#lib/types.js';
+	import PlacePicker from '#lib/workspace/PlacePicker.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import { flatTree, folderPath } from '#lib/workspace/folders.js';
 
 	const SIZES = ['25', '50', '100'];
 	const savedSize = typeof localStorage === 'undefined' ? null : localStorage.getItem('data.pageSize');
@@ -58,16 +64,66 @@
 	const editable = $derived(can('edit'));
 
 	const selectedName = $derived(page.url.searchParams.get('table') ?? '');
+	/** The project shown: '' every one, 'none' tables in no project, or an id. */
+	const projectFilter = $derived(page.url.searchParams.get('project') ?? '');
+
+	// Projects and their folders, to group the tables the way the
+	// Automations page groups workflows.
+	let projects = $state<ProjectSummary[]>([]);
+	let folders = $state<Record<string, Folder[]>>({});
+	async function loadProjects() {
+		projects = await api.get<ProjectSummary[]>(wsPath('/projects'));
+		const views = await Promise.all(projects.map((p) => api.get<ProjectView>(wsPath(`/projects/${p.id}`))));
+		folders = Object.fromEntries(views.map((v) => [v.project.id, v.folders]));
+	}
 
 	async function loadTables() {
 		tables = await api.get<DataTable[]>(wsPath('/tables'));
 	}
-	onMount(loadTables);
+	onMount(() => {
+		loadTables();
+		loadProjects();
+	});
 
-	// The table in the address bar, or the first one.
+	type Group = { key: string; name: string; sections: { folder: string; tables: DataTable[] }[]; count: number };
+	// Tables by project (in the projects' order, "No project" last), then by
+	// folder (the project root first, then each folder by its path).
+	const groups = $derived.by<Group[]>(() => {
+		if (!tables) return [];
+		const known = new Set(projects.map((p) => p.id));
+		const list = [
+			...projects.map((p) => ({ key: p.id, name: p.name })),
+			{ key: 'none', name: t('No project') }
+		].filter((g) => !projectFilter || g.key === projectFilter);
+		return list
+			.map((g) => {
+				const mine = tables!.filter((x) => (g.key === 'none' ? !x.projectId || !known.has(x.projectId) : x.projectId === g.key));
+				const fs = g.key === 'none' ? [] : (folders[g.key] ?? []);
+				const ids = new Set(fs.map((f) => f.id));
+				const sections = [
+					{ folder: '', tables: mine.filter((x) => !x.folderId || !ids.has(x.folderId)) },
+					...flatTree(fs).map(({ folder }) => ({
+						folder: folderPath(fs, folder.id).map((f) => f.name).join(' / '),
+						tables: mine.filter((x) => x.folderId === folder.id)
+					}))
+				].filter((sec) => sec.tables.length);
+				return { ...g, sections, count: mine.length };
+			})
+			.filter((g) => g.count || g.key === projectFilter);
+	});
+	const visible = $derived(groups.flatMap((g) => g.sections.flatMap((sec) => sec.tables)));
+	const projectName = $derived(new Map(projects.map((p) => [p.id, p.name])));
+
+	function setFilter(v: string) {
+		const q = new URLSearchParams();
+		if (v) q.set('project', v);
+		goto(`/data${q.size ? '?' + q : ''}`);
+	}
+
+	// The table in the address bar, or the first one shown.
 	$effect(() => {
 		if (!tables) return;
-		const want = selectedName || tables[0]?.name || '';
+		const want = selectedName || visible[0]?.name || '';
 		const found = tables.find((x) => x.name === want) ?? null;
 		if (found?.name !== current?.name) {
 			current = found;
@@ -102,8 +158,26 @@
 		if (current) await loadRows(current.name, offset, sort);
 	};
 
+	/** Selects a table, leaving the project shown when the table is in it. */
+	function reveal(tb: DataTable) {
+		const fits = projectFilter === 'none' ? !tb.projectId : tb.projectId === projectFilter;
+		const q = new URLSearchParams();
+		if (projectFilter && fits) q.set('project', projectFilter);
+		q.set('table', tb.name);
+		goto(`/data?${q}`);
+	}
+	async function moved() {
+		const name = moving?.name;
+		await loadTables();
+		const tb = tables?.find((x) => x.name === name);
+		if (tb) reveal(tb);
+	}
+
 	function pick(name: string) {
-		goto(`/data?table=${encodeURIComponent(name)}`);
+		const q = new URLSearchParams();
+		if (projectFilter) q.set('project', projectFilter);
+		q.set('table', name);
+		goto(`/data?${q}`);
 	}
 
 	function sortBy(column: string) {
@@ -121,12 +195,23 @@
 	let newName = $state('');
 	let newCols = $state<DataColumn[]>([{ name: '', type: 'text' }]);
 	let newError = $state('');
+	let newProject = $state('');
+	let newFolder = $state('');
+	// A new table goes into the project shown, if one is.
+	function openNew() {
+		newProject = projectFilter && projectFilter !== 'none' ? projectFilter : '';
+		newFolder = '';
+		newError = '';
+		newOpen = true;
+	}
 	async function createTable(e: Event) {
 		e.preventDefault();
 		newError = '';
 		try {
 			const tb = await api.post<DataTable>(wsPath('/tables'), {
 				name: newName,
+				projectId: newProject,
+				folderId: newFolder,
 				columns: newCols
 					.filter((c) => c.name.trim())
 					.map((c) => ({ name: slug(c.name), type: c.type }))
@@ -135,7 +220,7 @@
 			newName = '';
 			newCols = [{ name: '', type: 'text' }];
 			await loadTables();
-			pick(tb.name);
+			reveal(tb);
 		} catch (err: any) {
 			newError = err.message;
 		}
@@ -148,6 +233,16 @@
 			.replace(/[^a-z0-9]+/g, '_')
 			.replace(/^_+|_+$/g, '');
 	}
+
+	// Moving to another project or folder.
+	let moveOpen = $state(false);
+	/** The table being moved, kept apart from current, which follows the list. */
+	let moving = $state<DataTable | null>(null);
+	const where = $derived.by(() => {
+		if (!current?.projectId) return t('No project');
+		const f = current.folderId ? folderPath(folders[current.projectId] ?? [], current.folderId) : [];
+		return [projectName.get(current.projectId) ?? t('No project'), ...f.map((x) => x.name)].join(' / ');
+	});
 
 	// Columns
 	let colOpen = $state(false);
@@ -343,41 +438,68 @@
 
 <div class="flex h-full min-h-0 flex-col md:flex-row">
 	<!-- Tables -->
-	<aside class="shrink-0 border-b md:w-60 md:border-r md:border-b-0">
+	<aside class="flex shrink-0 flex-col border-b md:min-h-0 md:w-64 md:border-r md:border-b-0">
 		<div class="flex items-center justify-between gap-2 px-4 pt-7 pb-3 sm:pt-10">
 			<h1 class="page-title">
 				{t('Data')}
 			</h1>
 			{#if editable}
-				<Button size="sm" variant="outline" onclick={() => (newOpen = true)}>
+				<Button size="sm" variant="outline" onclick={openNew}>
 					<Plus data-icon="inline-start" />{t('Table')}
 				</Button>
 			{/if}
 		</div>
 		{#if tables?.length}
-			<nav
-				class="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible"
-				aria-label={t('Tables')}
-			>
-				{#each tables as x (x.name)}
-					{@const active = x.name === current?.name}
-					<Button
-						variant={active ? 'secondary' : 'ghost'}
-						size="sm"
-						class={cn(
-							'relative shrink-0 justify-start md:w-full',
-							!active && 'text-muted-foreground'
-						)}
-						aria-current={active ? 'page' : undefined}
-						onclick={() => pick(x.name)}
-					>
-						{#if active}<span
-								class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"
-							></span>{/if}
-						<Table2 data-icon="inline-start" class="text-layer-data" />
-						<span class="min-w-0 flex-1 truncate text-left font-mono">{x.name}</span>
-						<Badge variant="outline" class="tabular-nums">{x.rows}</Badge>
-					</Button>
+			<div class="px-3 pb-2">
+				<OptionSelect
+					size="sm"
+					value={projectFilter}
+					aria-label={t('data.filter')}
+					options={[
+						{ value: '', label: t('All projects') },
+						...projects.map((p) => ({ value: p.id, label: p.name })),
+						{ value: 'none', label: t('No project') }
+					]}
+					onValueChange={setFilter}
+				/>
+			</div>
+			<nav class="flex max-h-56 flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-none md:min-h-0 md:flex-1" aria-label={t('Tables')}>
+				{#each groups as g (g.key)}
+					<section class="flex flex-col gap-0.5" aria-label={g.name}>
+						<h2 class="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">
+							<FolderKanban class="size-3.5 shrink-0 text-layer-flow" />
+							<span class="min-w-0 flex-1 truncate">{g.name}</span>
+							<span class="tabular-nums">{g.count}</span>
+						</h2>
+						{#if !g.count}
+							<p class="px-2 py-1 text-xs text-muted-foreground">{t('data.none.inProject')}</p>
+						{/if}
+						{#each g.sections as sec (sec.folder)}
+							{#if sec.folder}
+								<div class="flex items-center gap-1.5 px-2 pt-1 text-xs text-muted-foreground">
+									<FolderIcon class="size-3.5 shrink-0" />
+									<span class="min-w-0 truncate">{sec.folder}</span>
+								</div>
+							{/if}
+							{#each sec.tables as x (x.name)}
+								{@const active = x.name === current?.name}
+								<Button
+									variant={active ? 'secondary' : 'ghost'}
+									size="sm"
+									class={cn('relative w-full shrink-0 justify-start', sec.folder && 'pl-5', !active && 'text-muted-foreground')}
+									aria-current={active ? 'page' : undefined}
+									onclick={() => pick(x.name)}
+								>
+									{#if active}<span
+											class="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-layer-data"
+										></span>{/if}
+									<Table2 data-icon="inline-start" class="text-layer-data" />
+									<span class="min-w-0 flex-1 truncate text-left font-mono">{x.name}</span>
+									<Badge variant="outline" class="tabular-nums">{x.rows}</Badge>
+								</Button>
+							{/each}
+						{/each}
+					</section>
 				{/each}
 			</nav>
 		{/if}
@@ -397,7 +519,7 @@
 						<Empty.Description>{t('data.empty.body')}</Empty.Description>
 					</Empty.Header>
 					{#if editable}<Empty.Content>
-							<Button onclick={() => (newOpen = true)}>
+							<Button onclick={openNew}>
 								<Plus data-icon="inline-start" />{t('New table')}
 							</Button>
 						</Empty.Content>{/if}
@@ -408,6 +530,7 @@
 				<div class="min-w-0 flex-1">
 					<div class="truncate font-mono text-[15px] font-medium">{current.name}</div>
 					<div class="text-xs text-muted-foreground">
+						<span class="inline-flex items-center gap-1"><FolderKanban class="size-3 text-layer-flow" />{where}</span> ·
 						{t('{n} rows', { n: current.rows })} · {t('{n} columns', { n: current.columns.length })} ·
 						{t('updated {when}', { when: relTime(current.updatedAt) })}
 					</div>
@@ -436,6 +559,9 @@
 								</DropdownMenu.Item>
 								<DropdownMenu.Item onSelect={() => fileInput?.click()}>
 									<Upload />{t('Import CSV')}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => ((moving = current), (moveOpen = true))}>
+									<FolderInput />{t('Move to…')}
 								</DropdownMenu.Item>
 							{/if}
 							<DropdownMenu.Item
@@ -702,6 +828,7 @@
 							{slug(newName)}
 						</Field.FieldDescription>{/if}
 				</Field.Field>
+				<PlacePicker bind:projectId={newProject} bind:folderId={newFolder} allowNone idPrefix="new-table" />
 				<Field.FieldSet>
 					<Field.FieldLegend variant="label">{t('Columns')}</Field.FieldLegend>
 					{#each newCols as c, i (i)}
@@ -782,3 +909,12 @@
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<MoveDialog
+	bind:open={moveOpen}
+	item={moving}
+	path={moving ? `/tables/${moving.name}` : ''}
+	allowNone
+	description={t('data.move.body')}
+	onmoved={moved}
+/>

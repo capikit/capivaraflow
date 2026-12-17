@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,33 +10,176 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/manifest"
 )
 
 // --- data tables ----------------------------------------------------------------------
 
 type tableInfo struct {
-	Name    string `json:"name"`
-	Columns []struct {
-		Name string `json:"name"`
-		Type string `json:"type"`
-	} `json:"columns"`
-	Rows int64 `json:"rows"`
+	Name      string                 `json:"name"`
+	Columns   []manifest.TableColumn `json:"columns"`
+	Rows      int64                  `json:"rows"`
+	ProjectID string                 `json:"projectId"`
+	FolderID  string                 `json:"folderId"`
+	UpdatedAt time.Time              `json:"updatedAt"`
 }
 
 func tablePath(name string) string { return "/tables/" + url.PathEscape(name) }
 
+// placeNames returns a function that names the project and folder of a
+// table ("-" for none), loading each project's folders once.
+func (c *Client) placeNames(ctx context.Context, list []tableInfo) (func(tableInfo) (string, string), error) {
+	ps, err := c.projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	folders := map[string][]domain.Folder{}
+	for _, t := range list {
+		if _, ok := folders[t.ProjectID]; t.FolderID != "" && !ok {
+			d, err := c.projectDetailCtx(ctx, t.ProjectID)
+			if err != nil {
+				return nil, err
+			}
+			folders[t.ProjectID] = d.Folders
+		}
+	}
+	return func(t tableInfo) (string, string) {
+		f := "-"
+		if t.FolderID != "" {
+			if p := folderPath(folders[t.ProjectID], t.FolderID); p != "" {
+				f = p
+			}
+		}
+		return projectNameOf(ps, t.ProjectID), f
+	}, nil
+}
+
+// placeIDs turns a project name and a folder path into ids.
+func (c *Client) placeIDs(ctx context.Context, projectName, folderRef string) (string, string, error) {
+	if projectName == "" {
+		if folderRef != "" {
+			return "", "", errors.New("a folder needs its project: add --project")
+		}
+		return "", "", nil
+	}
+	ps, err := c.projects(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	p, err := findProject(ps, projectName)
+	if err != nil {
+		return "", "", err
+	}
+	if folderRef == "" {
+		return p.ID, "", nil
+	}
+	f, err := c.findFolderCtx(ctx, p.ID, folderRef)
+	if err != nil {
+		return "", "", err
+	}
+	return p.ID, f.ID, nil
+}
+
+// applyTable applies a table file: creates the table, adds the columns it
+// lacks and, when the file names a project, moves it there.
+func applyTable(ctx context.Context, c *Client, data []byte, dryRun bool) (string, error) {
+	t, err := manifest.ParseTable(data)
+	if err != nil {
+		return "", err
+	}
+	pid, fid, err := c.placeIDs(ctx, t.Project, t.Folder)
+	if err != nil {
+		return "", err
+	}
+	var cur tableInfo
+	if err := c.Do(ctx, "GET", c.ws(tablePath(t.Table)), nil, &cur); err != nil {
+		if dryRun {
+			return fmt.Sprintf("table %q would be created", t.Table), nil
+		}
+		body := map[string]any{"name": t.Table, "columns": t.Columns, "projectId": pid, "folderId": fid}
+		if err := c.Do(ctx, "POST", c.ws("/tables"), body, nil); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("table %q created", t.Table), nil
+	}
+	have := map[string]bool{}
+	for _, col := range cur.Columns {
+		have[col.Name] = true
+	}
+	var add []manifest.TableColumn
+	for _, col := range t.Columns {
+		if !have[col.Name] {
+			add = append(add, col)
+		}
+	}
+	body := map[string]any{}
+	if len(add) > 0 {
+		body["add"] = add
+	}
+	move := t.Project != "" && (pid != cur.ProjectID || fid != cur.FolderID)
+	if move {
+		body["projectId"], body["folderId"] = pid, fid
+	}
+	var did []string
+	if len(add) > 0 {
+		did = append(did, fmt.Sprintf("%d column(s) added", len(add)))
+	}
+	if move {
+		did = append(did, "moved to project "+t.Project)
+	}
+	if len(did) == 0 {
+		return fmt.Sprintf("table %q unchanged", t.Table), nil
+	}
+	if dryRun {
+		return fmt.Sprintf("table %q would change: %s", t.Table, strings.Join(did, ", ")), nil
+	}
+	if err := c.Do(ctx, "PATCH", c.ws(tablePath(t.Table)), body, nil); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("table %q: %s", t.Table, strings.Join(did, ", ")), nil
+}
+
+// exportTable prints a table as a table file (its columns and place, no rows).
+func exportTable(ctx context.Context, c *Client, name string) ([]byte, error) {
+	var t tableInfo
+	if err := c.Do(ctx, "GET", c.ws(tablePath(name)), nil, &t); err != nil {
+		return nil, err
+	}
+	m := manifest.Table{Table: t.Name, Columns: t.Columns}
+	if t.ProjectID != "" {
+		places, err := c.placeNames(ctx, []tableInfo{t})
+		if err != nil {
+			return nil, err
+		}
+		m.Project, m.Folder = places(t)
+		if m.Folder == "-" {
+			m.Folder = ""
+		}
+	}
+	return manifest.ExportTable(m)
+}
+
 func tablesCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	cmd := &cobra.Command{
 		Use:     "tables",
 		Aliases: []string{"table"},
-		Short:   "List data tables; change columns, rows, import and export CSV, drop tables",
+		Short:   "List data tables; create, move, change columns, rows, import and export CSV, drop tables",
 		Long: `Data tables keep the workspace's own data (apart from capivaraflow's database).
-Create a table, or add columns, with a "table:" file and capi apply
+A table can belong to a project and a folder of it, like a workflow; its name
+stays unique in the workspace, so steps and apps find it wherever it is.
+Create a table with capi tables create, or with a "table:" file and capi apply
 (see: capi explain table).`,
 		Example: `  capi tables
+  capi tables --project Finance
+  capi tables --project none                  # tables in no project
+  capi tables create quotes --column coin:text --column price:number --project Finance
+  capi tables move quotes --project Finance --folder Reports
   capi tables rows ls quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
   capi tables rows insert quotes --set coin=USD --set price=5.42
   capi tables import quotes quotes.csv --create
@@ -43,11 +187,12 @@ Create a table, or add columns, with a "table:" file and capi apply
   capi tables alter quotes --rename price=bid --drop note`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return delegate(cmd, listCmd(), []string{"tables"}, map[string]string{"output": output})
+			return delegate(cmd, listCmd(), []string{"tables"}, map[string]string{"output": output, "project": projectName})
 		},
 	}
 	outputFlag(cmd, &output)
-	cmd.AddCommand(tableGetCmd(), tableAlterCmd(), tableDropCmd(), tableRowsCmd(), tableImportCmd(), tableExportCmd())
+	cmd.Flags().StringVar(&projectName, "project", "", `only the tables of this project ("none": those in no project)`)
+	cmd.AddCommand(tableGetCmd(), tableCreateCmd(), tableMoveCmd(), tableAlterCmd(), tableDropCmd(), tableRowsCmd(), tableImportCmd(), tableExportCmd())
 	return cmd
 }
 
@@ -76,6 +221,120 @@ func tableGetCmd() *cobra.Command {
 		},
 	}
 	outputFlag(cmd, &output)
+	return cmd
+}
+
+func tableCreateCmd() *cobra.Command {
+	var columns []string
+	var projectName, folderName string
+	cmd := &cobra.Command{
+		Use:     "create NAME",
+		Aliases: []string{"new"},
+		Short:   "Create a table, in a project and folder or in none",
+		Long: `Creates a table. Columns are NAME[:TYPE] (text by default; types: text,
+number, boolean, date, json). The name must be unique in the workspace.`,
+		Example: `  capi tables create quotes --column coin --column price:number
+  capi tables create invoices --column total:number --project Finance --folder Reports`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			pid, fid, err := c.placeIDs(cmd.Context(), projectName, folderName)
+			if err != nil {
+				return err
+			}
+			cols := []manifest.TableColumn{}
+			for _, a := range columns {
+				n, ty, ok := strings.Cut(a, ":")
+				if !ok {
+					ty = "text"
+				}
+				cols = append(cols, manifest.TableColumn{Name: n, Type: ty})
+			}
+			var out tableInfo
+			body := map[string]any{"name": args[0], "columns": cols, "projectId": pid, "folderId": fid}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/tables"), body, &out); err != nil {
+				return err
+			}
+			fmt.Printf("Created table %q.\n", out.Name)
+			return nil
+		},
+	}
+	cmd.Flags().StringArrayVar(&columns, "column", nil, "NAME[:TYPE] column (repeat)")
+	cmd.Flags().StringVar(&projectName, "project", "", "project to put it in (default: none)")
+	cmd.Flags().StringVar(&folderName, "folder", "", "folder of that project (name or path, such as Reports/Daily)")
+	return cmd
+}
+
+func tableMoveCmd() *cobra.Command {
+	var projectName, folderName string
+	var none, root bool
+	cmd := &cobra.Command{
+		Use:   "move NAME",
+		Short: "Move a table to another project or folder, or out of any project",
+		Long: `Moves a table. Its name, columns and rows stay as they are, so the steps and
+apps that use it keep working.`,
+		Example: `  capi tables move quotes --project Finance
+  capi tables move quotes --project Finance --folder Reports/Daily
+  capi tables move quotes --root          # out of its folder, at the top of its project
+  capi tables move quotes --no-project`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			body := map[string]any{}
+			switch {
+			case none && (projectName != "" || folderName != "" || root):
+				return errors.New("--no-project goes alone")
+			case root && folderName != "":
+				return errors.New("use --folder or --root, not both")
+			case none:
+				body["projectId"], body["folderId"] = "", ""
+			default:
+				var cur tableInfo
+				if err := c.Do(ctx, "GET", c.ws(tablePath(args[0])), nil, &cur); err != nil {
+					return err
+				}
+				pid := cur.ProjectID
+				if projectName != "" {
+					if pid, _, err = c.placeIDs(ctx, projectName, ""); err != nil {
+						return err
+					}
+					body["projectId"] = pid
+				}
+				if pid == "" && (folderName != "" || root) {
+					return errors.New("the table is in no project: add --project")
+				}
+				switch {
+				case root:
+					body["folderId"] = ""
+				case folderName != "":
+					f, err := c.findFolderCtx(ctx, pid, folderName)
+					if err != nil {
+						return err
+					}
+					body["folderId"] = f.ID
+				}
+			}
+			if len(body) == 0 {
+				return errors.New("say where: --project, --folder, --root or --no-project")
+			}
+			if err := c.Do(ctx, "PATCH", c.ws(tablePath(args[0])), body, nil); err != nil {
+				return err
+			}
+			fmt.Printf("Moved table %q.\n", args[0])
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&projectName, "project", "", "project to move it to")
+	cmd.Flags().StringVar(&folderName, "folder", "", "folder (in the new project, or the current one)")
+	cmd.Flags().BoolVar(&root, "root", false, "out of any folder, at the top of the project")
+	cmd.Flags().BoolVar(&none, "no-project", false, "out of any project")
 	return cmd
 }
 

@@ -479,26 +479,30 @@ func listCmd() *cobra.Command {
 					}
 				})
 			case "table":
-				var list []struct {
-					Name    string `json:"name"`
-					Columns []struct {
-						Name string `json:"name"`
-						Type string `json:"type"`
-					} `json:"columns"`
-					Rows      int64     `json:"rows"`
-					UpdatedAt time.Time `json:"updatedAt"`
+				var list []tableInfo
+				path := "/tables"
+				if projectName != "" {
+					path += "?project=" + url.QueryEscape(projectName)
 				}
-				if err := c.Do(ctx, "GET", c.ws("/tables"), nil, &list); err != nil {
+				if err := c.Do(ctx, "GET", c.ws(path), nil, &list); err != nil {
+					return err
+				}
+				if output != "" && output != "table" {
+					return render(output, list, nil)
+				}
+				places, err := c.placeNames(ctx, list)
+				if err != nil {
 					return err
 				}
 				return render(output, list, func(t *table) {
-					t.head("NAME", "ROWS", "COLUMNS", "UPDATED")
+					t.head("NAME", "PROJECT", "FOLDER", "ROWS", "COLUMNS", "UPDATED")
 					for _, x := range list {
 						cols := make([]string, len(x.Columns))
 						for i, c := range x.Columns {
 							cols[i] = c.Name + ":" + c.Type
 						}
-						t.row(x.Name, fmt.Sprint(x.Rows), strings.Join(cols, " "), ago(x.UpdatedAt))
+						p, f := places(x)
+						t.row(x.Name, p, f, fmt.Sprint(x.Rows), strings.Join(cols, " "), ago(x.UpdatedAt))
 					}
 				})
 			case "project":
@@ -543,7 +547,7 @@ func listCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.Flags().StringVar(&projectName, "project", "", "only workflows of this project")
+	cmd.Flags().StringVar(&projectName, "project", "", "only workflows or tables of this project (tables: \"none\" for those in no project)")
 	cmd.Flags().StringVar(&workflowName, "workflow", "", "only executions of this workflow")
 	cmd.Flags().BoolVar(&failed, "failed", false, "only failed executions")
 	cmd.Flags().IntVar(&limit, "limit", 20, "most executions to list")
@@ -1110,13 +1114,14 @@ func exportCmd() *cobra.Command {
 	var out, kind string
 	var asApp bool
 	cmd := &cobra.Command{
-		Use:   "export WORKFLOW | export --kind app|application|route|job NAME",
-		Short: "Print a workflow, an app or an infrastructure resource as a YAML file",
+		Use:   "export WORKFLOW | export --kind app|table|application|route|job NAME",
+		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
 See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
+  capi export --kind table quotes -o quotes.yaml
   capi export --kind application web -o web.yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1128,7 +1133,11 @@ See the format with: capi explain workflow`,
 			if asApp {
 				kind = "app"
 			}
-			if kind != "" && kind != "app" && kind != "workflow" {
+			if kind == "table" {
+				if data, err = exportTable(cmd.Context(), c, args[0]); err != nil {
+					return err
+				}
+			} else if kind != "" && kind != "app" && kind != "workflow" {
 				if data, err = exportInfra(cmd.Context(), c, kind, args[0]); err != nil {
 					return err
 				}
@@ -1162,7 +1171,7 @@ See the format with: capi explain workflow`,
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
 	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
-	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, application, route or job")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, application, route or job")
 	return cmd
 }
 
@@ -1202,40 +1211,7 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		}
 		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
 	case "table":
-		t, err := manifest.ParseTable(data)
-		if err != nil {
-			return "", err
-		}
-		var cur manifest.Table
-		if err := c.Do(ctx, "GET", c.ws("/tables/"+url.PathEscape(t.Table)), nil, &cur); err != nil {
-			if dryRun {
-				return fmt.Sprintf("table %q would be created", t.Table), nil
-			}
-			if err := c.Do(ctx, "POST", c.ws("/tables"), t, nil); err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("table %q created", t.Table), nil
-		}
-		have := map[string]bool{}
-		for _, col := range cur.Columns {
-			have[col.Name] = true
-		}
-		var add []manifest.TableColumn
-		for _, col := range t.Columns {
-			if !have[col.Name] {
-				add = append(add, col)
-			}
-		}
-		if len(add) == 0 {
-			return fmt.Sprintf("table %q unchanged", t.Table), nil
-		}
-		if dryRun {
-			return fmt.Sprintf("table %q would get %d column(s)", t.Table, len(add)), nil
-		}
-		if err := c.Do(ctx, "PATCH", c.ws("/tables/"+url.PathEscape(t.Table)), map[string]any{"add": add}, nil); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("table %q: %d column(s) added", t.Table, len(add)), nil
+		return applyTable(ctx, c, data, dryRun)
 	case "application", "route", "job", "image":
 		var res struct {
 			Message string `json:"message"`

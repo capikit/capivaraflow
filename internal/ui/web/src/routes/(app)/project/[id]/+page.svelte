@@ -274,4 +274,4 @@
 </div>
 
 <NameDialog bind:open={nameDialog.open} title={nameDialog.title} action={nameDialog.action} name={nameDialog.name} description={nameDialog.description} onsubmit={nameDialog.submit} />
-<MoveDialog bind:open={moveOpen} workflow={moving} onmoved={load} />
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/workflows/${moving.id}` : ''} onmoved={load} />

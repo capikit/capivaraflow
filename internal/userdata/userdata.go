@@ -44,11 +44,25 @@ type Column struct {
 
 // Table describes a table and how many rows it holds.
 type Table struct {
-	Name      string    `json:"name"`
-	Columns   []Column  `json:"columns"`
-	Rows      int64     `json:"rows"`
+	Name    string   `json:"name"`
+	Columns []Column `json:"columns"`
+	Rows    int64    `json:"rows"`
+	// ProjectID and FolderID place the table in a project of the workspace,
+	// like a workflow; both are empty for a table in no project. The name stays
+	// unique in the workspace, so steps and apps find a table by name wherever
+	// it is.
+	ProjectID string    `json:"projectId"`
+	FolderID  string    `json:"folderId"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// Place is where a table sits: a project of the workspace and a folder of
+// that project. The zero value is "no project". Callers check that the
+// project and folder exist; the user-data file does not know them.
+type Place struct {
+	ProjectID string `json:"projectId"`
+	FolderID  string `json:"folderId"`
 }
 
 // Row is a stored row: the table's columns plus id, created_at, updated_at.
@@ -151,10 +165,34 @@ func (s *Store) open(ws string) (*sql.DB, *sync.Mutex, error) {
 		db.Close()
 		return nil, nil, fmt.Errorf("open user data: %w", err)
 	}
+	if err := upgrade(db); err != nil {
+		db.Close()
+		return nil, nil, fmt.Errorf("open user data: %w", err)
+	}
 	_ = os.Chmod(p, 0o640)
 	s.dbs[ws] = db
 	s.locks[ws] = &sync.Mutex{}
 	return db, s.locks[ws], nil
+}
+
+// upgrade brings an older workspace file up to date. Changes are only
+// additions: files written by earlier versions keep every table and row.
+//
+//   - project_id, folder_id (nullable): where the table sits; NULL in older
+//     files, which is "no project".
+func upgrade(db *sql.DB) error {
+	for _, col := range []string{"project_id", "folder_id"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('_capivaraflow_tables') WHERE name = ?`, col).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := db.Exec(`ALTER TABLE _capivaraflow_tables ADD COLUMN ` + col + ` TEXT`); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ValidName reports whether name can name a table or column.
@@ -226,7 +264,7 @@ func (s *Store) ListTables(ctx context.Context, ws string) ([]Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT name, columns, created_at, updated_at FROM _capivaraflow_tables ORDER BY name`)
+	rows, err := db.QueryContext(ctx, `SELECT `+tableFields+` FROM _capivaraflow_tables ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -251,10 +289,12 @@ func (s *Store) ListTables(ctx context.Context, ws string) ([]Table, error) {
 
 type scanner interface{ Scan(...any) error }
 
+const tableFields = `name, columns, created_at, updated_at, COALESCE(project_id, ''), COALESCE(folder_id, '')`
+
 func scanTable(r scanner) (Table, error) {
 	var t Table
 	var cols, c, u string
-	if err := r.Scan(&t.Name, &cols, &c, &u); err != nil {
+	if err := r.Scan(&t.Name, &cols, &c, &u, &t.ProjectID, &t.FolderID); err != nil {
 		return t, err
 	}
 	if err := json.Unmarshal([]byte(cols), &t.Columns); err != nil {
@@ -275,7 +315,7 @@ func (s *Store) GetTable(ctx context.Context, ws, name string) (Table, error) {
 }
 
 func getTable(ctx context.Context, db queryer, name string, count bool) (Table, error) {
-	t, err := scanTable(db.QueryRowContext(ctx, `SELECT name, columns, created_at, updated_at FROM _capivaraflow_tables WHERE name = ?`, name))
+	t, err := scanTable(db.QueryRowContext(ctx, `SELECT `+tableFields+` FROM _capivaraflow_tables WHERE name = ?`, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, fmt.Errorf("table %q: %w", name, ErrNotFound)
 	}
@@ -314,8 +354,24 @@ func checkColumns(cols []Column) error {
 	return nil
 }
 
-// CreateTable creates a table.
+// CreateTable creates a table in no project.
 func (s *Store) CreateTable(ctx context.Context, ws, name string, cols []Column) (Table, error) {
+	return s.CreateTableAt(ctx, ws, name, cols, Place{})
+}
+
+// nullable stores "" as NULL.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// CreateTableAt creates a table in a project and folder.
+func (s *Store) CreateTableAt(ctx context.Context, ws, name string, cols []Column, at Place) (Table, error) {
+	if at.ProjectID == "" && at.FolderID != "" {
+		return Table{}, errors.New("a folder needs its project")
+	}
 	if err := ValidName(name); err != nil {
 		return Table{}, err
 	}
@@ -348,7 +404,8 @@ func (s *Store) CreateTable(ctx context.Context, ws, name string, cols []Column)
 	}
 	b, _ := json.Marshal(cols)
 	ts := now()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO _capivaraflow_tables (name, columns, created_at, updated_at) VALUES (?, ?, ?, ?)`, name, string(b), ts, ts); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO _capivaraflow_tables (name, columns, created_at, updated_at, project_id, folder_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		name, string(b), ts, ts, nullable(at.ProjectID), nullable(at.FolderID)); err != nil {
 		return Table{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -440,6 +497,29 @@ func (s *Store) AlterTable(ctx context.Context, ws, name string, ch Change) (Tab
 	}
 	if err := tx.Commit(); err != nil {
 		return Table{}, err
+	}
+	return s.GetTable(ctx, ws, name)
+}
+
+// MoveTable places a table in another project and folder (the zero Place:
+// no project). Its name, columns and rows stay as they are.
+func (s *Store) MoveTable(ctx context.Context, ws, name string, to Place) (Table, error) {
+	if to.ProjectID == "" && to.FolderID != "" {
+		return Table{}, errors.New("a folder needs its project")
+	}
+	db, mu, err := s.open(ws)
+	if err != nil {
+		return Table{}, err
+	}
+	mu.Lock()
+	res, err := db.ExecContext(ctx, `UPDATE _capivaraflow_tables SET project_id = ?, folder_id = ? WHERE name = ?`,
+		nullable(to.ProjectID), nullable(to.FolderID), name)
+	mu.Unlock()
+	if err != nil {
+		return Table{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Table{}, fmt.Errorf("table %q: %w", name, ErrNotFound)
 	}
 	return s.GetTable(ctx, ws, name)
 }

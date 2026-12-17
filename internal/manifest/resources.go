@@ -28,6 +28,7 @@ import (
 //	        with: { label: Dollar, table: quotes, op: latest, column: price }
 //
 //	table: quotes
+//	project: Finance          # optional; folder: Reports/Daily inside it
 //	columns:
 //	  - { name: coin, type: text }
 //	  - { name: price, type: number }
@@ -225,10 +226,15 @@ func ExportApp(a domain.App) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Table is a table file: the table and its columns. Applying it creates the
-// table or adds the columns it lacks; it never removes columns or rows.
+// Table is a table file: the table, where it sits and its columns. Applying
+// it creates the table or adds the columns it lacks; it never removes columns
+// or rows. Project (by name) and Folder (a path such as "Reports/Daily" in
+// that project) move an existing table there; left out, the table stays
+// where it is (a new one goes in no project).
 type Table struct {
 	Table   string        `yaml:"table" json:"name"`
+	Project string        `yaml:"project,omitempty" json:"-"`
+	Folder  string        `yaml:"folder,omitempty" json:"-"`
 	Columns []TableColumn `yaml:"columns" json:"columns"`
 }
 
@@ -249,7 +255,24 @@ func ParseTable(data []byte) (Table, error) {
 	if t.Table == "" {
 		return t, fmt.Errorf("table file: name the table with table:")
 	}
+	if t.Folder != "" && t.Project == "" {
+		return t, fmt.Errorf("table file: folder: needs the project: it is in")
+	}
 	return t, nil
+}
+
+// ExportTable writes a table file; ParseTable reads it back.
+func ExportTable(t Table) ([]byte, error) {
+	if t.Columns == nil {
+		t.Columns = []TableColumn{}
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(t); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // jsonSafe turns YAML maps (map[string]any already in yaml.v3, but nested
@@ -322,12 +345,17 @@ capi export --app quotes
 // TableReference explains table files.
 const TableReference = `Table files (capi apply -f table.yaml):
 
-  table: quotes                # lower_snake_case
+  table: quotes                # lower_snake_case, unique in the workspace
+  project: Finance             # optional: the project it belongs to (by name)
+  folder: Reports/Daily        # optional: a folder of that project (its path)
   columns:
     - { name: coin, type: text }
     - { name: price, type: number }
 
 Types: text, number, boolean, date, json. Every row also has id, created_at and
 updated_at. Applying creates the table or adds the columns it lacks; it never
-removes columns or rows.
+removes columns or rows. With project: (and folder:) an existing table is moved
+there; without them it stays where it is, and a new one is in no project.
+Workflows and apps find a table by its name, wherever it is. Export one with:
+capi export --kind table quotes
 `
