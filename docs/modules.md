@@ -160,7 +160,10 @@ stops after 5 minutes.
 These apply to declarative steps and scripts alike:
 
 - Requests go only to the module's `hosts`. Redirects elsewhere are refused.
-- Requests must use HTTPS. Plain HTTP is allowed only for `localhost` and `127.0.0.1`, while developing.
+- Requests must use HTTPS. Plain HTTP is allowed only for `localhost` and `127.0.0.1`, while developing
+  (and those addresses must be opened in `outbound.allow`).
+- Requests go through the outbound guard: loopback, link-local and private addresses are
+  refused unless the server's configuration opens them ([security.md](security.md#outbound-connections-ssrf-guard)).
 - Each request has 60 seconds and at most 8 MB of answer.
 - A module's id cannot be a prefix of capivaraflow's own steps (`http`, `table`, `docker`...).
 - Its step types are always `<module>.<type>`, so two modules never collide.

@@ -150,8 +150,9 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   19 MB each on purpose, so a flood of sign-ins cannot exhaust memory. Failed attempts on
   an existing account are in the audit log (`auth.login.failed`).
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
-  from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
-  else's header is ignored, so it cannot dodge rate limits or forge the audit log.
+  from a reverse proxy listed in `trusted_proxies`; anyone else's header is ignored, so it
+  cannot dodge rate limits or forge the audit log. Loopback is not trusted on its own: a
+  reverse proxy on the same machine must be listed (`trusted_proxies: [127.0.0.1, ::1]`).
 - **Changing the password** signs the account out everywhere else.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
@@ -183,10 +184,77 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 
-Known limits, by design: workflows and code steps of a member can reach whatever the
-server can reach on its network (it is an automation tool), and members with edit rights
-in a workspace run containers there. Give edit rights to people you trust, and keep
+Known limits, by design: workflows and code steps of a member can reach the internet (it
+is an automation tool), and members with edit rights in a workspace run containers there.
+The server's own addresses and its network are closed to them by the outbound guard
+below, unless the administrator opens them. Give edit rights to people you trust, and keep
 capivaraflow's port behind your firewall unless you mean to publish it.
+
+## Outbound connections (SSRF guard)
+
+Every connection that a workspace member, a workflow or the assistant can point at an
+address goes through one guarded dialer (`internal/netguard`). It checks the **resolved**
+address on the socket, at connect time, so a name that resolves to a refused address, a
+DNS answer that changes between two lookups and every redirect hop are all covered.
+
+| Destination | Default | Opened by |
+|---|---|---|
+| Loopback (127.0.0.0/8, ::1), unspecified (0.0.0.0/8, ::), link-local (169.254.0.0/16 with the cloud metadata address 169.254.169.254, fe80::/10), multicast and broadcast, also as IPv4-mapped IPv6 (::ffff:127.0.0.1) | refused | `outbound.allow` only |
+| Private ranges: 10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10 | refused | `outbound.allow_private: true` or `outbound.allow` |
+| Everything else (the internet) | allowed | |
+
+- `outbound.allow_private` (bool, default `false`): opens the private ranges, for servers
+  on the LAN (Jenkins, AWX, Docker hosts, SSH, databases, a model server).
+- `outbound.allow` (list, default `[]`): CIDR ranges, single addresses or host names that
+  are always allowed, whatever range they are in. A host name allows connections made to
+  it and to the addresses it resolves to. Entries that are none of these stop the server
+  from starting (`capi server config validate` reports them).
+
+```yaml
+outbound:
+  allow_private: false
+  allow: [127.0.0.1/32, 192.168.1.20, jenkins.lan]
+```
+
+What goes through the guard: the HTTP Request step (any host that is not the name of an
+application of the workspace, which still goes over the private network), the
+assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
+OpenAI-compatible, Ollama, NVIDIA, their base URLs and the pictures they return), text to
+speech, node modules' HTTP steps and module downloads, the integrations' own requests
+(Jenkins, AWX, chat services), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
+MongoDB and Redis connections, Docker host connections over `tcp://` and image pulls from
+registries. There is no exemption for the system workspace.
+
+Guarded clients ignore `HTTP_PROXY`/`HTTPS_PROXY`: a proxy would make the connection on
+capivaraflow's behalf, past the check. A refusal names the key that opens it, e.g.
+`outbound connection to localhost (127.0.0.1) is blocked: loopback addresses are refused
+(add it to outbound.allow in the server configuration to allow it)`.
+
+Not guarded, on purpose: what the server's own configuration names (`db.dsn`,
+`docker_host`, `acme.directory`, `update.*`, the DNS services of the DNS certificate),
+health checks and routes to the workspace's own applications (the private network), and
+a Docker host connection to a `unix://` socket, whose access is granted by the operating
+system's file permissions. The Codex CLI and OpenCode providers run as separate programs
+and make their own connections.
+
+### Upgrade note (2026-12)
+
+Servers that worked before may need one of these settings:
+
+- **A model server on this machine** (Ollama at `http://localhost:11434`, a provider on
+  loopback, `llm.ollama_base_url`): add its address, e.g.
+  `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
+  including those a workspace administrator adds in Settings and the ones from the
+  server's environment.
+- **Servers on the LAN** (Jenkins, AWX, SSH hosts, Docker hosts, databases, mail, a
+  registry, a model server): set `outbound.allow_private: true`, or list just those
+  addresses in `outbound.allow`.
+- **A reverse proxy on the same machine** in front of capivaraflow: add it to
+  `trusted_proxies` (`[127.0.0.1, ::1]`), or every visitor will appear with the proxy's
+  address (and share its rate limits). A server reached directly or only through a remote
+  proxy (such as a CDN whose ranges are listed) needs no change.
+- Servers that reach the internet only through an HTTP proxy: guarded clients no longer
+  use it.
 
 ## Automatic HTTPS for routes (ACME)
 

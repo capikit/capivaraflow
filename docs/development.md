@@ -49,7 +49,24 @@ add a key there and the example, `init` and `validate` follow. The repository's
 
 HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and capivaraflow serves HTTPS itself
 (TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
-without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`.
+without a restart. Behind a reverse proxy, leave them empty and set `secure_cookies`; a
+proxy on the same machine also goes in `trusted_proxies` (`[127.0.0.1, ::1]`).
+
+Outbound connections of workflows, the assistant and providers refuse loopback, link-local
+and private addresses ([security.md](security.md#outbound-connections-ssrf-guard)). On a
+development machine with a local model server or test services, open them in the
+configuration of that server only:
+
+```yaml
+outbound:
+  allow: [127.0.0.1/32, "::1"]   # Ollama on localhost, a local mock API
+  allow_private: true            # services on the LAN
+```
+
+In tests, the httptest servers listen on loopback: a package whose tests reach them
+through guarded clients calls `netguard.AllowLoopbackForTests()` from a `_test.go` file
+(see `internal/llm/outbound_test.go`), and a test of the refusals uses `netguard.Swap`.
+Production defaults are never changed for tests.
 
 Automatic HTTPS for routes (certificates from Let's Encrypt or another ACME CA for each
 route domain; see [architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)):
