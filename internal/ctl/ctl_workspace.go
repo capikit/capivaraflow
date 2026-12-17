@@ -1482,7 +1482,7 @@ with "capi server users". Belonging to a workspace is "capi workspace members".`
 	enable := patch("enable", "Switch a disabled account back on", "%s can sign in again.", map[string]any{"disabled": false})
 
 	signout := &cobra.Command{
-		Use: "signout EMAIL", Short: "End every session of an account (its API keys keep working)", Args: cobra.ExactArgs(1),
+		Use: "signout EMAIL", Short: "End every session of an account and revoke its API keys", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {

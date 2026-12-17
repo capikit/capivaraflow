@@ -394,6 +394,7 @@
 							/>
 						</Field.Field>
 					</div>
+					<Field.Description>{t('profile.password.keys')}</Field.Description>
 					<div><Button type="submit">{t('Save')}</Button></div>
 				</Field.Group>
 			</form>

@@ -233,3 +233,46 @@ func TestJobRunStopsOnlyThroughItsJob(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// "Sign out everywhere" ends the account's sessions and revokes its API
+// keys; a password change ends the other sessions but keeps the keys.
+func TestSignOutEverywhereRevokesKeys(t *testing.T) {
+	f := twoTenants(t)
+	me := f.server + "/api/v1/auth/me"
+	if code, _, _ := doReq(t, "GET", me, f.keyB, nil); code != http.StatusOK {
+		t.Fatalf("B's key before: %d", code)
+	}
+	bSession := f.session(t, f.userB.ID)
+	admin := map[string]string{"Cookie": sessionCookie + "=" + f.session(t, f.admin.ID)}
+	if code, body := send(t, "POST", f.server+"/api/v1/users/"+f.userB.ID+"/signout", "{}", admin); code != http.StatusNoContent {
+		t.Fatalf("sign out everywhere: %d %s", code, body)
+	}
+	if code, _, _ := doReq(t, "GET", me, f.keyB, nil); code != http.StatusUnauthorized {
+		t.Fatalf("B's key after sign out everywhere: %d, want 401", code)
+	}
+	if code, _ := send(t, "GET", me, "", map[string]string{"Cookie": sessionCookie + "=" + bSession}); code != http.StatusUnauthorized {
+		t.Fatalf("B's session after sign out everywhere: %d, want 401", code)
+	}
+	if code, _, _ := doReq(t, "GET", me, f.keyA, nil); code != http.StatusOK {
+		t.Fatalf("someone else's key: %d", code)
+	}
+
+	// A password change keeps the keys (the panel says so).
+	hash, err := auth.HashPassword("old password 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := f.userB
+	u.PasswordHash = hash
+	if err := f.st.UpdateUser(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	key := f.key(t, u.ID, "again")
+	cookie := map[string]string{"Cookie": sessionCookie + "=" + f.session(t, u.ID)}
+	if code, body := send(t, "PATCH", me, `{"currentPassword":"old password 1","newPassword":"new password 2"}`, cookie); code != http.StatusOK {
+		t.Fatalf("password change: %d %s", code, body)
+	}
+	if code, _, _ := doReq(t, "GET", me, key, nil); code != http.StatusOK {
+		t.Fatalf("key after a password change: %d, want 200", code)
+	}
+}

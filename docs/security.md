@@ -158,7 +158,14 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
   from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
   else's header is ignored, so it cannot dodge rate limits or forge the audit log.
-- **Changing the password** signs the account out everywhere else.
+- **Changing the password** signs the account out everywhere else. API keys keep
+  working (the profile form says so, next to the API keys to revoke).
+- **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,
+  `capi admin users signout`) ends every session of the account **and revokes all its
+  API keys**, in one transaction, so a stolen session or key (one minted through
+  terminal sign-in too) stops at once. The confirmation says the keys go too. If the
+  account holds the key of `data_dir/ctl.yaml`, that file works again after the next
+  start, which writes a new key.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
   a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
@@ -326,7 +333,8 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` an
 **Managing accounts.** Instance administrators see every account in Settings > Users
 (or `capi admin users`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
-the account's sessions), end its sessions, make or unmake an administrator, and
+the account's sessions), sign it out everywhere (its sessions end and its API keys are
+revoked), make or unmake an administrator, and
 **disable** an account: it cannot sign in and its sessions and API keys stop at once,
 while everything it owns stays and its workflows keep running; enabling brings it back.
 Nobody disables or demotes themselves, and the last active administrator cannot be

@@ -48,7 +48,7 @@ var reference = []endpoint{
 	{"System", "GET", "/users/{uid}", "signedIn", "an account (by id or e-mail) and the workspaces it belongs to (administrators)"},
 	{"System", "PATCH", "/users/{uid}", "signedIn", "change an account: name, email, disabled (it cannot sign in; its sessions and keys stop) and isAdmin (only a person signed in to the panel); a person, or an administrator's own key that is not read-only (administrators)"},
 	{"System", "POST", "/users/{uid}/password", "person", "give an account a new password and sign it out everywhere (administrators)"},
-	{"System", "POST", "/users/{uid}/signout", "signedIn", "end every session of an account; a person, or an administrator's own key that is not read-only (administrators)"},
+	{"System", "POST", "/users/{uid}/signout", "signedIn", "end every session of an account and revoke its API keys; a person, or an administrator's own key that is not read-only (administrators)"},
 	{"System", "GET", "/invites", "signedIn", "invites: single-use links that let a person create their own account (administrators)"},
 	{"System", "POST", "/invites", "person", "create an invite; the answer has its link, shown this once (administrators)"},
 	{"System", "DELETE", "/invites/{id}", "signedIn", "cancel an invite (administrators)"},

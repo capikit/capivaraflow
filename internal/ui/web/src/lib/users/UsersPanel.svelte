@@ -91,7 +91,12 @@
 		await patch(u, { disabled: on }, t(on ? 'users.disabled.done' : 'users.enabled.done'));
 	}
 	async function signOut(u: User) {
-		const ok = await confirmAction({ title: t('users.signout.title', { name: u.name }), body: t('users.signout.body'), action: t('users.signout') });
+		const ok = await confirmAction({
+			title: t('users.signout.title', { name: u.name }),
+			body: t('users.signout.body'),
+			action: t('users.signout'),
+			destructive: true
+		});
 		if (!ok) return;
 		try {
 			await api.post(`/users/${u.id}/signout`);
