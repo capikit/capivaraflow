@@ -34,7 +34,7 @@ var sections = []struct{ prefix, title string }{
 	{"containers", "Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up; files uploaded into volumes"},
 	{"exec", "Workflow executions"},
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
-	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
+	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys (made by hand or by MCP sign-in)"},
 	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow server restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
@@ -96,7 +96,7 @@ var Keys = []Key{
 	{Name: "llm.ollama_base_url", Default: "", Help: "e.g. http://localhost:11434 (loopback must then be in outbound.allow, e.g. [127.0.0.1/32])"},
 	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
 
-	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
+	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint and MCP sign-in; each agent needs an API key with the mcp scope, made in Settings or by signing in through the browser"},
 	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed; everyone else's is ignored. A proxy on this machine counts only when listed (127.0.0.1, ::1)"},
 	{Name: "legal.operator", Default: "", Help: "the person or company that runs this server and answers for its users' data"},
 	{Name: "legal.contact", Default: "", Help: "where users write about their data or the terms: an e-mail address or a page"},

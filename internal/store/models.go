@@ -47,6 +47,11 @@ type apiKeyRow struct {
 	ReadOnly      bool       `bun:",notnull,default:false"`
 	LastUsedAt    *time.Time `bun:",nullzero"`
 	CreatedAt     time.Time  `bun:",notnull"`
+	// Added by 20261217000001_mcp_oauth: a key bound to one workspace (empty:
+	// every workspace of its user), and when its secret stops working (nil:
+	// never). Keys minted by MCP sign-in have both.
+	WorkspaceID string     `bun:",nullzero,type:varchar(64)"`
+	ExpiresAt   *time.Time `bun:",nullzero"`
 }
 
 type workspaceRow struct {

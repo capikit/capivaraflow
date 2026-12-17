@@ -108,9 +108,9 @@ llm:
   # or NVIDIA_API_KEY (build.nvidia.com)
   nvidia_api_key: ""
 
-# MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys
+# MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys (made by hand or by MCP sign-in)
 mcp:
-  # serve the MCP endpoint; each agent still needs an API key with the mcp scope
+  # serve the MCP endpoint and MCP sign-in; each agent needs an API key with the mcp scope, made in Settings or by signing in through the browser
   enabled: true
   # browser origins allowed to call /mcp (empty: none; agents send no Origin)
   allowed_origins: []

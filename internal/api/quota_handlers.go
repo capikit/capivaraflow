@@ -52,6 +52,10 @@ func (s *Server) setQuota(w http.ResponseWriter, r *http.Request) {
 // are members. Anyone else gets the 404 of an unknown workspace.
 func (s *Server) quotaWorkspace(w http.ResponseWriter, r *http.Request, set bool) bool {
 	u := userFrom(r)
+	if !keyReaches(r, wsID(r)) {
+		writeError(w, http.StatusNotFound, "not_found", "workspace not found")
+		return false
+	}
 	if u.IsAdmin {
 		names, err := s.Store.WorkspaceNames(r.Context())
 		if err != nil {

@@ -64,7 +64,9 @@ var reference = []endpoint{
 	{"Account", "POST", "/cli-auth/poll", "public", "the terminal asks whether its code was authorized; once, it receives its new API key"},
 	{"Account", "GET", "/cli-auth/{code}", "person", "a terminal's waiting sign-in request, to show before answering"},
 	{"Account", "POST", "/cli-auth/{code}", "person", "authorize (a new API key for the chosen workspace) or refuse a terminal's sign-in"},
-	{"Account", "DELETE", "/api-keys/{id}", "person", "revoke an API key"},
+	{"Account", "GET", "/oauth/requests/{id}", "person", "an agent's waiting MCP sign-in request, to show on the consent page: {clientName (what the agent says it is, unverified), redirectUri, redirectHost, loopback, expiresAt}"},
+	{"Account", "POST", "/oauth/requests/{id}", "person", "allow {approve: true, workspace, readOnly} or refuse an agent's MCP sign-in; answers {status, redirect}, the address to send the browser back to the agent (with a single-use code, or error=access_denied). Never answered on its own"},
+	{"Account", "DELETE", "/api-keys/{id}", "person", "revoke an API key (a key of MCP sign-in: its refresh token stops working too)"},
 	{"Account", "POST", "/auth/login", "public", "sign in; sets the session cookie"},
 	{"Connections", "GET", "/oauth/callback", "public", "where an outside service sends the person back after they give a connection access (?state&code); single-use state, then a redirect to Connections"},
 	{"Account", "POST", "/auth/logout", "signedIn", "sign out"},
@@ -230,7 +232,7 @@ var reference = []endpoint{
 	{"Containers", "POST", "/workspaces/{ws}/images/pull", "edit", "pull an image {image}"},
 }
 
-const referenceIntro = `Base path: /api/v1. Send a session cookie (the panel) or an API key
+var referenceIntro = `Base path: /api/v1. Send a session cookie (the panel) or an API key
 as "Authorization: Bearer <key>". Bodies and answers are JSON. Workspace
 routes start with /workspaces/{ws}, where {ws} is the workspace id. Errors
 come as {"error": {"code": "invalid|not_found|conflict|forbidden|unauthorized|internal",
@@ -241,9 +243,34 @@ signed in to the panel; API keys are refused), or the workspace permission
 the route needs: view (every role), edit (editor, admin, owner),
 manageConnections and manageMembers (admin, owner), manageWorkspace (owner).
 
-Other entry points: /mcp (MCP for external agents; API keys with the mcp
-scope), /webhook/* and /webhook-test/* (workflow webhooks),
-/webhook-resume/{exec}/{token} (resume a waiting run).`
+Other entry points, outside /api/v1:` + entryPointsText()
+
+// entryPoint documents a route outside /api/v1. TestReferenceCoversRoutes
+// checks these too.
+type entryPoint struct{ Method, Path, Summary string }
+
+var entryPoints = []entryPoint{
+	{"POST", "/mcp", "MCP for external agents: API keys with the mcp scope, from Settings or from MCP sign-in; without one, 401 with WWW-Authenticate naming the metadata below"},
+	{"*", "/api/mcp/agent", "tools of the built-in assistant for the coding tools that power it; a token made for one turn"},
+	{"*", "/webhook/*", "workflow webhooks"},
+	{"*", "/webhook-test/*", "workflow webhooks of a draft being tested"},
+	{"*", "/webhook-resume/{exec}/{token}", "resume a waiting run"},
+	{"GET", "/.well-known/oauth-protected-resource", "MCP sign-in: protected resource metadata (RFC 9728) of /mcp"},
+	{"GET", "/.well-known/oauth-protected-resource/mcp", "the same, at the address made from /mcp"},
+	{"GET", "/.well-known/oauth-authorization-server", "MCP sign-in: authorization server metadata (RFC 8414)"},
+	{"*", "/.well-known/*", "anything else there: 404"},
+	{"POST", "/oauth/register", "MCP sign-in: an agent registers itself (RFC 7591; public clients, redirect to loopback http or https; rate-limited)"},
+	{"GET", "/oauth/authorize", "MCP sign-in: authorization request (code, PKCE S256, state, resource); sends the browser to the consent page"},
+	{"POST", "/oauth/token", "MCP sign-in: a code or refresh token for a key of the mcp scope (form-encoded)"},
+}
+
+func entryPointsText() string {
+	var b strings.Builder
+	for _, e := range entryPoints {
+		fmt.Fprintf(&b, "\n- %s %s: %s", e.Method, e.Path, e.Summary)
+	}
+	return b.String()
+}
 
 func (s *Server) apiReference(w http.ResponseWriter, r *http.Request) {
 	list := reference

@@ -203,14 +203,14 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	h := r.Header.Get("Authorization")
 	if !strings.HasPrefix(h, "Bearer ") {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="capivaraflow"`)
-		writeError(w, http.StatusUnauthorized, "unauthorized", "send an API key with the mcp scope: Authorization: Bearer <key>")
+		w.Header().Set("WWW-Authenticate", s.mcpChallenge(r, false))
+		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in (MCP authorization), or send an API key with the mcp scope: Authorization: Bearer <key>")
 		return
 	}
 	user, key, err := s.Store.APIKeyUser(r.Context(), auth.HashToken(strings.TrimPrefix(h, "Bearer ")))
 	if err != nil {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="capivaraflow", error="invalid_token"`)
-		writeError(w, http.StatusUnauthorized, "unauthorized", "unknown API key")
+		w.Header().Set("WWW-Authenticate", s.mcpChallenge(r, true))
+		writeError(w, http.StatusUnauthorized, "unauthorized", "unknown or expired API key")
 		return
 	}
 	if !key.Allows("mcp") {
