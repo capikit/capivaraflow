@@ -47,6 +47,8 @@ type Config struct {
 	ImageGCInterval time.Duration
 	// VolumeUploadMaxMB is the largest file one upload writes into a volume.
 	VolumeUploadMaxMB int
+	// BuildContextMaxMB caps an uploaded build context, sent and unpacked.
+	BuildContextMaxMB int
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
@@ -226,6 +228,7 @@ func Load(v *viper.Viper) *Config {
 		ImageGCLow:        v.GetInt("containers.image_gc_low"),
 		ImageGCInterval:   v.GetDuration("containers.image_gc_interval"),
 		VolumeUploadMaxMB: v.GetInt("containers.volume_upload_max_mb"),
+		BuildContextMaxMB: v.GetInt("containers.build_context_max_mb"),
 		AutoMigrate:       v.GetBool("auto_migrate"),
 		DefaultLLMModel:   v.GetString("llm.default_model"),
 		AnthropicAPIKey:   v.GetString("llm.anthropic_api_key"),

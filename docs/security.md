@@ -448,6 +448,10 @@ the step's *Logs* tab.
   attachments sent as `application/octet-stream` with `nosniff`, so a page a container
   wrote never runs in capivaraflow's origin. Uploads stop at
   `containers.volume_upload_max_mb`; writes and deletes are audited.
+- An uploaded build context (`capi infra images build`) stops at
+  `containers.build_context_max_mb` (1024 MB), both as sent and once unpacked, so a small
+  compressed archive cannot fill the disk; an imported image archive cannot unpack to
+  more than its own size.
 - The image is not trusted while its root is prepared: init still sees the server's
   files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
   target) is resolved inside the container's root (`rootDir`), and a mount goes through

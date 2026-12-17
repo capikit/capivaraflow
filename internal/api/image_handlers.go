@@ -172,8 +172,15 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
+	limit := s.Infra.BuildContextLimit()
+	// The context plus room for the form's other fields (Dockerfile, args).
+	r.Body = http.MaxBytesReader(w, r.Body, limit+8<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the build context is larger than %d MB (containers.build_context_max_mb)", limit>>20))
+			return
+		}
 		s.fail(w, r, domain.Invalid("context", "send a multipart form: "+err.Error()))
 		return
 	}
@@ -213,7 +220,11 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer os.RemoveAll(tmp)
-		if err := oci.ApplyDiff(tmp, f, "", false, nil); err != nil {
+		if err := oci.UnpackLimited(tmp, f, limit); err != nil {
+			if errors.Is(err, oci.ErrTooLarge) {
+				writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the build context unpacks to more than %d MB (containers.build_context_max_mb)", limit>>20))
+				return
+			}
 			s.fail(w, r, domain.Invalid("context", "the context is not a tar archive: "+err.Error()))
 			return
 		}

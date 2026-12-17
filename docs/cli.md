@@ -408,7 +408,7 @@ networks, with the login of `capi` and only through the REST API
 | `infra apps shell NAME [-- CMD...]` | a terminal in a running copy of the application (bash where the image has it, else sh): keys as typed, the window's size, the exit code; `-u USER`, `--copy CONTAINER`; audited, closed after 30 minutes idle (`GET /containers/{id}/shell`, a WebSocket) |
 | `infra images` | the images this workspace may use (administrators: all) |
 | `infra images pull IMAGE` | download an image |
-| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
+| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds. The context may weigh up to `containers.build_context_max_mb` (1024 MB), sent and unpacked |
 | `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
 | `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |

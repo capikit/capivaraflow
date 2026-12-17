@@ -81,6 +81,7 @@ var Keys = []Key{
 	{Name: "containers.image_gc_interval", Default: "5m", Help: "how often the disk is checked (it is also checked before each image download)", Kind: "duration"},
 
 	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB"},
+	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB"},
 
 	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
 	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},
