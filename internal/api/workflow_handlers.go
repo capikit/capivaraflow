@@ -367,7 +367,13 @@ func (s *Server) activate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) {
-	vs, err := s.Store.ListVersions(r.Context(), chi.URLParam(r, "id"))
+	// The workflow is loaded scoped to the workspace first: membership of {ws}
+	// says nothing about whether {id} belongs to it.
+	wf, ok := s.loadWorkflow(w, r)
+	if !ok {
+		return
+	}
+	vs, err := s.Store.ListVersions(r.Context(), wf.ID)
 	if err != nil {
 		s.fail(w, r, err)
 		return

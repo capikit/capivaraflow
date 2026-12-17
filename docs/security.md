@@ -286,6 +286,10 @@ server's addresses, so addresses are handed out without leaking who has what:
 - a route's address belongs to one workspace (`infra.Manager.routeFree`): another
   workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
   that contains or sits inside one already taken. The refusal does not say whose it is;
+- every route that names a thing by id (`/workflows/{id}/versions`, `/jobs/{jid}/runs/{run}`,
+  …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
+  belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
+  asks for another workspace's workflow versions and gets 404;
 - container code of different workspaces runs under the same system user and kernel
   (see *Execution safety*): fine between people who trust each other, not yet a
   boundary against a hostile tenant.
