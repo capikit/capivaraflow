@@ -720,10 +720,12 @@ func interactionAnswerCmd(verb string, approved bool) *cobra.Command {
 // messageText is what a message shows: its text, and a line per tool used.
 func messageText(m domain.Message) string {
 	var parts []struct {
-		Type   string `json:"type"`
-		Text   string `json:"text"`
-		Name   string `json:"name"`
-		Hidden bool   `json:"hidden"`
+		Type    string `json:"type"`
+		Text    string `json:"text"`
+		Name    string `json:"name"`
+		Hidden  bool   `json:"hidden"`
+		Content string `json:"content"`
+		IsError bool   `json:"isError"`
 	}
 	_ = json.Unmarshal(m.Parts, &parts)
 	var out []string
@@ -734,6 +736,12 @@ func messageText(m domain.Message) string {
 			out = append(out, strings.TrimSpace(p.Text))
 		case p.Type == "tool_call":
 			out = append(out, "  · "+p.Name)
+		case p.Type == "tool_result" && p.IsError:
+			msg := strings.Join(strings.Fields(p.Content), " ")
+			if len(msg) > 300 {
+				msg = msg[:300] + "…"
+			}
+			out = append(out, "  ✗ "+p.Name+" failed: "+msg)
 		case p.Type == "summary":
 			out = append(out, "[older messages summarised for the model]\n"+strings.TrimSpace(p.Text))
 		}
@@ -744,7 +752,11 @@ func messageText(m domain.Message) string {
 func printMessages(ms []domain.Message) {
 	for _, m := range ms {
 		if t := messageText(m); t != "" {
-			fmt.Printf("%s:\n%s\n\n", m.Role, t)
+			role := m.Role
+			if role == "user" && strings.HasPrefix(t, "  ✗ ") {
+				role = "tools" // a message of tool results only
+			}
+			fmt.Printf("%s:\n%s\n\n", role, t)
 		}
 	}
 }

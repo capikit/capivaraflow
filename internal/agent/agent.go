@@ -585,6 +585,7 @@ func (r *run) call(c llm.Part) (string, bool) {
 	if input == nil {
 		input = map[string]any{}
 	}
+	unwrapJSONText(r.tools(), c.Name, input)
 	h, ok := r.handlers()[c.Name]
 	if !ok {
 		return "unknown tool " + c.Name, true
@@ -601,6 +602,37 @@ func (r *run) call(c llm.Part) (string, bool) {
 		return fmt.Sprint(out), false
 	}
 	return truncate(string(b), 30000), false
+}
+
+// unwrapJSONText fixes a common slip of models: a list or object sent as JSON text
+// ("[{...}]" in quotes) where the tool's schema asks for an array or an object.
+func unwrapJSONText(tools []llm.Tool, name string, input map[string]any) {
+	var props map[string]any
+	for _, t := range tools {
+		if t.Name == name {
+			props, _ = t.Schema["properties"].(map[string]any)
+			break
+		}
+	}
+	for k, v := range input {
+		text, ok := v.(string)
+		if !ok {
+			continue
+		}
+		spec, _ := props[k].(map[string]any)
+		want, _ := spec["type"].(string)
+		text = strings.TrimSpace(text)
+		var decoded any
+		switch {
+		case want == "array" && strings.HasPrefix(text, "["):
+		case want == "object" && strings.HasPrefix(text, "{"):
+		default:
+			continue
+		}
+		if json.Unmarshal([]byte(text), &decoded) == nil {
+			input[k] = decoded
+		}
+	}
 }
 
 func truncate(s string, n int) string {
