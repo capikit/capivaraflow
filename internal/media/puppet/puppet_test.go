@@ -220,7 +220,7 @@ func TestTextShape(t *testing.T) {
 
 type noFiles struct{}
 
-func (noFiles) Drawing(string) (*Drawing, error)     { return nil, errUnknown("file") }
+func (noFiles) Drawing(string) (*Drawing, error)    { return nil, errUnknown("file") }
 func (noFiles) Picture(string) (image.Image, error) { return nil, errUnknown("file") }
 
 func testMovie(t *testing.T, scenes any) (*Movie, error) {
