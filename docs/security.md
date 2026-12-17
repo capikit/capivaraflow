@@ -110,7 +110,10 @@ useless for reading secrets without it, and restoring one needs the same key the
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
 administrators can list, make, download or delete them, and each action is audited
 (`instance.backup.*`). Keep a copy on another disk or machine (`backup.dir`), and keep
-the master key somewhere else.
+the master key somewhere else. The offline restore (`capi server restore`) writes every
+entry through an `os.Root` of the data directory or of each volume: links in the archive
+are recreated as they were (a volume's links point inside its container), but no entry is
+written through a link that leads outside those folders.
 
 ## Authentication
 
