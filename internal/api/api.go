@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"strings"
@@ -749,6 +750,15 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if r.Header.Get("Authorization") == "" && !jsonBody(r) {
+		// Without a key the caller may be a browser, and a page of another
+		// site can post a form (text/plain, urlencoded) or a typeless body
+		// with the visitor's cookies: on /auth/login that signs them in to
+		// the attacker's account (login CSRF). Only JSON is read, which a
+		// cross-site page cannot send without the browser asking first.
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send the body as JSON (Content-Type: application/json)")
+		return false
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(v); err != nil {
@@ -756,4 +766,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// jsonBody reports whether the request says its body is JSON
+// (application/json, with or without parameters such as charset).
+func jsonBody(r *http.Request) bool {
+	t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && t == "application/json"
 }

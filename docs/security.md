@@ -138,6 +138,12 @@ Authentication is in [`internal/auth`](../internal/auth):
   k3s.yaml: anyone who can read it acts as that administrator. It is `0600` in the
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
+- JSON bodies are read only when the request says `Content-Type: application/json`
+  (a `charset` parameter is fine), unless it carries an `Authorization` header (a key,
+  which a page of another site cannot send). Otherwise the answer is 415. Without this,
+  a page of another site could post a form to `/auth/login` with the visitor's browser
+  and sign them in to the attacker's account (login CSRF). Webhooks, hosted forms, file
+  uploads and CSV imports read their own body types and are not affected.
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `capi server users create`.
 

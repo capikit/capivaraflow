@@ -1072,4 +1072,6 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 | `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
 | everything else | the SPA |
 
-Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
+Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard), and a
+JSON body sent without an `Authorization` header must say `Content-Type: application/json`
+(415 otherwise; this stops login CSRF through cross-site form posts).
