@@ -720,8 +720,8 @@ func interactionAnswerCmd(verb string, approved bool) *cobra.Command {
 // messageText is what a message shows: its text, and a line per tool used.
 func messageText(m domain.Message) string {
 	var parts []struct {
-		Type   string `json:"type"`
-		Text   string `json:"text"`
+		Type    string `json:"type"`
+		Text    string `json:"text"`
 		Name    string `json:"name"`
 		Hidden  bool   `json:"hidden"`
 		Content string `json:"content"`
