@@ -34,6 +34,7 @@ var Kinds = []KindInfo{
 	{Kind: "ollama", Name: "Ollama", Access: AccessAPI, Key: "none", BaseURL: "optional", ModelHint: "llama3.3"},
 	{Kind: "openai_compat", Name: "OpenAI-compatible", Access: AccessAPI, Key: "optional", BaseURL: "required"},
 	{Kind: "codex", Name: "ChatGPT (Codex CLI)", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "codex"},
+	{Kind: "claudecode", Name: "Claude Code (CLI)", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "claude", ModelHint: "sonnet"},
 	{Kind: "opencode", Name: "OpenCode", Access: AccessCLI, Key: "none", BaseURL: "none", Binary: "opencode", ModelHint: "anthropic/claude-sonnet-5-5"},
 }
 

@@ -319,7 +319,7 @@ Not guarded, on purpose: what the server's own configuration names (`db.dsn`,
 `docker_host`, `acme.directory`, `update.*`, the DNS services of the DNS certificate),
 health checks and routes to the workspace's own applications (the private network), and
 a Docker host connection to a `unix://` socket, whose access is granted by the operating
-system's file permissions. The Codex CLI and OpenCode providers run as separate programs
+system's file permissions. The Codex CLI, Claude Code CLI and OpenCode providers run as separate programs
 and make their own connections.
 
 ### Upgrade note (2026-12)
@@ -618,11 +618,13 @@ the step's *Logs* tab.
 - Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.
-- Child processes (shell, Python, Codex CLI) never see capivaraflow secrets:
+- Child processes (shell, Python, Codex CLI, Claude Code CLI) never see capivaraflow secrets:
   - the master key variables are removed from the process environment right after
     the vault opens;
   - shell and Python run with `script.SafeEnv()`: PATH, HOME, locale and nothing else;
-    Python also gets the allow-listed variables.
+    Python also gets the allow-listed variables;
+  - the Claude Code CLI gets only `HOME`, `PATH`, locale, proxy and certificate
+    variables.
 - `$env` exposes only allow-listed environment variables.
 - Data from APIs, web pages and executions is treated as untrusted. The assistant's
   prompt says so, and tool results are never executed as instructions.

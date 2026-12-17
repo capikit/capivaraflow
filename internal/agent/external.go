@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,9 +15,9 @@ import (
 	"capivaraflow/internal/llm"
 )
 
-// External agents (the Codex and OpenCode CLIs) run their own loop and
-// reach the assistant's tools through a small MCP server (streamable HTTP,
-// JSON responses). Each turn gets a one-off bearer token bound to its run, so
+// External agents (the Codex, Claude Code and OpenCode CLIs) run their own
+// loop and reach the assistant's tools through a small MCP server (streamable
+// HTTP, JSON responses). Each turn gets a one-off bearer token bound to its run, so
 // the tools act only on that workflow and conversation, with the same mode
 // rules and approval prompts as the built-in loop.
 
@@ -209,7 +210,8 @@ func randID() string {
 	return hex.EncodeToString(b)
 }
 
-// external runs a turn on an agent with its own loop (Codex, OpenCode).
+// external runs a turn on an agent with its own loop (Codex, Claude Code,
+// OpenCode).
 func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error {
 	r.extKind = info.Kind
 	if r.a.mcpURL == "" {
@@ -250,7 +252,8 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 			_ = r.save("assistant", parts, info.Kind, model, llm.Usage{})
 		}
 	})
-	if err != nil && session != "" && r.ctx.Err() == nil && res.Text == "" && strings.Contains(err.Error(), "thread") {
+	if err != nil && session != "" && r.ctx.Err() == nil && res.Text == "" &&
+		(errors.Is(err, llm.ErrSessionNotFound) || strings.Contains(err.Error(), "thread")) {
 		// The saved session is gone (e.g. another machine): start over with the transcript.
 		_, prompt = externalPrompt("", hist)
 		res, err = ext.Turn(r.ctx, llm.ExternalTurn{Instructions: instructions, Prompt: prompt,

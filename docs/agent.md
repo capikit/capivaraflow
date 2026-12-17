@@ -97,7 +97,8 @@ never sent to models. The UI shows it as a collapsible block.
 needs a key or a base URL, a model hint, and its **access**:
 - `api`: official HTTP APIs (Anthropic, OpenAI, NVIDIA, Ollama, OpenAI-compatible) that
   need only a key or a server address;
-- `cli`: coding tools installed on the server that capivaraflow adapts (Codex CLI, OpenCode),
+- `cli`: coding tools installed on the server that capivaraflow adapts (Codex CLI, Claude Code
+  CLI, OpenCode),
   with their own login, plan and agent loop.
 
 `GET /api/v1/provider-kinds` returns the catalog, with `installed` for CLI kinds
@@ -152,7 +153,7 @@ from the server for llama.cpp and Ollama, and is a safe value for cloud provider
 On request: the "Summarize conversation" menu item, `capi assistant compact WORKFLOW
 [--focus TEXT]` or `POST /conversation/compact {focus, providerId, model}`. This
 summarises whatever the size, with an optional focus on what to keep in detail. External
-agents (Codex, OpenCode) keep their own conversation and are not summarised.
+agents (Codex, Claude Code, OpenCode) keep their own conversation and are not summarised.
 
 ## When the provider fails (retries)
 
@@ -219,7 +220,7 @@ silent) and has sent nothing yet. Context windows are read for the first.
 OpenAI-compatible providers get no reasoning field unless the user picks a level. So
 models that cannot reason never receive a field they would reject.
 
-## External agents (Codex CLI, OpenCode)
+## External agents (Codex CLI, Claude Code CLI, OpenCode)
 
 Providers implementing `llm.ExternalAgent` run their own loop. capivaraflow uses this to work
 with a ChatGPT plan through the official Codex CLI (`codex exec --json`), and the flow
@@ -240,9 +241,47 @@ instructions (so resumed sessions find it again):
 - `permissions`: deny `*`, then allow `capivaraflow_*`, so only capivaraflow's MCP tools run;
 - the `capivaraflow` remote MCP server with `Authorization: Bearer {env:CAPIVARAFLOW_MCP_TOKEN}`.
 
+Claude Code (`llm/claudecode.go`, kind `claudecode`) uses a Claude plan through the
+official CLI, with the prompt on stdin (never on the command line):
+
+```
+claude -p --output-format stream-json --verbose --include-partial-messages
+  --tools "" --restricted --strict-mcp-config --setting-sources ""
+  --disable-slash-commands --no-chrome --permission-mode dontAsk --permission-prompts none
+  --mcp-config RUN/mcp.json --allowedTools mcp__capivaraflow
+  --system-prompt-file RUN/system.md
+  (--session-id NEW-UUID | --resume SESSION) [--model MODEL]
+```
+
+- `--tools ""` removes every built-in tool (shell, files, web, subagents) and
+  `--restricted` keeps it so; `--strict-mcp-config` loads only the MCP server capivaraflow
+  writes, and `--setting-sources ""` ignores the settings files (hooks, plugins) of the
+  user it runs as. With `dontAsk` and no prompts, any tool other than
+  `mcp__capivaraflow__*` is refused.
+- `RUN` is a private temporary directory (0700, files 0600) made for the turn and
+  removed after it. `mcp.json` holds the MCP URL and the turn's bearer token in an
+  `Authorization` header; `system.md` holds capivaraflow's prompt (it replaces Claude
+  Code's own).
+- The process runs in an empty temporary directory with an allow-listed environment
+  (`HOME`, `PATH`, locale, proxies and certificates, `CLAUDE_CONFIG_DIR`): no
+  `CAPIVARAFLOW_*` variable or API key reaches it.
+- capivaraflow picks the session id of a new conversation itself (`--session-id`) and
+  stores it as a `session` part like Codex's thread id; later turns pass `--resume`.
+  When the CLI no longer has it (`llm.ErrSessionNotFound`), the turn starts a new
+  session with the transcript, as for Codex.
+- Text arrives as deltas (`--include-partial-messages`); plain completions stream them,
+  and are given at most 10 minutes.
+- Failures become `llm.CLIError` with a problem the screen explains: not signed in
+  (`auth`: run `claude` once on the server, as the user capivaraflow runs as, and sign
+  in), usage limit of the plan (`quota`), rate limit, overload, unknown model and a
+  timeout (`silent`). A missing CLI says so in plain words.
+- Models are the CLI's aliases (`sonnet`, `opus`, `haiku`, `fable`) or any full model
+  name. The base URL field, as for Codex, may name the `claude` program when it is not
+  on the server's `PATH`.
+
 Inside workflows, these providers serve plain completions only: the `ai.agent` step
 (tool calls to other workflows and web requests) needs an API provider, and says so
-when given Codex or OpenCode.
+when given Codex, Claude Code or OpenCode.
 
 OpenCode resolves its project from `$PWD`, so the adapter sets it. Models are
 `provider/model` as `opencode models` lists them, using the logins of the user capivaraflow
