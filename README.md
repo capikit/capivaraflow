@@ -89,7 +89,9 @@ capi server service logs -f
 sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
-New versions show up in Settings for the administrator, who approves the update. A backup is taken first, and if the new version does not start the previous one comes back.
+New versions show up in Settings for the administrator, who approves the update, or lets the server install them by itself on a schedule (every day, on chosen days, weekly…). A backup is taken first, and if the new version does not start the previous one comes back.
+
+A server started by a regular user (`capi server start`, no service) keeps everything in `~/.capivaraflow` instead; `--data-dir` or `CAPIVARAFLOW_DATA_DIR` choose another folder.
 
 #### From source
 
@@ -242,7 +244,9 @@ capi server service logs -f
 sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
-Novas versões aparecem em Configurações para o administrador, que aprova a atualização. Um backup é feito antes, e se a versão nova não subir a anterior volta.
+Novas versões aparecem em Configurações para o administrador, que aprova a atualização, ou deixa o servidor instalá-las sozinho num horário (todo dia, em dias escolhidos, toda semana…). Um backup é feito antes, e se a versão nova não subir a anterior volta.
+
+Um servidor iniciado por um usuário comum (`capi server start`, sem serviço) guarda tudo em `~/.capivaraflow`; `--data-dir` ou `CAPIVARAFLOW_DATA_DIR` escolhem outra pasta.
 
 #### A partir do código
 
@@ -396,7 +400,9 @@ capi server service logs -f
 sudo capi server service uninstall          # --purge also deletes data, settings and the key
 ```
 
-Las versiones nuevas aparecen en Configuración para el administrador, que aprueba la actualización. Antes se hace una copia de seguridad, y si la versión nueva no arranca vuelve la anterior.
+Las versiones nuevas aparecen en Configuración para el administrador, que aprueba la actualización, o deja que el servidor las instale solo en un horario (cada día, en días elegidos, cada semana…). Antes se hace una copia de seguridad, y si la versión nueva no arranca vuelve la anterior.
+
+Un servidor iniciado por un usuario normal (`capi server start`, sin servicio) guarda todo en `~/.capivaraflow`; `--data-dir` o `CAPIVARAFLOW_DATA_DIR` eligen otra carpeta.
 
 #### Desde el código
 

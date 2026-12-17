@@ -395,7 +395,8 @@ system as the actor.
 Nobody commits to `main`. The path of a change:
 
 1. A branch off `main` (`feat/...`, `fix/...`, `chore/...`), in small Conventional Commits.
-2. A pull request: CI runs on it.
+2. A pull request: CI runs on it. It updates the docs that describe what it changes
+   (README in its three languages, `AGENTS.md`, `docs/`, the example config).
 3. A try on a development server (a scratch data directory, a throwaway master key).
 4. A merge into `main` when the block is done, **without** raising `VERSION`: nothing is
    published, and the work waits in `main` for the next release.
