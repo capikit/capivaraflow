@@ -29,7 +29,7 @@ import (
 // resourceGroups are the noun groups added to `capi`.
 func resourceGroups() []*cobra.Command {
 	return []*cobra.Command{
-		workflowsCmd(), executionsCmd(), interactionsCmd(), waitsCmd(), assistantCmd(),
+		workflowsCmd(), executionsCmd(), interactionsCmd(), waitsCmd(), assistantCmd(), roomsCmd(),
 		tablesCmd(), lowCodeAppsCmd(),
 		projectsCmd(), foldersCmd(),
 		connectionsCmd(), providersCmd(),
