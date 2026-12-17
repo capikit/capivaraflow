@@ -77,6 +77,7 @@ reinstall with deploy/install.sh.`,
 		},
 	}
 	var output string
+	var all bool
 	list := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
@@ -92,10 +93,11 @@ reinstall with deploy/install.sh.`,
 			if output != "json" && output != "yaml" {
 				fmt.Fprintf(os.Stderr, "Releases for this machine's capi, which is %s:\n", su.current)
 			}
-			return ctl.PrintReleases(output, ctl.ReleaseRows(releases, su.current))
+			return ctl.ListReleases(output, ctl.ReleaseRows(releases, su.current), all)
 		},
 	}
 	list.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
+	list.Flags().BoolVar(&all, "all", false, "list every release, not only the newer ones, the installed one and the "+fmt.Sprint(ctl.OlderShown)+" before it")
 	cmd.AddCommand(list)
 	return cmd
 }

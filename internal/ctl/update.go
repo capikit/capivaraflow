@@ -164,6 +164,44 @@ func ReleaseRows(list []update.Release, current string) []releaseRow {
 	return rows
 }
 
+// OlderShown is how many releases older than the installed one a list shows
+// unless --all is given: the newer ones and the installed one always show.
+const OlderShown = 3
+
+// ShortReleases keeps the newer releases, the installed one and the OlderShown
+// newest of the rest (rows come newest first), and says how many it left out.
+func ShortReleases(rows []releaseRow) ([]releaseRow, int) {
+	out, older, hidden := []releaseRow{}, 0, 0
+	for _, r := range rows {
+		if r.Newer || r.Current {
+			out = append(out, r)
+			continue
+		}
+		if older < OlderShown {
+			out = append(out, r)
+			older++
+			continue
+		}
+		hidden++
+	}
+	return out, hidden
+}
+
+// ListReleases prints rows: a table cut short unless all, JSON/YAML whole.
+func ListReleases(output string, rows []releaseRow, all bool) error {
+	hidden := 0
+	if !all && output != "json" && output != "yaml" {
+		rows, hidden = ShortReleases(rows)
+	}
+	if err := PrintReleases(output, rows); err != nil {
+		return err
+	}
+	if hidden > 0 {
+		fmt.Fprintf(stderr, "… and %d older releases (--all lists them)\n", hidden)
+	}
+	return nil
+}
+
 // PrintReleases prints release rows as a table (or JSON/YAML).
 func PrintReleases(output string, rows []releaseRow) error {
 	return render(output, rows, func(t *table) {
@@ -406,6 +444,7 @@ func autoUpdate(ctx context.Context, c *Client, value, days string) error {
 // updateListCmd lists the releases the server of the current context can install.
 func updateListCmd() *cobra.Command {
 	var output string
+	var all bool
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
@@ -426,9 +465,10 @@ func updateListCmd() *cobra.Command {
 			if !quiet {
 				fmt.Fprintf(stderr, "Releases for %s (%s), which runs %s:\n", c.Context, c.Server, rl.Current)
 			}
-			return PrintReleases(output, ReleaseRows(rl.Releases, rl.Current))
+			return ListReleases(output, ReleaseRows(rl.Releases, rl.Current), all)
 		},
 	}
 	outputFlag(cmd, &output)
+	cmd.Flags().BoolVar(&all, "all", false, "list every release, not only the newer ones, the installed one and the "+fmt.Sprint(OlderShown)+" before it")
 	return cmd
 }

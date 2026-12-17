@@ -53,8 +53,14 @@ is an integration reached through a Docker host connection. The vision and how e
   the people using it is done and tested. **The merge is the release**: when the `VERSION`
   file on `main` holds a version not yet published, CI publishes it. Raise `VERSION` in
   the branch that completes a release; a merge that leaves it alone publishes nothing.
-  Group changes: several small commits, few releases (production restarts on each
-  update). Production is updated only from a published release.
+  Production is updated only from a published release.
+- **Few releases, each with a batch of changes.** Production restarts on every update and
+  every release is one more version for people to follow, so pull requests are merged into
+  `main` **without** raising `VERSION`, and the work piles up there, tested. A release is
+  its own small pull request that only raises `VERSION`, made when a batch is worth it:
+  about **once a week at most**, or when the owner asks for one. The only exception is an
+  urgent security fix, which may be released alone at once. Say in each pull request that
+  it is "unreleased"; say in the release pull request what the batch brings, in plain words.
 
 - **Every change is reviewed for security before its pull request**, following
   [docs/security-review.md](docs/security-review.md): the code (authorization scoped to the
@@ -129,7 +135,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen) ./dist/capivaraflow server start` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
-| Publish a release | raise `VERSION` in the branch and merge it into `main`; `.github/workflows/release.yml` builds and publishes it |
+| Publish a release | a pull request that only raises `VERSION` (about once a week, or a security fix), merged into `main`; `.github/workflows/release.yml` builds and publishes it |
 
 The frontend uses **bun**. Before committing, run at least `go test ./...` and
 `bun run check` when the UI changed.
