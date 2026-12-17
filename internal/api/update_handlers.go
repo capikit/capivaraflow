@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/update"
 )
 
 // updateStatus tells instance administrators whether a newer release exists.
@@ -39,20 +41,78 @@ func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	// A copy of everything first: a release may change the database, and the
 	// backup is the way back to the data as it was.
-	backupName := ""
-	if s.Backups != nil && s.Updates.CanRequest(in.Version) == nil {
-		info, err := s.Backups.Create(r.Context(), "update")
-		if err != nil {
-			s.fail(w, r, domain.Invalid("version", "the backup before updating failed, so nothing was installed: "+err.Error()))
-			return
-		}
-		backupName = info.Name
-	}
-	if err := s.Updates.Request(in.Version); err != nil {
+	backupName, err := s.Updates.RequestWithBackup(r.Context(), in.Version, s.backupBeforeUpdate())
+	if err != nil {
 		s.fail(w, r, domain.Invalid("version", err.Error()))
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "instance.update", Target: in.Version, TargetName: in.Version,
 		Details: map[string]any{"from": s.Version, "backup": backupName}})
 	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version, "backup": backupName})
+}
+
+// backupBeforeUpdate makes the copy taken before an update (nil: backups are
+// not available here).
+func (s *Server) backupBeforeUpdate() func(context.Context) (string, error) {
+	if s.Backups == nil {
+		return nil
+	}
+	return func(ctx context.Context) (string, error) {
+		info, err := s.Backups.Create(ctx, "update")
+		return info.Name, err
+	}
+}
+
+// autoUpdateStatus says whether the server installs new releases on its own,
+// at what time, when it looks next and how its last attempt ended.
+func (s *Server) autoUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		return
+	}
+	if s.AutoUpdate == nil {
+		writeJSON(w, http.StatusOK, update.AutoStatus{AutoSettings: update.AutoSettings{Mode: update.ModeNotify, At: update.DefaultAutoAt},
+			Source: "config", Unavailable: "checks-off"})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.AutoUpdate.Status(r.Context()))
+}
+
+// saveAutoUpdate chooses between only notifying and installing new releases
+// automatically at a time of day {mode: notify|auto, at: HH:MM}.
+func (s *Server) saveAutoUpdate(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators manage updates")
+		return
+	}
+	var in update.AutoSettings
+	if !decode(w, r, &in) {
+		return
+	}
+	in = in.Normalize()
+	if _, _, err := update.ParseHHMM(in.At); err != nil {
+		s.fail(w, r, domain.Invalid("at", err.Error()))
+		return
+	}
+	if err := in.Validate(); err != nil {
+		s.fail(w, r, domain.Invalid("mode", err.Error()))
+		return
+	}
+	if s.AutoUpdate == nil {
+		s.fail(w, r, domain.Invalid("mode", "update checks are turned off on this server (update.check)"))
+		return
+	}
+	if in.Mode == update.ModeAuto && !s.AutoUpdate.Status(r.Context()).Available {
+		s.fail(w, r, domain.Invalid("mode", "this server was not installed as a service, so it cannot update itself"))
+		return
+	}
+	before, _ := s.AutoUpdate.Settings(r.Context())
+	set, err := s.AutoUpdate.Configure(r.Context(), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "instance.update.settings", Target: set.Mode, TargetName: set.Mode,
+		Details: map[string]any{"mode": set.Mode, "at": set.At, "previousMode": before.Mode, "previousAt": before.At}})
+	writeJSON(w, http.StatusOK, s.AutoUpdate.Status(r.Context()))
 }
