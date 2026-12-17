@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import { reveal } from '#lib/motion.js';
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
@@ -230,6 +231,7 @@
 						<ul class="divide-y rounded-xl border bg-card">
 							{#each g.items as p (p.id)}
 								<li class="flex items-center gap-3 px-4 py-3">
+									<ProviderIcon kind={p.kind} class="size-5" />
 									<div class="min-w-0 flex-1">
 										<div class="flex items-center gap-2 text-sm font-medium">
 											<span class="truncate">{p.name}</span>

@@ -2,6 +2,8 @@
 	// The body of a room: who is in it, its decisions and tasks, the
 	// messages and the composer. The Rooms page and the workflow editor's
 	// panel both show it; they load the room (RoomState) and give the title.
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
+	import { providerKind } from '#lib/provider-kind.js';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import {
@@ -171,7 +173,7 @@
 						{#each rs.participants as p (p.id)}
 							<Tip text={p.model || t('Agent')}>
 								{#snippet trigger(tip)}<Badge {...tip} variant="outline" class="max-w-full">
-										<Bot class="text-agent" />@{p.name}
+										<ProviderIcon kind={providerKind(p.providerId)} />@{p.name}
 									</Badge>{/snippet}
 							</Tip>
 						{:else}
@@ -197,7 +199,7 @@
 				<div class="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
 					{#each rs.participants as p (p.id)}
 						<Badge variant="outline" class="max-w-full">
-							<Bot class="text-agent" />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
+							<ProviderIcon kind={providerKind(p.providerId)} />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
 									· {p.model}
 								</span>{/if}
 						</Badge>

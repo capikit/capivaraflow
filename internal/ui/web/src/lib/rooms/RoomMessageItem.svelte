@@ -1,9 +1,9 @@
 <script lang="ts">
 	// One line of a room: who wrote it (a person, or an agent with its model
 	// and state), the text, what it replies to, and what can be done with it.
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import {
-		Bot,
 		Copy,
 		Reply,
 		Pin,
@@ -99,7 +99,7 @@
 			)}
 			aria-hidden="true"
 		>
-			{#if agent}<Bot class="size-3.5" />{:else}{initials}{/if}
+			{#if agent}<ProviderIcon kind={m.provider} class="size-3.5" />{:else}{initials}{/if}
 		</span>
 		<div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
 			<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px]">
