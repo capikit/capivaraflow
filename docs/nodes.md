@@ -22,11 +22,29 @@ type Node interface {
 | `Kind` | `trigger`, `action` or `logic` |
 | `Risk` | `read`, `write` or `destructive`. Drives approvals (see [agent.md](agent.md)). Be honest: anything that changes external state is at least `write` |
 | `RiskBy` | refines `Risk` by a parameter value (`operation`: list is read, remove destructive). `Risk` stays the highest level; `nodes.RiskFor` gives one node's level |
-| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` renders a password field |
+| `Params` | `ParamSpec` list. Code parameters set `Language`, or `LanguageFrom` (a sibling parameter that chooses the language) plus `LanguageDefaults` (starter code per language). Types: `string`, `number`, `boolean`, `options`, `json`, `code`, `collection`, `keyvalue`, `workflow` (a picker of the workspace's workflows). `ShowIf` hides fields conditionally, and `Secret` marks a parameter that holds a secret (see below) |
 | `Inputs`, `Outputs`, `DynamicOutputs` | port names; `main` is the default |
 | `BranchOutputs` | outputs whose steps run *inside* the step, through `nodes.Flow.RunBranch` (a loop's body), instead of after it |
 | `Credentials` | accepted connection types |
 | `AgentHints` | usage notes and examples **for the model only**; write them carefully, since small models depend on them |
+
+### Secret parameters
+
+A parameter that holds a secret typed in the step itself (a webhook's shared secret, a
+signing key) sets `Secret: true` in its `ParamSpec` (or `secret: true` in a module's
+`module.yaml`). The rule is generic, so nothing else is needed:
+
+- the editor shows it as a password field, and once saved as *Set* with *Change* and a
+  clear button, never with its value;
+- every read path (API, YAML export, MCP, the assistant, live events, execution history)
+  shows `nodes.SecretPlaceholder` (`••••••••`) when it is set;
+- a write that sends the mark back keeps the stored value, a new value replaces it and an
+  empty one clears it; the mark on a new or copied step is refused.
+
+Only top-level parameters are hidden (a test refuses `Secret` inside a collection's
+`Fields`). Credentials for an outside service belong in a connection type instead; keep
+an inline secret parameter for values the workflow itself defines, and say in its
+description that a connection is safer when one exists.
 
 ## Check runs
 

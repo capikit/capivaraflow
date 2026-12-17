@@ -2,18 +2,22 @@ package manifest
 
 import (
 	"bytes"
-	"capivaraflow/internal/build"
 	"fmt"
+	"strings"
+
+	"capivaraflow/internal/build"
 
 	"go.yaml.in/yaml/v3"
 
 	"capivaraflow/internal/domain"
 )
 
-// Infrastructure files: an application, a route or a job. Like the other
-// files, the first key names the kind and the resource:
+// Infrastructure files: an application, a route, a job or an image. Like
+// the other files, the first key names the kind and the resource; project:
+// (by name) is where it belongs:
 //
 //	application: web
+//	project: Web shop
 //	image: nginx:1.27-alpine
 //	replicas: 2
 //	ports: [{ target: 80 }]
@@ -29,6 +33,7 @@ import (
 // Application is an application file.
 type Application struct {
 	Application string              `yaml:"application"`
+	Project     string              `yaml:"project,omitempty"`
 	Image       string              `yaml:"image"`
 	Registry    string              `yaml:"registry,omitempty"`
 	Command     []string            `yaml:"command,omitempty"`
@@ -138,6 +143,7 @@ type Volume struct {
 // RouteFile is a route file.
 type RouteFile struct {
 	Route     string      `yaml:"route"`
+	Project   string      `yaml:"project,omitempty"`
 	Host      string      `yaml:"host,omitempty"`
 	Path      string      `yaml:"path,omitempty"`
 	To        RouteTarget `yaml:"to"`
@@ -158,6 +164,7 @@ type RouteTarget struct {
 // JobFile is a job file.
 type JobFile struct {
 	Job      string              `yaml:"job"`
+	Project  string              `yaml:"project,omitempty"`
 	Image    string              `yaml:"image"`
 	Registry string              `yaml:"registry,omitempty"`
 	Command  []string            `yaml:"command,omitempty"`
@@ -357,6 +364,7 @@ func ExportJob(j domain.Job) ([]byte, error) {
 // ImageFile is an image capivaraflow builds.
 type ImageFile struct {
 	Image      string            `yaml:"image"`
+	Project    string            `yaml:"project,omitempty"`
 	Recipe     *build.Recipe     `yaml:"recipe,omitempty"`
 	Dockerfile string            `yaml:"dockerfile,omitempty"`
 	Context    *ContextFile      `yaml:"context,omitempty"`
@@ -424,6 +432,15 @@ Applications, routes and jobs can be kept as YAML files and applied with
 "capi apply -f FILE" (also the MCP apply tool). Applying the same file
 again changes nothing; a changed file updates the resource in place. The first
 key names the kind and the resource (lowercase letters, digits and dashes).
+
+Every file can say which project the resource belongs to:
+
+  project: Web shop               # optional, by name; export writes it back
+
+Without project: an existing resource stays where it is and a new one is in no
+project. Names are unique in the workspace whatever the project, so a move
+changes nothing that reaches a resource by its name (networks, routes, volume
+mounts, steps).
 
 APPLICATION: a service capivaraflow keeps running (restarts, rolling updates)
 
@@ -626,9 +643,45 @@ IMAGE: an image capivaraflow builds, used by applications and jobs as local/NAME
   start at once and need no network to install anything.
 `
 
+// FileProject is the project an app or infrastructure file names (project:, by
+// name), or "" when it names none.
+func FileProject(data []byte) string {
+	var top struct {
+		Project string `yaml:"project"`
+	}
+	if yaml.Unmarshal(data, &top) != nil {
+		return ""
+	}
+	return strings.TrimSpace(top.Project)
+}
+
+// WithProject writes project: NAME into an exported infrastructure file,
+// right under its first line (the kind and name); "" leaves it as it is.
+func WithProject(data []byte, project string) []byte {
+	if project == "" {
+		return data
+	}
+	line, err := yaml.Marshal(map[string]string{"project": project})
+	if err != nil {
+		return data
+	}
+	first, rest, _ := bytes.Cut(data, []byte("\n"))
+	out := append(append(append([]byte{}, first...), '\n'), line...)
+	return append(out, rest...)
+}
+
 // NormalizeInfra parses an application, route or job file and writes it
-// back the way Export does, so two files can be compared line by line.
+// back the way Export does, so two files can be compared line by line. The
+// project it names is kept.
 func NormalizeInfra(data []byte) ([]byte, error) {
+	out, err := normalizeInfra(data)
+	if err != nil {
+		return nil, err
+	}
+	return WithProject(out, FileProject(data)), nil
+}
+
+func normalizeInfra(data []byte) ([]byte, error) {
 	kind, err := Kind(data)
 	if err != nil {
 		return nil, err

@@ -11,6 +11,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/oauthconn"
 )
 
@@ -102,7 +103,7 @@ func (s *Server) getCredential(w http.ResponseWriter, r *http.Request) {
 			}
 			if secret[k] {
 				if toString(v) != "" {
-					public[k] = "••••••••"
+					public[k] = nodes.SecretPlaceholder
 				}
 				continue
 			}
@@ -142,7 +143,7 @@ func (s *Server) updateCredential(w http.ResponseWriter, r *http.Request) {
 		cur := map[string]any{}
 		_ = s.Vault.DecryptJSON(r.Context(), c.WorkspaceID, c.Data, &cur)
 		for k, v := range in.Data {
-			if toString(v) == "••••••••" || strings.HasPrefix(k, "_") {
+			if toString(v) == nodes.SecretPlaceholder || strings.HasPrefix(k, "_") {
 				continue // unchanged secret; and what the server keeps is not for a caller to set
 			}
 			cur[k] = v

@@ -15,6 +15,10 @@ export interface GraphNote {
 	/** Ids of the steps the note frames; the automatic layout fits it around them. */
 	around?: string[];
 }
+/** What the server shows instead of a secret's value (a step's secret
+ * parameter, a connection's secret field). Sending it back keeps the value. */
+export const SECRET_MARK = '••••••••';
+
 export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'gray'] as const;
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; notes?: GraphNote[] }
 export interface Workflow {
@@ -114,9 +118,14 @@ export type AgentMode = 'plan' | 'ask' | 'auto';
 export interface ServerEvent { type: string; data: any; at: string }
 
 export interface Project { id: string; workspaceId: string; name: string; description: string; createdAt: string; updatedAt: string }
-export interface ProjectSummary extends Project { workflows: number; folders: number }
+/** A project with what it holds; infra counts applications, routes, jobs, volumes and images together. */
+export interface ProjectSummary extends Project {
+	workflows: number; folders: number; tables: number; apps: number; infra: number;
+	applications: number; routes: number; jobs: number; volumes: number; images: number;
+}
 export interface Folder { id: string; projectId: string; parentId: string; name: string; createdAt: string }
-export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[] }
+export interface ProjectCounts { workflows: number; tables: number; apps: number; infra: number; applications: number; routes: number; jobs: number; volumes: number; images: number }
+export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[]; counts?: ProjectCounts }
 export interface LogLine { time: string; message: string }
 export interface AuditEvent {
 	id: string; workspaceId: string; projectId?: string; workflowId?: string; executionId?: string;
@@ -199,7 +208,7 @@ export interface JobRun {
 	attempt?: number; attempts?: number; retryOf?: string; retryAt?: string;
 }
 export interface JobView extends Job { running: number; nextRun?: string; lastRun?: JobRun }
-export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }
+export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[]; projectId: string }
 export interface VolumeEntry { name: string; dir: boolean; size: number; modTime: string }
 export interface ContainerInfo {
 	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;

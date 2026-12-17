@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		FolderInput,
 		ExternalLink,
 		Lock,
 		LockOpen,
@@ -23,6 +24,9 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { byProject, newProjectId } from '#lib/workspace/scope.svelte.js';
 	import { remove } from './actions.js';
 	import { routeFromForm, routeSpecs, routeToForm, type Values } from './resources.js';
 
@@ -46,8 +50,12 @@
 		values: {}
 	});
 	function edit(r?: Route) {
-		form = { open: true, editing: r, values: routeToForm(r, projects[0]?.value) };
+		form = { open: true, editing: r, values: routeToForm(r, newProjectId()) };
 	}
+	// The routes of the project chosen for the panel, by project.
+	const groups = $derived(byProject(routes ?? [], (x) => x.projectId));
+	let moving = $state<Route | null>(null);
+	let moveOpen = $state(false);
 	async function save(v: Values) {
 		const body = routeFromForm(v, form.editing);
 		if (form.editing) await api.put(wsPath(`/routes/${form.editing.id}`), body);
@@ -111,11 +119,15 @@
 		{/if}
 	</Empty.Root>
 {:else}
+	{#each groups as g, gi (g.key)}
+	<ProjectHeading group={g} first={gi === 0} />
+	{#if g.items.length}
 	<Item.Group class="rounded-xl border bg-card">
-		{#each routes as r, i (r.id)}
+		{#each g.items as r, i (r.id)}
 			{#if i > 0}<Item.Separator />{/if}
 			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
 								<Menu.Item onclick={() => edit(r)}><Pencil />{t('Edit')}</Menu.Item>
+								<Menu.Item onclick={() => ((moving = r), (moveOpen = true))}><FolderInput />{t('Move to…')}</Menu.Item>
 								<Menu.Separator />
 								<Menu.Item
 									variant="destructive"
@@ -193,6 +205,8 @@
 			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
+	{/if}
+	{/each}
 	<p class="mt-3 text-xs text-pretty text-muted-foreground">{t('infra.routes.note')}</p>
 {/if}
 
@@ -205,3 +219,5 @@
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />
+
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/routes/${moving.id}` : ''} projectOnly onmoved={reload} />

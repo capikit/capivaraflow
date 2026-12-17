@@ -14,12 +14,14 @@ import (
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
+	"capivaraflow/internal/store"
 )
 
 // volumeView is a named volume of this workspace and what uses it.
 type volumeView struct {
 	container.VolumeInfo
-	UsedBy []string `json:"usedBy"` // "service:web", "job:render"
+	UsedBy    []string `json:"usedBy"`    // "service:web", "job:render"
+	ProjectID string   `json:"projectId"` // "" for no project
 }
 
 // workspaceVolumes maps the named volumes this workspace's applications and
@@ -51,11 +53,17 @@ func (s *Server) workspaceVolumes(r *http.Request, ws string) (map[string][]stri
 }
 
 func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
-	names, err := s.Store.Volumes(r.Context(), wsID(r))
+	project, all, err := s.projectFilter(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	entries, err := s.Store.VolumeEntries(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	entries = inProject(entries, project, all, func(x store.VolumeEntry) string { return x.ProjectID })
 	used, err := s.workspaceVolumes(r, wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
@@ -69,13 +77,13 @@ func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	out := make([]volumeView, 0, len(names))
-	for _, name := range names {
-		info, ok := sizes[name]
+	out := make([]volumeView, 0, len(entries))
+	for _, e := range entries {
+		info, ok := sizes[e.Name]
 		if !ok {
-			info = container.VolumeInfo{Name: name} // made on first use
+			info = container.VolumeInfo{Name: e.Name} // made on first use
 		}
-		out = append(out, volumeView{info, nonNil(used[name])})
+		out = append(out, volumeView{info, nonNil(used[e.Name]), e.ProjectID})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

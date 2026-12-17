@@ -317,6 +317,9 @@ type project struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Workflows int    `json:"workflows"`
+	Tables    int    `json:"tables"`
+	Apps      int    `json:"apps"`
+	Infra     int    `json:"infra"`
 }
 
 type executionSummary struct {
@@ -469,13 +472,17 @@ func listCmd() *cobra.Command {
 				})
 			case "app":
 				var list []domain.App
-				if err := c.Do(ctx, "GET", c.ws("/apps"), nil, &list); err != nil {
+				if err := c.Do(ctx, "GET", c.ws("/apps"+projectQuery(projectName)), nil, &list); err != nil {
+					return err
+				}
+				projectOf, err := c.projectNamer(ctx)
+				if err != nil {
 					return err
 				}
 				return render(output, list, func(t *table) {
-					t.head("NAME", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
+					t.head("NAME", "PROJECT", "ADDRESS", "ACCESS", "PAGES", "UPDATED")
 					for _, a := range list {
-						t.row(a.Name, "/apps/"+a.ID, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
+						t.row(a.Name, projectOf(a.ProjectID), "/apps/"+a.ID, a.Access, fmt.Sprint(len(a.Pages)), ago(a.UpdatedAt))
 					}
 				})
 			case "table":
@@ -511,9 +518,9 @@ func listCmd() *cobra.Command {
 					return err
 				}
 				return render(output, list, func(t *table) {
-					t.head("NAME", "WORKFLOWS")
+					t.head("NAME", "WORKFLOWS", "TABLES", "APPS", "INFRA")
 					for _, p := range list {
-						t.row(p.Name, fmt.Sprint(p.Workflows))
+						t.row(p.Name, fmt.Sprint(p.Workflows), fmt.Sprint(p.Tables), fmt.Sprint(p.Apps), fmt.Sprint(p.Infra))
 					}
 				})
 			case "connection":
@@ -1149,6 +1156,15 @@ See the format with: capi explain workflow`,
 				if data, err = manifest.ExportApp(a); err != nil {
 					return err
 				}
+				if a.ProjectID != "" {
+					ps, err := c.projects(cmd.Context())
+					if err != nil {
+						return err
+					}
+					if name := projectNameOf(ps, a.ProjectID); name != "-" {
+						data = manifest.WithProject(data, name)
+					}
+				}
 			} else {
 				wf, err := c.findWorkflow(cmd.Context(), args[0])
 				if err != nil {
@@ -1190,6 +1206,19 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		a, err := manifest.ParseApp(data)
 		if err != nil {
 			return "", err
+		}
+		// project: NAME puts the app there; without it the app stays where
+		// it is (a new one is in no project).
+		if name := manifest.FileProject(data); name != "" {
+			ps, err := c.projects(ctx)
+			if err != nil {
+				return "", err
+			}
+			p, err := findProject(ps, name)
+			if err != nil {
+				return "", err
+			}
+			a.ProjectID = p.ID
 		}
 		var cur domain.App
 		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil

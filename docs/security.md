@@ -54,6 +54,12 @@ Rotation works like this:
 **Rules for contributors:**
 - Never add a code path that writes the master key, or that falls back to a generated one.
 - Never return secret fields from the API, put them in logs or show them to the agent.
+- Step parameters declared `Secret` (a webhook's or git trigger's secret, the HMAC and JWT
+  secret) are stored with the workflow and never read back: the API, the YAML export, MCP,
+  the assistant, live events and the execution history show `••••••••` instead
+  (`nodes.Registry.RedactGraph`), and a write that sends the mark back keeps the stored
+  value (`KeepSecrets`, and `manifest.Build` for files). Prefer connections, which are
+  also encrypted.
 - Encrypt with the owning workspace id; decrypt with the id of the row being read.
 
 ### Connections that sign in to an account (OAuth 2)

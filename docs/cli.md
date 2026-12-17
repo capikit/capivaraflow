@@ -258,7 +258,8 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `tables rows update TABLE ID`, `tables rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
 | `tables import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
 | `tables export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
-| `apps`, `apps show SLUG`, `apps access SLUG internal\|restricted\|public`, `apps delete SLUG` | low-code apps: list; the `app:` file; who can open it; delete | `GET /apps`, `GET`/`PUT`/`DELETE /apps/{id}` |
+| `apps`, `apps show SLUG`, `apps access SLUG internal\|restricted\|public`, `apps delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
+| `apps move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `apps links APP`, `apps links create APP --for NAME`, `apps links delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
 | `media`, `media upload FILE`, `media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
 
@@ -284,8 +285,8 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
-| `workspace projects`, `workspace projects show NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
-| `workspace projects create NAME`, `workspace projects edit\|rename`, `workspace projects delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows or tables is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
+| `workspace projects`, `workspace projects show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
+| `workspace projects create NAME`, `workspace projects edit\|rename`, `workspace projects delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
 | `workspace folders` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
 | `workspace folders create NAME`, `workspace folders rename FOLDER NEW`, `workspace folders move FOLDER`, `workspace folders delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
 | `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
@@ -367,6 +368,8 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
+| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `POST /services\|routes\|jobs\|volumes/{id}/move`, `POST /image-builds/{name}/move` | `apps move`, `infra apps\|routes\|jobs\|volumes move`, `project:` in a file |
+| the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/services`, `/routes`, `/jobs`, `/volumes`, `/image-builds` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `ctl apps links [create\|rm]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `ctl media [upload\|rm]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `ctl tables rows insert\|update\|rm` (the table itself) |
@@ -379,7 +382,8 @@ A file that starts with `app:` describes an app; applying it replaces the app wi
 the same slug. One that starts with `table:` creates the table or adds the columns it
 lacks, never removing anything; its optional `project:` (by name) and `folder:` (a path
 in that project) place a new table and move an existing one there, while a file without
-them leaves the table where it is. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
+them leaves the table where it is. An `app:` file's `project:` works the same way for
+the app. `capi export --kind table NAME` writes one back. `capi explain app` and `explain table` print
 the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files
@@ -388,7 +392,11 @@ Files that start with `application:`, `route:`, `job:` or `image:` describe infr
 (`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
 `internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
 resource with that name is created or updated in place, and applying the same file again
-changes nothing. `capi explain application` prints the four formats. A route with a
+changes nothing. `capi explain application` prints the four formats. Their optional
+`project:` (a project's name) puts a new resource in that project and moves an existing
+one there; a file without it creates the resource in no project and leaves an existing
+one where it is (`project: none` is refused: move it out with `move --no-project`).
+Exports write `project:` for resources in a project. A route with a
 host takes `tls: auto | manual | off` (default `auto`, left out of exports); `ctl list
 routes` shows each route's certificate state (the `tlsStatus` of `GET /routes`: `issued`
 with its expiry, `pending`, `error` with the CA's message, `manual`, `off`, or `disabled`
@@ -524,9 +532,18 @@ networks, with the login of `capi` and only through the REST API
 (`internal/ctl/infra.go`, `internal/ctl/infra_resources.go`). Every subcommand has
 `--help` with examples. Resources are found by name (or id).
 
+Applications, routes, jobs, volumes and image definitions may belong to a project of the
+workspace, like workflows and tables. Their names stay unique in the workspace, so a move
+changes nothing that refers to them: routes, mounts and steps keep finding them by name
+and a running application is not restarted. `infra apps`, `infra routes`, `infra jobs`
+and `infra volumes` show a PROJECT column and take `--project NAME` (or `--project none`)
+to list one project's; each has `move NAME --project NAME` (or `--no-project`), which
+calls `POST /services|routes|jobs|volumes/{id}/move`. Image definitions move with an
+`image:` file's `project:` (or `POST /image-builds/{name}/move`).
+
 | Command | Does |
 |---|---|
-| `infra apply -f FILE` | create or update applications, routes, jobs and image definitions from YAML (`POST /infra/apply`); a file may hold several separated by `---`; `--dry-run`, several `-f`, `-f -` |
+| `infra apply -f FILE` | create or update applications, routes, jobs and image definitions from YAML (`POST /infra/apply`); a file may hold several separated by `---`; `--dry-run`, several `-f`, `-f -`; `--project NAME` for the files that name no project |
 | `infra export [--kind KIND] [NAME]` | a resource as YAML, or without NAME every resource of the kind (or of every kind) separated by `---`, ready for `infra apply`; `-o FILE` |
 | `infra apps` | applications with ready copies, restarts and ports; `-o json\|yaml` |
 | `infra apps get NAME` | the application's YAML file (`-o json`: the API record with its live state) |
@@ -604,8 +621,11 @@ Rules:
 - Positions are laid out automatically; on update, steps keep their position, id and
   test data by name, and unchanged links keep their ids, so applying the same file again
   changes nothing (no new revision).
-- Connections are referred to by name. Secret settings are never exported and keep
-  their saved value on apply. Settings left at their default are not exported.
+- Connections are referred to by name. A secret setting (a webhook's `secret`, for
+  example) is exported as `••••••••` when it is set, never as its value. On apply, that
+  mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
+  clears it; the mark on a step that has no saved secret is an error. Settings left at
+  their default are not exported.
 - `notes:` adds canvas notes; `around:` frames steps.
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a

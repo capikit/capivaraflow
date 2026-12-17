@@ -52,6 +52,7 @@ always open a step and change it yourself.
 - **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
 - **Infrastructure:** applications kept running with health checks and rolling updates, routes with automatic HTTPS, scheduled jobs and volumes, on a built-in container engine.
+- **Projects and workspaces:** a project gathers the workflows, data, apps and infrastructure of one piece of work, and the panel shows one project or all of them. Workspaces keep teams or people fully apart.
 
 ![An app made of blocks, reading a table. No HTML was written.](docs/images/app.png)
 
@@ -207,6 +208,7 @@ pode abrir um passo e mudar por conta própria.
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
 - **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
+- **Projetos e workspaces:** um projeto reúne os fluxos, dados, apps e infraestrutura de um trabalho, e o painel mostra um projeto ou todos. Os workspaces mantêm equipes ou pessoas totalmente separadas.
 
 ![Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.](docs/images/app.png)
 
@@ -363,6 +365,7 @@ abrir un paso y cambiarlo tú.
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
 - **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.
+- **Proyectos y espacios de trabajo:** un proyecto reúne los flujos, datos, apps e infraestructura de un trabajo, y el panel muestra un proyecto o todos. Los espacios de trabajo mantienen equipos o personas totalmente separados.
 
 ![Una app hecha de bloques que lee una tabla. No se escribió HTML.](docs/images/app.png)
 

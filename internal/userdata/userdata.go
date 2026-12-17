@@ -596,12 +596,19 @@ func typeOf(v any) ColumnType {
 	return Text
 }
 
-// EnsureTable returns the table, creating it or adding the columns rows need
-// when allowed. Used by steps that write rows.
+// EnsureTable returns the table, creating it (in no project) or adding the
+// columns rows need when allowed.
 func (s *Store) EnsureTable(ctx context.Context, ws, name string, rows []map[string]any, create, addColumns bool) (Table, error) {
+	return s.EnsureTableAt(ctx, ws, name, rows, create, addColumns, Place{})
+}
+
+// EnsureTableAt is EnsureTable for steps that write rows: a table it creates
+// goes to at (the project of the workflow that writes them); an existing
+// table stays where it is.
+func (s *Store) EnsureTableAt(ctx context.Context, ws, name string, rows []map[string]any, create, addColumns bool, at Place) (Table, error) {
 	t, err := s.GetTable(ctx, ws, name)
 	if errors.Is(err, ErrNotFound) && create {
-		return s.CreateTable(ctx, ws, name, InferColumns(Table{}, rows))
+		return s.CreateTableAt(ctx, ws, name, InferColumns(Table{}, rows), at)
 	}
 	if err != nil {
 		return t, err

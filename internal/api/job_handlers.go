@@ -28,11 +28,17 @@ func (s *Server) jobView(r *http.Request, j domain.Job) jobView {
 }
 
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
+	project, all, err := s.projectFilter(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	list, err := s.Store.Jobs(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	list = inProject(list, project, all, func(x domain.Job) string { return x.ProjectID })
 	out := make([]jobView, len(list))
 	for i, j := range list {
 		out[i] = s.jobView(r, j)

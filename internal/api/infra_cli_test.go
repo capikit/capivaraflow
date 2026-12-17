@@ -15,6 +15,7 @@ import (
 
 	"capivaraflow/internal/container/containertest"
 	"capivaraflow/internal/ctl"
+	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
@@ -25,7 +26,7 @@ import (
 // infraCLIServer serves the workspace infrastructure routes of the real
 // API (without sign-in) over the built-in engine, and points `capi infra`
 // at it.
-func infraCLIServer(t *testing.T) {
+func infraCLIServer(t *testing.T) *store.Store {
 	t.Helper()
 	eng := containertest.Engine(t)
 	st, err := store.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
@@ -77,6 +78,10 @@ func infraCLIServer(t *testing.T) {
 		r.Get("/containers", s.listContainers)
 		r.Get("/containers/{cid}/logs", s.containerLogs)
 		r.Get("/image-builds", s.listImageBuilds)
+		r.Get("/projects", s.listProjects)
+		r.Post("/services/{sid}/move", s.moveInfra("application", "sid"))
+		r.Post("/routes/{rid}/move", s.moveInfra("route", "rid"))
+		r.Post("/jobs/{jid}/move", s.moveInfra("job", "jid"))
 	})
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -84,6 +89,7 @@ func infraCLIServer(t *testing.T) {
 	t.Setenv("CAPIVARAFLOW_SERVER", srv.URL)
 	t.Setenv("CAPIVARAFLOW_TOKEN", "t")
 	t.Setenv("CAPIVARAFLOW_WORKSPACE", "ws")
+	return st
 }
 
 // infraCLI runs `capi infra ARGS...` and returns what it printed.
@@ -122,7 +128,7 @@ func mustCLI(t *testing.T, args ...string) string {
 // Everything the Infrastructure page does to applications, routes and jobs
 // can be done with `capi infra`, through the same REST API.
 func TestInfraCLIParity(t *testing.T) {
-	infraCLIServer(t)
+	st := infraCLIServer(t)
 	file := filepath.Join(t.TempDir(), "infra.yaml")
 	os.WriteFile(file, []byte(`application: web
 image: `+containertest.Image+`
@@ -183,8 +189,39 @@ schedule: "0 3 * * *"
 	if out := mustCLI(t, "routes", "get", "web", "-o", "json"); !strings.Contains(out, `"path": "/web"`) {
 		t.Fatalf("route json:\n%s", out)
 	}
-	if out, _ := infraCLI(t, "routes", "check", "web", "/x"); !strings.Contains(out, "GET http://web.example.com/web/x -> ") {
-		t.Fatalf("route check:\n%s", out)
+	before, _ := infraCLI(t, "routes", "check", "web", "/x")
+	if !strings.Contains(before, "GET http://web.example.com/web/x -> ") {
+		t.Fatalf("route check:\n%s", before)
+	}
+
+	// Projects: an application moved to another project is still reached
+	// by its name (the route names it), and lists filter by project.
+	ready := mustCLI(t, "apps", "status", "web", "--wait", "--timeout", "30s")
+	shop := &domain.Project{WorkspaceID: "ws", Name: "Shop"}
+	if err := st.CreateProject(context.Background(), shop); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustCLI(t, "apps", "move", "web", "--project", "Shop"); !strings.Contains(out, `Moved application "web" to project Shop`) {
+		t.Fatalf("move:\n%s", out)
+	}
+	mustCLI(t, "routes", "move", "web", "--project", "Shop")
+	if out := mustCLI(t, "apps", "--project", "Shop"); !strings.Contains(out, "PROJECT") || !strings.Contains(out, "Shop") || !strings.Contains(out, "web") {
+		t.Fatalf("apps --project Shop:\n%s", out)
+	}
+	if out := mustCLI(t, "apps", "--project", "none"); strings.Contains(out, "web") {
+		t.Fatalf("apps --project none:\n%s", out)
+	}
+	if out := mustCLI(t, "jobs", "--project", "none"); !strings.Contains(out, "hello") {
+		t.Fatalf("jobs --project none:\n%s", out)
+	}
+	if out := mustCLI(t, "apps", "status", "web"); !strings.Contains(out, "web: 2/2") || firstLines(out, 2) != firstLines(ready, 2) {
+		t.Fatalf("the move touched the copies:\n%s\nbefore:\n%s", out, ready)
+	}
+	if after, _ := infraCLI(t, "routes", "check", "web", "/x"); after != before {
+		t.Fatalf("route check after the move:\n%s\nbefore:\n%s", after, before)
+	}
+	if out := mustCLI(t, "apps", "get", "web"); !strings.HasPrefix(out, "application: web\nproject: Shop\n") {
+		t.Fatalf("get after move:\n%s", out)
 	}
 
 	// Jobs: run and wait, runs, logs, pause/resume.
@@ -211,7 +248,7 @@ schedule: "0 3 * * *"
 
 	// Export round-trips through apply.
 	all := mustCLI(t, "export")
-	if strings.Count(all, "---\n") != 2 {
+	if strings.Count(all, "---\n") != 2 || strings.Count(all, "project: Shop\n") != 2 {
 		t.Fatalf("export:\n%s", all)
 	}
 	os.WriteFile(file, []byte(all), 0o644)
@@ -229,4 +266,8 @@ schedule: "0 3 * * *"
 	if _, err := infraCLI(t, "apps", "get", "web"); err == nil {
 		t.Fatal("get of a removed application should fail")
 	}
+}
+
+func firstLines(s string, n int) string {
+	return strings.Join(strings.SplitN(s, "\n", n+1)[:min(n, strings.Count(s, "\n"))], "\n")
 }

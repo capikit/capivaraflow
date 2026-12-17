@@ -9,7 +9,7 @@
 		ScrollText,
 		Server,
 		Square,
-		Trash2, SquareTerminal } from '@lucide/svelte';
+		Trash2, SquareTerminal, FolderInput } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -24,6 +24,9 @@
 	import StateDot from './StateDot.svelte';
 	import EventsSection from './EventsSection.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { byProject, newProjectId } from '#lib/workspace/scope.svelte.js';
 	import RevisionsSheet from './RevisionsSheet.svelte';
 	import RolloutNote from './RolloutNote.svelte';
 	import { connectionOptions, type ConnectionChoices } from './connections.js';
@@ -59,7 +62,7 @@
 		values: {}
 	});
 	function edit(s?: ServiceView) {
-		form = { open: true, editing: s, values: serviceToForm(s, projects[0]?.value) };
+		form = { open: true, editing: s, values: serviceToForm(s, newProjectId()) };
 		connectionOptions().then((c) => (connections = c));
 	}
 	async function save(v: Values) {
@@ -68,6 +71,11 @@
 		else await api.post(wsPath('/services'), body);
 		await reload();
 	}
+
+	// The applications of the project chosen for the panel, by project.
+	const groups = $derived(byProject(services ?? [], (x) => x.projectId));
+	let moving = $state<ServiceView | null>(null);
+	let moveOpen = $state(false);
 
 	// The revision history sheet (RevisionsSheet.svelte).
 	let history = $state<{ open: boolean; service: ServiceView | null }>({
@@ -122,8 +130,11 @@
 		{/if}
 	</Empty.Root>
 {:else}
+	{#each groups as g, gi (g.key)}
+	<ProjectHeading group={g} first={gi === 0} />
+	{#if g.items.length}
 	<ul class="grid gap-3">
-		{#each services as s (s.id)}
+		{#each g.items as s (s.id)}
 			{@const h = health(s)}
 			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
 								<Menu.Group>
@@ -144,6 +155,9 @@
 											)}
 									>
 										<RotateCw />{t('Restart')}
+									</Menu.Item>
+									<Menu.Item onclick={() => ((moving = s), (moveOpen = true))}>
+										<FolderInput />{t('Move to…')}
 									</Menu.Item>
 									{#if s.stopped}
 										<Menu.Item
@@ -307,6 +321,8 @@
 			</ContextMenu.Root>
 		{/each}
 	</ul>
+	{/if}
+	{/each}
 {/if}
 
 <RevisionsSheet
@@ -324,3 +340,4 @@
 	action={form.editing ? t('Save') : t('Create')}
 	onsave={save}
 />
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/services/${moving.id}` : ''} projectOnly onmoved={reload} />

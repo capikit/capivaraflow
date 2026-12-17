@@ -45,6 +45,12 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []store.ProjectSummary{}
 	}
+	for i := range list {
+		if list[i].Tables, err = s.tablesIn(r.Context(), list[i].WorkspaceID, list[i].ID, ""); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -82,7 +88,8 @@ func (s *Server) loadProject(w http.ResponseWriter, r *http.Request) (domain.Pro
 }
 
 // getProject returns the project with its folders and workflows, which is
-// everything the explorer needs in one request.
+// everything the explorer needs in one request, and how many tables, apps
+// and infrastructure resources it holds.
 func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.loadProject(w, r)
 	if !ok {
@@ -104,7 +111,19 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	if wfs == nil {
 		wfs = []store.WorkflowSummary{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"project": p, "folders": folders, "workflows": wfs})
+	counts, err := s.Store.CountInProject(r.Context(), p.WorkspaceID, p.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tables, err := s.tablesIn(r.Context(), p.WorkspaceID, p.ID, "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"project": p, "folders": folders, "workflows": wfs,
+		"counts": map[string]any{"workflows": len(wfs), "tables": tables, "apps": counts.Apps, "infra": counts.Infra(),
+			"applications": counts.Applications, "routes": counts.Routes, "jobs": counts.Jobs, "volumes": counts.Volumes, "images": counts.Images}})
 }
 
 func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {

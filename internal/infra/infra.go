@@ -71,16 +71,6 @@ type Result struct {
 	Secrets []string `json:"secrets,omitempty"`
 }
 
-func (m *Manager) defaultProject(ctx context.Context, ws, projectID string) string {
-	if projectID != "" {
-		return projectID
-	}
-	if list, err := m.Store.ListProjects(ctx, ws); err == nil && len(list) > 0 {
-		return list[0].ID
-	}
-	return ""
-}
-
 // SaveService creates an application or replaces its desired state (by
 // name); changed is false when nothing differs.
 func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.Service, bool, error) {
@@ -88,7 +78,8 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 		return svc, false, ErrUnavailable
 	}
 	var before []string
-	if cur, err := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
+	cur, getErr := m.Orch.Get(ctx, svc.WorkspaceID, svc.Name)
+	if getErr == nil {
 		if svc.ProjectID == "" {
 			svc.ProjectID = cur.ProjectID
 		}
@@ -107,7 +98,11 @@ func (m *Manager) SaveService(ctx context.Context, svc domain.Service) (domain.S
 	if err := m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry); err != nil {
 		return svc, false, err
 	}
-	svc.ID, svc.ProjectID = "", m.defaultProject(ctx, svc.WorkspaceID, svc.ProjectID)
+	pid, err := m.placeNew(ctx, svc.WorkspaceID, svc.ProjectID, getErr == nil)
+	if err != nil {
+		return svc, false, err
+	}
+	svc.ID, svc.ProjectID = "", pid
 	return m.Orch.Apply(ctx, svc)
 }
 
@@ -140,10 +135,15 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	if err := m.routeFree(ctx, rt); err != nil {
 		return rt, err
 	}
-	if cur, err := m.Store.Route(ctx, rt.WorkspaceID, rt.Name); err == nil {
+	cur, getErr := m.Store.Route(ctx, rt.WorkspaceID, rt.Name)
+	if getErr == nil {
 		rt.CreatedBy = cur.CreatedBy
 	}
-	rt.ID, rt.ProjectID = "", m.defaultProject(ctx, rt.WorkspaceID, rt.ProjectID)
+	pid, err := m.placeNew(ctx, rt.WorkspaceID, rt.ProjectID, getErr == nil)
+	if err != nil {
+		return rt, err
+	}
+	rt.ID, rt.ProjectID = "", pid
 	out, err := m.Store.SaveRoute(ctx, rt)
 	if err == nil {
 		err = m.ReloadRoutes(ctx)
@@ -201,7 +201,8 @@ func (m *Manager) ReloadRoutes(ctx context.Context) error {
 // SaveJob creates or replaces a job (by name) and updates the schedules.
 func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
 	var before []string
-	if cur, err := m.Store.Job(ctx, j.WorkspaceID, j.Name); err == nil {
+	cur, getErr := m.Store.Job(ctx, j.WorkspaceID, j.Name)
+	if getErr == nil {
 		j.CreatedBy = cur.CreatedBy
 		before = cur.Secrets()
 	}
@@ -217,7 +218,11 @@ func (m *Manager) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error)
 	if err := m.checkRegistry(ctx, j.WorkspaceID, j.Image, j.Registry); err != nil {
 		return j, err
 	}
-	j.ID, j.ProjectID = "", m.defaultProject(ctx, j.WorkspaceID, j.ProjectID)
+	pid, err := m.placeNew(ctx, j.WorkspaceID, j.ProjectID, getErr == nil)
+	if err != nil {
+		return j, err
+	}
+	j.ID, j.ProjectID = "", pid
 	out, err := m.Store.SaveJob(ctx, j)
 	if err == nil {
 		m.SyncJobs(ctx)
@@ -246,14 +251,23 @@ func (m *Manager) SyncJobs(ctx context.Context) {
 	}
 }
 
-// Apply applies an application, route or job file to a workspace. Applying
-// the same file twice changes nothing.
+// Apply applies an application, route, job or image file to a workspace.
+// Applying the same file twice changes nothing. A file that names a project
+// (project:, by name) puts the resource there; one that names none leaves
+// it where it is (a new one goes into the project of the context, if any).
 func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dryRun bool) (Result, error) {
 	kind, err := manifest.Kind(data)
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{Kind: kind, DryRun: dryRun}
+	project, err := m.ProjectRef(ctx, ws, manifest.FileProject(data))
+	if err != nil {
+		return res, err
+	}
+	if project == "" && manifest.FileProject(data) == "none" {
+		return res, domain.Invalid("project", "a file names a project by its name; leave project: out to keep the resource where it is")
+	}
 	ctx = withSource(ctx, domain.RevisionYAML, userID) // revisions.go
 	done := func(exists, same bool) (Result, error) {
 		switch {
@@ -271,19 +285,33 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		res.Message = fmt.Sprintf("%s %q %s", kind, res.Name, verb)
 		return res, nil
 	}
+	// moveOnly handles a file whose resource is unchanged but which names
+	// another project: the resource is moved, nothing else happens.
+	moveOnly := func() (Result, error) {
+		if !dryRun {
+			if _, err := m.Move(ctx, ws, kind, res.Name, project); err != nil {
+				return res, err
+			}
+		}
+		return done(true, false)
+	}
+	elsewhere := func(exists bool, curProject string) bool {
+		return exists && project != "" && project != curProject
+	}
 	switch kind {
 	case "application":
 		svc, err := manifest.ParseApplication(data)
 		if err != nil {
 			return res, err
 		}
-		svc.WorkspaceID, svc.CreatedBy, res.Name, res.Secrets = ws, userID, svc.Name, svc.Secrets()
+		svc.WorkspaceID, svc.CreatedBy, svc.ProjectID, res.Name, res.Secrets = ws, userID, project, svc.Name, svc.Secrets()
 		cur, getErr := m.Store.Service(ctx, ws, svc.Name)
 		exists := getErr == nil
 		if exists {
 			keepRestart(&svc, cur)
 		}
-		if dryRun && !(exists && cur.SameDesired(svc)) {
+		same := exists && cur.SameDesired(svc)
+		if dryRun && !same {
 			if err := m.checkSecrets(ctx, ws, cur.Secrets(), svc.Secrets(), runconfig.Of(svc)); err != nil {
 				return res, err
 			}
@@ -291,8 +319,11 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 				return res, err
 			}
 		}
-		if exists && cur.SameDesired(svc) || dryRun {
-			return done(exists, exists && cur.SameDesired(svc))
+		if same && elsewhere(exists, cur.ProjectID) {
+			return moveOnly()
+		}
+		if same || dryRun {
+			return done(exists, same)
 		}
 		if _, _, err := m.SaveService(ctx, svc); err != nil {
 			return res, err
@@ -303,10 +334,13 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		if err != nil {
 			return res, err
 		}
-		rt.WorkspaceID, rt.CreatedBy, res.Name = ws, userID, rt.Name
+		rt.WorkspaceID, rt.CreatedBy, rt.ProjectID, res.Name = ws, userID, project, rt.Name
 		cur, getErr := m.Store.Route(ctx, ws, rt.Name)
 		exists := getErr == nil
 		same := exists && sameExport(manifest.ExportRoute, cur, rt)
+		if same && elsewhere(exists, cur.ProjectID) {
+			return moveOnly()
+		}
 		if same || dryRun {
 			return done(exists, same)
 		}
@@ -319,7 +353,7 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		if err != nil {
 			return res, err
 		}
-		j.WorkspaceID, j.CreatedBy, res.Name, res.Secrets = ws, userID, j.Name, j.Secrets()
+		j.WorkspaceID, j.CreatedBy, j.ProjectID, res.Name, res.Secrets = ws, userID, project, j.Name, j.Secrets()
 		cur, getErr := m.Store.Job(ctx, ws, j.Name)
 		exists := getErr == nil
 		same := exists && sameExport(manifest.ExportJob, cur, j)
@@ -330,6 +364,9 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 			if err := m.checkRegistry(ctx, ws, j.Image, j.Registry); err != nil {
 				return res, err
 			}
+		}
+		if same && elsewhere(exists, cur.ProjectID) {
+			return moveOnly()
 		}
 		if same || dryRun {
 			return done(exists, same)
@@ -343,10 +380,13 @@ func (m *Manager) Apply(ctx context.Context, ws, userID string, data []byte, dry
 		if err != nil {
 			return res, err
 		}
-		b.WorkspaceID, b.CreatedBy, res.Name = ws, userID, b.Name
+		b.WorkspaceID, b.CreatedBy, b.ProjectID, res.Name = ws, userID, project, b.Name
 		cur, getErr := m.Store.ImageBuild(ctx, ws, b.Name)
 		exists := getErr == nil
 		same := exists && sameExport(manifest.ExportImage, cur, b)
+		if same && elsewhere(exists, cur.ProjectID) {
+			return moveOnly()
+		}
 		if same || dryRun {
 			r, err := done(exists, same)
 			if same && cur.Status != "ready" {
@@ -373,35 +413,48 @@ func sameExport[T any](export func(T) ([]byte, error), a, b T) bool {
 	return err1 == nil && err2 == nil && string(x) == string(y)
 }
 
-// Export writes a resource of a workspace as a file.
+// Export writes a resource of a workspace as a file, with the project it
+// is in (by name).
 func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, error) {
+	data, project, err := m.export(ctx, ws, kind, name)
+	if err != nil {
+		return nil, err
+	}
+	return manifest.WithProject(data, m.ProjectName(ctx, ws, project)), nil
+}
+
+func (m *Manager) export(ctx context.Context, ws, kind, name string) ([]byte, string, error) {
 	switch kind {
 	case "application":
 		s, err := m.Store.Service(ctx, ws, name)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return manifest.ExportApplication(s)
+		data, err := manifest.ExportApplication(s)
+		return data, s.ProjectID, err
 	case "route":
 		r, err := m.Store.Route(ctx, ws, name)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return manifest.ExportRoute(r)
+		data, err := manifest.ExportRoute(r)
+		return data, r.ProjectID, err
 	case "job":
 		j, err := m.Store.Job(ctx, ws, name)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return manifest.ExportJob(j)
+		data, err := manifest.ExportJob(j)
+		return data, j.ProjectID, err
 	case "image":
 		b, err := m.Store.ImageBuild(ctx, ws, name)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return manifest.ExportImage(b)
+		data, err := manifest.ExportImage(b)
+		return data, b.ProjectID, err
 	}
-	return nil, fmt.Errorf("unknown kind %q: use application, route, job or image", kind)
+	return nil, "", fmt.Errorf("unknown kind %q: use application, route, job or image", kind)
 }
 
 // Item is one resource in an inventory, summed up.
@@ -411,17 +464,25 @@ type Item struct {
 	Image  string `json:"image,omitempty"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// Project is the name of the project it is in; empty for none.
+	Project string `json:"project,omitempty"`
 }
 
-// Inventory sums up a workspace's applications, routes and jobs.
+// Inventory sums up a workspace's applications, routes, jobs and images.
 func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 	var out []Item
+	names := map[string]string{}
+	if list, err := m.Store.ListProjects(ctx, ws); err == nil {
+		for _, p := range list {
+			names[p.ID] = p.Name
+		}
+	}
 	svcs, err := m.Store.Services(ctx, ws, "")
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range svcs {
-		it := Item{Kind: "application", Name: s.Name, Image: s.Image, State: "stopped"}
+		it := Item{Kind: "application", Name: s.Name, Image: s.Image, State: "stopped", Project: names[s.ProjectID]}
 		if !s.Stopped && m.Orch != nil {
 			st := m.Orch.Status(s)
 			it.State, it.Detail = fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), st.LastError
@@ -440,14 +501,14 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 		if r.Panel {
 			to = "capivaraflow's panel"
 		}
-		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: r.Host + " " + r.Path + " → " + to})
+		out = append(out, Item{Kind: "route", Name: r.Name, State: "active", Detail: r.Host + " " + r.Path + " → " + to, Project: names[r.ProjectID]})
 	}
 	jobs, err := m.Store.Jobs(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
 	for _, j := range jobs {
-		it := Item{Kind: "job", Name: j.Name, Image: j.Image, State: "idle", Detail: j.Schedule}
+		it := Item{Kind: "job", Name: j.Name, Image: j.Image, State: "idle", Detail: j.Schedule, Project: names[j.ProjectID]}
 		if runs, err := m.Store.JobRuns(ctx, j.ID, 1); err == nil && len(runs) > 0 {
 			it.State = "last run " + runs[0].Status
 		}
@@ -458,7 +519,7 @@ func (m *Manager) Inventory(ctx context.Context, ws string) ([]Item, error) {
 		return nil, err
 	}
 	for _, b := range images {
-		out = append(out, Item{Kind: "image", Name: b.Name, Image: b.Tag(), State: b.Status, Detail: b.Error})
+		out = append(out, Item{Kind: "image", Name: b.Name, Image: b.Tag(), State: b.Status, Detail: b.Error, Project: names[b.ProjectID]})
 	}
 	return out, nil
 }

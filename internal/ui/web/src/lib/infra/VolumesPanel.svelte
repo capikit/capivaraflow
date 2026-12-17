@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HardDrive, Trash2, Copy, FolderOpen } from '@lucide/svelte';
+	import { HardDrive, Trash2, Copy, FolderOpen, FolderInput } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { VolumeView } from '#lib/types.js';
@@ -12,9 +12,18 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import { remove } from './actions.js';
 	import VolumeFilesSheet from './VolumeFilesSheet.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { byProject } from '#lib/workspace/scope.svelte.js';
 
 	// Volumes: named folders that keep files across containers and updates.
 	let { volumes, reload }: { volumes: VolumeView[] | null; reload: () => unknown } = $props();
+
+	// The volumes of the project chosen for the panel, by project.
+	const groups = $derived(byProject(volumes ?? [], (x) => x.projectId));
+	let moving = $state<VolumeView | null>(null);
+	let moveOpen = $state(false);
+	const move = (v: VolumeView) => ((moving = v), (moveOpen = true));
 
 	let filesOf = $state('');
 	let filesOpen = $state(false);
@@ -46,8 +55,11 @@
 		</Empty.Header>
 	</Empty.Root>
 {:else}
+	{#each groups as g, gi (g.key)}
+	<ProjectHeading group={g} first={gi === 0} />
+	{#if g.items.length}
 	<Item.Group class="rounded-xl border bg-card">
-		{#each volumes as v, i (v.name)}
+		{#each g.items as v, i (v.name)}
 			{#if i > 0}<Item.Separator />{/if}
 			<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
 			<Item.Root {...props}>
@@ -74,6 +86,13 @@
 						{/snippet}
 					</Tip>
 					{#if can('edit')}
+						<Tip text={t('Move to…')}>
+							{#snippet trigger(tip)}
+								<Button {...tip} variant="ghost" size="icon-sm" aria-label={t('Move to…')} onclick={() => move(v)}>
+									<FolderInput />
+								</Button>
+							{/snippet}
+						</Tip>
 						<Tip text={v.usedBy.length ? t('infra.volume.inUse') : t('Delete')}>
 							{#snippet trigger(tip)}
 								<span {...tip}>
@@ -103,6 +122,7 @@
 				<ContextMenu.Item onSelect={() => browse(v.name)}><FolderOpen />{t('infra.files.open')}</ContextMenu.Item>
 				<ContextMenu.Item onSelect={() => navigator.clipboard.writeText(v.name)}><Copy />{t('Copy name')}</ContextMenu.Item>
 				{#if can('edit')}
+					<ContextMenu.Item onSelect={() => move(v)}><FolderInput />{t('Move to…')}</ContextMenu.Item>
 					<ContextMenu.Separator />
 					<ContextMenu.Item
 						variant="destructive"
@@ -116,6 +136,15 @@
 			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
+	{/if}
+	{/each}
 {/if}
 
 <VolumeFilesSheet bind:open={filesOpen} volume={filesOf} changed={reload} />
+<MoveDialog
+	bind:open={moveOpen}
+	item={moving}
+	path={moving ? `/volumes/${encodeURIComponent(moving.name)}` : ''}
+	projectOnly
+	onmoved={reload}
+/>

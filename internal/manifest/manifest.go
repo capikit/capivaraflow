@@ -354,12 +354,21 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 			n.Params[k] = normalize(v)
 		}
 		for _, ps := range d.Params {
+			if ps.Secret && n.Params[ps.Name] == nodes.SecretPlaceholder {
+				// The export's mark of a secret: keep the saved value.
+				if prev != nil && prev.Params[ps.Name] != nil && prev.Params[ps.Name] != nodes.SecretPlaceholder {
+					n.Params[ps.Name] = prev.Params[ps.Name]
+				} else {
+					add(s.line, name, fmt.Sprintf("%s holds the hidden mark of a secret, and this step has no saved secret to keep; type the value", ps.Name), false)
+				}
+				continue
+			}
 			if _, set := n.Params[ps.Name]; set {
 				continue
 			}
 			if ps.Secret && prev != nil {
 				if v, ok := prev.Params[ps.Name]; ok {
-					n.Params[ps.Name] = v // secrets are never exported; keep the saved one
+					n.Params[ps.Name] = v // left out (older exports did): keep the saved one
 					continue
 				}
 			}
@@ -567,7 +576,7 @@ func normalize(v any) any {
 
 // Export writes a workflow as a manifest: steps in running order, next: only
 // where the flow is not simply "the step below", parameters left at their
-// default and secret parameters left out.
+// default and secret parameters shown as nodes.SecretPlaceholder.
 func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 	g := wf.Graph
 	order := runningOrder(g)
@@ -593,7 +602,12 @@ func Export(wf domain.Workflow, project string, cat Catalog) ([]byte, error) {
 		}
 		for k, v := range n.Params {
 			ps, known := specs[k]
-			if known && (ps.Secret || (ps.Default != nil && reflect.DeepEqual(normalize(ps.Default), v))) {
+			if known && ps.Secret {
+				if v == nil || v == "" {
+					continue
+				}
+				v = nodes.SecretPlaceholder // shown as set, never as its value
+			} else if known && ps.Default != nil && reflect.DeepEqual(normalize(ps.Default), v) {
 				continue
 			}
 			if s.With == nil {

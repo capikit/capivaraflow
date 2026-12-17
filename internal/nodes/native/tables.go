@@ -134,7 +134,7 @@ func tableInsert() nodes.Node {
 		}
 		create, _ := c.Bool("createTable", 0)
 		add, _ := c.Bool("addColumns", 0)
-		if _, err := s.EnsureTable(c.Ctx(), c.WorkspaceID(), name, rows, create, add); err != nil {
+		if _, err := s.EnsureTableAt(c.Ctx(), c.WorkspaceID(), name, rows, create, add, userdata.Place{ProjectID: c.ProjectID()}); err != nil {
 			return nil, err
 		}
 		got, err := s.Insert(c.Ctx(), c.WorkspaceID(), name, rows)
@@ -175,7 +175,7 @@ func tableUpsert() nodes.Node {
 		}
 		create, _ := c.Bool("createTable", 0)
 		add, _ := c.Bool("addColumns", 0)
-		if _, err := s.EnsureTable(c.Ctx(), c.WorkspaceID(), name, rows, create, add); err != nil {
+		if _, err := s.EnsureTableAt(c.Ctx(), c.WorkspaceID(), name, rows, create, add, userdata.Place{ProjectID: c.ProjectID()}); err != nil {
 			return nil, err
 		}
 		res, err := s.Upsert(c.Ctx(), c.WorkspaceID(), name, key, rows)

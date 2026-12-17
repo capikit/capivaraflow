@@ -45,6 +45,7 @@
 	import PlacePicker from '#lib/workspace/PlacePicker.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
 	import { flatTree, folderPath } from '#lib/workspace/folders.js';
+	import { scope, newProjectId } from '#lib/workspace/scope.svelte.js';
 
 	const SIZES = ['25', '50', '100'];
 	const savedSize = typeof localStorage === 'undefined' ? null : localStorage.getItem('data.pageSize');
@@ -64,8 +65,8 @@
 	const editable = $derived(can('edit'));
 
 	const selectedName = $derived(page.url.searchParams.get('table') ?? '');
-	/** The project shown: '' every one, 'none' tables in no project, or an id. */
-	const projectFilter = $derived(page.url.searchParams.get('project') ?? '');
+	/** The project shown (the panel's choice): '' every one, 'none' tables in no project, or an id. */
+	const projectFilter = $derived(scope.project);
 
 	// Projects and their folders, to group the tables the way the
 	// Automations page groups workflows.
@@ -114,12 +115,6 @@
 	const visible = $derived(groups.flatMap((g) => g.sections.flatMap((sec) => sec.tables)));
 	const projectName = $derived(new Map(projects.map((p) => [p.id, p.name])));
 
-	function setFilter(v: string) {
-		const q = new URLSearchParams();
-		if (v) q.set('project', v);
-		goto(`/data${q.size ? '?' + q : ''}`);
-	}
-
 	// The table in the address bar, or the first one shown.
 	$effect(() => {
 		if (!tables) return;
@@ -158,13 +153,9 @@
 		if (current) await loadRows(current.name, offset, sort);
 	};
 
-	/** Selects a table, leaving the project shown when the table is in it. */
+	/** Selects a table (it stays selected even when another project is shown). */
 	function reveal(tb: DataTable) {
-		const fits = projectFilter === 'none' ? !tb.projectId : tb.projectId === projectFilter;
-		const q = new URLSearchParams();
-		if (projectFilter && fits) q.set('project', projectFilter);
-		q.set('table', tb.name);
-		goto(`/data?${q}`);
+		pick(tb.name);
 	}
 	async function moved() {
 		const name = moving?.name;
@@ -199,7 +190,7 @@
 	let newFolder = $state('');
 	// A new table goes into the project shown, if one is.
 	function openNew() {
-		newProject = projectFilter && projectFilter !== 'none' ? projectFilter : '';
+		newProject = newProjectId();
 		newFolder = '';
 		newError = '';
 		newOpen = true;
@@ -450,19 +441,6 @@
 			{/if}
 		</div>
 		{#if tables?.length}
-			<div class="px-3 pb-2">
-				<OptionSelect
-					size="sm"
-					value={projectFilter}
-					aria-label={t('data.filter')}
-					options={[
-						{ value: '', label: t('All projects') },
-						...projects.map((p) => ({ value: p.id, label: p.name })),
-						{ value: 'none', label: t('No project') }
-					]}
-					onValueChange={setFilter}
-				/>
-			</div>
 			<nav class="flex max-h-56 flex-col gap-3 overflow-y-auto px-3 pb-3 md:max-h-none md:min-h-0 md:flex-1" aria-label={t('Tables')}>
 				{#each groups as g (g.key)}
 					<section class="flex flex-col gap-0.5" aria-label={g.name}>

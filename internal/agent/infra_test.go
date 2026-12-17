@@ -95,3 +95,54 @@ func TestApplyInfraAsksBeforeGivingAConnection(t *testing.T) {
 		}
 	}
 }
+
+// projectInfra records the project the assistant's change is made in.
+type projectInfra struct {
+	Infra
+	project string
+}
+
+func (p *projectInfra) Apply(ctx context.Context, _, _ string, _ []byte, dryRun bool) (infra.Result, error) {
+	p.project = infra.ProjectFrom(ctx)
+	return infra.Result{Kind: "route", Name: "shop", Action: "created", Message: `route "shop" created`}, nil
+}
+
+func (p *projectInfra) Export(context.Context, string, string, string) ([]byte, error) {
+	return nil, nil
+}
+
+// Infrastructure the assistant creates while building a workflow goes into
+// that workflow's project.
+func TestApplyInfraUsesTheWorkflowsProject(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db")+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u := &domain.User{Email: "a@example.test", Name: "A", PasswordHash: "x"}
+	ws, err := st.Bootstrap(ctx, u, "W")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &domain.Project{WorkspaceID: ws.ID, Name: "Shop"}
+	if err := st.CreateProject(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	wf := &domain.Workflow{WorkspaceID: ws.ID, ProjectID: p.ID, Name: "Orders"}
+	if err := st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	fake := &projectInfra{}
+	a := &Agent{store: st, bus: eventbus.New(), asks: map[string]*interaction{}, infra: fake}
+	r := &run{a: a, ctx: ctx, wsID: ws.ID, wfID: wf.ID, user: *u, opts: Options{Mode: domain.AgentAuto}}
+	if _, err := r.applyInfra(map[string]any{"yaml": "route: shop\nhost: shop.example.com\nto: { app: shop }\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if fake.project != p.ID {
+		t.Fatalf("project %q, want %q", fake.project, p.ID)
+	}
+}
