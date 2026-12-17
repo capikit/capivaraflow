@@ -149,15 +149,41 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   minute), answered with 429. At most four password checks run at once: argon2id takes
   19 MB each on purpose, so a flood of sign-ins cannot exhaust memory. Failed attempts on
   an existing account are in the audit log (`auth.login.failed`).
+- **Hashing a new password** (setup, invites, accounts made by an administrator, a new
+  password given by one, a password change) runs under the same limit of four at once.
+  New passwords are at most 256 bytes (`auth.MaxPasswordBytes`), refused with 400 before
+  anything hashes them. `POST /setup` counts the accounts first and answers 409 at once
+  when one exists, and accepting an invite checks the link before hashing, so anonymous
+  floods of either cost no hashing.
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
   from a reverse proxy listed in `trusted_proxies`; anyone else's header is ignored, so it
   cannot dodge rate limits or forge the audit log. Loopback is not trusted on its own: a
   reverse proxy on the same machine must be listed (`trusted_proxies: [127.0.0.1, ::1]`).
-- **Changing the password** signs the account out everywhere else.
+- **Checking the current password** in `PATCH /auth/me` (changing the password) counts
+  against the same per-account limit as signing in (10 a minute, keyed by the user id),
+  answered with 429, so a stolen session cannot guess it quickly.
+- **Changing the password** signs the account out everywhere else. API keys keep
+  working (the profile form says so, next to the API keys to revoke).
+- **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,
+  `capi admin users signout`) ends every session of the account **and revokes all its
+  API keys**, in one transaction, so a stolen session or key (one minted through
+  terminal sign-in too) stops at once. The confirmation says the keys go too. If the
+  account holds the key of `data_dir/ctl.yaml`, that file works again after the next
+  start, which writes a new key.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
   (and its one inline script, by hash); API answers allow nothing; a workflow's answer to
   a webhook gets `sandbox`, so its page has an origin of its own and cannot act as the
   signed-in person who opens it.
+- **Headers of a workflow's answer** (`internal/api/answer_headers.go`): a webhook
+  answer is served on capivaraflow's own origin, so it never sets `Set-Cookie`,
+  `Set-Cookie2`, `Content-Security-Policy*`, `Strict-Transport-Security`,
+  `X-Frame-Options`, `X-Content-Type-Options`, `Access-Control-*`, `Clear-Site-Data`,
+  `Refresh` or hop-by-hop headers (`Connection`, `Keep-Alive`, `Transfer-Encoding`, `TE`,
+  `Trailer`, `Upgrade`, `Proxy-*`); names are compared without case. capivaraflow's own
+  security headers are written after the workflow's, so they always win. A `Location`
+  must be a relative path or an absolute `http(s)://` address: other schemes
+  (`javascript:`, `data:`…), `//host`, `/\host`, backslashes, spaces and control
+  characters are dropped. A hosted form's "go to an address" follows the same rule.
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
@@ -354,6 +380,12 @@ server's addresses, so addresses are handed out without leaking who has what:
 - a route's address belongs to one workspace (`infra.Manager.routeFree`): another
   workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
   that contains or sits inside one already taken. The refusal does not say whose it is;
+- every route that names a thing by id (`/workflows/{id}/versions`, `/jobs/{jid}/runs/{run}`,
+  …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
+  belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
+  asks for another workspace's workflow versions and gets 404. A job run is stopped
+  only through its own job (`jobs.Runner.Stop(ctx, jobID, runID)` refuses a run of
+  another job with not found, and the stop is audited only once it worked);
 - container code of different workspaces runs under the same system user and kernel
   (see *Execution safety*): fine between people who trust each other, not yet a
   boundary against a hostile tenant.
@@ -372,7 +404,8 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` an
 **Managing accounts.** Instance administrators see every account in Settings > Users
 (or `capi admin users`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
-the account's sessions), end its sessions, make or unmake an administrator, and
+the account's sessions), sign it out everywhere (its sessions end and its API keys are
+revoked), make or unmake an administrator, and
 **disable** an account: it cannot sign in and its sessions and API keys stop at once,
 while everything it owns stays and its workflows keep running; enabling brings it back.
 Nobody disables or demotes themselves, and the last active administrator cannot be

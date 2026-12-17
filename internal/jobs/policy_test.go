@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -242,6 +243,29 @@ func TestRetriesRunOut(t *testing.T) {
 	}
 }
 
+// A run is stopped only through its own job: another job's id finds nothing.
+func TestStopChecksTheJob(t *testing.T) {
+	g := fakeSetup(t, true, -1)
+	j := g.job(t, domain.Job{Name: "long"})
+	other := g.job(t, domain.Job{Name: "other"})
+	ctx := context.Background()
+	run, err := g.r.Launch(ctx, j, "manual", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the container starts", func() bool { return g.eng.started() == 1 })
+	if err := g.r.Stop(ctx, other.ID, run.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("stop through another job: %v, want ErrNotFound", err)
+	}
+	if g.r.Running(j.ID) != 1 {
+		t.Fatal("the run stopped through another job")
+	}
+	if err := g.r.Stop(ctx, j.ID, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
+}
+
 // A run stopped by hand is not tried again, nor is one stopped while it
 // waits for its next attempt.
 func TestRetriesStopByHand(t *testing.T) {
@@ -252,7 +276,7 @@ func TestRetriesStopByHand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the container starts", func() bool { return g.eng.started() == 1 && g.r.Stop(ctx, run.ID) == nil })
+	eventually(t, "the container starts", func() bool { return g.eng.started() == 1 && g.r.Stop(ctx, j.ID, run.ID) == nil })
 	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
 	if runs := g.runs(t, j); len(runs) != 1 || runs[0].Status != "error" || runs[0].RetryAt != nil {
 		t.Fatalf("stopped run was retried: %+v", runs)
@@ -267,7 +291,7 @@ func TestRetriesStopByHand(t *testing.T) {
 		}
 		return false
 	})
-	if err := g.r.Stop(ctx, run.ID); err != nil {
+	if err := g.r.Stop(ctx, j.ID, run.ID); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
@@ -314,7 +338,7 @@ func TestConcurrencyQueue(t *testing.T) {
 		t.Fatalf("runs while busy: %d", n)
 	}
 	first := g.runs(t, j)[0]
-	if err := g.r.Stop(ctx, first.ID); err != nil {
+	if err := g.r.Stop(ctx, j.ID, first.ID); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the queued run starts", func() bool { return g.eng.started() == 2 })

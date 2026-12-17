@@ -197,27 +197,6 @@ func (s *Server) startAndAnswer(w http.ResponseWriter, r *http.Request, ex *doma
 	}
 }
 
-// writeAnswer sends the response a workflow chose.
-func writeAnswer(w http.ResponseWriter, a nodes.HTTPResponse) {
-	for k, v := range a.Headers {
-		if strings.ContainsAny(k+v, "\r\n") {
-			continue
-		}
-		w.Header().Set(k, v)
-	}
-	// A workflow's page is served from capivaraflow's own origin; the sandbox
-	// gives it an origin of its own, so its scripts cannot act as the
-	// signed-in member who opens it.
-	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
-	if a.Status == 0 {
-		a.Status = http.StatusOK
-	}
-	w.WriteHeader(a.Status)
-	if len(a.Body) > 0 && a.Status != http.StatusNoContent && a.Status != http.StatusNotModified {
-		_, _ = w.Write(a.Body)
-	}
-}
-
 // gitWebhook starts a run for an event of a git host. The host must prove
 // it has the trigger's secret; events the trigger does not listen for are
 // answered 200 so the host does not mark the delivery as failed.

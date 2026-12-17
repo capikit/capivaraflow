@@ -81,6 +81,7 @@ const (
 // success, the last failed attempt allowed, or a stop. Like the pods of a
 // Kubernetes Job, every attempt is its own run, linked to the first.
 type chain struct {
+	jobID  string   // the job it runs; Stop refuses a run of another job
 	runs   []string // ids of its attempts, the current one last (guarded by Runner.mu)
 	cancel chan struct{}
 	done   chan struct{}
@@ -88,8 +89,8 @@ type chain struct {
 	reason string // set once, before cancel is closed
 }
 
-func newChain(first string) *chain {
-	return &chain{runs: []string{first}, cancel: make(chan struct{}), done: make(chan struct{})}
+func newChain(jobID, first string) *chain {
+	return &chain{jobID: jobID, runs: []string{first}, cancel: make(chan struct{}), done: make(chan struct{})}
 }
 
 // stop ends the chain: the current attempt is stopped and no other starts.
@@ -206,7 +207,7 @@ func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env ma
 	if err != nil {
 		return run, nil, err
 	}
-	ch := newChain(run.ID)
+	ch := newChain(j.ID, run.ID)
 	r.mu.Lock()
 	if r.chains[j.ID] == nil {
 		r.chains[j.ID] = map[*chain]bool{}
@@ -221,12 +222,13 @@ func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env ma
 
 // Stop ends a run in progress, with its job's grace period, or one waiting
 // to be tried again: no other attempt starts after a stop. Any attempt's
-// id stops the run it belongs to.
-func (r *Runner) Stop(ctx context.Context, runID string) error {
+// id stops the run it belongs to. The run must belong to jobID: a run of
+// another job (perhaps of another workspace) is domain.ErrNotFound.
+func (r *Runner) Stop(ctx context.Context, jobID, runID string) error {
 	r.mu.Lock()
 	ch, ok := r.byRun[runID]
 	r.mu.Unlock()
-	if !ok {
+	if !ok || ch.jobID != jobID {
 		return domain.ErrNotFound
 	}
 	return r.stopChain(ctx, ch, stopByHand)
