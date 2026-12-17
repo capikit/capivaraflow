@@ -9,6 +9,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { markdown } from '#lib/editor/markdown.js';
 	import { updates } from './updates.svelte.js';
+	import AutoUpdate from './AutoUpdate.svelte';
 
 	let root = $state<HTMLElement>();
 	onMount(async () => {
@@ -89,5 +90,6 @@
 				<p class="mt-2 text-[13px] text-destructive">{t('update.failed', { version: updates.failed })}</p>
 			{/if}
 		{/if}
+		<AutoUpdate />
 	{/if}
 </div>
