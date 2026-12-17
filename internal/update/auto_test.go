@@ -1,0 +1,193 @@
+package update
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func at(h, m int) time.Time { return time.Date(2026, 12, 17, h, m, 0, 0, time.UTC) }
+
+func TestDecide(t *testing.T) {
+	newer := &Release{Version: "v0.2.0"}
+	auto := AutoSettings{Mode: ModeAuto, At: "04:00"}
+	base := AutoInput{Now: at(4, 0), Settings: auto, Current: "v0.1.0", Latest: newer, CanApply: true}
+	cases := []struct {
+		name string
+		edit func(*AutoInput)
+		want string
+	}{
+		{"time not yet reached", func(in *AutoInput) { in.Now = at(3, 59) }, SkipNotYet},
+		{"an hour after the time", func(in *AutoInput) { in.Now = at(5, 0) }, SkipNotYet},
+		{"time reached with a newer release", func(*AutoInput) {}, Install},
+		{"late in the window", func(in *AutoInput) { in.Now = at(4, 59) }, Install},
+		{"same version already tried today", func(in *AutoInput) {
+			in.Now = at(4, 30)
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0), Outcome: OutcomePending}
+		}, SkipTriedToday},
+		{"same version tried yesterday, still not installed", func(in *AutoInput) {
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0).AddDate(0, 0, -1), Outcome: OutcomePending}
+		}, Install},
+		{"a failed version is not retried", func(in *AutoInput) {
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0).AddDate(0, 0, -3), Outcome: OutcomeFailed}
+		}, SkipFailed},
+		{"a newer release after a failed one", func(in *AutoInput) {
+			in.Latest = &Release{Version: "v0.3.0"}
+			in.Last = &AutoAttempt{Version: "v0.2.0", At: at(4, 0).AddDate(0, 0, -3), Outcome: OutcomeFailed}
+		}, Install},
+		{"notify mode does nothing", func(in *AutoInput) { in.Settings.Mode = ModeNotify }, SkipNotify},
+		{"empty mode is notify", func(in *AutoInput) { in.Settings.Mode = "" }, SkipNotify},
+		{"not a service", func(in *AutoInput) { in.CanApply = false }, SkipNoService},
+		{"up to date", func(in *AutoInput) { in.Current = "v0.2.0" }, SkipUpToDate},
+		{"no release known", func(in *AutoInput) { in.Latest = nil }, SkipUpToDate},
+		{"an update already asked for", func(in *AutoInput) { in.Pending = "v0.2.0" }, SkipPending},
+		{"a window across midnight", func(in *AutoInput) {
+			in.Settings.At = "23:30"
+			in.Now = at(0, 10)
+		}, Install},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := base
+			c.edit(&in)
+			d := Decide(in)
+			if d.Reason != c.want {
+				t.Fatalf("got %q, want %q", d.Reason, c.want)
+			}
+			if (d.Version != "") != (c.want == Install) {
+				t.Fatalf("version %q with reason %q", d.Version, d.Reason)
+			}
+		})
+	}
+}
+
+func TestParseHHMM(t *testing.T) {
+	for _, ok := range []string{"00:00", "04:00", "23:59", " 12:30 "} {
+		if _, _, err := ParseHHMM(ok); err != nil {
+			t.Errorf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "4:00", "24:00", "12:60", "12:5", "1200", "12:00:00", "ab:cd"} {
+		if _, _, err := ParseHHMM(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestNextAutoCheck(t *testing.T) {
+	n, _ := NextAutoCheck(at(3, 0), "04:00")
+	if !n.Equal(at(4, 0)) {
+		t.Fatalf("before the time: %v", n)
+	}
+	n, _ = NextAutoCheck(at(5, 0), "04:00")
+	if !n.Equal(at(4, 0).AddDate(0, 0, 1)) {
+		t.Fatalf("after the time: %v", n)
+	}
+}
+
+type fakeSource struct{ st Status }
+
+func (f *fakeSource) Status(context.Context, bool) Status { return f.st }
+
+// The scheduler with an injected clock and checker: it asks once, records
+// the attempt, does not ask twice, and learns the outcome from the updater.
+func TestAutoTick(t *testing.T) {
+	ctx := context.Background()
+	kv := map[string]string{}
+	src := &fakeSource{st: Status{Current: "v0.1.0", Latest: &Release{Version: "v0.2.0"}, CanApply: true}}
+	now := at(4, 1)
+	var applied []string
+	var audited []string
+	fail := error(nil)
+	a := &Auto{Source: src, Now: func() time.Time { return now },
+		Get: func(_ context.Context, k string) (string, error) {
+			if v, ok := kv[k]; ok {
+				return v, nil
+			}
+			return "", errors.New("not found")
+		},
+		Set: func(_ context.Context, k, v string) error { kv[k] = v; return nil },
+		Apply: func(_ context.Context, v string) (string, error) {
+			applied = append(applied, v)
+			return "b.tar.gz", fail
+		},
+		Audit: func(_ context.Context, action, _ string, _ map[string]any) { audited = append(audited, action) }}
+
+	// notify by default: nothing happens
+	if d := a.Tick(ctx); d.Reason != SkipNotify {
+		t.Fatalf("default: %+v", d)
+	}
+	if _, err := a.Configure(ctx, AutoSettings{Mode: ModeAuto, At: "04:00"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.Tick(ctx); d.Reason != Install || len(applied) != 1 {
+		t.Fatalf("first tick: %+v %v", d, applied)
+	}
+	now = now.Add(time.Minute)
+	if d := a.Tick(ctx); d.Reason != SkipTriedToday || len(applied) != 1 {
+		t.Fatalf("second tick: %+v %v", d, applied)
+	}
+	// the updater reports a failure and rolled back
+	src.st.Last = &Result{Version: "v0.2.0", From: "v0.1.0", OK: false, Error: "no health", RolledBack: true, At: now}
+	a.Tick(ctx)
+	if l := a.Last(ctx); l == nil || l.Outcome != OutcomeFailed || !l.RolledBack {
+		t.Fatalf("outcome: %+v", l)
+	}
+	now = now.AddDate(0, 0, 1)
+	if d := a.Tick(ctx); d.Reason != SkipFailed || len(applied) != 1 {
+		t.Fatalf("next day: %+v", d)
+	}
+	want := []string{"instance.update.auto", "instance.update.auto.failed"}
+	if len(audited) != 2 || audited[0] != want[0] || audited[1] != want[1] {
+		t.Fatalf("audit: %v", audited)
+	}
+
+	// a newer release that installs: the new server sees its own version
+	src.st.Latest = &Release{Version: "v0.3.0"}
+	if d := a.Tick(ctx); d.Reason != Install {
+		t.Fatalf("v0.3.0: %+v", d)
+	}
+	src.st.Current = "v0.3.0"
+	a.Tick(ctx)
+	if l := a.Last(ctx); l.Outcome != OutcomeOK {
+		t.Fatalf("installed: %+v", l)
+	}
+
+	// an Apply that fails (the backup, say) is recorded and not retried
+	src.st.Latest = &Release{Version: "v0.4.0"}
+	now = now.AddDate(0, 0, 1)
+	fail = errors.New("disk full")
+	a.Tick(ctx)
+	if l := a.Last(ctx); l.Outcome != OutcomeFailed || l.Error != "disk full" {
+		t.Fatalf("apply failed: %+v", l)
+	}
+	now = now.AddDate(0, 0, 1)
+	if d := a.Tick(ctx); d.Reason != SkipFailed {
+		t.Fatalf("after a failed apply: %+v", d)
+	}
+}
+
+func TestAutoSettingsPrecedence(t *testing.T) {
+	ctx := context.Background()
+	kv := map[string]string{}
+	a := &Auto{Defaults: AutoSettings{Mode: "auto", At: "02:30"},
+		Get: func(_ context.Context, k string) (string, error) { return kv[k], nil },
+		Set: func(_ context.Context, k, v string) error { kv[k] = v; return nil }}
+	if s, src := a.Settings(ctx); s.Mode != ModeAuto || s.At != "02:30" || src != "config" {
+		t.Fatalf("config: %+v %s", s, src)
+	}
+	if _, err := a.Configure(ctx, AutoSettings{Mode: "notify", At: "05:00"}); err != nil {
+		t.Fatal(err)
+	}
+	if s, src := a.Settings(ctx); s.Mode != ModeNotify || s.At != "05:00" || src != "panel" {
+		t.Fatalf("panel: %+v %s", s, src)
+	}
+	if _, err := a.Configure(ctx, AutoSettings{Mode: "auto", At: "25:00"}); err == nil {
+		t.Fatal("bad time accepted")
+	}
+	b := &Auto{Defaults: AutoSettings{Mode: "sometimes", At: "x"}}
+	if s, _ := b.Settings(ctx); s.Mode != ModeNotify || s.At != DefaultAutoAt {
+		t.Fatalf("bad config: %+v", s)
+	}
+}

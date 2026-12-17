@@ -39,7 +39,7 @@ var sections = []struct{ prefix, title string }{
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow server restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"outbound", "Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
-	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
+	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings, or lets them install at a time of day (update.auto)"},
 }
 
 // Keys lists every configuration key with its default.
@@ -110,6 +110,8 @@ var Keys = []Key{
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
 	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},
+	{Name: "update.auto", Default: "notify", Help: "notify: say a new release exists and let an administrator install it; auto: install it at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this"},
+	{Name: "update.auto_at", Default: "04:00", Help: "time of day (HH:MM, server-local) when update.auto installs a new release"},
 }
 
 // freeformKeys may hold anything (validated where they are used).

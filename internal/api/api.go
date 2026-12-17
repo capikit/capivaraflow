@@ -82,6 +82,9 @@ type Deps struct {
 	Closing <-chan struct{}
 	// Updates reports new releases and asks for them to be installed.
 	Updates *update.Checker
+	// AutoUpdate installs new releases on its own when an administrator
+	// chose so (nil: update checks are off).
+	AutoUpdate *update.Auto
 	// Backups makes copies of the whole server (nil: not available).
 	Backups *backup.Manager
 	// HTTPS keeps the certificate proved through DNS (nil: not available).
@@ -209,6 +212,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/update", s.updateStatus)
 			r.Post("/update", s.personOrOwnKey(s.requestUpdate))
 			r.Get("/update/releases", s.updateReleases)
+			r.Get("/update/auto", s.autoUpdateStatus)
+			r.Put("/update/auto", s.personOrOwnKey(s.saveAutoUpdate))
 			r.Get("/manifests", s.listManifests)
 			r.Get("/https", s.getHTTPS)
 			r.Put("/https", s.saveHTTPS)
