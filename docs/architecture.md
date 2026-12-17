@@ -349,7 +349,10 @@ services) through `container.Engine`. Two implementations, picked by `container_
   passes the socket back over `ctl.sock`. Memory, CPU and process limits use cgroup v2
   when capivaraflow owns a delegated cgroup (a systemd service with `Delegate=yes`); otherwise
   they are reported as not enforced. Containers keep running across capivaraflow restarts
-  and are adopted again on start.
+  and are adopted again on start. Their limits are written again then: systemd switches the
+  controllers of the service's child groups off when it starts the new capivaraflow, which
+  leaves those groups without limits (memory used before the restart stays counted on the
+  service, not on the container).
 - **Docker** (`container.Docker`): the same operations on a Docker daemon (named networks
   become Docker networks, created on first use), used when
   `container_engine: docker`, or by `auto` when the built-in engine is unavailable and

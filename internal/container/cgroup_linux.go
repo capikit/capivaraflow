@@ -97,6 +97,36 @@ func (cg *cgroups) place(id string, pid int, s Spec) bool {
 		cg.log.Warn("cgroup", "error", err)
 		return false
 	}
+	cg.limit(dir, s)
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(strconv.Itoa(pid)), 0o644); err != nil {
+		cg.log.Warn("cgroup placement", "error", err)
+		_ = os.Remove(dir)
+		return false
+	}
+	return true
+}
+
+// restore puts the limits back on the group of a container that kept running
+// while capivaraflow restarted. systemd starts the new capivaraflow in the
+// service's own group, and to do that it switches the controllers of that
+// group's children off: the groups stay, but their limits are gone (memory.max
+// reads "max" again). newCgroups switches the controllers back on; this writes
+// the limits again. Memory the container used before is no longer counted in
+// its group, only what it uses from now on.
+func (cg *cgroups) restore(id string, pid int, s Spec) bool {
+	if cg.base == "" || len(id) < 12 {
+		return false
+	}
+	dir := filepath.Join(cg.base, "c-"+id[:12])
+	if _, err := os.Stat(dir); err != nil {
+		return cg.place(id, pid, s)
+	}
+	cg.limit(dir, s)
+	return true
+}
+
+// limit writes a spec's memory, CPU and process limits into a group.
+func (cg *cgroups) limit(dir string, s Spec) {
 	write := func(file, v string) {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(v), 0o644); err != nil && !os.IsNotExist(err) {
 			cg.log.Debug("cgroup limit", "file", file, "error", err)
@@ -114,12 +144,6 @@ func (cg *cgroups) place(id string, pid int, s Spec) bool {
 		pids = 4096
 	}
 	write("pids.max", strconv.FormatInt(pids, 10))
-	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), []byte(strconv.Itoa(pid)), 0o644); err != nil {
-		cg.log.Warn("cgroup placement", "error", err)
-		_ = os.Remove(dir)
-		return false
-	}
-	return true
 }
 
 func (cg *cgroups) remove(id string) {
