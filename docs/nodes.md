@@ -114,8 +114,8 @@ How they stay reliable with small models (`ai_kit.go`):
 - when the server rejects a schema or temperature (HTTP 400/422), the manager sends the
   request once more without them.
 
-`ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI
-and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
+`ai.agent` needs `nodes.ToolLLM` (`Manager.Chat`); API providers support it, while Codex CLI,
+Claude Code CLI and OpenCode providers return `nodes.ErrNoToolCalls`. Tool results are cut to 3000
 characters each. `TestAILocalModel` runs the steps against a real server when
 `CAPIVARAFLOW_TEST_LLM_URL` and `CAPIVARAFLOW_TEST_LLM_MODEL` are set; unit tests use a fake LLM.
 

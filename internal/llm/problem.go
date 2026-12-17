@@ -28,6 +28,17 @@ func (e *SilentError) Error() string {
 	return fmt.Sprintf("%s: no answer after %s", e.Provider, e.After.Round(time.Second))
 }
 
+// CLIError is a failure of a provider that drives a CLI on the server (not
+// installed, not signed in, out of plan), with the Problem it maps to ("" when
+// none fits: the message says it all).
+type CLIError struct {
+	Provider string
+	Problem  string
+	Msg      string
+}
+
+func (e *CLIError) Error() string { return e.Provider + ": " + e.Msg }
+
 // Why a call to a provider failed, for the person looking at the screen.
 const (
 	ProblemAuth       = "auth"       // the key was refused
@@ -55,6 +66,10 @@ func Problem(err error) string {
 	}
 	if errors.Is(err, ErrNoModel) {
 		return ProblemNoModel
+	}
+	var ce *CLIError
+	if errors.As(err, &ce) && ce.Problem != "" {
+		return ce.Problem
 	}
 	status := 0
 	var he *HTTPError

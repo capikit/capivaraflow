@@ -166,7 +166,8 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
   projects and nested folders.
 - **Assistant**: tools and modes (plan/ask/auto) with risk-based approvals; subagents
   (researcher, tester, reviewer); summaries of long conversations; providers:
-  Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI.
+  Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI, Claude plans via
+  Claude Code CLI.
 - **Accounts**: multi-user, workspaces, RBAC, API keys, audit log, per-project
   activity; envelope-encrypted vault with the master key from the environment.
 - **Data**: each workspace's own tables (a database apart from capivaraflow's), external
