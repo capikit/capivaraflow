@@ -196,6 +196,7 @@ export interface JobRun {
 }
 export interface JobView extends Job { running: number; nextRun?: string; lastRun?: JobRun }
 export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }
+export interface VolumeEntry { name: string; dir: boolean; size: number; modTime: string }
 export interface ContainerInfo {
 	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;
 	labels?: Record<string, string>; ports?: { host: number; container: number; hostIp?: string }[]; network?: string; ip?: string;
