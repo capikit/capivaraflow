@@ -111,9 +111,9 @@ func (r *run) baseTools() []llm.Tool {
 				"reason": str("why it is needed, in the user's language")}, "type", "reason")},
 		{Name: "list_media", Description: "List the pictures uploaded to this workspace for its apps (name, type, size, url). Put a picture's url in an image block, a card's image or a background image. People upload pictures in the app editor.",
 			Schema: obj(map[string]any{})},
-		{Name: "list_tables", Description: "List the tables of this workspace's data (name, columns with types, row count). Workflows keep data there with the table.* steps; apps show it.",
+		{Name: "list_tables", Description: "List the tables of this workspace's data (name, columns with types, row count, inThisProject: whether it is in this workflow's project). Workflows keep data there with the table.* steps; apps show it. Names are unique in the workspace, so steps find a table by name in any project.",
 			Schema: obj(map[string]any{})},
-		{Name: "create_table", Description: "Create a table in this workspace's data. Columns: name (lower_snake_case) and type (text, number, boolean, date, json). Every row also gets id, created_at and updated_at. table.insert / table.upsert can also create it on their first run.",
+		{Name: "create_table", Description: "Create a table in this workspace's data, in this workflow's project. Columns: name (lower_snake_case) and type (text, number, boolean, date, json). Every row also gets id, created_at and updated_at. table.insert / table.upsert can also create it on their first run.",
 			Schema: obj(map[string]any{"name": str("table name, lower_snake_case"), "columns": map[string]any{"type": "array", "items": obj(map[string]any{
 				"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")}}, "name", "columns")},
 		{Name: "query_table", Description: "Read up to 50 rows of a table, to check what a workflow stored. where: [{column, op (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty), value}].",
@@ -204,9 +204,13 @@ func (r *run) listTables(map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	project := ""
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
+		project = wf.ProjectID
+	}
 	out := make([]map[string]any, 0, len(list))
 	for _, t := range list {
-		out = append(out, map[string]any{"name": t.Name, "columns": t.Columns, "rows": t.Rows})
+		out = append(out, map[string]any{"name": t.Name, "columns": t.Columns, "rows": t.Rows, "inThisProject": project != "" && t.ProjectID == project})
 	}
 	return map[string]any{"tables": out}, nil
 }
@@ -239,10 +243,18 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	if err := json.Unmarshal(b, &cols); err != nil {
 		return nil, fmt.Errorf("columns: %w", err)
 	}
-	t, err := st.CreateTable(r.ctx, r.wsID, s(in, "name"), cols)
+	// The table goes into the project of the workflow being built, at its
+	// root, so the Data page shows it next to the work that uses it.
+	var at userdata.Place
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
+		at.ProjectID = wf.ProjectID
+	}
+	t, err := st.CreateTableAt(r.ctx, r.wsID, s(in, "name"), cols, at)
 	if err != nil {
 		return nil, err
 	}
+	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+		Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID, WorkflowID: r.wfID, Via: "assistant"})
 	return map[string]any{"created": t.Name, "columns": t.Columns}, nil
 }
 

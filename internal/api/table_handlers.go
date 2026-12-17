@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -42,25 +43,102 @@ func (s *Server) tableFail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
+// listTables lists the workspace's tables; ?project= keeps those of one
+// project (its id or name), or of none with ?project=none.
 func (s *Server) listTables(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.tables(w)
 	if !ok {
 		return
+	}
+	filter, all := "", true
+	if want := strings.TrimSpace(r.URL.Query().Get("project")); want != "" {
+		all = false
+		if want != "none" {
+			p, err := s.projectRef(r.Context(), wsID(r), want)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			filter = p.ID
+		}
 	}
 	list, err := st.ListTables(r.Context(), wsID(r))
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
 	}
-	if list == nil {
-		list = []userdata.Table{}
+	out := []userdata.Table{}
+	for _, t := range list {
+		if all || t.ProjectID == filter {
+			out = append(out, t)
+		}
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// projectRef finds a project of the workspace by id or name.
+func (s *Server) projectRef(ctx context.Context, ws, ref string) (domain.Project, error) {
+	if p, err := s.Store.Project(ctx, ws, ref); err == nil {
+		return p, nil
+	}
+	list, err := s.Store.ListProjects(ctx, ws)
+	if err != nil {
+		return domain.Project{}, err
+	}
+	for _, p := range list {
+		if strings.EqualFold(p.Name, ref) {
+			return p.Project, nil
+		}
+	}
+	return domain.Project{}, domain.Invalid("project", fmt.Sprintf("no project %q in this workspace", ref))
+}
+
+// tablePlace checks where a table goes: a project of this workspace (or
+// none) and a folder of that project (or its root).
+func (s *Server) tablePlace(ctx context.Context, ws string, at userdata.Place) (userdata.Place, error) {
+	at.ProjectID, at.FolderID = strings.TrimSpace(at.ProjectID), strings.TrimSpace(at.FolderID)
+	if at.ProjectID == "" {
+		if at.FolderID != "" {
+			return at, domain.Invalid("folderId", "a folder needs its project (projectId)")
+		}
+		return at, nil
+	}
+	if _, err := s.Store.Project(ctx, ws, at.ProjectID); err != nil {
+		return at, domain.Invalid("projectId", "unknown project")
+	}
+	if at.FolderID != "" {
+		if _, err := s.Store.Folder(ctx, at.ProjectID, at.FolderID); err != nil {
+			return at, domain.Invalid("folderId", "unknown folder in this project")
+		}
+	}
+	return at, nil
+}
+
+// tablesIn counts the tables placed in a project, or in one of its folders
+// when folderID is set. Projects and folders that hold tables are not
+// deleted, the same as with workflows.
+func (s *Server) tablesIn(ctx context.Context, ws, projectID, folderID string) (int, error) {
+	if s.UserData == nil {
+		return 0, nil
+	}
+	list, err := s.UserData.ListTables(ctx, ws)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range list {
+		if t.ProjectID == projectID && (folderID == "" || t.FolderID == folderID) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 type tableInput struct {
-	Name    string            `json:"name"`
-	Columns []userdata.Column `json:"columns"`
+	Name      string            `json:"name"`
+	Columns   []userdata.Column `json:"columns"`
+	ProjectID string            `json:"projectId"`
+	FolderID  string            `json:"folderId"`
 }
 
 func (s *Server) createTable(w http.ResponseWriter, r *http.Request) {
@@ -76,12 +154,17 @@ func (s *Server) createTable(w http.ResponseWriter, r *http.Request) {
 	if userdata.ValidName(name) != nil {
 		name = userdata.Slug(name)
 	}
-	t, err := st.CreateTable(r.Context(), wsID(r), name, in.Columns)
+	at, err := s.tablePlace(r.Context(), wsID(r), userdata.Place{ProjectID: in.ProjectID, FolderID: in.FolderID})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	t, err := st.CreateTableAt(r.Context(), wsID(r), name, in.Columns, at)
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
 	}
-	s.auditEvent(r, domain.AuditEvent{Action: "table.create", Target: t.Name, TargetName: t.Name})
+	s.auditEvent(r, domain.AuditEvent{Action: "table.create", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID})
 	writeJSON(w, http.StatusCreated, t)
 }
 
@@ -98,21 +181,59 @@ func (s *Server) getTable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+// tableChange is a PATCH of a table: column changes, a move to another
+// project or folder, or both. projectId "" moves it out of any project;
+// a new project without folderId puts it at that project's root.
+type tableChange struct {
+	userdata.Change
+	ProjectID *string `json:"projectId"`
+	FolderID  *string `json:"folderId"`
+}
+
 func (s *Server) alterTable(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.tables(w)
 	if !ok {
 		return
 	}
-	var ch userdata.Change
+	var ch tableChange
 	if !decode(w, r, &ch) {
 		return
 	}
-	t, err := st.AlterTable(r.Context(), wsID(r), chi.URLParam(r, "table"), ch)
+	name := chi.URLParam(r, "table")
+	t, err := st.GetTable(r.Context(), wsID(r), name)
 	if err != nil {
 		s.tableFail(w, r, err)
 		return
 	}
-	s.auditEvent(r, domain.AuditEvent{Action: "table.alter", Target: t.Name, TargetName: t.Name})
+	if ch.ProjectID != nil || ch.FolderID != nil {
+		to := userdata.Place{ProjectID: t.ProjectID, FolderID: t.FolderID}
+		if ch.ProjectID != nil && *ch.ProjectID != t.ProjectID {
+			to = userdata.Place{ProjectID: *ch.ProjectID}
+		}
+		if ch.FolderID != nil {
+			to.FolderID = *ch.FolderID
+		}
+		if to, err = s.tablePlace(r.Context(), wsID(r), to); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		from := userdata.Place{ProjectID: t.ProjectID, FolderID: t.FolderID}
+		if to != from {
+			if t, err = st.MoveTable(r.Context(), wsID(r), name, to); err != nil {
+				s.tableFail(w, r, err)
+				return
+			}
+			s.auditEvent(r, domain.AuditEvent{Action: "table.move", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID,
+				Details: map[string]any{"from": from, "to": to}})
+		}
+	}
+	if len(ch.Add)+len(ch.Drop)+len(ch.Rename) > 0 {
+		if t, err = st.AlterTable(r.Context(), wsID(r), name, ch.Change); err != nil {
+			s.tableFail(w, r, err)
+			return
+		}
+		s.auditEvent(r, domain.AuditEvent{Action: "table.alter", Target: t.Name, TargetName: t.Name, ProjectID: t.ProjectID})
+	}
 	writeJSON(w, http.StatusOK, t)
 }
 

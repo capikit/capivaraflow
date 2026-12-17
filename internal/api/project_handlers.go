@@ -149,6 +149,13 @@ func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("project", "a workspace needs at least one project"))
 		return
 	}
+	if n, err := s.tablesIn(r.Context(), p.WorkspaceID, p.ID, ""); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if n > 0 {
+		s.fail(w, r, domain.Invalid("project", "move or delete its tables first"))
+		return
+	}
 	if err := s.Store.DeleteProject(r.Context(), p.WorkspaceID, p.ID); err != nil {
 		s.fail(w, r, err)
 		return
@@ -244,6 +251,13 @@ func (s *Server) updateFolder(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.loadProject(w, r)
 	if !ok {
+		return
+	}
+	if n, err := s.tablesIn(r.Context(), p.WorkspaceID, p.ID, chi.URLParam(r, "fid")); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if n > 0 {
+		s.fail(w, r, domain.Invalid("folder", "the folder is not empty"))
 		return
 	}
 	if err := s.Store.DeleteFolder(r.Context(), p.ID, chi.URLParam(r, "fid")); err != nil {
