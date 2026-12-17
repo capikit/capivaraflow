@@ -122,6 +122,9 @@ func (s *Store) SignOutEverywhere(ctx context.Context, userID string) error {
 		if _, err := tx.NewDelete().Model((*sessionRow)(nil)).Where("user_id = ?", userID).Exec(ctx); err != nil {
 			return err
 		}
+		if _, err := tx.NewDelete().Model((*oauthGrantRow)(nil)).Where("user_id = ?", userID).Exec(ctx); err != nil {
+			return err
+		}
 		_, err := tx.NewDelete().Model((*apiKeyRow)(nil)).Where("user_id = ?", userID).Exec(ctx)
 		return err
 	})
@@ -194,6 +197,14 @@ type APIKey struct {
 	ReadOnly   bool       `json:"readOnly"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
 	CreatedAt  time.Time  `json:"createdAt"`
+	// WorkspaceID, when set, is the only workspace the key reaches.
+	WorkspaceID string `json:"workspaceId,omitempty"`
+	// ExpiresAt is when the current secret stops working; keys of MCP
+	// sign-in get a new secret through their refresh token.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// SignIn marks a key minted by MCP sign-in (OAuth); deleting it ends
+	// that agent's access, refresh included.
+	SignIn bool `json:"signIn,omitempty"`
 }
 
 // Allows reports whether the key may be used for scope.
@@ -207,7 +218,8 @@ func (k APIKey) Allows(scope string) bool {
 }
 
 func apiKeyOf(r apiKeyRow) APIKey {
-	k := APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, ReadOnly: r.ReadOnly, LastUsedAt: r.LastUsedAt, CreatedAt: r.CreatedAt, Scopes: []string{}}
+	k := APIKey{ID: r.ID, Name: r.Name, Prefix: r.Prefix, ReadOnly: r.ReadOnly, LastUsedAt: r.LastUsedAt, CreatedAt: r.CreatedAt, Scopes: []string{},
+		WorkspaceID: r.WorkspaceID, ExpiresAt: r.ExpiresAt}
 	for _, s := range strings.Split(r.Scopes, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			k.Scopes = append(k.Scopes, s)
@@ -230,17 +242,48 @@ func (s *Store) ListAPIKeys(ctx context.Context, userID string) ([]APIKey, error
 	if err := s.db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
+	var signIn []string
+	if err := s.db.NewSelect().Model((*oauthGrantRow)(nil)).Column("key_id").Where("user_id = ?", userID).Scan(ctx, &signIn); err != nil {
+		return nil, err
+	}
+	granted := map[string]bool{}
+	for _, id := range signIn {
+		granted[id] = true
+	}
 	out := make([]APIKey, len(rows))
 	for i, r := range rows {
 		out[i] = apiKeyOf(r)
+		out[i].SignIn = granted[r.ID]
 	}
 	return out, nil
 }
 
-// DeleteAPIKey revokes a key owned by userID.
+// APIKeyOf loads one of userID's keys.
+func (s *Store) APIKeyOf(ctx context.Context, userID, id string) (APIKey, error) {
+	var r apiKeyRow
+	if err := s.db.NewSelect().Model(&r).Where("id = ? AND user_id = ?", id, userID).Scan(ctx); err != nil {
+		return APIKey{}, notFound(err)
+	}
+	k := apiKeyOf(r)
+	n, err := s.db.NewSelect().Model((*oauthGrantRow)(nil)).Where("key_id = ?", id).Count(ctx)
+	k.SignIn = n > 0
+	return k, err
+}
+
+// DeleteAPIKey revokes a key owned by userID, and the MCP sign-in grant
+// that renews it, if any: its refresh token stops working too.
 func (s *Store) DeleteAPIKey(ctx context.Context, userID, id string) error {
-	_, err := s.db.NewDelete().Model((*apiKeyRow)(nil)).Where("id = ? AND user_id = ?", id, userID).Exec(ctx)
-	return err
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		res, err := tx.NewDelete().Model((*apiKeyRow)(nil)).Where("id = ? AND user_id = ?", id, userID).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		_, err = tx.NewDelete().Model((*oauthGrantRow)(nil)).Where("key_id = ?", id).Exec(ctx)
+		return err
+	})
 }
 
 // APIKeyUser resolves a key hash to its user and the key, and touches
@@ -251,6 +294,9 @@ func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, APIKe
 		return domain.User{}, APIKey{}, notFound(err)
 	}
 	t := now()
+	if r.ExpiresAt != nil && !t.Before(*r.ExpiresAt) {
+		return domain.User{}, APIKey{}, domain.ErrNotFound
+	}
 	_, _ = s.db.NewUpdate().Model((*apiKeyRow)(nil)).Set("last_used_at = ?", t).Where("id = ?", r.ID).Exec(ctx)
 	u, err := s.activeUser(ctx, r.UserID)
 	return u, apiKeyOf(r), err

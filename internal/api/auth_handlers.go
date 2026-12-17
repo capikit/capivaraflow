@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -326,10 +327,23 @@ func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteAPIKey(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteAPIKey(r.Context(), userFrom(r).ID, chi.URLParam(r, "id")); err != nil {
+	k, err := s.Store.APIKeyOf(r.Context(), userFrom(r).ID, chi.URLParam(r, "id"))
+	if errors.Is(err, domain.ErrNotFound) {
+		w.WriteHeader(http.StatusNoContent) // already gone
+		return
+	}
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	// Revoking a key of MCP sign-in ends its grant too: the agent cannot
+	// renew it with its refresh token.
+	if err := s.Store.DeleteAPIKey(r.Context(), userFrom(r).ID, k.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{WorkspaceID: k.WorkspaceID, Action: "apikey.delete", Target: k.ID, TargetName: k.Name,
+		Details: map[string]any{"scopes": k.Scopes, "signIn": k.SignIn}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -381,7 +395,13 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, wss)
+	reached := wss[:0:0]
+	for _, ws := range wss {
+		if keyReaches(r, ws.ID) {
+			reached = append(reached, ws)
+		}
+	}
+	writeJSON(w, http.StatusOK, reached)
 }
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {

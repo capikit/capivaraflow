@@ -153,7 +153,7 @@ capi explain workflow                    # the file format; "explain types" list
 
 ### From AI agents
 
-AI coding agents can drive capivaraflow through its MCP endpoint, `https://<server>/mcp`, with an API key that may be read-only. See [docs/mcp.md](docs/mcp.md).
+AI coding agents can drive capivaraflow through its MCP endpoint, `https://<server>/mcp`. Give an agent only that address: it signs in through your browser, where you choose the workspace it may use and whether it may only read, and its key shows in Settings, ready to revoke. An API key made by hand works too. See [docs/mcp.md](docs/mcp.md).
 
 ### How it is built
 
@@ -308,7 +308,7 @@ capi explain workflow                    # the file format; "explain types" list
 
 ### Por agentes de IA
 
-Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `https://<servidor>/mcp`, com uma chave de API que pode ser somente leitura. Veja [docs/mcp.md](docs/mcp.md).
+Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `https://<servidor>/mcp`. Dê ao agente só esse endereço: ele entra pelo seu navegador, onde você escolhe o workspace que ele pode usar e se ele pode só ler, e a chave dele aparece em Configurações, pronta para revogar. Uma chave de API criada à mão também funciona. Veja [docs/mcp.md](docs/mcp.md).
 
 ### Como é feito
 
@@ -464,7 +464,7 @@ capi explain workflow                    # the file format; "explain types" list
 
 ### Desde agentes de IA
 
-Los agentes de IA para programación controlan capivaraflow por su endpoint MCP, `https://<servidor>/mcp`, con una clave de API que puede ser de solo lectura. Consulta [docs/mcp.md](docs/mcp.md).
+Los agentes de IA para programación controlan capivaraflow por su endpoint MCP, `https://<servidor>/mcp`. Dale al agente solo esa dirección: inicia sesión por tu navegador, donde eliges el espacio de trabajo que puede usar y si solo puede leer, y su clave aparece en Configuración, lista para revocar. Una clave de API creada a mano también sirve. Consulta [docs/mcp.md](docs/mcp.md).
 
 ### Cómo está hecho
 

@@ -95,6 +95,9 @@ type Deps struct {
 	// allowed to call it (agents send none).
 	MCP        bool
 	MCPOrigins []string
+	// PublicHost is public_host: when set, the address MCP sign-in names
+	// in its metadata (https://PublicHost); otherwise the one the agent used.
+	PublicHost string
 	// LegalOperator and LegalContact say who runs this server, for the
 	// terms of use and the privacy notice.
 	LegalOperator, LegalContact string
@@ -106,18 +109,24 @@ type Server struct {
 	router     http.Handler  // set by Handler; the MCP endpoint calls the API through it
 	appLimiter *rateLimiter  // public app forms and buttons
 	cliLimiter *rateLimiter  // terminal sign-in requests
+	oauthReg   *rateLimiter  // MCP sign-in: client registrations per address
+	oauthAuth  *rateLimiter  // MCP sign-in: authorization requests per address
+	oauthTok   *rateLimiter  // MCP sign-in: token requests per address
 	loginIP    *rateLimiter  // sign-in attempts per address
 	loginUser  *rateLimiter  // sign-in attempts per account
 	hashing    chan struct{} // password checks running at once
 	trusted    []*net.IPNet  // proxies whose X-Forwarded-For is believed
 	cli        cliRequests
+	oauth      oauthPending
 }
 
 // New creates the API server.
 func New(d Deps) *Server {
 	return &Server{Deps: d, appLimiter: newRateLimiter(20), cliLimiter: newRateLimiter(10),
 		loginIP: newRateLimiter(20), loginUser: newRateLimiter(10), hashing: make(chan struct{}, 4), trusted: parseProxies(d.TrustedProxies, d.Log),
-		cli: cliRequests{byID: map[string]*cliRequest{}}}
+		cli:      cliRequests{byID: map[string]*cliRequest{}},
+		oauthReg: newRateLimiter(10), oauthAuth: newRateLimiter(30), oauthTok: newRateLimiter(60),
+		oauth: oauthPending{reqs: map[string]*oauthRequest{}, codes: map[string]*oauthCode{}}}
 }
 
 const sessionCookie = routing.SessionCookie
@@ -154,6 +163,17 @@ func (s *Server) Handler() http.Handler {
 	// Control of capivaraflow for external agents (Claude Code, Codex, ...),
 	// authenticated with API keys that have the mcp scope.
 	r.HandleFunc("/mcp", s.serveMCP)
+	// MCP sign-in (OAuth 2.1): an agent harness finds out how to sign in,
+	// registers itself and gets a key a person allowed (mcp_oauth.go).
+	r.Get("/.well-known/oauth-protected-resource", s.protectedResourceMetadata)
+	r.Get("/.well-known/oauth-protected-resource/mcp", s.protectedResourceMetadata)
+	r.Get("/.well-known/oauth-authorization-server", s.authorizationServerMetadata)
+	r.HandleFunc("/.well-known/*", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "not found") // not the interface's page
+	})
+	r.Post("/oauth/register", s.oauthRegister)
+	r.Get("/oauth/authorize", s.oauthAuthorize)
+	r.Post("/oauth/token", s.oauthToken)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(middleware.Compress(5, "application/json"))
@@ -199,6 +219,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/api-keys", s.signedIn(s.createAPIKey))
 			r.Get("/cli-auth/{code}", s.signedIn(s.getCLIAuth))
 			r.Post("/cli-auth/{code}", s.signedIn(s.answerCLIAuth))
+			r.Get("/oauth/requests/{id}", s.signedIn(s.getOAuthRequest))
+			r.Post("/oauth/requests/{id}", s.signedIn(s.answerOAuthRequest))
 			r.Delete("/api-keys/{id}", s.signedIn(s.deleteAPIKey))
 			r.Get("/users", s.listUsers)
 			r.Get("/users/{uid}", s.getUser)
@@ -559,7 +581,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 func (s *Server) workspace(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		role, err := s.Store.MemberRole(r.Context(), chi.URLParam(r, "ws"), userFrom(r).ID)
-		if err != nil {
+		if err != nil || !keyReaches(r, chi.URLParam(r, "ws")) {
 			writeError(w, http.StatusNotFound, "not_found", "workspace not found")
 			return
 		}
@@ -608,6 +630,13 @@ func (s *Server) personOrOwnKey(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// keyReaches reports whether the request's API key (if any) may reach the
+// workspace: a key bound to one workspace (MCP sign-in) reaches only that.
+func keyReaches(r *http.Request, ws string) bool {
+	key, _ := r.Context().Value(ctxAPIKey).(*store.APIKey)
+	return key == nil || key.WorkspaceID == "" || key.WorkspaceID == ws
+}
+
 func viaMCP(r *http.Request) bool { v, _ := r.Context().Value(ctxMCP).(bool); return v }
 
 func scopeName(scope string) string {
@@ -643,13 +672,17 @@ func (s *Server) auditEvent(r *http.Request, ev domain.AuditEvent) {
 		ev.UserID = userFrom(r).ID
 	}
 	ev.IP = clientIP(r)
-	ev.Via = "ui"
-	if c, ok := internalFrom(r); ok {
-		ev.Via = c.via
-	} else if viaMCP(r) {
-		ev.Via = "mcp"
-	} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
-		ev.Via = "api-key"
+	// A caller with neither session nor key (MCP sign-in's token endpoint)
+	// says itself how the change came.
+	if ev.Via == "" {
+		ev.Via = "ui"
+		if c, ok := internalFrom(r); ok {
+			ev.Via = c.via
+		} else if viaMCP(r) {
+			ev.Via = "mcp"
+		} else if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			ev.Via = "api-key"
+		}
 	}
 	if err := s.Store.Audit(r.Context(), ev); err != nil {
 		s.Log.Warn("audit failed", "error", err)

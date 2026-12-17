@@ -1073,6 +1073,8 @@ The SvelteKit SPA lives in `internal/ui/web` and is built with adapter-static.
 | `/webhook-resume/{execution}/{token}` | resumes a run's "Wait until its address is called" steps |
 | `/api/v1/forms/*`, `/api/v1/approvals/{execution}/{token}` | public: hosted forms and approval pages (SPA pages `/form/*`, `/form-test/*`, `/approval/*`) |
 | `/api/mcp/agent` | MCP JSON-RPC for external agents; per-turn bearer token, bound to one agent run |
+| `/mcp` | MCP for agent harnesses: API keys of the `mcp` scope ([mcp.md](mcp.md)) |
+| `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` | MCP sign-in (OAuth 2.1, `internal/api/mcp_oauth.go`); the consent page is the SPA's `/oauth-consent` |
 | everything else | the SPA |
 
 Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard), and a

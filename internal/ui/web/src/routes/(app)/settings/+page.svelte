@@ -39,6 +39,8 @@
 		readOnly: boolean;
 		createdAt: string;
 		lastUsedAt?: string;
+		workspaceId?: string;
+		signIn?: boolean;
 	};
 
 	// The page in tabs: what is mine, what is this workspace's, and (for the
@@ -526,6 +528,12 @@
 											{sc === 'mcp' ? t('apikey.scope.mcp') : t('apikey.scope.api')}
 										</Badge>{/each}
 									{#if k.readOnly}<Badge variant="outline">{t('Read-only')}</Badge>{/if}
+									{#if k.signIn}<Badge variant="outline">{t('apikey.signIn')}</Badge>{/if}
+									{#if k.workspaceId}<span>
+											{t('apikey.onlyWorkspace', {
+												name: session.workspaces.find((w) => w.id === k.workspaceId)?.name ?? k.workspaceId
+											})}
+										</span>{/if}
 									<span>{relTime(k.createdAt)}</span>
 									{#if k.lastUsedAt}<span>
 											{t('apikey.used', { when: relTime(k.lastUsedAt) })}
