@@ -140,7 +140,7 @@ func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log 
 
 // run carries the state of one agent turn.
 type run struct {
-	extKind   string // provider kind of an external agent turn (codex, claudecode, opencode)
+	extKind   string // provider kind of an external agent turn (codex, claudecode, antigravity, opencode)
 	a         *Agent
 	ctx       context.Context
 	user      domain.User

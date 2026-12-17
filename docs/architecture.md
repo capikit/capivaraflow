@@ -907,7 +907,7 @@ conversation turn. Its tools are:
 - request a connection;
 - delegate to subagents.
 
-External agents (the Codex and Claude Code CLIs, OpenCode) get the same tools over an internal MCP endpoint.
+External agents (the Codex, Claude Code and Antigravity CLIs, OpenCode) get the same tools over an internal MCP endpoint.
 
 `internal/room` runs agent rooms: several agents (each a provider, model and
 instruction) and people of a workspace in one discussion. It decides who answers a
@@ -931,7 +931,7 @@ Workflow AI steps use the manager through `nodes.LLM.Complete` (one turn, option
 a JSON schema and a temperature: `Request.Schema` becomes `response_format: json_schema`
 on OpenAI-compatible servers, llama.cpp included, and structured outputs on Anthropic) and
 `nodes.ToolLLM.Chat` (one turn of a tool-calling conversation, for `ai.agent`; refused
-with `nodes.ErrNoToolCalls` for Codex CLI, Claude Code CLI and OpenCode). See [nodes.md](nodes.md#ai-steps).
+with `nodes.ErrNoToolCalls` for Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode). See [nodes.md](nodes.md#ai-steps).
 
 ## Persistence
 

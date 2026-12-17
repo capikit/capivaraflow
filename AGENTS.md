@@ -180,7 +180,7 @@ internal/infra          the one place that changes applications, routes, jobs an
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
-internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI and OpenCode adapters)
+internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
