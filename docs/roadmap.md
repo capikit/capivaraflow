@@ -38,6 +38,62 @@ manifests folder, `apply` with a dry run, check runs of workflows with a plan (w
 each infrastructure step would change), service install through `capi server service`.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
+- **Resources under pressure** (designed 2026-12-16, not started; *Scale to zero* comes
+  first: on the reference server a voice application alone holds about 6 GB all day). Three pieces that
+  work together, so a heavy application (a local model, a voice server) does not hold
+  the server's memory all day nor take it down:
+  - *Scale to zero*: an application may set `idle: 10m`. With no calls for that long
+    it is stopped (replicas 0, image and volumes kept). `DialService` is already on
+    the path of every call from steps, routes and other applications: when it finds a
+    sleeping application it starts it, waits for readiness (`WaitReady`, with a
+    `wakeTimeout`) and then passes the call on. Routes answer while waking (hold the
+    request, or a "starting" page). Events: `ScaledToZero`, `Woke`. Later, the same
+    counters give simple autoscaling between `min` and `max` replicas.
+  - *Default limits per workspace* (LimitRange): quotas exist; add the default
+    memory and CPU given to an application or job that sets none, and a maximum per
+    container, so nothing runs unbounded.
+  - *Priority on memory pressure*: a `priority` per application (`critical`,
+    `normal`, `low`; jobs default to `low`). Set as `memory.oom.group` and
+    `oom_score_adj` on the cgroup, so the kernel kills low ones first, and watched
+    through cgroup `memory.events`/PSI: under pressure capivaraflow puts idle
+    low-priority applications to sleep before the kernel has to kill anything.
+    capivaraflow itself and the routes are never chosen.
+  - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
+    clock and fake cgroup files.
+- **Later from Kubernetes, when a real need shows**: network policies between the
+  applications of a workspace (on our own network stack), init and sidecar
+  containers, a pre-stop hook and grace period per application, a `recreate`
+  deploy strategy.
+- **Local models** (idea 2026-12-16; **on hold**, decided 2026-12-16: not built as
+  first proposed, and never the default provider). Running open models (GGUF from
+  Hugging Face on a pinned, MIT llama.cpp server image, as a managed application with
+  scale to zero and a memory limit, shown as a provider of kind `local`) only pays off
+  on servers with room to spare. Measured on the reference server (2 vCPU, 8 GB,
+  no GPU, with a voice server holding about 6 GB): a 4B model at Q4 needs 3 GB plus
+  its context cache and does not fit; on 2 cores it would write about 5 to 8 tokens a
+  second and take minutes just to read the assistant's 15k-token prompt, while
+  holding every core the workflows need; and a 4B model is too weak to build
+  workflows (large hosted models still make mistakes there). When it comes back:
+  - optional, never downloaded by default; downloads need the owner's OK each time;
+  - for small, short tasks only: classify, extract fields, name conversations,
+    summaries, embeddings (small embedding models of under 1 GB run well on a CPU),
+    and as the last fallback when hosted providers are down or out of quota;
+  - the panel says up front how much memory and how many cores a model needs and
+    refuses one that would not fit next to the running applications;
+  - it needs *Scale to zero* (above) first, so the model and other heavy
+    applications sleep while idle.
+  - Same idea later for speech, pictures and transcription (a runtime image per kind).
+- **AI that works from the first minute** (idea 2026-12-16, not started). Free, with
+  no local model:
+  - *Guided setup*: a fixed wizard on first start helps the person add a provider
+    from a free tier that needs only a sign-up (opens the provider's page, the key is
+    typed into a form field and goes straight to the vault, then it is tested and set
+    as default). The key never enters a conversation or a model's context.
+  - *Routing with fallbacks*: each task goes to a fitting model (a small model for
+    short steps, a large model for building workflows) with a chain of fallbacks
+    (busy, quota exhausted, no internet → next provider; model lists in a field
+    already fall back), and the panel shows which model answered and how much free
+    quota is left. No shared capivaraflow key is ever shipped.
 
 ### 3. Workflows
 
@@ -85,6 +141,12 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 
 - Postgres and MySQL as capivaraflow's own database need verification against live
   servers.
+- SQLite uses one connection for everything (`internal/store/store.go`,
+  `SetMaxOpenConns(1)`), so reads wait behind writes: a panel page waits while a large
+  execution is being saved. Split it into a writer pool (1 connection) and a reader
+  pool (several, WAL allows concurrent reads), with `bun` queries routed by kind.
+  Decision 2026-12-16: SQLite stays the default (as k3s does); Postgres is an external
+  option for many machines, never a container capivaraflow runs for itself.
 - Node display names are English in the API (the interface translates the catalogue).
 - Data key rotation per workspace is supported by the format but has no command.
 - Undo history is per editor session (not persisted).
