@@ -237,6 +237,13 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, domain.Invalid("newPassword", err.Error()))
 			return
 		}
+		// Guessing the current password with a stolen session is slowed
+		// down like signing in: the same per-account limit, by user id.
+		if !s.loginUser.allow("me|" + u.ID) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "too many password attempts; wait a minute and try again")
+			return
+		}
 		if len(in.CurrentPassword) > 1024 || !s.checkPassword(r.Context(), u.PasswordHash, in.CurrentPassword) {
 			s.fail(w, r, domain.Invalid("currentPassword", "wrong password"))
 			return

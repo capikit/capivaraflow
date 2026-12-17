@@ -158,6 +158,9 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
   from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
   else's header is ignored, so it cannot dodge rate limits or forge the audit log.
+- **Checking the current password** in `PATCH /auth/me` (changing the password) counts
+  against the same per-account limit as signing in (10 a minute, keyed by the user id),
+  answered with 429, so a stolen session cannot guess it quickly.
 - **Changing the password** signs the account out everywhere else. API keys keep
   working (the profile form says so, next to the API keys to revoke).
 - **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,

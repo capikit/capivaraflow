@@ -276,3 +276,33 @@ func TestSignOutEverywhereRevokesKeys(t *testing.T) {
 		t.Fatalf("key after a password change: %d, want 200", code)
 	}
 }
+
+// Guessing the current password through PATCH /auth/me is limited like
+// signing in, per account.
+func TestPasswordChangeIsRateLimited(t *testing.T) {
+	f := twoTenants(t)
+	me := f.server + "/api/v1/auth/me"
+	cookie := map[string]string{"Cookie": sessionCookie + "=" + f.session(t, f.userB.ID)}
+	limited := false
+	for i := 0; i < 12; i++ {
+		code, body := send(t, "PATCH", me, `{"currentPassword":"guess`+fmt.Sprint(i)+`","newPassword":"new password 2"}`, cookie)
+		if code == http.StatusTooManyRequests {
+			if i < 10 {
+				t.Fatalf("limited after %d attempts", i)
+			}
+			limited = true
+			break
+		}
+		if code != http.StatusBadRequest {
+			t.Fatalf("attempt %d: %d %s", i, code, body)
+		}
+	}
+	if !limited {
+		t.Fatal("12 wrong current passwords in a row were all checked")
+	}
+	// The limit is per account: another person changes theirs.
+	other := map[string]string{"Cookie": sessionCookie + "=" + f.session(t, f.admin.ID)}
+	if code, body := send(t, "PATCH", me, `{"currentPassword":"x","newPassword":"new password 2"}`, other); code != http.StatusBadRequest {
+		t.Fatalf("another account: %d %s, want 400 (wrong password, not limited)", code, body)
+	}
+}
