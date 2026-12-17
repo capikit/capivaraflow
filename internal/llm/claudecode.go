@@ -41,10 +41,14 @@ func (c *ClaudeCode) Kind() string         { return "claudecode" }
 func (c *ClaudeCode) DefaultModel() string { return c.model }
 
 // claudeCodeModels are the aliases the CLI resolves to the newest model of
-// each family; any full model name the plan offers may be typed too.
-var claudeCodeModels = []string{"sonnet", "opus", "haiku", "fable"}
+// each family, then the current full model ids it accepts (the CLI has no
+// command that lists models); any other model the plan offers may be typed too.
+var claudeCodeModels = []string{
+	"sonnet", "opus", "haiku", "fable",
+	"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2",
+}
 
-// Models returns the CLI's model aliases.
+// Models returns the CLI's model aliases and the current full model ids.
 func (c *ClaudeCode) Models(ctx context.Context) ([]string, error) {
 	return append([]string(nil), claudeCodeModels...), nil
 }
