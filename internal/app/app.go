@@ -7,6 +7,7 @@ import (
 	"capivaraflow/internal/backup"
 	"capivaraflow/internal/dnscert"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -134,6 +135,12 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 // New wires the application.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	log := NewLogger(cfg)
+	// Every outbound connection a workflow, the assistant or a connection
+	// makes passes this policy (loopback, metadata and private ranges are
+	// refused unless the configuration opens them).
+	if err := netguard.Configure(netguard.Config{AllowPrivate: cfg.OutboundAllowPrivate, Allow: cfg.OutboundAllow}); err != nil {
+		return nil, err
+	}
 	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)
 	if err != nil {
 		return nil, err

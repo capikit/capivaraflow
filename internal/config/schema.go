@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"fmt"
 	"sort"
 	"strconv"
@@ -19,7 +20,7 @@ type Key struct {
 	Default any      // string, int, bool or []string
 	Help    string   // one line, shown as a comment above the key
 	Values  []string // allowed values, when the key is an enumeration
-	Kind    string   // "duration" or "port" for extra validation
+	Kind    string   // "duration", "port" or "netlist" (CIDR ranges, addresses, host names) for extra validation
 	Secret  bool     // masked by `config show`, never written by `config init`
 }
 
@@ -37,6 +38,7 @@ var sections = []struct{ prefix, title string }{
 	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow server restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
+	{"outbound", "Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings"},
 }
 
@@ -90,14 +92,17 @@ var Keys = []Key{
 	{Name: "llm.anthropic_api_key", Default: "", Help: "or ANTHROPIC_API_KEY; prefer the environment file for keys", Secret: true},
 	{Name: "llm.openai_api_key", Default: "", Help: "or OPENAI_API_KEY", Secret: true},
 	{Name: "llm.openai_base_url", Default: "https://api.openai.com/v1", Help: "any OpenAI-compatible endpoint"},
-	{Name: "llm.ollama_base_url", Default: "", Help: "e.g. http://localhost:11434"},
+	{Name: "llm.ollama_base_url", Default: "", Help: "e.g. http://localhost:11434 (loopback must then be in outbound.allow, e.g. [127.0.0.1/32])"},
 	{Name: "llm.nvidia_api_key", Default: "", Help: "or NVIDIA_API_KEY (build.nvidia.com)", Secret: true},
 
 	{Name: "mcp.enabled", Default: true, Help: "serve the MCP endpoint; each agent still needs an API key with the mcp scope"},
-	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed (a proxy on this machine always is); everyone else's is ignored"},
+	{Name: "trusted_proxies", Default: []string{}, Help: "addresses or CIDR ranges of reverse proxies in front of capivaraflow whose X-Forwarded-For is believed; everyone else's is ignored. A proxy on this machine counts only when listed (127.0.0.1, ::1)"},
 	{Name: "legal.operator", Default: "", Help: "the person or company that runs this server and answers for its users' data"},
 	{Name: "legal.contact", Default: "", Help: "where users write about their data or the terms: an e-mail address or a page"},
 	{Name: "mcp.allowed_origins", Default: []string{}, Help: "browser origins allowed to call /mcp (empty: none; agents send no Origin)"},
+
+	{Name: "outbound.allow_private", Default: false, Help: "let outbound connections reach private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10): servers on the LAN"},
+	{Name: "outbound.allow", Default: []string{}, Help: "CIDR ranges, addresses or host names always allowed, even loopback, e.g. [127.0.0.1/32] for a model server on this machine or [192.168.1.20] for a LAN Jenkins", Kind: "netlist"},
 
 	{Name: "update.check", Default: true, Help: "look up new releases"},
 	{Name: "update.repository", Default: "iagobragadasilva/capivaraflow", Help: "GitHub repository releases come from"},
@@ -335,6 +340,19 @@ func isSection(name string) bool {
 func checkValue(k Key, n *yaml.Node) string {
 	if _, isList := k.Default.([]string); isList {
 		if n.Kind == yaml.SequenceNode || (n.Kind == yaml.ScalarNode && n.Tag != "!!map") {
+			if k.Kind == "netlist" {
+				var items []string
+				if n.Kind == yaml.SequenceNode {
+					for _, c := range n.Content {
+						items = append(items, c.Value)
+					}
+				} else {
+					items = strings.Split(n.Value, ",")
+				}
+				if err := netguard.Validate(items); err != nil {
+					return err.Error()
+				}
+			}
 			return ""
 		}
 		return "expected a list"

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,5 +61,15 @@ func TestValidate(t *testing.T) {
 	probs := Validate([]byte("prot: 1\nport: \"8000\"\ndb:\n  driver: oracle\nworkers: many\ncode_runtimes: [{id: x}]\n"))
 	if len(probs) != 3 || !probs[0].Warning || probs[0].Line != 1 || probs[1].Key != "db.driver" || probs[2].Key != "workers" {
 		t.Fatalf("problems: %+v", probs)
+	}
+}
+
+// outbound.allow takes only CIDR ranges, addresses and host names.
+func TestValidateOutboundAllow(t *testing.T) {
+	if p := Validate([]byte("outbound:\n  allow: [127.0.0.1/32, \"::1\", ollama.lan]\n  allow_private: true\n")); len(p) != 0 {
+		t.Fatalf("good entries: %v", p)
+	}
+	if p := Validate([]byte("outbound:\n  allow: [\"http://ollama:11434\"]\n")); len(p) != 1 || !strings.Contains(p[0].Message, "outbound.allow") {
+		t.Fatalf("bad entry: %v", p)
 	}
 }
