@@ -14,6 +14,7 @@
 	import WorkflowCard from '#lib/workspace/WorkflowCard.svelte';
 	import NameDialog from '#lib/workspace/NameDialog.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import { scope, inScope, newProjectId, refreshProjects, setScope, scopeLabel, NONE } from '#lib/workspace/scope.svelte.js';
 
 	let projects = $state<ProjectSummary[] | null>(null);
 	let list = $state<WorkflowSummary[] | null>(null);
@@ -25,12 +26,26 @@
 	let moveOpen = $state(false);
 
 	const projectName = $derived(new Map((projects ?? []).map((p) => [p.id, p.name])));
+	// The projects and workflows of the project chosen for the panel.
+	const cards = $derived((projects ?? []).filter((p) => scope.project !== NONE && inScope(p.id)));
+	const inView = $derived((list ?? []).filter((w) => inScope(w.projectId)));
 	// Without a search: the most recently changed workflows. With one: every match.
 	const shown = $derived(
 		q
-			? (list ?? []).filter((w) => (w.name + ' ' + w.description).toLowerCase().includes(q.toLowerCase()))
-			: (list ?? []).slice(0, 6)
+			? inView.filter((w) => (w.name + ' ' + w.description).toLowerCase().includes(q.toLowerCase()))
+			: inView.slice(0, 6)
 	);
+	/** What a project holds, for its card: workflows and folders, then the other layers it has. */
+	function holds(p: ProjectSummary): string {
+		const parts = [
+			t(p.workflows === 1 ? '1 workflow' : '{n} workflows', { n: p.workflows }),
+			t(p.folders === 1 ? '1 folder' : '{n} folders', { n: p.folders })
+		];
+		if (p.tables) parts.push(t(p.tables === 1 ? '1 table' : '{n} tables', { n: p.tables }));
+		if (p.apps) parts.push(t(p.apps === 1 ? '1 app' : '{n} apps', { n: p.apps }));
+		if (p.infra) parts.push(t(p.infra === 1 ? '1 infrastructure resource' : '{n} infrastructure resources', { n: p.infra }));
+		return parts.join(', ');
+	}
 
 	async function load() {
 		[projects, list] = await Promise.all([
@@ -43,7 +58,7 @@
 	async function create(withPrompt = '') {
 		creating = true;
 		try {
-			const wf = await api.post<Workflow>(wsPath('/workflows'), { name: t('Untitled workflow') });
+			const wf = await api.post<Workflow>(wsPath('/workflows'), { name: t('Untitled workflow'), projectId: newProjectId() });
 			if (withPrompt) sessionStorage.setItem('capivaraflow.prompt.' + wf.id, withPrompt);
 			goto(`/workflow/${wf.id}`);
 		} catch (e) {
@@ -55,6 +70,8 @@
 	async function createProject(name: string, description: string) {
 		try {
 			const p = await api.post<Project>(wsPath('/projects'), { name, description });
+			await refreshProjects();
+			setScope(p.id);
 			goto(`/project/${p.id}`);
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
@@ -108,7 +125,7 @@
 		<section class="mt-10">
 			<div class="flex flex-wrap items-center gap-3">
 				<h2 class="font-display text-[22px] font-semibold tracking-tight">{t('Projects')}</h2>
-				<span class="text-[15px] text-muted-foreground tabular-nums">{projects?.length ?? ''}</span>
+				<span class="text-[15px] text-muted-foreground tabular-nums">{projects ? cards.length : ''}</span>
 				<div class="flex-1"></div>
 				{#if can('edit')}
 					<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
@@ -116,23 +133,27 @@
 			</div>
 			{#if projects === null}
 				<Skeleton class="mt-4 h-32 rounded-[var(--radius-panel)]" />
+			{:else if !cards.length}
+				<p class="mt-4 rounded-[var(--radius-panel)] border border-dashed px-4 py-3.5 text-[14px] text-muted-foreground">
+					{t('scope.noProject.workflows')}
+				</p>
 			{:else}
 				<ul class="mt-4 grid gap-px overflow-hidden rounded-[var(--radius-panel)] border bg-border sm:grid-cols-2">
-					{#each projects as p (p.id)}
+					{#each cards as p (p.id)}
 						<li class="bg-card">
-							<a href="/project/{p.id}" class="flex h-full items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-accent/60">
+							<a href="/project/{p.id}" onclick={() => setScope(p.id)} class="flex h-full items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-accent/60">
 								<FolderKanban class="size-5 shrink-0 text-layer-flow" />
 								<span class="grid min-w-0 flex-1 gap-0.5">
 									<span class="truncate text-[15px] font-semibold">{p.name}</span>
 									<span class="truncate text-[13px] text-muted-foreground tabular-nums">
-										{#if p.description}{p.description} · {/if}{t(p.workflows === 1 ? '1 workflow' : '{n} workflows', { n: p.workflows })}, {t(p.folders === 1 ? '1 folder' : '{n} folders', { n: p.folders })}
+										{#if p.description}{p.description} · {/if}{holds(p)}
 									</span>
 								</span>
 								<ChevronRight class="size-4 shrink-0 text-muted-foreground" />
 							</a>
 						</li>
 					{/each}
-					{#if projects.length % 2 === 1}<li class="hidden bg-card sm:block" aria-hidden="true"></li>{/if}
+					{#if cards.length % 2 === 1}<li class="hidden bg-card sm:block" aria-hidden="true"></li>{/if}
 				</ul>
 			{/if}
 		</section>
@@ -148,7 +169,11 @@
 			</div>
 			{#if list === null}
 				<Skeleton class="mt-4 h-44 rounded-[var(--radius-panel)]" />
-			{:else if list.length === 0}
+			{:else if inView.length === 0 && list.length}
+				<p class="mt-4 rounded-[var(--radius-panel)] border border-dashed px-4 py-3.5 text-[14px] text-muted-foreground">
+					{t('scope.empty.title', { project: scopeLabel() })}
+				</p>
+			{:else if inView.length === 0}
 				<Empty.Root class="mt-4 border border-dashed">
 					<Empty.Header>
 						<Empty.Media variant="icon"><WorkflowIcon /></Empty.Media>

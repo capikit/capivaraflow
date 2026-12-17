@@ -110,9 +110,14 @@ export type AgentMode = 'plan' | 'ask' | 'auto';
 export interface ServerEvent { type: string; data: any; at: string }
 
 export interface Project { id: string; workspaceId: string; name: string; description: string; createdAt: string; updatedAt: string }
-export interface ProjectSummary extends Project { workflows: number; folders: number }
+/** A project with what it holds; infra counts applications, routes, jobs, volumes and images together. */
+export interface ProjectSummary extends Project {
+	workflows: number; folders: number; tables: number; apps: number; infra: number;
+	applications: number; routes: number; jobs: number; volumes: number; images: number;
+}
 export interface Folder { id: string; projectId: string; parentId: string; name: string; createdAt: string }
-export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[] }
+export interface ProjectCounts { workflows: number; tables: number; apps: number; infra: number; applications: number; routes: number; jobs: number; volumes: number; images: number }
+export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[]; counts?: ProjectCounts }
 export interface LogLine { time: string; message: string }
 export interface AuditEvent {
 	id: string; workspaceId: string; projectId?: string; workflowId?: string; executionId?: string;
@@ -195,7 +200,7 @@ export interface JobRun {
 	attempt?: number; attempts?: number; retryOf?: string; retryAt?: string;
 }
 export interface JobView extends Job { running: number; nextRun?: string; lastRun?: JobRun }
-export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[] }
+export interface VolumeView { name: string; sizeMb: number; created: string; usedBy: string[]; projectId: string }
 export interface VolumeEntry { name: string; dir: boolean; size: number; modTime: string }
 export interface ContainerInfo {
 	id: string; name: string; image: string; state: string; exitCode: number; createdAt: string; startedAt?: string;

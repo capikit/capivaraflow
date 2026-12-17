@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Hammer, MoreHorizontal, Pencil, Plus, RotateCw, ScrollText, Square, Trash2 } from '@lucide/svelte';
+	import { FolderInput, Hammer, MoreHorizontal, Pencil, Plus, RotateCw, ScrollText, Square, Trash2 } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -10,6 +10,9 @@
 	import StateDot from './StateDot.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
 	import BuildLogSheet from './BuildLogSheet.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { byProject, newProjectId } from '#lib/workspace/scope.svelte.js';
 	import { act, remove } from './actions.js';
 	import { buildState } from './images.js';
 	import { imageFromForm, imageSpecs, imageToForm, type Values } from './resources.js';
@@ -27,12 +30,17 @@
 		values: {}
 	});
 	let log = $state({ open: false, name: '' });
+	// The images of the project chosen for the panel, by project.
+	const groups = $derived(byProject(builds, (x) => x.projectId));
+	let moving = $state<ImageBuild | null>(null);
+	let moveOpen = $state(false);
 
 	function edit(b?: ImageBuild) {
 		form = { open: true, editing: b, values: imageToForm(b) };
 	}
 	async function save(v: Values) {
 		const body = imageFromForm(v, form.editing);
+		if (!form.editing) body.projectId = newProjectId();
 		const saved = form.editing
 			? await api.put<ImageBuild>(wsPath(`/image-builds/${form.editing.name}`), body)
 			: await api.post<ImageBuild>(wsPath('/image-builds'), body);
@@ -64,8 +72,11 @@
 		{/if}
 	</div>
 	{#if builds.length}
+		{#each groups as g, gi (g.key)}
+		<ProjectHeading group={g} first={gi === 0} />
+		{#if g.items.length}
 		<Item.Group class="rounded-xl border bg-card">
-			{#each builds as b, i (b.id)}
+			{#each g.items as b, i (b.id)}
 				{@const st = buildState(b)}
 				{#if i > 0}<Item.Separator />{/if}
 				<Item.Root class="flex-wrap">
@@ -120,6 +131,9 @@
 										<DropdownMenu.Item disabled={b.status === 'building'} onclick={() => rebuild(b, true)}>
 											<RotateCw />{t('Build without cache')}
 										</DropdownMenu.Item>
+										<DropdownMenu.Item onclick={() => ((moving = b), (moveOpen = true))}>
+											<FolderInput />{t('Move to…')}
+										</DropdownMenu.Item>
 									</DropdownMenu.Group>
 									<DropdownMenu.Separator />
 									<DropdownMenu.Item
@@ -135,6 +149,8 @@
 				</Item.Root>
 			{/each}
 		</Item.Group>
+		{/if}
+		{/each}
 	{:else}
 		<p class="rounded-xl border border-dashed px-4 py-5 text-[13px] text-muted-foreground">
 			{t('image.builds.empty')}
@@ -152,3 +168,4 @@
 	onsave={save}
 />
 <BuildLogSheet bind:open={log.open} name={log.name} />
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/image-builds/${moving.name}` : ''} projectOnly onmoved={reload} />

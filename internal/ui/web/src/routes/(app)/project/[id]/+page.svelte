@@ -20,6 +20,7 @@
 	import { folderPath, childrenOf } from '#lib/workspace/folders.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import ActivityLog from '#lib/audit/ActivityLog.svelte';
+	import { refreshProjects, setScope } from '#lib/workspace/scope.svelte.js';
 
 	// A project is browsed like a repository: a folder tree on the left, the
 	// current folder's subfolders and workflows on the right. The open folder
@@ -40,6 +41,8 @@
 	async function load() {
 		try {
 			view = await api.get<ProjectView>(wsPath(`/projects/${id}`));
+			// Inside a project, the panel shows that project.
+			setScope(id);
 		} catch (e) {
 			failed = e instanceof ApiError ? e.message : t('error.generic');
 		}
@@ -104,11 +107,19 @@
 		ask(t('Edit project'), t('Save'), view.project.name, async (name, description) => {
 			await api.patch(wsPath(`/projects/${id}`), { name, description }).catch(fail);
 			await load();
+			await refreshProjects();
 		}, view.project.description);
 	}
 	async function deleteProject() {
 		if (!view || !(await confirmAction({ title: t('confirm.delete', { name: view.project.name }), action: t('Delete'), destructive: true }))) return;
-		await api.del(wsPath(`/projects/${id}`)).catch(fail);
+		try {
+			await api.del(wsPath(`/projects/${id}`));
+		} catch (e) {
+			// Refused while the project still holds tables, apps or infrastructure.
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+			return;
+		}
+		await refreshProjects();
 		goto('/');
 	}
 </script>
@@ -184,6 +195,15 @@
 					<div class="min-w-0 basis-full sm:basis-0 sm:flex-1">
 						<h1 class="truncate page-title">{current?.name ?? view.project.name}</h1>
 						{#if !current && view.project.description}<p class="mt-1 text-sm text-muted-foreground">{view.project.description}</p>{/if}
+						{#if !current && view.counts}
+							{@const c = view.counts}
+							<!-- What else the project holds: each opens its page showing this project. -->
+							<p class="mt-1 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+								<a class="hover:text-foreground hover:underline" href="/data?project={id}" onclick={() => setScope(id)}>{t(c.tables === 1 ? '1 table' : '{n} tables', { n: c.tables })}</a>
+								<a class="hover:text-foreground hover:underline" href="/apps?project={id}" onclick={() => setScope(id)}>{t(c.apps === 1 ? '1 app' : '{n} apps', { n: c.apps })}</a>
+								<a class="hover:text-foreground hover:underline" href="/infra?project={id}" onclick={() => setScope(id)}>{t(c.infra === 1 ? '1 infrastructure resource' : '{n} infrastructure resources', { n: c.infra })}</a>
+							</p>
+						{/if}
 					</div>
 					{#if can('edit')}
 						<Button variant="outline" size="sm" onclick={newFolder}><FolderPlus data-icon="inline-start" />{t('New folder')}</Button>

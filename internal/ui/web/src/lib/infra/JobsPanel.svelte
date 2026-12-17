@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		FolderInput,
 		CalendarClock,
 		History,
 		MoreHorizontal,
@@ -22,6 +23,9 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
 	import ResourceSheet from './ResourceSheet.svelte';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { byProject, newProjectId } from '#lib/workspace/scope.svelte.js';
 	import { connectionOptions, type ConnectionChoices } from './connections.js';
 	import JobRunsSheet from './JobRunsSheet.svelte';
 	import { act, fail, remove } from './actions.js';
@@ -45,7 +49,7 @@
 	let history = $state<{ open: boolean; job: JobView | null }>({ open: false, job: null });
 
 	function edit(j?: JobView) {
-		form = { open: true, editing: j, values: jobToForm(j, projects[0]?.value) };
+		form = { open: true, editing: j, values: jobToForm(j, newProjectId()) };
 		connectionOptions().then((c) => (connections = c));
 	}
 	async function save(v: Values) {
@@ -62,6 +66,10 @@
 			fail(e);
 		}
 	}
+	// The jobs of the project chosen for the panel, by project.
+	const groups = $derived(byProject(jobs ?? [], (x) => x.projectId));
+	let moving = $state<JobView | null>(null);
+	let moveOpen = $state(false);
 	function run(j: JobView) {
 		act(`/jobs/${j.id}/run`, t('Running {name}', { name: j.name }), reload);
 	}
@@ -93,8 +101,11 @@
 		{/if}
 	</Empty.Root>
 {:else}
+	{#each groups as g, gi (g.key)}
+	<ProjectHeading group={g} first={gi === 0} />
+	{#if g.items.length}
 	<Item.Group class="rounded-xl border bg-card">
-		{#each jobs as j, i (j.id)}
+		{#each g.items as j, i (j.id)}
 			{#if i > 0}<Item.Separator />{/if}
 			{#snippet menu(Menu: typeof DropdownMenu | typeof ContextMenu)}
 								<Menu.Group>
@@ -108,6 +119,7 @@
 												)}{/if}
 										</Menu.Item>
 									{/if}
+									<Menu.Item onclick={() => ((moving = j), (moveOpen = true))}><FolderInput />{t('Move to…')}</Menu.Item>
 								</Menu.Group>
 								<Menu.Separator />
 								<Menu.Item
@@ -174,6 +186,8 @@
 			</ContextMenu.Root>
 		{/each}
 	</Item.Group>
+	{/if}
+	{/each}
 {/if}
 
 <ResourceSheet
@@ -186,3 +200,4 @@
 	onsave={save}
 />
 <JobRunsSheet bind:open={history.open} job={history.job} />
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/jobs/${moving.id}` : ''} projectOnly onmoved={reload} />
