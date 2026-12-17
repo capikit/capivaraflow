@@ -49,7 +49,7 @@ type HookTrigger interface {
 
 var (
 	// ErrHookForbidden: the caller did not prove it is the service.
-	ErrHookForbidden = errors.New("the request is not signed by the service")
+	ErrHookForbidden = errors.New("refused")
 	// ErrHookBadRequest: the request is not one the trigger takes.
 	ErrHookBadRequest = errors.New("the trigger does not take this request")
 )

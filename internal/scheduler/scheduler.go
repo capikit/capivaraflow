@@ -243,7 +243,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	if old != nil {
 		old.Stop()
 	}
-	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks), "forms", len(forms), "moduleHooks", len(mods))
+	s.log.Info("triggers loaded", "schedules", jobs, "webhooks", len(hooks), "forms", len(forms), "moduleHooks", countWorkflows(mods))
 	return nil
 }
 
@@ -333,4 +333,16 @@ func cronSpec(p map[string]any) (string, error) {
 		minutes = 1
 	}
 	return fmt.Sprintf("@every %dm", int(minutes)), nil
+}
+
+// countWorkflows counts the workflows of the module trigger table (each
+// also has an entry per step).
+func countWorkflows(mods map[string]ModuleHook) int {
+	n := 0
+	for k := range mods {
+		if !strings.Contains(k, "/") {
+			n++
+		}
+	}
+	return n
 }
