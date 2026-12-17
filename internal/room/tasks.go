@@ -73,6 +73,10 @@ func (s *Service) CreateTask(ctx context.Context, ts TaskStore, user domain.User
 			return domain.RoomTask{}, domain.Invalid("messageId", "not a message of this room")
 		}
 	}
+	if in.WorkflowID == "" {
+		// A workflow room's tasks work on its workflow.
+		in.WorkflowID = room.WorkflowID
+	}
 	if in.WorkflowID != "" {
 		if _, err := ts.Workflow(ctx, room.WorkspaceID, in.WorkflowID); err != nil {
 			return domain.RoomTask{}, domain.Invalid("workflowId", "not a workflow of this workspace")
@@ -126,15 +130,103 @@ func (s *Service) Approve(ctx context.Context, user domain.User, room domain.Roo
 		return domain.RoomTask{}, err
 	}
 	a := *assignee
+	if !s.claimWorkflow(t.WorkflowID, t.ID) {
+		// Another task works on this workflow: this one waits its turn.
+		t.State = domain.TaskQueued
+		s.mu.Lock()
+		s.queue[t.WorkflowID] = append(s.queue[t.WorkflowID], queuedTask{user: user, room: room, task: t, assignee: a})
+		s.mu.Unlock()
+		if err := s.Store.UpdateRoomTask(ctx, t); err != nil {
+			return domain.RoomTask{}, err
+		}
+		s.Bus.Publish(Topic(room.ID), "room.task", t)
+		return t, nil
+	}
+	t, err = s.startTask(ctx, user, room, t, a)
+	if err != nil {
+		s.releaseWorkflow(t.WorkflowID)
+	}
+	return t, err
+}
+
+type queuedTask struct {
+	user     domain.User
+	room     domain.Room
+	task     domain.RoomTask
+	assignee domain.RoomParticipant
+}
+
+// claimWorkflow makes taskID the one task working on a workflow, unless
+// another already is.
+func (s *Service) claimWorkflow(workflowID, taskID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.working == nil {
+		s.working, s.queue = map[string]string{}, map[string][]queuedTask{}
+	}
+	if cur, ok := s.working[workflowID]; ok && cur != taskID {
+		return false
+	}
+	s.working[workflowID] = taskID
+	return true
+}
+
+// releaseWorkflow frees a workflow and starts the next approved task
+// waiting for it, if any (one whose room still exists).
+func (s *Service) releaseWorkflow(workflowID string) {
+	for {
+		s.mu.Lock()
+		delete(s.working, workflowID)
+		q := s.queue[workflowID]
+		if len(q) == 0 {
+			s.mu.Unlock()
+			return
+		}
+		next := q[0]
+		s.queue[workflowID] = q[1:]
+		s.working[workflowID] = next.task.ID
+		s.mu.Unlock()
+		ctx := context.Background()
+		cur, err := s.Store.RoomTask(ctx, next.room.ID, next.task.ID)
+		if err != nil || cur.State != domain.TaskQueued {
+			continue // deleted, or no longer waiting
+		}
+		if _, err := s.startTask(ctx, next.user, next.room, cur, next.assignee); err != nil {
+			cur.State, cur.Error = domain.TaskFailed, err.Error()
+			_ = s.Store.UpdateRoomTask(ctx, cur)
+			s.Bus.Publish(Topic(next.room.ID), "room.task", cur)
+			continue
+		}
+		return
+	}
+}
+
+// Queued reports whether a task waits in this process's queue (a restart
+// empties it; such tasks are approved again).
+func (s *Service) Queued(taskID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, q := range s.queue {
+		for _, x := range q {
+			if x.task.ID == taskID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// startTask runs an approved task through the task runner.
+func (s *Service) startTask(ctx context.Context, user domain.User, room domain.Room, t domain.RoomTask, a domain.RoomParticipant) (domain.RoomTask, error) {
 	t.State = domain.TaskRunning
 	conv, err := s.Tasks.Run(ctx, TaskRun{User: user, Room: room, Task: t, Assignee: a, WorkflowID: t.WorkflowID},
 		func(text string, err error) { s.finishTask(room, t, a, text, err) })
 	if err != nil {
-		return domain.RoomTask{}, err
+		return t, err
 	}
 	t.ConversationID = conv
 	if err := s.Store.UpdateRoomTask(ctx, t); err != nil {
-		return domain.RoomTask{}, err
+		return t, err
 	}
 	s.Bus.Publish(Topic(room.ID), "room.task", t)
 	return t, nil
@@ -146,6 +238,9 @@ func (s *Service) finishTask(room domain.Room, t domain.RoomTask, a domain.RoomP
 	if cur, gerr := s.Store.RoomTask(ctx, room.ID, t.ID); gerr == nil {
 		t.ConversationID = cur.ConversationID
 	} else {
+		if t.WorkflowID != "" {
+			go s.releaseWorkflow(t.WorkflowID)
+		}
 		return // the room was deleted meanwhile
 	}
 	m := domain.RoomMessage{RoomID: room.ID, AuthorKind: domain.RoomAuthorAgent, AuthorID: a.ID, AuthorName: a.Name,
@@ -166,6 +261,9 @@ func (s *Service) finishTask(room domain.Room, t domain.RoomTask, a domain.RoomP
 		s.Log.Warn("room task", "room", room.ID, "error", uerr)
 	}
 	s.Bus.Publish(Topic(room.ID), "room.task", t)
+	if t.WorkflowID != "" {
+		go s.releaseWorkflow(t.WorkflowID)
+	}
 }
 
 // AgentTasks runs tasks with the workflow assistant.
@@ -246,4 +344,19 @@ func partsText(raw []byte) []string {
 		}
 	}
 	return out
+}
+
+// SettleTasks puts back tasks that waited in a queue lost to a restart:
+// they are assigned again and need a new approval.
+func (s *Service) SettleTasks(ctx context.Context, room domain.Room, tasks []domain.RoomTask) []domain.RoomTask {
+	for i, t := range tasks {
+		if t.State == domain.TaskQueued && !s.Queued(t.ID) {
+			t.State, t.ApprovedBy = domain.TaskAssigned, ""
+			if s.Store.UpdateRoomTask(ctx, t) == nil {
+				tasks[i] = t
+				s.Bus.Publish(Topic(room.ID), "room.task", t)
+			}
+		}
+	}
+	return tasks
 }

@@ -122,10 +122,14 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if wf := r.URL.Query().Get("workflow"); wf != "" {
+		list = slices.DeleteFunc(list, func(rm domain.Room) bool { return rm.WorkflowID != wf })
+	}
 	type item struct {
 		domain.Room
-		Agents []string `json:"agents"`
-		Busy   bool     `json:"busy"`
+		WorkflowName string   `json:"workflowName,omitempty"`
+		Agents       []string `json:"agents"`
+		Busy         bool     `json:"busy"`
 	}
 	out := make([]item, 0, len(list))
 	for _, rm := range list {
@@ -134,7 +138,13 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request) {
 		for _, p := range ps {
 			names = append(names, p.Name)
 		}
-		out = append(out, item{Room: rm, Agents: names, Busy: s.Rooms != nil && s.Rooms.Busy(rm.ID)})
+		it := item{Room: rm, Agents: names, Busy: s.Rooms != nil && s.Rooms.Busy(rm.ID)}
+		if rm.WorkflowID != "" {
+			if wf, err := s.Store.Workflow(r.Context(), rm.WorkspaceID, rm.WorkflowID); err == nil {
+				it.WorkflowName = wf.Name
+			}
+		}
+		out = append(out, it)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -146,12 +156,35 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		roomInput
+		// WorkflowID opens a workflow's own room: the existing one, or a
+		// new one named after the workflow, in its project.
+		WorkflowID   string             `json:"workflowId"`
 		Participants []participantInput `json:"participants"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	rm := domain.Room{WorkspaceID: wsID(r), CreatedBy: userFrom(r).ID}
+	if in.WorkflowID != "" {
+		wf, err := s.Store.Workflow(r.Context(), wsID(r), in.WorkflowID)
+		if err != nil {
+			s.fail(w, r, domain.Invalid("workflowId", "not a workflow of this workspace"))
+			return
+		}
+		if cur, err := s.Store.WorkflowRoom(r.Context(), wsID(r), wf.ID); err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"room": cur})
+			return
+		}
+		rm.WorkflowID, rm.ProjectID = wf.ID, wf.ProjectID
+		if in.Name == nil {
+			name := wf.Name
+			if utf8.RuneCountInString(name) > domain.RoomNameMax {
+				name = string([]rune(name)[:domain.RoomNameMax])
+			}
+			in.Name = &name
+		}
+		in.ProjectID = nil
+	}
 	if err := s.applyRoomInput(r, &rm, in.roomInput); err != nil {
 		s.fail(w, r, err)
 		return
@@ -170,6 +203,13 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, p)
 	}
 	if err := s.Store.CreateRoom(r.Context(), &rm); err != nil {
+		if rm.WorkflowID != "" {
+			// Two people opened the workflow's room at once: one created it.
+			if cur, gerr := s.Store.WorkflowRoom(r.Context(), wsID(r), rm.WorkflowID); gerr == nil {
+				writeJSON(w, http.StatusOK, map[string]any{"room": cur})
+				return
+			}
+		}
 		s.fail(w, r, err)
 		return
 	}
@@ -184,7 +224,7 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) {
 	for _, p := range ps {
 		names = append(names, p.Name)
 	}
-	s.auditRoom(r, "room.create", rm, map[string]any{"agents": names, "plainCalls": rm.PlainCalls})
+	s.auditRoom(r, "room.create", rm, map[string]any{"agents": names, "plainCalls": rm.PlainCalls, "workflowId": rm.WorkflowID})
 	if ps == nil {
 		ps = []domain.RoomParticipant{}
 	}
@@ -213,6 +253,9 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tasks, err := s.Store.RoomTasks(ctx, rm.ID)
+	if err == nil {
+		tasks = s.Rooms.SettleTasks(ctx, rm, tasks)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

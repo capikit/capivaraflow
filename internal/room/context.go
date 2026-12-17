@@ -135,6 +135,10 @@ Rules:
 - Match the message: a greeting or small talk gets one or two sentences; bring lists or structure only when asked for a real analysis.
 - Other participants' lines come as "[Name]: text"; lines starting with "[room]:" come from the room itself.
 `)
+	if in.workflow != "" {
+		b.WriteString("\nThis room belongs to a workflow; you can read it here but not change it (a person assigns a task for that):\n")
+		b.WriteString(in.workflow)
+	}
 	if s := strings.TrimSpace(me.Instruction); s != "" {
 		fmt.Fprintf(&b, "\nYour instruction:\n%s\n", cut(s, domain.RoomInstructionMax))
 	}

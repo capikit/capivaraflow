@@ -263,7 +263,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		backups.PackVolume = nat.PackVolume
 	}
 	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
-		Tasks: room.AgentTasks{Agent: ag, Store: st}}
+		Tasks: room.AgentTasks{Agent: ag, Store: st}, Workflows: room.GraphSummary{Store: st, Registry: reg}}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }

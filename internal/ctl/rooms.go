@@ -3,6 +3,7 @@ package ctl
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -17,8 +18,9 @@ import (
 
 type roomListItem struct {
 	domain.Room
-	Agents []string `json:"agents"`
-	Busy   bool     `json:"busy"`
+	WorkflowName string   `json:"workflowName,omitempty"`
+	Agents       []string `json:"agents"`
+	Busy         bool     `json:"busy"`
 }
 
 type roomView struct {
@@ -31,7 +33,7 @@ type roomView struct {
 }
 
 func roomsCmd() *cobra.Command {
-	var output string
+	var output, workflow string
 	cmd := &cobra.Command{
 		Use:     "rooms",
 		Aliases: []string{"room"},
@@ -44,26 +46,37 @@ as the room says). Agents only talk: they have no tools in a room.`,
   capi rooms create Product --agent Astrinha=Claude --agent Claudinho=Local:qwen3
   capi rooms say Product "How do we simplify the WhatsApp flow?"
   capi rooms say Product "@Claudinho what can go wrong with that?"
-  capi rooms log Product --last 10`,
+  capi rooms log Product --last 10
+  capi rooms --workflow Orders
+  capi rooms create --workflow Orders --agent Helper=Claude`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
 			if err != nil {
 				return err
 			}
+			path := c.ws("/rooms")
+			if workflow != "" {
+				wf, err := c.findWorkflow(cmd.Context(), workflow)
+				if err != nil {
+					return err
+				}
+				path += "?workflow=" + url.QueryEscape(wf.ID)
+			}
 			var list []roomListItem
-			if err := c.Do(cmd.Context(), "GET", c.ws("/rooms"), nil, &list); err != nil {
+			if err := c.Do(cmd.Context(), "GET", path, nil, &list); err != nil {
 				return err
 			}
 			return render(output, list, func(t *table) {
-				t.head("NAME", "AGENTS", "ANSWERING", "CHANGED")
+				t.head("NAME", "WORKFLOW", "AGENTS", "ANSWERING", "CHANGED")
 				for _, r := range list {
-					t.row(r.Name, dash(strings.Join(r.Agents, ", ")), yesNo(r.Busy), ago(r.UpdatedAt))
+					t.row(r.Name, dash(r.WorkflowName), dash(strings.Join(r.Agents, ", ")), yesNo(r.Busy), ago(r.UpdatedAt))
 				}
 			})
 		},
 	}
 	outputFlag(cmd, &output)
+	cmd.Flags().StringVar(&workflow, "workflow", "", "only the room of this workflow (name or id)")
 	cmd.AddCommand(roomShowCmd(), roomCreateCmd(), roomSayCmd(), roomLogCmd())
 	return cmd
 }
@@ -147,13 +160,19 @@ func roomShowCmd() *cobra.Command {
 
 func roomCreateCmd() *cobra.Command {
 	var agents []string
-	var plain string
+	var plain, workflow string
 	cmd := &cobra.Command{
-		Use:   "create NAME",
+		Use:   "create NAME | create --workflow WORKFLOW",
 		Short: "Create a room with its agents (--agent Name=Provider[:model])",
 		Example: `  capi rooms create Product --agent Astrinha=Claude --agent Claudinho=Local:qwen3
-  capi rooms create Team --agent Helper=Claude --without-at nobody`,
-		Args: cobra.ExactArgs(1),
+  capi rooms create Team --agent Helper=Claude --without-at nobody
+  capi rooms create --workflow Orders --agent Helper=Claude`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if workflow != "" {
+				return cobra.MaximumNArgs(1)(cmd, args)
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -172,17 +191,32 @@ func roomCreateCmd() *cobra.Command {
 				}
 				ps = append(ps, map[string]any{"name": name, "providerId": p.ID, "model": model})
 			}
-			body := map[string]any{"name": args[0], "plainCalls": plain, "participants": ps}
+			body := map[string]any{"plainCalls": plain, "participants": ps}
+			if len(args) > 0 {
+				body["name"] = args[0]
+			}
+			if workflow != "" {
+				wf, err := c.findWorkflow(cmd.Context(), workflow)
+				if err != nil {
+					return err
+				}
+				body["workflowId"] = wf.ID
+			}
 			var out struct {
 				Room domain.Room `json:"room"`
 			}
 			if err := c.Do(cmd.Context(), "POST", c.ws("/rooms"), body, &out); err != nil {
 				return err
 			}
-			fmt.Printf("Created room %s (%s).\n", out.Room.Name, out.Room.ID)
+			if workflow != "" {
+				fmt.Printf("The room of the workflow is %s (%s).\n", out.Room.Name, out.Room.ID)
+			} else {
+				fmt.Printf("Created room %s (%s).\n", out.Room.Name, out.Room.ID)
+			}
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&workflow, "workflow", "", "open the workflow's own room (made the first time; agents are added only then)")
 	cmd.Flags().StringArrayVar(&agents, "agent", nil, "an agent: Name=Provider or Name=Provider:model (repeat it)")
 	cmd.Flags().StringVar(&plain, "without-at", "everyone", "who answers a message without @: everyone or nobody")
 	return cmd

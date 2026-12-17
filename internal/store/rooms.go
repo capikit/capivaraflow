@@ -15,6 +15,7 @@ type roomRow struct {
 	ID            string    `bun:",pk,type:varchar(64)"`
 	WorkspaceID   string    `bun:",notnull,type:varchar(64)"`
 	ProjectID     string    `bun:",notnull,type:varchar(64),default:''"`
+	WorkflowID    string    `bun:",nullzero,type:varchar(64)"`
 	Name          string    `bun:",notnull,type:varchar(200)"`
 	CreatedBy     string    `bun:",notnull,type:varchar(64)"`
 	PlainCalls    string    `bun:",notnull,type:varchar(16),default:'everyone'"`
@@ -85,8 +86,8 @@ func (r roomRow) domain() domain.Room {
 	if ack == nil {
 		ack = []string{}
 	}
-	return domain.Room{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name, CreatedBy: r.CreatedBy,
-		PlainCalls: r.PlainCalls, Acknowledged: ack, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return domain.Room{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, WorkflowID: r.WorkflowID, Name: r.Name,
+		CreatedBy: r.CreatedBy, PlainCalls: r.PlainCalls, Acknowledged: ack, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func (r roomParticipantRow) domain() domain.RoomParticipant {
@@ -118,7 +119,7 @@ func (s *Store) CreateRoom(ctx context.Context, r *domain.Room) error {
 	if r.Acknowledged == nil {
 		r.Acknowledged = []string{}
 	}
-	_, err := s.db.NewInsert().Model(&roomRow{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Name: r.Name,
+	_, err := s.db.NewInsert().Model(&roomRow{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, WorkflowID: r.WorkflowID, Name: r.Name,
 		CreatedBy: r.CreatedBy, PlainCalls: r.PlainCalls, Acknowledged: r.Acknowledged, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}).Exec(ctx)
 	return err
 }
@@ -127,6 +128,15 @@ func (s *Store) CreateRoom(ctx context.Context, r *domain.Room) error {
 func (s *Store) Room(ctx context.Context, workspaceID, id string) (domain.Room, error) {
 	var r roomRow
 	if err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("id = ?", id).Scan(ctx); err != nil {
+		return domain.Room{}, notFound(err)
+	}
+	return r.domain(), nil
+}
+
+// WorkflowRoom loads the room of a workflow (ErrNotFound when it has none).
+func (s *Store) WorkflowRoom(ctx context.Context, workspaceID, workflowID string) (domain.Room, error) {
+	var r roomRow
+	if err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ?", workflowID).Scan(ctx); err != nil {
 		return domain.Room{}, notFound(err)
 	}
 	return r.domain(), nil

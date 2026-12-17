@@ -23,6 +23,9 @@ type Room struct {
 	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceId"`
 	ProjectID   string `json:"projectId,omitempty"`
+	// WorkflowID is set for a workflow's own room (one per workflow, shown
+	// in its editor next to the assistant).
+	WorkflowID string `json:"workflowId,omitempty"`
 	Name        string `json:"name"`
 	CreatedBy   string `json:"createdBy"`
 	// PlainCalls says who answers a message with no @mention: everyone or nobody.
@@ -96,8 +99,11 @@ type RoomMessage struct {
 const (
 	TaskAssigned = "assigned"
 	TaskRunning  = "running"
-	TaskDone     = "done"
-	TaskFailed   = "failed"
+	// TaskQueued is approved and waits for another task on the same
+	// workflow to finish: two assistants editing one graph would conflict.
+	TaskQueued = "queued"
+	TaskDone   = "done"
+	TaskFailed = "failed"
 )
 
 // RoomTask is work given to one agent of a room. It runs only once the

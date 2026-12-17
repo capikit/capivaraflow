@@ -590,3 +590,97 @@ func TestTaskWithoutWorkflowStaysAssigned(t *testing.T) {
 		t.Fatalf("task: %+v %v", got, err)
 	}
 }
+
+// fakeRunner holds each task until the test finishes it.
+type fakeRunner struct {
+	mu   sync.Mutex
+	runs []string // task ids, in the order they started
+	done map[string]func(string, error)
+}
+
+func (r *fakeRunner) Run(_ context.Context, t room.TaskRun, done func(string, error)) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.runs = append(r.runs, t.Task.ID)
+	if r.done == nil {
+		r.done = map[string]func(string, error){}
+	}
+	r.done[t.Task.ID] = done
+	return "conv-" + t.Task.ID, nil
+}
+func (r *fakeRunner) Stop(string)                     {}
+func (r *fakeRunner) Pending(string) []map[string]any { return nil }
+func (r *fakeRunner) started() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string{}, r.runs...)
+}
+func (r *fakeRunner) finish(id string) { r.mu.Lock(); d := r.done[id]; r.mu.Unlock(); d("did it", nil) }
+
+// Tasks on one workflow run one at a time: the next waits as queued and
+// starts when the first finishes. A workflow room's tasks default to its
+// workflow.
+func TestWorkflowTasksQueue(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	wf := &domain.Workflow{WorkspaceID: f.ws.ID, Name: "Orders", CreatedBy: f.user.ID}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	f.room.WorkflowID = wf.ID
+	run := &fakeRunner{}
+	f.svc.Tasks = run
+	t1, err := f.svc.CreateTask(ctx, f.st, f.user, f.room, room.NewTask{AssigneeID: f.astr.ID, Scope: "Add a retry"})
+	if err != nil || t1.WorkflowID != wf.ID {
+		t.Fatalf("task 1: %+v %v", t1, err)
+	}
+	t2, _ := f.svc.CreateTask(ctx, f.st, f.user, f.room, room.NewTask{AssigneeID: f.claud.ID, Scope: "Rename the steps"})
+	if got, err := f.svc.Approve(ctx, f.user, f.room, t1.ID); err != nil || got.State != domain.TaskRunning {
+		t.Fatalf("approve 1: %+v %v", got, err)
+	}
+	if got, err := f.svc.Approve(ctx, f.user, f.room, t2.ID); err != nil || got.State != domain.TaskQueued {
+		t.Fatalf("approve 2: %+v %v", got, err)
+	}
+	if s := run.started(); len(s) != 1 {
+		t.Fatalf("started %v", s)
+	}
+	run.finish(t1.ID)
+	deadline := time.Now().Add(3 * time.Second)
+	for len(run.started()) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("the queued task did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if cur, _ := f.st.RoomTask(ctx, f.room.ID, t2.ID); cur.State != domain.TaskRunning {
+		t.Fatalf("task 2 is %s", cur.State)
+	}
+	run.finish(t2.ID)
+}
+
+// Agents of a workflow room read a summary of the workflow, without
+// secret values.
+func TestWorkflowRoomSummary(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	wf := &domain.Workflow{WorkspaceID: f.ws.ID, Name: "Orders", CreatedBy: f.user.ID, Graph: domain.Graph{Nodes: []domain.Node{
+		{ID: "n1", Type: "http.request", Name: "Fetch orders", Notes: "Reads the new orders", Params: map[string]any{"url": "https://example.com/orders"}},
+	}}}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	f.room.WorkflowID = wf.ID
+	f.svc.Workflows = room.GraphSummary{Store: f.st}
+	f.send(t, "@Astrinha how does it look?", "")
+	f.wait(t)
+	reqs := f.calls.of("p-astrinha")
+	if len(reqs) != 1 {
+		t.Fatalf("calls: %d", len(reqs))
+	}
+	text := allText(reqs[0])
+	for _, want := range []string{`Workflow "Orders"`, "- Fetch orders (http.request): Reads the new orders", "not change it"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the context lacks %q", want)
+		}
+	}
+}

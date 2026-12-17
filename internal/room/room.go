@@ -63,10 +63,17 @@ type Service struct {
 	Parallel int
 	// Tasks runs approved tasks (nil: tasks stay assigned).
 	Tasks TaskRunner
+	// Workflows summarises a workflow room's workflow for its agents
+	// (nil: they get no summary).
+	Workflows WorkflowSummarizer
 
 	mu     sync.Mutex
 	rounds map[string]*round // room id -> the round running in it
-	write  sync.Mutex        // message numbering
+	// Tasks on a workflow run one at a time: the running task's id per
+	// workflow, and the approved ones waiting their turn.
+	working map[string]string
+	queue   map[string][]queuedTask
+	write   sync.Mutex // message numbering
 }
 
 type round struct {
@@ -397,6 +404,9 @@ func (s *Service) startRound(ctx context.Context, room domain.Room, rd *round, a
 	s.mu.Unlock()
 	s.Bus.Publish(Topic(room.ID), "room.round", map[string]any{"roundId": rd.id, "running": true})
 	in := roundInput{room: room, roundID: rd.id, kind: kind, agents: all, history: history, decisions: decisions, quoted: quoted}
+	if room.WorkflowID != "" && s.Workflows != nil {
+		in.workflow, _ = s.Workflows.Summary(ctx, room.WorkspaceID, room.WorkflowID)
+	}
 	go func() {
 		defer cancel()
 		defer func() {
@@ -416,6 +426,7 @@ type roundInput struct {
 	history   []domain.RoomMessage
 	decisions []domain.RoomMessage
 	quoted    *domain.RoomMessage
+	workflow  string // a workflow room's read-only summary of its workflow
 }
 
 // run answers every called agent: those on remote API providers a few at a

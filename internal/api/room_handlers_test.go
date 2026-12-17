@@ -164,3 +164,44 @@ func waitRoom(t *testing.T, f tenants, rid string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// A workflow has one room: opening it twice gives the same room, named
+// after the workflow; ?workflow= finds it; another workspace cannot open it.
+func TestWorkflowRoom(t *testing.T) {
+	f := twoTenants(t)
+	ctx := context.Background()
+	wf := &domain.Workflow{WorkspaceID: f.ws, Name: "Orders", CreatedBy: f.admin.ID}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	admin := map[string]string{"Authorization": "Bearer " + f.keyA}
+	base := f.server + "/api/v1/workspaces/" + f.ws + "/rooms"
+	code, body := send(t, "POST", base, `{"workflowId":"`+wf.ID+`"}`, admin)
+	if code != http.StatusCreated {
+		t.Fatalf("open: %d %s", code, body)
+	}
+	var first struct{ Room domain.Room }
+	_ = json.Unmarshal([]byte(body), &first)
+	if first.Room.Name != "Orders" || first.Room.WorkflowID != wf.ID {
+		t.Fatalf("room: %+v", first.Room)
+	}
+	code, body = send(t, "POST", base, `{"workflowId":"`+wf.ID+`"}`, admin)
+	var again struct{ Room domain.Room }
+	_ = json.Unmarshal([]byte(body), &again)
+	if code != http.StatusOK || again.Room.ID != first.Room.ID {
+		t.Fatalf("second open: %d %s", code, body)
+	}
+	code, body = send(t, "GET", base+"?workflow="+wf.ID, "", admin)
+	var list []struct {
+		ID           string `json:"id"`
+		WorkflowName string `json:"workflowName"`
+	}
+	_ = json.Unmarshal([]byte(body), &list)
+	if code != http.StatusOK || len(list) != 1 || list[0].ID != first.Room.ID || list[0].WorkflowName != "Orders" {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	other := map[string]string{"Authorization": "Bearer " + f.keyB}
+	if code, body := send(t, "POST", f.server+"/api/v1/workspaces/"+f.wsB+"/rooms", `{"workflowId":"`+wf.ID+`"}`, other); code != http.StatusBadRequest {
+		t.Fatalf("a workflow of another workspace: %d %s", code, body)
+	}
+}
