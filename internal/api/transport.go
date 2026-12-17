@@ -42,12 +42,25 @@ func (s *Server) transportSecurity(next http.Handler) http.Handler {
 }
 
 // secureRequest reports whether the request is (or must be treated as)
-// HTTPS: TLS here, a trusted proxy's X-Forwarded-Proto: https, or
-// secure_cookies on. Session cookies are marked Secure on such requests.
+// HTTPS: TLS here, a trusted proxy's X-Forwarded-Proto: https, secure_cookies
+// on, or a request for public_host when secure_cookies was left unset. Session cookies are marked Secure on such requests.
 func (s *Server) secureRequest(r *http.Request) bool {
 	if s.SecureCookies || r.TLS != nil {
 		return true
 	}
+	if s.SecureHost != "" && requestHost(r) == s.SecureHost {
+		return true
+	}
 	v, _ := r.Context().Value(ctxHTTPS).(bool)
 	return v
+}
+
+// requestHost is the request's host name, lower case, without port or
+// trailing dot.
+func requestHost(r *http.Request) string {
+	h := r.Host
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		h = host
+	}
+	return strings.TrimSuffix(strings.ToLower(h), ".")
 }

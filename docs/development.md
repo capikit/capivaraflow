@@ -69,7 +69,9 @@ Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. 
 below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
 ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_HTTP_ADDR`,
 `CAPIVARAFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
-behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is on the
+behind HTTPS, requests for it get Secure cookies by themselves while `secure_cookies` is
+left unset; set `secure_cookies: true` for every address, or `false` if `public_host` is
+plain HTTP. The routes' certificate state is on the
 *Routes* tab, in `GET /routes` (`tlsStatus`) and in `capi infra routes`.
 
 | Setting | Default |

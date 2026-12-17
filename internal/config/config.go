@@ -28,8 +28,12 @@ type Config struct {
 
 	Workers       int
 	SecureCookies bool
-	LogFormat     string // text | json
-	LogLevel      string
+	// SecureCookiesSet: secure_cookies was set in the file or the
+	// environment. When it was not, requests for public_host (served over
+	// HTTPS) get Secure cookies anyway.
+	SecureCookiesSet bool
+	LogFormat        string // text | json
+	LogLevel         string
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
@@ -273,6 +277,8 @@ func Load(v *viper.Viper) *Config {
 		cfg.CodeRuntimesErr = err
 	}
 	cfg.AllowedEnvVars = list(v.GetStringSlice("allowed_env"))
+	_, inEnv := os.LookupEnv("CAPIVARAFLOW_SECURE_COOKIES")
+	cfg.SecureCookiesSet = v.InConfig("secure_cookies") || inEnv
 	if cfg.TLSCertFile != "" {
 		cfg.SecureCookies = true
 	}

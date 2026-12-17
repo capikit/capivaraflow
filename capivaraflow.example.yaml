@@ -26,7 +26,7 @@ data_dir: data
 master_key_file: ""
 # workflow steps run at the same time
 workers: 8
-# mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy
+# mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP
 secure_cookies: false
 # apply database migrations on start
 auto_migrate: true

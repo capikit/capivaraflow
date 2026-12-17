@@ -84,3 +84,36 @@ func TestHSTSOnlyOnHTTPS(t *testing.T) {
 		}
 	}
 }
+
+// With secure_cookies left unset, requests for public_host (served over
+// HTTPS) get Secure cookies and HSTS; the same server reached by another
+// address over plain HTTP keeps working without them.
+func TestPublicHostIsTreatedAsHTTPS(t *testing.T) {
+	f := ctlServer(t)
+	f.api.SecureHost = "flow.example.com"
+	hash, err := auth.HashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CreateUser(t.Context(), &domain.User{Email: "p@example.com", Name: "P", PasswordHash: hash}); err != nil {
+		t.Fatal(err)
+	}
+	h := f.api.Handler()
+	for _, c := range []struct {
+		host   string
+		secure bool
+	}{{"flow.example.com", true}, {"Flow.Example.com:443", true}, {"192.168.1.10:7731", false}} {
+		r := httptest.NewRequest("POST", "/api/v1/auth/login", strings.NewReader(`{"email":"p@example.com","password":"correct horse battery"}`))
+		r.Host = c.host
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		cs := w.Result().Cookies()
+		if w.Code != http.StatusOK || len(cs) == 0 {
+			t.Fatalf("%s: %d %s", c.host, w.Code, w.Body)
+		}
+		if cs[0].Secure != c.secure || (w.Header().Get("Strict-Transport-Security") != "") != c.secure {
+			t.Errorf("%s: Secure %v, HSTS %q; want %v", c.host, cs[0].Secure, w.Header().Get("Strict-Transport-Security"), c.secure)
+		}
+	}
+}

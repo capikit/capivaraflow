@@ -62,3 +62,27 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("problems: %+v", probs)
 	}
 }
+
+// secure_cookies left unset is told apart from one set to false, so the
+// server can treat public_host as HTTPS only in the first case.
+func TestSecureCookiesSet(t *testing.T) {
+	if c := Load(New()); c.SecureCookies || c.SecureCookiesSet {
+		t.Fatalf("default: %+v", c)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "capivaraflow.yaml")
+	if err := os.WriteFile(p, []byte("secure_cookies: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := New()
+	if err := ReadFile(v, p); err != nil {
+		t.Fatal(err)
+	}
+	if c := Load(v); c.SecureCookies || !c.SecureCookiesSet {
+		t.Fatalf("false in the file: %+v", c)
+	}
+	t.Setenv("CAPIVARAFLOW_SECURE_COOKIES", "true")
+	if c := Load(New()); !c.SecureCookies || !c.SecureCookiesSet {
+		t.Fatalf("true in the environment: %+v", c)
+	}
+}

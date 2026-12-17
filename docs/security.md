@@ -129,7 +129,9 @@ Authentication is in [`internal/auth`](../internal/auth):
   not read-only (`capi admin update --install`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
-- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
+- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
+  it also counts as on for requests to `public_host`, and a trusted proxy's
+  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
 - Terminal sign-in (`capi auth login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
@@ -244,8 +246,12 @@ The choices that matter for safety:
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
   service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.
-- With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
-  for `tls.*`, because the local `address:port` may still be plain HTTP).
+- With `public_host` set and `secure_cookies` left unset (in the file and the
+  environment), requests for `public_host` are treated as HTTPS: their cookies are
+  `Secure` and they get HSTS. Requests to the local `address:port` (often plain HTTP on
+  the LAN) keep plain cookies, so signing in there still works. Set `secure_cookies:
+  true` to make every cookie Secure, or `false` if `public_host` is served over plain
+  HTTP.
 
 
 ## Domain and HTTPS through DNS (DNS challenge)

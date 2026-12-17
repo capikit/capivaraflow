@@ -52,8 +52,12 @@ type Deps struct {
 	Vault         *crypto.Vault
 	Log           *slog.Logger
 	SecureCookies bool
-	Version       string
-	SPA           http.Handler
+	// SecureHost: requests for this host (public_host, served over HTTPS)
+	// are treated as HTTPS, for cookies and HSTS, even when secure_cookies is
+	// off; set only when secure_cookies was not set explicitly.
+	SecureHost string
+	Version    string
+	SPA        http.Handler
 	// TrustedProxies are the addresses (or CIDR ranges) of reverse proxies in
 	// front of capivaraflow; only they, and this machine itself, are believed
 	// when they say who the visitor is (X-Forwarded-For).

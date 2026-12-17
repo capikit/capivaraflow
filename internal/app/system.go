@@ -44,3 +44,14 @@ func systemWorkspace(ctx context.Context, cfg *config.Config, st *store.Store, l
 	}
 	return nil
 }
+
+// secureHost is the host whose requests count as HTTPS when secure_cookies
+// was not set: public_host (or the panel route that replaced it), which
+// capivaraflow serves and links to over HTTPS. An explicit secure_cookies,
+// true or false, wins.
+func secureHost(cfg *config.Config) string {
+	if cfg.SecureCookiesSet || cfg.SecureCookies {
+		return ""
+	}
+	return cfg.PublicHost
+}

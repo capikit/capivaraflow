@@ -50,7 +50,7 @@ var Keys = []Key{
 	{Name: "data_dir", Default: "data", Help: "database (SQLite), files, images and containers"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
-	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy"},
+	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP"},
 	{Name: "auto_migrate", Default: true, Help: "apply database migrations on start"},
 	{Name: "docker_host", Default: "unix:///var/run/docker.sock", Help: "Docker daemon address, used when container_engine is docker (or auto without the built-in engine)"},
 	{Name: "container_engine", Default: "auto", Help: "engine for capivaraflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
