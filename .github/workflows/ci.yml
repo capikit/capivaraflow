@@ -1,5 +1,6 @@
-# Tests every push to main and every pull request. Changes that touch only
-# documentation do not run it.
+# Tests every push to main and every pull request. Pull requests always run it,
+# documentation-only ones too: main is protected and needs these checks to pass.
+# Pushes to main that touch only documentation skip it.
 #
 # Kept fast by three caches: Go's build and test cache (saved on main after
 # every run, so only what changed is compiled and tested again), the Go
@@ -11,7 +12,6 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**.md", "LICENSE"]
   pull_request:
-    paths-ignore: ["docs/**", "**.md", "LICENSE"]
 
 permissions:
   contents: read

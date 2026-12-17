@@ -401,6 +401,9 @@ GitHub Actions:
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: gofmt, vet,
   tests, the race detector on the concurrent packages, `svelte-check`, `bash -n` and
   shellcheck on the installer, and `make release` (Linux amd64 and arm64).
+- `main` is protected on GitHub (a ruleset): changes only through pull requests, whose
+  `test`, `web` (CI) and `leaks` (Security) checks must pass; no force pushes, no deleting
+  it. CI therefore runs on every pull request, documentation-only ones included.
 - `.github/workflows/release.yml` runs on every push to `main` and reads the `VERSION`
   file (`1.2.3`, or `1.2.3-rc.1` for a pre-release). When that version has no release
   yet: tests, `make release`, a check that the binary reports the version, then
