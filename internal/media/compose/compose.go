@@ -11,7 +11,12 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
 )
 
 // Font is the typeface the texts are drawn with (Montserrat ExtraBold,
@@ -65,6 +70,23 @@ type Word struct {
 	End   float64 `json:"end"`
 }
 
+// Sound is a short audio file played once at a moment of the video.
+type Sound struct {
+	// At is when it starts, in seconds from the start of the video.
+	At float64
+	// File is its path inside the container.
+	File string
+	// Volume: 1 keeps the file as it is (0 means 1), at most 4.
+	Volume float64
+}
+
+// Text is an overlay shown from Start to End (seconds from the start of the
+// video), for videos whose texts are not tied to scenes.
+type Text struct {
+	Overlay
+	Start, End float64
+}
+
 // Plan is a whole video.
 type Plan struct {
 	Width, Height, FPS int
@@ -91,6 +113,24 @@ type Plan struct {
 	// the ASS file and of the folder holding Font.
 	SubtitlesFile, FontsDir string
 	Output                  string
+
+	// Frames is a numbered picture sequence drawn elsewhere, as an ffmpeg
+	// pattern such as /work/vol/tmp/%05d.jpg (numbered from 0, at FPS).
+	// When set it is the whole picture of the video, and Scenes only give
+	// the audio and the texts.
+	Frames string
+	// Upper writes the captions in capitals.
+	Upper bool
+	// Phrases ends a caption after a word that closes with punctuation
+	// (and leaves out trailing commas and full stops), so captions follow
+	// the phrases of the speech.
+	Phrases bool
+	// CaptionScale makes the captions bigger or smaller (0 means 1).
+	CaptionScale float64
+	// Sounds are short cues mixed into the audio.
+	Sounds []Sound
+	// Texts are overlays with their own times.
+	Texts []Text
 }
 
 // Lengths returns where each scene starts and how long it lasts.
@@ -153,6 +193,14 @@ func (p *Plan) Check() error {
 	if p.MusicVolume <= 0 || p.MusicVolume > 1 {
 		p.MusicVolume = 0.15
 	}
+	if len(p.Sounds) > 200 {
+		return errors.New("a video has at most 200 sound cues")
+	}
+	for _, sd := range p.Sounds {
+		if sd.File == "" || sd.At < 0 {
+			return errors.New("every sound cue needs a file and a time from 0 on")
+		}
+	}
 	_, _, total := p.Lengths()
 	if total > 3600 {
 		return errors.New("a video lasts at most one hour")
@@ -211,7 +259,11 @@ func (p Plan) ASS() string {
 		fmt.Fprintf(&b, "Style: %s,%s,%d,%s,%s,%s,%s,0,0,0,0,100,100,0,0,%d,%d,%d,%d,%d,%d,%d,1\n",
 			name, FontName, size, text, text, black, back, border, outline, shadow, align, margin, margin, marginV)
 	}
-	style("Caption", px(0.047), 1, px(0.0045), px(0.002), 2, px(0.2), black)
+	capScale := p.CaptionScale
+	if capScale <= 0 {
+		capScale = 1
+	}
+	style("Caption", int(math.Round(float64(px(0.047))*capScale)), 1, int(math.Round(float64(px(0.0045))*capScale)), px(0.002), 2, px(0.2), black)
 	style("Header", px(0.026), 1, px(0.003), 0, 8, px(0.05), black)
 	for _, sz := range []struct {
 		name string
@@ -233,6 +285,13 @@ func (p Plan) ASS() string {
 	}
 	hl := "{\\c" + inlineColor(p.HighlightColor) + "}"
 	reset := "{\\c" + inlineColor(p.TextColor) + "}"
+	for _, t := range p.Texts {
+		end := t.End
+		if end <= t.Start || end > total {
+			end = total
+		}
+		p.overlay(&b, ev, t.Overlay, t.Start, end-t.Start, hl)
+	}
 	for i, s := range p.Scenes {
 		start, length := starts[i], lengths[i]
 		for _, o := range s.Overlays {
@@ -250,12 +309,24 @@ func (p Plan) ASS() string {
 		for k := range at {
 			at[k] = math.Min(at[k], length)
 		}
-		for g := 0; g < len(words); g += p.Words {
-			end := min(g+p.Words, len(words))
+		for g, end := 0, 0; g < len(words); g = end {
+			end = min(g+p.Words, len(words))
+			if p.Phrases {
+				for j := g; j < end; j++ {
+					if strings.ContainsAny(words[j][len(words[j])-1:], ".,!?:;") {
+						end = j + 1
+						break
+					}
+				}
+			}
 			for k := g; k < end; k++ {
 				var line []string
 				for j := g; j < end; j++ {
-					w := assText(words[j])
+					w := words[j]
+					if p.Phrases {
+						w = strings.TrimRight(w, ".,;:")
+					}
+					w = assText(p.caseOf(w))
 					if j == k {
 						w = hl + w + reset
 					}
@@ -264,6 +335,22 @@ func (p Plan) ASS() string {
 				pop := ""
 				if k == g {
 					pop = "{\\fscx112\\fscy112\\t(0,90,\\fscx100\\fscy100)}"
+				}
+				if p.Phrases { // shrink a long caption to one line instead of wrapping it
+					size := float64(px(0.047)) * capScale
+					avail := float64(p.Width) - 2*float64(margin) - 2*float64(px(0.0045))*capScale
+					raw := make([]string, end-g)
+					for j := g; j < end; j++ {
+						raw[j-g] = p.caseOf(strings.TrimRight(words[j], ".,;:"))
+					}
+					if wd := textWidth(strings.Join(raw, " "), size); wd > avail {
+						f := int(100 * avail / wd)
+						if k == g {
+							pop = fmt.Sprintf("{\\fscx%d\\fscy%d\\t(0,90,\\fscx%d\\fscy%d)}", f*112/100, f*112/100, f, f)
+						} else {
+							pop = fmt.Sprintf("{\\fscx%d\\fscy%d}", f, f)
+						}
+					}
 				}
 				from, to := start+at[k], start+at[k+1]
 				if k == 0 {
@@ -277,6 +364,13 @@ func (p Plan) ASS() string {
 		}
 	}
 	return b.String()
+}
+
+func (p Plan) caseOf(s string) string {
+	if p.Upper {
+		return strings.ToUpper(s)
+	}
+	return s
 }
 
 // captionTimes returns when each caption word starts, in seconds from the
@@ -425,10 +519,17 @@ func (p Plan) Args() []string {
 	in := 0
 	vids, auds := make([]string, len(p.Scenes)), make([]string, len(p.Scenes))
 	bg := "0x" + strings.TrimPrefix(p.Background, "#")
+	if p.Frames != "" {
+		args = append(args, "-framerate", strconv.Itoa(p.FPS), "-start_number", "0", "-i", p.Frames)
+		filters = append(filters, fmt.Sprintf("[%d:v]setsar=1,fps=%d,format=yuv420p,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s,setpts=PTS-STARTPTS[vcat]", in, p.FPS, f(total), f(total)))
+		in++
+	}
 	for i, s := range p.Scenes {
 		d := lengths[i]
 		frames := int(math.Ceil(d * float64(p.FPS)))
-		if s.Image != "" {
+		if p.Frames != "" {
+			// the picture comes from the frames
+		} else if s.Image != "" {
 			args = append(args, "-loop", "1", "-framerate", strconv.Itoa(p.FPS), "-t", f(d), "-i", s.Image)
 			cover := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d", w, h, w, h)
 			if p.Motion {
@@ -441,7 +542,9 @@ func (p Plan) Args() []string {
 			args = append(args, "-f", "lavfi", "-t", f(d), "-i", fmt.Sprintf("color=c=%s:s=%dx%d:r=%d", bg, w, h, p.FPS))
 			filters = append(filters, fmt.Sprintf("[%d:v]setsar=1,format=yuv420p,trim=duration=%s,setpts=PTS-STARTPTS[v%d]", in, f(d), i))
 		}
-		in++
+		if p.Frames == "" {
+			in++
+		}
 		vids[i] = fmt.Sprintf("[v%d]", i)
 		if s.Audio != "" {
 			args = append(args, "-i", s.Audio)
@@ -453,7 +556,9 @@ func (p Plan) Args() []string {
 		auds[i] = fmt.Sprintf("[a%d]", i)
 	}
 	n := len(p.Scenes)
-	filters = append(filters, strings.Join(vids, "")+fmt.Sprintf("concat=n=%d:v=1:a=0[vcat]", n))
+	if p.Frames == "" {
+		filters = append(filters, strings.Join(vids, "")+fmt.Sprintf("concat=n=%d:v=1:a=0[vcat]", n))
+	}
 	filters = append(filters, strings.Join(auds, "")+fmt.Sprintf("concat=n=%d:v=0:a=1[voice]", n))
 	video := "[vcat]"
 	if p.SubtitlesFile != "" {
@@ -482,6 +587,17 @@ func (p Plan) Args() []string {
 		}
 		in++
 	}
+	for k, sd := range p.Sounds {
+		vol := sd.Volume
+		if vol <= 0 {
+			vol = 1
+		}
+		ms := int(math.Round(sd.At * 1000))
+		args = append(args, "-i", sd.File)
+		filters = append(filters, fmt.Sprintf("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=%s,adelay=%d|%d[s%d]", in, f(math.Min(vol, 4)), ms, ms, k))
+		mix = append(mix, fmt.Sprintf("[s%d]", k))
+		in++
+	}
 	audio := "[voice]"
 	if len(mix) > 1 {
 		filters = append(filters, strings.Join(mix, "")+fmt.Sprintf("amix=inputs=%d:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]", len(mix)))
@@ -492,4 +608,44 @@ func (p Plan) Args() []string {
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-r", strconv.Itoa(p.FPS),
 		"-c:a", "aac", "-b:a", "160k", "-t", f(total), "-movflags", "+faststart", p.Output)
 	return args
+}
+
+var (
+	fontOnce sync.Once
+	fontFace *sfnt.Font
+)
+
+// textWidth estimates how wide a line of Font is drawn by libass at an
+// ASS font size, which counts the font's ascent plus descent, not its em.
+func textWidth(s string, size float64) float64 {
+	fontOnce.Do(func() { fontFace, _ = sfnt.Parse(Font) })
+	if fontFace == nil {
+		return 0
+	}
+	var buf sfnt.Buffer
+	upm := fixed.Int26_6(fontFace.UnitsPerEm()) << 6
+	m, err := fontFace.Metrics(&buf, upm, font.HintingNone)
+	if err != nil || m.Ascent+m.Descent <= 0 {
+		return 0
+	}
+	w := fixed.Int26_6(0)
+	prev := sfnt.GlyphIndex(0)
+	for i, r := range s {
+		g, err := fontFace.GlyphIndex(&buf, r)
+		if err != nil {
+			continue
+		}
+		if i > 0 {
+			if k, err := fontFace.Kern(&buf, prev, g, upm, font.HintingNone); err == nil {
+				w += k
+			}
+		}
+		if a, err := fontFace.GlyphAdvance(&buf, g, upm, font.HintingNone); err == nil {
+			w += a
+		}
+		prev = g
+	}
+	// libass sizes by the OS/2 "win" ascent plus descent, about 1.13 times
+	// the hhea height sfnt reports for this typeface.
+	return float64(w) / float64(m.Ascent+m.Descent) * size / 1.13
 }
