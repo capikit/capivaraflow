@@ -481,7 +481,7 @@ Uma especificação OpenAPI será gerada e mantida em `docs/openapi.yaml`.
 ## 14. Configuração e observabilidade
 
 - **Configuração:** **viper**: flags > variáveis `CAPIVARAFLOW_*` > `capivaraflow.yaml` > padrões
-  (exemplo em `capivaraflow.example.yaml`; `capi server config` mostra o efetivo). CLI com **cobra**
+  (exemplo em `deploy/config.example.yaml`; `capi server config` mostra o efetivo). CLI com **cobra**
   (`serve`, `migrate [status]`, `user create`, `config`, `version`, `completion`).
   Endereço padrão: `127.0.0.1:7731`.
 - **Logs:** `log/slog` (texto em dev, JSON em produção).

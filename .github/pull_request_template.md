@@ -8,7 +8,7 @@
 
 ## Docs
 
-<!-- README.md (three languages), AGENTS.md, docs/ and capivaraflow.example.yaml updated where this change alters what people see or do; or why none had to. -->
+<!-- README.md (three languages), AGENTS.md, docs/ and deploy/config.example.yaml updated where this change alters what people see or do; or why none had to. -->
 
 ## Security review
 

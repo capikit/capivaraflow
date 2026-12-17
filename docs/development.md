@@ -55,8 +55,8 @@ set `data_dir` to keep it, or move it (`mv data ~/.capivaraflow/data`).
 
 Every key, its default and its help live in one list, `internal/config/schema.go`:
 add a key there and the example, `init` and `validate` follow. The repository's
-[capivaraflow.example.yaml](../capivaraflow.example.yaml) is generated from it
-(`go run . config example > capivaraflow.example.yaml`; a test fails when it is stale).
+[deploy/config.example.yaml](../deploy/config.example.yaml) is generated from it
+(`go run . server config example > deploy/config.example.yaml`; a test fails when it is stale).
 `serve` validates its file on start: errors stop it, unknown keys are logged.
 
 HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and capivaraflow serves HTTPS itself
