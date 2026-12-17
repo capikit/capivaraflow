@@ -7,6 +7,7 @@ package docker
 import (
 	"bufio"
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -40,8 +41,17 @@ type Client struct {
 }
 
 // New connects to host: "unix:///var/run/docker.sock" (default when empty)
-// or "tcp://host:2375".
-func New(host string) (*Client, error) {
+// or "tcp://host:2375". It is for the server's own docker_host setting; a
+// host that comes from a workspace's connection uses NewGuarded.
+func New(host string) (*Client, error) { return newClient(host, false) }
+
+// NewGuarded is New for an address a workspace chose (a Docker host
+// connection): a tcp:// daemon is reached through the outbound guard
+// (internal/netguard), so loopback and private addresses need
+// outbound.allow or outbound.allow_private.
+func NewGuarded(host string) (*Client, error) { return newClient(host, true) }
+
+func newClient(host string, guarded bool) (*Client, error) {
 	if host == "" {
 		host = "unix:///var/run/docker.sock"
 	}
@@ -60,6 +70,9 @@ func New(host string) (*Client, error) {
 		}
 	case "tcp", "http":
 		base = "http://" + u.Host
+		if guarded {
+			tr.DialContext = netguard.DialTimeout(15 * time.Second)
+		}
 	default:
 		return nil, fmt.Errorf("docker host %q: use unix:// or tcp://", host)
 	}

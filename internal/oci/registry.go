@@ -1,6 +1,7 @@
 package oci
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -105,8 +106,12 @@ type client struct {
 	basic bool
 }
 
+// newClient's connections pass the outbound guard (internal/netguard): the
+// registry, its token service (the realm a registry names) and the blob
+// redirects come from image references workspaces write, so a registry on
+// this machine or the LAN must be opened in outbound.allow.
 func newClient(ref Reference, auth Auth) *client {
-	return &client{http: &http.Client{Timeout: 0, Transport: http.DefaultTransport}, ref: ref, auth: auth}
+	return &client{http: &http.Client{Timeout: 0, Transport: registryTransport}, ref: ref, auth: auth}
 }
 
 func (c *client) base() string {
@@ -337,3 +342,5 @@ func (c *client) blob(ctx context.Context, digest string) (io.ReadCloser, error)
 	}
 	return res.Body, nil
 }
+
+var registryTransport = netguard.Transport()

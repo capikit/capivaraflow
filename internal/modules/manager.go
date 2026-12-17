@@ -3,6 +3,7 @@ package modules
 import (
 	"archive/zip"
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/json"
 	"errors"
@@ -481,7 +482,7 @@ func download(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "capivaraflow")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := netguard.Client(0).Do(req)
 	if err != nil {
 		return nil, err
 	}

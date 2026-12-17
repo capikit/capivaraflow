@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,11 +20,10 @@ import (
 
 // dialClient is an HTTP client whose connections go through the step's
 // Dial, so a host that names one of the workspace's applications reaches it
-// on the private network ("http://voice:8000").
+// on the private network ("http://voice:8000") and any other host passes the
+// outbound guard (see dialTransport).
 func dialClient(c nodes.Context, timeout time.Duration) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) { return c.Dial(ctx, addr) }
-	return &http.Client{Timeout: timeout, Transport: tr}
+	return &http.Client{Timeout: timeout, Transport: dialTransport(c.Dial)}
 }
 
 func speechNode() nodes.Node {

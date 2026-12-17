@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/xml"
 	"errors"
@@ -190,7 +191,9 @@ func ParseFeed(data []byte) (Feed, error) {
 	return f, nil
 }
 
-var feedClient = &http.Client{Timeout: 30 * time.Second}
+// feedClient goes through the outbound guard: feed addresses come from
+// workflows, and a feed may redirect.
+var feedClient = netguard.Client(30 * time.Second)
 
 // FetchFeed downloads and parses a feed.
 func FetchFeed(ctx context.Context, url string) (Feed, error) {

@@ -2,6 +2,7 @@ package native
 
 import (
 	"archive/tar"
+	"capivaraflow/internal/netguard"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -249,7 +250,7 @@ func gitFetch() nodes.Node {
 			}
 			ctx, cancel := context.WithTimeout(c.Ctx(), 10*time.Minute)
 			defer cancel()
-			res, err := http.DefaultClient.Do(req.WithContext(ctx))
+			res, err := netguard.Client(0).Do(req.WithContext(ctx)) // the git host comes from the step: through the outbound guard
 			if err != nil {
 				return nil, fmt.Errorf("could not reach the git host: %w", err)
 			}

@@ -3,6 +3,7 @@ package llm
 import (
 	"bufio"
 	"bytes"
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -28,7 +29,10 @@ type OpenAICompat struct {
 
 // NewOpenAICompat creates a provider for an OpenAI-compatible endpoint.
 func NewOpenAICompat(kind, baseURL, apiKey, defaultModel string) *OpenAICompat {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
+	// Through the outbound guard: workspace administrators choose the base
+	// URL, and a model server on this machine or the LAN must be opened in
+	// outbound.allow (or outbound.allow_private) by the server's administrator.
+	tr := netguard.Transport()
 	tr.ResponseHeaderTimeout = firstAnswer(kind)
 	return &OpenAICompat{kind: kind, baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, defaultModel: defaultModel,
 		http: &http.Client{Timeout: 15 * time.Minute, Transport: tr}}

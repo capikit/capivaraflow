@@ -6,6 +6,7 @@
 package oauthconn
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -68,7 +69,8 @@ type Service struct {
 	Vault Vault
 	// Type finds a connection type (the registry).
 	Type func(name string) (nodes.CredentialType, bool)
-	// HTTP makes the token requests (http.DefaultClient with a timeout when nil).
+	// HTTP makes the token requests (a client through the outbound guard,
+	// internal/netguard, when nil: token addresses can hold connection fields).
 	HTTP *http.Client
 
 	mu      sync.Mutex
@@ -85,7 +87,7 @@ func (s *Service) client() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return netguard.Client(30 * time.Second)
 }
 
 func text(v any) string {

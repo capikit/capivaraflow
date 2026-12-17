@@ -1,6 +1,7 @@
 package native
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,7 +32,7 @@ func TelegramUpdates(ctx context.Context, token string, offset int64, wait time.
 	if err != nil {
 		return nil, errors.New("could not reach Telegram")
 	}
-	res, err := (&http.Client{Timeout: wait + 15*time.Second}).Do(req)
+	res, err := netguard.Client(wait + 15*time.Second).Do(req)
 	if err != nil {
 		return nil, errors.New("could not reach Telegram") // the address holds the token: never echo it
 	}

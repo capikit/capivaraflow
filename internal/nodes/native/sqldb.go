@@ -1,6 +1,7 @@
 package native
 
 import (
+	"capivaraflow/internal/netguard"
 	"context"
 	"database/sql"
 	"errors"
@@ -83,7 +84,7 @@ func sqlDial(ctx context.Context, addr string) (net.Conn, error) {
 	if dial, ok := ctx.Value(sqlDialKey{}).(func(context.Context, string) (net.Conn, error)); ok && dial != nil {
 		return dial(ctx, addr)
 	}
-	return (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", addr)
+	return netguard.DialTimeout(15*time.Second)(ctx, "tcp", addr)
 }
 
 const mysqlNet = "capivaraflow"
