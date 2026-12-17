@@ -63,6 +63,10 @@ export interface NodeType {
 	kind: 'trigger' | 'action' | 'logic'; risk: 'read' | 'write' | 'destructive'; params: ParamSpec[];
 	inputs: string[]; outputs: string[]; dynamicOutputs?: { param: string; labelKey?: string; fallback: boolean };
 	credentials?: string[]; agentHints?: string; source: string;
+	/** 'module': the trigger listens at /hooks/m/<workflow id>, an address to paste at the service. */
+	webhook?: string;
+	/** An example of the item the trigger starts a run with. */
+	sample?: Record<string, unknown>;
 }
 /** How a connection signs in to an account at the service (it is then authorized in the browser). */
 export interface OAuthSpec { authUrl: string; tokenUrl: string; scopes?: string[]; help?: string }

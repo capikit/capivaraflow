@@ -6,10 +6,11 @@ import {
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
 	Sheet, Braces, FilePlus, FileInput, AudioLines, AudioWaveform, Image as ImageIcon, Clapperboard, Drama,
 	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss,
-	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall
+	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall, Type as TypeIcon
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
+import { tn } from './i18n/index.svelte.js';
 
 const icons: Record<string, Component<any>> = {
 	'arrow-up-down': ArrowUpDown, 'circle-dashed': CircleDashed, clock: Clock, code: Code, filter: Filter,
@@ -21,7 +22,7 @@ const icons: Record<string, Component<any>> = {
 	// Data shaping and formats.
 	sigma: Sigma, 'copy-minus': CopyMinus, replace: Replace, 'git-compare': GitCompare, 'calendar-clock': CalendarClock,
 	'shield-check': ShieldCheck, 'badge-check': BadgeCheck, 'code-xml': CodeXml, 'file-code': FileCode, 'file-type': FileType,
-	sheet: Sheet, braces: Braces, 'file-plus': FilePlus, 'file-input': FileInput,
+	sheet: Sheet, braces: Braces, 'file-plus': FilePlus, 'file-input': FileInput, type: TypeIcon,
 	// Media.
 	'audio-lines': AudioLines, 'audio-waveform': AudioWaveform, image: ImageIcon, clapperboard: Clapperboard, drama: Drama,
 	repeat: Repeat, 'octagon-x': OctagonX, reply: Reply, 'user-check': UserCheck, siren: Siren, 'clipboard-list': ClipboardList, rss: Rss,
@@ -124,6 +125,10 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 		}
 		case 'core.if':
 		case 'core.filter':
+			if (p.mode === 'compare') {
+				const op = t?.params.find((x) => x.name === 'operator')?.options?.find((o) => o.value === (p.operator ?? 'equals'));
+				return [short(`${short(p.value, 24)} ${op ? tn(op.label) : String(p.operator ?? '')} ${p.compareTo ?? ''}`, 60)];
+			}
 			// The condition is one expression; show it without its braces.
 			if (typeof p.condition === 'string' && p.condition.trim())
 				return [short(p.condition.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, ''), 60)];
@@ -153,7 +158,13 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			return [tr('summary.onError')];
 		case 'flow.call':
 			return [tr('summary.call')];
+		case 'core.text': {
+			const op = t?.params.find((x) => x.name === 'operation')?.options?.find((o) => o.value === (p.operation ?? 'removePrefix'));
+			return [op ? tn(op.label) : '', p.find ? `"${short(p.find, 30)}" → ${p.field ?? 'text'}` : `→ ${p.field ?? 'text'}`].filter(Boolean);
+		}
 	}
+	// A module trigger: where the service calls it.
+	if (t?.webhook === 'module') return [tr('hook.summary')];
 	// Generic: the first settings that have a value, as "Label: value".
 	const out: string[] = [];
 	for (const spec of t?.params ?? []) {
