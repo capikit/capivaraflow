@@ -119,7 +119,7 @@ is an integration reached through a Docker host connection. The vision and how e
 - **Documentation moves with the code.** A change that alters what people see or do (a
   command, a flag, a setting, a default, a screen, a step, an install or update path) updates
   in the same pull request every place that describes it: `README.md` (the three
-  languages), `AGENTS.md` and the pages in `docs/`, and `capivaraflow.example.yaml`. Look
+  languages), `AGENTS.md` and the pages in `docs/`, and `deploy/config.example.yaml`. Look
   for the old wording (`grep`) instead of trusting memory, and remove what is no longer
   true. The pull request says which docs changed, or why none had to.
 - `README.md` holds three languages (English, Portuguese, Spanish, each a section
