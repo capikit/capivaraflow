@@ -167,6 +167,9 @@ type conversationRow struct {
 	Title         string    `bun:",notnull,type:varchar(300)"`
 	CreatedBy     string    `bun:",notnull,type:varchar(64)"`
 	CreatedAt     time.Time `bun:",notnull"`
+	// RoomID is set on the conversation a room task runs in; empty on a
+	// workflow's own conversation.
+	RoomID string `bun:",nullzero,type:varchar(64)"`
 }
 
 type messageRow struct {

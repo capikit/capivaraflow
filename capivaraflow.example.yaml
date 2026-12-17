@@ -105,6 +105,8 @@ llm:
   openai_base_url: https://api.openai.com/v1
   # e.g. http://localhost:11434 (loopback must then be in outbound.allow, e.g. [127.0.0.1/32])
   ollama_base_url: ""
+  # agent rooms: how many agents on hosted APIs (Anthropic, OpenAI, NVIDIA) answer at once in a round; agents on local servers and CLI tools always answer one at a time
+  room_parallel: 2
   # or NVIDIA_API_KEY (build.nvidia.com)
   nvidia_api_key: ""
 

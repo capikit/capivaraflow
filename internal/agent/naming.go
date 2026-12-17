@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/llm"
 )
 
@@ -53,7 +54,7 @@ func (r *run) nameWorkflow(text string) {
 	if err := r.a.store.UpdateWorkflowMeta(ctx, wf.ID, name, wf.Description); err != nil {
 		return
 	}
-	r.a.bus.Publish(r.topic, "workflow.meta", map[string]any{"name": name, "description": wf.Description})
+	r.a.bus.Publish(eventbus.WorkflowTopic(r.wfID), "workflow.meta", map[string]any{"name": name, "description": wf.Description})
 }
 
 // cleanName keeps the first line of what the model answered, without the

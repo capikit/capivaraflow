@@ -35,6 +35,7 @@ import (
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/modules"
 	"capivaraflow/internal/oauthconn"
+	"capivaraflow/internal/room"
 	"capivaraflow/internal/routing"
 	"capivaraflow/internal/scheduler"
 	"capivaraflow/internal/store"
@@ -65,6 +66,8 @@ type Deps struct {
 	// Containers and Orchestrator are nil when containers are unavailable.
 	Containers   container.Engine
 	Orchestrator *orchestrator.Orchestrator
+	// Rooms runs the agent rooms (nil: not available).
+	Rooms *room.Service
 	// Infra changes applications, routes and jobs.
 	Infra *infra.Manager
 	// Modules installs and removes node modules.
@@ -304,6 +307,27 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/conversation/compact", s.need(domain.ActEdit, s.compactConversation))
 				})
 				r.Post("/interactions/{iid}", s.need(domain.ActEdit, s.resolveInteraction))
+
+				r.Get("/rooms", s.need(domain.ActView, s.listRooms))
+				r.Post("/rooms", s.need(domain.ActEdit, s.createRoom))
+				r.Route("/rooms/{rid}", func(r chi.Router) {
+					r.Get("/", s.need(domain.ActView, s.getRoom))
+					r.Patch("/", s.need(domain.ActEdit, s.updateRoom))
+					r.Delete("/", s.need(domain.ActEdit, s.deleteRoom))
+					r.Post("/participants", s.need(domain.ActEdit, s.addParticipant))
+					r.Patch("/participants/{pid}", s.need(domain.ActEdit, s.updateParticipant))
+					r.Delete("/participants/{pid}", s.need(domain.ActEdit, s.deleteParticipant))
+					r.Get("/messages", s.need(domain.ActView, s.listRoomMessages))
+					r.Post("/messages", s.need(domain.ActEdit, s.postRoomMessage))
+					r.Post("/messages/{mid}/retry", s.need(domain.ActEdit, s.retryRoomMessage))
+					r.Post("/messages/{mid}/decision", s.need(domain.ActEdit, s.markDecision))
+					r.Post("/comment", s.need(domain.ActEdit, s.commentRound))
+					r.Post("/stop", s.need(domain.ActEdit, s.stopRoom))
+					r.Get("/tasks", s.need(domain.ActView, s.listRoomTasks))
+					r.Post("/tasks", s.need(domain.ActEdit, s.createRoomTask))
+					r.Post("/tasks/{tid}/approve", s.need(domain.ActEdit, s.approveRoomTask))
+					r.Get("/events", s.need(domain.ActView, s.roomEvents))
+				})
 				r.Get("/waits", s.need(domain.ActView, s.listWaits))
 				r.Post("/waits/{wid}", s.need(domain.ActEdit, s.answerWait))
 

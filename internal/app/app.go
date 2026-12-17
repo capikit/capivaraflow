@@ -43,6 +43,7 @@ import (
 	"capivaraflow/internal/nodes/native"
 	"capivaraflow/internal/oauthconn"
 	"capivaraflow/internal/orchestrator"
+	"capivaraflow/internal/room"
 	"capivaraflow/internal/routing"
 	"capivaraflow/internal/runconfig"
 	"capivaraflow/internal/scheduler"
@@ -68,6 +69,7 @@ type App struct {
 	Engine    *engine.Engine
 	LLM       *llm.Manager
 	Agent     *agent.Agent
+	Rooms     *room.Service
 	Scheduler *scheduler.Scheduler
 	OAuth     *oauthconn.Service
 	// Containers and Orchestrator are nil when containers are unavailable.
@@ -254,7 +256,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		backups.VolumesDir = filepath.Join(cfg.DataDir, "containers", "volumes")
 		backups.PackVolume = nat.PackVolume
 	}
-	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Scheduler: sch,
+	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
+		Tasks: room.AgentTasks{Agent: ag, Store: st}}
+	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
@@ -331,7 +335,7 @@ func (a *App) Run(sig context.Context) error {
 	}
 	updates := a.updates(ctx)
 	autoUpdate := a.autoUpdates(ctx, updates)
-	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, LLM: a.LLM, Scheduler: a.Scheduler,
+	apiSrv = api.New(api.Deps{Store: a.Store, Engine: a.Engine, Agent: a.Agent, Rooms: a.Rooms, LLM: a.LLM, Scheduler: a.Scheduler,
 		Bus: a.Bus, Vault: a.Vault, Log: a.Log, SecureCookies: a.Cfg.SecureCookies, SecureHost: secureHost(a.Cfg), TrustedProxies: a.Cfg.TrustedProxies, Version: Version, SPA: spa,
 		Containers: a.Containers, Orchestrator: a.Orchestrator, Infra: a.Infra, Modules: a.Modules, OAuth: a.OAuth, ContainerNote: containerNote(a.Containers), UserData: a.UserData,
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
