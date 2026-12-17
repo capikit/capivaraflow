@@ -26,7 +26,7 @@ data_dir: data
 master_key_file: ""
 # workflow steps run at the same time
 workers: 8
-# mark session cookies Secure; on automatically when tls is set, set true behind an HTTPS proxy
+# mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP
 secure_cookies: false
 # apply database migrations on start
 auto_migrate: true
@@ -81,6 +81,8 @@ containers:
   image_gc_interval: 5m
   # largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB
   volume_upload_max_mb: 512
+  # largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB
+  build_context_max_mb: 1024
 
 # Workflow executions
 exec:

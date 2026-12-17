@@ -35,11 +35,25 @@ const (
 // owners (root, or root of the containers' user namespace). Paths and links
 // never leave dir.
 func ApplyDiff(dir string, r io.Reader, mediaType string, chown bool, lowers []string) error {
+	return applyDiff(dir, r, mediaType, chown, lowers, 0)
+}
+
+// ErrTooLarge is returned when an archive unpacks to more than allowed.
+var ErrTooLarge = errors.New("the archive unpacks to more than allowed")
+
+// UnpackLimited unpacks a plain or gzip tar (a build context) into dir,
+// refusing it once its files add up to more than max bytes: a small
+// compressed upload cannot fill the disk.
+func UnpackLimited(dir string, r io.Reader, max int64) error {
+	return applyDiff(dir, r, "", false, nil, max)
+}
+
+func applyDiff(dir string, r io.Reader, mediaType string, chown bool, lowers []string, max int64) error {
 	br, err := decompress(r, mediaType)
 	if err != nil {
 		return err
 	}
-	u := &unpacker{root: dir, chown: chown, lowers: lowers, skipped: map[string]bool{}}
+	u := &unpacker{root: dir, chown: chown, lowers: lowers, skipped: map[string]bool{}, max: max}
 	tr := tar.NewReader(br)
 	for {
 		hdr, err := tr.Next()
@@ -61,9 +75,11 @@ func ApplyDiff(dir string, r io.Reader, mediaType string, chown bool, lowers []s
 }
 
 type unpacker struct {
-	root   string
-	chown  bool
-	lowers []string
+	// max, when above 0, caps the sum of the files' sizes (total so far).
+	max, total int64
+	root       string
+	chown      bool
+	lowers     []string
 	// Directories to mark opaque once every entry is in (an opaque marker
 	// may come before or after the directory's own entries).
 	opaque []string
@@ -80,6 +96,12 @@ type dirMeta struct {
 }
 
 func (u *unpacker) entry(hdr *tar.Header, body io.Reader) error {
+	if u.max > 0 {
+		// The size a header claims, sparse files included, counts in full.
+		if u.total += max(hdr.Size, 0); u.total > u.max {
+			return fmt.Errorf("%w (%s)", ErrTooLarge, humanSize(u.max))
+		}
+	}
 	name := path.Clean("/" + hdr.Name)
 	if name == "/" {
 		return nil

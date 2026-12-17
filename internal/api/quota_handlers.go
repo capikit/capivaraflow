@@ -9,6 +9,9 @@ import (
 // A workspace's quota: members see it with its usage; only instance
 // administrators change it, so a workspace cannot raise its own cap.
 func (s *Server) getQuota(w http.ResponseWriter, r *http.Request) {
+	if !s.quotaWorkspace(w, r, false) {
+		return
+	}
 	if s.Infra == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"quota": domain.Quota{}, "used": domain.Usage{}})
 		return
@@ -22,8 +25,7 @@ func (s *Server) getQuota(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setQuota(w http.ResponseWriter, r *http.Request) {
-	if !userFrom(r).IsAdmin {
-		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators set workspace quotas")
+	if !s.quotaWorkspace(w, r, true) {
 		return
 	}
 	if s.Infra == nil {
@@ -43,4 +45,33 @@ func (s *Server) setQuota(w http.ResponseWriter, r *http.Request) {
 	s.auditEvent(r, domain.AuditEvent{Action: "workspace.quota", Target: wsID(r),
 		Details: map[string]any{"cpus": q.CPUs, "memoryMb": q.MemoryMB, "replicas": q.Replicas}})
 	writeJSON(w, http.StatusOK, v)
+}
+
+// quotaWorkspace checks the workspace in the URL for a quota route: members
+// see its quota; instance administrators see and set it whether or not they
+// are members. Anyone else gets the 404 of an unknown workspace.
+func (s *Server) quotaWorkspace(w http.ResponseWriter, r *http.Request, set bool) bool {
+	u := userFrom(r)
+	if u.IsAdmin {
+		names, err := s.Store.WorkspaceNames(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return false
+		}
+		if _, ok := names[wsID(r)]; ok || wsID(r) == domain.SystemWorkspaceID {
+			return true
+		}
+		writeError(w, http.StatusNotFound, "not_found", "workspace not found")
+		return false
+	}
+	role, err := s.Store.MemberRole(r.Context(), wsID(r), u.ID)
+	if err != nil || !role.Can(domain.ActView) {
+		writeError(w, http.StatusNotFound, "not_found", "workspace not found")
+		return false
+	}
+	if set {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators set workspace quotas")
+		return false
+	}
+	return true
 }

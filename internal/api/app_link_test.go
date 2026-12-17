@@ -18,6 +18,7 @@ func TestRestrictedAppOpensWithAPersonalLink(t *testing.T) {
 		b, _ := json.Marshal(body)
 		req, _ := http.NewRequest(method, f.server+"/api/v1"+path, bytes.NewReader(b))
 		req.Header.Set("X-Requested-With", "capivaraflow")
+		req.Header.Set("Content-Type", "application/json")
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}

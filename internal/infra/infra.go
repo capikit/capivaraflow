@@ -54,6 +54,9 @@ type Manager struct {
 	// VolumeUploadMax is the largest file one upload writes into a volume
 	// (bytes; 0 means DefaultVolumeUploadMax).
 	VolumeUploadMax int64
+	// BuildContextMax caps an uploaded build context, sent and unpacked
+	// (bytes; 0 means DefaultBuildContextMax).
+	BuildContextMax int64
 	imageGC         imageGCState
 }
 

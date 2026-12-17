@@ -29,6 +29,19 @@ import (
 // server sets no limit (containers.volume_upload_max_mb).
 const DefaultVolumeUploadMax int64 = 512 << 20
 
+// DefaultBuildContextMax caps an uploaded build context when the server sets
+// no limit (containers.build_context_max_mb).
+const DefaultBuildContextMax int64 = 1 << 30
+
+// BuildContextLimit is the most an uploaded build context may weigh, sent
+// and once unpacked.
+func (m *Manager) BuildContextLimit() int64 {
+	if m != nil && m.BuildContextMax > 0 {
+		return m.BuildContextMax
+	}
+	return DefaultBuildContextMax
+}
+
 // ErrVolumeFilesUnsupported means the server's container engine keeps its
 // volumes where capivaraflow cannot reach their files (Docker).
 var ErrVolumeFilesUnsupported = errors.New("files in volumes are not supported for Docker volumes yet: they need capivaraflow's built-in container engine")

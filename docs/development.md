@@ -86,7 +86,9 @@ Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. 
 below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
 ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_HTTP_ADDR`,
 `CAPIVARAFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
-behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is on the
+behind HTTPS, requests for it get Secure cookies by themselves while `secure_cookies` is
+left unset; set `secure_cookies: true` for every address, or `false` if `public_host` is
+plain HTTP. The routes' certificate state is on the
 *Routes* tab, in `GET /routes` (`tlsStatus`) and in `capi infra routes`.
 
 | Setting | Default |
@@ -98,6 +100,7 @@ behind HTTPS, also set `secure_cookies: true`. The routes' certificate state is 
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
 | Image cleanup (built-in engine) | `containers.image_gc_high` (85) and `image_gc_low` (80): disk use in percent at which unused images are removed and where it stops; `image_gc_interval` (5m); high 0 turns it off |
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
+| Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Extra Code languages | `code_runtimes` list in `capivaraflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
 

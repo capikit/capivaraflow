@@ -134,7 +134,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `auth login [SERVER]`, `auth logout` | connect (below), forget the saved login | `POST /cli-auth` |
 | `auth whoami` (also `status`) | server, account and workspace of this login | `GET /auth/me` |
 | `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
-| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
+| `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
 | `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
 | `workspace projects`, `workspace projects show NAME` | list; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` |
@@ -408,7 +408,7 @@ networks, with the login of `capi` and only through the REST API
 | `infra apps shell NAME [-- CMD...]` | a terminal in a running copy of the application (bash where the image has it, else sh): keys as typed, the window's size, the exit code; `-u USER`, `--copy CONTAINER`; audited, closed after 30 minutes idle (`GET /containers/{id}/shell`, a WebSocket) |
 | `infra images` | the images this workspace may use (administrators: all) |
 | `infra images pull IMAGE` | download an image |
-| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds |
+| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds. The context may weigh up to `containers.build_context_max_mb` (1024 MB), sent and unpacked |
 | `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
 | `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
 | `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |

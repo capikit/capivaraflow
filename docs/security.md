@@ -110,7 +110,10 @@ useless for reading secrets without it, and restoring one needs the same key the
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
 administrators can list, make, download or delete them, and each action is audited
 (`instance.backup.*`). Keep a copy on another disk or machine (`backup.dir`), and keep
-the master key somewhere else.
+the master key somewhere else. The offline restore (`capi server restore`) writes every
+entry through an `os.Root` of the data directory or of each volume: links in the archive
+are recreated as they were (a volume's links point inside its container), but no entry is
+written through a link that leads outside those folders.
 
 ## Authentication
 
@@ -126,7 +129,9 @@ Authentication is in [`internal/auth`](../internal/auth):
   not read-only (`capi admin update --install`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
-- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`).
+- `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
+  it also counts as on for requests to `public_host`, and a trusted proxy's
+  `X-Forwarded-Proto: https` marks a request's cookies Secure too.
 - Terminal sign-in (`capi auth login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
@@ -138,6 +143,12 @@ Authentication is in [`internal/auth`](../internal/auth):
   k3s.yaml: anyone who can read it acts as that administrator. It is `0600` in the
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
 - Cookie-authenticated mutating requests must send `X-Requested-With` (CSRF guard).
+- JSON bodies are read only when the request says `Content-Type: application/json`
+  (a `charset` parameter is fine), unless it carries an `Authorization` header (a key,
+  which a page of another site cannot send). Otherwise the answer is 415. Without this,
+  a page of another site could post a form to `/auth/login` with the visitor's browser
+  and sign them in to the attacker's account (login CSRF). Webhooks, hosted forms, file
+  uploads and CSV imports read their own body types and are not affected.
 - The first account is created by `/setup` while the database is empty; later ones by
   admins or with `capi server users create`.
 
@@ -184,6 +195,9 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   must be a relative path or an absolute `http(s)://` address: other schemes
   (`javascript:`, `data:`…), `//host`, `/\host`, backslashes, spaces and control
   characters are dropped. A hosted form's "go to an address" follows the same rule.
+- **After signing in**, the page goes to its `?next=` only when that is a path of the same
+  site: `//host`, `/\host`, full addresses and anything the browser would read as
+  another origin send the person to `/` instead (no open redirect from the sign-in page).
 - **Addresses in app blocks** (links, pictures) must be `https://`, a path, an anchor,
   `mailto:` or `tel:`; `javascript:` and `data:` are refused by the API and dropped by the
   page.
@@ -196,11 +210,28 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- **CSV downloads** (a table's export, the audit log) put a `'` before text that starts
+  with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet shows it as text
+  instead of running it as a formula (rows can come from visitors of public forms).
+  Numbers are written as they are, and importing the file back removes the `'`. The
+  `core.csv` step writes what the workflow gives it, unchanged.
+- **Files of a video block** (from a volume) are shown in the page only when they are
+  audio, video or raster pictures (PNG, JPEG, GIF, WebP, AVIF), with a type from
+  capivaraflow's own list; anything else, HTML and SVG included, comes as an attachment
+  of type `application/octet-stream`, always with `nosniff`, so a file a job wrote never
+  renders on capivaraflow's address.
+- **Read-only API keys** only read through apps too: every app action that is not a
+  `GET` (rows, forms, buttons) answers 403 to a read-only key, whatever the app's access.
 - **Git triggers** (`trigger.git`, `internal/gitevent`) always need a secret and refuse a
   request that does not prove it the host's way: an HMAC-SHA256 of the body for GitHub,
   Gitea and Forgejo, the token header for GitLab, compared in constant time. The body
   is limited to 10 MB. Code fetched by `git.fetch` is written through an `os.Root` of
   the volume folder: no name or link in the archive reaches outside it.
+- **HSTS**: capivaraflow's own pages and API send `Strict-Transport-Security:
+  max-age=31536000` (no `includeSubDomains`) only on a request that is HTTPS: TLS on
+  capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
+  trust as `X-Forwarded-For`; anyone else's header is ignored), or with `secure_cookies`
+  on. Never on plain HTTP, so an install reached only over HTTP is not locked out.
 - **Routes and the panel**: every route has a domain, so no application shares the
   panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
   `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
@@ -304,13 +335,17 @@ The choices that matter for safety:
 - **Public listeners serve only routes.** On `https_addr`/`http_addr` capivaraflow's own
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
-- **Redirects** from HTTP to HTTPS use 308. No HSTS header is added by capivaraflow, since a
-  wrong one locks browsers out for its whole max-age; applications can send their own.
+- **Redirects** from HTTP to HTTPS use 308. Applications behind routes get no HSTS header
+  from capivaraflow (they can send their own); capivaraflow's own pages do, as below.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
   service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.
-- With `public_host` served over HTTPS, set `secure_cookies: true` (it is only automatic
-  for `tls.*`, because the local `address:port` may still be plain HTTP).
+- With `public_host` set and `secure_cookies` left unset (in the file and the
+  environment), requests for `public_host` are treated as HTTPS: their cookies are
+  `Secure` and they get HSTS. Requests to the local `address:port` (often plain HTTP on
+  the LAN) keep plain cookies, so signing in there still works. Set `secure_cookies:
+  true` to make every cookie Secure, or `false` if `public_host` is served over plain
+  HTTP.
 
 
 ## Domain and HTTPS through DNS (DNS challenge)
@@ -366,7 +401,9 @@ Workspace roles and their actions (`domain/user.go`):
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
 Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
-only by instance administrators, so a workspace's owner cannot raise its own cap.
+only by instance administrators, so a workspace's owner cannot raise its own cap. An
+administrator sets the quota of any workspace, member or not, from the panel or with a
+`capi` key that is not read-only (never through MCP).
 ### Workspaces are the tenants
 
 Everything a person makes belongs to a workspace, and every route under
@@ -528,6 +565,10 @@ the step's *Logs* tab.
   attachments sent as `application/octet-stream` with `nosniff`, so a page a container
   wrote never runs in capivaraflow's origin. Uploads stop at
   `containers.volume_upload_max_mb`; writes and deletes are audited.
+- An uploaded build context (`capi infra images build`) stops at
+  `containers.build_context_max_mb` (1024 MB), both as sent and once unpacked, so a small
+  compressed archive cannot fill the disk; an imported image archive cannot unpack to
+  more than its own size.
 - The image is not trusted while its root is prepared: init still sees the server's
   files then, so every path it creates, changes or mounts on (`/tmp`, `/etc`, a volume's
   target) is resolved inside the container's root (`rootDir`), and a mount goes through

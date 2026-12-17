@@ -109,6 +109,61 @@ pages:
 	if got := res.Header.Get("Content-Disposition"); got != "attachment; filename=b_c.mp4" {
 		t.Errorf("download header: %q", got)
 	}
+	if got := res.Header.Get("Content-Type"); got != "video/mp4" {
+		t.Errorf("a video's type: %q", got)
+	}
+}
+
+// A file that is not audio, video or a raster picture (HTML, SVG) never
+// renders on capivaraflow's origin: it comes as an attachment of no type.
+func TestVideoBlockServesOtherFilesAsAttachments(t *testing.T) {
+	f := ctlServer(t)
+	dir := t.TempDir()
+	for name, body := range map[string]string{"media/x.html": "<script>alert(1)</script>", "media/y.svg": "<svg onload=alert(1)>", "media/z.png": "\x89PNG"} {
+		p := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.api.Containers = &volumeEngine{dir: dir}
+	if err := f.st.ClaimVolumes(t.Context(), f.ws, []string{"media"}); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "a.yaml")
+	if err := os.WriteFile(p, []byte(`app: Files
+slug: files
+access: public
+pages:
+  - title: Files
+    blocks:
+      - { type: video, x: 0, y: 0, w: 6, h: 8, with: { volume: media, file: x.html } }
+      - { type: video, x: 6, y: 0, w: 6, h: 8, with: { volume: media, file: y.svg } }
+      - { type: video, x: 0, y: 8, w: 6, h: 8, with: { volume: media, file: z.png } }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctlOK(t, "apply", "-f", p)
+	apps, err := f.st.ListApps(t.Context(), f.ws)
+	if err != nil || len(apps) != 1 {
+		t.Fatalf("apps: %v %v", apps, err)
+	}
+	blocks := apps[0].Pages[0].Sections[0].Blocks
+	for i, want := range []struct{ ctype, disposition string }{
+		{"application/octet-stream", "attachment; filename=x.html"},
+		{"application/octet-stream", "attachment; filename=y.svg"},
+		{"image/png", ""},
+	} {
+		res, err := http.Get(f.server + "/api/v1/apps/" + apps[0].ID + "/blocks/" + blocks[i].ID + "/file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != want.ctype ||
+			res.Header.Get("Content-Disposition") != want.disposition || res.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("block %d: %d %q %q", i, res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Content-Disposition"))
+		}
+	}
 }
 
 func TestSafeFileName(t *testing.T) {

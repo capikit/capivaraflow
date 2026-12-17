@@ -28,8 +28,12 @@ type Config struct {
 
 	Workers       int
 	SecureCookies bool
-	LogFormat     string // text | json
-	LogLevel      string
+	// SecureCookiesSet: secure_cookies was set in the file or the
+	// environment. When it was not, requests for public_host (served over
+	// HTTPS) get Secure cookies anyway.
+	SecureCookiesSet bool
+	LogFormat        string // text | json
+	LogLevel         string
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
@@ -47,6 +51,8 @@ type Config struct {
 	ImageGCInterval time.Duration
 	// VolumeUploadMaxMB is the largest file one upload writes into a volume.
 	VolumeUploadMaxMB int
+	// BuildContextMaxMB caps an uploaded build context, sent and unpacked.
+	BuildContextMaxMB int
 	// CodeRuntimes adds or overrides languages of the Code block (run in containers).
 	CodeRuntimes    []script.Runtime
 	CodeRuntimesErr error // set when code_runtimes could not be read
@@ -259,6 +265,7 @@ func Load(v *viper.Viper) *Config {
 		BackupKeep:           v.GetInt("backup.keep"),
 		BackupDir:            strings.TrimSpace(v.GetString("backup.dir")),
 		BackupVolumes:        v.GetBool("backup.volumes"),
+		BuildContextMaxMB:    v.GetInt("containers.build_context_max_mb"),
 	}
 	switch strings.ToLower(cfg.ManifestsDir) {
 	case "":
@@ -276,6 +283,8 @@ func Load(v *viper.Viper) *Config {
 		cfg.CodeRuntimesErr = err
 	}
 	cfg.AllowedEnvVars = list(v.GetStringSlice("allowed_env"))
+	_, inEnv := os.LookupEnv("CAPIVARAFLOW_SECURE_COOKIES")
+	cfg.SecureCookiesSet = v.InConfig("secure_cookies") || inEnv
 	if cfg.TLSCertFile != "" {
 		cfg.SecureCookies = true
 	}

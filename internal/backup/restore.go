@@ -80,6 +80,29 @@ func destination(name, dataDir, volumesDir string) (string, error) {
 	return "", nil
 }
 
+// split names the folder an entry is written through (the data directory,
+// or one volume's folder) and the entry's path inside it.
+func split(dst, dataDir, volumesDir string) (base, rel string, err error) {
+	if volumesDir != "" {
+		if r, err := filepath.Rel(volumesDir, dst); err == nil && r != "." && !strings.HasPrefix(r, "..") {
+			v, rest, _ := strings.Cut(r, string(filepath.Separator))
+			if rest == "" {
+				rest = "."
+			}
+			return filepath.Join(volumesDir, v), rest, nil
+		}
+	}
+	r, err := filepath.Rel(dataDir, dst)
+	if err != nil || r == "." || strings.HasPrefix(r, "..") {
+		return "", "", fmt.Errorf("unsafe path in backup: %q", dst)
+	}
+	return dataDir, r, nil
+}
+
+// extract writes the archive's entries through an os.Root of the data
+// directory or of each volume, so no entry, and no link the archive made
+// earlier, can lead a write outside them (volumes/v/l -> /etc followed by
+// volumes/v/l/passwd is refused).
 func extract(file, dataDir, volumesDir string) error {
 	f, err := os.Open(file)
 	if err != nil {
@@ -89,6 +112,26 @@ func extract(file, dataDir, volumesDir string) error {
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		return err
+	}
+	roots := map[string]*os.Root{}
+	defer func() {
+		for _, r := range roots {
+			r.Close()
+		}
+	}()
+	open := func(base string) (*os.Root, error) {
+		if r, ok := roots[base]; ok {
+			return r, nil
+		}
+		if err := os.MkdirAll(base, 0o700); err != nil {
+			return nil, err
+		}
+		r, err := os.OpenRoot(base)
+		if err != nil {
+			return nil, err
+		}
+		roots[base] = r
+		return r, nil
 	}
 	tr := tar.NewReader(gz)
 	for {
@@ -106,38 +149,59 @@ func extract(file, dataDir, volumesDir string) error {
 		if dst == "" {
 			continue
 		}
-		mode := os.FileMode(hdr.Mode) & os.ModePerm
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(dst, mode|0o700); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-				return err
-			}
-			out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(out, tr)
-			if cerr := out.Close(); err == nil {
-				err = cerr
-			}
-			if err != nil {
-				return err
-			}
-		case tar.TypeSymlink:
-			// Links inside volumes point within the container's own tree;
-			// they are recreated as they were, never followed here.
-			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-				return err
-			}
-			_ = os.Remove(dst)
-			if err := os.Symlink(hdr.Linkname, dst); err != nil {
-				return err
-			}
+		base, rel, err := split(dst, dataDir, volumesDir)
+		if err != nil {
+			return err
 		}
-		_ = os.Chtimes(dst, hdr.ModTime, hdr.ModTime)
+		root, err := open(base)
+		if err != nil {
+			return err
+		}
+		mode := os.FileMode(hdr.Mode) & os.ModePerm
+		if err := place(root, rel, mode, hdr, tr); err != nil {
+			return fmt.Errorf("restoring %s: %w", hdr.Name, err)
+		}
 	}
+}
+
+// place writes one entry inside root.
+func place(root *os.Root, rel string, mode os.FileMode, hdr *tar.Header, body io.Reader) error {
+	parent := filepath.Dir(rel)
+	switch hdr.Typeflag {
+	case tar.TypeDir:
+		if err := root.MkdirAll(rel, mode|0o700); err != nil {
+			return err
+		}
+	case tar.TypeReg:
+		if err := root.MkdirAll(parent, 0o700); err != nil {
+			return err
+		}
+		// A link left at this name would be followed by the open: remove it.
+		if fi, err := root.Lstat(rel); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			_ = root.Remove(rel)
+		}
+		out, err := root.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(out, body)
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+	case tar.TypeSymlink:
+		// Links inside volumes point within the container's own tree;
+		// they are recreated as they were, never followed here.
+		if err := root.MkdirAll(parent, 0o700); err != nil {
+			return err
+		}
+		_ = root.Remove(rel)
+		return root.Symlink(hdr.Linkname, rel)
+	default:
+		return nil
+	}
+	_ = root.Chtimes(rel, hdr.ModTime, hdr.ModTime)
+	return nil
 }

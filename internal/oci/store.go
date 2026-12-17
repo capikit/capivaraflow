@@ -718,13 +718,20 @@ func readVerified(rc io.ReadCloser, digest string, max int64) ([]byte, error) {
 	return b, v.check()
 }
 
-// extractPlain unpacks an archive of regular files and directories.
+// extractPlain unpacks an archive of regular files and directories. The
+// archive is not compressed, so its files cannot add up to more than its own
+// size: a header claiming more (a sparse file) is refused.
 func extractPlain(tarPath, dst string) error {
 	f, err := os.Open(tarPath)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	var total int64
 	tr := tar.NewReader(f)
 	for {
 		hdr, err := tr.Next()
@@ -742,6 +749,9 @@ func extractPlain(tarPath, dst string) error {
 				return err
 			}
 		case tar.TypeReg, tar.TypeRegA:
+			if total += max(hdr.Size, 0); total > fi.Size() {
+				return fmt.Errorf("import: %w (%s)", ErrTooLarge, humanSize(fi.Size()))
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return err
 			}

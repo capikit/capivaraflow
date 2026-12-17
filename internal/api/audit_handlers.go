@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -69,10 +70,20 @@ func (s *Server) writeAudit(w http.ResponseWriter, r *http.Request, q domain.Aud
 	cw.Flush()
 }
 
-// csvSafe stops spreadsheet formula injection.
+// csvSafe stops spreadsheet formula injection (OWASP): a text cell that
+// starts with =, +, -, @, a tab or a carriage return gets a leading ' so
+// spreadsheets show it as text instead of running it.
 func csvSafe(s string) string {
-	if s != "" && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@') {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
 		return "'" + s
+	}
+	return s
+}
+
+// csvUnsafe undoes csvSafe on import, so an exported table comes back as it was.
+func csvUnsafe(s string) string {
+	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@\t\r", rune(s[1])) {
+		return s[1:]
 	}
 	return s
 }
