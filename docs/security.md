@@ -183,6 +183,11 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   instead of running it as a formula (rows can come from visitors of public forms).
   Numbers are written as they are, and importing the file back removes the `'`. The
   `core.csv` step writes what the workflow gives it, unchanged.
+- **Files of a video block** (from a volume) are shown in the page only when they are
+  audio, video or raster pictures (PNG, JPEG, GIF, WebP, AVIF), with a type from
+  capivaraflow's own list; anything else, HTML and SVG included, comes as an attachment
+  of type `application/octet-stream`, always with `nosniff`, so a file a job wrote never
+  renders on capivaraflow's address.
 - **Read-only API keys** only read through apps too: every app action that is not a
   `GET` (rows, forms, buttons) answers 403 to a read-only key, whatever the app's access.
 - **Git triggers** (`trigger.git`, `internal/gitevent`) always need a secret and refuse a
