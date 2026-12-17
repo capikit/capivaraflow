@@ -54,9 +54,9 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_media` | yes | the pictures uploaded for the workspace's apps, with the address to use |
 | `list_tables`, `query_table` | yes | the workspace's data tables with their project and folder (`project`: only one project's, `none` for those in no project), and their rows (filters, sort, limit) |
 | `add_rows` | no | adds rows to a data table |
-| `list_apps`, `get_app` | yes | the workspace's apps; one app's pages and blocks |
+| `list_apps`, `get_app` | yes | the workspace's apps with their project; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
-| `list_infra`, `get_infra` | yes | the workspace's applications (with the CPU and memory they use, when measurable), routes and jobs; one of them as its YAML file |
+| `list_infra`, `get_infra` | yes | the workspace's applications (with the CPU and memory they use, when measurable), routes and jobs, each with its project (`project`: only one project's, by name or id, `none` for those in no project); one of them as its YAML file, with `project:` when it is in one |
 | `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
 | `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
 | `explain` | yes | the workflow, app and table formats, the step types, one type's settings |

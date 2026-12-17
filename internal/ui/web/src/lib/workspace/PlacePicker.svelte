@@ -8,13 +8,15 @@
 	import { flatTree } from './folders.js';
 
 	// Where something sits: a project of the workspace and a folder of it.
-	// With allowNone, "No project" is a choice too (tables may sit in none).
+	// With allowNone, "No project" is a choice too (tables, apps and
+	// infrastructure may sit in none); folders false asks for the project only.
 	let {
 		projectId = $bindable(''),
 		folderId = $bindable(''),
 		allowNone = false,
+		folders = true,
 		idPrefix = 'place'
-	}: { projectId?: string; folderId?: string; allowNone?: boolean; idPrefix?: string } = $props();
+	}: { projectId?: string; folderId?: string; allowNone?: boolean; folders?: boolean; idPrefix?: string } = $props();
 
 	let projects = $state<ProjectSummary[]>([]);
 	let view = $state<ProjectView | null>(null);
@@ -24,7 +26,7 @@
 	});
 	$effect(() => {
 		const id = projectId;
-		if (!id) {
+		if (!id || !folders) {
 			view = null;
 			return;
 		}
@@ -51,7 +53,7 @@
 		onValueChange={pickProject}
 	/>
 </Field.Field>
-{#if projectId}
+{#if projectId && folders}
 	<Field.Field>
 		<Field.FieldLabel for="{idPrefix}-folder">{t('Folder')}</Field.FieldLabel>
 		<OptionSelect

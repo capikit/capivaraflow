@@ -78,7 +78,11 @@ func (m *Manager) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.Im
 		b.Status, b.ImageID, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
 			cur.Status, cur.ImageID, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
 	}
-	b.ID, b.ProjectID = "", m.defaultProject(ctx, b.WorkspaceID, b.ProjectID)
+	pid, err := m.placeNew(ctx, b.WorkspaceID, b.ProjectID, exists)
+	if err != nil {
+		return b, err
+	}
+	b.ID, b.ProjectID = "", pid
 	saved, err := m.Store.SaveImageBuild(ctx, b)
 	if err != nil {
 		return saved, err

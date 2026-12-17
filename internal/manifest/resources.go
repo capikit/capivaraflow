@@ -15,6 +15,7 @@ import (
 // key says which:
 //
 //	app: Quotes
+//	project: Finance          # optional
 //	slug: quotes
 //	access: internal          # or public
 //	pages:
@@ -52,6 +53,7 @@ func Kind(data []byte) (string, error) {
 // App is an app file.
 type App struct {
 	App         string         `yaml:"app"`
+	Project     string         `yaml:"project,omitempty"` // by name; read by FileProject
 	Slug        string         `yaml:"slug,omitempty"`
 	Access      string         `yaml:"access,omitempty"`
 	Description string         `yaml:"description,omitempty"`
@@ -312,6 +314,8 @@ func jsonValue(v any) any {
 var AppReference = `App files (capi apply -f app.yaml):
 
   app: Quotes                  # the name
+  project: Finance             # optional: the project it belongs to (by name); left
+                               # out, an app stays where it is (a new one: no project)
   slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today

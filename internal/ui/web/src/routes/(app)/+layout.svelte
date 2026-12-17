@@ -35,6 +35,8 @@
 	import { updates } from '#lib/update/updates.svelte.js';
 	import Welcome from '#lib/welcome/Welcome.svelte';
 	import { welcome, welcomeIfNew } from '#lib/welcome/welcome.svelte.js';
+	import ProjectScope from '#lib/workspace/ProjectScope.svelte';
+	import { scope, loadScope, setScope } from '#lib/workspace/scope.svelte.js';
 
 	let { children } = $props();
 
@@ -143,6 +145,48 @@
 		localStorage.setItem('capivaraflow.rail', wide ? 'wide' : 'narrow');
 	}
 	const workspace = $derived(session.workspaces.find((w) => w.id === session.wsId));
+
+	// The project the panel shows (ProjectScope): loaded per workspace. The
+	// list pages carry it in their address as ?project=: a link with it
+	// chooses it, and changing the choice rewrites the address.
+	const scopedPages = ['/data', '/apps', '/infra'];
+	$effect(() => {
+		if (session.loaded && session.wsId) loadScope();
+	});
+	let lastScope = '';
+	let lastWs = '';
+	$effect(() => {
+		const url = page.url;
+		const chosen = scope.project;
+		const fresh = scope.ws !== lastWs; // the workspace's choice was just read
+		lastWs = scope.ws;
+		if (!scope.ws || !scopedPages.includes(url.pathname)) {
+			lastScope = chosen;
+			return;
+		}
+		const inUrl = url.searchParams.get('project') ?? '';
+		if (fresh && inUrl && inUrl !== chosen) {
+			// Opened from a link with a project: it wins over the saved choice.
+			lastScope = inUrl;
+			setScope(inUrl);
+			return;
+		}
+		if (inUrl === chosen) {
+			lastScope = chosen;
+			return;
+		}
+		if (chosen === lastScope && inUrl) {
+			// A link (or the back button) brought another project: follow it.
+			lastScope = inUrl;
+			setScope(inUrl);
+			return;
+		}
+		lastScope = chosen;
+		const q = new URLSearchParams(url.search);
+		if (chosen) q.set('project', chosen);
+		else q.delete('project');
+		goto(url.pathname + (q.size ? `?${q}` : '') + url.hash, { replace: true, reset: false });
+	});
 
 	async function logout() {
 		await api.post('/auth/logout').catch(() => {});
@@ -327,6 +371,9 @@
 				<Logo class="size-8 shrink-0" />
 				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">capivaraflow</span>
 			</a>
+			<div class="-mt-2 mb-3">
+				<ProjectScope {wide} />
+			</div>
 			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
 			</nav>
@@ -361,6 +408,7 @@
 					<span class="font-display text-[17px] font-semibold tracking-tight">capivaraflow</span>
 				</a>
 				<div class="min-w-0 flex-1"></div>
+				<ProjectScope variant="bar" />
 				{@render workspaceSwitch(true)}
 				{@render userMenu(false)}
 			</header>
