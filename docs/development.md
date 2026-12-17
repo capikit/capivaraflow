@@ -34,6 +34,18 @@ then defaults. No file is required. The file is looked up as `--config`,
 then `config.yaml` in the install folder of the binary (`/opt/capivaraflow/config.yaml`
 for `/opt/capivaraflow/bin/capivaraflow`, so admin commands on a server need no flag).
 
+**Where a server keeps its files.** One folder holds everything:
+
+| Who runs it | Folder | Inside |
+|---|---|---|
+| root (and `capi install`, the service) | `/opt/capivaraflow` | `bin/capivaraflow`, `config.yaml`, `data/` |
+| anyone else | `~/.capivaraflow` | `bin/capivaraflow` (from install.sh), `config.yaml` (optional), `data/` |
+
+`data_dir` (`--data-dir`, `CAPIVARAFLOW_DATA_DIR`, or the file) picks another folder. Releases
+before 0.1.32 used `./data` in the folder the server was started from: when that folder holds
+a database and the new place does not, the server keeps using it and says so in its log;
+set `data_dir` to keep it, or move it (`mv data ~/.capivaraflow/data`).
+
 | Command | Does |
 |---|---|
 | `capi server config init [-o file]` | writes a commented file with every key and its current value (never overwrites without `--force`; secrets left empty) |

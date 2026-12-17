@@ -49,7 +49,7 @@ var Keys = []Key{
 	{Name: "http_addr", Default: "", Help: "public HTTP listener for routes, e.g. :80: ACME challenges, redirects to HTTPS and routes with tls off (empty: none; :80 when acme.enabled)"},
 	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE"},
 	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like a route); empty keeps capivaraflow's pages off them"},
-	{Name: "data_dir", Default: "data", Help: "database (SQLite), files, images and containers"},
+	{Name: "data_dir", Default: "", Help: "database (SQLite), files, images and containers; empty: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
 	{Name: "workers", Default: 8, Help: "workflow steps run at the same time"},
 	{Name: "secure_cookies", Default: false, Help: "mark session cookies Secure (and send HSTS); on automatically when tls is set, and for requests to public_host when not set here; set true behind an HTTPS proxy, false if public_host is served over plain HTTP"},

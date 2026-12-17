@@ -135,6 +135,11 @@ func OpenStore(ctx context.Context, cfg *config.Config, log *slog.Logger, migrat
 // New wires the application.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	log := NewLogger(cfg)
+	if cfg.DataDirLegacy {
+		abs, _ := filepath.Abs(cfg.DataDir)
+		log.Warn("using the data folder of an older release, because its database is here; set data_dir (or --data-dir) to keep it, or move it to the new default",
+			"data_dir", abs)
+	}
 	// Every outbound connection a workflow, the assistant or a connection
 	// makes passes this policy (loopback, metadata and private ranges are
 	// refused unless the configuration opens them).

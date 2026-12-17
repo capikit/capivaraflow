@@ -19,6 +19,9 @@ type Config struct {
 	Address string
 	Port    string
 	DataDir string
+	// DataDirLegacy: data_dir was not set and the server kept using ./data,
+	// the default of older releases, because its database is there.
+	DataDirLegacy bool
 
 	DBDriver string // sqlite | postgres | mysql
 	DBDSN    string
@@ -189,7 +192,7 @@ func ReadFile(v *viper.Viper, configFile string) error {
 func BindServeFlags(v *viper.Viper, fs *pflag.FlagSet) {
 	fs.String("address", "127.0.0.1", "address to listen on")
 	fs.String("port", "7731", "port to listen on")
-	fs.String("data-dir", "data", "directory for the SQLite database and files")
+	fs.String("data-dir", "", "directory for the SQLite database and files (default: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else)")
 	fs.Int("workers", 8, "number of workflow worker goroutines")
 	fs.String("container-engine", "auto", "engine for capivaraflow's containers: auto (built-in when the kernel allows it), builtin, docker or off")
 	fs.String("http-addr", "", "public HTTP listener for routes, e.g. :80")
@@ -225,7 +228,7 @@ func Load(v *viper.Viper) *Config {
 		UpdateAuto:           v.GetString("update.auto"),
 		UpdateAutoAt:         v.GetString("update.auto_at"),
 		Port:                 v.GetString("port"),
-		DataDir:              v.GetString("data_dir"),
+		DataDir:              strings.TrimSpace(v.GetString("data_dir")),
 		MasterKeyFile:        v.GetString("master_key_file"),
 		DBDriver:             strings.ToLower(v.GetString("db.driver")),
 		DBDSN:                v.GetString("db.dsn"),
@@ -315,6 +318,9 @@ func Load(v *viper.Viper) *Config {
 	if cfg.ExecRetentionDays <= 0 {
 		cfg.ExecRetentionDays = 30
 	}
+	if cfg.DataDir == "" {
+		cfg.DataDir, cfg.DataDirLegacy = defaultDataDir(os.Geteuid(), os.UserHomeDir, fileExists)
+	}
 	if cfg.DBDSN == "" && cfg.DBDriver == "sqlite" {
 		cfg.DBDSN = "file:" + filepath.Join(cfg.DataDir, "capivaraflow.db") +
 			"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
@@ -333,4 +339,30 @@ func list(in []string) []string {
 		}
 	}
 	return out
+}
+
+// defaultDataDir is where a server keeps its data when data_dir is not set:
+// /opt/capivaraflow/data for root (where capi install puts everything),
+// ~/.capivaraflow/data for anyone else (beside ~/.capivaraflow/bin, where
+// install.sh puts capi). A server of an older release used ./data; when that
+// folder holds a database and the new place does not, it stays there
+// (legacy true), so no one starts on an empty server after an update.
+func defaultDataDir(euid int, home func() (string, error), exists func(string) bool) (dir string, legacy bool) {
+	dir = "/opt/capivaraflow/data"
+	if euid != 0 {
+		h, err := home()
+		if err != nil || h == "" {
+			return "data", false
+		}
+		dir = filepath.Join(h, ".capivaraflow", "data")
+	}
+	if !exists(filepath.Join(dir, "capivaraflow.db")) && exists(filepath.Join("data", "capivaraflow.db")) {
+		return "data", true
+	}
+	return dir, false
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
