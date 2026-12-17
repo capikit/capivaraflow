@@ -149,7 +149,7 @@
 			onValueChange={(v) => goto(v === 'services' ? '/infra' : `?tab=${v}`, { replaceState: true })}
 			class="mt-6"
 		>
-			<div class="-mx-4 overflow-x-auto overflow-y-hidden px-4 sm:mx-0 sm:px-0">
+			<div class="-mx-4 overflow-x-auto overflow-y-hidden px-4 pb-1.5 sm:mx-0 sm:px-0">
 				<Tabs.List variant="line">
 					{#each tabs as tb (tb.id)}
 						<Tabs.Trigger value={tb.id}><tb.icon />{t(tb.label)}</Tabs.Trigger>
