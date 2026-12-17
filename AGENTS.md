@@ -183,7 +183,7 @@ internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, N
 internal/crypto         envelope-encryption vault
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
-internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go), /api/mcp/agent for the assistant
+internal/api            REST /api/v1, SSE, webhooks, /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore

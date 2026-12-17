@@ -150,6 +150,17 @@ Authentication is in [`internal/auth`](../internal/auth):
   at most 200 at a time, and starting one is rate-limited per IP. As with any device
   code, a person could be tricked into authorizing someone else's code: the page says to
   authorize only a login you just started.
+- MCP sign-in (`/oauth/*`, the MCP authorization spec: OAuth 2.1 with PKCE, dynamic
+  registration and resource indicators): an agent harness registers itself, a person
+  signed in to the panel allows it on `/oauth-consent` (choosing a workspace and maybe
+  read-only), and the agent gets an API key of the `mcp` scope bound to that workspace,
+  valid for an hour and renewed with a refresh token that is replaced on every use (an old
+  one used again revokes the grant). The key is listed and revoked in Settings > API keys
+  like any other. Codes live 90 seconds, single use, in memory; redirect addresses are
+  loopback http or https, matched exactly (loopback port aside). Details and the full
+  list of checks are in [mcp.md](mcp.md#mcp-sign-in).
+- An API key may be bound to one workspace (keys of MCP sign-in are): it reaches no other
+  workspace, and `GET /workspaces` lists only that one.
 - `data_dir/ctl.yaml` (`ctl_file`, on by default) holds an administrator's API key, like
   k3s.yaml: anyone who can read it acts as that administrator. It is `0600` in the
   service's data folder; turn it off with `ctl_file: false` and revoke the key.
@@ -189,7 +200,7 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,
   `capi admin users signout`) ends every session of the account **and revokes all its
   API keys**, in one transaction, so a stolen session or key (one minted through
-  terminal sign-in too) stops at once. The confirmation says the keys go too. If the
+  terminal sign-in or MCP sign-in too, whose refresh tokens die with them) stops at once. The confirmation says the keys go too. If the
   account holds the key of `data_dir/ctl.yaml`, that file works again after the next
   start, which writes a new key.
 - **Content-Security-Policy**: the interface's page allows scripts only from the server
