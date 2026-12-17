@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Mascot from '#lib/components/Mascot.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { tick } from 'svelte';
 	import {
@@ -711,9 +712,12 @@
 		>
 			<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
 				{#if !visible.length && !ed.busy}
-					<p class="mt-6 text-center text-[13px] text-balance text-muted-foreground">
-						{t('chat.empty')}
-					</p>
+					<div class="mt-6 grid justify-items-center gap-3">
+						<Mascot class="w-28" />
+						<p class="text-center text-[13px] text-balance text-muted-foreground">
+							{t('chat.empty')}
+						</p>
+					</div>
 				{/if}
 				{#each visible as m (m.id)}
 					{@render message(m)}

@@ -3,7 +3,7 @@
 	import { RefreshCw } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Logo from './Logo.svelte';
+	import Mascot from '#lib/components/Mascot.svelte';
 
 	const missing = $derived(page.status === 404);
 </script>
@@ -12,7 +12,7 @@
 
 <main class="grid min-h-dvh place-items-center bg-background p-6">
 	<div class="grid max-w-md justify-items-center gap-4 text-center">
-		<Logo class="size-10" />
+		<Mascot class="w-40 sm:w-48" />
 		<h1 class="text-xl font-semibold tracking-tight">{missing ? t('error.notFound.title') : t('error.page.title')}</h1>
 		<p class="text-sm text-pretty text-muted-foreground">{missing ? t('error.notFound.body') : t('error.page.body')}</p>
 		{#if !missing && page.error?.message && page.error.message !== 'reloading'}
