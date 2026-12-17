@@ -139,7 +139,8 @@ steps:
 Everything the interface does goes through the REST API, so it is also a command:
 
 ```bash
-capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi login https://capivaraflow.example.com        # opens the browser; saves the server as a context
+capi status                              # every server you use; * is the one commands act on
 capi workflows
 capi apply -f order.yaml --publish
 capi workflows run "New order from the website"
@@ -291,7 +292,8 @@ steps:
 Tudo o que a interface faz passa pela API REST, então também é um comando:
 
 ```bash
-capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi login https://capivaraflow.example.com        # abre o navegador; guarda o servidor como um contexto
+capi status                              # todos os servidores que você usa; * é aquele em que os comandos agem
 capi workflows
 capi apply -f order.yaml --publish
 capi workflows run "New order from the website"
@@ -444,7 +446,8 @@ steps:
 Todo lo que hace la interfaz pasa por la API REST, así que también es un comando:
 
 ```bash
-capi auth login https://capivaraflow.example.com   # opens the browser; not needed on the server itself
+capi login https://capivaraflow.example.com        # abre el navegador; guarda el servidor como un contexto
+capi status                              # todos los servidores que usas; * es aquel sobre el que actúan los comandos
 capi workflows
 capi apply -f order.yaml --publish
 capi workflows run "New order from the website"

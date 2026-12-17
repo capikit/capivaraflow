@@ -126,13 +126,13 @@ Authentication is in [`internal/auth`](../internal/auth):
   read-only (only GET). Keys made before scopes have `api` only. No key can create or
   delete keys, change the password or add users (`signedIn` routes). An update of the
   server may be asked for by an instance administrator's key of the `api` scope that is
-  not read-only (`capi admin update --install`), never through MCP: it only installs a
+  not read-only (`capi update`), never through MCP: it only installs a
   release newer than the running one, from the configured repository, checked by its
   SHA-256, after a backup, and it is audited.
 - `secure_cookies` turns on by itself when capivaraflow serves HTTPS (`tls.*`). Left unset,
   it also counts as on for requests to `public_host`, and a trusted proxy's
   `X-Forwarded-Proto: https` marks a request's cookies Secure too.
-- Terminal sign-in (`capi auth login URL`, `/cli-auth`): the terminal gets a short code
+- Terminal sign-in (`capi login URL`, `/cli-auth`): the terminal gets a short code
   to show and a 256-bit secret; a person signed in to the panel sees the code, the
   machine's name and IP, and authorizes it. The new key is handed out once, only to the
   holder of the secret, and never reaches the page. Requests live 10 minutes, in memory,

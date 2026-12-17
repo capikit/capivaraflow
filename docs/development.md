@@ -315,8 +315,12 @@ The rollback covers the binary. Data is not restored on its own: if a release ch
 the database before failing and the previous version cannot read it, restore the backup
 from step 1 with `capi server restore`.
 
-By hand: `capi server update` prints the installed and latest release;
-`sudo capi server update --install latest` installs it over the running binary.
+From any machine, `capi update` asks the server of the current context to do all of the
+above (after a question naming the target; `capi update list` shows the releases it can
+install). On the server's machine, for recovery with the server down: `capi server update`
+prints the installed and latest release; `sudo capi server update --install latest`
+installs it over this machine's binary. `capi self-update` replaces only the capi of a
+machine that is not a server.
 It prints each step as it runs (latest release, checksums, download, SHA-256, a trial
 run of the new binary, the replacement, and with `--restart` the restart and the health
 check): on a terminal the download is a bar redrawn in place with its speed, elsewhere

@@ -1,74 +1,208 @@
 # Command line
 
-The `capivaraflow` binary, on the PATH as `capi`, groups its commands by what they act on
-(`capi --help` shows them under these headings):
+The `capivaraflow` binary, on the PATH as `capi`, is both the server and the client that
+controls servers. **Every command says what it acts on**:
 
-| Heading | Commands | Runs | Talks to |
-|---|---|---|---|
-| Automations | `workflows`, `executions`, `assistant` | anywhere | a server's REST API, with an API key |
-| Data and apps | `tables`, `apps`, `media` | anywhere | the REST API |
-| Integrations | `connections`, `providers`, `modules` | anywhere | the REST API |
-| Infrastructure | `infra` (apps, routes, jobs, containers, images, volumes, networks, events) | anywhere | the REST API |
-| Account and workspace | `auth` (login, logout, whoami), `workspace` (members, keys, projects, folders, audit), `admin` (users, invites, backups, update, https, manifests) | anywhere | the REST API |
-| Files | `apply`, `export`, `explain`, `api` | anywhere | the REST API |
-| Server | `server` (start, config, migrate, users, keygen, rotate-master-key, update, restore, service) | on the server | its config file and database |
+- most commands act on **the server of the current context** (a saved login, below), through
+  its REST API, from any machine;
+- `capi self-update`, `capi install` and `capi server ...` act on **this machine**, and never
+  through a context.
+
+`capi --help` shows the commands under these headings:
+
+| Heading | Commands | Acts on |
+|---|---|---|
+| Servers and updates | `login`, `logout`, `use`, `status`, `update` (the current context's server), `self-update` (this machine's capi) | contexts; a server's REST API; this machine's capi file |
+| Automations | `workflows`, `executions`, `assistant` | the current context's server, with its API key |
+| Data and apps | `tables`, `apps`, `media` | the current context's server |
+| Integrations | `connections`, `providers`, `modules` | the current context's server |
+| Infrastructure | `infra` (apps, routes, jobs, containers, images, volumes, networks, events) | the current context's server |
+| Account and workspace | `workspace` (members, keys, projects, folders, audit), `admin` (users, invites, backups, https, manifests) | the current context's server |
+| Files and reference | `apply`, `export`, `explain`, `api` | the current context's server |
+| Advanced: this machine | `install` (make this machine a server), `server` (start, config, migrate, users, keygen, rotate-master-key, update, restore, service) | this machine: its config file and database |
 
 Every group uses the same verbs: the group alone lists (also `list`, `ls`), and its
 subcommands are `show` (also `get`), `create`, `edit`, `rename`, `delete` (also `rm`) and
 the group's own actions. `-o table|json|yaml` chooses the output, `-f FILE` reads a file
-(`-` for standard input) and `--yes` skips the question before a deletion.
+(`-` for standard input) and `--yes` skips the question before a deletion or an update.
 
-Only `capi server ...` reads the server's config file and takes its flags (`--config`,
-`--db-driver`, `--db-dsn`, and `--port`, `--address`... on `server start`); every other
-command is a thin client of `/api/v1` that anyone can run from a laptop or a CI job (on
-the server itself it can read the server's `ctl.yaml`, below), with the same permissions
-as the panel (the API key acts as the user who created it).
+Only `capi server ...` and `capi install` read the server's config file and take its flags
+(`--config`, `--db-driver`, `--db-dsn`, and `--port`, `--address`... on `server start`);
+every other command is a thin client of `/api/v1`, with the same permissions as the panel
+(the API key acts as the user who created it).
 
 Older forms keep working, hidden from the help, so services and scripts written for them
-do not break: `capi serve`, `capi user ...`, `capi config ...`, `capi update`,
-`capi service ...` and `capi ctl ...` (which prints once where its commands went; set
-`CAPIVARAFLOW_NO_NOTICE=1` to silence it).
+do not break: `capi auth login|logout|whoami`, `capi admin update [--install]`, `capi serve`,
+`capi user ...`, `capi config ...`, `capi service ...`, `capi update --install|--request ...`
+(with those flags it is still the updater of this machine's binary, which older
+`capivaraflow-update` units run) and `capi ctl ...` (which prints once where its commands
+went; set `CAPIVARAFLOW_NO_NOTICE=1` to silence it).
 
-## Connecting
+## Contexts: which server a command acts on
 
-On the machine where the server runs, nothing is needed, like `kubectl` on a k3s node:
-the server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address
-and an API key of its first administrator, and `capi` uses it when you have no
-login of your own. It looks in `$CAPIVARAFLOW_DATA_DIR`, `./data` and `/opt/capivaraflow/data`
-(there, run it as the service's user: `sudo -u capivaraflow capi ...`). To use the
-same access from another machine, copy that file to `~/.config/capivaraflow/ctl.yaml` and
-change `server`. The key is listed in Settings > API keys as "This server's ctl.yaml";
-a revoked one is replaced at the next start, unless `ctl_file: false`.
-
-From anywhere else, sign in through the browser, like `gh auth login`:
+Like `kubectl` with clusters, `capi` keeps one **context** per server you log in to: a name,
+the server's address, an API key and the workspace in use. One of them is the **current
+context**, and every command acts on it.
 
 ```bash
-capi auth login https://capivaraflow.example.com
+capi login https://capivaraflow.tech --name prod    # opens the browser; prod becomes current
+capi login https://staging.example.com               # named "staging.example.com" (host[:port])
+capi status                                          # every context, * on the current one
+capi use prod                                        # switch
+capi workflows --context staging.example.com         # one command elsewhere, without switching
+capi logout staging.example.com                      # forget one (without a name: the current one)
 ```
 
-It prints a code and opens the panel's "Sign in a terminal" page; check the code and
-press Authorize. The terminal then gets its own API key ("Terminal: <machine>",
-revocable in Settings > API keys) for the workspace chosen there. With no browser on
-that machine, open the printed address on any device. The request lasts 10 minutes, and
-only the terminal that started it can collect the key (it holds a secret the page
-never sees).
+`capi status` lists every context: `*` on the current one, its name, address, account, the
+version its server runs and "update available" when that server reports a newer release
+(only administrators are told). A server that does not answer shows "unreachable"; the
+others are still listed. The last line is this capi's own version:
 
-For scripts, pipe a key made in Settings > API keys, or use the environment:
+```
+    NAME     SERVER                       ACCOUNT            VERSION  UPDATE
+*   prod     https://capivaraflow.tech    ana@example.com    v0.1.28  v0.1.29 available
+    local    http://127.0.0.1:7731        admin@example.com  v0.1.28
+    staging  https://staging.example.com  -                  unreachable
+
+capi v0.1.28 (this machine)
+```
+
+**The target is always visible.** Every command that changes something on a server first
+prints one line on standard error, `→ NAME (address)`, before any question:
+
+```
+$ capi workflows delete "Daily report"
+→ prod (https://capivaraflow.tech)
+This deletes workflow "Daily report" for good. Type its name to go on:
+```
+
+Reading prints nothing extra, and with `-o json` or `-o yaml` nothing but the data is printed.
+
+**Version warning.** A server tells signed-in callers its version (the
+`X-Capivaraflow-Version` header on authenticated `/api/v1` answers; anonymous callers never
+get it). When this capi is older than the server, a command prints, once:
+`Warning: your capi is vX and the server is vY. Run: capi self-update` (never with
+`-o json`/`yaml`). `capi version` prints this capi's version on the first line and, when there
+is a context, its server's version on the second.
+
+### Logging in
+
+`capi login URL` signs in through the browser, like `gh auth login`: it prints a code and
+opens the panel's "Sign in a terminal" page; check the code and press Authorize. The
+terminal then gets its own API key ("Terminal: <machine>", revocable in Settings > API
+keys) for the workspace chosen there. With no browser on that machine, open the printed
+address on any device. The request lasts 10 minutes, and only the terminal that started it
+can collect the key (it holds a secret the page never sees). The new context is named
+`--name`, or after the server's host[:port] (logging in again to a saved server keeps its
+name and replaces its key), and becomes the current one.
+
+For scripts, pipe a key made in Settings > API keys:
 
 ```bash
-echo "$KEY" | capi auth login https://capivaraflow.example.com --workspace Marketing
+echo "$KEY" | capi login https://capivaraflow.example.com --name ci --workspace Marketing
 ```
 
-The login is saved in `~/.config/capivaraflow/ctl.yaml` (`0600`; `$CAPIVARAFLOW_CTL_CONFIG` names
-another file). In CI and scripts, set `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and optionally
-`CAPIVARAFLOW_WORKSPACE` instead; they win over the file. `--insecure` skips certificate
-checks for self-signed test servers, and `login` warns about plain `http://` to a
-remote host. The client never follows a redirect to another host with the token.
+The contexts are saved in `~/.config/capivaraflow/ctl.yaml` (`0600`; `$CAPIVARAFLOW_CTL_CONFIG`
+names another file, for scripts; it is never required):
+
+```yaml
+current: prod
+contexts:
+  - name: prod
+    server: https://capivaraflow.tech
+    token: lf_...
+    workspace: 0b6c...
+```
+
+A file in the older single-server form (`server`, `token`, `workspace` at the top) is read as
+one context named after its host, and written in the new form at the next change (`login`,
+`logout`, `use`), keeping its key. In CI, `CAPIVARAFLOW_SERVER`, `CAPIVARAFLOW_TOKEN` and
+optionally `CAPIVARAFLOW_WORKSPACE` still work and win over the file. `--insecure` skips
+certificate checks for self-signed test servers, and `login` warns about plain `http://` to
+a remote host. The client never follows a redirect to another host with the token.
+
+### On the server itself: the context `local`
+
+On the machine where a server runs, nothing is needed, like `kubectl` on a k3s node: the
+server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address and an API
+key of its first administrator, and `capi` offers it as the context **`local`**, without any
+login. It is used when there is no current context (root on the server, with no
+`~/.config` file), and `capi use local` or `--context local` pick it like any other. It is
+looked for in `$CAPIVARAFLOW_DATA_DIR`, `./data` and `/opt/capivaraflow/data` (there, run as
+root or as the service's user: `sudo capi ...`). The key is listed in Settings > API keys
+as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
+`ctl_file: false`.
+
+## Updates: `capi update` (a server) and `capi self-update` (this machine)
+
+The client and the server are the same release, so they stay compatible; the CLI only
+warns when it is older than the server.
+
+**`capi update`, `capi update VERSION`, `capi update list`** act on the **server of the current
+context** (or `--context NAME`), through the API. `update list` shows the releases the server
+can install, newest first, marking the one it runs and the newer ones. `update` names the
+target and asks first:
+
+```
+$ capi update
+→ prod (https://capivaraflow.tech)
+Server: v0.1.28 → v0.1.29. Back up, install and restart? [y/N] y
+Backing up and asking for v0.1.29...
+backup: capivaraflow-2026-12-17T10-00-00-update.tar.gz
+Installing and restarting; waiting for v0.1.29 to answer...
+The server runs v0.1.29.
+This machine's capi is v0.1.28, older than the server now: capi self-update
+```
+
+`--yes` skips the question; without a terminal and without `--yes` it refuses. The server
+backs up, installs the release (SHA-256 checked) and restarts, and the command waits until
+the new version answers (`--timeout`, 5 minutes by default); if it does not come up, the
+server puts the previous binary back and the command says so. Only newer published releases
+are accepted. It needs an instance administrator's API key that is not read-only, and a
+server installed as a service. Afterwards, when this machine's capi is older and this
+machine is not a server, it suggests `capi self-update`.
+
+**`capi self-update`, `capi self-update VERSION`, `capi self-update list`** act on **only this
+machine's capi file**, and talk to no server: they download the release from GitHub
+releases, check its SHA-256 and that it runs, and replace the running executable (symlinks
+resolved), keeping the old one as `.previous`. When the file is not writable by you, it
+says so (`sudo capi self-update`, or reinstall with `deploy/install.sh`); it never asks for
+more rights by itself.
+
+On **a machine that runs a server** self-update refuses with "This machine is a server: use
+capi update (backs up and restarts safely)." The machine counts as a server when the running
+binary is the service's (`/opt/capivaraflow/bin/capivaraflow`), a `capivaraflow.service`
+unit is installed (`/etc/systemd/system`, `/lib/systemd/system`, `/usr/lib/systemd/system`),
+or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
+`$CAPIVARAFLOW_DATA_DIR` or in the `data` folder beside the binary's `bin` folder.
+
+## This machine: `capi install` and `capi server`
+
+`sudo capi install` turns this machine into a server: the same as
+`capi server service install` (a systemd service under `/opt/capivaraflow`). `capi server
+...` (start, config, migrate, users, keygen, restore, update, service) acts on this machine,
+for the service and for emergencies: `capi server update` is the recovery path, installing a
+release over this machine's binary while the server is down (`sudo capi server update
+--install v0.1.29`).
 
 ## Commands
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
 name, the command lists their ids. Every command has `--help` with examples.
+
+### Servers and updates
+
+| Command | Does | REST |
+|---|---|---|
+| `login URL` | sign in through the browser and save a context (`--name`, `--workspace`, `--with-token`, `--insecure`); it becomes the current one | `POST /cli-auth`, `GET /auth/me` |
+| `logout [NAME]` | forget a context (default: the current one); the key itself is revoked in the panel | none |
+| `use NAME` | switch the current context (`local`: this machine's server) | none |
+| `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
+| `update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`) | `GET /update`, `GET /update/releases`, `POST /update` |
+| `update list` | the releases that server can install, newest first (installed and newer marked); `-o json\|yaml` | `GET /update/releases` |
+| `self-update [VERSION]`, `self-update list` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
+| `version` | this capi's version, and the current context's server's | `GET /auth/me` |
+| `--context NAME` | global flag: one command against another context, without switching | |
 
 ### Automations
 
@@ -131,8 +265,6 @@ name, the command lists their ids. Every command has `--help` with examples.
 
 | Command | Does | REST |
 |---|---|---|
-| `auth login [SERVER]`, `auth logout` | connect (below), forget the saved login | `POST /cli-auth` |
-| `auth whoami` (also `status`) | server, account and workspace of this login | `GET /auth/me` |
 | `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
 | `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
 | `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
@@ -146,7 +278,6 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `admin users show EMAIL`, `admin users edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
 | `admin users disable\|enable EMAIL`, `admin users signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
 | `admin invites`, `admin invites delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
-| `admin update`, `admin update --install` | the release the server runs and the latest one; `--install` has the server back up, install the latest release and restart, and waits for it to answer (`--timeout`); an administrator's key that is not read-only. `capi server update` is for the binary on this machine | `GET`/`POST /update` |
 | `admin backups`, `admin backups create\|download NAME\|delete NAME`, `admin backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi server restore FILE` | `/backups` |
 | `admin https`, `admin https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `admin https renew`, `admin https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument | `/https` |
 | `admin manifests` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
@@ -176,7 +307,7 @@ uses API keys, therefore has no command for them:
 | install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
 | create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi server users create` / `capi server users invite` on the server |
 | change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi server users` on the server |
-| install an update (`POST /update`) | panel, `capi admin update --install` from anywhere, or `capi server update` on the server |
+| install an update (`POST /update`) | panel, `capi update` from anywhere (an administrator's key that is not read-only), or `capi server update` on the server |
 
 Invites follow the same rule: making one needs a person (Settings in the panel, or
 `capi server users invite --for NAME --days 7` on the server, which prints the link's path);
@@ -192,11 +323,11 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 
 | Panel action | REST | Command |
 |---|---|---|
-| sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `ctl login`/`logout` (API key); `capi server users` |
-| profile, password | `GET`/`PATCH /auth/me` | `ctl whoami`; change: panel only (see above) |
+| sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `capi login`/`logout` (API key); `capi server users` |
+| profile, password | `GET`/`PATCH /auth/me` | `capi status`, `capi auth whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `ctl users` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi server users` on the server |
-| updates | `GET`/`POST /update` | `capi admin update [--install]` (the server signed in to), `capi server update` (this binary) |
+| updates | `GET`/`POST /update`, `GET /update/releases` | `capi update [VERSION]`, `capi update list` (the current context's server), `capi self-update` (this machine's capi), `capi server update` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |
