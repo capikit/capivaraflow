@@ -6,6 +6,10 @@
 
 <!-- Tests added, and what was tried on a development server (never production). -->
 
+## Docs
+
+<!-- README.md (three languages), AGENTS.md, docs/ and capivaraflow.example.yaml updated where this change alters what people see or do; or why none had to. -->
+
 ## Security review
 
 See [docs/security-review.md](https://github.com/iagobragadasilva/capivaraflow/blob/main/docs/security-review.md). Say what applies and what you checked; "n/a" needs a reason.
