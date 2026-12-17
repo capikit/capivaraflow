@@ -160,8 +160,19 @@ type RoomPerson struct {
 type Mentions struct {
 	All    bool
 	Agents []string // participant ids, in the order written
+	// Called are the agents the message calls, in the order written: those
+	// in the run of mentions that opens the message ("@Ana @Bia, what…"),
+	// or the only agent named. Any other agent named is a reference
+	// ("what do you think of @Bia's idea?") and calls nobody.
+	Called []string
 	People []string // user ids
 	Any    bool     // some @word was written, known or not
+}
+
+// leadingGap reports whether the text between two mentions (or before the
+// first) keeps them in the opening run: only spaces and , ; : between.
+func leadingGap(s string) bool {
+	return strings.TrimLeft(s, " \t\r\n,;:") == ""
 }
 
 var mention = regexp.MustCompile(`(^|[^\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}_.-]*)`)
@@ -172,7 +183,12 @@ var mention = regexp.MustCompile(`(^|[^\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}_.
 func ParseMentions(text string, agents []RoomParticipant, people []RoomPerson) Mentions {
 	var m Mentions
 	seen := map[string]bool{}
-	for _, g := range mention.FindAllStringSubmatch(text, -1) {
+	leading, prev := true, 0
+	for _, idx := range mention.FindAllStringSubmatchIndex(text, -1) {
+		g := []string{text[idx[0]:idx[1]], text[idx[2]:idx[3]], text[idx[4]:idx[5]]}
+		at := idx[3] // where "@" is
+		leading = leading && leadingGap(text[prev:at])
+		prev = idx[5]
 		word := strings.ToLower(strings.TrimRight(g[2], ".-_"))
 		if word == "" {
 			continue
@@ -189,6 +205,9 @@ func ParseMentions(text string, agents []RoomParticipant, people []RoomPerson) M
 				if !seen[a.ID] {
 					seen[a.ID] = true
 					m.Agents = append(m.Agents, a.ID)
+					if leading {
+						m.Called = append(m.Called, a.ID)
+					}
 				}
 				break
 			}
@@ -210,6 +229,9 @@ func ParseMentions(text string, agents []RoomParticipant, people []RoomPerson) M
 				break
 			}
 		}
+	}
+	if len(m.Called) == 0 && len(m.Agents) == 1 {
+		m.Called = m.Agents
 	}
 	return m
 }

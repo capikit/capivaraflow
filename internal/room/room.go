@@ -178,8 +178,8 @@ func calledBy(m domain.Mentions, agents []domain.RoomParticipant, quoted *domain
 	if m.All {
 		return agents
 	}
-	ids := append([]string{}, m.Agents...)
-	if len(ids) == 0 && quoted != nil && quoted.AuthorKind == domain.RoomAuthorAgent {
+	ids := append([]string{}, m.Called...)
+	if len(m.Agents) == 0 && quoted != nil && quoted.AuthorKind == domain.RoomAuthorAgent {
 		ids = []string{quoted.AuthorID}
 	}
 	if len(ids) == 0 {
@@ -189,10 +189,11 @@ func calledBy(m domain.Mentions, agents []domain.RoomParticipant, quoted *domain
 		}
 		return agents
 	}
+	// In the order they were named: "@Ana … @Bia" makes Ana answer first.
 	var out []domain.RoomParticipant
-	for _, a := range agents {
-		if slices.Contains(ids, a.ID) {
-			out = append(out, a)
+	for _, id := range ids {
+		if i := slices.IndexFunc(agents, func(a domain.RoomParticipant) bool { return a.ID == id }); i >= 0 {
+			out = append(out, agents[i])
 		}
 	}
 	return out

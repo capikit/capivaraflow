@@ -87,7 +87,7 @@
 {/snippet}
 
 <ContextMenu.Root>
-	<ContextMenu.Trigger class="group/msg flex min-w-0 gap-2.5 py-1.5" data-message={m.id}>
+	<ContextMenu.Trigger class="group/msg relative flex min-w-0 gap-2.5 rounded-md py-1 hover:bg-muted/40" data-message={m.id}>
 		<span
 			class={cn(
 				'mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold',
@@ -151,7 +151,11 @@
 							</span>{:else}{part.text}{/if}{/each}
 				</p>
 			{/if}
-			<div class="msg-actions flex flex-wrap items-center gap-0.5 text-muted-foreground">
+			<!-- Floating over the message on hover or focus, so it takes no room;
+			     always in the flow on touch screens, which have no hover. -->
+			<div
+				class="absolute -top-3 right-1 z-10 hidden items-center gap-0.5 rounded-md border bg-popover p-0.5 text-muted-foreground shadow-sm group-focus-within/msg:flex group-hover/msg:flex [@media(hover:none)]:static [@media(hover:none)]:flex [@media(hover:none)]:border-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:p-0 [@media(hover:none)]:shadow-none"
+			>
 				{@render act(t('Copy'), Copy, copy, !m.text)}
 				{#if canPost}
 					{@render act(t('Reply to'), Reply, () => onreply(m), !finished)}

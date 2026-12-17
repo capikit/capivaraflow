@@ -364,7 +364,10 @@ creator and the workspace's administrators rename or delete it, change its agent
 checks all of it; a room of another workspace answers 404.
 
 **Who answers.**
-- `@Name` calls that agent; `@all` (`@todos`, `@todas`) calls every agent.
+- `@Name` calls that agent when it opens the message ("@Ana @Bia, discuss" calls both,
+  Ana first) or is the only agent named; any other agent named is a reference ("@Ana,
+  what about @Bia's idea?" calls only Ana). Agents answer in the order they were named.
+- `@all` (`@todos`, `@todas`) calls every agent, in the room's order.
 - `@` followed by a person's name (without spaces, or the first name) is highlighted
   and calls no AI.
 - A message with no `@` calls every agent once, or nobody when the room's setting

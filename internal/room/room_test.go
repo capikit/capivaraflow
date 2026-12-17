@@ -462,6 +462,17 @@ func TestWhoIsCalled(t *testing.T) {
 			t.Fatalf("%q called %d agents", text, len(out.Answers))
 		}
 	}
+	// Order follows the mentions; a later agent mention is a reference.
+	out := f.send(t, "@Claudinho @Astrinha, discuss", "")
+	if len(out.Answers) != 2 || out.Answers[0].AuthorName != "Claudinho" || out.Answers[1].AuthorName != "Astrinha" {
+		t.Fatalf("order: %+v", out.Answers)
+	}
+	f.wait(t)
+	out = f.send(t, "@Claudinho what about the idea of @Astrinha?", "")
+	if len(out.Answers) != 1 || out.Answers[0].AuthorName != "Claudinho" {
+		t.Fatalf("a reference called an agent: %+v", out.Answers)
+	}
+	f.wait(t)
 	f.room.PlainCalls = domain.RoomPlainNobody
 	if out := f.send(t, "just us people", ""); len(out.Answers) != 0 {
 		t.Fatal("nobody should answer")
