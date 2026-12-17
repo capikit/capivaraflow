@@ -186,10 +186,10 @@
 				</Button>
 				{@render actions?.()}
 			</div>
-			<div class="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5">
+			<div class="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
 				{#each rs.participants as p (p.id)}
-					<Badge variant="outline" class="shrink-0">
-						<Bot class="text-agent" />@{p.name}{#if p.model}<span class="text-muted-foreground">
+					<Badge variant="outline" class="max-w-full">
+						<Bot class="text-agent" />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
 								· {p.model}
 							</span>{/if}
 					</Badge>
@@ -357,7 +357,7 @@
 							<span>{t('room.providers.d')}</span>
 							<ul class="flex flex-col gap-1">
 								{#each rs.unconfirmed as p (p.id)}
-									<li class="flex items-center gap-1.5">
+									<li class="flex flex-wrap items-center gap-x-1.5">
 										{#if p.remote}<Globe class="size-3.5" />{:else}<Server class="size-3.5" />{/if}
 										<span class="font-medium">
 											{p.found ? p.name || p.kind : t('Unknown provider')}

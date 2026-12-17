@@ -205,7 +205,7 @@
 			class="block max-h-48 min-h-[56px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] outline-none focus:ring-0 max-md:text-base"
 		></textarea>
 		<div class="flex flex-wrap items-center gap-2 px-2 pb-2">
-			<span class="min-w-0 flex-1 pl-1 text-[11.5px] text-pretty text-muted-foreground">
+			<span class="min-w-0 flex-1 pl-1 text-[11.5px] text-pretty text-muted-foreground @max-[30rem]:basis-full">
 				{hint}
 			</span>
 			<Tip text={t('room.comment.d')}>
@@ -229,7 +229,9 @@
 							variant="outline"
 							disabled={!text.trim()}
 							onclick={() => {
+								// the text moves into the task dialog's scope
 								ondelegate?.(text.trim());
+								text = '';
 							}}
 						>
 							<ClipboardList data-icon="inline-start" /><span class="@max-[30rem]:sr-only">
