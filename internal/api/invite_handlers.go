@@ -113,7 +113,13 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	hash, err := auth.HashPassword(in.Password)
+	// The link is checked before the costly hash; AcceptInvite checks it
+	// again in its transaction.
+	if inv, err := s.Store.InviteByToken(r.Context(), auth.HashToken(chi.URLParam(r, "token"))); err != nil || !inv.Open(time.Now()) {
+		writeError(w, http.StatusNotFound, "invite_closed", "this invite is no longer valid; ask for a new one")
+		return
+	}
+	hash, err := s.hashPassword(r.Context(), in.Password)
 	if err != nil {
 		s.fail(w, r, err)
 		return

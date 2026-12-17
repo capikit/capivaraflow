@@ -149,6 +149,12 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   minute), answered with 429. At most four password checks run at once: argon2id takes
   19 MB each on purpose, so a flood of sign-ins cannot exhaust memory. Failed attempts on
   an existing account are in the audit log (`auth.login.failed`).
+- **Hashing a new password** (setup, invites, accounts made by an administrator, a new
+  password given by one, a password change) runs under the same limit of four at once.
+  New passwords are at most 256 bytes (`auth.MaxPasswordBytes`), refused with 400 before
+  anything hashes them. `POST /setup` counts the accounts first and answers 409 at once
+  when one exists, and accepting an invite checks the link before hashing, so anonymous
+  floods of either cost no hashing.
 - **The visitor's address** comes from the connection. `X-Forwarded-For` is believed only
   from a reverse proxy on the same machine or one listed in `trusted_proxies`; anyone
   else's header is ignored, so it cannot dodge rate limits or forge the audit log.

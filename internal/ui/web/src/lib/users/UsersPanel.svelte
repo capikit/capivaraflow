@@ -183,6 +183,7 @@
 			bind:value={nu.password}
 			required
 			minlength={8}
+			maxlength={256}
 		/>
 		<div class="flex gap-2">
 			<Button type="submit">{t('users.create')}</Button>
@@ -226,7 +227,7 @@
 			</Dialog.Header>
 			<div class="grid gap-2">
 				<Label for="u-pw">{t('New password')}</Label>
-				<Input id="u-pw" type="password" autocomplete="new-password" bind:value={pw} required minlength={8} />
+				<Input id="u-pw" type="password" autocomplete="new-password" bind:value={pw} required minlength={8} maxlength={256} />
 			</div>
 			<Dialog.Footer>
 				<Button type="button" variant="ghost" onclick={() => (pwFor = null)}>{t('Cancel')}</Button>

@@ -67,7 +67,7 @@
 			</div>
 			<div class="grid gap-2">
 				<Label for="password">{t('Password')}</Label>
-				<Input id="password" type="password" autocomplete="new-password" minlength={8} required bind:value={f.password} aria-invalid={field === 'password'} />
+				<Input id="password" type="password" autocomplete="new-password" minlength={8} maxlength={256} required bind:value={f.password} aria-invalid={field === 'password'} />
 			</div>
 			<div class="grid gap-2">
 				<Label for="repeat">{t('Repeat the password')}</Label>

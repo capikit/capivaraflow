@@ -389,6 +389,7 @@
 								id="me-new"
 								type="password"
 								autocomplete="new-password"
+								maxlength={256}
 								bind:value={profile.newPassword}
 							/>
 						</Field.Field>

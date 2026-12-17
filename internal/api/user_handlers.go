@@ -159,7 +159,7 @@ func (s *Server) setUserPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("password", err.Error()))
 		return
 	}
-	h, err := auth.HashPassword(in.Password)
+	h, err := s.hashPassword(r.Context(), in.Password)
 	if err != nil {
 		s.fail(w, r, err)
 		return
