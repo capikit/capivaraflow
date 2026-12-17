@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { tick } from 'svelte';
 	import {
@@ -835,6 +836,7 @@
 						onclick={() =>
 							session.providers.length ? openModels() : (location.href = '/settings')}
 					>
+						{#if provider}<ProviderIcon kind={provider.kind} class="size-3.5" />{/if}
 						<span class="min-w-0 truncate font-medium text-foreground/80">
 							{shortModel(ed.model || provider?.defaultModel || '') ||
 								provider?.name ||

@@ -25,6 +25,7 @@ import {
 	siGitlab,
 	siGmail,
 	siGooglecalendar,
+	siGoogle,
 	siGoogledocs,
 	siGoogledrive,
 	siGooglesheets,
@@ -55,12 +56,22 @@ import {
 	siZendesk
 } from 'simple-icons';
 import type { NodeType } from './types';
+import { aiBrands } from './ai-brands';
 
 /** A logo: its name and its path on a 24 by 24 box. */
 export interface Brand {
 	title: string;
 	path: string;
+	/** how the path fills its holes ('evenodd' for logos drawn that way) */
+	rule?: 'evenodd' | 'nonzero';
 }
+
+// simple-icons has no OpenAI logo; the AI providers' set has one.
+const siOpenai: Brand = {
+	title: 'OpenAI',
+	path: aiBrands.openai.paths[0].d,
+	rule: aiBrands.openai.paths[0].rule
+};
 
 // One entry per line, keyed by slug (the Go test reads these lines).
 const brands: Record<string, Brand> = {
@@ -82,6 +93,7 @@ const brands: Record<string, Brand> = {
 	gitlab: siGitlab,
 	gmail: siGmail,
 	googlecalendar: siGooglecalendar,
+	google: siGoogle,
 	googledocs: siGoogledocs,
 	googledrive: siGoogledrive,
 	googlesheets: siGooglesheets,
@@ -96,6 +108,7 @@ const brands: Record<string, Brand> = {
 	mongodb: siMongodb,
 	mysql: siMysql,
 	notion: siNotion,
+	openai: siOpenai,
 	pagerduty: siPagerduty,
 	postgresql: siPostgresql,
 	redis: siRedis,

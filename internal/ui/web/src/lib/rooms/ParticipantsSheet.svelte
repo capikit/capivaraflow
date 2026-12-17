@@ -1,8 +1,10 @@
 <script lang="ts">
 	// The room's agents and settings. Its creator and workspace administrators
 	// change them; everyone else sees who is in the room.
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
+	import { providerKind } from '#lib/provider-kind.js';
 	import { untrack } from 'svelte';
-	import { Plus, Trash2, Bot, ChevronsUpDown } from '@lucide/svelte';
+	import { Plus, Trash2, ChevronsUpDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -164,7 +166,7 @@
 			{#each drafts as d, i (i)}
 				<div class="flex flex-col gap-3 rounded-lg border p-3">
 					<div class="flex items-center gap-2 text-sm font-medium">
-						<Bot class="size-4 text-agent" />
+						<ProviderIcon kind={providerKind(d.providerId)} />
 						<span class="min-w-0 flex-1 truncate">{d.name ? '@' + d.name : t('New agent')}</span>
 						{#if !readonly}
 							<Button

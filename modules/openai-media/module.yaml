@@ -3,6 +3,7 @@ version: 1.0.0
 name: OpenAI pictures and checks
 description: Pictures from a description, moderation of texts and embeddings, with an OpenAI key.
 product: OpenAI
+brand: openai
 icon: sparkles
 license: Apache-2.0
 hosts: [api.openai.com]

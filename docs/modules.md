@@ -300,12 +300,13 @@ show a box.
 draw it instead of `icon`, in the same colour the icon would have (the step's layer or
 category colour), so every mark reads the same way in light and dark mode. The interface
 carries only the logos it imports one by one in `internal/ui/web/src/lib/brands.ts`; a
-slug it does not carry, or a module without `brand`, shows `icon`. An official module's
+slug it does not carry, or a module without `brand`, shows `icon`. `openai` is the one
+logo not from simple-icons (it has none): it comes from the AI providers' logos below. An official module's
 brand must be in that file (`go test ./internal/modules` checks it). Some products have
 no logo in simple-icons (it removed several on their owners' request, such as Microsoft's
 and Amazon's, LinkedIn and Slack): leave `brand` out for them, so they keep their icon.
-Official modules without a logo today: excel-online, exchange-rates, google-contacts,
-linkedin, microsoft-teams, microsoft-todo, monday, onedrive, openai-media, openweather,
+Official modules without a logo today: excel-online, exchange-rates,
+linkedin, microsoft-teams, microsoft-todo, monday, onedrive, openweather,
 outlook, pipedrive, s3-storage and slack-app.
 
 ## Writing one

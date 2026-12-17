@@ -2,6 +2,8 @@
 	// The message box of a room: @ suggests the agents, the people and @all
 	// (Popover + Command, driven from the keyboard of the box itself), a
 	// "Reply to" strip, and Send, Stop and "Comment on proposals".
+	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
+	import { providerKind } from '#lib/provider-kind.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { tick } from 'svelte';
 	import {
@@ -9,7 +11,6 @@
 		Square,
 		MessagesSquare,
 		X,
-		Bot,
 		User,
 		Users,
 		CornerDownRight
@@ -61,6 +62,7 @@
 		label: string;
 		hint: string;
 		kind: 'agent' | 'person' | 'all';
+		providerId?: string;
 	};
 	let typing = $state<{ start: number; query: string } | null>(null);
 	let selected = $state('');
@@ -83,7 +85,8 @@
 					insert: a.name,
 					label: '@' + a.name,
 					hint: a.model || t('Agent'),
-					kind: 'agent'
+					kind: 'agent',
+					providerId: a.providerId
 				});
 		for (const p of people) {
 			const handle = personHandles(p.name)[0];
@@ -262,7 +265,7 @@
 							onSelect={() => pick(s)}
 							onmousedown={(e: MouseEvent) => e.preventDefault()}
 						>
-							{#if s.kind === 'agent'}<Bot />{:else if s.kind === 'person'}<User />{:else}<Users
+							{#if s.kind === 'agent'}<ProviderIcon kind={providerKind(s.providerId)} />{:else if s.kind === 'person'}<User />{:else}<Users
 								/>{/if}
 							<span class="min-w-0 flex-1 truncate">{s.label}</span>
 							<span class="max-w-28 truncate text-xs text-muted-foreground">{s.hint}</span>
