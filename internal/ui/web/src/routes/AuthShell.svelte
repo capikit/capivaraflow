@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Mascot from '#lib/components/Mascot.svelte';
 	import type { Snippet } from 'svelte';
 	import Logo from './Logo.svelte';
 	import welcome from '#lib/assets/welcome.webp';
@@ -14,6 +15,8 @@
 			capivaraflow
 		</div>
 		<div class="mx-auto w-full max-w-sm py-12">
+			<!-- Without the picture beside the form (narrow screens), the mascot waves. -->
+			<Mascot pose="waving" class="mb-4 w-24 lg:hidden" />
 			<h1 class="font-display text-[30px] leading-tight font-semibold tracking-tight text-balance">{title}</h1>
 			<p class="mt-2 text-muted-foreground text-pretty">{body}</p>
 			<div class="mt-8">{@render children()}</div>
@@ -24,9 +27,9 @@
 			<a href="/legal/privacy" class="underline-offset-4 hover:underline">{t('Privacy and cookies')}</a>
 		</div>
 	</main>
-	<!-- The low-poly capybara on a lily pad at night, running a small flow. The
-	     picture fills the panel, the same in light and dark mode. -->
+	<!-- The low-poly capybara on a lily pad under the moon, running a small flow.
+	     The picture fills the panel, the same in light and dark mode. -->
 	<aside class="relative hidden overflow-hidden border-l bg-[#0b1630] lg:block" aria-hidden="true">
-		<img src={welcome} alt="" class="absolute inset-0 size-full object-cover object-[82%_50%]" />
+		<img src={welcome} alt="" class="absolute inset-0 size-full object-cover object-[50%_62%]" />
 	</aside>
 </div>

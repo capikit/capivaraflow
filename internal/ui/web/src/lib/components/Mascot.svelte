@@ -1,14 +1,26 @@
+<script lang="ts" module>
+	import neutral from '#lib/assets/mascot.webp';
+	import thinking from '#lib/assets/mascot-thinking.webp';
+	import oops from '#lib/assets/mascot-oops.webp';
+	import sleeping from '#lib/assets/mascot-sleeping.webp';
+	import waving from '#lib/assets/mascot-waving.webp';
+
+	/** The capybara's poses: holding a flow, thinking (the assistant), oops
+	 *  (errors), sleeping (nothing here yet) and waving (welcomes). */
+	export type MascotPose = 'neutral' | 'thinking' | 'oops' | 'sleeping' | 'waving';
+	const poses: Record<MascotPose, string> = { neutral, thinking, oops, sleeping, waving };
+</script>
+
 <script lang="ts">
-	// The capybara mascot holding a flow, on a transparent background: for
-	// welcomes, empty states and errors. Decorative, so screen readers skip it.
-	import mascot from '#lib/assets/mascot.webp';
+	// The capybara mascot on a transparent background, for welcomes, empty
+	// states and errors. Decorative, so screen readers skip it.
 	import { cn } from '#lib/utils.js';
 
-	let { class: className = '' }: { class?: string } = $props();
+	let { pose = 'neutral', class: className = '' }: { pose?: MascotPose; class?: string } = $props();
 </script>
 
 <img
-	src={mascot}
+	src={poses[pose]}
 	alt=""
 	aria-hidden="true"
 	draggable="false"

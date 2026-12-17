@@ -12,7 +12,7 @@
 
 <main class="grid min-h-dvh place-items-center bg-background p-6">
 	<div class="grid max-w-md justify-items-center gap-4 text-center">
-		<Mascot class="w-40 sm:w-48" />
+		<Mascot pose="oops" class="w-36 sm:w-44" />
 		<h1 class="text-xl font-semibold tracking-tight">{missing ? t('error.notFound.title') : t('error.page.title')}</h1>
 		<p class="text-sm text-pretty text-muted-foreground">{missing ? t('error.notFound.body') : t('error.page.body')}</p>
 		{#if !missing && page.error?.message && page.error.message !== 'reloading'}

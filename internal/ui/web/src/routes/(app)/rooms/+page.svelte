@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Mascot from '#lib/components/Mascot.svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Plus, MessagesSquare, Bot, Workflow } from '@lucide/svelte';
@@ -71,7 +72,7 @@
 		{:else if !shownCount}
 			<Empty.Root class="mt-8 border border-dashed">
 				<Empty.Header>
-					<Empty.Media variant="icon"><MessagesSquare /></Empty.Media>
+					<Empty.Media><Mascot pose="sleeping" class="w-32" /></Empty.Media>
 					<Empty.Title>
 						{list.length ? t('scope.empty.title', { project: scopeLabel() }) : t('No rooms yet')}
 					</Empty.Title>

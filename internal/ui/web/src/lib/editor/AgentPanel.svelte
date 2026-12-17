@@ -713,7 +713,7 @@
 			<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
 				{#if !visible.length && !ed.busy}
 					<div class="mt-6 grid justify-items-center gap-3">
-						<Mascot class="w-28" />
+						<Mascot pose="thinking" class="w-24" />
 						<p class="text-center text-[13px] text-balance text-muted-foreground">
 							{t('chat.empty')}
 						</p>
