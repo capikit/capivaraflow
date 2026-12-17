@@ -71,7 +71,7 @@ log:
   # lowest level logged: debug | info | warn | error
   level: info
 
-# Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up
+# Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up; files uploaded into volumes
 containers:
   # disk use (percent) at which unused images are removed, least recently used first; 0 turns it off
   image_gc_high: 85
@@ -79,6 +79,8 @@ containers:
   image_gc_low: 80
   # how often the disk is checked (it is also checked before each image download)
   image_gc_interval: 5m
+  # largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB
+  volume_upload_max_mb: 512
 
 # Workflow executions
 exec:

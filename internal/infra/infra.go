@@ -51,7 +51,10 @@ type Manager struct {
 	Engine container.Engine
 	// ImageGC is the automatic image collection policy.
 	ImageGC ImageGC
-	imageGC imageGCState
+	// VolumeUploadMax is the largest file one upload writes into a volume
+	// (bytes; 0 means DefaultVolumeUploadMax).
+	VolumeUploadMax int64
+	imageGC         imageGCState
 }
 
 // Result says what an apply did.

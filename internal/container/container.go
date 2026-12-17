@@ -353,6 +353,15 @@ type VolumeFiles interface {
 	OpenVolumeFile(name, path string) (*os.File, error)
 }
 
+// VolumeRoots is implemented by engines whose volume files capivaraflow can
+// list, write and delete (the built-in engine; Docker keeps its volumes in
+// the daemon, out of reach).
+type VolumeRoots interface {
+	// OpenVolumeRoot opens a named volume; create makes it when missing.
+	// ErrNotFound when it does not exist and create is false.
+	OpenVolumeRoot(name string, create bool) (*os.Root, error)
+}
+
 // VolumeStore is implemented by engines that keep named volumes.
 type VolumeStore interface {
 	Volumes(ctx context.Context) ([]VolumeInfo, error)

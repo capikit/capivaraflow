@@ -85,6 +85,23 @@ func (n *Native) OpenVolumeFile(name, path string) (*os.File, error) {
 	return f, err
 }
 
+// OpenVolumeRoot opens a named volume as an os.Root, so every path used
+// through it, links included, stays inside the volume. create makes the
+// volume first when it does not exist yet (as mounting it would).
+func (n *Native) OpenVolumeRoot(name string, create bool) (*os.Root, error) {
+	var dir string
+	var err error
+	if create {
+		dir, err = n.EnsureVolume(name)
+	} else {
+		dir, err = n.VolumeDir(name)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(dir)
+}
+
 // EnsureVolume returns the directory of a named volume, creating the volume
 // when it does not exist yet (as mounting it in a container would).
 func (n *Native) EnsureVolume(name string) (string, error) {

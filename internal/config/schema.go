@@ -30,7 +30,7 @@ var sections = []struct{ prefix, title string }{
 	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
-	{"containers", "Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up"},
+	{"containers", "Built-in container engine: unused images are removed when the disk holding data_dir/containers fills up; files uploaded into volumes"},
 	{"exec", "Workflow executions"},
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys"},
@@ -79,6 +79,8 @@ var Keys = []Key{
 	{Name: "containers.image_gc_high", Default: 85, Help: "disk use (percent) at which unused images are removed, least recently used first; 0 turns it off"},
 	{Name: "containers.image_gc_low", Default: 80, Help: "disk use (percent) the removal brings it below"},
 	{Name: "containers.image_gc_interval", Default: "5m", Help: "how often the disk is checked (it is also checked before each image download)", Kind: "duration"},
+
+	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB"},
 
 	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
 	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},

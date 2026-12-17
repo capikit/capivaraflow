@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 
 	"capivaraflow/internal/oci"
 )
@@ -43,6 +44,11 @@ func (*Native) EnsureVolume(string) (string, error) {
 
 // VolumeDir needs the built-in engine.
 func (*Native) VolumeDir(string) (string, error) { return "", ErrNotFound }
+
+// OpenVolumeRoot needs the built-in engine.
+func (*Native) OpenVolumeRoot(string, bool) (*os.Root, error) {
+	return nil, fmt.Errorf("%w: volumes need Linux", ErrUnsupported)
+}
 
 // NetworkSubnet needs the built-in engine.
 func (*Native) NetworkSubnet(string) string { return "" }
