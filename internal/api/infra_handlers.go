@@ -42,11 +42,17 @@ func (s *Server) listServices(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []serviceView{})
 		return
 	}
-	list, err := s.Orchestrator.List(r.Context(), wsID(r), r.URL.Query().Get("projectId"))
+	project, all, err := s.projectFilter(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	list, err := s.Orchestrator.List(r.Context(), wsID(r), "")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list = inProject(list, project, all, func(x domain.Service) string { return x.ProjectID })
 	out := make([]serviceView, 0, len(list))
 	for _, svc := range list {
 		out = append(out, serviceView{svc, s.Orchestrator.Status(svc)})

@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
-	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users } from '@lucide/svelte';
+	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users, FolderInput } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -20,10 +20,19 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import type { App, AppAccess } from '#lib/types.js';
+	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
+	import ProjectHeading from '#lib/workspace/ProjectHeading.svelte';
+	import { scope, byProject, newProjectId, scopeLabel } from '#lib/workspace/scope.svelte.js';
 
 	let list = $state<App[] | null>(null);
 	const load = async () => (list = await api.get<App[]>(wsPath('/apps')));
 	onMount(load);
+	// The apps of the project chosen for the panel; every project shows them grouped.
+	const groups = $derived(byProject(list ?? [], (a) => a.projectId));
+	const shownCount = $derived(groups.reduce((n, g) => n + g.items.length, 0));
+
+	let moving = $state<App | null>(null);
+	let moveOpen = $state(false);
 
 	let open = $state(false);
 	let name = $state('');
@@ -33,7 +42,7 @@
 		e.preventDefault();
 		error = '';
 		try {
-			const a = await api.post<App>(wsPath('/apps'), { name, access });
+			const a = await api.post<App>(wsPath('/apps'), { name, access, projectId: newProjectId() });
 			open = false;
 			goto(`/apps/${a.id}/edit`);
 		} catch (err) {
@@ -84,19 +93,19 @@
 				</h1>
 				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('apps.lead')}</p>
 			</div>
-			{#if can('edit') && list?.length}<Button onclick={() => (open = true)}>
+			{#if can('edit') && shownCount}<Button onclick={() => (open = true)}>
 					<Plus data-icon="inline-start" />{t('New app')}
 				</Button>{/if}
 		</header>
 
 		{#if !list}
 			<div class="mt-6 flex flex-col gap-2"><Skeleton class="h-16" /><Skeleton class="h-16" /></div>
-		{:else if !list.length}
+		{:else if !shownCount}
 			<Empty.Root class="mt-8 border border-dashed">
 				<Empty.Header>
 					<Empty.Media variant="icon"><LayoutDashboard /></Empty.Media>
-					<Empty.Title>{t('No apps yet')}</Empty.Title>
-					<Empty.Description>{t('apps.empty')}</Empty.Description>
+					<Empty.Title>{list.length ? t('scope.empty.title', { project: scopeLabel() }) : t('No apps yet')}</Empty.Title>
+					<Empty.Description>{list.length ? t('scope.empty.body') : t('apps.empty')}</Empty.Description>
 				</Empty.Header>
 				{#if can('edit')}<Empty.Content>
 						<Button onclick={() => (open = true)}>
@@ -117,6 +126,9 @@
 				</Menu.Group>
 				{#if can('edit')}
 					<Menu.Separator />
+					<Menu.Group>
+						<Menu.Item onSelect={() => ((moving = a), (moveOpen = true))}><FolderInput />{t('Move to…')}</Menu.Item>
+					</Menu.Group>
 					<Menu.Sub>
 						<Menu.SubTrigger><Users />{t('Who can open it')}</Menu.SubTrigger>
 						<Menu.SubContent class="w-56">
@@ -135,8 +147,11 @@
 					</Menu.Group>
 				{/if}
 			{/snippet}
-			<Item.Group class="mt-6 gap-2">
-				{#each list as a (a.id)}
+			<div class="mt-6">
+			{#each groups as g, gi (g.key)}
+			<ProjectHeading group={g} first={gi === 0} />
+			<Item.Group class="gap-2">
+				{#each g.items as a (a.id)}
 					<ContextMenu.Root>
 						<ContextMenu.Trigger>
 							{#snippet child({ props })}
@@ -193,9 +208,13 @@
 					</ContextMenu.Root>
 				{/each}
 			</Item.Group>
+			{/each}
+			</div>
 		{/if}
 	</div>
 </div>
+
+<MoveDialog bind:open={moveOpen} item={moving} path={moving ? `/apps/${moving.id}` : ''} projectOnly onmoved={load} />
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-md">

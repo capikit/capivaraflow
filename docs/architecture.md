@@ -56,6 +56,12 @@ Nothing runs as a separate service.
   and a `folderId` (empty = project root). A workspace always has at least one project;
   new workspaces get "General".
   Folder and project deletes refuse when they are not empty.
+  Tables, apps and infrastructure (applications, routes, jobs, volumes, image
+  definitions) may belong to a project too (`project_id`, empty or NULL for "no
+  project"); their names stay unique per workspace, so a move never changes what refers
+  to them by name. A project that still holds any of them is not deleted. The panel
+  shows one project at a time, or all of them, with a selector in the sidebar
+  (`lib/workspace/scope.svelte.ts`).
 - **Workflow**: has a draft `Graph` and published `Version`s. Triggers only run the
   published version. `active` toggles its triggers.
 - **Graph**: `Nodes` (id, type, name, params, position, disabled, pinned data: sample
@@ -448,8 +454,13 @@ API, `capi apply` (kinds `application`, `route`, `job`, `image`), `capi infra`
 (every action of the page from the terminal: applications, routes, jobs, containers,
 images, volumes, apply and export; `internal/ctl/infra*.go`), the MCP tools or from
 workflows. A workflow is never needed to keep it running. Every change goes through
-`internal/infra.Manager`, so each path gets the same checks and side effects (default
-project, route targets checked, router and schedules reloaded).
+`internal/infra.Manager`, so each path gets the same checks and side effects (project
+checked, route targets checked, router and schedules reloaded). A resource created
+without a project stays in no project (`infra.WithProject` lets the assistant put it in
+the project of the workflow it builds); an update without one keeps its project, and
+`Manager.Move` (`POST …/move`, or `project:` in a file) changes it without touching the
+running containers. A volume takes the project of the first application or job that
+mounts it (`volumes.project_id`, migration `20261217000002_volume_projects.go`).
 
 ### Applications (`internal/orchestrator`)
 
@@ -976,7 +987,8 @@ database capivaraflow itself uses. The file holds its own table definitions
   the projects, so the API checks the place (a project of the workspace, a folder of that
   project) and refuses to delete a project or folder that still holds tables. Names stay
   unique per workspace: steps, app blocks and MCP find a table by name wherever it is.
-  A table the assistant creates goes into the project of the workflow it is building.
+  A table the assistant creates, or that a `table.insert`/`table.upsert` step creates,
+  goes into the project of the workflow it belongs to.
 - One writer per workspace file; queries return at most 1000 rows.
 - Reached by the `table.*` steps (`Context.Tables()`), the REST API
   (`/workspaces/{ws}/tables…`, rows, query, CSV import and export), the Data page, the

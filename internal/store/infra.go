@@ -180,7 +180,7 @@ func (s *Store) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
 				j.ProjectID = cur.ProjectID
 			}
 		}
-		if err := claimVolumes(ctx, tx, j.WorkspaceID, j.Volumes); err != nil {
+		if err := claimVolumes(ctx, tx, j.WorkspaceID, j.ProjectID, j.Volumes); err != nil {
 			return err
 		}
 		j.UpdatedAt = t
@@ -355,12 +355,14 @@ type volumeRow struct {
 	bun.BaseModel `bun:"table:volumes"`
 	Name          string    `bun:",pk,type:varchar(128)"`
 	WorkspaceID   string    `bun:",notnull,type:varchar(64)"`
+	ProjectID     string    `bun:",nullzero,type:varchar(64)"` // empty: no project
 	CreatedAt     time.Time `bun:",notnull"`
 }
 
 // claimVolumes records the named volumes (not host paths) as the
-// workspace's, and refuses names another workspace owns.
-func claimVolumes(ctx context.Context, db bun.IDB, workspaceID string, vols []domain.ServiceVolume) error {
+// workspace's, and refuses names another workspace owns. A volume seen for
+// the first time goes into projectID, the project of what mounts it.
+func claimVolumes(ctx context.Context, db bun.IDB, workspaceID, projectID string, vols []domain.ServiceVolume) error {
 	for _, v := range vols {
 		if v.Source == "" || strings.HasPrefix(v.Source, "/") {
 			continue
@@ -369,7 +371,7 @@ func claimVolumes(ctx context.Context, db bun.IDB, workspaceID string, vols []do
 		err := db.NewSelect().Model(&cur).Where("name = ?", v.Source).Scan(ctx)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			if _, err := db.NewInsert().Model(&volumeRow{Name: v.Source, WorkspaceID: workspaceID, CreatedAt: now()}).Exec(ctx); err != nil {
+			if _, err := db.NewInsert().Model(&volumeRow{Name: v.Source, WorkspaceID: workspaceID, ProjectID: projectID, CreatedAt: now()}).Exec(ctx); err != nil {
 				return err
 			}
 		case err != nil:
@@ -389,7 +391,7 @@ func (s *Store) ClaimVolumes(ctx context.Context, workspaceID string, names []st
 		vols = append(vols, domain.ServiceVolume{Source: n})
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		return claimVolumes(ctx, tx, workspaceID, vols)
+		return claimVolumes(ctx, tx, workspaceID, "", vols)
 	})
 }
 
@@ -398,6 +400,25 @@ func (s *Store) Volumes(ctx context.Context, workspaceID string) ([]string, erro
 	var names []string
 	err := s.db.NewSelect().Model((*volumeRow)(nil)).Column("name").Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx, &names)
 	return names, err
+}
+
+// VolumeEntry is a named volume of a workspace and the project it is in.
+type VolumeEntry struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+}
+
+// VolumeEntries lists a workspace's volumes with their project.
+func (s *Store) VolumeEntries(ctx context.Context, workspaceID string) ([]VolumeEntry, error) {
+	var rows []volumeRow
+	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]VolumeEntry, len(rows))
+	for i, r := range rows {
+		out[i] = VolumeEntry{Name: r.Name, ProjectID: r.ProjectID}
+	}
+	return out, nil
 }
 
 // ForgetVolume drops a workspace's claim on a volume.

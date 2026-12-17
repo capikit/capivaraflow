@@ -26,13 +26,20 @@ import (
 
 // --- management --------------------------------------------------------------
 
+// listApps lists the workspace's apps; ?project= keeps those of one project
+// (id or name), or of none with ?project=none.
 func (s *Server) listApps(w http.ResponseWriter, r *http.Request) {
+	project, all, err := s.projectFilter(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	list, err := s.Store.ListApps(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, inProject(list, project, all, func(x domain.App) string { return x.ProjectID }))
 }
 
 func (s *Server) getApp(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +57,10 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ID, a.WorkspaceID, a.CreatedBy = "", wsID(r), userFrom(r).ID
+	if err := s.checkProjectID(r, a.ProjectID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out, err := s.Store.SaveApp(r.Context(), a)
 	if err != nil {
 		s.fail(w, r, err)
@@ -71,6 +82,10 @@ func (s *Server) saveApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ID, a.WorkspaceID = cur.ID, cur.WorkspaceID
+	if err := s.checkProjectID(r, a.ProjectID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out, err := s.Store.SaveApp(r.Context(), a)
 	if err != nil {
 		s.fail(w, r, err)

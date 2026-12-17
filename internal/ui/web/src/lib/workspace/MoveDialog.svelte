@@ -10,18 +10,22 @@
 
 	// Moves a workflow or a table to another project and/or folder: a PATCH
 	// of path with {projectId, folderId}. allowNone offers "No project".
+	// projectOnly is for apps and infrastructure, which sit in a project but
+	// in no folder: a POST of path/move with {projectId}.
 	let {
 		open = $bindable(false),
 		item,
 		path,
 		allowNone = false,
+		projectOnly = false,
 		description = '',
 		onmoved
 	}: {
 		open?: boolean;
-		item: { name: string; projectId: string; folderId: string } | null;
+		item: { name: string; projectId?: string; folderId?: string } | null;
 		path: string;
 		allowNone?: boolean;
+		projectOnly?: boolean;
 		description?: string;
 		onmoved: () => void;
 	} = $props();
@@ -32,8 +36,8 @@
 
 	$effect(() => {
 		if (open && item) {
-			projectId = item.projectId;
-			folderId = item.folderId;
+			projectId = item.projectId ?? '';
+			folderId = item.folderId ?? '';
 		}
 	});
 
@@ -41,7 +45,8 @@
 		if (!item || !path) return;
 		busy = true;
 		try {
-			await api.patch(wsPath(path), { projectId, folderId });
+			if (projectOnly) await api.post(wsPath(`${path}/move`), { projectId });
+			else await api.patch(wsPath(path), { projectId, folderId });
 			toast.success(t('Moved'));
 			open = false;
 			onmoved();
@@ -61,7 +66,7 @@
 		</Dialog.Header>
 		<!-- The content mounts on each opening, so the picker loads fresh projects. -->
 		<Field.FieldGroup>
-			<PlacePicker bind:projectId bind:folderId {allowNone} idPrefix="move" />
+			<PlacePicker bind:projectId bind:folderId allowNone={allowNone || projectOnly} folders={!projectOnly} idPrefix="move" />
 		</Field.FieldGroup>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (open = false)}>{t('Cancel')}</Button>

@@ -38,11 +38,16 @@ func (r *folderRow) toDomain() domain.Folder {
 	return domain.Folder{ID: r.ID, ProjectID: r.ProjectID, ParentID: r.ParentID, Name: r.Name, CreatedAt: r.CreatedAt}
 }
 
-// ProjectSummary is a project with item counts.
+// ProjectSummary is a project with item counts. Tables live in the users'
+// own data, so the API fills Tables.
 type ProjectSummary struct {
 	domain.Project
 	Workflows int `json:"workflows"`
 	Folders   int `json:"folders"`
+	Tables    int `json:"tables"`
+	ProjectCounts
+	// InfraTotal is every infrastructure resource of the project.
+	InfraTotal int `json:"infra"`
 }
 
 // ListProjects lists the projects of a workspace, oldest first.
@@ -57,6 +62,11 @@ func (s *Store) ListProjects(ctx context.Context, workspaceID string) ([]Project
 		w, _ := s.db.NewSelect().Model((*workflowRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
 		f, _ := s.db.NewSelect().Model((*folderRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
 		out[i].Workflows, out[i].Folders = int(w), int(f)
+		c, err := s.CountInProject(ctx, workspaceID, rows[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		out[i].ProjectCounts, out[i].InfraTotal = c, c.Infra()
 	}
 	return out, nil
 }
@@ -100,7 +110,8 @@ func (s *Store) UpdateProject(ctx context.Context, p domain.Project) error {
 	return err
 }
 
-// DeleteProject removes an empty project (no workflows); its folders go with it.
+// DeleteProject removes an empty project (no workflows, apps or
+// infrastructure); its folders go with it.
 func (s *Store) DeleteProject(ctx context.Context, workspaceID, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		n, err := tx.NewSelect().Model((*workflowRow)(nil)).Where("project_id = ?", id).Count(ctx)
@@ -109,6 +120,16 @@ func (s *Store) DeleteProject(ctx context.Context, workspaceID, id string) error
 		}
 		if n > 0 {
 			return domain.Invalid("project", "move or delete its workflows first")
+		}
+		c, err := countInProject(ctx, tx, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if c.Apps > 0 {
+			return domain.Invalid("project", "move or delete its apps first")
+		}
+		if c.Infra() > 0 {
+			return domain.Invalid("project", "move or delete its infrastructure (applications, routes, jobs, volumes, images) first")
 		}
 		if _, err := tx.NewDelete().Model((*folderRow)(nil)).Where("project_id = ?", id).Exec(ctx); err != nil {
 			return err

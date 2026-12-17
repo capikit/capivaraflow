@@ -83,13 +83,13 @@ const network: ParamSpec = {
 		{ value: 'host', label: 'Server network (shares its ports)' }
 	]
 };
+// Where a new resource goes; an existing one changes project with "Move to…".
 const project = (projects: ParamOption[]): ParamSpec => ({
 	name: 'projectId',
 	label: 'Project',
 	type: 'options',
 	noExpr: true,
-	options: projects,
-	required: true
+	options: [{ value: '', label: 'No project' }, ...projects]
 });
 
 // --- health checks and stopping ----------------------------------------------
@@ -329,7 +329,7 @@ export function serviceSpecs(
 						description: 'infra.name.help'
 					} as ParamSpec
 				]),
-		project(projects),
+		...(editing ? [] : [project(projects)]),
 		{
 			name: 'image',
 			label: 'Image',
@@ -485,7 +485,7 @@ export function routeSpecs(
 						description: 'infra.name.help'
 					} as ParamSpec
 				]),
-		project(projects),
+		...(editing ? [] : [project(projects)]),
 		{
 			name: 'host',
 			label: 'Domain',
@@ -613,7 +613,7 @@ export function jobSpecs(
 						description: 'infra.name.help'
 					} as ParamSpec
 				]),
-		project(projects),
+		...(editing ? [] : [project(projects)]),
 		{ name: 'image', label: 'Image', type: 'string', required: true, placeholder: 'alpine:3.20' },
 		{
 			name: 'command',

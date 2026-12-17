@@ -713,7 +713,7 @@ func tableExportCmd() *cobra.Command {
 // --- low-code apps ----------------------------------------------------------------------
 
 func lowCodeAppsCmd() *cobra.Command {
-	var output string
+	var output, projectName string
 	cmd := &cobra.Command{
 		Use:     "apps",
 		Aliases: []string{"app"},
@@ -723,15 +723,19 @@ served at /apps/ID (a route gives one a public address). Create or change one wi
 capi apply (see: capi explain app). Infrastructure applications
 (containers) are under capi infra apps.`,
 		Example: `  capi apps
+  capi apps --project Finance
+  capi apps move prices --project Finance
   capi apps show prices > prices.yaml
   capi apply -f prices.yaml
   capi apps delete prices --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return delegate(cmd, listCmd(), []string{"apps"}, map[string]string{"output": output})
+			return delegate(cmd, listCmd(), []string{"apps"}, map[string]string{"output": output, "project": projectName})
 		},
 	}
 	outputFlag(cmd, &output)
+	projectFlag(cmd, &projectName, "apps")
+	cmd.AddCommand(appMoveCmd())
 	var yes bool
 	rm := &cobra.Command{
 		Use:     "rm SLUG",

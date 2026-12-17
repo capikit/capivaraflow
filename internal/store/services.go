@@ -58,7 +58,7 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 			if svc.RestartedAt == nil && !domain.IsRollback(ctx) {
 				svc.RestartedAt = prev.RestartedAt
 			}
-			if prev.SameDesired(svc) {
+			if prev.SameDesired(svc) && svc.ProjectID == prev.ProjectID {
 				out, changed = prev, false
 				return nil
 			}
@@ -79,7 +79,7 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 		} else {
 			svc.Revision = prevSpec.Revision
 		}
-		if err := claimVolumes(ctx, tx, svc.WorkspaceID, svc.Volumes); err != nil {
+		if err := claimVolumes(ctx, tx, svc.WorkspaceID, svc.ProjectID, svc.Volumes); err != nil {
 			return err
 		}
 		svc.UpdatedAt = t
