@@ -20,8 +20,8 @@ http_addr: ""
 https_addr: ""
 # capivaraflow's own domain on the public listeners (gets a certificate like a route); empty keeps capivaraflow's pages off them
 public_host: ""
-# database (SQLite), files, images and containers
-data_dir: data
+# database (SQLite), files, images and containers; empty: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else
+data_dir: ""
 # file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)
 master_key_file: ""
 # workflow steps run at the same time

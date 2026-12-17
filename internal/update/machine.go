@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Machine says where to look for a capivaraflow server on this machine. The
@@ -21,8 +22,8 @@ type Machine struct {
 }
 
 // ThisMachine is the layout capi server service install creates, plus the
-// data_dir named by CAPIVARAFLOW_DATA_DIR and the one beside this binary
-// (PREFIX/bin/capivaraflow and PREFIX/data).
+// data_dir named by CAPIVARAFLOW_DATA_DIR and, for a binary under /opt, the
+// one beside it (PREFIX/bin/capivaraflow and PREFIX/data).
 func ThisMachine() Machine {
 	m := Machine{
 		ServiceBinary: "/opt/capivaraflow/bin/capivaraflow",
@@ -34,7 +35,13 @@ func ThisMachine() Machine {
 			exe = real
 		}
 		m.Executable = exe
-		m.DataDirs = append(m.DataDirs, filepath.Join(filepath.Dir(filepath.Dir(exe)), "data"))
+		// A server installed for everyone keeps its data beside its binary.
+		// A person's own ~/.capivaraflow/data does not make the machine a
+		// server: self-update replaces the file and that server picks the new
+		// version up when it is started again.
+		if strings.HasPrefix(exe, "/opt/") {
+			m.DataDirs = append(m.DataDirs, filepath.Join(filepath.Dir(filepath.Dir(exe)), "data"))
+		}
 	}
 	if d := os.Getenv("CAPIVARAFLOW_DATA_DIR"); d != "" {
 		m.DataDirs = append(m.DataDirs, d)

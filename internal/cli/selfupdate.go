@@ -151,6 +151,7 @@ func (su *selfUpdate) run(ctx context.Context, version string) error {
 	}
 	show.done()
 	fmt.Printf("This machine's capi is now %s (the previous one is kept as %s.previous).\n", version, target)
+	fmt.Println("A server you started from this file keeps the old version until you start it again.")
 	return nil
 }
 

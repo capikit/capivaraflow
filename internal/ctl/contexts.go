@@ -237,13 +237,16 @@ func validName(name string) error {
 // --- this machine's server ----------------------------------------------------------
 
 // serverFiles are where a capivaraflow server on this machine writes its
-// ctl.yaml (ctl_file): with CAPIVARAFLOW_DATA_DIR, the default ./data, and the
-// folder install.sh uses. Like kubectl on a k3s node, capi offers it as the
+// ctl.yaml (ctl_file): with CAPIVARAFLOW_DATA_DIR, the default for a user
+// (~/.capivaraflow/data), the ./data of older releases, and root's default. Like kubectl on a k3s node, capi offers it as the
 // context "local". Tests replace it.
 var serverFiles = func() []string {
 	var out []string
 	if d := os.Getenv("CAPIVARAFLOW_DATA_DIR"); d != "" {
 		out = append(out, filepath.Join(d, "ctl.yaml"))
+	}
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		out = append(out, filepath.Join(h, ".capivaraflow", "data", "ctl.yaml"))
 	}
 	return append(out, filepath.Join("data", "ctl.yaml"), "/opt/capivaraflow/data/ctl.yaml")
 }

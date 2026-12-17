@@ -908,7 +908,7 @@ with `nodes.ErrNoToolCalls` for Codex CLI and OpenCode). See [nodes.md](nodes.md
 ## Persistence
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
-code runs on SQLite (pure-Go driver, default `data/capivaraflow.db`, WAL mode), Postgres and
+code runs on SQLite (pure-Go driver, `data_dir/capivaraflow.db`, WAL mode), Postgres and
 MySQL/MariaDB. Row structs live in `models.go`. Until v1 the whole schema is one migration,
 `20261211000001_init.go`, edited in place (see [development.md](development.md)).
 

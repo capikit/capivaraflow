@@ -128,7 +128,8 @@ server writes `data_dir/ctl.yaml` (`0600`, setting `ctl_file`), with its address
 key of its first administrator, and `capi` offers it as the context **`local`**, without any
 login. It is used when there is no current context (root on the server, with no
 `~/.config` file), and `capi use local` or `--context local` pick it like any other. It is
-looked for in `$CAPIVARAFLOW_DATA_DIR`, `./data` and `/opt/capivaraflow/data` (there, run as
+looked for in `$CAPIVARAFLOW_DATA_DIR`, `~/.capivaraflow/data`, `./data` (older releases) and
+`/opt/capivaraflow/data` (there, run as
 root or as the service's user: `sudo capi ...`). The key is listed in Settings > API keys
 as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
 `ctl_file: false`.
