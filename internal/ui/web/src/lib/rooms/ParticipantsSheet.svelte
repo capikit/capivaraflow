@@ -122,7 +122,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content class="w-full gap-0 overflow-y-auto sm:max-w-md">
+	<Sheet.Content class="data-[side=right]:w-full gap-0 overflow-y-auto sm:max-w-md">
 		<Sheet.Header>
 			<Sheet.Title>{t('Agents and settings')}</Sheet.Title>
 			<Sheet.Description>
