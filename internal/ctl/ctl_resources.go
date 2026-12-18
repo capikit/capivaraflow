@@ -169,7 +169,8 @@ are edited as YAML files: capi export NAME, then capi apply -f FILE.`,
   capi workflows create "Daily report" --project Billing
   capi workflows publish "Daily report" -m "first version"
   capi workflows deactivate "Daily report"
-  capi workflows versions "Daily report"`,
+  capi workflows versions "Daily report"
+  capi workflows resources "Daily report"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"workflows"}, map[string]string{"output": output, "project": projectName})
@@ -178,7 +179,7 @@ are edited as YAML files: capi export NAME, then capi apply -f FILE.`,
 	outputFlag(cmd, &output)
 	cmd.Flags().StringVar(&projectName, "project", "", "only workflows of this project")
 	cmd.AddCommand(workflowCreateCmd(), workflowEditCmd(), workflowRenameCmd(), workflowMoveCmd(), workflowPublishCmd(),
-		workflowActivateCmd(true), workflowActivateCmd(false), workflowVersionsCmd(), workflowRestoreCmd(), workflowRemoveCmd())
+		workflowActivateCmd(true), workflowActivateCmd(false), workflowVersionsCmd(), workflowResourcesCmd(), workflowRestoreCmd(), workflowRemoveCmd())
 	return cmd
 }
 
@@ -458,6 +459,67 @@ func workflowVersionsCmd() *cobra.Command {
 						cur = "*"
 					}
 					t.row(fmt.Sprint(v.Number), fmt.Sprint(len(v.Graph.Nodes)), ago(v.CreatedAt), dash(v.Message), cur)
+				}
+			})
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
+}
+
+// linkedResource is one item of GET .../workflows/{id}/resources.
+type linkedResource struct {
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name"`
+	ID     string   `json:"id,omitempty"`
+	Exists bool     `json:"exists"`
+	State  string   `json:"state,omitempty"`
+	Rows   *int64   `json:"rows,omitempty"`
+	Via    []string `json:"via"`
+	Steps  []string `json:"steps,omitempty"`
+}
+
+func workflowResourcesCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "resources NAME",
+		Short: "List the tables, apps and infrastructure a workflow uses or its assistant created",
+		Long: `Tables and infrastructure its steps name, apps whose blocks call it, and what the
+assistant created in its conversation. MISSING means a step names it but it does not
+exist.`,
+		Example: `  capi workflows resources "Daily report"
+  capi workflows resources "Daily report" -o json`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			var res map[string][]linkedResource
+			if err := c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/resources"), nil, &res); err != nil {
+				return err
+			}
+			return render(output, res, func(t *table) {
+				t.head("KIND", "NAME", "STATE", "HOW")
+				for _, group := range []string{"tables", "apps", "infra"} {
+					for _, r := range res[group] {
+						state := r.State
+						switch {
+						case !r.Exists:
+							state = "MISSING"
+						case r.Rows != nil:
+							state = fmt.Sprintf("%d rows", *r.Rows)
+						}
+						how := strings.Join(r.Via, ", ")
+						if len(r.Steps) > 0 {
+							how += ": " + strings.Join(r.Steps, ", ")
+						}
+						t.row(r.Kind, r.Name, dash(state), how)
+					}
 				}
 			})
 		},

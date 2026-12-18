@@ -293,6 +293,7 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/workflows/apply", s.need(domain.ActEdit, s.applyWorkflow))
 				r.Route("/workflows/{id}", func(r chi.Router) {
 					r.Get("/", s.need(domain.ActView, s.getWorkflow))
+					r.Get("/resources", s.need(domain.ActView, s.workflowResources))
 					r.Patch("/", s.need(domain.ActEdit, s.updateWorkflow))
 					r.Delete("/", s.need(domain.ActEdit, s.deleteWorkflow))
 					r.Put("/graph", s.need(domain.ActEdit, s.saveGraph))
