@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { providersLink } from '#lib/settings-links.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import { page } from '$app/state';
 	import { onMount, onDestroy } from 'svelte';
@@ -344,9 +345,10 @@
 							<Sparkles class="mt-0.5 size-[18px] shrink-0 text-agent" />
 							<textarea
 								bind:value={heroText}
+								disabled={!session.providers.length}
 								rows="3"
 								class="w-full resize-none border-0 bg-transparent p-0 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:ring-0"
-								placeholder={t('hero.placeholder')}
+								placeholder={t(session.providers.length ? 'hero.placeholder' : 'agent.setup.placeholder')}
 								aria-label={t('hero.title')}
 								onkeydown={(e) => {
 									if (e.key === 'Enter' && !e.shiftKey) {
@@ -370,8 +372,8 @@
 					{#if !session.providers.length}
 						<p class="mt-3 text-center text-[13px] text-muted-foreground">
 							{t('provider.missing.body')}
-							<a class="font-medium text-foreground underline underline-offset-2" href="/settings">
-								{t('Open settings')}
+							<a class="font-medium text-foreground underline underline-offset-2" href={providersLink}>
+								{t('Connect an AI provider')}
 							</a>
 						</p>
 					{/if}

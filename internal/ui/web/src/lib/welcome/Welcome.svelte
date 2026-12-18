@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { providersLink } from '#lib/settings-links.js';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import {
@@ -243,7 +244,7 @@
 				{#if last}
 					<div class="mt-5 grid gap-2">
 						{#if !hasProvider && can('workspace')}
-							<Button class="justify-start" onclick={() => go('/settings')}>
+							<Button class="justify-start" onclick={() => go(providersLink)}>
 								<Plug data-icon="inline-start" />{t('Connect an AI provider')}
 							</Button>
 						{/if}

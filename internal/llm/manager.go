@@ -92,6 +92,10 @@ func (m *Manager) Invalidate(id string) {
 // next step, not a fault of the server.
 var ErrNoProvider = errors.New("no AI provider is configured: add one in Settings → AI providers")
 
+// ErrProviderNotFound: the provider asked for by id or name does not exist
+// in the workspace (deleted, or remembered by a browser from another server).
+var ErrProviderNotFound = errors.New("AI provider not found")
+
 // Get resolves a provider by id; an empty id picks the first available.
 func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, Info, error) {
 	if id == "" {
@@ -144,7 +148,7 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 			}
 		}
 		if !found {
-			return nil, Info{}, fmt.Errorf("AI provider %s not found", id)
+			return nil, Info{}, fmt.Errorf("%w: %s", ErrProviderNotFound, id)
 		}
 		if p, ok := m.cache[workspaceID+"/"+cfg.ID]; ok {
 			return p, Info{ID: cfg.ID, Kind: cfg.Kind, Name: cfg.Name, DefaultModel: cfg.DefaultModel}, nil

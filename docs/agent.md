@@ -206,6 +206,20 @@ goes with every message (`providerId`, `model`), so a conversation can switch mo
 between turns; history is kept in a provider-neutral form. `effort` sets how much the
 model reasons: `off`, `low`, `medium`, `high` or `max`. Empty means high.
 
+The browser remembers the last choice. A remembered provider the workspace no longer
+has (deleted, or saved for another server) is forgotten and the workspace's default
+answers; the server refuses a message naming a provider that does not exist (400 on
+`providerId`) before keeping it or starting the turn. With no provider at all the panel
+says what a provider is and where to get one (Claude, OpenAI, NVIDIA, Ollama), keeps the
+message box shut, and links to `/settings/workspace#providers`, which opens the form to
+add one (`lib/settings-links.ts`; the tour, the model menu and the canvas use the same
+link).
+
+The panel counts as working from the moment a message is sent, not when the server
+answers: a turn that fails at once can finish before that answer. Stop asks the server
+whether a turn is still running when no "finished" event follows, so it never stays
+stuck.
+
 A model field may list several models separated by commas (`a, b`), here, in the AI
 steps and as a provider's default: `llm.StreamModels` sends the call to the first and
 moves to the next only while one is busy (overloaded, rate limited, unreachable or
