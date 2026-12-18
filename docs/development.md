@@ -387,8 +387,10 @@ the request file; steps 1 to 5 above), so only a verified GitHub release is inst
 and an unhealthy one rolls back. The attempt is recorded (instance setting
 `update.auto.last`) before asking, because the server restarts; the next server, or the
 same one after a rollback, reads the updater's result and records `ok` or `failed`.
-A failed release is never tried again on its own: the panel shows the error, and the
-next release or a manual update moves on. Audit log: `instance.update.settings` (a
+A failed release is never tried again on its own: the panel shows the error until the
+server runs that release or a newer one (a manual update, or the next release). When
+another backup is under way (an administrator updating by hand at the same moment),
+the attempt is not a failure: nothing is recorded and the next minute looks again. Audit log: `instance.update.settings` (a
 change of the setting), `instance.update.auto` (an attempt starts),
 `instance.update.auto.ok` and `instance.update.auto.failed`, the last three with the
 system as the actor.

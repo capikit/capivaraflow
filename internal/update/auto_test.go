@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -236,6 +237,24 @@ func TestAutoTick(t *testing.T) {
 		t.Fatalf("installed: %+v", l)
 	}
 
+	// another backup under way (an update by hand): not a failure, tried again
+	src.st.Latest = &Release{Version: "v0.3.5"}
+	now = now.AddDate(0, 0, 1)
+	fail = fmt.Errorf("the backup failed: %w", ErrBusy)
+	if d := a.Tick(ctx); d.Reason != SkipBusy {
+		t.Fatalf("busy: %+v", d)
+	}
+	if l := a.Last(ctx); l.Version != "v0.3.0" || l.Outcome != OutcomeOK {
+		t.Fatalf("busy must leave the last attempt alone: %+v", l)
+	}
+	fail = nil
+	now = now.Add(time.Minute)
+	if d := a.Tick(ctx); d.Reason != Install {
+		t.Fatalf("after busy: %+v", d)
+	}
+	src.st.Current = "v0.3.5"
+	a.Tick(ctx)
+
 	// an Apply that fails (the backup, say) is recorded and not retried
 	src.st.Latest = &Release{Version: "v0.4.0"}
 	now = now.AddDate(0, 0, 1)
@@ -247,6 +266,14 @@ func TestAutoTick(t *testing.T) {
 	now = now.AddDate(0, 0, 1)
 	if d := a.Tick(ctx); d.Reason != SkipFailed {
 		t.Fatalf("after a failed apply: %+v", d)
+	}
+	if a.Status(ctx).Last == nil {
+		t.Fatal("a failure of a release not installed is shown")
+	}
+	// installed by hand since: the old failure is no longer shown
+	src.st.Current = "v0.4.0"
+	if l := a.Status(ctx).Last; l != nil {
+		t.Fatalf("failure of an installed release still shown: %+v", l)
 	}
 }
 

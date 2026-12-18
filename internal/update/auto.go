@@ -178,6 +178,7 @@ const (
 	SkipPending    = "pending"     // an update was already asked for
 	SkipFailed     = "failed"      // this release failed before: not retried
 	SkipTriedToday = "tried-today" // this release was already tried in this scheduled run
+	SkipBusy       = "busy"        // another backup or update was under way
 	Install        = "install"
 )
 
@@ -267,6 +268,10 @@ func Decide(in AutoInput) Decision {
 	}
 	return Decision{Version: v, Reason: Install}
 }
+
+// ErrBusy is how Apply says another backup or update is under way: the
+// attempt is not recorded and is tried again at the next tick.
+var ErrBusy = errors.New("another backup or update is under way")
 
 // Source is what the scheduler needs from the release checker.
 type Source interface {
@@ -380,6 +385,13 @@ type AutoStatus struct {
 func (a *Auto) Status(ctx context.Context) AutoStatus {
 	set, src := a.Settings(ctx)
 	st := AutoStatus{AutoSettings: set.Filled(), Source: src, Last: a.Last(ctx)}
+	if a.Source != nil && st.Last != nil && st.Last.Outcome == OutcomeFailed {
+		// A failure of a release the server already runs (installed by hand
+		// since, say) is over: the panel stops showing it. The audit log keeps it.
+		if cur := a.Source.Status(ctx, false).Current; Valid(cur) && Compare(cur, st.Last.Version) >= 0 {
+			st.Last = nil
+		}
+	}
 	if a.Source == nil {
 		st.Unavailable = "checks-off"
 	} else if !a.Source.Status(ctx, false).CanApply {
@@ -451,6 +463,17 @@ func (a *Auto) Tick(ctx context.Context) Decision {
 	a.audit(ctx, "instance.update.auto", d.Version, map[string]any{"from": st.Current})
 	backup, err := a.Apply(ctx, d.Version)
 	attempt.Backup = backup
+	if errors.Is(err, ErrBusy) {
+		// Another backup or update is under way (an administrator updating
+		// by hand at the same time): this is not a failure of the release.
+		// Put back what was there and look again next minute.
+		if last != nil {
+			_ = a.save(ctx, *last)
+		} else if a.Set != nil {
+			_ = a.Set(ctx, SettingAutoAttempt, "")
+		}
+		return Decision{Reason: SkipBusy}
+	}
 	if err != nil {
 		attempt.Outcome, attempt.Error, attempt.EndedAt = OutcomeFailed, err.Error(), a.now()
 		a.audit(ctx, "instance.update.auto.failed", d.Version, map[string]any{"from": st.Current, "error": err.Error()})
