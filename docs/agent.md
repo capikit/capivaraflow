@@ -441,7 +441,11 @@ agents, decisions, the providers' agreement and each task step are audited.
 ## Naming a new workflow
 
 A workflow created without a name (`Untitled workflow`, in any of the interface's
-languages) is named from the first message of its conversation, as chat applications
-title a conversation: `naming.go` makes one small call to the same model beside the
-turn and renames the workflow (`workflow.meta` event) if nobody named it meanwhile.
-Only that first message does it; a workflow somebody named is never renamed.
+languages) is named from its conversation, as chat applications title a conversation:
+`naming.go` makes one small call to the same model beside the turn and renames the
+workflow (`workflow.meta` event) if nobody named it meanwhile. It is tried at each
+message the person sends while the workflow is still unnamed, with what they asked so
+far and the steps it has, and again when that turn ends and steps exist, because a first
+message is often only a greeting: the model answers `-` until it can tell what the
+automation does. Once named, no call is made; a workflow somebody named is never
+renamed.
