@@ -346,15 +346,9 @@
 					aria-label={t(item.label)}
 					aria-current={active ? 'page' : undefined}
 					{...tip}
-					class="group/link relative flex h-10 items-center gap-3 rounded-md px-[15px] text-[15px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--node-shadow)]"
+					class="group/link relative flex h-10 items-center gap-3 rounded-lg px-[13px] text-[15px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
 				>
-					{#if item.layer}
-						<!-- the layer's wire: a short coloured lead on the left edge -->
-						<span
-							class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-sm opacity-60 group-aria-[current=page]/link:opacity-100"
-							style:background="var(--layer-{item.layer})"
-						></span>
-					{/if}
+					<!-- the layer's wire colour shows on the icon of the open section only -->
 					<item.icon
 						class="size-[18px] shrink-0"
 						style={item.layer && active ? `color: var(--layer-${item.layer})` : ''}
@@ -364,28 +358,40 @@
 		</Tip>
 	{/snippet}
 
-	<div class="flex h-dvh overflow-hidden">
+	<div class="flex h-dvh flex-col overflow-hidden">
+		<!-- One bar across the top: the mark on the left; the project, the
+		     workspace, the theme and the account on the right. -->
+		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:h-16 md:gap-3 md:px-5">
+			<a href="/" class="flex items-center gap-2.5" aria-label="capivaraflow">
+				<Logo class="size-7 md:size-8" />
+				<span class="font-display text-[16px] font-semibold tracking-tight">capivaraflow</span>
+			</a>
+			<div class="min-w-0 flex-1"></div>
+			<ProjectScope variant="bar" />
+			{@render workspaceSwitch(true)}
+			<Tip text={mode.current === 'dark' ? t('Light mode') : t('Dark mode')}>
+				{#snippet trigger(tip)}<button
+						{...tip}
+						onclick={toggleMode}
+						aria-label={mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
+						class="hidden size-9 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:grid"
+					>
+						{#if mode.current === 'dark'}<Sun class="size-4" />{:else}<Moon class="size-4" />{/if}
+					</button>{/snippet}
+			</Tip>
+			{@render userMenu(false)}
+		</header>
+		<div class="flex min-h-0 flex-1">
 		<!-- Tablets and up: a rail on the left (icons only until there is room for labels). -->
 		<!-- Collapsing only changes the width: icons keep a fixed inset (centred in
 		     the narrow rail) and names fade, so nothing moves while it animates. -->
 		<aside
-			class="hidden shrink-0 flex-col overflow-hidden border-r bg-background px-2.5 py-3 transition-[width] duration-[380ms] motion-reduce:transition-none md:flex {wide ? 'w-60' : 'w-[68px]'}"
+			class="hidden shrink-0 flex-col overflow-hidden border-r bg-background px-3 py-4 transition-[width] duration-[380ms] motion-reduce:transition-none md:flex {wide ? 'w-60' : 'w-[72px]'}"
 		>
-			<a
-				href="/"
-				class="mb-5 flex h-9 items-center gap-2.5 px-2 whitespace-nowrap"
-				aria-label="capivaraflow"
-			>
-				<Logo class="size-8 shrink-0" />
-				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">capivaraflow</span>
-			</a>
-			<div class="-mt-2 mb-3">
-				<ProjectScope {wide} />
-			</div>
 			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Layers')}>
 				{#each layers as item}{@render railLink(item)}{/each}
 			</nav>
-			<div class="my-3 border-t"></div>
+			<div class="-mx-3 my-3 border-t"></div>
 			<nav class="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label={t('Tools')}>
 				{#each tools as item}{@render railLink(item)}{/each}
 			</nav>
@@ -396,30 +402,16 @@
 						onclick={toggleRail}
 						aria-label={wide ? t('Collapse sidebar') : t('Expand sidebar')}
 						aria-expanded={wide}
-						class="mb-2 flex h-9 items-center gap-3 rounded-md px-[15px] text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+						class="flex h-10 items-center gap-3 rounded-lg px-[13px] text-[14px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					>
 						{#if wide}<PanelLeftClose class="size-[18px] shrink-0" />{:else}<PanelLeftOpen class="size-[18px] shrink-0" />{/if}<span
 							class="truncate transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t('Collapse')}</span
 						>
 					</button>{/snippet}
 			</Tip>
-			<div class="border-t pt-3">
-				{@render userMenu(true)}
-			</div>
 		</aside>
 
 		<div class="flex min-w-0 flex-1 flex-col">
-			<!-- Phones: a slim top bar with the workspace and the account. -->
-			<header class="flex h-13 shrink-0 items-center gap-2 border-b bg-background px-3 md:hidden">
-				<a href="/" class="flex items-center gap-2" aria-label="capivaraflow">
-					<Logo class="size-7" />
-					<span class="font-display text-[17px] font-semibold tracking-tight">capivaraflow</span>
-				</a>
-				<div class="min-w-0 flex-1"></div>
-				<ProjectScope variant="bar" />
-				{@render workspaceSwitch(true)}
-				{@render userMenu(false)}
-			</header>
 			{#if updates.notice && !page.url.pathname.startsWith('/settings')}
 				<div
 					class="flex shrink-0 items-center gap-3 border-b bg-agent-soft px-4 py-2 text-sm sm:px-6"
@@ -497,6 +489,7 @@
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			</nav>
+		</div>
 		</div>
 	</div>
 {/if}

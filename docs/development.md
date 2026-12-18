@@ -196,9 +196,10 @@ Installing is two separate things:
    server (its unit exists) is upgraded as one without the flag.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
-curl -fsSL .../install.sh | sudo sh -s -- --server --port 8000 --address 0.0.0.0
-sudo capi server service install --public-ports       # the same, from a binary already here
+# three separate cases; run only the one you need
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh   # only capi, on a laptop
+curl -fsSL .../install.sh | sudo sh -s -- --server --port 8000 --address 0.0.0.0                         # a server
+sudo capi server service install --public-ports       # a server, from a binary already here
 ```
 
 The binary owns the service so the units always match it, an offline machine needs only

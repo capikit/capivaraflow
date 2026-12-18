@@ -1,5 +1,14 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
+// Dark is the default theme. The theme library starts anyone who never chose
+// at "system", so record the default before it reads the choice; a choice made
+// in Settings or the top bar is kept.
+try {
+	if (!localStorage.getItem('mode-watcher-mode')) localStorage.setItem('mode-watcher-mode', 'dark');
+} catch {
+	/* storage blocked: the library falls back on its own */
+}
+
 // When the server was updated or restarted while this page was open, the
 // code for the next screen may no longer exist. Reload once to pick up the
 // current build instead of showing an error.

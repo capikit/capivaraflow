@@ -12,6 +12,7 @@
 		Timer
 	} from '@lucide/svelte';
 	import { api } from '#lib/api.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { wsPath, ws } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type {
@@ -115,14 +116,7 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<header>
-			<h1
-				class="page-title"
-			>
-				{t('Infrastructure')}
-			</h1>
-			<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('infra.body')}</p>
-		</header>
+		<PageHeader icon={Server} title={t('Infrastructure')} lead={t('infra.body')} />
 
 		{#if status && !status.engine}
 			<Alert.Root class="mt-6">

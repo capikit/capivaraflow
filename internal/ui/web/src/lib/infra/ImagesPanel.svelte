@@ -84,7 +84,7 @@
 {:else}
 	<div class="overflow-x-auto rounded-xl border bg-card">
 		<Table.Root class="text-[13px]">
-			<Table.Header>
+			<Table.Header class="list-head">
 				<Table.Row>
 					<Table.Head class="px-4">{t('Image')}</Table.Head>
 					<Table.Head>{t('Size')}</Table.Head>

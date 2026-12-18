@@ -172,7 +172,7 @@
 	</Item.Group>
 	<div class="hidden overflow-x-auto rounded-xl border bg-card sm:block">
 		<Table.Root class="text-[13px]">
-			<Table.Header>
+			<Table.Header class="list-head">
 				<Table.Row>
 					<Table.Head class="px-4">{t('Name')}</Table.Head>
 					<Table.Head>{t('State')}</Table.Head>

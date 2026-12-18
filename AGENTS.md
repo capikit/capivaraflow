@@ -93,6 +93,13 @@ is an integration reached through a Docker host connection. The vision and how e
   command or is reachable with `apply`. Handlers never change state themselves; they
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
   (served at `GET /api/v1/reference` and by `capi api`); a test fails when one is missing.
+- **Every picture is reviewed before it enters the project** (logo, icons, favicon,
+  mascot poses, illustrations, screenshots): follow the checklist in
+  [docs/frontend.md](docs/frontend.md#reviewing-pictures) on the picture itself, at full
+  size and at the smallest size the panel shows it, and show the owner the result
+  before merging. For the capybara the mouth is the usual mistake: it sits inside the
+  lower snout, under the nostril, never on the cheek. A picture that fails is fixed
+  (regenerated as a picture, never redrawn as SVG) or left out.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. capivaraflow itself is Apache-2.0 (`LICENSE`).
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or

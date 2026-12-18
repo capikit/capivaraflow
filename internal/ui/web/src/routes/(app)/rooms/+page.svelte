@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { Plus, MessagesSquare, Bot, Workflow } from '@lucide/svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -57,15 +58,14 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<header class="flex items-end justify-between gap-4">
-			<div>
-				<h1 class="page-title">{t('Rooms')}</h1>
-				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('rooms.lead')}</p>
-			</div>
-			{#if can('edit') && shownCount}<Button onclick={newRoom}>
-					<Plus data-icon="inline-start" />{t('New room')}
-				</Button>{/if}
-		</header>
+		<PageHeader icon={MessagesSquare} title={t('Rooms')} count={list ? shownCount : null} lead={t('rooms.lead')}>
+			{#snippet tools()}
+				<div class="flex-1"></div>
+				{#if can('edit') && shownCount}<Button class="h-10" onclick={newRoom}>
+						<Plus data-icon="inline-start" />{t('New room')}
+					</Button>{/if}
+			{/snippet}
+		</PageHeader>
 
 		{#if !list}
 			<div class="mt-6 flex flex-col gap-2"><Skeleton class="h-16" /><Skeleton class="h-16" /></div>

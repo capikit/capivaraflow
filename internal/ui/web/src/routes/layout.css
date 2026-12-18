@@ -12,11 +12,13 @@
 @plugin '@tailwindcss/typography';
 
 /*
- * Identity: the control cabinet. capivaraflow is the panel where a person and an
- * AI wire up what runs on their own server, so the look borrows from
- * switchgear: brushed steel plates with a cool cast, night-blue ink, labels set in an
- * engineering face (IBM Plex Sans), and wire colours that tell the four layers apart
- * everywhere (navigation, palette, steps):
+ * Identity: a quiet graphite workbench. capivaraflow is the panel where a person
+ * and an AI wire up what runs on their own server, so the frame stays neutral
+ * (graphite greys, no blue cast) and lets the work stand out. One accent, the
+ * capybara's caramel, marks the main action of a screen (primary buttons,
+ * links, switches that are on) and nothing decorative. Labels are set in an
+ * engineering face (IBM Plex Sans). Wire colours still tell the four layers
+ * apart in the palette and on steps:
  *
  *   automations  orange wire   process workflows
  *   data         rose wire     the user's tables and databases
@@ -24,9 +26,8 @@
  *   infra        steel wire    applications, routes, volumes, tasks
  *
  * Sky blue is the indicator lamp: it marks what the AI is doing and nothing
- * else (it is also the bar of the logo's f). No green anywhere but "it worked".
- * Radii follow hierarchy: modules (steps, rows) are nearly square, panels
- * softer. Light is the default; dark is the same cabinet at night.
+ * else. No green anywhere but "it worked". Dark is the default; light is the
+ * same bench by day.
  */
 :root,
 .light {
@@ -34,31 +35,31 @@
 	--font-ui: 'IBM Plex Sans Variable';
 	--font-head: 'IBM Plex Sans Variable';
 	--font-code: 'JetBrains Mono Variable';
-	--radius: 0.375rem;
+	--radius: 0.5rem;
 	--radius-panel: 0.625rem;
-	--background: #eceff4; /* brushed steel */
-	--foreground: #121a2b; /* night ink */
-	--card: #f8fafc;
-	--popover: #fcfdfe;
-	--primary: #0f1a30;
-	--primary-foreground: #f4f7fb;
-	--secondary: #dfe4ec;
-	--muted: #e3e7ee;
-	--muted-foreground: #55607a;
-	--accent: #dde3ec;
-	--destructive: #c2362b;
-	--border: #c9d1dd;
-	--input: #b8c2d1;
-	--ring: #0a84c6;
+	--background: #ffffff;
+	--foreground: #17181c;
+	--card: #ffffff;
+	--popover: #ffffff;
+	--primary: #ef8336; /* caramel */
+	--primary-foreground: #1f1206;
+	--secondary: #f1f2f4;
+	--muted: #f4f5f7;
+	--muted-foreground: #5b606b;
+	--accent: #eef0f3;
+	--destructive: #d23b30;
+	--border: #e6e8ec;
+	--input: #d6d9df;
+	--ring: #e07524;
 	--agent: #0a84c6; /* indicator lamp */
-	--agent-soft: rgb(10 132 198 / 14%);
+	--agent-soft: rgb(10 132 198 / 12%);
 	--agent-foreground: #075a8a;
 	--success: #2f8a4c;
-	--warning: #c47a12;
-	--canvas: #e5e9f0;
-	--canvas-line: #d4dae4;
-	--node-shadow: 0 1px 0 rgb(18 26 43 / 8%);
-	--brand-accent: #38bdf8; /* the logo's bar, on the dark tile */
+	--warning: #b7791f;
+	--canvas: #f6f7f9;
+	--canvas-line: #e3e5e9;
+	--node-shadow: 0 1px 2px rgb(23 24 28 / 6%);
+	--brand-accent: #ef8336;
 	--layer-flow: #c8642a;
 	--layer-data: #b8457e;
 	--layer-apps: #6a55a8;
@@ -66,29 +67,29 @@
 }
 .dark {
 	color-scheme: dark;
-	--background: #0d1322;
-	--foreground: #e4e9f2;
-	--card: #151c2e;
-	--popover: #1a2236;
-	--primary: #e4e9f2;
-	--primary-foreground: #0f1626;
-	--secondary: #202a40;
-	--muted: #1c2539;
-	--muted-foreground: #98a4ba;
-	--accent: #222c43;
-	--destructive: #e5584b;
-	--border: #283349;
-	--input: #344058;
-	--ring: #38bdf8;
-	--agent: #38bdf8;
-	--agent-soft: rgb(56 189 248 / 14%);
-	--agent-foreground: #8fd6fb;
+	--background: #17181c; /* graphite */
+	--foreground: #eceef2;
+	--card: #1c1d22;
+	--popover: #202127;
+	--primary: #f08a3c;
+	--primary-foreground: #1f1206;
+	--secondary: #24252c;
+	--muted: #202127;
+	--muted-foreground: #a0a4af;
+	--accent: #2a2c33;
+	--destructive: #f0645a;
+	--border: #2a2c33;
+	--input: #35373f;
+	--ring: #f08a3c;
+	--agent: #5cc3f5;
+	--agent-soft: rgb(92 195 245 / 12%);
+	--agent-foreground: #a3dcf9;
 	--success: #5cbf7a;
 	--warning: #e9a23b;
-	--canvas: #0a0f1c;
-	--canvas-line: #182035;
-	--node-shadow: 0 1px 0 rgb(0 0 0 / 45%);
-	--brand-accent: #0a84c6;
+	--canvas: #121316;
+	--canvas-line: #222329;
+	--node-shadow: 0 1px 0 rgb(0 0 0 / 40%);
+	--brand-accent: #f08a3c;
 	--layer-flow: #e58650;
 	--layer-data: #e07fb0;
 	--layer-apps: #9a86d6;
@@ -125,11 +126,30 @@
 	--sidebar-accent-foreground: var(--foreground);
 	--sidebar-border: var(--border);
 	--sidebar-ring: var(--ring);
-	--chart-1: var(--cat-logic);
-	--chart-2: var(--cat-data);
-	--chart-3: var(--agent);
-	--chart-4: var(--cat-communication);
-	--chart-5: var(--cat-trigger);
+}
+
+/* Series colours of charts (apps, usage): eight hues far enough apart to tell
+   lines, bars and slices apart, caramel first. No green: it means "it worked". */
+:root,
+.light {
+	--chart-1: #e07524;
+	--chart-2: #1f8fd1;
+	--chart-3: #cc4f86;
+	--chart-4: #7a5bd6;
+	--chart-5: #b8893a;
+	--chart-6: #5f7aa3;
+	--chart-7: #d9503f;
+	--chart-8: #a56fc4;
+}
+.dark {
+	--chart-1: #f08a3c;
+	--chart-2: #4fb3e8;
+	--chart-3: #e06c9f;
+	--chart-4: #9b7ee8;
+	--chart-5: #d9b36c;
+	--chart-6: #8fa6c9;
+	--chart-7: #f26d5b;
+	--chart-8: #c79be0;
 }
 
 @theme inline {
@@ -177,6 +197,9 @@
 	--color-chart-3: var(--chart-3);
 	--color-chart-4: var(--chart-4);
 	--color-chart-5: var(--chart-5);
+	--color-chart-6: var(--chart-6);
+	--color-chart-7: var(--chart-7);
+	--color-chart-8: var(--chart-8);
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -327,12 +350,11 @@
 @keyframes appear {
 	from {
 		opacity: 0;
-		transform: translateY(4px);
 	}
 }
 .appear,
 [data-slot='tabs-content'][data-state='active'] {
-	animation: appear var(--motion) var(--motion-ease) both;
+	animation: appear 160ms ease-out both;
 }
 /* blocks that fold open and shut */
 @keyframes fold-down {
@@ -710,8 +732,22 @@
    content at the same place with the same title, so moving between them
    does not shift the page. */
 @utility page-frame {
-	@apply mx-auto w-full max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10;
+	@apply w-full max-w-7xl px-4 pt-6 pb-16 sm:px-8 sm:pt-7;
 }
 @utility page-title {
-	@apply font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px];
+	@apply font-display text-[26px] leading-tight font-semibold tracking-tight;
+}
+/* What the page is for, under the title. */
+@utility page-lead {
+	@apply mt-1.5 max-w-3xl text-[15px] text-pretty text-muted-foreground;
+}
+/* A section inside a page (Projects, Recently changed). */
+@utility section-title {
+	@apply font-display text-[16px] font-semibold tracking-tight;
+}
+/* The header row of a list the product draws (runs, containers, images):
+   shaded, with short upper-case column names. Tables of the user's own data
+   keep their column names as written. */
+@utility list-head {
+	@apply bg-muted [&_th]:h-11 [&_th]:px-4 [&_th]:text-[12px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase;
 }

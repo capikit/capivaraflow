@@ -430,7 +430,7 @@
 <div class="flex h-full min-h-0 flex-col md:flex-row">
 	<!-- Tables -->
 	<aside class="flex shrink-0 flex-col border-b md:min-h-0 md:w-64 md:border-r md:border-b-0">
-		<div class="flex items-center justify-between gap-2 px-4 pt-7 pb-3 sm:pt-10">
+		<div class="flex items-center justify-between gap-2 px-4 pt-6 pb-3 sm:pt-7">
 			<h1 class="page-title">
 				{t('Data')}
 			</h1>

@@ -64,17 +64,21 @@ always open a step and change it yourself.
 
 ### Install
 
-You need a Linux server (amd64 or arm64). On a server with systemd:
+You need a Linux server (amd64 or arm64). Pick **one** of the two commands below.
+
+**On the server** (with systemd): installs the binary and runs capivaraflow as a service.
 
 ```bash
-# on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+```
 
-# on your own machine: only the binary, to manage servers with capi
+**Only the command line**, on your own machine: installs `capi` to manage servers from there. Nothing runs in the background, no service is created.
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Everything lives in `/opt/capivaraflow`: the binary, `config.yaml`, the secrets file and the
+On the server, everything lives in `/opt/capivaraflow`: the binary, `config.yaml`, the secrets file and the
 data. The service runs as its own unprivileged user, and the master key that encrypts
 your saved credentials is created once and kept encrypted by systemd. Open
 `http://127.0.0.1:7731` (through an SSH tunnel, or after giving the server a domain in
@@ -221,17 +225,21 @@ pode abrir um passo e mudar por conta própria.
 
 ### Instalação
 
-Você precisa de um servidor Linux (amd64 ou arm64). Em um servidor com systemd:
+Você precisa de um servidor Linux (amd64 ou arm64). Escolha **um** dos dois comandos abaixo.
+
+**No servidor** (com systemd): instala o binário e deixa o capivaraflow rodando como serviço.
 
 ```bash
-# on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+```
 
-# on your own machine: only the binary, to manage servers with capi
+**Só a linha de comando**, na sua máquina: instala o `capi` para gerenciar servidores de lá. Nada fica rodando em segundo plano e nenhum serviço é criado.
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Tudo fica em `/opt/capivaraflow`: o binário, o `config.yaml`, o arquivo de segredos e os
+No servidor, tudo fica em `/opt/capivaraflow`: o binário, o `config.yaml`, o arquivo de segredos e os
 dados. O serviço roda com um usuário próprio sem privilégios, e a chave mestra que cifra
 as credenciais salvas é criada uma vez e guardada cifrada pelo systemd. Abra
 `http://127.0.0.1:7731` (por um túnel SSH, ou depois de dar um domínio ao servidor em
@@ -379,17 +387,21 @@ abrir un paso y cambiarlo tú.
 
 ### Instalación
 
-Necesitas un servidor Linux (amd64 o arm64). En un servidor con systemd:
+Necesitas un servidor Linux (amd64 o arm64). Elige **uno** de los dos comandos de abajo.
+
+**En el servidor** (con systemd): instala el binario y deja capivaraflow corriendo como servicio.
 
 ```bash
-# on a server: the binary plus a systemd service
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server
+```
 
-# on your own machine: only the binary, to manage servers with capi
+**Solo la línea de comandos**, en tu máquina: instala `capi` para gestionar servidores desde ahí. No queda nada corriendo en segundo plano ni se crea ningún servicio.
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sh
 ```
 
-Todo queda en `/opt/capivaraflow`: el binario, `config.yaml`, el archivo de secretos y los
+En el servidor, todo queda en `/opt/capivaraflow`: el binario, `config.yaml`, el archivo de secretos y los
 datos. El servicio corre con un usuario propio sin privilegios, y la clave maestra que
 cifra las credenciales guardadas se crea una vez y systemd la guarda cifrada. Abre
 `http://127.0.0.1:7731` (por un túnel SSH, o tras dar un dominio al servidor en

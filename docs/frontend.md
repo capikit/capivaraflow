@@ -26,7 +26,7 @@ src/
     +layout.svelte         ModeWatcher (system light/dark)
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
-    Logo.svelte            the brand mark: a capybara in the water on a night-blue badge
+    Logo.svelte            the brand mark: a flat 2D capybara head on a graphite tile
     AuthShell.svelte       login/setup frame with the welcome picture (lib/assets/welcome.webp)
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
@@ -260,15 +260,25 @@ saved secret, so only what the person retypes is replaced.
 
 ## Visual identity and tokens
 
-One identity, the control cabinet, with a light (default) and a dark mode. No green
-(a design choice): greys lean blue, and green only ever means "it worked" (`--success`).
-- brushed steel plates with a cool cast (`--background`, `--card`), night-blue ink
-  (`--foreground`), and a night-blue primary button;
-- **wire colours tell the layers apart** everywhere (navigation, palette, steps):
+One identity, a quiet graphite workbench, with a dark (default) and a light mode. No
+green (a design choice): green only ever means "it worked" (`--success`).
+- neutral graphite greys with no blue cast (`--background`, `--card`, `--accent`) and one
+  accent, the capybara's caramel (`--primary`, `--ring`): primary buttons, links and
+  switches that are on, nothing decorative;
+- the frame: a bar across the top (mark on the left; project, workspace, theme and account
+  on the right), the sections in a rail below it on the left, and list pages that start
+  with a small breadcrumb, the title with a count, a line on what the page is for, a row
+  of tools (search, filters, create) and the list edge to edge with its column names on a
+  shaded header row. `lib/components/PageHeader.svelte` draws the top of every main page
+  (breadcrumb, title, count, lead, tools), and the `list-head` utility shades the header
+  row of the lists the product draws (runs, containers, images);
+- dark is the default: `ModeWatcher defaultMode="dark"`, and `hooks.client.ts` records it
+  for anyone who never chose, since the theme library would start them at "system";
+- **wire colours tell the layers apart** (palette, steps, the open section's icon):
   `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
-- the logo is a capybara standing in sky-blue water on a round night-blue badge, an
+- the logo is a flat 2D capybara head in profile, caramel on graphite, an
   illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`).
   `static/favicon.svg`, `lib/assets/favicon.svg`, the PNG icons (`icon-192`, `icon-512`,
   `apple-touch-icon`) and `docs/images/logo.png` are the same picture in other sizes;
@@ -288,6 +298,33 @@ The mechanism:
   `:root` and `.dark`;
 - `app.html` paints the page background before the stylesheet loads, so a page never
   flashes white in dark mode.
+
+### Reviewing pictures
+
+No picture enters the project unchecked: the logo, the favicon and app icons, the
+mascot poses, the illustrations and the README screenshots. Generated art often gets a
+face or a hand wrong, and it is easy to miss at thumbnail size. Before committing one:
+
+1. **Look at it**, at full size and at the smallest size it is shown (16 and 32 px for
+   the favicon, 28 px for the top-bar mark, about 120 px for a mascot pose), next to the
+   pictures it sits with. A contact sheet (all of them side by side) makes this quick.
+2. **The capybara's anatomy**, on every capybara:
+   - the **mouth** sits inside the lower part of the dark snout, under the nostril; never
+     on the cheek or outside the snout;
+   - one nostril (in profile) or two (from the front) on the snout, near its front;
+   - eyes on the head above the snout, both the same size when both show; two small
+     round ears;
+   - the right number of paws and toes, no extra or merged limbs, nothing cut off at
+     the edge;
+   - it reads as a capybara, not a bear or a dog: a long, blunt, boxy snout.
+3. **The picture itself**: no text, letters or watermarks; the background is clean
+   (transparent where the panel needs it, no halo); colours match the set (caramel fur,
+   the graphite or night background).
+4. **Show the owner** the picture, and the old one when it replaces one, and wait for an
+   approval before the pull request merges.
+
+A picture that fails any point is regenerated as a picture or left out, never patched
+by redrawing it as SVG.
 
 ## Rules
 

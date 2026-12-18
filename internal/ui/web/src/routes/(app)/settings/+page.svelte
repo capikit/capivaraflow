@@ -14,7 +14,8 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Users, Server } from '@lucide/svelte';
+	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Users, Server, Settings } from '@lucide/svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
@@ -209,11 +210,7 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<h1
-			class="mb-8 page-title"
-		>
-			{t('Settings')}
-		</h1>
+		<div class="mb-8"><PageHeader icon={Settings} title={t('Settings')} /></div>
 
 		{#snippet providers()}
 			<div class="flex flex-col gap-5">
