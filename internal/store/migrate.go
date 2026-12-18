@@ -25,7 +25,7 @@ func (s *Store) Migrate(ctx context.Context) ([]string, error) {
 	}
 	var names []string
 	for _, mg := range group.Migrations {
-		names = append(names, mg.Name)
+		names = append(names, mg.String())
 	}
 	return names, nil
 }
@@ -42,9 +42,9 @@ func (s *Store) MigrationStatus(ctx context.Context) (applied, pending []string,
 	}
 	for _, mg := range ms {
 		if mg.IsApplied() {
-			applied = append(applied, mg.Name)
+			applied = append(applied, mg.String())
 		} else {
-			pending = append(pending, mg.Name)
+			pending = append(pending, mg.String())
 		}
 	}
 	return applied, pending, nil
