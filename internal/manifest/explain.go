@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"fmt"
 	"sort"
 	"strings"
@@ -205,6 +206,9 @@ func ExplainType(d nodes.Descriptor) string {
 			continue
 		}
 		switch {
+		case p.Type == nodes.TKeyValue:
+			// Pairs are the setting people get wrong: always show them.
+			with[p.Name] = map[string]any{"name": "Ada", "total": "{{ $json.price * 2 }}"}
 		case p.Required && p.Default == nil:
 			with[p.Name] = example(p)
 		case p.Default != nil && p.Required:
@@ -217,7 +221,11 @@ func ExplainType(d nodes.Descriptor) string {
 	if len(d.Credentials) > 0 {
 		step["connection"] = "My connection"
 	}
-	out, _ := yaml.Marshal([]any{orderedStep(step)})
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	_ = enc.Encode([]any{orderedStep(step)})
+	out := buf.Bytes()
 	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
 		b.WriteString("  " + line + "\n")
 	}

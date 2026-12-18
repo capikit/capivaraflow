@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -437,5 +438,59 @@ pages:
 	}
 	if _, err := ParseApp([]byte("app: X\npages: [{title: A, sections: [{style: {colour: red}, blocks: []}]}]")); err == nil {
 		t.Fatal("an unknown style key was accepted")
+	}
+}
+
+// A step that would ignore its settings and still "succeed" is refused when
+// the file is applied: pairs in a shape the step cannot read, and JavaScript
+// that does not parse. Pairs written with "key" are read as "name".
+func TestSettingsAStepCannotReadAreErrors(t *testing.T) {
+	cat := catalog(t)
+	build := func(with string) []Problem {
+		t.Helper()
+		m, probs := Parse([]byte("workflow: X\nsteps:\n  - name: Start\n    type: trigger.manual\n  - name: Step\n" + with))
+		if len(probs) > 0 {
+			t.Fatal(probs)
+		}
+		_, probs = Build(m, cat, nil)
+		return Errors(probs)
+	}
+	for _, ok := range []string{
+		"    type: core.set\n    with:\n      fields:\n        amount: 21\n",
+		"    type: core.set\n    with:\n      fields:\n        - name: amount\n          value: 21\n",
+		"    type: core.set\n    with:\n      fields:\n        - key: amount\n          value: 21\n",
+		"    type: core.code\n    with:\n      code: \"return items\"\n",
+		"    type: core.code\n    with:\n      language: python\n      code: \"return !!!\"\n",
+	} {
+		if errs := build(ok); len(errs) > 0 {
+			t.Errorf("refused:\n%s%v", ok, errs)
+		}
+	}
+	for _, bad := range []string{
+		"    type: core.set\n    with:\n      fields: amount\n",
+		"    type: core.set\n    with:\n      fields:\n        - 21\n",
+		"    type: core.set\n    with:\n      fields:\n        - value: 21\n",
+		"    type: core.code\n    with:\n      code: \"return !!!\"\n",
+	} {
+		if errs := build(bad); len(errs) == 0 {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+
+	m, _ := Parse([]byte("workflow: X\nsteps:\n  - name: S\n    type: core.set\n    with:\n      fields:\n        - key: amount\n          value: 21\n"))
+	g, _ := Build(m, cat, nil)
+	if got := g.Node("S").Params["fields"]; fmt.Sprint(got) != "[map[name:amount value:21]]" {
+		t.Fatalf("key is read as name: %#v", got)
+	}
+}
+
+func TestStrictTurnsWarningsIntoErrors(t *testing.T) {
+	m, _ := Parse([]byte("workflow: X\nsteps:\n  - name: Start\n    type: trigger.manual\n  - name: S\n    type: core.set\n    with:\n      typo: true\n"))
+	_, probs := Build(m, catalog(t), nil)
+	if len(probs) != 1 || !probs[0].Warning || len(Errors(probs)) != 0 {
+		t.Fatalf("an unknown setting is a warning: %v", probs)
+	}
+	if len(Errors(Strict(probs))) != 1 {
+		t.Fatal("strict must make it an error")
 	}
 }

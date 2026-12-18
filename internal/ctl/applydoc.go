@@ -22,6 +22,19 @@ type Applied struct {
 // capi apply does. publish also publishes a workflow and turns its
 // triggers on. The server's manifests folder uses it too.
 func Apply(ctx context.Context, c *Client, data []byte, publish, dryRun bool) (Applied, error) {
+	return ApplyWith(ctx, c, data, ApplyOptions{Publish: publish, DryRun: dryRun})
+}
+
+// ApplyOptions are how capi apply applies a file.
+type ApplyOptions struct {
+	Publish bool // also publish a workflow and turn its triggers on
+	DryRun  bool // only check the file
+	Strict  bool // refuse a workflow file that has warnings
+}
+
+// ApplyWith is Apply with every option.
+func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (Applied, error) {
+	publish, dryRun := o.Publish, o.DryRun
 	kind, err := manifest.Kind(data)
 	if err != nil {
 		return Applied{}, err
@@ -37,6 +50,9 @@ func Apply(ctx context.Context, c *Client, data []byte, publish, dryRun bool) (A
 	}
 	if dryRun {
 		q.Set("dry_run", "1")
+	}
+	if o.Strict {
+		q.Set("strict", "1")
 	}
 	var res applyResult
 	err = c.Do(ctx, "POST", c.ws("/workflows/apply?"+q.Encode()), data, &res)

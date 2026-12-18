@@ -206,6 +206,15 @@ func (p Problem) String() string {
 }
 
 // Errors returns the problems that are not warnings.
+// Strict turns every warning into an error: with apply --strict a file
+// with an unknown setting is refused instead of saved with a warning.
+func Strict(probs []Problem) []Problem {
+	for i := range probs {
+		probs[i].Warning = false
+	}
+	return probs
+}
+
 func Errors(ps []Problem) []Problem {
 	var out []Problem
 	for _, p := range ps {
@@ -380,6 +389,9 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 			if ps.Default != nil {
 				n.Params[ps.Name] = normalize(ps.Default)
 			}
+		}
+		for _, msg := range nodes.CheckParams(d, n.Params) {
+			add(s.line, name, msg+fmt.Sprintf(" (see: capi explain %s)", s.Type), false)
 		}
 		if s.Connection != "" {
 			id, ok := cat.ConnectionID(s.Connection)
