@@ -115,3 +115,5 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Type-check the web interface
         run: cd internal/ui/web && bun install --frozen-lockfile && bun run check
+      - name: Unit tests of the web interface
+        run: cd internal/ui/web && bun test src

@@ -54,3 +54,48 @@ test.describe('on a desktop', () => {
 		await expect(page.getByRole('tab', { name: 'Input' })).toBeVisible();
 	});
 });
+
+// Bug from a phone: the full code editor's menu bar ran past the screen's edge
+// (Run and Close cut off) and long lines ran off it too.
+test.describe('the full code editor on a phone', () => {
+	test.skip(({ isMobile }) => !isMobile, 'phone layout');
+
+	test('fits the screen and wraps long lines', async ({ page }) => {
+		const long = `// ${'a long comment that does not fit on a phone '.repeat(3)}\nreturn items;`;
+		const id = await createWorkflow(page, 'Code on a phone', [
+			{ id: 's', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } },
+			{ ...codeStep, params: { code: long }, position: { x: 300, y: 0 } }
+		]);
+		await page.goto(`/workflow/${id}`);
+		await page
+			.getByRole('listitem')
+			.getByRole('button', { name: /Join quotes/ })
+			.click();
+		await page
+			.getByRole('button', { name: 'Open in full editor' })
+			.filter({ visible: true })
+			.first()
+			.click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.locator('.cm-editor')).toBeVisible();
+
+		// Nothing of the window lies outside the screen, and its buttons show.
+		const width = page.viewportSize()!.width;
+		const box = (await dialog.boundingBox())!;
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+		for (const name of ['Menu', 'Run', 'Close']) {
+			const b = (await dialog.getByRole('button', { name, exact: true }).boundingBox())!;
+			expect(b.x + b.width, `${name} is on screen`).toBeLessThanOrEqual(width);
+		}
+		// The editor does not scroll sideways: the comment wraps.
+		const scroller = dialog.locator('.cm-scroller');
+		expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+
+		// The menus are one tap away.
+		await dialog.getByRole('button', { name: 'Menu', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'View' }).click();
+		await expect(page.getByRole('menuitemcheckbox', { name: 'Wrap long lines' })).toBeChecked();
+		await page.keyboard.press('Escape');
+	});
+});

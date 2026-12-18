@@ -1,4 +1,5 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
+import { lockTouchScroll } from '#lib/touch-lock.js';
 
 // Dark is the default theme. The theme library starts anyone who never chose
 // at "system", so record the default before it reads the choice; a choice made
@@ -38,3 +39,7 @@ if (typeof document !== 'undefined') {
 		{ passive: false }
 	);
 }
+
+// A finger dragged over an open dialog scrolls the dialog, never the page or
+// the canvas behind it (Safari on an iPhone lets it through otherwise).
+if (typeof document !== 'undefined') lockTouchScroll();
