@@ -199,17 +199,17 @@
 	// Settings lives in the account menu, one entry per tab of the page.
 	const settingsTabs = $derived([
 		{ id: 'account', href: '/settings', label: 'settings.tab.account', icon: UserRound },
-		{ id: 'workspace', href: '/settings?tab=workspace', label: 'Workspace', icon: Building2 },
+		{ id: 'workspace', href: '/settings/workspace', label: 'Workspace', icon: Building2 },
 		...(session.user?.isAdmin
 			? [
-					{ id: 'users', href: '/settings?tab=users', label: 'Users', icon: Users },
-					{ id: 'server', href: '/settings?tab=server', label: 'settings.tab.server', icon: Server }
+					{ id: 'users', href: '/settings/users', label: 'Users', icon: Users },
+					{ id: 'server', href: '/settings/server', label: 'settings.tab.server', icon: Server }
 				]
 			: [])
 	]);
 	// Which settings tab is open, if any: the avatar is marked while Settings shows.
 	const onSettings = $derived(
-		page.url.pathname.startsWith('/settings') ? (page.url.searchParams.get('tab') ?? 'account') : ''
+		page.url.pathname.startsWith('/settings') ? (page.url.pathname.split('/')[2] || 'account') : ''
 	);
 	const initials = $derived(
 		(session.user?.name ?? '')
@@ -397,7 +397,7 @@
 						{t('update.banner', { version: updates.status?.latest?.version ?? '' })}
 					</span>
 					<a
-						href="/settings#updates"
+						href="/settings/server#updates"
 						class="shrink-0 font-medium text-agent-foreground hover:underline"
 					>
 						{t('update.review')}

@@ -47,7 +47,8 @@
 
 	// The page in tabs: what is mine, what is this workspace's, and (for the
 	// server's administrators) its accounts and the server itself. The tab is
-	// in the address (?tab=); the older links with a # still land on the right one.
+	// the path (/settings/workspace); /settings is my account. Older links
+	// (?tab=, or a # naming a section) still land on the right tab.
 	const anchors: Record<string, string> = { profile: 'account', invites: 'users', updates: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server' };
 	const tabs = $derived([
 		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
@@ -59,8 +60,14 @@
 				]
 			: [])
 	]);
+	const settingsPath = (id: string) => (id === 'account' ? '/settings' : `/settings/${id}`);
+	// An old ?tab= address becomes the path, so the address bar stays clean.
+	$effect(() => {
+		const old = page.url.searchParams.get('tab');
+		if (old) goto(settingsPath(old) + page.url.hash, { replaceState: true });
+	});
 	const tab = $derived.by(() => {
-		const want = page.url.searchParams.get('tab') ?? anchors[page.url.hash.slice(1)] ?? 'account';
+		const want = page.params.tab ?? page.url.searchParams.get('tab') ?? anchors[page.url.hash.slice(1)] ?? 'account';
 		return tabs.some((x) => x.id === want) ? want : 'account';
 	});
 	// A link with a # (the update notice, "Profile and password") scrolls to its section once the tab shows it.
@@ -581,7 +588,7 @@
 			</form>
 		{/snippet}
 
-		<Tabs.Root value={tab} onValueChange={(v) => goto(v === 'account' ? '/settings' : `?tab=${v}`, { replaceState: true })}>
+		<Tabs.Root value={tab} onValueChange={(v) => goto(settingsPath(v), { replaceState: true })}>
 			<div class="-mx-1 overflow-x-auto overflow-y-hidden px-1 pb-1.5">
 				<Tabs.List variant="line">
 					{#each tabs as tb (tb.id)}

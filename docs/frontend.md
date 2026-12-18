@@ -422,7 +422,7 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 A row with a "⋯" menu writes its items once, in a snippet that takes the menu module
 (`DropdownMenu` or `ContextMenu`), and renders it in both: the two menus cannot drift.
 
-The Settings page is four tabs (`?tab=`): my account (profile, API keys), workspace (AI
+The Settings page is four tabs, each with its own path (`/settings`, `/settings/workspace`, `/settings/users`, `/settings/server`; an old `?tab=` address is replaced): my account (profile, API keys), workspace (AI
 providers, members), and for instance administrators users (`lib/users/UsersPanel.svelte`,
 invites) and server (updates, domain and HTTPS, backups, manifests folder, modules).
 Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the section.
