@@ -59,7 +59,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |
 | `list_infra`, `get_infra`, `apply_infra`, `run_job`, `get_job_runs`, `check_route` | see and change applications, routes and jobs through YAML files (`internal/infra.Manager`, the same path as the API and `ctl apply`). `apply_infra` checks the file with a dry run first, does nothing when it is unchanged, and otherwise asks the user to approve the change (an `infra` interaction showing the YAML) unless the conversation is in auto mode; a change that makes containers read a connection they did not read is asked about in every mode and needs an owner's or admin's approval; `run_job` asks the same way. Both are blocked in plan mode. What `apply_infra` creates without a `project:` goes into the project of the workflow being built; `list_infra` shows each resource's project and takes `project` to list one `check_route` sends a GET through the router in-process, as a visitor would |
 | `list_credentials`, `request_credential` | use existing connections, or ask the user for a new one through a secure form; the agent never sees secrets |
-| `ask_user` | structured questions with options |
+| `ask_user` | structured questions with options: one short sentence each (at most 200 characters, longer ones go back to the model), the explanation in the message before |
 | `fetch_url` | read documentation pages |
 | `delegate_task` | start a subagent |
 
@@ -82,7 +82,10 @@ to a model, `closeCalls` gives each such call a result saying it was interrupted
 providers refuse a call without one, and a model would take it as still open. The panel
 shows the call as "not finished". `ask_user` also takes its questions as JSON text,
 which some models send, and a closed connection form tells the model not to ask for it
-again.
+again. `query_table` ignores an order or a filter without a column (`sort: "-"`).
+While a question waits, the panel says "Waiting for your answer to go on", the round
+button carries a question mark instead of the working dot, and `capi assistant` prints
+"(the assistant waits for your answer to go on …)".
 
 ## Modes (chosen by the user per message)
 

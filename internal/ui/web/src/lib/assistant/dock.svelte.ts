@@ -77,6 +77,10 @@ class Dock {
 	get busy() {
 		return !!this.chat?.busy;
 	}
+	/** The assistant stopped to ask something: nothing happens until someone answers. */
+	get waiting() {
+		return !!this.chat?.pending.length;
+	}
 
 	/** Makes sure the workspace assistant's conversation is loaded and live
 	 *  for workspace ws (another workspace starts another conversation). */

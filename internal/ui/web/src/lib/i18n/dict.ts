@@ -1855,6 +1855,8 @@ export const dict: Record<string, [string, string, string]> = {
 	"welcome.dock.p3": ["Rooms bring several AIs and people into one conversation.", "As salas juntam várias IAs e pessoas numa só conversa.", "Las salas reúnen varias IA y personas en una sola conversación."],
 	"apps.assistant.changed": ["The assistant changed this app. Save or undo your changes here, then reload to see its version.", "O assistente mudou este app. Salve ou desfaça suas mudanças aqui e recarregue para ver a versão dele.", "El asistente cambió esta app. Guarda o deshaz tus cambios aquí y recarga para ver su versión."],
 	"dock.open": ["Open the assistant", "Abrir o assistente", "Abrir el asistente"],
+	"dock.waiting": ["The assistant is waiting for your answer", "O assistente está esperando sua resposta", "El asistente espera tu respuesta"],
+	"agent.waiting": ["Waiting for your answer to go on", "Esperando sua resposta para continuar", "Esperando tu respuesta para seguir"],
 	"dock.resize": ["Resize the panel", "Redimensionar o painel", "Cambiar el tamaño del panel"],
 	"dock.rooms.all": ["All rooms", "Todas as salas", "Todas las salas"],
 	"dock.rooms.pick": ["Pick a room to talk in without leaving this screen.", "Escolha uma sala para conversar sem sair desta tela.", "Elige una sala para hablar sin salir de esta pantalla."],

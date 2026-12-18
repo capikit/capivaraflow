@@ -186,6 +186,7 @@ type fakeServer struct {
 	refuseCut  bool // POST /restart/now answers 409
 	slowCut    bool // POST /restart/now is accepted, but the server keeps draining
 	noUntil    bool // /health names no time the wait ends
+	asked      bool // the workspace assistant waits for an answer
 }
 
 func newFakeServer(t *testing.T, version string) *fakeServer {
@@ -207,6 +208,15 @@ func newFakeServer(t *testing.T, version string) *fakeServer {
 				"latest": map[string]any{"version": "v1.3.0"}})
 		case "GET /api/v1/update/releases":
 			send(map[string]any{"current": f.version, "releases": []update.Release{{Version: "v1.3.0"}, {Version: "v1.2.0"}, {Version: "v1.1.0"}}})
+		case "GET /api/v1/workspaces/w/assistant/conversation":
+			// Working on its own, then waiting for a person.
+			if f.asked {
+				send(map[string]any{"busy": true, "pending": []any{map[string]any{"id": "q1", "kind": "question"}}})
+			} else {
+				send(map[string]any{"busy": true})
+			}
+		case "GET /api/v1/workspaces/w/assistant/context":
+			send(map[string]any{})
 		case "GET /api/v1/health":
 			if !f.draining {
 				send(map[string]any{"status": "ok", "version": f.version})
@@ -457,5 +467,23 @@ func TestUpdateNow(t *testing.T) {
 	}
 	if h := (serverHealth{Status: "draining"}).waiting(); h != "the server is restarting" {
 		t.Errorf("waiting with nothing named: %q", h)
+	}
+}
+
+// The history says when the assistant waits for an answer, not that it works.
+func TestAssistantWaitsForAnswer(t *testing.T) {
+	scratch(t)
+	srv := newFakeServer(t, "v1.1.0")
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: "w", Context: "prod"})
+	out, _, err := run(t, "assistant", "-")
+	if err != nil || !strings.Contains(out, "(the assistant is working)") {
+		t.Fatalf("working: %v\n%s", err, out)
+	}
+	srv.mu.Lock()
+	srv.asked = true
+	srv.mu.Unlock()
+	out, _, err = run(t, "assistant", "-")
+	if err != nil || !strings.Contains(out, "waits for your answer") || strings.Contains(out, "is working") {
+		t.Fatalf("waiting: %v\n%s", err, out)
 	}
 }

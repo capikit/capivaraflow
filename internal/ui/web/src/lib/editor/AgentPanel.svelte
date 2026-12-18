@@ -806,6 +806,12 @@
 						</div>
 					{/if}
 
+					{#if conv.pending.length}
+						<!-- busy, but nothing happens until someone answers -->
+						<div class="flex items-center gap-2 text-[12.5px] font-medium text-warning" role="status">
+							<MessageCircleQuestion class="size-3.5 shrink-0" />{t('agent.waiting')}
+						</div>
+					{/if}
 					{#each conv.pending as it (it.id)}
 						<InteractionCard {it} />
 					{/each}
