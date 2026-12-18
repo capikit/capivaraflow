@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"bytes"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -126,6 +127,43 @@ func TestExportRoundTrip(t *testing.T) {
 	out2, _ := Export(domain.Workflow{Name: "Customers", Description: "Keeps customers in sync", Graph: g2}, "General", cat)
 	if string(out2) != s {
 		t.Fatalf("export is not stable:\n%s\n---\n%s", s, out2)
+	}
+}
+
+// Key/value parameters written as a map in the file are stored as the
+// list of {name, value} pairs the steps read.
+func TestKeyValueMapIsStoredAsPairs(t *testing.T) {
+	m, probs := Parse([]byte(`workflow: Orders
+steps:
+  - name: Hook
+    type: trigger.webhook
+  - name: Save in Orders
+    type: table.insert
+    with: { table: orders, values: { day: "Dec 15", customer: "{{ $json.body.customer }}" } }
+  - name: Label
+    type: core.set
+    with:
+      fields:
+        - name: label
+          value: VIP
+`))
+	if len(probs) > 0 {
+		t.Fatal(probs)
+	}
+	cat := catalog(t)
+	g, probs := Build(m, cat, nil)
+	if len(Errors(probs)) > 0 {
+		t.Fatal(probs)
+	}
+	want := []any{
+		map[string]any{"name": "customer", "value": "{{ $json.body.customer }}"},
+		map[string]any{"name": "day", "value": "Dec 15"},
+	}
+	if got := g.Node("Save in Orders").Params["values"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("values: %#v", got)
+	}
+	if got := g.Node("Label").Params["fields"]; !reflect.DeepEqual(got, []any{map[string]any{"name": "label", "value": "VIP"}}) {
+		t.Fatalf("a list must stay as written: %#v", got)
 	}
 }
 

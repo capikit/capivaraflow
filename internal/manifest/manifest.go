@@ -352,6 +352,11 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 				add(s.line, name, msg+fmt.Sprintf(" (see: capi explain %s)", s.Type), true)
 			}
 			n.Params[k] = normalize(v)
+			if ps, known := specs[k]; known && ps.Type == nodes.TKeyValue {
+				// "values: {day: ...}" reads better in a file than the list
+				// of {name, value} pairs the steps read: store the list.
+				n.Params[k] = nodes.KeyValueList(n.Params[k])
+			}
 		}
 		for _, ps := range d.Params {
 			if ps.Secret && n.Params[ps.Name] == nodes.SecretPlaceholder {

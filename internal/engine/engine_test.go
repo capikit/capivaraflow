@@ -89,6 +89,41 @@ func TestBranchingWorkflow(t *testing.T) {
 	}
 }
 
+// A key/value parameter saved as an object ({label: ...}) instead of the
+// list of {name, value} pairs is read as that list.
+func TestKeyValueParamSavedAsAnObject(t *testing.T) {
+	eng, _ := setup(t)
+	g, _, err := domain.ApplyPatch(domain.Graph{}, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "s", Type: "core.set", Name: "Label", Params: map[string]any{
+			"fields": map[string]any{"label": "VIP #{{ 1 + 1 }}", "day": "Dec 15"}}},
+		{Op: "connect", Source: "t", Target: "s"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g}
+	if err := eng.Submit(context.Background(), ex); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := eng.Wait(ctx, "", ex.ID)
+	if err != nil || res.Status != domain.StatusSuccess {
+		t.Fatalf("%v %+v", err, res)
+	}
+	for _, r := range res.NodeRuns {
+		if r.NodeID == "s" {
+			it := r.Output["main"][0]
+			if it["label"] != "VIP #2" || it["day"] != "Dec 15" {
+				t.Fatalf("fields not set: %#v", it)
+			}
+			return
+		}
+	}
+	t.Fatal("the step did not run")
+}
+
 func TestFailingNode(t *testing.T) {
 	eng, _ := setup(t)
 	g, _, _ := domain.ApplyPatch(domain.Graph{}, []domain.PatchOp{

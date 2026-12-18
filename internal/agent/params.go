@@ -48,20 +48,11 @@ func normalizeParams(reg *nodes.Registry, g domain.Graph, ops []domain.PatchOp) 
 		liftStepSettings(op, node.Descriptor())
 		renameFilters(op, node.Descriptor())
 		for _, p := range node.Descriptor().Params {
-			m, isMap := op.Params[p.Name].(map[string]any)
-			if p.Type != nodes.TKeyValue || !isMap {
-				continue
+			if p.Type == nodes.TKeyValue {
+				if v, set := op.Params[p.Name]; set {
+					op.Params[p.Name] = nodes.KeyValueList(v)
+				}
 			}
-			keys := make([]string, 0, len(m))
-			for k := range m {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			list := make([]any, 0, len(keys))
-			for _, k := range keys {
-				list = append(list, map[string]any{"name": k, "value": m[k]})
-			}
-			op.Params[p.Name] = list
 		}
 	}
 }

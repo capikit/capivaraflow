@@ -66,11 +66,24 @@
 	}
 
 	// Charts: points come as {x, y}; dates become Date objects so the axis reads them.
+	// A point with no x (an empty cell) is labelled "—" where x is a category
+	// (pies, bars, text), and left out where x is a date or a number, so one
+	// empty cell never breaks the whole page.
+	const isoDate = /^\d{4}-\d\d-\d\dT/;
+	const noX = (x: unknown) => x === null || x === undefined || x === '';
+	const xIsCategory = $derived.by(() => {
+		if (p.kind === 'pie' || p.kind === 'bar') return true;
+		const first = ((data?.points ?? []) as { x: any }[]).find((pt) => !noX(pt.x))?.x;
+		return first === undefined || (typeof first === 'string' && !isoDate.test(first));
+	});
+	function xOf(x: any) {
+		if (noX(x)) return xIsCategory ? '—' : undefined;
+		return typeof x === 'string' && isoDate.test(x) ? new Date(x) : x;
+	}
 	const points = $derived(
-		((data?.points ?? []) as { x: any; y: any }[]).map((pt) => ({
-			x: typeof pt.x === 'string' && /^\d{4}-\d\d-\d\dT/.test(pt.x) ? new Date(pt.x) : pt.x,
-			y: typeof pt.y === 'number' ? pt.y : Number(pt.y)
-		}))
+		((data?.points ?? []) as { x: any; y: any }[])
+			.map((pt) => ({ x: xOf(pt.x), y: typeof pt.y === 'number' ? pt.y : Number(pt.y) }))
+			.filter((pt) => pt.x !== undefined)
 	);
 	const palette = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
 	// With a series column, each of its values is a line or a bar colour: the
@@ -80,8 +93,9 @@
 		if (!seriesNames.length) return points as Record<string, any>[];
 		const byX = new Map<string, Record<string, any>>();
 		((data?.points ?? []) as { x: any; y: any; s: string }[]).forEach((pt) => {
-			const key = String(pt.x);
-			const x = typeof pt.x === 'string' && /^\d{4}-\d\d-\d\dT/.test(pt.x) ? new Date(pt.x) : pt.x;
+			const x = xOf(pt.x);
+			if (x === undefined) return;
+			const key = noX(pt.x) ? '' : String(pt.x);
 			const row = byX.get(key) ?? { x, ...Object.fromEntries(seriesNames.map((_, i) => ['s' + i, 0])) };
 			row['s' + seriesNames.indexOf(pt.s)] = typeof pt.y === 'number' ? pt.y : Number(pt.y);
 			byX.set(key, row);
