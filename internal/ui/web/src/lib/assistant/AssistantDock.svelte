@@ -1,10 +1,12 @@
 <script lang="ts">
 	// Wraps a screen with the assistant dock: the round button in the corner
 	// (a speed dial: the assistant or the rooms) and the panel it opens. On a
-	// computer the panel sits at the right and the screen makes room for it
-	// (drag its edge to resize); on a phone it covers the screen.
+	// computer the panel slides in over the right of the screen (drag its edge
+	// to resize); on a phone it covers the screen. Esc or its X closes it.
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { Sparkles, MessagesSquare } from '@lucide/svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import Tip from '#lib/components/Tip.svelte';
@@ -34,22 +36,35 @@
 		handle.addEventListener('pointermove', move);
 		handle.addEventListener('pointerup', up);
 	}
+	// No sliding for people who asked their system for less motion.
+	const motion = (ms: number) => (prefersReducedMotion.current ? 0 : ms);
 	function nudge(e: KeyboardEvent) {
 		if (e.key === 'ArrowLeft') dock.resize(dock.width + 24);
 		else if (e.key === 'ArrowRight') dock.resize(dock.width - 24);
 	}
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1">
-	<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
-		{@render children()}
-	</div>
-	{#if dock.open && dock.chat && !mobile.current}
-		<div
-			class="relative h-full shrink-0 border-l"
-			style:width="{dock.width}px"
-			in:fly={{ x: 24, duration: 220 }}
-		>
+<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+	{@render children()}
+</div>
+
+<!-- The panel opens over the screen, like a sheet from the right, but leaves
+     the screen usable: people watch what the assistant changes. -->
+{#if dock.open && dock.chat}
+	<div
+		class="fixed inset-y-0 right-0 z-40 flex max-w-full flex-col border-l bg-card shadow-2xl max-md:inset-x-0 max-md:border-l-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]"
+		style:width={mobile.current ? undefined : `${dock.width}px`}
+		role="dialog"
+		aria-modal="false"
+		aria-label={t(dock.view === 'assistant' ? 'Assistant' : dock.workflowId ? 'Room' : 'Rooms')}
+		tabindex="-1"
+		{@attach (el) => el.focus({ preventScroll: true })}
+		onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && dock.hide()}
+		transition:fly={mobile.current
+			? { y: 48, duration: motion(260), opacity: 0, easing: cubicOut }
+			: { x: dock.width, duration: motion(260), opacity: 1, easing: cubicOut }}
+	>
+		{#if !mobile.current}
 			<!-- a focusable separator resizes the panel (arrows or drag) -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<div
@@ -62,23 +77,7 @@
 				onpointerdown={drag}
 				onkeydown={nudge}
 			></div>
-			{#key dock.chat}
-				<AgentPanel
-					conv={dock.chat}
-					workflowId={dock.workflowId}
-					bind:view={dock.view}
-					onhide={() => dock.hide()}
-				/>
-			{/key}
-		</div>
-	{/if}
-</div>
-
-{#if dock.open && dock.chat && mobile.current}
-	<div
-		class="fixed inset-0 z-40 bg-card pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
-		transition:fly={{ y: 32, duration: 220 }}
-	>
+		{/if}
 		{#key dock.chat}
 			<AgentPanel
 				conv={dock.chat}

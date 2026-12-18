@@ -25,7 +25,6 @@
 		Layers,
 		ChevronDown,
 		RotateCw,
-		PanelRightClose,
 		Copy,
 		Pencil,
 		Minus,
@@ -62,7 +61,6 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import ContextMeter from './ContextMeter.svelte';
 	import ModelPicker from '#lib/components/ModelPicker.svelte';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	// conv: the conversation shown (a workflow's, or the workspace
 	// assistant's); workflowId: the workflow it is about, whose room the Room
@@ -82,8 +80,6 @@
 	// The dock shows a new panel when the conversation changes ({#key}).
 	// svelte-ignore state_referenced_locally
 	setChat(conv);
-	// On a phone the panel covers the screen: it closes with an X.
-	const phone = new IsMobile();
 	const editable = can('edit');
 	let text = $state('');
 	const chat = new StickToBottom();
@@ -633,14 +629,14 @@
 		</ToggleGroup.Root>
 		<div class="flex-1"></div>
 		{#if onhide}
-			<Tip text={t('Hide assistant')}>
+			<Tip text={t('Close')}>
 				{#snippet trigger(tip)}<button
 						{...tip}
 						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
 						onclick={onhide}
-						aria-label={t('Hide assistant')}
+						aria-label={t('Close')}
 					>
-						{#if phone.current}<X class="size-4" />{:else}<PanelRightClose class="size-4" />{/if}
+						<X class="size-4" />
 					</button>{/snippet}
 			</Tip>
 		{/if}

@@ -78,10 +78,12 @@ it. Apps and infrastructure move with "Move to…" (`MoveDialog` with `projectOn
 `lib/assistant/AssistantDock.svelte` wraps every signed-in screen, the editors included
 (`(app)/+layout.svelte`): a round button at the bottom right (above the bottom bar on a
 phone; pages keep `pb-24` so their end scrolls clear of it) opens a speed dial
-(`DropdownMenu`) with the assistant and the rooms. On a computer the panel sits at the
-right and the screen makes room for it; its left edge resizes it (drag, or the arrow keys
-on the focused separator; `capivaraflow.dock.width`), and whether it is open is kept
-(`capivaraflow.dock.open`). On a phone it covers the screen and closes with an X. While
+(`DropdownMenu`) with the assistant and the rooms. On a computer the panel slides in from
+the right over the screen, like a sheet, but without a dimmed backdrop: the screen under it
+stays usable, so people watch what the assistant changes. Its left edge resizes it (drag,
+or the arrow keys on the focused separator; `capivaraflow.dock.width`), and whether it is
+open is kept (`capivaraflow.dock.open`). On a phone it covers the screen and slides up. It
+closes with its X or Esc; the slide is skipped when the system asks for less motion. While
 the assistant works with the panel closed, the button shows a dot.
 
 `lib/assistant/dock.svelte.ts` holds the state. The conversation shown is the open

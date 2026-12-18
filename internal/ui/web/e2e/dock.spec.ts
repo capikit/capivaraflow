@@ -2,6 +2,8 @@ import { test, expect, workspace, createWorkflow, openDock, noSidewaysScroll, ty
 
 const H = { 'X-Requested-With': 'capivaraflow' };
 const box = (page: Page) => page.getByRole('textbox', { name: 'Ask for a change, a test or an explanation…' });
+/** The panel's X. */
+const closeDock = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true });
 const fab = (page: Page) => page.getByRole('button', { name: 'Assistant and rooms' });
 
 // The round button is on every screen; it opens the workspace assistant,
@@ -37,7 +39,7 @@ test('the assistant opens from any screen and knows the screen', async ({ page }
 		await page.goto('/data');
 		await expect(page.getByText('add a chart of orders per day')).toBeVisible();
 		await expect(fab(page)).toHaveCount(0);
-		await page.getByRole('button', { name: 'Hide the assistant' }).click();
+		await closeDock(page).click();
 		await expect(fab(page)).toBeVisible();
 	} finally {
 		await page.request.post(`/api/v1/workspaces/${ws}/assistant/conversation/clear`, { headers: H });
@@ -54,8 +56,15 @@ test('in the editor the dock is the workflow assistant', async ({ page }) => {
 	await openDock(page, 'Assistant');
 	// The workflow's own room (a workspace panel offers "Rooms").
 	await page.getByRole('radio', { name: 'Room', exact: true }).click();
+	// The panel lies over the editor, which keeps its whole width; Esc closes it.
+	expect(await page.locator('main, .svelte-flow').first().evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(
+		(page.viewportSize()?.width ?? 0) * 0.6
+	);
+	await page.keyboard.press('Escape');
+	await expect(fab(page)).toBeVisible();
+	await openDock(page, 'Room');
 	await expect(page.getByText("This workflow has no room yet", { exact: false }).first()).toBeVisible();
-	await page.getByRole('button', { name: 'Hide the assistant' }).click();
+	await closeDock(page).click();
 	await expect(fab(page)).toBeVisible();
 });
 
@@ -74,7 +83,7 @@ test('rooms open in the dock', async ({ page }) => {
 		await page.getByRole('button', { name: 'All rooms' }).click();
 		await expect(page.getByText('Pick a room to talk in', { exact: false })).toBeVisible();
 		await expect(page).toHaveURL(/\/apps$/);
-		await page.getByRole('button', { name: 'Hide the assistant' }).click();
+		await closeDock(page).click();
 	} finally {
 		await page.request.delete(`/api/v1/workspaces/${ws}/rooms/${rid}`, { headers: H });
 	}

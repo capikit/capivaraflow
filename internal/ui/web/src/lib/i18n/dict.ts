@@ -1199,7 +1199,6 @@ export const dict: Record<string, [string, string, string]> = {
 	'Save and leave': ['Save and leave', 'Salvar e sair', 'Guardar y salir'],
 	'Leave without saving': ['Leave without saving', 'Sair sem salvar', 'Salir sin guardar'],
 	'Show assistant': ['Show the assistant', 'Mostrar o assistente', 'Mostrar el asistente'],
-	'Hide assistant': ['Hide the assistant', 'Esconder o assistente', 'Ocultar el asistente'],
 	'apps.settings.help': ['Changes are saved as you type.', 'As mudanças são salvas enquanto você digita.', 'Los cambios se guardan mientras escribes.'],
 	'block.button': ['Runs a workflow when pressed.', 'Executa um fluxo ao ser pressionado.', 'Ejecuta un flujo al pulsarlo.'],
 	'block.chart': ['Lines, areas, bars or a pie from a table.', 'Linhas, áreas, barras ou pizza a partir de uma tabela.', 'Líneas, áreas, barras o circular a partir de una tabla.'],
