@@ -17,7 +17,8 @@
 		Plus,
 		Plug,
 		Compass,
-		MessagesSquare
+		MessagesSquare,
+		X
 	} from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -196,7 +197,7 @@
 			</div>
 		</div>
 	{:else if step.id === 'dock'}
-		<!-- A screen with the button in its corner and the two choices it opens. -->
+		<!-- A screen with the assistant's panel open over it. -->
 		<div class="relative h-56 w-full overflow-hidden rounded-md border bg-card">
 			<div class="flex h-6 items-center gap-1 border-b px-2">
 				{#each [0, 1, 2] as i (i)}<span class="size-1.5 rounded-full bg-border"></span>{/each}
@@ -208,17 +209,23 @@
 					{#each [0, 1, 2] as i (i)}<div class="h-8 rounded-sm bg-muted/70"></div>{/each}
 				</div>
 			</div>
-			<div class="absolute right-2.5 bottom-14 grid w-40 gap-1 rounded-md border bg-popover p-1 shadow-md">
-				<div class="flex items-center gap-1.5 rounded-sm bg-accent px-2 py-1.5 text-[11px] font-medium">
-					<Sparkles class="size-3 text-agent" />{t('Assistant')}
+			<!-- the panel it opens, over the screen, with the rooms a switch away -->
+			<div class="absolute inset-y-0 right-0 grid w-44 grid-rows-[auto_1fr] border-l bg-popover shadow-xl">
+				<div class="flex items-center gap-1 border-b p-1.5 text-[10px]">
+					<span class="flex items-center gap-1 rounded-sm bg-accent px-1.5 py-1 font-medium"
+						><Sparkles class="size-3 text-agent" />{t('Assistant')}</span
+					>
+					<span class="flex items-center gap-1 px-1.5 py-1 text-muted-foreground"
+						><MessagesSquare class="size-3" />{t('Rooms')}</span
+					>
+					<X class="ml-auto size-3 text-muted-foreground" />
 				</div>
-				<div class="flex items-center gap-1.5 px-2 py-1.5 text-[11px]">
-					<MessagesSquare class="size-3 text-agent" />{t('Rooms')}
+				<div class="grid content-start gap-1.5 p-2" aria-hidden="true">
+					<div class="ml-auto h-4 w-3/4 rounded-md bg-primary/70"></div>
+					<div class="h-2 w-full rounded-sm bg-muted"></div>
+					<div class="h-2 w-5/6 rounded-sm bg-muted"></div>
 				</div>
 			</div>
-			<span class="absolute right-2.5 bottom-2.5 grid size-10 place-items-center rounded-full bg-agent text-background shadow-md">
-				<Sparkles class="size-4" />
-			</span>
 		</div>
 	{:else}
 		<div class="grid w-full place-items-center gap-3 text-center">

@@ -4,7 +4,7 @@ const H = { 'X-Requested-With': 'capivaraflow' };
 const box = (page: Page) => page.getByRole('textbox', { name: 'Ask for a change, a test or an explanation…' });
 /** The panel's X. */
 const closeDock = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true });
-const fab = (page: Page) => page.getByRole('button', { name: 'Assistant and rooms' });
+const fab = (page: Page) => page.getByRole('button', { name: 'Open the assistant' });
 
 // The round button is on every screen; it opens the workspace assistant,
 // which talks from the screen it is opened on, and the panel stays open
@@ -35,8 +35,14 @@ test('the assistant opens from any screen and knows the screen', async ({ page }
 		// The turn ends (nothing answers): the panel is free again.
 		await expect(page.getByRole('button', { name: 'Send' }).last()).toBeVisible({ timeout: 15_000 });
 
-		// Another screen: the same conversation, the panel still open.
+		// A click outside closes the panel (on a phone the panel covers the
+		// screen: its X closes it).
+		if (test.info().project.name === 'phone') await closeDock(page).click();
+		else await page.mouse.click(60, 400);
+		await expect(fab(page)).toBeVisible();
 		await page.goto('/data');
+		// Another screen, the same conversation.
+		await openDock(page);
 		await expect(page.getByText('add a chart of orders per day')).toBeVisible();
 		await expect(fab(page)).toHaveCount(0);
 		await closeDock(page).click();
@@ -55,6 +61,8 @@ test('in the editor the dock is the workflow assistant', async ({ page }) => {
 	await page.goto(`/workflow/${id}`);
 	await openDock(page, 'Assistant');
 	// The workflow's own room (a workspace panel offers "Rooms").
+	// The button opens the assistant; the room is a switch at its top.
+	await expect(page.getByRole('radio', { name: 'Assistant' })).toBeChecked();
 	await page.getByRole('radio', { name: 'Room', exact: true }).click();
 	// The panel lies over the editor, which keeps its whole width; Esc closes it.
 	expect(await page.locator('main, .svelte-flow').first().evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(

@@ -1,14 +1,14 @@
 <script lang="ts">
 	// Wraps a screen with the assistant dock: the round button in the corner
-	// (a speed dial: the assistant or the rooms) and the panel it opens. On a
-	// computer the panel slides in over the right of the screen (drag its edge
-	// to resize); on a phone it covers the screen. Esc or its X closes it.
+	// opens the assistant (the rooms are a switch in its header). On a computer
+	// the panel slides in over the right of the screen (drag its edge to
+	// resize); on a phone it covers the screen. Its X, Esc or a click outside
+	// closes it.
 	import type { Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Sparkles, MessagesSquare } from '@lucide/svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { Sparkles } from '@lucide/svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import AgentPanel from '#lib/editor/AgentPanel.svelte';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
@@ -19,7 +19,22 @@
 	// lift: room to leave under the button on a phone, for a bar at the bottom.
 	let { children, lift = '1rem' }: { children: Snippet; lift?: string } = $props();
 	const mobile = new IsMobile();
-	let menuOpen = $state(false);
+	let panel = $state<HTMLElement>();
+
+	// A click outside the panel closes it, and still does what it was for (a
+	// link, a button). Menus and dialogs opened from the panel live outside the
+	// app's root (portals): clicks there are the panel's own.
+	$effect(() => {
+		if (!dock.open || mobile.current) return;
+		const outside = (e: PointerEvent) => {
+			const target = e.target as Element | null;
+			const root = document.body.firstElementChild;
+			if (!target || !panel || panel.contains(target) || !root?.contains(target)) return;
+			dock.hide();
+		};
+		document.addEventListener('pointerdown', outside, true);
+		return () => document.removeEventListener('pointerdown', outside, true);
+	});
 
 	$effect(() => {
 		if (session.loaded && session.wsId) dock.connect(session.wsId);
@@ -58,6 +73,7 @@
 		aria-modal="false"
 		aria-label={t(dock.view === 'assistant' ? 'Assistant' : dock.workflowId ? 'Room' : 'Rooms')}
 		tabindex="-1"
+		bind:this={panel}
 		{@attach (el) => el.focus({ preventScroll: true })}
 		onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && dock.hide()}
 		transition:fly={mobile.current
@@ -97,45 +113,24 @@
 		style:bottom={mobile.current ? `calc(${lift} + env(safe-area-inset-bottom))` : undefined}
 		data-tour="dock"
 	>
-		<DropdownMenu.Root bind:open={menuOpen}>
-			<Tip text={t('dock.open')} side="left">
-				{#snippet trigger(tip)}
-					<DropdownMenu.Trigger
-						{...tip}
-						class="relative grid size-14 place-items-center rounded-full bg-agent text-background shadow-lg ring-4 ring-background transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agent motion-reduce:transition-none"
-						aria-label={t('dock.open')}
-					>
-						<Sparkles class="size-6" />
-						{#if dock.busy}
-							<span
-								class="agent-breathe absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-agent bg-background"
-								aria-label={t('Working')}
-							></span>
-						{/if}
-					</DropdownMenu.Trigger>
-				{/snippet}
-			</Tip>
-			<DropdownMenu.Content side="top" align="end" sideOffset={10} class="w-64">
-				<DropdownMenu.Item onclick={() => dock.show('assistant')} class="items-start gap-3 py-2">
-					<Sparkles class="mt-0.5 size-4 text-agent" />
-					<span class="grid gap-0.5">
-						<span class="font-medium">{t('Assistant')}</span>
-						<span class="text-xs text-pretty text-muted-foreground"
-							>{t(dock.workflowId ? 'dock.assistant.workflow' : 'dock.assistant.d')}</span
-						>
-					</span>
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => dock.show('room')} class="items-start gap-3 py-2">
-					<MessagesSquare class="mt-0.5 size-4 text-agent" />
-					<span class="grid gap-0.5">
-						<span class="font-medium">{t(dock.workflowId ? 'Room' : 'Rooms')}</span>
-						<span class="text-xs text-pretty text-muted-foreground"
-							>{t(dock.workflowId ? 'dock.room.workflow' : 'dock.rooms.d')}</span
-						>
-					</span>
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+		<Tip text={t('dock.open')} side="left">
+			{#snippet trigger(tip)}
+				<button
+					{...tip}
+					class="relative grid size-14 place-items-center rounded-full bg-agent text-background shadow-lg ring-4 ring-background transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agent motion-reduce:transition-none"
+					aria-label={t('dock.open')}
+					onclick={() => dock.show('assistant')}
+				>
+					<Sparkles class="size-6" />
+					{#if dock.busy}
+						<span
+							class="agent-breathe absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-agent bg-background"
+							aria-label={t('Working')}
+						></span>
+					{/if}
+				</button>
+			{/snippet}
+		</Tip>
 	</div>
 {/if}
 
