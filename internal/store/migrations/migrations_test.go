@@ -114,9 +114,9 @@ func TestCreateTablesIsAllOrNothing(t *testing.T) {
 		t.Fatalf("a failed migration left %v", got)
 	}
 	// An index that cannot be made fails the migration too.
-	up, down := createTables(table{model: (*first)(nil), indexes: []index{{name: "idx_first", columns: []string{"missing_column"}}}})
+	up, down := createTables(table{model: (*first)(nil), indexes: []index{{name: "idx_first", columns: []string{"id"}}, {name: "idx_first", columns: []string{"id"}}}})
 	if err := up(ctx, db); err == nil {
-		t.Fatal("an index on a missing column should fail")
+		t.Fatal("two indexes with one name should fail")
 	}
 	if got := tables(t, db); len(got) != 0 {
 		t.Fatalf("a failed migration left %v", got)
