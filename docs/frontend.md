@@ -27,7 +27,7 @@ src/
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
     Logo.svelte            the brand mark: a flat 2D capybara head on a graphite tile
-    AuthShell.svelte       login/setup frame with the welcome picture (lib/assets/welcome.webp)
+    AuthShell.svelte       login/setup frame; the mascot waves from a night-blue panel
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
                            button and kept per browser; only the width animates, icons keep a
@@ -308,17 +308,16 @@ green (a design choice): green only ever means "it worked" (`--success`).
   `--layer-flow` (automations, orange), `--layer-data` (rose), `--layer-apps` (violet),
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
-- the logo is a flat 2D capybara head in profile, caramel on graphite, an
-  illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`
-  on the dark theme; on the light theme `logo-light.png`, the same capybara with the
-  graphite badge cut away, so it is not a black square).
-  `static/favicon.svg`, `lib/assets/favicon.svg`, the PNG icons (`icon-192`, `icon-512`,
-  `apple-touch-icon`) and `docs/images/logo.png` are the same picture in other sizes;
-- the art is made as pictures, never redrawn as SVG: the sign-in panel shows a low-poly
-  capybara on a lily pad under the moon (`lib/assets/welcome.webp`), and
-  `lib/components/Mascot.svelte` shows the capybara mascot on a transparent background in a
-  pose (`neutral`, `thinking` in the empty assistant chat, `oops` on the error page,
-  `sleeping` when there are no rooms, `waving` above the sign-in form on narrow screens);
+- **one capybara everywhere**: the mascot of [`brand/`](../brand/README.md), a caramel
+  sticker with a dark outline. Its head in profile is the mark: `routes/Logo.svelte`
+  (`lib/assets/logo.png`, the same on both themes), `static/favicon.svg`,
+  `lib/assets/favicon.svg`, the app icons (`icon-192`, `icon-512`, `apple-touch-icon`, the
+  mark on graphite) and `docs/images/logo.png`. `lib/components/Mascot.svelte` shows a pose
+  on a transparent background (`neutral`, `thinking` in the empty assistant chat, `oops`
+  on the error page, `sleeping` when there are no rooms, `waving` on the sign-in panel
+  and above the form on narrow screens);
+- every one of those files is made by `brand/tools/build.py` from the masters in
+  `brand/mascot`, never edited by hand, and the art is never redrawn as SVG;
 - type: IBM Plex Sans for the interface (`font-sans`, `font-display` for headings) and
   JetBrains Mono for code only;
 - radii follow hierarchy: `--radius` for modules (steps, inputs, buttons) and

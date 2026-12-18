@@ -27,21 +27,26 @@ for (const mode of ['light', 'dark'] as const) {
 	});
 }
 
-// v0.1.40: the light theme showed the logo on its dark badge.
-test('the logo follows the theme', async ({ page }) => {
-	const badge = page.getByRole('banner').locator('img[src*="logo."]');
-	const cutout = page.getByRole('banner').locator('img[src*="logo-light"]');
-	await theme(page, 'light');
-	await page.goto('/');
-	await expect(cutout).toBeVisible();
-	await expect(badge).toBeHidden();
-});
-
-test('the logo keeps its badge on the dark theme', async ({ page }) => {
-	const badge = page.getByRole('banner').locator('img[src*="logo."]');
-	const cutout = page.getByRole('banner').locator('img[src*="logo-light"]');
-	await theme(page, 'dark');
-	await page.goto('/');
-	await expect(badge).toBeVisible();
-	await expect(cutout).toBeHidden();
-});
+// v0.1.40: the light theme showed the logo on its dark badge. Since the mark
+// is the mascot (a sticker with its own outline), one picture serves both
+// themes, and the sign-in panel shows the same capybara.
+for (const mode of ['light', 'dark'] as const) {
+	test(`one logo, shown on the ${mode} theme`, async ({ page }) => {
+		const logo = page.getByRole('banner').locator('img[src*="logo"]');
+		await theme(page, mode);
+		await page.goto('/');
+		await expect(logo).toHaveCount(1);
+		await expect(logo).toBeVisible();
+		// The picture has a transparent corner: no badge behind the capybara.
+		const corner = await logo.evaluate(async (img: HTMLImageElement) => {
+			await img.decode();
+			const c = document.createElement('canvas');
+			c.width = img.naturalWidth;
+			c.height = img.naturalHeight;
+			const g = c.getContext('2d')!;
+			g.drawImage(img, 0, 0);
+			return g.getImageData(1, 1, 1, 1).data[3];
+		});
+		expect(corner).toBe(0);
+	});
+}

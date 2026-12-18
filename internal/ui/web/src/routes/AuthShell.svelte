@@ -2,7 +2,6 @@
 	import Mascot from '#lib/components/Mascot.svelte';
 	import type { Snippet } from 'svelte';
 	import Logo from './Logo.svelte';
-	import welcome from '#lib/assets/welcome.webp';
 	import { t } from '#lib/i18n/index.svelte.js';
 	let { title, body, children }: { title: string; body: string; children: Snippet } = $props();
 </script>
@@ -27,9 +26,13 @@
 			<a href="/legal/privacy" class="underline-offset-4 hover:underline">{t('Privacy and cookies')}</a>
 		</div>
 	</main>
-	<!-- The low-poly capybara on a lily pad under the moon, running a small flow.
-	     The picture fills the panel, the same in light and dark mode. -->
-	<aside class="relative hidden overflow-hidden border-l bg-[#0b1630] lg:block" aria-hidden="true">
-		<img src={welcome} alt="" class="absolute inset-0 size-full object-cover object-[50%_62%]" />
+	<!-- The mascot waves from a night-blue panel, under a soft sky-blue light:
+	     the same capybara as the mark and the assistant, the same in light and
+	     dark mode. -->
+	<aside
+		class="relative hidden place-items-center overflow-hidden border-l bg-[#0b1630] bg-[radial-gradient(ellipse_at_50%_45%,rgb(56_152_255/0.22),transparent_62%)] lg:grid"
+		aria-hidden="true"
+	>
+		<Mascot pose="waving" class="w-[min(58%,26rem)] drop-shadow-[0_24px_40px_rgb(0_0_0/0.35)]" />
 	</aside>
 </div>
