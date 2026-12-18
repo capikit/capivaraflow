@@ -244,6 +244,13 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	if a.eng != nil && a.eng.Draining() {
 		return domain.ErrUnavailable
 	}
+	// A provider that no longer exists is refused here, before the message
+	// is kept and the turn starts: the person gets the answer at once.
+	if opts.ProviderID != "" && a.llm != nil {
+		if _, _, err := a.llm.Get(context.Background(), wf.WorkspaceID, opts.ProviderID); errors.Is(err, llm.ErrProviderNotFound) {
+			return domain.Invalid("providerId", "the chosen AI provider no longer exists: pick another one in the model menu")
+		}
+	}
 	a.mu.Lock()
 	if _, busy := a.runs[conv.ID]; busy {
 		a.mu.Unlock()

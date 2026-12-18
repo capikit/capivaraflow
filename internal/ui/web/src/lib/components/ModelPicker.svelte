@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { providersLink } from '#lib/settings-links.js';
 	// One window chooses a model: every provider of the workspace with its
 	// models, and a search across all of them. The assistant's model menu and
 	// the agents of a room use it.
@@ -87,7 +88,7 @@
 	</Command.List>
 	<div class="flex items-center justify-between gap-3 border-t px-3 py-2 text-[12.5px]">
 		<span class="text-pretty text-muted-foreground">{t('models.more')}</span>
-		<a href="/settings" class="shrink-0 font-medium underline underline-offset-2">
+		<a href={providersLink} class="shrink-0 font-medium underline underline-offset-2">
 			{t('Settings')} → {t('AI providers')}
 		</a>
 	</div>

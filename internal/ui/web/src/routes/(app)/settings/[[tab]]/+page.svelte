@@ -49,7 +49,7 @@
 	// server's administrators) its accounts and the server itself. The tab is
 	// the path (/settings/workspace); /settings is my account. Older links
 	// (?tab=, or a # naming a section) still land on the right tab.
-	const anchors: Record<string, string> = { profile: 'account', invites: 'users', updates: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server' };
+	const anchors: Record<string, string> = { profile: 'account', providers: 'workspace', invites: 'users', updates: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server' };
 	const tabs = $derived([
 		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
 		{ id: 'workspace', label: 'Workspace', icon: Building2 },
@@ -82,6 +82,10 @@
 
 	let prov = $state({ kind: 'anthropic', name: '', apiKey: '', baseUrl: '', defaultModel: '' });
 	let showProv = $state(false);
+	// Sent here to add one (#providers) with none yet: the form is open already.
+	$effect(() => {
+		if (page.url.hash === '#providers' && !session.providers.length && can('workspace')) showProv = true;
+	});
 	let mem = $state({ email: '', role: 'editor' as Role });
 	let keyName = $state('');
 	let keyAccess = $state<'api' | 'mcp' | 'both'>('api');
@@ -601,7 +605,7 @@
 				{@render section(t('API keys'), t('apikeys.body'), keysList)}
 			</Tabs.Content>
 			<Tabs.Content value="workspace" class="mt-8">
-				{@render section(t('AI providers'), t('providers.body'), providers)}
+				{@render section(t('AI providers'), t('providers.body'), providers, 'providers')}
 				{@render section(t('Members'), t('members.body'), membersList)}
 			</Tabs.Content>
 			{#if session.user?.isAdmin}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { providersLink } from '#lib/settings-links.js';
 	import Mascot from '#lib/components/Mascot.svelte';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -13,6 +14,7 @@
 		MoreHorizontal,
 		Trash2,
 		Settings2,
+		Plug,
 		Brain,
 		BookOpenText,
 		FlaskConical,
@@ -68,6 +70,18 @@
 
 	const modes: AgentMode[] = ['plan', 'ask', 'auto'];
 	const modeIcons = { plan: ListChecks, ask: MessageCircleQuestion, auto: Zap };
+	// Where to get an AI, for someone who has none yet.
+	const providerHelp = [
+		{ kind: 'anthropic', name: 'Claude', note: 'agent.setup.anthropic' },
+		{ kind: 'openai', name: 'OpenAI', note: 'agent.setup.openai' },
+		{ kind: 'nvidia', name: 'NVIDIA', note: 'agent.setup.nvidia' },
+		{ kind: 'ollama', name: 'Ollama', note: 'agent.setup.ollama' }
+	];
+	// A provider this browser remembers but the workspace does not have (one
+	// deleted, or saved for another server) is forgotten: the default answers.
+	$effect(() => {
+		if (session.loaded) ed.dropMissingProviders(session.providers.map((p) => p.id));
+	});
 	const provider = $derived(
 		session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]
 	);
@@ -675,7 +689,7 @@
 						{/each}
 					{/if}
 					<DropdownMenu.Separator />
-					<DropdownMenu.Item onclick={() => (location.href = '/settings')}>
+					<DropdownMenu.Item onclick={() => (location.href = providersLink)}>
 						<Settings2 class="size-4" />{t('AI providers')}
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
@@ -694,7 +708,37 @@
 				class="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4"
 			>
 				<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
-					{#if !visible.length && !ed.busy}
+					{#if !visible.length && !ed.busy && !session.providers.length}
+						<!-- No AI yet: say what a provider is and where to get one; the
+						     box below stays shut until there is one to answer. -->
+						<div class="mt-2 grid justify-items-center gap-3">
+							<Mascot pose="thinking" class="w-16" />
+							<div class="w-full rounded-lg border bg-muted/40 p-3 text-[12.5px]">
+								<div class="flex items-center gap-1.5 font-medium">
+									<Plug class="size-3.5 text-agent" />{t('agent.setup.title')}
+								</div>
+								<p class="mt-1 text-pretty text-muted-foreground">{t('agent.setup.what')}</p>
+								<p class="mt-2.5 font-medium">{t('agent.setup.where')}</p>
+								<ul class="mt-1 grid gap-1 text-muted-foreground">
+									{#each providerHelp as h (h.kind)}
+										<li class="flex items-start gap-2">
+											<ProviderIcon kind={h.kind} class="mt-0.5 size-3.5 shrink-0" />
+											<span class="text-pretty"
+												><span class="font-medium text-foreground">{h.name}</span>: {t(h.note)}</span
+											>
+										</li>
+									{/each}
+								</ul>
+								{#if can('workspace')}
+									<Button size="sm" class="mt-3" href={providersLink}>
+										<Plug data-icon="inline-start" />{t('Connect an AI provider')}
+									</Button>
+								{:else}
+									<p class="mt-2.5 text-pretty">{t('welcome.agent.missing.member')}</p>
+								{/if}
+							</div>
+						</div>
+					{:else if !visible.length && !ed.busy}
 						<div class="mt-6 grid justify-items-center gap-3">
 							<Mascot pose="thinking" class="w-24" />
 							<p class="text-center text-[13px] text-balance text-muted-foreground">
@@ -769,22 +813,14 @@
 
 		{#if editable}
 			<div class="shrink-0 p-3 pt-0">
-				{#if !session.providers.length}
-					<div class="mb-2 rounded-lg border bg-muted/40 p-3 text-[12.5px]">
-						<div class="font-medium">{t('No AI provider configured')}</div>
-						<div class="mt-0.5 text-muted-foreground">{t('provider.missing.body')}</div>
-						<a href="/settings" class="mt-2 inline-block font-medium underline underline-offset-2">
-							{t('Open settings')}
-						</a>
-					</div>
-				{/if}
 				<div class="rounded-xl border bg-background transition-colors focus-within:border-agent/60">
 					<textarea
 						bind:value={text}
 						onkeydown={onKey}
+						disabled={!session.providers.length}
 						rows="3"
 						class="block max-h-48 min-h-[72px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 text-[13.5px] placeholder:text-muted-foreground focus:ring-0"
-						placeholder={t('chat.placeholder')}
+						placeholder={t(session.providers.length ? 'chat.placeholder' : 'agent.setup.placeholder')}
 						aria-label={t('chat.placeholder')}></textarea>
 					<div class="flex items-center justify-end px-2 pb-2">
 						{#if ed.busy}
@@ -819,7 +855,7 @@
 						class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
 						aria-label={t('Model')}
 						onclick={() =>
-							session.providers.length ? openModels() : (location.href = '/settings')}
+							session.providers.length ? openModels() : (location.href = providersLink)}
 					>
 						{#if provider}<ProviderIcon kind={provider.kind} class="size-3.5" />{/if}
 						<span class="min-w-0 truncate font-medium text-foreground/80">

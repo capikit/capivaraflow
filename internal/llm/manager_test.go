@@ -35,3 +35,12 @@ func TestGetByName(t *testing.T) {
 		t.Fatal("an unknown provider was found")
 	}
 }
+
+// A provider the workspace does not have is ErrProviderNotFound, so callers
+// can tell it from a provider that exists but fails.
+func TestGetUnknownProvider(t *testing.T) {
+	m := NewManager(providerStore{{ID: "p1", Kind: "ollama", Name: "NVIDIA", BaseURL: "http://localhost:1"}}, nil, EnvConfig{})
+	if _, _, err := m.Get(context.Background(), "ws", "gone"); !errors.Is(err, ErrProviderNotFound) {
+		t.Fatalf("err = %v, want ErrProviderNotFound", err)
+	}
+}

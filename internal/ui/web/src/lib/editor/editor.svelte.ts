@@ -492,6 +492,11 @@ export class Editor {
 		this.agentError = '';
 		this.agentWhy = '';
 		localStorage.setItem('capivaraflow.mode', this.mode);
+		this.dropMissingProviders(session.providers.map((p) => p.id));
+		// Busy before the request: a turn that fails at once can publish
+		// agent.finished before this answer arrives, and setting busy after
+		// it would leave the panel working forever.
+		this.busy = true;
 		try {
 			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
 				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,
@@ -502,14 +507,45 @@ export class Editor {
 				if (i >= 0) this.messages = this.messages.slice(0, i);
 			}
 			this.addMessage(normalize(msg));
-			this.busy = true;
 		} catch (e) {
+			this.busy = false;
 			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
 		}
 	}
 
-	stopAgent() {
-		return api.post(this.path('/conversation/stop'));
+	/** Stops the turn. When the server has no turn running (it ended while
+	 *  this page missed the news), no "finished" event will come: the page
+	 *  asks the server whether it is still busy instead of waiting. */
+	async stopAgent() {
+		await api.post(this.path('/conversation/stop')).catch(() => {});
+		await new Promise((r) => setTimeout(r, 1200));
+		if (!this.busy) return;
+		const res = await api.get<{ busy: boolean }>(this.path('/conversation')).catch(() => null);
+		if (res && !res.busy) {
+			this.busy = false;
+			this.streamText = '';
+			this.thinking = '';
+			this.tools = [];
+		}
+	}
+
+	/** Forgets a remembered provider (or subagent provider) the workspace no
+	 *  longer has, e.g. one saved by this browser for another server: the
+	 *  workspace's default is used instead. */
+	dropMissingProviders(ids: string[]) {
+		if (this.providerId && !ids.includes(this.providerId)) {
+			this.providerId = '';
+			this.model = '';
+			localStorage.removeItem('capivaraflow.provider');
+			localStorage.removeItem('capivaraflow.model');
+		}
+		const subs = Object.fromEntries(
+			Object.entries(this.subagentModels).filter(([, v]) => ids.includes(v.providerId))
+		);
+		if (Object.keys(subs).length !== Object.keys(this.subagentModels).length) {
+			this.subagentModels = subs;
+			localStorage.setItem('capivaraflow.subagents', JSON.stringify(subs));
+		}
 	}
 
 	async loadContext() {
@@ -525,13 +561,16 @@ export class Editor {
 	async compact(focus = '') {
 		this.agentError = '';
 		this.agentWhy = '';
+		// Busy first, for the same reason as in send.
+		this.busy = true;
+		this.compacting = true;
 		try {
 			await api.post(this.path('/conversation/compact'), {
 				focus, providerId: this.providerId, model: this.model, effort: this.effort
 			});
-			this.busy = true;
-			this.compacting = true;
 		} catch (e) {
+			this.busy = false;
+			this.compacting = false;
 			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
 		}
 	}
