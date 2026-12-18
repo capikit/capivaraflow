@@ -3,7 +3,8 @@
 # Pushes to main that touch only documentation skip it.
 #
 # Kept fast by three caches: Go's build and test cache (saved on main after
-# every run, so only what changed is compiled and tested again), the Go
+# every run, trimmed to what that run used, so only what changed is compiled
+# and tested again), the Go
 # modules, and the built web interface (rebuilt only when its sources change).
 name: CI
 
@@ -74,6 +75,16 @@ jobs:
         run: sh -n deploy/install.sh && shellcheck -S warning deploy/install.sh
       - name: Build the release binaries (Linux amd64, arm64)
         run: make release VERSION=ci-${{ github.sha }}
+      # Go marks a cache entry as used by touching it (when it is over an hour
+      # old). Entries this run did not touch are from older code: dropping
+      # them keeps the cache to what the current code needs, instead of
+      # growing with every commit (it had reached 4 GB, two minutes to restore).
+      - name: Trim the Go build cache
+        if: github.ref == 'refs/heads/main'
+        run: |
+          du -sh ~/.cache/go-build
+          find ~/.cache/go-build -type f -mmin +90 -delete
+          du -sh ~/.cache/go-build
       - name: Save the Go caches
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
