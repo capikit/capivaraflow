@@ -279,7 +279,9 @@ green (a design choice): green only ever means "it worked" (`--success`).
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
 - the logo is a flat 2D capybara head in profile, caramel on graphite, an
-  illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`).
+  illustration kept as a picture (`routes/Logo.svelte` shows `lib/assets/logo.png`
+  on the dark theme; on the light theme `logo-light.png`, the same capybara with the
+  graphite badge cut away, so it is not a black square).
   `static/favicon.svg`, `lib/assets/favicon.svg`, the PNG icons (`icon-192`, `icon-512`,
   `apple-touch-icon`) and `docs/images/logo.png` are the same picture in other sizes;
 - the art is made as pictures, never redrawn as SVG: the sign-in panel shows a low-poly
