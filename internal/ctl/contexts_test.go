@@ -183,6 +183,8 @@ type fakeServer struct {
 	draining   bool
 	drainPolls int
 	pending    string
+	refuseCut  bool // POST /restart/now answers 409
+	slowCut    bool // POST /restart/now is accepted, but the server keeps draining
 }
 
 func newFakeServer(t *testing.T, version string) *fakeServer {
@@ -214,12 +216,14 @@ func newFakeServer(t *testing.T, version string) *fakeServer {
 			}
 			send(map[string]any{"status": "draining", "running": 1, "answering": 1, "until": time.Now().Add(time.Minute)})
 		case "POST /api/v1/restart/now":
-			if !f.draining {
+			if !f.draining || f.refuseCut {
 				w.WriteHeader(http.StatusConflict)
 				send(map[string]any{"error": map[string]any{"code": "conflict", "message": "the server is not restarting"}})
 				return
 			}
-			f.draining, f.version = false, f.pending
+			if !f.slowCut {
+				f.draining, f.version = false, f.pending
+			}
 			w.WriteHeader(http.StatusAccepted)
 			send(map[string]any{"executionsCut": 1, "answersCut": 1})
 		case "POST /api/v1/update":
@@ -416,6 +420,28 @@ func TestUpdateNow(t *testing.T) {
 	out, _, err = run(t, "admin", "update", "--install", "--now")
 	if err != nil || !strings.Contains(out, "Restarting now") || !strings.Contains(out, "The server runs v1.3.0") {
 		t.Fatalf("admin update --install --now: %v\n%s", err, out)
+	}
+	// The server refuses to cut, or does not come back in time.
+	srv.mu.Lock()
+	srv.draining, srv.refuseCut = true, true
+	srv.mu.Unlock()
+	if _, _, err := run(t, "update", "--now"); err == nil || !strings.Contains(err.Error(), "not restarting") {
+		t.Fatalf("refused: %v", err)
+	}
+	srv.mu.Lock()
+	srv.version, srv.drain, srv.refuseCut = "v1.1.0", true, true
+	srv.mu.Unlock()
+	if _, _, err := run(t, "update", "v1.2.0", "--yes", "--now"); err == nil {
+		t.Fatal("update --now went on after the cut was refused")
+	}
+	srv.mu.Lock()
+	srv.refuseCut, srv.slowCut = false, true
+	srv.mu.Unlock()
+	if _, _, err := run(t, "update", "--now", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in 1s") {
+		t.Fatalf("never back: %v", err)
+	}
+	if h := (serverHealth{Running: 2, Answering: 3}).waiting(); !strings.Contains(h, "2 executions and 3 assistant answers") {
+		t.Errorf("waiting: %q", h)
 	}
 	if h := (serverHealth{Status: "draining"}).waiting(); h != "the server is restarting" {
 		t.Errorf("waiting with nothing named: %q", h)

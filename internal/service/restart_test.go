@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -21,6 +22,8 @@ type fakeMachine struct {
 	stopped  []int
 	restartE error
 	dead     bool // never comes back after the restart
+	stuck    bool // the restart changes nothing
+	stopE    error
 }
 
 func (m *fakeMachine) install(t *testing.T) *httptest.Server {
@@ -47,6 +50,8 @@ func (m *fakeMachine) install(t *testing.T) *httptest.Server {
 			return m.pid, nil
 		case args[0] == "show" && args[2] == "ActiveState":
 			return m.state, nil
+		case args[0] == "restart" && m.stuck:
+			return "", nil
 		case args[0] == "restart":
 			// The server drains: it keeps answering, now as "draining".
 			m.state, m.status = "deactivating", "draining"
@@ -61,6 +66,9 @@ func (m *fakeMachine) install(t *testing.T) *httptest.Server {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.stopped = append(m.stopped, pid)
+		if m.stopE != nil {
+			return m.stopE
+		}
 		// The second request ends the wait: a new process answers.
 		m.pid, m.state, m.status = "200", "active", "ok"
 		return nil
@@ -105,6 +113,24 @@ func TestRestartNow(t *testing.T) {
 	srv = m.install(t)
 	if err := RestartNow(context.Background(), srv.URL, 10*time.Millisecond, &out); err == nil || !strings.Contains(err.Error(), "did not answer") {
 		t.Errorf("err = %v, want: did not answer", err)
+	}
+	// The old process cannot be stopped; the caller gives up waiting.
+	m = &fakeMachine{pid: "100", state: "active", status: "ok", stopE: syscall.EPERM}
+	srv = m.install(t)
+	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err == nil || !strings.Contains(err.Error(), "pid 100") {
+		t.Errorf("err = %v, want the stop's", err)
+	}
+	m = &fakeMachine{pid: "100", state: "active", status: "ok", stuck: true}
+	srv = m.install(t)
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer stop()
+	if err := RestartNow(ctx, srv.URL, time.Minute, &out); err == nil {
+		t.Error("no error when the caller gave up")
+	}
+	garbled := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("not json")) }))
+	defer garbled.Close()
+	if HealthStatus(context.Background(), garbled.URL) != "" {
+		t.Error("a status from an answer that is not JSON")
 	}
 	systemdRun = func() bool { return false }
 	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err != ErrNoSystemd {
