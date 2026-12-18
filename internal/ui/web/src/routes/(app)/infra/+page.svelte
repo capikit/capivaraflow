@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import {
@@ -96,6 +97,7 @@
 			fail(e);
 		}
 	}
+	onAssistantChange(load);
 	onMount(() => {
 		load();
 		Promise.all([api.get<ProjectSummary[]>(wsPath('/projects')), api.get<App[]>(wsPath('/apps'))])

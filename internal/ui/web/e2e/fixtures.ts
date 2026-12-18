@@ -40,3 +40,10 @@ export async function noSidewaysScroll(page: Page) {
 
 export const test = base;
 export { expect };
+
+/** Opens the assistant dock from its round button: the assistant, or the
+ *  rooms ("Room" in a workflow's editor). */
+export async function openDock(page: Page, view: 'Assistant' | 'Rooms' | 'Room' = 'Assistant') {
+	await page.getByRole('button', { name: 'Assistant and rooms' }).click();
+	await page.getByRole('menuitem', { name: new RegExp(`^${view}\\b`) }).click();
+}

@@ -55,6 +55,9 @@ type Options struct {
 	Effort string `json:"effort,omitempty"`
 	// Subagents picks the model of each subagent role; empty uses the assistant's.
 	Subagents map[string]SubagentModel `json:"subagents,omitempty"`
+	// Page is the screen the person talks from, for the workspace assistant
+	// (no workflow open): what "this app" or "this table" means.
+	Page *Page `json:"page,omitempty"`
 
 	// Set by the server for a room's task, never read from a request.
 	// Topic receives the turn's agent.* events instead of the workflow's
@@ -65,6 +68,15 @@ type Options struct {
 	Topic     string      `json:"-"`
 	ApproveBy string      `json:"-"`
 	OnDone    func(error) `json:"-"`
+}
+
+// Page is where the person is in the panel: a kind (app, table, infra,
+// workflows…), the id and name of what is open, and the address.
+type Page struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+	Path string `json:"path,omitempty"`
 }
 
 // SubagentModel is the provider and model chosen for a subagent role.
@@ -209,7 +221,7 @@ func (a *Agent) SendFrom(user domain.User, wf domain.Workflow, conv domain.Conve
 		// tries to name it from what they asked so far (a first "hi" says
 		// nothing yet; the next message may).
 		var asked []string
-		if replaceFrom == "" && Unnamed(wf.Name) {
+		if replaceFrom == "" && wf.ID != "" && Unnamed(wf.Name) {
 			if before, err := a.store.Messages(r.ctx, conv.ID); err == nil {
 				asked = userTexts(before)
 			}
@@ -261,6 +273,9 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 	a.mu.Unlock()
 
 	topic := eventbus.WorkflowTopic(wf.ID)
+	if wf.ID == "" {
+		topic = eventbus.ConversationTopic(conv.ID)
+	}
 	if opts.Topic != "" {
 		topic = opts.Topic
 	}
@@ -281,7 +296,7 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		defer a.finishRun(conv.ID)
 		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
 		err := work(r)
-		if err == nil && len(r.asked) > 0 {
+		if err == nil && len(r.asked) > 0 && r.wfID != "" {
 			// Now the steps exist: a workflow still unnamed tries again.
 			go r.nameWorkflow(r.asked, true)
 		}
@@ -347,7 +362,7 @@ func (a *Agent) Resolve(workspaceID, id string, ans Answer) error {
 		return domain.ErrNotFound
 	}
 	if it.approveBy != "" && !ans.Admin && ans.UserID != it.approveBy {
-		return fmt.Errorf("%w: only the room's creator or a workspace administrator may answer this", domain.ErrForbidden)
+		return fmt.Errorf("%w: only the person who asked or a workspace administrator may answer this", domain.ErrForbidden)
 	}
 	select {
 	case it.ch <- ans:
@@ -391,11 +406,17 @@ func (r *run) ask(kind string, payload map[string]any) (Answer, error) {
 	payload["id"] = id
 	payload["kind"] = kind
 	payload["conversationId"] = r.conv.ID
-	if r.opts.ApproveBy != "" {
-		payload["onlyBy"] = r.opts.ApproveBy
+	// A room's task is answered by the room's creator; the workspace
+	// assistant's conversation is the person's own, so are its questions.
+	approveBy := r.opts.ApproveBy
+	if approveBy == "" && r.wfID == "" {
+		approveBy = r.user.ID
+	}
+	if approveBy != "" {
+		payload["onlyBy"] = approveBy
 	}
 	it := &interaction{id: id, workflowID: r.wfID, workspaceID: r.wsID, convID: r.conv.ID, payload: payload, ch: make(chan Answer, 1),
-		approveBy: r.opts.ApproveBy, room: r.opts.Topic != ""}
+		approveBy: approveBy, room: r.opts.Topic != ""}
 	r.a.mu.Lock()
 	r.a.asks[id] = it
 	r.a.mu.Unlock()
@@ -441,6 +462,9 @@ func (r *run) history() ([]llm.Message, error) {
 }
 
 func (r *run) contextNote() string {
+	if r.wfID == "" {
+		return r.workspaceNote()
+	}
 	wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID)
 	if err != nil {
 		return ""
@@ -500,7 +524,7 @@ func (r *run) loop() error {
 		return r.external(ext, info, model)
 	}
 	tools := r.tools()
-	system, maxIts := systemPrompt, r.a.maxIts
+	system, maxIts := r.system(), r.a.maxIts
 	if r.sub != nil {
 		system, maxIts = r.sub.role.system(), 25
 	}

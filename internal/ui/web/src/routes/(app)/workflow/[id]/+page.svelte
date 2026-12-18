@@ -29,7 +29,6 @@
 	} from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Resizable from '#lib/components/ui/resizable/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
@@ -42,7 +41,7 @@
 	import { Editor } from '#lib/editor/editor.svelte.js';
 	import { setEditorUI } from '#lib/editor/context.js';
 	import Canvas from '#lib/editor/Canvas.svelte';
-	import AgentPanel from '#lib/editor/AgentPanel.svelte';
+	import { dock } from '#lib/assistant/dock.svelte.js';
 	import NodePalette from '#lib/editor/NodePalette.svelte';
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
@@ -56,10 +55,10 @@
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
-	// readable list (the default), the canvas, or the assistant; a step's
-	// settings open over the whole screen.
+	// readable list (the default) or the canvas; a step's settings open over
+	// the whole screen. The assistant is the dock's button, as everywhere.
 	const mobile = new IsMobile();
-	type MobileView = 'steps' | 'canvas' | 'assistant';
+	type MobileView = 'steps' | 'canvas';
 	let mobileView = $state<MobileView>('steps');
 	function showMobile(v: MobileView) {
 		mobileView = v;
@@ -79,30 +78,12 @@
 	} = {};
 	let heroText = $state('');
 	let canvas: Canvas | undefined = $state();
-	let panel: AgentPanel | undefined = $state();
 	let inspector: NodeInspector | undefined = $state();
-	// The assistant's pane can be folded away to give the canvas the whole width.
-	let assistantPane: ReturnType<typeof Resizable.Pane> | undefined = $state();
-	let assistantHidden = $state(false);
-	// Opened or closed by a button, the assistant glides; while it does, the
-	// panes ease their width (dragging the divider stays direct).
-	let gliding = $state(false);
-	let glideTimer: ReturnType<typeof setTimeout> | undefined;
-	// The panel keeps its full width for the whole move (the pane clips it),
-	// so its text is laid out once and only uncovered, never re-wrapped.
-	let assistantBox: HTMLElement | undefined = $state();
-	let assistantWidth = $state(0);
-	function glideAssistant(open: boolean) {
-		const pane = assistantBox?.parentElement;
-		const now = pane?.getBoundingClientRect().width ?? 0;
-		if (!open && now > 0) assistantWidth = now;
-		// opened for the first time here: the width the group gives it by default
-		if (open && !assistantWidth) assistantWidth = (pane?.parentElement?.getBoundingClientRect().width ?? 0) * 0.28;
-		gliding = true;
-		clearTimeout(glideTimer);
-		glideTimer = setTimeout(() => (gliding = false), 520);
-		if (open) assistantPane?.expand();
-		else assistantPane?.collapse();
+	// The dock shows this workflow's conversation while the editor is open.
+	onDestroy(dock.useEditor(ed.chat, ed.id));
+	function ask(text: string) {
+		dock.show('assistant');
+		ed.chat.send(text);
 	}
 	// Where the workflow lives, for the breadcrumb.
 	let where = $state<{
@@ -140,7 +121,7 @@
 			const initial = sessionStorage.getItem(key);
 			if (initial) {
 				sessionStorage.removeItem(key);
-				if (session.providers.length) ed.send(initial);
+				if (session.providers.length) ask(initial);
 				else heroText = initial;
 			}
 		} catch (e: any) {
@@ -195,7 +176,7 @@
 		const v = heroText.trim();
 		if (!v) return;
 		heroText = '';
-		ed.send(v);
+		ask(v);
 	}
 
 	function onKey(e: KeyboardEvent) {
@@ -243,30 +224,10 @@
 		<Canvas bind:this={canvas} />
 	</SvelteFlowProvider>
 
-	{#snippet showAssistant()}
-		{#if assistantHidden && !mobile.current}
-			<span in:show={{ delay: 240 }} class="inline-flex">
-			<Tip text={t('Show assistant')}>
-				{#snippet trigger(tip)}<Button
-						{...tip}
-						variant="outline"
-						size="sm"
-						class="bg-card"
-						onclick={() => glideAssistant(true)}
-						aria-label={t('Show assistant')}
-					>
-						<Sparkles data-icon="inline-start" class="text-agent" />{t('Assistant')}{#if ed.busy}<span
-								class="agent-breathe size-2 rounded-full bg-agent"
-							></span>{/if}
-					</Button>{/snippet}
-			</Tip>
-			</span>
-		{/if}
-	{/snippet}
 	<!-- the assistant at work: the flow stays in view, only editing waits. It sits
 	     in the row of canvas buttons, after them, so it never covers one. -->
 	{#snippet working()}
-		{#if ed.busy}
+		{#if ed.chat.busy}
 			<div
 				class="pointer-events-none flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-[12.5px] text-agent-foreground shadow-sm"
 				role="status"
@@ -279,10 +240,10 @@
 		{/if}
 	{/snippet}
 	{#if empty}
-		<div class="absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">{@render showAssistant()}{@render working()}</div>
+		<div class="absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">{@render working()}</div>
 	{:else}
 		<div class="absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
-			{@render showAssistant()}
+			
 			<Tip text={t('Fit view')}>
 				{#snippet trigger(tip)}<Button
 						variant="outline"
@@ -325,7 +286,7 @@
 
 	<!-- empty canvas: the prompt is the starting point -->
 
-	{#if empty && editable && !ed.busy}
+	{#if empty && editable && !ed.chat.busy}
 		<div class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
 			<div class="pointer-events-auto w-full max-w-xl">
 					<h2
@@ -589,26 +550,14 @@
 				{#if mobileView === 'steps' && !empty}
 					<div class="absolute inset-0"><StepList {editable} /></div>
 				{/if}
-				<div class="absolute inset-0 bg-background" class:hidden={mobileView !== 'assistant'}>
-					<AgentPanel bind:this={panel} />
-				</div>
 				{#if ed.openNode}
 					<div class="absolute inset-0 z-30 bg-background"><NodeInspector /></div>
 				{/if}
 			</div>
 			<nav
-				class="grid shrink-0 grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)]"
+				class="grid shrink-0 grid-cols-2 border-t bg-card pb-[env(safe-area-inset-bottom)]"
 				aria-label={t('View')}
 			>
-				<button
-					class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-agent-foreground"
-					aria-current={mobileView === 'assistant'}
-					onclick={() => showMobile('assistant')}
-				>
-					<Sparkles class="size-4" />{t('Assistant')}{#if ed.busy}<span
-							class="agent-breathe size-2 rounded-full bg-agent"
-						></span>{/if}
-				</button>
 				<button
 					class="flex items-center justify-center gap-2 py-3 text-sm text-muted-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground"
 					aria-current={mobileView === 'steps'}
@@ -625,35 +574,9 @@
 				</button>
 			</nav>
 		{:else}
-			<Resizable.PaneGroup
-				direction="horizontal"
-				class={gliding ? 'pane-glide min-h-0 flex-1' : 'min-h-0 flex-1'}
-				autoSaveId="capivaraflow.editor.v2"
-			>
-				<Resizable.Pane
-					order={1}
-					defaultSize={28}
-					minSize={20}
-					maxSize={45}
-					collapsible
-					collapsedSize={0}
-					bind:this={assistantPane}
-					onCollapse={() => (assistantHidden = true)}
-					onExpand={() => (assistantHidden = false)}
-				>
-					<div
-						bind:this={assistantBox}
-						class="h-full transition-opacity duration-[380ms] motion-reduce:transition-none {assistantHidden ? 'opacity-0' : 'opacity-100'}"
-						style:width={gliding && assistantWidth ? `${assistantWidth}px` : undefined}
-					>
-						<AgentPanel bind:this={panel} onhide={() => glideAssistant(false)} />
-					</div>
-				</Resizable.Pane>
-				<Resizable.Handle class={assistantHidden ? 'hidden' : ''} />
-				<Resizable.Pane order={2} defaultSize={72} minSize={30} class="relative">
-					{@render stage()}
-				</Resizable.Pane>
-			</Resizable.PaneGroup>
+			<div class="relative min-h-0 flex-1">
+				{@render stage()}
+			</div>
 			<Dialog.Root
 				open={!!ed.openNode}
 				onOpenChange={(o) => {

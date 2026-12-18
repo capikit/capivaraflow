@@ -305,12 +305,13 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/versions/{vid}/restore", s.need(domain.ActEdit, s.restoreVersion))
 					r.Post("/run", s.need(domain.ActEdit, s.runWorkflow))
 					r.Get("/events", s.need(domain.ActView, s.events))
-					r.Get("/conversation", s.need(domain.ActView, s.getConversation))
-					r.Get("/conversation/context", s.need(domain.ActView, s.conversationContext))
-					r.Post("/conversation/messages", s.need(domain.ActEdit, s.sendMessage))
-					r.Post("/conversation/stop", s.need(domain.ActEdit, s.stopAgent))
-					r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation))
-					r.Post("/conversation/compact", s.need(domain.ActEdit, s.compactConversation))
+					s.conversationRoutes(r, s.workflowConversation)
+				})
+				// The workspace assistant: the same assistant from any other
+				// screen, one conversation per person, about no workflow.
+				r.Route("/assistant", func(r chi.Router) {
+					r.Get("/events", s.need(domain.ActView, s.assistantEvents))
+					s.conversationRoutes(r, s.workspaceConversation)
 				})
 				r.Post("/interactions/{iid}", s.need(domain.ActEdit, s.resolveInteraction))
 

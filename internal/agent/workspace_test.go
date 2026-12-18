@@ -1,0 +1,112 @@
+package agent_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+)
+
+// The workspace assistant (opened from any screen but a workflow's editor)
+// talks about no workflow: the workflow's tools are not offered and a call
+// to one fails, the prompt says so, the note names the screen, its events
+// go to the conversation's own topic, and its questions are the person's.
+func TestWorkspaceAssistant(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	conv, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, f.u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, f.u.ID)
+	if err != nil || again.ID != conv.ID || conv.WorkflowID != "" {
+		t.Fatalf("conversation %+v then %+v (%v): want the same one, about no workflow", conv, again, err)
+	}
+	other, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, "someone-else")
+	if err != nil || other.ID == conv.ID {
+		t.Fatalf("another person got conversation %q (%v): each person has their own", other.ID, err)
+	}
+	if wfConv, _ := f.st.ConversationForWorkflow(ctx, *f.wf, f.u.ID); wfConv.ID == conv.ID {
+		t.Fatal("the workflow's conversation is the workspace one")
+	}
+
+	model := &scripted{turns: []llm.Message{
+		{Role: "assistant", Parts: []llm.Part{call("c1", "apply_patch", map[string]any{"ops": []any{map[string]any{"op": "arrange"}}})}},
+		{Role: "assistant", Parts: []llm.Part{call("c2", "ask_user", map[string]any{"questions": []any{map[string]any{"id": "q", "question": "Which?"}}})}},
+	}}
+	events, cancel := f.bus.Subscribe(eventbus.ConversationTopic(conv.ID))
+	defer cancel()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	ws := domain.Workflow{WorkspaceID: f.ws.ID}
+	page := &agent.Page{Kind: "app", ID: "app-1", Name: "Sales\nreport", Path: "/apps/app-1/edit"}
+	if _, err := ag.Send(*f.u, ws, conv, "add a chart", agent.Options{Mode: domain.AgentAuto, Page: page}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The question waits: only its person (or an administrator) answers it.
+	var pending []map[string]any
+	for i := 0; len(pending) == 0; i++ {
+		if i > 200 {
+			t.Fatal("the question never came")
+		}
+		time.Sleep(10 * time.Millisecond)
+		pending = ag.PendingConversation(conv.ID)
+	}
+	id := pending[0]["id"].(string)
+	if err := ag.Resolve(f.ws.ID, id, agent.Answer{Approved: true, UserID: "someone-else"}); err == nil {
+		t.Fatal("another member answered the person's question")
+	}
+	if err := ag.Resolve(f.ws.ID, id, agent.Answer{Approved: true, UserID: f.u.ID, Answers: map[string]any{"q": "this"}}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ag.Busy(conv.ID); i++ {
+		if i > 300 {
+			t.Fatal("agent still busy")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	req := model.seen[0]
+	if !strings.Contains(req.System, "No workflow is open") {
+		t.Error("the prompt does not say that no workflow is open")
+	}
+	for _, tl := range req.Tools {
+		if tl.Name == "apply_patch" || tl.Name == "run_workflow" || tl.Name == "get_workflow" {
+			t.Errorf("tool %s offered without a workflow", tl.Name)
+		}
+	}
+	note := req.Messages[0].Parts[1].Text
+	if !strings.Contains(note, `screen: app "Sales report" (id app-1) at /apps/app-1/edit`) || !strings.Contains(note, "no workflow open") {
+		t.Errorf("context note = %s", note)
+	}
+	msgs, _ := f.st.Messages(ctx, conv.ID)
+	refused := false
+	for _, m := range msgs {
+		if strings.Contains(string(m.Parts), `"apply_patch"`) && strings.Contains(string(m.Parts), `"isError":true`) {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Error("a call to apply_patch was not refused")
+	}
+	got := map[string]bool{}
+	for done := false; !done; {
+		select {
+		case e := <-events:
+			got[e.Type] = true
+		default:
+			done = true
+		}
+	}
+	if !got["agent.started"] || !got["agent.finished"] {
+		t.Errorf("events on the conversation's topic: %v", got)
+	}
+	if wf, _ := f.st.Workflow(ctx, f.ws.ID, f.wf.ID); wf.Name != "Untitled" {
+		t.Errorf("a workflow was renamed: %q", wf.Name)
+	}
+}

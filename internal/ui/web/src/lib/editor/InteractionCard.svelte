@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Interaction } from '#lib/types.js';
-	import { editorUI } from './context';
+	import { getChat } from '#lib/assistant/context.js';
 	import CredentialForm from './CredentialForm.svelte';
 
 	type Answer = { approved: boolean; answers?: Record<string, unknown>; message?: string };
@@ -23,9 +23,9 @@
 		/** who answers it (default: the editor's assistant conversation) */
 		onresolve?: (it: Interaction, answer: Answer) => Promise<void> | void;
 	} = $props();
-	const { ed } = editorUI();
+	const conv = getChat();
 	const resolve = (it: Interaction, answer: Answer) =>
-		onresolve ? onresolve(it, answer) : ed.resolve(it, answer);
+		onresolve ? onresolve(it, answer) : conv?.resolve(it, answer);
 	let feedback = $state('');
 	let answers = $state<Record<string, string | string[]>>({});
 

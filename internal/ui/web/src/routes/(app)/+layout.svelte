@@ -37,6 +37,7 @@
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
 	import { updates } from '#lib/update/updates.svelte.js';
 	import Welcome from '#lib/welcome/Welcome.svelte';
+	import AssistantDock from '#lib/assistant/AssistantDock.svelte';
 	import { welcome, welcomeIfNew } from '#lib/welcome/welcome.svelte.js';
 	import ProjectScope from '#lib/workspace/ProjectScope.svelte';
 	import { scope, loadScope, setScope } from '#lib/workspace/scope.svelte.js';
@@ -289,9 +290,13 @@
 {#if inEditor}
 	<!-- The editor has its own frame; it starts once the session is known. -->
 	{#if session.loaded}
-		{#key session.wsId}
-			{@render children()}
-		{/key}
+		<div class="flex h-dvh overflow-hidden">
+			<AssistantDock lift="4rem">
+				{#key session.wsId}
+					{@render children()}
+				{/key}
+			</AssistantDock>
+		</div>
 	{/if}
 {:else if session.user}
 	<!-- Nothing of the panel is drawn for a visitor who is not signed in: the
@@ -414,14 +419,17 @@
 					</Tip>
 				</div>
 			{/if}
-			<main class="min-h-0 flex-1 overflow-hidden">
-				<!-- The frame draws once the user is known; the page follows with the catalogs. -->
-				{#if session.loaded}
-					{#key session.wsId}
-						{@render children()}
-					{/key}
-				{/if}
-			</main>
+			<!-- The assistant's dock: its button in the corner, its panel at the right. -->
+			<AssistantDock lift="5.25rem">
+				<main class="min-h-0 flex-1 overflow-hidden">
+					<!-- The frame draws once the user is known; the page follows with the catalogs. -->
+					{#if session.loaded}
+						{#key session.wsId}
+							{@render children()}
+						{/key}
+					{/if}
+				</main>
+			</AssistantDock>
 			<!-- Phones: the main sections in a bottom bar, within thumb reach. -->
 			<nav
 				class="grid shrink-0 grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"

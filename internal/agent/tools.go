@@ -32,12 +32,12 @@ func str(desc string) map[string]any { return map[string]any{"type": "string", "
 
 func (r *run) tools() []llm.Tool {
 	all := append(r.baseTools(), delegateTool())
-	if r.sub == nil {
+	if r.sub == nil && r.wfID != "" {
 		return all
 	}
 	out := all[:0]
 	for _, t := range all {
-		if r.sub.role.allows(t.Name) {
+		if r.allows(t.Name) {
 			out = append(out, t)
 		}
 	}
@@ -146,9 +146,9 @@ type handler func(map[string]any) (any, error)
 
 func (r *run) handlers() map[string]handler {
 	hs := r.allHandlers()
-	if r.sub != nil {
+	if r.sub != nil || r.wfID == "" {
 		for k := range hs {
-			if !r.sub.role.allows(k) {
+			if !r.allows(k) {
 				delete(hs, k)
 			}
 		}

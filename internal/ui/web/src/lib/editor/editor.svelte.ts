@@ -5,8 +5,9 @@ import { api, ApiError, subscribe } from '#lib/api.js';
 import { session, wsPath } from '#lib/session.svelte.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { autosave } from '#lib/autosave.svelte.js';
+import { Chat } from '#lib/assistant/chat.svelte.js';
 import type {
-	AgentEffort, AgentMode, ChatMessage, ContextInfo, Execution, ExecStatus, Graph, GraphNode, GraphNote, Interaction, NodeRun, Part, SubagentRecord, Workflow
+	Execution, ExecStatus, Graph, GraphNode, GraphNote, NodeRun, Workflow
 } from '#lib/types.js';
 
 export interface PatchOp {
@@ -17,7 +18,7 @@ export interface PatchOp {
 	replaceParams?: boolean; source?: string; sourcePort?: string; target?: string; targetPort?: string;
 }
 
-export interface ToolActivity { id: string; name: string; status: 'preparing' | 'running' | 'done' | 'error' }
+export type { ToolActivity } from '#lib/assistant/chat.svelte.js';
 
 /** Canvas grid shared with the server's layout (domain.LayoutColumn/Row), for "add a step after". */
 export const LAYOUT = { column: 380, row: 150 };
@@ -37,33 +38,9 @@ export class Editor {
 	touched = $state<Record<string, number>>({});
 	agentEdges = $state<Record<string, number>>({});
 
-	messages = $state<ChatMessage[]>([]);
-	busy = $state(false);
-	streamText = $state('');
-	thinking = $state('');
-	tools = $state<ToolActivity[]>([]);
-	pending = $state<Interaction[]>([]);
-	agentError = $state('');
-	/** Why the provider failed (llm.Problem), '' when the failure is something else. */
-	agentWhy = $state('');
-	mode = $state<AgentMode>((localStorage.getItem('capivaraflow.mode') as AgentMode) || 'auto');
-	providerId = $state(localStorage.getItem('capivaraflow.provider') || '');
-	model = $state(localStorage.getItem('capivaraflow.model') || '');
-	effort = $state<AgentEffort>((localStorage.getItem('capivaraflow.effort') as AgentEffort) || '');
-	/** How full the selected model's context window is. */
-	context = $state<ContextInfo | null>(null);
-	/** The provider failed and the assistant waits to try again (until is a Date.now() time). */
-	retry = $state<{ reason: string; attempt: number; max: number; until: number } | null>(null);
-	/** The assistant is summarising the conversation. */
-	compacting = $state(false);
-	/** Provider per subagent role; a missing role uses the assistant's. */
-	subagentModels = $state<Record<string, { providerId: string; model: string }>>(
-		JSON.parse(localStorage.getItem('capivaraflow.subagents') || '{}')
-	);
-	/** Live subagent activity, keyed by the delegate_task call id. */
-	subagents = $state<Record<string, SubagentRecord>>({});
+	// The assistant's conversation about this workflow.
+	chat: Chat;
 
-	/** Undo/redo history: graph snapshots before each change (user or assistant). */
 	private past = $state<Graph[]>([]);
 	private future = $state<Graph[]>([]);
 	get canUndo() {
@@ -86,7 +63,10 @@ export class Editor {
 	private pendingMoves = new Map<string, { x: number; y: number }>();
 	private queue: Promise<unknown> = Promise.resolve();
 
-	constructor(public id: string) {}
+	constructor(public id: string) {
+		// The assistant edits the saved draft: give it what is on the canvas.
+		this.chat = new Chat(`/workflows/${id}`, { beforeSend: () => this.save() });
+	}
 
 	path(p = '') {
 		return wsPath(`/workflows/${this.id}${p}`);
@@ -97,7 +77,7 @@ export class Editor {
 		this.setWorkflow(wf);
 		this.restoreHistory();
 		this.unsub = subscribe(this.path('/events'), (ev) => this.onEvent(ev));
-		await this.loadConversation();
+		await this.chat.load();
 		// Show the latest run on the canvas so results survive a reload.
 		const last = await api.get<{ id: string; status: string }[]>(wsPath(`/executions?workflowId=${this.id}&limit=1`)).catch(() => []);
 		if (last[0] && !this.execution) {
@@ -474,129 +454,6 @@ export class Editor {
 		}
 	}
 
-	// --- assistant -------------------------------------------------------------
-
-	async loadConversation() {
-		const res = await api.get<{ messages: ChatMessage[]; busy: boolean; pending: Interaction[] }>(this.path('/conversation'));
-		this.messages = res.messages.map(normalize);
-		this.busy = res.busy;
-		this.pending = res.pending ?? [];
-	}
-
-	/** Sends a message. With replaceFrom (the id of an earlier message of
-	 *  the person) that message and what followed leave the conversation
-	 *  first: an edited message, or an answer asked for again. */
-	async send(text: string, replaceFrom = '') {
-		// The assistant edits the saved draft: give it what is on the canvas.
-		await this.save();
-		this.agentError = '';
-		this.agentWhy = '';
-		localStorage.setItem('capivaraflow.mode', this.mode);
-		this.dropMissingProviders(session.providers.map((p) => p.id));
-		// Busy before the request: a turn that fails at once can publish
-		// agent.finished before this answer arrives, and setting busy after
-		// it would leave the panel working forever.
-		this.busy = true;
-		try {
-			const msg = await api.post<ChatMessage>(this.path('/conversation/messages'), {
-				text, mode: this.mode, providerId: this.providerId, model: this.model, effort: this.effort,
-				subagents: this.subagentModels, ...(replaceFrom ? { replaceFrom } : {})
-			});
-			if (replaceFrom) {
-				const i = this.messages.findIndex((m) => m.id === replaceFrom);
-				if (i >= 0) this.messages = this.messages.slice(0, i);
-			}
-			this.addMessage(normalize(msg));
-		} catch (e) {
-			this.busy = false;
-			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
-		}
-	}
-
-	/** Stops the turn. When the server has no turn running (it ended while
-	 *  this page missed the news), no "finished" event will come: the page
-	 *  asks the server whether it is still busy instead of waiting. */
-	async stopAgent() {
-		await api.post(this.path('/conversation/stop')).catch(() => {});
-		await new Promise((r) => setTimeout(r, 1200));
-		if (!this.busy) return;
-		const res = await api.get<{ busy: boolean }>(this.path('/conversation')).catch(() => null);
-		if (res && !res.busy) {
-			this.busy = false;
-			this.streamText = '';
-			this.thinking = '';
-			this.tools = [];
-		}
-	}
-
-	/** Forgets a remembered provider (or subagent provider) the workspace no
-	 *  longer has, e.g. one saved by this browser for another server: the
-	 *  workspace's default is used instead. */
-	dropMissingProviders(ids: string[]) {
-		if (this.providerId && !ids.includes(this.providerId)) {
-			this.providerId = '';
-			this.model = '';
-			localStorage.removeItem('capivaraflow.provider');
-			localStorage.removeItem('capivaraflow.model');
-		}
-		const subs = Object.fromEntries(
-			Object.entries(this.subagentModels).filter(([, v]) => ids.includes(v.providerId))
-		);
-		if (Object.keys(subs).length !== Object.keys(this.subagentModels).length) {
-			this.subagentModels = subs;
-			localStorage.setItem('capivaraflow.subagents', JSON.stringify(subs));
-		}
-	}
-
-	async loadContext() {
-		const q = new URLSearchParams({ providerId: this.providerId, model: this.model });
-		try {
-			this.context = (await api.get<ContextInfo | undefined>(this.path('/conversation/context?' + q))) ?? null;
-		} catch {
-			this.context = null;
-		}
-	}
-
-	/** Summarises the older messages for the model; focus says what to keep. */
-	async compact(focus = '') {
-		this.agentError = '';
-		this.agentWhy = '';
-		// Busy first, for the same reason as in send.
-		this.busy = true;
-		this.compacting = true;
-		try {
-			await api.post(this.path('/conversation/compact'), {
-				focus, providerId: this.providerId, model: this.model, effort: this.effort
-			});
-		} catch (e) {
-			this.busy = false;
-			this.compacting = false;
-			this.agentError = e instanceof ApiError ? e.message : t('error.generic');
-		}
-	}
-
-	async clearConversation() {
-		await api.post(this.path('/conversation/clear'));
-		this.messages = [];
-	}
-
-	async resolve(it: Interaction, answer: { approved: boolean; answers?: Record<string, unknown>; message?: string }) {
-		this.pending = this.pending.filter((p) => p.id !== it.id);
-		await api.post(wsPath(`/interactions/${it.id}`), answer).catch((e) => {
-			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
-		});
-	}
-
-	// Assistant messages that arrived while this page was open keep revealing
-	// their text from where the live stream had got to (StreamingText).
-	fresh = new Map<string, number>();
-	streamShown = 0;
-
-	private addMessage(m: ChatMessage) {
-		if (this.messages.some((x) => x.id === m.id)) return;
-		this.messages = [...this.messages, m];
-	}
-
 	// --- live events -------------------------------------------------------------
 
 	private onEvent(ev: { type: string; data: any }) {
@@ -666,91 +523,13 @@ export class Editor {
 				// A run that fails at once can end before the answer that names it.
 				else if (this.running) this.early.add(d.executionId);
 				break;
-			case 'agent.subagent': {
-				const cur = this.subagents[d.id] ?? { role: d.role, title: d.title, status: 'running', steps: [] };
-				const next: SubagentRecord = { ...cur, steps: [...cur.steps] };
-				if (d.event === 'model') next.model = d.model;
-				if (d.event === 'finished') {
-					next.status = d.status;
-					next.report = d.report;
-				}
-				if (d.event === 'tool') {
-					const i = next.steps.findIndex((s) => s.id === d.callId);
-					const step = { id: d.callId, name: d.name, status: d.status };
-					if (i >= 0) next.steps[i] = step;
-					else next.steps.push(step);
-				}
-				this.subagents = { ...this.subagents, [d.id]: next };
-				break;
-			}
-			case 'agent.started':
-				this.streamShown = 0;
-				this.subagents = {};
-				this.busy = true;
-				this.streamText = '';
-				this.thinking = '';
-				this.tools = [];
-				break;
-			case 'agent.compacting':
-				this.compacting = true;
-				break;
-			case 'agent.retry':
-				this.retry = { reason: d.reason, attempt: d.attempt, max: d.max, until: Date.now() + (d.seconds ?? 0) * 1000 };
-				break;
-			case 'agent.delta':
-				this.retry = null;
-				this.streamText += d.text;
-				break;
-			case 'agent.thinking':
-				this.retry = null;
-				this.thinking += d.text;
-				break;
-			case 'agent.tool': {
-				const list = [...this.tools];
-				const i = list.findIndex((x) => (d.id && x.id === d.id) || (!x.id && x.name === d.name));
-				const item = { id: d.id ?? '', name: d.name, status: d.status };
-				if (i >= 0) list[i] = item;
-				else list.push(item);
-				this.tools = list;
-				break;
-			}
-			case 'agent.message':
-				if (d.role === 'assistant' && d.id) this.fresh.set(d.id, this.streamShown);
-			{
-				this.retry = null;
-				const m = normalize(d);
-				this.addMessage(m);
-				if (m.parts.some((p) => p.type === 'summary')) this.compacting = false;
-			}
-				if (d.role === 'assistant') {
-					this.streamShown = 0;
-					this.streamText = '';
-					this.thinking = '';
-				}
-				break;
-			case 'agent.interaction':
-				if (!this.pending.some((p) => p.id === d.id)) this.pending = [...this.pending, d];
-				break;
-			case 'agent.interaction.resolved':
-				this.pending = this.pending.filter((p) => p.id !== d.id);
-				break;
 			case 'agent.execution':
 				this.trackedExecution = d.executionId;
 				this.running = true;
 				this.live = {};
 				break;
-			case 'agent.finished':
-				this.retry = null;
-				this.busy = false;
-				this.compacting = false;
-				this.streamText = '';
-				this.thinking = '';
-				this.tools = [];
-				this.pending = [];
-				this.agentWhy = d.error ? (d.reason ?? '') : '';
-				if (d.error) this.agentError = d.error;
-				else if (d.stopped) this.agentError = t('Agent stopped');
-				break;
+			default:
+				this.chat.onEvent(ev);
 		}
 	}
 
@@ -759,10 +538,4 @@ export class Editor {
 		this.touched = Object.fromEntries(Object.entries(this.touched).filter(([, v]) => v > cutoff));
 		this.agentEdges = Object.fromEntries(Object.entries(this.agentEdges).filter(([, v]) => v > cutoff));
 	}
-}
-
-function normalize(m: any): ChatMessage {
-	let parts: Part[] = m.parts;
-	if (typeof parts === 'string') parts = JSON.parse(parts);
-	return { ...m, parts: parts ?? [] };
 }

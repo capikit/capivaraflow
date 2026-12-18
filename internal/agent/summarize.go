@@ -380,7 +380,7 @@ func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Wo
 	if _, ok := p.(llm.ExternalAgent); ok {
 		return ContextInfo{Model: model, External: true}, nil
 	}
-	tools, system := r.tools(), systemPrompt
+	tools, system := r.tools(), r.system()
 	window := r.contextWindow(p, info.Kind, model)
 	small := r.compactFor(p, model) > 0
 	if small {

@@ -1,12 +1,9 @@
-import { test, expect, workspace, createWorkflow, type Page } from './fixtures';
+import { test, expect, workspace, createWorkflow, openDock, type Page } from './fixtures';
 
 const H = { 'X-Requested-With': 'capivaraflow' };
 
-/** On a phone the assistant is a tab of its own: open it. */
-async function openAssistant(page: Page) {
-	const tab = page.getByRole('button', { name: 'Assistant', exact: true });
-	if ((page.viewportSize()?.width ?? 1280) < 768) await tab.click();
-}
+/** The assistant opens from the dock's round button, on every screen. */
+const openAssistant = (page: Page) => openDock(page, 'Assistant');
 
 // With no AI provider the assistant says what one is and where to get one,
 // keeps its box shut, and its button opens the form to add one.
@@ -22,7 +19,8 @@ test('without a provider the assistant explains and sends to the form', async ({
 	// The panel and the empty canvas both offer it, with the same address.
 	const links = page.getByRole('link', { name: 'Connect an AI provider' });
 	for (const l of await links.all()) await expect(l).toHaveAttribute('href', '/settings/workspace#providers');
-	await links.first().click();
+	// the panel's (on a phone it covers the page)
+	await links.last().click();
 	await expect(page).toHaveURL(/\/settings\/workspace#providers$/);
 	await expect(page.getByRole('tab', { name: 'Workspace' })).toHaveAttribute('aria-selected', 'true');
 	// The form to add one is open already.

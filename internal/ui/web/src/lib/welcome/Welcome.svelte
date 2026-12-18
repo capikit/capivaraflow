@@ -16,7 +16,8 @@
 		Check,
 		Plus,
 		Plug,
-		Compass
+		Compass,
+		MessagesSquare
 	} from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -25,6 +26,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Workflow as WorkflowT } from '#lib/types.js';
 	import { welcome, closeWelcome } from './welcome.svelte.js';
+	import { dock } from '#lib/assistant/dock.svelte.js';
 
 	// A short tour of what capivaraflow is: its layers, the assistant, and where to
 	// begin. Each step carries its layer's wire colour, as the rail does.
@@ -47,6 +49,13 @@
 		},
 		{ id: 'infra', color: 'var(--layer-infra)', title: 'welcome.infra.title', body: 'welcome.infra.body', note: 'welcome.infra.note' },
 		{ id: 'agent', color: 'var(--agent)', title: 'welcome.agent.title', body: 'welcome.agent.body' },
+		{
+			id: 'dock',
+			color: 'var(--agent)',
+			title: 'welcome.dock.title',
+			body: 'welcome.dock.body',
+			points: ['welcome.dock.p1', 'welcome.dock.p2', 'welcome.dock.p3']
+		},
 		{ id: 'start', color: 'var(--foreground)', title: 'welcome.start.title', body: 'welcome.start.body' }
 	];
 
@@ -68,6 +77,10 @@
 	$effect(() => {
 		// Every opening starts from the beginning.
 		if (welcome.open) at = 0;
+	});
+	// While the step about it shows, the real button in the corner lights up.
+	$effect(() => {
+		dock.spotlight = welcome.open && step.id === 'dock';
 	});
 
 	const next = () => (at = Math.min(steps.length - 1, at + 1));
@@ -181,6 +194,31 @@
 					{/each}
 				</ul>
 			</div>
+		</div>
+	{:else if step.id === 'dock'}
+		<!-- A screen with the button in its corner and the two choices it opens. -->
+		<div class="relative h-56 w-full overflow-hidden rounded-md border bg-card">
+			<div class="flex h-6 items-center gap-1 border-b px-2">
+				{#each [0, 1, 2] as i (i)}<span class="size-1.5 rounded-full bg-border"></span>{/each}
+			</div>
+			<div class="grid gap-1.5 p-2.5" aria-hidden="true">
+				<div class="h-2 w-2/3 rounded-sm bg-muted"></div>
+				<div class="h-2 w-1/2 rounded-sm bg-muted"></div>
+				<div class="mt-1 grid grid-cols-3 gap-1.5">
+					{#each [0, 1, 2] as i (i)}<div class="h-8 rounded-sm bg-muted/70"></div>{/each}
+				</div>
+			</div>
+			<div class="absolute right-2.5 bottom-14 grid w-40 gap-1 rounded-md border bg-popover p-1 shadow-md">
+				<div class="flex items-center gap-1.5 rounded-sm bg-accent px-2 py-1.5 text-[11px] font-medium">
+					<Sparkles class="size-3 text-agent" />{t('Assistant')}
+				</div>
+				<div class="flex items-center gap-1.5 px-2 py-1.5 text-[11px]">
+					<MessagesSquare class="size-3 text-agent" />{t('Rooms')}
+				</div>
+			</div>
+			<span class="absolute right-2.5 bottom-2.5 grid size-10 place-items-center rounded-full bg-agent text-background shadow-md">
+				<Sparkles class="size-4" />
+			</span>
 		</div>
 	{:else}
 		<div class="grid w-full place-items-center gap-3 text-center">

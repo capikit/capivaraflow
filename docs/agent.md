@@ -3,6 +3,30 @@
 The assistant builds workflows by chatting with the user while they watch the canvas.
 It lives in [`internal/agent`](../internal/agent).
 
+## Two kinds of conversation
+
+The round button in the corner of every screen (the dock, see
+[frontend.md](frontend.md#assistant-dock)) opens the assistant:
+
+- **In a workflow's editor** it is that workflow's conversation
+  (`/workflows/{id}/conversation…`), one per person and workflow, with every tool.
+- **Anywhere else** it is the **workspace assistant** (`/assistant/conversation…`), one
+  conversation per person and workspace (`Store.ConversationForWorkspace`: a
+  conversation whose `workflow_id` is empty, so no schema change). It belongs to no
+  workflow, so the tools that change "the current workflow" (`get_workflow`,
+  `apply_patch`, `set_workflow_info`, `pin_data`, `run_workflow`) are left out of the
+  list and refused if called (`run.allows`); `workspacePrompt` tells the model so and
+  points it at apps, tables and infrastructure, and at a workflow's address for
+  workflow work. Each message carries `page {kind, id, name, path}`, the screen it was
+  written from (the browser takes it from the address and the page title); the hidden
+  context note says `screen: app "Sales" (id sales) at /apps/sales/edit`, so "this app"
+  means the open one. Its events go to the conversation's own topic
+  (`eventbus.ConversationTopic`, streamed at `/assistant/events` to that person only),
+  and its questions and approvals can be answered only by that person or a workspace
+  administrator (as a room's are by the room's creator). When it saves an app, a table
+  or infrastructure, the screen showing it loads again (`onAssistantChange`). From the
+  CLI the workspace assistant is `-`: `capi assistant ask - "…"`.
+
 ## Turn loop
 
 1. `Agent.Send` stores the user's message and starts a goroutine for the turn. Each

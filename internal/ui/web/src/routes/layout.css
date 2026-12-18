@@ -731,8 +731,9 @@
 /* Every main page (Automations, Data, Apps, Infrastructure…) starts its
    content at the same place with the same title, so moving between them
    does not shift the page. */
+/* pb-24: the end of a page scrolls clear of the assistant's round button */
 @utility page-frame {
-	@apply w-full max-w-7xl px-4 pt-6 pb-16 sm:px-8 sm:pt-7;
+	@apply w-full max-w-7xl px-4 pt-6 pb-24 sm:px-8 sm:pt-7;
 }
 @utility page-title {
 	@apply font-display text-[26px] leading-tight font-semibold tracking-tight;

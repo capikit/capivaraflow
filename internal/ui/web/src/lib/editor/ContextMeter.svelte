@@ -4,11 +4,11 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t, n } from '#lib/i18n/index.svelte.js';
-	import { editorUI } from './context';
+	import { getChat } from '#lib/assistant/context.js';
 
 	let { onCompact }: { onCompact: () => void } = $props();
-	const { ed } = editorUI();
-	const c = $derived(ed.context);
+	const conv = getChat()!;
+	const c = $derived(conv.context);
 	const share = $derived(c && c.window ? Math.min(1, c.used / c.window) : 0);
 	const trigger = $derived(c && c.window ? c.compactAt / c.window : 0.8);
 	const pct = (v: number) => Math.round(v * 100) + '%';
@@ -61,7 +61,7 @@
 				size="sm"
 				variant="outline"
 				class="mt-3 w-full"
-				disabled={ed.busy || !ed.messages.length}
+				disabled={conv.busy || !conv.messages.length}
 				onclick={onCompact}
 			>
 				{t('chat.compact')}
