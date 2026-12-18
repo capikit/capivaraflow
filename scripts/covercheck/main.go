@@ -67,7 +67,7 @@ func run(args []string, w io.Writer) int {
 			fmt.Fprintf(w, "FAIL: the total coverage fell below the baseline in %s; add tests for what this change touched\n", *baseline)
 			ok = false
 		} else if total >= want+0.5 {
-			fmt.Fprintf(w, "the total went up: raise %s to %.1f in this change\n", *baseline, total)
+			fmt.Fprintf(w, "the total went up: raise %s to %.1f in this change (use the number CI prints)\n", *baseline, total)
 		}
 	} else {
 		fmt.Fprintf(w, "total coverage: %.1f%% (no %s)\n", total, *baseline)

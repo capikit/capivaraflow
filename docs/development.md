@@ -160,7 +160,9 @@ counts as covered when any package's tests run it, then `scripts/covercheck`:
   no test runs;
 - the total must not fall below `.coverage-baseline`. When it goes up by half a point or
   more the check says so: raise the file in the same pull request, so the floor only
-  climbs. The goal is 95% overall.
+  climbs. The goal is 95% overall. The file holds the number **CI** measures: some
+  tests (containers, Docker) run only where the machine allows them, so a local total
+  can be higher; take the number from the CI log.
 
 Locally: `make cover` (compares with `origin/main`; fetch first).
 
