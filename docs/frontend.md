@@ -120,6 +120,15 @@ pace that follows the backlog, so providers that send whole answers (Codex CLI) 
 read like a live chat; a message that arrives while the page is open keeps revealing
 from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 
+### Following the newest message
+
+The assistant's panel and the rooms share `lib/chat/stick-to-bottom.svelte.ts`: a
+conversation opens at its newest message and follows it while text arrives and blocks
+grow (a `ResizeObserver` and a `MutationObserver` on the list, so late rendering is
+followed too). Scrolling up to read stops the following and shows `ScrollToBottom.svelte`,
+a round button over the list that goes back down; sending a message goes back down as
+well. Browser test: `e2e/chat.spec.ts`.
+
 ## While the assistant works
 
 The canvas stays in view: steps appear as the assistant adds them. Editing waits

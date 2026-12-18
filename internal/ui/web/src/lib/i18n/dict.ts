@@ -256,6 +256,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'retry.wait': ['Trying again in {s} s ({n}/{max}).', 'Tentando de novo em {s} s ({n}/{max}).', 'Reintentando en {s} s ({n}/{max}).'],
 	'retry.now': ['Trying again ({n}/{max})…', 'Tentando de novo ({n}/{max})…', 'Reintentando ({n}/{max})…'],
 	'chat.placeholder': ['Ask for a change, a test or an explanation…', 'Peça uma mudança, um teste ou uma explicação…', 'Pide un cambio, una prueba o una explicación…'],
+	'chat.toBottom': ['Go to the newest message', 'Ir para a mensagem mais recente', 'Ir al mensaje más reciente'],
 	'chat.empty': ['Tell the assistant what to automate. It will ask questions, build the workflow on the canvas and test it.', 'Diga ao assistente o que automatizar. Ele vai perguntar, montar o fluxo no canvas e testar.', 'Dile al asistente qué automatizar. Hará preguntas, construirá el flujo en el lienzo y lo probará.'],
 	'Send': ['Send', 'Enviar', 'Enviar'],
 	'Thinking': ['Thinking', 'Pensando', 'Pensando'],
