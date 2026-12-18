@@ -185,6 +185,7 @@ type fakeServer struct {
 	pending    string
 	refuseCut  bool // POST /restart/now answers 409
 	slowCut    bool // POST /restart/now is accepted, but the server keeps draining
+	noUntil    bool // /health names no time the wait ends
 }
 
 func newFakeServer(t *testing.T, version string) *fakeServer {
@@ -214,7 +215,11 @@ func newFakeServer(t *testing.T, version string) *fakeServer {
 			if f.drainPolls--; f.drainPolls == 0 {
 				f.draining, f.version = false, f.pending
 			}
-			send(map[string]any{"status": "draining", "running": 1, "answering": 1, "until": time.Now().Add(time.Minute)})
+			h := map[string]any{"status": "draining", "running": 1, "answering": 1, "until": time.Now().Add(time.Minute)}
+			if f.noUntil {
+				delete(h, "until")
+			}
+			send(h)
 		case "POST /api/v1/restart/now":
 			if !f.draining || f.refuseCut {
 				w.WriteHeader(http.StatusConflict)
@@ -429,13 +434,20 @@ func TestUpdateNow(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 	srv.mu.Lock()
-	srv.version, srv.drain, srv.refuseCut = "v1.1.0", true, true
+	srv.version, srv.drain, srv.draining, srv.refuseCut = "v1.1.0", true, false, true
 	srv.mu.Unlock()
 	if _, _, err := run(t, "update", "v1.2.0", "--yes", "--now"); err == nil {
 		t.Fatal("update --now went on after the cut was refused")
 	}
+	// An update whose restart never ends.
 	srv.mu.Lock()
-	srv.refuseCut, srv.slowCut = false, true
+	srv.version, srv.draining, srv.refuseCut, srv.noUntil, srv.drainPolls = "v1.1.0", false, false, true, -1
+	srv.mu.Unlock()
+	if _, _, err := run(t, "update", "v1.2.0", "--yes", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+		t.Fatalf("restart never ends: %v", err)
+	}
+	srv.mu.Lock()
+	srv.slowCut = true
 	srv.mu.Unlock()
 	if _, _, err := run(t, "update", "--now", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in 1s") {
 		t.Fatalf("never back: %v", err)

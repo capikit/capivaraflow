@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -77,6 +78,7 @@ func (m *fakeMachine) install(t *testing.T) *httptest.Server {
 }
 
 func TestRestartNow(t *testing.T) {
+	oldSystemctl, oldStop := systemctlOut, stopPID
 	m := &fakeMachine{pid: "100", state: "active", status: "ok"}
 	srv := m.install(t)
 	var out bytes.Buffer
@@ -133,6 +135,20 @@ func TestRestartNow(t *testing.T) {
 		t.Error("a status from an answer that is not JSON")
 	}
 	systemdRun = func() bool { return false }
+	// The real ones: systemctl may be missing (an error, then); the stop
+	// ends a process of the test's own.
+	systemctlOut, stopPID = oldSystemctl, oldStop
+	systemctlOut(context.Background(), "--version")
+	child := exec.Command("sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := stopPID(child.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err == nil {
+		t.Error("the child was not stopped")
+	}
 	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err != ErrNoSystemd {
 		t.Errorf("err = %v without systemd", err)
 	}
