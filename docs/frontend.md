@@ -299,6 +299,33 @@ The mechanism:
 - `app.html` paints the page background before the stylesheet loads, so a page never
   flashes white in dark mode.
 
+### Reviewing pictures
+
+No picture enters the project unchecked: the logo, the favicon and app icons, the
+mascot poses, the illustrations and the README screenshots. Generated art often gets a
+face or a hand wrong, and it is easy to miss at thumbnail size. Before committing one:
+
+1. **Look at it**, at full size and at the smallest size it is shown (16 and 32 px for
+   the favicon, 28 px for the top-bar mark, about 120 px for a mascot pose), next to the
+   pictures it sits with. A contact sheet (all of them side by side) makes this quick.
+2. **The capybara's anatomy**, on every capybara:
+   - the **mouth** sits inside the lower part of the dark snout, under the nostril; never
+     on the cheek or outside the snout;
+   - one nostril (in profile) or two (from the front) on the snout, near its front;
+   - eyes on the head above the snout, both the same size when both show; two small
+     round ears;
+   - the right number of paws and toes, no extra or merged limbs, nothing cut off at
+     the edge;
+   - it reads as a capybara, not a bear or a dog: a long, blunt, boxy snout.
+3. **The picture itself**: no text, letters or watermarks; the background is clean
+   (transparent where the panel needs it, no halo); colours match the set (caramel fur,
+   the graphite or night background).
+4. **Show the owner** the picture, and the old one when it replaces one, and wait for an
+   approval before the pull request merges.
+
+A picture that fails any point is regenerated as a picture or left out, never patched
+by redrawing it as SVG.
+
 ## Rules
 
 See [conventions.md](conventions.md#frontend). The short version:
