@@ -2,7 +2,6 @@
 	import Mascot from '#lib/components/Mascot.svelte';
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
-	import { tick } from 'svelte';
 	import {
 		ArrowUp,
 		Square,
@@ -37,6 +36,8 @@
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { StickToBottom } from '#lib/chat/stick-to-bottom.svelte.js';
+	import ScrollToBottom from '#lib/chat/ScrollToBottom.svelte';
 	import type {
 		AgentEffort,
 		AgentMode,
@@ -63,8 +64,7 @@
 	let { onhide }: { onhide?: () => void } = $props();
 	const editable = can('edit');
 	let text = $state('');
-	let scroller: HTMLDivElement | undefined = $state();
-	let stick = true;
+	const chat = new StickToBottom();
 
 	const modes: AgentMode[] = ['plan', 'ask', 'auto'];
 	const modeIcons = { plan: ListChecks, ask: MessageCircleQuestion, auto: Zap };
@@ -141,28 +141,11 @@
 		)
 	);
 
-	$effect(() => {
-		ed.messages.length;
-		ed.streamText;
-		ed.tools.length;
-		ed.pending.length;
-		ed.thinking;
-		if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
-	});
-	// Keep the newest text in view while it is being revealed.
-	function follow() {
-		if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
-	}
-	function onScroll() {
-		if (!scroller) return;
-		stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-	}
-
 	export async function submit(value = text) {
 		const v = value.trim();
 		if (!v || ed.busy) return;
 		text = '';
-		stick = true;
+		chat.toBottom(false);
 		await ed.send(v);
 	}
 	function onKey(e: KeyboardEvent) {
@@ -289,7 +272,7 @@
 		if (!v || ed.busy) return;
 		const id = editing;
 		editing = '';
-		stick = true;
+		chat.toBottom(false);
 		await ed.send(v, id);
 	}
 	function editKey(e: KeyboardEvent) {
@@ -306,7 +289,7 @@
 		const i = ed.messages.findIndex((x) => x.id === m.id);
 		const ask = ed.messages.slice(0, i + 1).findLast((x) => isAsk(x));
 		if (!ask) return;
-		stick = true;
+		chat.toBottom(false);
 		await ed.send(plain(ask), ask.id);
 	}
 	const canAct = $derived(editable && !ed.busy && !!session.providers.length);
@@ -549,7 +532,6 @@
 							text={p.text}
 							animate={fresh !== undefined}
 							start={p === m.parts.find((x) => x.type === 'text') ? (fresh ?? 0) : 0}
-							onprogress={follow}
 						/>
 					{:else if p.type === 'tool_call' && p.name === 'delegate_task'}
 						{@render subagent(p)}
@@ -706,84 +688,83 @@
 			<WorkflowRoom workflowId={ed.wf.id} />
 		</div>
 	{:else}
-		<div
-			bind:this={scroller}
-			onscroll={onScroll}
-			class="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4"
-		>
-			<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
-				{#if !visible.length && !ed.busy}
-					<div class="mt-6 grid justify-items-center gap-3">
-						<Mascot pose="thinking" class="w-24" />
-						<p class="text-center text-[13px] text-balance text-muted-foreground">
-							{t('chat.empty')}
-						</p>
-					</div>
-				{/if}
-				{#each visible as m (m.id)}
-					{@render message(m)}
-				{/each}
+		<div class="relative flex min-h-0 flex-1 flex-col">
+			<div
+				{@attach chat.attach}
+				class="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4"
+			>
+				<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
+					{#if !visible.length && !ed.busy}
+						<div class="mt-6 grid justify-items-center gap-3">
+							<Mascot pose="thinking" class="w-24" />
+							<p class="text-center text-[13px] text-balance text-muted-foreground">
+								{t('chat.empty')}
+							</p>
+						</div>
+					{/if}
+					{#each visible as m (m.id)}
+						{@render message(m)}
+					{/each}
 
-				{#if ed.busy}
-					<div class="grid gap-1.5">
-						{#if ed.thinking && !ed.streamText}
-							<div
-								class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic"
-							>
-								{ed.thinking.slice(-400)}
-							</div>
-						{/if}
-						{#if ed.streamText}
-							<StreamingText
-								text={ed.streamText}
-								onprogress={(n) => ((ed.streamShown = n), follow())}
-							/>
-						{/if}
-						{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
-							{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
-						{/each}
-						{#if ed.retry}
-							{@const left = Math.max(0, Math.ceil((ed.retry.until - now) / 1000))}
-							<div class="flex items-start gap-2 text-[12.5px] text-warning" role="status">
-								<RotateCw class="mt-0.5 size-3.5 shrink-0 {left ? '' : 'animate-spin'}" />
-								<span>
-									{t('retry.' + ed.retry.reason)}
-									{#if ed.retry.reason !== 'context'}
-										{left
-											? t('retry.wait', { s: left, n: ed.retry.attempt, max: ed.retry.max })
-											: t('retry.now', { n: ed.retry.attempt, max: ed.retry.max })}
-									{/if}
-								</span>
-							</div>
-						{:else if !ed.pending.length}
-							<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
-								<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.compacting
-									? t('chat.compacting')
-									: ed.thinking && !ed.streamText
-										? t('Thinking')
-										: t('Working')}…
-							</div>
-						{/if}
-					</div>
-				{/if}
+					{#if ed.busy}
+						<div class="grid gap-1.5">
+							{#if ed.thinking && !ed.streamText}
+								<div
+									class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic"
+								>
+									{ed.thinking.slice(-400)}
+								</div>
+							{/if}
+							{#if ed.streamText}
+								<StreamingText text={ed.streamText} onprogress={(n) => (ed.streamShown = n)} />
+							{/if}
+							{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
+								{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
+							{/each}
+							{#if ed.retry}
+								{@const left = Math.max(0, Math.ceil((ed.retry.until - now) / 1000))}
+								<div class="flex items-start gap-2 text-[12.5px] text-warning" role="status">
+									<RotateCw class="mt-0.5 size-3.5 shrink-0 {left ? '' : 'animate-spin'}" />
+									<span>
+										{t('retry.' + ed.retry.reason)}
+										{#if ed.retry.reason !== 'context'}
+											{left
+												? t('retry.wait', { s: left, n: ed.retry.attempt, max: ed.retry.max })
+												: t('retry.now', { n: ed.retry.attempt, max: ed.retry.max })}
+										{/if}
+									</span>
+								</div>
+							{:else if !ed.pending.length}
+								<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
+									<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.compacting
+										? t('chat.compacting')
+										: ed.thinking && !ed.streamText
+											? t('Thinking')
+											: t('Working')}…
+								</div>
+							{/if}
+						</div>
+					{/if}
 
-				{#each ed.pending as it (it.id)}
-					<InteractionCard {it} />
-				{/each}
+					{#each ed.pending as it (it.id)}
+						<InteractionCard {it} />
+					{/each}
 
-				{#if ed.agentError}
-					<div
-						class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive"
-					>
-						{#if ed.agentWhy}
-							<p class="font-medium">{t('provider.fail.' + ed.agentWhy)}</p>
-							<p class="mt-1 text-[11.5px] break-words opacity-80">{ed.agentError}</p>
-						{:else}
-							{ed.agentError}
-						{/if}
-					</div>
-				{/if}
+					{#if ed.agentError}
+						<div
+							class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive"
+						>
+							{#if ed.agentWhy}
+								<p class="font-medium">{t('provider.fail.' + ed.agentWhy)}</p>
+								<p class="mt-1 text-[11.5px] break-words opacity-80">{ed.agentError}</p>
+							{:else}
+								{ed.agentError}
+							{/if}
+						</div>
+					{/if}
+				</div>
 			</div>
+			<ScrollToBottom {chat} />
 		</div>
 
 		{#if editable}

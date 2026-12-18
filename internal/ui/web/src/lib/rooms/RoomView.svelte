@@ -4,7 +4,7 @@
 	// panel both show it; they load the room (RoomState) and give the title.
 	import ProviderIcon from '#lib/components/ProviderIcon.svelte';
 	import { providerKind } from '#lib/provider-kind.js';
-	import { tick, untrack, type Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		Bot,
@@ -29,6 +29,8 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { session, wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { StickToBottom } from '#lib/chat/stick-to-bottom.svelte.js';
+	import ScrollToBottom from '#lib/chat/ScrollToBottom.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { Interaction, RoomMessage } from '#lib/types.js';
 	import type { RoomState } from './room.svelte.js';
@@ -62,11 +64,11 @@
 	let taskScope = $state('');
 	let replyTo = $state<RoomMessage | null>(null);
 	let agreed = $state(false);
-	let scroller: HTMLDivElement | undefined = $state();
-	let stick = true;
+	const chat = new StickToBottom();
 	// On a phone (or in a side panel) the strips start closed, so the
 	// messages keep the space.
-	const wide = untrack(() => !embedded) && typeof window !== 'undefined' && window.innerWidth >= 640;
+	const wide =
+		untrack(() => !embedded) && typeof window !== 'undefined' && window.innerWidth >= 640;
 	let decisionsOpen = $state(wide);
 	let tasksOpen = $state(wide);
 
@@ -84,18 +86,6 @@
 		rs.messages.some((m) => m.authorKind === 'agent' && m.state === 'answered')
 	);
 
-	// Keep the newest line in view while it is written, unless the person
-	// scrolled up to read.
-	$effect(() => {
-		rs.messages.length;
-		Object.values(rs.live).join('').length;
-		if (stick) tick().then(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
-	});
-	function onscroll() {
-		if (!scroller) return;
-		stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-	}
-
 	function fail(err: unknown) {
 		if (err instanceof ApiError && err.code === 'acknowledge') {
 			toast.error(t('room.providers.first'));
@@ -105,7 +95,7 @@
 	}
 	async function send(text: string): Promise<boolean> {
 		try {
-			stick = true;
+			chat.toBottom(false);
 			await api.post(rs.path('/messages'), {
 				text,
 				replyTo: replyTo?.id ?? '',
@@ -120,7 +110,7 @@
 	}
 	async function comment() {
 		try {
-			stick = true;
+			chat.toBottom(false);
 			await api.post(rs.path('/comment'), { acknowledge: agreed });
 		} catch (err) {
 			fail(err);
@@ -185,9 +175,11 @@
 					>
 						{rs.room.name}
 					</span>{/if}
-				{#if rs.busy}<Badge variant="secondary"><Spinner /><span class={embedded ? 'sr-only' : ''}>
+				{#if rs.busy}<Badge variant="secondary">
+						<Spinner /><span class={embedded ? 'sr-only' : ''}>
 							{t('Answering')}
-						</span></Badge>{/if}
+						</span>
+					</Badge>{/if}
 				<Button variant="outline" size="sm" onclick={() => (agentsOpen = true)}>
 					<Users data-icon="inline-start" /><span class={embedded ? 'sr-only' : 'hidden sm:inline'}>
 						{t('Agents')}
@@ -199,7 +191,9 @@
 				<div class="flex min-w-0 flex-wrap gap-1.5 pb-0.5">
 					{#each rs.participants as p (p.id)}
 						<Badge variant="outline" class="max-w-full">
-							<ProviderIcon kind={providerKind(p.providerId)} />@{p.name}{#if p.model}<span class="truncate text-muted-foreground">
+							<ProviderIcon kind={providerKind(p.providerId)} />@{p.name}{#if p.model}<span
+									class="truncate text-muted-foreground"
+								>
 									· {p.model}
 								</span>{/if}
 						</Badge>
@@ -278,48 +272,51 @@
 			</Collapsible.Root>
 		{/if}
 
-		<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5">
-			{#if rs.hasMore}
-				<div class="flex justify-center pb-2">
-					<Button variant="ghost" size="sm" onclick={() => rs.older()}>
-						{t('Show older messages')}
-					</Button>
+		<div class="relative flex min-h-0 flex-1 flex-col">
+			<div {@attach chat.attach} class="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5">
+				{#if rs.hasMore}
+					<div class="flex justify-center pb-2">
+						<Button variant="ghost" size="sm" onclick={() => rs.older()}>
+							{t('Show older messages')}
+						</Button>
+					</div>
+				{/if}
+				{#if !rs.messages.length}
+					<Empty.Root>
+						<Empty.Header>
+							<Empty.Media variant="icon"><MessagesSquare /></Empty.Media>
+							<Empty.Title>{t('room.empty')}</Empty.Title>
+							<Empty.Description>{t('room.empty.d')}</Empty.Description>
+						</Empty.Header>
+						{#if rs.canManage && !rs.participants.length}
+							<Empty.Content>
+								<Button onclick={() => (agentsOpen = true)}>
+									<Bot data-icon="inline-start" />{t('Add agent')}
+								</Button>
+							</Empty.Content>
+						{/if}
+					</Empty.Root>
+				{/if}
+				<div class="flex flex-col">
+					{#each rs.messages as m (m.id)}
+						{@const q = m.replyTo ? byId.get(m.replyTo) : undefined}
+						<RoomMessageItem
+							{m}
+							live={rs.live[m.id]}
+							quoted={q && (m.authorKind === 'person' || m.kind === 'task') ? q : undefined}
+							task={taskOf.get(m.id)}
+							{names}
+							canPost={rs.canPost}
+							busy={rs.busy}
+							onreply={(x) => (replyTo = x)}
+							ondecision={decision}
+							ontask={rs.room.workflowId ? undefined : assign}
+							onretry={retry}
+						/>
+					{/each}
 				</div>
-			{/if}
-			{#if !rs.messages.length}
-				<Empty.Root>
-					<Empty.Header>
-						<Empty.Media variant="icon"><MessagesSquare /></Empty.Media>
-						<Empty.Title>{t('room.empty')}</Empty.Title>
-						<Empty.Description>{t('room.empty.d')}</Empty.Description>
-					</Empty.Header>
-					{#if rs.canManage && !rs.participants.length}
-						<Empty.Content>
-							<Button onclick={() => (agentsOpen = true)}>
-								<Bot data-icon="inline-start" />{t('Add agent')}
-							</Button>
-						</Empty.Content>
-					{/if}
-				</Empty.Root>
-			{/if}
-			<div class="flex flex-col">
-				{#each rs.messages as m (m.id)}
-					{@const q = m.replyTo ? byId.get(m.replyTo) : undefined}
-					<RoomMessageItem
-						{m}
-						live={rs.live[m.id]}
-						quoted={q && (m.authorKind === 'person' || m.kind === 'task') ? q : undefined}
-						task={taskOf.get(m.id)}
-						{names}
-						canPost={rs.canPost}
-						busy={rs.busy}
-						onreply={(x) => (replyTo = x)}
-						ondecision={decision}
-						ontask={rs.room.workflowId ? undefined : assign}
-						onretry={retry}
-					/>
-				{/each}
 			</div>
+			<ScrollToBottom {chat} />
 		</div>
 
 		{#if rs.canPost}
@@ -330,37 +327,37 @@
 				     above the box, where the person is looking -->
 				{#if rs.pending.length}
 					<div class="mb-2 flex max-h-[45dvh] flex-col gap-2 overflow-y-auto">
-					{#each rs.pending as it (it.id)}
-						{#if approval}{@render approval(it)}{:else}
-							<Alert.Root>
-								<ShieldAlert />
-								<Alert.Title>{t('room.pending.title')}</Alert.Title>
-								<Alert.Description class="flex flex-col gap-2">
-									<span>{it.summary ?? it.reason ?? t('interaction.' + it.kind)}</span>
-									{#if it.questions}
-										{#each it.questions as q (q.id)}
-											<label class="flex flex-col gap-1">
-												<span>{q.question}</span>
-												<Input bind:value={answers[it.id + q.id]} disabled={!rs.canManage} />
-											</label>
-										{/each}
-									{/if}
-									{#if rs.canManage}
-										<div class="flex gap-2">
-											<Button size="sm" onclick={() => resolve(it.id, true, it.questions)}>
-												<Check data-icon="inline-start" />{t('Approve')}
-											</Button>
-											<Button size="sm" variant="outline" onclick={() => resolve(it.id, false)}>
-												<X data-icon="inline-start" />{t('Reject')}
-											</Button>
-										</div>
-									{:else}
-										<span class="text-muted-foreground">{t('room.pending.who')}</span>
-									{/if}
-								</Alert.Description>
-							</Alert.Root>
-						{/if}
-					{/each}
+						{#each rs.pending as it (it.id)}
+							{#if approval}{@render approval(it)}{:else}
+								<Alert.Root>
+									<ShieldAlert />
+									<Alert.Title>{t('room.pending.title')}</Alert.Title>
+									<Alert.Description class="flex flex-col gap-2">
+										<span>{it.summary ?? it.reason ?? t('interaction.' + it.kind)}</span>
+										{#if it.questions}
+											{#each it.questions as q (q.id)}
+												<label class="flex flex-col gap-1">
+													<span>{q.question}</span>
+													<Input bind:value={answers[it.id + q.id]} disabled={!rs.canManage} />
+												</label>
+											{/each}
+										{/if}
+										{#if rs.canManage}
+											<div class="flex gap-2">
+												<Button size="sm" onclick={() => resolve(it.id, true, it.questions)}>
+													<Check data-icon="inline-start" />{t('Approve')}
+												</Button>
+												<Button size="sm" variant="outline" onclick={() => resolve(it.id, false)}>
+													<X data-icon="inline-start" />{t('Reject')}
+												</Button>
+											</div>
+										{:else}
+											<span class="text-muted-foreground">{t('room.pending.who')}</span>
+										{/if}
+									</Alert.Description>
+								</Alert.Root>
+							{/if}
+						{/each}
 					</div>
 				{/if}
 				{#if rs.unconfirmed.length && !agreed && rs.participants.length}
