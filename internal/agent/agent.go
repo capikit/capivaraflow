@@ -150,6 +150,7 @@ type run struct {
 	opts      Options
 	topic     string
 	inspected map[string]bool
+	asked     []string  // what the person asked so far, while the workflow is unnamed
 	sub       *subState // set when this run is a subagent
 	subMu     sync.Mutex
 	subMeta   map[string]json.RawMessage // delegate_task call id -> subagent record
@@ -204,16 +205,21 @@ func (a *Agent) SendFrom(user domain.User, wf domain.Workflow, conv domain.Conve
 		// The context note is stored with the message so history stays
 		// append-only (keeps the prompt cache and replayed thinking valid).
 		parts := []llm.Part{{Type: "text", Text: text}, {Type: "text", Text: r.contextNote(), Hidden: true}}
-		// The first message of a workflow nobody named also names it.
-		first := false
+		// While nobody has named the workflow, each message the person sends
+		// tries to name it from what they asked so far (a first "hi" says
+		// nothing yet; the next message may).
+		var asked []string
 		if replaceFrom == "" && Unnamed(wf.Name) {
-			before, err := a.store.Messages(r.ctx, conv.ID)
-			first = err == nil && len(before) == 0
+			if before, err := a.store.Messages(r.ctx, conv.ID); err == nil {
+				asked = userTexts(before)
+			}
+			asked = append(asked, text)
 		}
 		var err error
 		msg, err = a.persist(r.ctx, conv.ID, "user", parts, "", "", llm.Usage{})
-		if err == nil && first {
-			go r.nameWorkflow(text)
+		if err == nil && len(asked) > 0 {
+			r.asked = asked
+			go r.nameWorkflow(asked, false)
 		}
 		return err
 	}, (*run).loop)
@@ -268,6 +274,10 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		defer a.finishRun(conv.ID)
 		a.bus.Publish(r.topic, "agent.started", map[string]any{"conversationId": conv.ID})
 		err := work(r)
+		if err == nil && len(r.asked) > 0 {
+			// Now the steps exist: a workflow still unnamed tries again.
+			go r.nameWorkflow(r.asked, true)
+		}
 		payload := map[string]any{"conversationId": conv.ID}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
