@@ -103,6 +103,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Collapse sidebar': ['Collapse sidebar', 'Recolher barra lateral', 'Contraer barra lateral'],
 	'Expand sidebar': ['Expand sidebar', 'Expandir barra lateral', 'Expandir barra lateral'],
 	'Collapse': ['Collapse', 'Recolher', 'Contraer'],
+	'Account menu': ['Account and settings', 'Conta e configurações', 'Cuenta y configuración'],
 	'Profile and password': ['Profile and password', 'Perfil e senha', 'Perfil y contraseña'],
 	'Light mode': ['Light mode', 'Modo claro', 'Modo claro'],
 	'Dark mode': ['Dark mode', 'Modo escuro', 'Modo oscuro'],

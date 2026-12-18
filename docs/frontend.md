@@ -26,14 +26,16 @@ src/
     +layout.svelte         ModeWatcher (system light/dark)
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
-    Logo.svelte            the brand mark: a flat 2D capybara head on a graphite tile
+    Logo.svelte            the brand mark: the mascot's head (brand/)
     AuthShell.svelte       login/setup frame; the mascot waves from a night-blue panel
     login/, setup/
     (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
                            button and kept per browser; only the width animates, icons keep a
                            fixed inset. Tooltips say what each section is for (nav.*.d). The
-                           account row opens the user menu (profile, mode, language, workspace,
-                           sign out). Phones: top bar and bottom bar. The editor renders full screen
+                           avatar in the top bar opens the account menu: the Settings tabs
+                           (my account, workspace, and for administrators users and server),
+                           the theme (the only switch for it outside Settings), language, the
+                           tour, sign out. Phones: top bar and bottom bar. The editor renders full screen
     (app)/+page.svelte     home: "describe an automation" box (several lines; Enter sends on a keyboard, makes a new line on a touch screen), the list with "New workflow", projects with "New project"
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
