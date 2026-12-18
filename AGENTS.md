@@ -93,6 +93,16 @@ is an integration reached through a Docker host connection. The vision and how e
   command or is reachable with `apply`. Handlers never change state themselves; they
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
   (served at `GET /api/v1/reference` and by `capi api`); a test fails when one is missing.
+- **Every fix and every feature comes with tests, so what was fixed stays fixed.**
+  A fix has a test that fails without it (unit, at the level where the bug lived) and,
+  when people could see the bug, a browser test (`internal/ui/web/e2e`, Playwright, on a
+  desktop and a phone screen) that walks through it. A feature has unit tests for its
+  rules and an end-to-end test of its main path (the API driven over HTTP, as the
+  `internal/api` tests do, and a browser test when it has a screen). **Coverage: at least
+  95% of the Go statements a change adds or edits are run by tests**, and the total
+  never falls below `.coverage-baseline` (raise it when it goes up). CI checks both
+  (`scripts/covercheck`, `make cover` locally) and runs the browser tests (`make e2e`).
+  How to write them: [docs/development.md](docs/development.md#tests).
 - **Every screen a change touches is checked on a desktop and on a phone** before its
   pull request: at 1280 px or wider and at 390 px (also 360 px when the screen is dense),
   in the dark and the light theme. Not just "it renders": use it there. Every action
@@ -152,6 +162,8 @@ is an integration reached through a Docker host connection. The vision and how e
 | Backend only | `make backend` |
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
+| Coverage rule | `make cover` (95% of what the branch changes, total not below `.coverage-baseline`) |
+| Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
 | Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen) ./dist/capivaraflow server start` (throwaway key: only for a scratch data dir) |
@@ -159,8 +171,8 @@ is an integration reached through a Docker host connection. The vision and how e
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
 | Publish a release | a pull request that only raises `VERSION` (about once a week, or a security fix), merged into `main`; `.github/workflows/release.yml` builds and publishes it |
 
-The frontend uses **bun**. Before committing, run at least `go test ./...` and
-`bun run check` when the UI changed.
+The frontend uses **bun**. Before committing, run at least `make cover`, and
+`bun run check` and `make e2e` when the UI changed.
 
 ## Where things are
 
@@ -209,7 +221,8 @@ modules/                official node modules, embedded in the binary (one folde
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install` (also `capi install`)
 internal/service        `capi server service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
-scripts/                check-private.sh: personal and server data in a change's added lines and commit messages
+scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total)
+internal/ui/web/e2e     browser tests (Playwright): serve.sh starts a throwaway server, auth.setup.ts signs in once, specs run on a desktop and a phone project
 docs/                   documentation for humans and agents
 ```
 

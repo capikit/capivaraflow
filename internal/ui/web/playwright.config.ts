@@ -1,0 +1,56 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Browser tests (end to end): a throwaway server started by e2e/serve.sh from
+// the binary in CAPI_BIN, a desktop and a phone project. See docs/development.md.
+const port = Number(process.env.E2E_PORT ?? 7891);
+export const email = 'person@example.test';
+// A password for the throwaway server only, made at each run.
+export const password =
+	process.env.E2E_PASSWORD ?? `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+process.env.E2E_PASSWORD = password;
+export const state = 'test-results/.auth/state.json';
+
+export default defineConfig({
+	testDir: 'e2e',
+	fullyParallel: false,
+	workers: 1,
+	retries: process.env.CI ? 1 : 0,
+	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+	use: {
+		baseURL: `http://127.0.0.1:${port}`,
+		locale: 'en-US',
+		trace: 'retain-on-failure',
+		screenshot: 'only-on-failure'
+	},
+	projects: [
+		// Signs in once; the other projects reuse the session (the server allows
+		// only a few sign-ins a minute per account).
+		{ name: 'sign-in', testMatch: /auth\.setup\.ts/ },
+		{
+			name: 'desktop',
+			dependencies: ['sign-in'],
+			use: {
+				...devices['Desktop Chrome'],
+				viewport: { width: 1280, height: 800 },
+				storageState: state
+			}
+		},
+		{
+			name: 'phone',
+			dependencies: ['sign-in'],
+			use: { ...devices['Pixel 7'], viewport: { width: 390, height: 760 }, storageState: state }
+		}
+	],
+	webServer: {
+		command: 'sh e2e/serve.sh',
+		url: `http://127.0.0.1:${port}/api/v1/health`,
+		reuseExistingServer: false,
+		timeout: 60_000,
+		env: {
+			E2E_PORT: String(port),
+			E2E_EMAIL: email,
+			E2E_PASSWORD: password,
+			CAPI_BIN: process.env.CAPI_BIN ?? ''
+		}
+	}
+});
