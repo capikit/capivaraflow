@@ -169,11 +169,20 @@ This machine's capi is v0.1.28, older than the server now: capi self-update
 
 `--yes` skips the question; without a terminal and without `--yes` it refuses. The server
 backs up, installs the release (SHA-256 checked) and restarts, and the command waits until
-the new version answers (`--timeout`, 5 minutes by default); if it does not come up, the
+the new version answers (`--timeout`, 5 minutes by default, plus however long the server
+lets running work finish); if it does not come up, the
 server puts the previous binary back and the command says so. Only newer published releases
 are accepted. It needs an instance administrator's API key that is not read-only, and a
 server installed as a service. Afterwards, when this machine's capi is older and this
 machine is not a server, it suggests `capi self-update`.
+
+Before it restarts, the server lets running executions and assistant answers finish (up
+to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
+for). The command prints what it waits for (`Note: the server is restarting; it lets 1
+assistant answer finish first (until 22:25 at the latest)`) and waits as long. **`capi
+update --now`** restarts at once and cuts them; on a server that is already restarting
+(an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the
+server's machine the same is `sudo capi server service restart --now`.
 
 **`capi self-update`, `capi self-update VERSION`, `capi self-update list`** act on **only this
 machine's capi file**, and talk to no server: they download the release from GitHub
@@ -194,7 +203,9 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 `sudo capi install` turns this machine into a server: the same as
 `capi server service install` (a systemd service under `/opt/capivaraflow`). `capi server
 ...` (start, config, migrate, users, keygen, restore, update, service) acts on this machine,
-for the service and for emergencies: `capi server update` is the recovery path, installing a
+for the service and for emergencies: `sudo capi server service restart [--now]` restarts it
+(`--now`: without waiting for running work, also when a restart is already waiting);
+`capi server update` is the recovery path, installing a
 release over this machine's binary while the server is down (`sudo capi server update
 --install v0.1.29`).
 
@@ -349,6 +360,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | profile, password | `GET`/`PATCH /auth/me` | `capi status`, `capi auth whoami`; change: panel only (see above) |
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `ctl users` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi server users` on the server |
+| restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi update --now`, `sudo capi server service restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi update [VERSION]`, `capi update list`, `capi update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi self-update` (this machine's capi), `capi server update` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |

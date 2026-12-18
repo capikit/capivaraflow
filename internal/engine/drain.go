@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"capivaraflow/internal/domain"
@@ -15,6 +16,60 @@ func (e *Engine) Drain() { e.draining.Store(true) }
 
 // Draining reports whether the engine was asked to stop starting executions.
 func (e *Engine) Draining() bool { return e.draining.Load() }
+
+// drainWait is the server's wait for running work before it stops: until
+// when, and the signal that someone asked to stop waiting.
+type drainWait struct {
+	mu    sync.Mutex
+	until time.Time
+	cut   chan struct{}
+}
+
+func (w *drainWait) ch() chan struct{} {
+	if w.cut == nil {
+		w.cut = make(chan struct{})
+	}
+	return w.cut
+}
+
+// WaitUntil records when the server stops waiting for running work at the
+// latest, for whoever asks what a restart is waiting for.
+func (e *Engine) WaitUntil(t time.Time) {
+	e.drainWait.mu.Lock()
+	e.drainWait.until = t
+	e.drainWait.mu.Unlock()
+}
+
+// WaitingUntil is the time WaitUntil recorded (zero: the server is not waiting).
+func (e *Engine) WaitingUntil() time.Time {
+	e.drainWait.mu.Lock()
+	defer e.drainWait.mu.Unlock()
+	return e.drainWait.until
+}
+
+// StopWaiting cuts the wait short: the server stops now, ending what still
+// runs. It reports false when the engine is not draining (nothing to cut).
+func (e *Engine) StopWaiting() bool {
+	if !e.Draining() {
+		return false
+	}
+	e.drainWait.mu.Lock()
+	defer e.drainWait.mu.Unlock()
+	c := e.drainWait.ch()
+	select {
+	case <-c:
+	default:
+		close(c)
+	}
+	return true
+}
+
+// WaitStopped is closed once someone asked to stop waiting (StopWaiting).
+func (e *Engine) WaitStopped() <-chan struct{} {
+	e.drainWait.mu.Lock()
+	defer e.drainWait.mu.Unlock()
+	return e.drainWait.ch()
+}
 
 // Busy counts the executions that are running a step right now. One that
 // is paused (waiting for a date, a call or a person) does not count: it may

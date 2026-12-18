@@ -66,6 +66,10 @@ func TestWorkspaceAssistant(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		pending = ag.PendingConversation(conv.ID)
 	}
+	// Waiting for the person's answer: a restart does not wait for it.
+	if n := ag.Answering(); n != 0 {
+		t.Errorf("answering = %d while the assistant waits for the person", n)
+	}
 	id := pending[0]["id"].(string)
 	if err := ag.Resolve(f.ws.ID, id, agent.Answer{Approved: true, UserID: "someone-else"}); err == nil {
 		t.Fatal("another member answered the person's question")
@@ -118,5 +122,54 @@ func TestWorkspaceAssistant(t *testing.T) {
 	}
 	if wf, _ := f.st.Workflow(ctx, f.ws.ID, f.wf.ID); wf.Name != "Untitled" {
 		t.Errorf("a workflow was renamed: %q", wf.Name)
+	}
+}
+
+// held is a model that answers only once released.
+type held struct {
+	*scripted
+	release chan struct{}
+}
+
+func (h *held) Get(context.Context, string, string) (llm.Provider, llm.Info, error) {
+	return h, llm.Info{ID: "fake", Kind: "fake", Name: "Fake"}, nil
+}
+
+func (h *held) Stream(ctx context.Context, req llm.Request, on func(llm.Event)) (*llm.Response, error) {
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return h.scripted.Stream(ctx, req, on)
+}
+
+// An answer at work counts: a restart lets it finish.
+func TestAnsweringCountsAnswersAtWork(t *testing.T) {
+	f := setup(t)
+	conv, err := f.st.ConversationForWorkspace(context.Background(), f.ws.ID, f.u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &held{scripted: &scripted{}, release: make(chan struct{})}
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, domain.Workflow{WorkspaceID: f.ws.ID}, conv, "hi", agent.Options{Mode: domain.AgentAuto}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ag.Answering() != 1; i++ {
+		if i > 300 {
+			t.Fatalf("answering = %d, want 1", ag.Answering())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(model.release)
+	for i := 0; ag.Busy(conv.ID); i++ {
+		if i > 300 {
+			t.Fatal("still answering")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if ag.Answering() != 0 {
+		t.Error("a finished answer still counts")
 	}
 }

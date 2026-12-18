@@ -570,35 +570,47 @@ const backupSetting = "backup"
 // waits for the executions and assistant answers under way, up to
 // exec.drain_timeout, while it goes on answering requests. A restart or an
 // update then cuts nothing short that could finish in that time. A second
-// signal ends the wait at once.
+// signal, or an administrator's "restart now" (POST /restart/now), ends
+// the wait at once.
 func (a *App) drain() {
 	a.Engine.Drain()
-	busy := func() (int, int) { return a.Engine.Busy(), a.Agent.Answering() }
-	ex, conv := busy()
-	if ex+conv == 0 || a.Cfg.DrainTimeout <= 0 {
-		return
-	}
-	a.Log.Info("stopping: waiting for running work to finish", "executions", ex, "conversations", conv, "limit", a.Cfg.DrainTimeout.String())
-	ctx, cancel := context.WithTimeout(context.Background(), a.Cfg.DrainTimeout)
-	defer cancel()
 	again := make(chan os.Signal, 1)
 	signal.Notify(again, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(again)
+	waitForWork(a.Log, a.Cfg.DrainTimeout, func() (int, int) { return a.Engine.Busy(), a.Agent.Answering() }, a.Engine, again)
+}
+
+// waitForWork waits until busy counts no executions and assistant answers,
+// up to limit, or until a second signal (again) or an administrator
+// (eng.WaitStopped) says not to wait.
+func waitForWork(log *slog.Logger, limit time.Duration, busy func() (int, int), eng *engine.Engine, again <-chan os.Signal) {
+	ex, conv := busy()
+	if ex+conv == 0 || limit <= 0 {
+		return
+	}
+	log.Info("stopping: waiting for running work to finish", "executions", ex, "conversations", conv, "limit", limit.String())
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	eng.WaitUntil(time.Now().Add(limit))
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
 	for {
 		select {
 		case <-again:
 			ex, conv = busy()
-			a.Log.Warn("stopping now: asked again", "executions cut", ex, "conversations cut", conv)
+			log.Warn("stopping now: asked again", "executions cut", ex, "conversations cut", conv)
+			return
+		case <-eng.WaitStopped():
+			ex, conv = busy()
+			log.Warn("stopping now: an administrator asked not to wait", "executions cut", ex, "conversations cut", conv)
 			return
 		case <-ctx.Done():
 			ex, conv = busy()
-			a.Log.Warn("stopping: the wait reached its limit", "executions cut", ex, "conversations cut", conv)
+			log.Warn("stopping: the wait reached its limit", "executions cut", ex, "conversations cut", conv)
 			return
 		case <-t.C:
 			if ex, conv = busy(); ex+conv == 0 {
-				a.Log.Info("stopping: nothing is running any more")
+				log.Info("stopping: nothing is running any more")
 				return
 			}
 		}

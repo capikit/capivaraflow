@@ -244,6 +244,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/update/releases", s.updateReleases)
 			r.Get("/update/auto", s.autoUpdateStatus)
 			r.Put("/update/auto", s.personOrOwnKey(s.saveAutoUpdate))
+			r.Post("/restart/now", s.personOrOwnKey(s.restartNow))
 			r.Get("/schedule/next", s.scheduleNext)
 			r.Get("/manifests", s.listManifests)
 			r.Get("/https", s.getHTTPS)
@@ -494,7 +495,14 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if fromThisMachine(r) || s.knownCaller(r) {
 		out["version"], out["database"] = s.Version, s.Store.Driver()
 		if draining {
+			// What the restart waits for, and until when at the latest.
 			out["running"] = s.Engine.Busy()
+			if s.Agent != nil {
+				out["answering"] = s.Agent.Answering()
+			}
+			if until := s.Engine.WaitingUntil(); !until.IsZero() {
+				out["until"] = until.UTC()
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

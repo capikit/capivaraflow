@@ -28,13 +28,14 @@ type endpoint struct {
 
 var reference = []endpoint{
 	{"System", "GET", "/reference", "signedIn", "this reference (?format=markdown, ?q= to filter)"},
-	{"System", "GET", "/health", "public", "whether the server is up: {status}, \"draining\" while it finishes its work before a restart. Signed in, or asked on the server itself: also version, database and running (executions still under way). Without a session every other unknown or protected route answers 401 alike"},
+	{"System", "GET", "/health", "public", "whether the server is up: {status}, \"draining\" while it finishes its work before a restart. Signed in, or asked on the server itself: also version, database and, while draining, running (executions still under way), answering (assistant answers under way) and until (when it stops waiting at the latest; POST /restart/now stops it at once). Without a session every other unknown or protected route answers 401 alike"},
 	{"System", "GET", "/setup", "public", "whether the first administrator still has to be created, and who runs the server {legal: {operator, contact}}"},
 	{"System", "POST", "/setup", "public", "create the first administrator"},
 	{"System", "GET", "/update", "signedIn", "installed and latest release"},
 	{"System", "POST", "/update", "signedIn", "install a newer release {version} (administrators; a person in the panel or an API key of capi that is not read-only, never MCP): a backup is made first and the server restarts"},
 	{"System", "GET", "/update/releases", "signedIn", "the releases this server can install, newest first, and the one it runs {current, releases: [{version, name, notes, url, publishedAt}]}; ?refresh=1 looks again now (administrators)"},
 	{"System", "GET", "/update/auto", "signedIn", "automatic updates: mode (notify | auto), schedule (a cron line, server-local; always filled, from at when only a time of day was saved), at (HH:MM), where the setting comes from (panel | config), whether this server can install on its own, the next planned check and the last automatic attempt (administrators)"},
+	{"System", "POST", "/restart/now", "signedIn", "while the server is restarting (GET /health says draining), stop waiting for the executions and assistant answers still running: it stops now and they are cut; 409 when it is not restarting (administrators; a person in the panel or an API key of capi that is not read-only, never MCP)"},
 	{"System", "PUT", "/update/auto", "signedIn", "only notify or install new releases automatically {mode: notify | auto, schedule: cron line of 5 fields} or {mode, at: HH:MM} for every day, server-local; wins over update.auto / update.auto_schedule / update.auto_at (administrators; a person in the panel or an API key of capi that is not read-only, never MCP)"},
 	{"System", "GET", "/schedule/next", "signedIn", "preview a cron line: the next times it comes in the server's local time {cron, next: [...]} (?cron=, ?n= 1 to 10, default 3); 400 with why when it does not parse"},
 	{"System", "GET", "/manifests", "signedIn", "the manifests folder: files applied automatically when they change, and what each did (administrators)"},

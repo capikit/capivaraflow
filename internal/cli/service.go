@@ -135,6 +135,28 @@ it changes only what differs and restarts capivaraflow only then.`,
 			return fmt.Errorf("not answering at %s", base)
 		},
 	}
+	var now bool
+	restart := &cobra.Command{
+		Use:   "restart",
+		Short: "Restart capivaraflow",
+		Long: `Restarts capivaraflow. Before it stops, capivaraflow lets running executions
+and assistant answers finish (up to exec.drain_timeout, 10 minutes), while it
+goes on answering. --now restarts at once and cuts them; on a capivaraflow that
+is already restarting (an update, say) it ends that wait.`,
+		Example: `  sudo capi server service restart
+  sudo capi server service restart --now`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !l.Installed() {
+				return errors.New("the service is not installed: sudo capi server service install")
+			}
+			if !now {
+				return service.Systemctl(cmd.Context(), "restart")
+			}
+			return service.RestartNow(cmd.Context(), l.Endpoint(cmd.Context()), 2*time.Minute, os.Stdout)
+		},
+	}
+	restart.Flags().BoolVar(&now, "now", false, "do not wait for running executions and assistant answers: cut them")
 	var follow bool
 	var lines int
 	logs := &cobra.Command{
@@ -157,7 +179,7 @@ it changes only what differs and restarts capivaraflow only then.`,
 	root.AddCommand(install, uninstall,
 		simple("start", "Start capivaraflow", "start"),
 		simple("stop", "Stop capivaraflow (its containers keep running and are adopted again)", "stop"),
-		simple("restart", "Restart capivaraflow", "restart"),
+		restart,
 		simple("enable", "Start capivaraflow at boot", "enable"),
 		simple("disable", "Do not start capivaraflow at boot", "disable"),
 		status, logs)
