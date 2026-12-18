@@ -231,6 +231,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
 | `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
+| `workflows resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
 | `workflows delete NAME` | asks to type the name, or `--yes` | `DELETE /workflows/{id}` |
 | `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
 | `executions show ID` | what each step did | `GET /executions/{id}` |
@@ -364,6 +365,7 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | editor: save the canvas, patch | `PUT /graph`, `POST /patch` | `ctl apply -f` (the YAML file) |
 | editor: publish, activate | `POST /publish`, `/activate` | `ctl workflows publish\|activate\|deactivate` |
 | editor: versions, restore | `GET /versions`, `POST /versions/{v}/restore` | `ctl workflows versions\|restore` |
+| editor: Resources | `GET /resources` | `ctl workflows resources` |
 | editor: run | `POST /workflows/{id}/run` | `ctl run` |
 | editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `ctl executions [stop]`, `ctl show execution`, `ctl logs` |
 | editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear` | `ctl assistant [ask\|stop\|clear]` |
