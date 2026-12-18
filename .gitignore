@@ -21,3 +21,4 @@ secret.key
 .env
 .claude/*
 !.claude/skills/
+/cover.out

@@ -134,7 +134,48 @@ The UI uses Svelte 5 runes, Tailwind v4, shadcn-svelte and @xyflow/svelte. Run
 go test ./...                     # all
 go test -race ./internal/agent    # the agent runs goroutines; use -race when touching it
 make check                        # tests + go vet + svelte-check
+make cover                        # the coverage rule against origin/main
+make e2e                          # browser tests on a throwaway server
 ```
+
+### The rule: what was fixed stays fixed
+
+Every fix comes with a test that fails without it, and every feature with tests of
+its rules and of its main path, so a later change cannot bring a solved problem back.
+
+- **Unit tests** sit next to the code (`*_test.go`), at the level where the behaviour
+  lives: a domain rule, a parser, a node.
+- **End-to-end tests of the API** start the real HTTP handlers on a temporary database
+  and drive them as a client would (`internal/api`: `ctlServer`, `infraCLIServer`), or
+  run the assistant with a scripted model (`internal/agent`: `setup`).
+- **Browser tests** (`internal/ui/web/e2e`, Playwright) walk through a screen on a
+  desktop (1280 px) and a phone (390 px). A bug people could see gets one that repeats
+  what they did; name the version in a comment (`// v0.1.41: ...`).
+
+**Coverage.** CI runs `go test -coverpkg=./... -coverprofile=cover.out ./...`, so code
+counts as covered when any package's tests run it, then `scripts/covercheck`:
+
+- at least **95%** of the statements the pull request adds or edits (non-test Go files,
+  compared with the base branch) must be run by a test; the failure lists the lines that
+  no test runs;
+- the total must not fall below `.coverage-baseline`. When it goes up by half a point or
+  more the check says so: raise the file in the same pull request, so the floor only
+  climbs. The goal is 95% overall. The file holds the number **CI** measures: some
+  tests (containers, Docker) run only where the machine allows them, so a local total
+  can be higher; take the number from the CI log.
+
+Locally: `make cover` (compares with `origin/main`; fetch first).
+
+**Browser tests.** `make e2e` builds the binary and runs Playwright. The first time,
+install the browser: `cd internal/ui/web && bunx playwright install chromium`.
+`e2e/serve.sh` starts a throwaway server (fresh data folder, throwaway master key, one
+administrator whose password is made at each run) on port 7891 (`E2E_PORT`).
+`auth.setup.ts` signs in once, skips the tour and the cookie notice, and saves the
+session; the other tests reuse it (the server allows only a few sign-ins a minute per
+account). Helpers are in `e2e/fixtures.ts` (`createWorkflow`, `theme`,
+`noSidewaysScroll`). Tests run on the `desktop` and the `phone` project; a test for one
+layout skips the other with `test.skip(({ isMobile }) => ...)`. A failure in CI keeps
+the Playwright report as a build artifact for a week.
 
 Testing conventions:
 - **Agent tests** (`internal/agent/agent_test.go`) use scripted fake providers. `setup(t)`

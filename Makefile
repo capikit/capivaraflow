@@ -2,7 +2,7 @@ WEB     := internal/ui/web
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
-.PHONY: build web backend release dev dev-web test check clean
+.PHONY: build web backend release dev dev-web test cover e2e check clean
 
 build: web backend ## frontend + single binary in dist/capivaraflow
 
@@ -35,6 +35,16 @@ dev-web:
 
 test:
 	go test ./...
+
+# The coverage rule (AGENTS.md): 95% of what this branch changes against
+# origin/main, and a total not below .coverage-baseline.
+cover:
+	go test -coverpkg=./... -coverprofile=cover.out ./...
+	go run ./scripts/covercheck -profile cover.out -base origin/main
+
+# Browser tests on a throwaway server built from this tree.
+e2e: build
+	cd $(WEB) && CAPI_BIN=$(CURDIR)/dist/capivaraflow bunx playwright test
 
 check: test
 	go vet ./...
