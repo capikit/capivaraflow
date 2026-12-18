@@ -59,11 +59,19 @@ type fakeCtx struct {
 	llm    nodes.LLM
 	calls  []domain.Item
 	flows  func(id string, items []domain.Item) ([]domain.Item, error)
+	node   domain.Node
+	ctx    context.Context
 }
 
 var tplRe = regexp.MustCompile(`\{\{\s*\$json\.(\w+)\s*\}\}`)
 
-func (c *fakeCtx) Ctx() context.Context { return context.Background() }
+func (c *fakeCtx) Ctx() context.Context {
+	if c.ctx != nil {
+		return c.ctx
+	}
+	return context.Background()
+}
+func (c *fakeCtx) Node() domain.Node    { return c.node }
 func (c *fakeCtx) Input() []domain.Item { return c.in }
 func (c *fakeCtx) LLM() nodes.LLM       { return c.llm }
 func (c *fakeCtx) WorkspaceID() string  { return "ws" }

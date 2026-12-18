@@ -285,5 +285,19 @@ tested by reading: they need root and the real tools.
 Every step that is not a trigger has two settings (the step's settings tab, `retryOnFail`
 and `continueOnFail` in a patch, `retry` and `continue_on_error` in the YAML file): try
 again up to four more times, waiting a second longer before each try, and go on when it
-still fails, in which case the step outputs one item with the error in `error` instead of
-stopping the run.
+still fails, in which case each of its input items goes on with the error in `error`
+instead of stopping the run.
+
+Steps that work item by item (HTTP, AI, media, databases, SSH, containers, services and
+the other native steps built on `perItem` in `internal/nodes/native/base.go`) keep a
+failure on its own item when `continue_on_error` is set: the items that worked keep their
+results, and only the failing one goes on as its input plus `error` (the plain message,
+no `item N:` prefix). The retries are then made for that item alone, inside the step;
+a stopped run still stops the step. Without `continue_on_error` the first failing item
+fails the whole step (`item N: …`), and the engine retries the whole step. A failure
+before the items start (a missing connection, a bad setting) is still the whole step's,
+so every item carries it.
+
+`service.manage` runs its operation once per input item, like every per-item step; its
+"Once for the whole step" setting (`once: true`) runs it once, with the first item's
+values, and outputs one item.

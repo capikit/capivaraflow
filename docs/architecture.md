@@ -468,7 +468,7 @@ An **application** (`domain.Service`, table `services`) is a long-running worklo
 declared by its desired state: image, command, environment, volumes, network, replicas,
 ports, health checks, restart policy, limits, stop and log settings. It is a simplified
 Kubernetes Deployment + Service. It is created from the page (`POST/PUT /services`), with the *Service* step
-(`service.manage`, idempotent `apply`) or by `ctl apply`; from then on the
+(`service.manage`, idempotent `apply`, once per input item unless `once` is set) or by `ctl apply`; from then on the
 orchestrator keeps it running:
 
 - a control loop (every 5 s, or at once after a change) compares each application with
