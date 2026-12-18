@@ -22,7 +22,7 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<ModeWatcher defaultMode="system" />
+<ModeWatcher defaultMode="dark" />
 <Toaster position="bottom-center" richColors />
 <Tooltip.Provider delayDuration={300}>
 	{@render children()}

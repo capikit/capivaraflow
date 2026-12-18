@@ -100,11 +100,11 @@
 		{#snippet child({ props })}
 			<div
 				{...props}
-				class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 transition-colors hover:bg-accent/60 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_auto]"
+				class="group/row relative grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-4 py-4 transition-colors hover:bg-accent/50 sm:px-8 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_11rem_5.5rem]"
 			>
 				<a href="/workflow/{w.id}" class="absolute inset-0" aria-label="{t('Open')} {w.name}"></a>
 				<div class="min-w-0">
-					<div class="truncate text-[15px] font-semibold">{w.name}</div>
+					<div class="truncate text-[15px] font-medium">{w.name}</div>
 					<div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
 						{#if project}<span class="truncate">{project}</span><span aria-hidden="true">
 								/
@@ -113,7 +113,7 @@
 							<span class="flex items-center gap-1.5">
 								<span
 									class="size-2 rounded-full {w.active
-										? 'bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_22%,transparent)]'
+										? 'bg-primary'
 										: 'bg-muted-foreground/50'}"
 								></span>{w.active ? t('Active') : t('Published, not active')}
 							</span>
@@ -133,7 +133,7 @@
 						{#if i > 0}<span class="h-px w-2.5 shrink-0 bg-border"></span>{/if}
 						<Tip text={d?.displayName ?? nt}>
 							{#snippet trigger(tip)}<span
-									class="grid size-7 shrink-0 place-items-center rounded-[5px] border bg-card"
+									class="grid size-8 shrink-0 place-items-center rounded-md bg-accent"
 									style:color={catColor(d?.category)}
 									{...tip}
 								>
