@@ -326,3 +326,21 @@ func TestClosedDatabase(t *testing.T) {
 		}
 	}
 }
+
+// A database of the schema before the reset is refused with a clear
+// message instead of failing on tables that already exist.
+func TestRefusesTheOldSchema(t *testing.T) {
+	ctx := context.Background()
+	st := newStore(t)
+	if _, err := st.db.ExecContext(ctx, "INSERT INTO bun_migrations (name, group_id, migrated_at) VALUES ('20261211000001', 1, CURRENT_TIMESTAMP)"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := st.Migrate(ctx)
+	if err == nil || !strings.Contains(err.Error(), "empty data directory") {
+		t.Fatalf("got %v", err)
+	}
+	st.Close()
+	if _, err := st.Migrate(ctx); err == nil {
+		t.Fatal("a closed database migrated")
+	}
+}

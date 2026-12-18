@@ -227,6 +227,10 @@ records each in `bun_migrations`; the server applies pending ones when it starts
   empty database and fails when a row type has a column no migration made, or the
   other way round. A new table also adds its row type to `rowModels` there.
 
+The schema started over after v0.1.44 (the files dated 2026-12-18). A database made by
+v0.1.44 or older is refused when the server starts, with a message saying to install
+on an empty data directory: its tables came from migrations this version no longer has.
+
 In `internal/store`, one file per resource, named after its table (`users.go`,
 `api_keys.go`, `jobs.go`…), holds the row type and its queries, with its tests beside
 it. Commands:
