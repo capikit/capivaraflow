@@ -115,11 +115,14 @@ func (m *Manager) Status() Status {
 	return st
 }
 
+// ErrBusy is returned while another backup is being made.
+var ErrBusy = errors.New("a backup is already being made")
+
 // Begin starts a backup in the background (a large server takes minutes);
 // done, if set, is told how it ended.
 func (m *Manager) Begin(trigger string, done func(Info, error)) error {
 	if !m.mu.TryLock() {
-		return errors.New("a backup is already being made")
+		return ErrBusy
 	}
 	go func() {
 		defer m.mu.Unlock()
@@ -149,7 +152,7 @@ var copied = []string{"acme", "modules", "media"}
 // Create makes a backup now and waits for it.
 func (m *Manager) Create(ctx context.Context, trigger string) (Info, error) {
 	if !m.mu.TryLock() {
-		return Info{}, errors.New("a backup is already being made")
+		return Info{}, ErrBusy
 	}
 	defer m.mu.Unlock()
 	return m.run(ctx, trigger)

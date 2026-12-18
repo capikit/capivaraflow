@@ -464,14 +464,18 @@ func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {
 	au := &update.Auto{Source: k, Defaults: update.AutoSettings{Mode: a.Cfg.UpdateAuto, At: a.Cfg.UpdateAutoAt, Schedule: a.Cfg.UpdateAutoSchedule},
 		Get: a.Store.Setting, Set: a.Store.SetSetting,
 		Apply: func(ctx context.Context, version string) (string, error) {
-			var backup func(context.Context) (string, error)
+			var backupFirst func(context.Context) (string, error)
 			if a.Backups != nil {
-				backup = func(ctx context.Context) (string, error) {
+				backupFirst = func(ctx context.Context) (string, error) {
 					info, err := a.Backups.Create(ctx, "update")
+					if errors.Is(err, backup.ErrBusy) {
+						// someone else is backing up (a manual update, say): try again later
+						err = fmt.Errorf("%w: %w", update.ErrBusy, err)
+					}
 					return info.Name, err
 				}
 			}
-			return k.RequestWithBackup(ctx, version, backup)
+			return k.RequestWithBackup(ctx, version, backupFirst)
 		},
 		Audit: func(ctx context.Context, action, version string, details map[string]any) {
 			a.Log.Info("automatic update", "action", action, "version", version)
