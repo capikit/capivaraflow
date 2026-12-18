@@ -92,7 +92,8 @@ type ApplyResult struct {
 }
 
 // applyWorkflow creates or updates a workflow from a YAML manifest (the
-// request body). ?dry_run=1 only checks it; ?publish=1 also publishes it.
+// request body). ?dry_run=1 only checks it; ?publish=1 also publishes it;
+// ?strict=1 refuses the file when it has warnings (an unknown setting).
 func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
@@ -100,7 +101,8 @@ func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	res, err := s.applyManifest(r, data, q.Get("publish") == "1" || q.Get("publish") == "true", q.Get("dry_run") == "1" || q.Get("dry_run") == "true")
+	on := func(k string) bool { return q.Get(k) == "1" || q.Get(k) == "true" }
+	res, err := s.applyManifest(r, data, on("publish"), on("dry_run"), on("strict"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -123,10 +125,13 @@ func (s *Server) applyWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, res)
 }
 
-func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun bool) (ApplyResult, error) {
+func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, strict bool) (ApplyResult, error) {
 	ctx, ws := r.Context(), wsID(r)
 	res := ApplyResult{DryRun: dryRun, Problems: []manifest.Problem{}}
 	m, probs := manifest.Parse(data)
+	if strict {
+		probs = manifest.Strict(probs)
+	}
 	res.Problems = append(res.Problems, probs...)
 	if m == nil || len(manifest.Errors(probs)) > 0 {
 		return res, nil
@@ -187,6 +192,9 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun boo
 		old = &existing.Graph
 	}
 	g, probs := manifest.Build(m, cat, old)
+	if strict {
+		probs = manifest.Strict(probs)
+	}
 	res.Problems = append(res.Problems, probs...)
 	if len(manifest.Errors(probs)) > 0 {
 		return res, nil

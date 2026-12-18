@@ -1267,7 +1267,7 @@ type applyResult struct {
 
 func applyCmd() *cobra.Command {
 	var files []string
-	var publish, dryRun bool
+	var publish, dryRun, strict bool
 	cmd := &cobra.Command{
 		Use:   "apply -f FILE",
 		Short: "Create or update workflows, apps, tables and infrastructure from YAML files",
@@ -1275,12 +1275,17 @@ func applyCmd() *cobra.Command {
 (matched by name inside its project). Applying the same file again changes
 nothing. --publish also publishes it and turns its triggers on.
 
+A setting a step cannot read (pairs in a shape it does not know, JavaScript
+that does not parse) is an error. An unknown setting is a warning; --strict
+makes it an error too, so a pipeline stops on a typo.
+
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
 never removes columns or rows). See: capi explain app|table`,
 		Example: `  capi apply -f daily-report.yaml
   capi apply -f workflows/*.yaml --publish
   capi apply -f daily-report.yaml --dry-run      # only check it
+  capi apply -f workflows/*.yaml --strict        # warnings are errors (CI)
   cat daily-report.yaml | capi apply -f -`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1297,7 +1302,7 @@ never removes columns or rows). See: capi explain app|table`,
 				if err != nil {
 					return err
 				}
-				res, err := Apply(cmd.Context(), c, data, publish, dryRun)
+				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, DryRun: dryRun, Strict: strict})
 				for _, n := range res.Notes {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
@@ -1322,6 +1327,7 @@ never removes columns or rows). See: capi explain app|table`,
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the file; change nothing")
+	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
 	return cmd
 }
 

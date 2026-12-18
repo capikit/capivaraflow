@@ -337,8 +337,14 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 		return domain.WorkflowVersion{}, err
 	}
 	for _, n := range wf.Graph.Nodes {
-		if _, ok := s.Engine.Registry().Get(n.Type); !ok {
+		node, ok := s.Engine.Registry().Get(n.Type)
+		if !ok {
 			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+		}
+		// A setting the step cannot read, or code that does not parse, would
+		// run "successfully" without doing what was asked: refuse it here.
+		if probs := nodes.CheckParams(node.Descriptor(), n.Params); len(probs) > 0 && !n.Disabled {
+			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
 		}
 	}
 	v, err := s.Store.PublishWorkflow(r.Context(), *wf, message, userFrom(r).ID)

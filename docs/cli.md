@@ -307,7 +307,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 
 | Command | Does |
 |---|---|
-| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`), jobs (`job:`) and images (`image:`) from YAML; `--dry-run`, `--publish`; several `-f`, or `-f -` |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`), jobs (`job:`) and images (`image:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind application\|route\|job NAME` | the workflow, app or infrastructure resource as a YAML file (`-o file`) |
 | `explain workflow\|app\|table\|application\|image\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 | `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
@@ -645,14 +645,19 @@ Rules:
   `next: { batch: Enrich, done: Report }`; the body's last step ends with `next: end`
   (never back to the loop: graphs have no cycles).
 - Errors carry the line: unknown fields, unknown types and missing steps get a
-  suggestion ("did you mean http.request?"). Unknown settings are warnings.
+  suggestion ("did you mean http.request?"). Unknown settings are warnings, and
+  `--strict` makes them errors (for CI, where a typo should stop the deploy).
+- Settings a step cannot use are errors, since the step would otherwise report success
+  without doing what was asked: pairs (`fields`, `values`, headers) in a shape other than
+  a map or a list of `{name, value}` (`key` is read as `name`), and JavaScript in a Code
+  step that does not parse. Publishing checks the same, however the draft was saved.
 
 Export orders the steps so the file reads top to bottom: after a step comes its only
 successor when possible, otherwise the canvas order (left to right, then top to bottom).
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`) and answers `{workflow, created, changed, published,
+(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, published,
 problems}`, with status 422 when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

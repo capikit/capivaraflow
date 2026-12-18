@@ -7,7 +7,14 @@ import "sort"
 // object ({customer: "{{ $json.name }}"}), in a workflow file as much as in
 // a tool call; such an object becomes the list, ordered by name. Anything
 // else is returned as it is.
+//
+// A list whose pairs use "key" instead of "name" ({key: amount, value: 21})
+// is read as the same list with "name", since that is the other common way
+// of writing a pair.
 func KeyValueList(v any) any {
+	if list, ok := v.([]any); ok {
+		return keyToName(list)
+	}
 	m, ok := v.(map[string]any)
 	if !ok {
 		return v
@@ -22,4 +29,35 @@ func KeyValueList(v any) any {
 		list = append(list, map[string]any{"name": k, "value": m[k]})
 	}
 	return list
+}
+
+// keyToName returns list with every {key, value} pair written as {name,
+// value}; a list that has none is returned as it is.
+func keyToName(list []any) []any {
+	var out []any
+	for i, it := range list {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		k, hasKey := m["key"]
+		if _, hasName := m["name"]; !hasKey || hasName {
+			continue
+		}
+		if out == nil {
+			out = append([]any(nil), list...)
+		}
+		p := make(map[string]any, len(m))
+		for f, v := range m {
+			if f != "key" {
+				p[f] = v
+			}
+		}
+		p["name"] = k
+		out[i] = p
+	}
+	if out == nil {
+		return list
+	}
+	return out
 }
