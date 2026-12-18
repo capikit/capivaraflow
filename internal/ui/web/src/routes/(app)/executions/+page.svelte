@@ -12,6 +12,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { History, Eye, Workflow, Copy } from '@lucide/svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import { page as route } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -50,9 +51,8 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<header class="flex flex-wrap items-end justify-between gap-4">
-			<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-				<h1 class="page-title">{t('History')}</h1>
+		<PageHeader icon={History} title={t('History')}>
+			{#snippet extra()}
 				{#if can('members')}
 					<Tabs.Root value={view} onValueChange={(v) => goto(v === 'activity' ? '?view=activity' : '?', { replaceState: true })}>
 						<Tabs.List>
@@ -61,26 +61,27 @@
 						</Tabs.List>
 					</Tabs.Root>
 				{/if}
-			</div>
-			{#if view === 'runs'}
-			<ToggleGroup.Root
-				type="single"
-				variant="outline"
-				size="sm"
-				value={status || 'all'}
-				onValueChange={(v) => {
-					if (!v) return;
-					status = v === 'all' ? '' : v;
-					load();
-				}}
-				aria-label={t('Status')}
-			>
-				{#each ['all', 'success', 'error', 'running'] as s}
-					<ToggleGroup.Item value={s}>{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
-				{/each}
-			</ToggleGroup.Root>
-			{/if}
-		</header>
+			{/snippet}
+			{#snippet tools()}
+				{#if view === 'runs'}
+					<ToggleGroup.Root
+						type="single"
+						variant="outline"
+						value={status || 'all'}
+						onValueChange={(v) => {
+							if (!v) return;
+							status = v === 'all' ? '' : v;
+							load();
+						}}
+						aria-label={t('Status')}
+					>
+						{#each ['all', 'success', 'error', 'running'] as s}
+							<ToggleGroup.Item value={s} class="h-10 px-4">{s === 'all' ? t('All') : t('status.' + s)}</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+				{/if}
+			{/snippet}
+		</PageHeader>
 
 		{#if view === 'activity'}
 			<p class="appear mt-2 text-sm text-muted-foreground">{t('history.activity.body')}</p>
@@ -119,9 +120,9 @@
 					</li>
 				{/each}
 			</ul>
-			<div class="mt-6 hidden overflow-x-auto rounded-xl border bg-card sm:block">
-				<Table.Root class="text-[13px]">
-					<Table.Header>
+			<div class="mt-6 hidden overflow-x-auto rounded-lg border bg-card sm:block">
+				<Table.Root class="text-[14px]">
+					<Table.Header class="list-head">
 						<Table.Row>
 							<Table.Head class="px-4">{t('Workflow')}</Table.Head>
 							<Table.Head>{t('Status')}</Table.Head>
@@ -134,7 +135,7 @@
 						{#each list as e (e.id)}
 							<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
 							<Table.Row {...props} class="relative">
-								<Table.Cell class="px-4 font-medium">
+								<Table.Cell class="px-4 py-3.5 font-medium">
 									<a
 										href="/workflow/{e.workflowId}?execution={e.id}"
 										class="after:absolute after:inset-0"

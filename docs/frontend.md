@@ -269,7 +269,9 @@ green (a design choice): green only ever means "it worked" (`--success`).
   on the right), the sections in a rail below it on the left, and list pages that start
   with a small breadcrumb, the title with a count, a line on what the page is for, a row
   of tools (search, filters, create) and the list edge to edge with its column names on a
-  shaded header row (`routes/(app)/+page.svelte`);
+  shaded header row. `lib/components/PageHeader.svelte` draws the top of every main page
+  (breadcrumb, title, count, lead, tools), and the `list-head` utility shades the header
+  row of the lists the product draws (runs, containers, images);
 - dark is the default: `ModeWatcher defaultMode="dark"`, and `hooks.client.ts` records it
   for anyone who never chose, since the theme library would start them at "system";
 - **wire colours tell the layers apart** (palette, steps, the open section's icon):

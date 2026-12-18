@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
 	import { onMount } from 'svelte';
-	import { Plus, Trash2, KeyRound, Pencil } from '@lucide/svelte';
+	import { Plus, Trash2, KeyRound, Pencil, Plug } from '@lucide/svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api.js';
 	import { session, wsPath, can } from '#lib/session.svelte.js';
@@ -40,13 +41,12 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<header class="flex items-end justify-between gap-4">
-			<div>
-				<h1 class="page-title">{t('Connections')}</h1>
-				<p class="page-lead">{t('cred.secure')}</p>
-			</div>
-			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New connection')}</Button>{/if}
-		</header>
+		<PageHeader icon={Plug} title={t('Connections')} count={list?.length} lead={t('cred.secure')}>
+			{#snippet tools()}
+				<div class="flex-1"></div>
+				{#if can('edit')}<Button class="h-10" onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New connection')}</Button>{/if}
+			{/snippet}
+		</PageHeader>
 
 		{#if list && !list.length}
 			<Empty.Root class="mt-8 border border-dashed">

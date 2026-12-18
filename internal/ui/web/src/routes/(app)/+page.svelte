@@ -12,6 +12,7 @@
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import WorkflowCard from '#lib/workspace/WorkflowCard.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import NameDialog from '#lib/workspace/NameDialog.svelte';
 	import MoveDialog from '#lib/workspace/MoveDialog.svelte';
 	import { scope, inScope, newProjectId, refreshProjects, setScope, scopeLabel, NONE } from '#lib/workspace/scope.svelte.js';
@@ -96,15 +97,7 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="px-4 pt-6 pb-6 sm:px-8 sm:pt-7">
-		<header>
-			<div class="flex items-center gap-2 text-[14px] text-muted-foreground">
-				<WorkflowIcon class="size-4" />{t('Automations')}
-			</div>
-			<h1 class="mt-4 flex items-baseline gap-2.5 font-display text-[26px] leading-tight font-semibold tracking-tight">
-				{t('Automations')}{#if list}<span class="text-[18px] font-normal text-muted-foreground tabular-nums">{inView.length}</span>{/if}
-			</h1>
-			<p class="mt-1.5 max-w-3xl text-[15px] text-pretty text-muted-foreground">{t('automations.lead')}</p>
-		</header>
+		<PageHeader icon={WorkflowIcon} title={t('Automations')} count={list ? inView.length : null} lead={t('automations.lead')} />
 
 		<!-- The starting point: describe an automation; the editor opens and the
 		     assistant starts on it right away. -->

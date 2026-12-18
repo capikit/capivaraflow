@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users, FolderInput } from '@lucide/svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
@@ -84,19 +85,14 @@
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
-		<header class="flex items-end justify-between gap-4">
-			<div>
-				<h1
-					class="page-title"
-				>
-					{t('Apps')}
-				</h1>
-				<p class="page-lead">{t('apps.lead')}</p>
-			</div>
-			{#if can('edit') && shownCount}<Button onclick={() => (open = true)}>
-					<Plus data-icon="inline-start" />{t('New app')}
-				</Button>{/if}
-		</header>
+		<PageHeader icon={LayoutDashboard} title={t('Apps')} count={list ? shownCount : null} lead={t('apps.lead')}>
+			{#snippet tools()}
+				<div class="flex-1"></div>
+				{#if can('edit') && shownCount}<Button class="h-10" onclick={() => (open = true)}>
+						<Plus data-icon="inline-start" />{t('New app')}
+					</Button>{/if}
+			{/snippet}
+		</PageHeader>
 
 		{#if !list}
 			<div class="mt-6 flex flex-col gap-2"><Skeleton class="h-16" /><Skeleton class="h-16" /></div>

@@ -723,3 +723,9 @@
 @utility section-title {
 	@apply font-display text-[16px] font-semibold tracking-tight;
 }
+/* The header row of a list the product draws (runs, containers, images):
+   shaded, with short upper-case column names. Tables of the user's own data
+   keep their column names as written. */
+@utility list-head {
+	@apply bg-muted [&_th]:h-11 [&_th]:px-4 [&_th]:text-[12px] [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase;
+}
