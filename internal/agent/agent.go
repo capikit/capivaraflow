@@ -344,7 +344,20 @@ func (a *Agent) Stop(convID string) {
 func (a *Agent) Answering() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return len(a.runs)
+	// One waiting for a person (an approval, a question, a connection) may
+	// wait for hours: a restart does not wait for it, as for a paused
+	// execution.
+	asking := map[string]bool{}
+	for _, it := range a.asks {
+		asking[it.convID] = true
+	}
+	n := 0
+	for id := range a.runs {
+		if !asking[id] {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *Agent) finishRun(convID string) {

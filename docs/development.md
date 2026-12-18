@@ -383,7 +383,9 @@ administrator approves it (or chose automatic updates, below):
    replaces as `capivaraflow.previous`, replaces it atomically and restarts capivaraflow.
    Containers keep running. The restart cuts nothing short: the old server first lets
    running executions and assistant answers finish (up to `exec.drain_timeout`, 10
-   minutes), queues what arrives meanwhile for the new one, and the ports stay open
+   minutes; Settings > Updates says what it waits for and until when, and its "Restart
+   now" button, `capi update --now` or `sudo capi server service restart --now` stop the
+   wait), queues what arrives meanwhile for the new one, and the ports stay open
    through `capivaraflow.socket`, so requests made in those seconds wait instead of
    failing (see "Stopping without cutting work short" in architecture.md).
 5. The new server applies its database migrations on start (`auto_migrate`). The

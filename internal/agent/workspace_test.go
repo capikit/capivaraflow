@@ -66,6 +66,10 @@ func TestWorkspaceAssistant(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		pending = ag.PendingConversation(conv.ID)
 	}
+	// Waiting for the person's answer: a restart does not wait for it.
+	if n := ag.Answering(); n != 0 {
+		t.Errorf("answering = %d while the assistant waits for the person", n)
+	}
 	id := pending[0]["id"].(string)
 	if err := ag.Resolve(f.ws.ID, id, agent.Answer{Approved: true, UserID: "someone-else"}); err == nil {
 		t.Fatal("another member answered the person's question")

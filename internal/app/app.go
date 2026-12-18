@@ -570,7 +570,8 @@ const backupSetting = "backup"
 // waits for the executions and assistant answers under way, up to
 // exec.drain_timeout, while it goes on answering requests. A restart or an
 // update then cuts nothing short that could finish in that time. A second
-// signal ends the wait at once.
+// signal, or an administrator's "restart now" (POST /restart/now), ends
+// the wait at once.
 func (a *App) drain() {
 	a.Engine.Drain()
 	busy := func() (int, int) { return a.Engine.Busy(), a.Agent.Answering() }
@@ -581,6 +582,7 @@ func (a *App) drain() {
 	a.Log.Info("stopping: waiting for running work to finish", "executions", ex, "conversations", conv, "limit", a.Cfg.DrainTimeout.String())
 	ctx, cancel := context.WithTimeout(context.Background(), a.Cfg.DrainTimeout)
 	defer cancel()
+	a.Engine.WaitUntil(time.Now().Add(a.Cfg.DrainTimeout))
 	again := make(chan os.Signal, 1)
 	signal.Notify(again, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(again)
@@ -591,6 +593,10 @@ func (a *App) drain() {
 		case <-again:
 			ex, conv = busy()
 			a.Log.Warn("stopping now: asked again", "executions cut", ex, "conversations cut", conv)
+			return
+		case <-a.Engine.WaitStopped():
+			ex, conv = busy()
+			a.Log.Warn("stopping now: an administrator asked not to wait", "executions cut", ex, "conversations cut", conv)
 			return
 		case <-ctx.Done():
 			ex, conv = busy()

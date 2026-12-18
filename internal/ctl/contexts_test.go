@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
@@ -176,6 +177,12 @@ type fakeServer struct {
 	version   string
 	installed string // what POST /update asked for
 	posts     int
+	// drain: an update waits for running work (until POST /restart/now, or
+	// for drainPolls more health checks); draining while it does.
+	drain      bool
+	draining   bool
+	drainPolls int
+	pending    string
 }
 
 func newFakeServer(t *testing.T, version string) *fakeServer {
@@ -197,10 +204,31 @@ func newFakeServer(t *testing.T, version string) *fakeServer {
 				"latest": map[string]any{"version": "v1.3.0"}})
 		case "GET /api/v1/update/releases":
 			send(map[string]any{"current": f.version, "releases": []update.Release{{Version: "v1.3.0"}, {Version: "v1.2.0"}, {Version: "v1.1.0"}}})
+		case "GET /api/v1/health":
+			if !f.draining {
+				send(map[string]any{"status": "ok", "version": f.version})
+				return
+			}
+			if f.drainPolls--; f.drainPolls == 0 {
+				f.draining, f.version = false, f.pending
+			}
+			send(map[string]any{"status": "draining", "running": 1, "answering": 1, "until": time.Now().Add(time.Minute)})
+		case "POST /api/v1/restart/now":
+			if !f.draining {
+				w.WriteHeader(http.StatusConflict)
+				send(map[string]any{"error": map[string]any{"code": "conflict", "message": "the server is not restarting"}})
+				return
+			}
+			f.draining, f.version = false, f.pending
+			w.WriteHeader(http.StatusAccepted)
+			send(map[string]any{"executionsCut": 1, "answersCut": 1})
 		case "POST /api/v1/update":
 			var in struct{ Version string }
 			json.NewDecoder(r.Body).Decode(&in)
 			f.installed, f.version = in.Version, in.Version
+			if f.drain {
+				f.version, f.pending, f.draining = "v1.1.0", in.Version, true
+			}
 			f.posts++
 			w.WriteHeader(http.StatusAccepted)
 			send(map[string]any{"requested": in.Version, "backup": "b.tar.gz"})
@@ -342,4 +370,54 @@ func regexpLine(out, a, b string) bool {
 		}
 	}
 	return false
+}
+
+// A restart waits for running work: capi update says so and waits; --now
+// stops the wait, also on a server that is already restarting.
+func TestUpdateNow(t *testing.T) {
+	scratch(t)
+	srv := newFakeServer(t, "v1.1.0")
+	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: "w", Context: "prod"})
+	old := Version
+	Version = "v1.3.0"
+	defer func() { Version = old }()
+
+	srv.drain, srv.drainPolls = true, -1
+	out, _, err := run(t, "update", "v1.2.0", "--yes", "--now")
+	if err != nil || !strings.Contains(out, "Restarting now: cut 1 running executions and 1 assistant answers") || !strings.Contains(out, "The server runs v1.2.0") {
+		t.Fatalf("update --now: %v\n%s", err, out)
+	}
+
+	// Without --now it says what the restart waits for, and waits.
+	srv.drainPolls = 2
+	out, _, err = run(t, "update", "v1.3.0", "--yes")
+	if err != nil || !strings.Contains(out, "Note: the server is restarting; it lets 1 execution and 1 assistant answer finish first (until ") ||
+		!strings.Contains(out, "The server runs v1.3.0") {
+		t.Fatalf("update waiting: %v\n%s", err, out)
+	}
+
+	// Already restarting (asked in the panel): without --now, what it waits
+	// for; with --now, the wait stops and the server answers again.
+	srv.mu.Lock()
+	srv.draining, srv.pending, srv.drainPolls = true, "v1.3.0", -1
+	srv.mu.Unlock()
+	if _, _, err := run(t, "update"); err == nil || !strings.Contains(err.Error(), "capi update --now stops waiting") {
+		t.Fatalf("restarting, no --now: %v", err)
+	}
+	out, _, err = run(t, "update", "--now")
+	if err != nil || !strings.Contains(out, "Restarting now") || !strings.Contains(out, "The server runs v1.3.0") {
+		t.Fatalf("restarting, --now: %v\n%s", err, out)
+	}
+
+	// The older command does the same.
+	srv.mu.Lock()
+	srv.version, srv.drainPolls = "v1.1.0", -1
+	srv.mu.Unlock()
+	out, _, err = run(t, "admin", "update", "--install", "--now")
+	if err != nil || !strings.Contains(out, "Restarting now") || !strings.Contains(out, "The server runs v1.3.0") {
+		t.Fatalf("admin update --install --now: %v\n%s", err, out)
+	}
+	if h := (serverHealth{Status: "draining"}).waiting(); h != "the server is restarting" {
+		t.Errorf("waiting with nothing named: %q", h)
+	}
 }

@@ -11,13 +11,25 @@ export interface UpdateStatus {
 	last?: { version: string; from: string; ok: boolean; error?: string; rolledBack?: boolean; at: string };
 }
 
+/** What a restarting server lets finish first (GET /health while draining). */
+export interface Restarting { running: number; answering: number; until?: string; /** asked to restart now */ cut?: boolean }
+
 const DISMISSED = 'capivaraflow.update.dismissed';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface Health { status?: string; version?: string; running?: number; answering?: number; until?: string }
+async function health(): Promise<Health | null> {
+	return fetch('/api/v1/health').then((r) => (r.ok ? r.json() : null));
+}
 
 class Updates {
 	status = $state<UpdateStatus | null>(null);
 	checking = $state(false);
 	installing = $state<string | null>(null);
 	failed = $state('');
+	/** Set while the server restarts and waits for running work to finish. */
+	restarting = $state<Restarting | null>(null);
+	#watching = false;
 	dismissed = $state(typeof localStorage !== 'undefined' ? localStorage.getItem(DISMISSED) ?? '' : '');
 
 	async load(refresh = false) {
@@ -29,6 +41,44 @@ class Updates {
 		} finally {
 			this.checking = false;
 		}
+		// Restarting already (an update asked for elsewhere): show what it waits
+		// for, and reload once it is back.
+		if (!this.installing && this.#note(await health().catch(() => null))) this.#watch();
+	}
+
+	/** Keeps what a draining server waits for; says whether it is draining. */
+	#note(h: Health | null): boolean {
+		if (h?.status !== 'draining') return false;
+		this.restarting = { running: h.running ?? 0, answering: h.answering ?? 0, until: h.until, cut: this.restarting?.cut };
+		return true;
+	}
+
+	/** When the restart ends at the latest, with a margin for coming back. */
+	#deadline(fallback: number): number {
+		const until = Date.parse(this.restarting?.until ?? '');
+		return Number.isNaN(until) ? fallback : Math.max(fallback, until + 5 * 60_000);
+	}
+
+	async #watch() {
+		if (this.#watching) return;
+		this.#watching = true;
+		let deadline = this.#deadline(Date.now() + 5 * 60_000);
+		while (Date.now() < deadline) {
+			await sleep(2000);
+			const h = await health().catch(() => null);
+			if (h?.status === 'ok') {
+				location.reload();
+				return;
+			}
+			if (this.#note(h)) deadline = this.#deadline(deadline);
+		}
+		this.#watching = false;
+	}
+
+	/** Stops the restart's wait: what still runs is cut and the server restarts now. */
+	async restartNow() {
+		await api.post('/restart/now', {});
+		if (this.restarting) this.restarting = { ...this.restarting, cut: true };
 	}
 
 	/** Whether the banner should show: a newer release the admin has not set aside. */
@@ -56,11 +106,13 @@ class Updates {
 			this.installing = null;
 			throw e;
 		}
-		const until = Date.now() + 5 * 60_000;
+		// it may first wait for running work to finish: as long as it says
+		let until = Date.now() + 5 * 60_000;
 		while (Date.now() < until) {
-			await new Promise((r) => setTimeout(r, 2000));
+			await sleep(2000);
 			try {
-				const h = await fetch('/api/v1/health').then((r) => (r.ok ? r.json() : null));
+				const h = await health();
+				if (this.#note(h)) until = this.#deadline(until);
 				if (h?.version && h.version !== from) {
 					location.reload();
 					return;
@@ -79,6 +131,7 @@ class Updates {
 			}
 		}
 		this.installing = null;
+		this.restarting = null;
 		this.failed = version;
 	}
 }

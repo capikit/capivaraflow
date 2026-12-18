@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/engine"
 )
 
 // A draining engine finishes what runs, starts nothing new and keeps what
@@ -54,5 +55,32 @@ func TestDrain(t *testing.T) {
 	ids, _ := st.QueuedExecutionIDs(ctx)
 	if len(ids) != 1 || ids[0] != later.ID {
 		t.Fatalf("queued for the next start: %v", ids)
+	}
+}
+
+// The wait before a restart can be cut short, and says until when it lasts.
+func TestStopWaiting(t *testing.T) {
+	e := &engine.Engine{}
+	if e.StopWaiting() {
+		t.Fatal("a wait was cut on an engine that is not draining")
+	}
+	select {
+	case <-e.WaitStopped():
+		t.Fatal("stopped before anyone asked")
+	default:
+	}
+	until := time.Now().Add(time.Minute)
+	e.Drain()
+	e.WaitUntil(until)
+	if !e.WaitingUntil().Equal(until) {
+		t.Errorf("until = %v", e.WaitingUntil())
+	}
+	if !e.StopWaiting() || !e.StopWaiting() {
+		t.Fatal("asking to stop waiting, once or twice, was refused")
+	}
+	select {
+	case <-e.WaitStopped():
+	default:
+		t.Fatal("the wait was not cut")
 	}
 }

@@ -125,10 +125,15 @@ A restart (an update, a changed setting) loses nothing that can finish:
   run when the server is back (`Start` queues them again). What a caller would wait for
   (a test run, the assistant, a webhook that answers with the run's output) is refused
   with `503 restarting` and `Retry-After`. `GET /health` says `draining` and, to whoever is signed in or asks on the server
-  itself, how many executions are left (the version and the database are kept to the same
-  callers; without a session an unknown route answers 401 like a protected one). A second signal, or the limit, cuts what is still running (failed
-  as interrupted on the next start). An execution paused in a wait step is not waited
-  for: waits live in memory and still end with the process.
+  itself, how many executions (`running`) and assistant answers (`answering`) are left and
+  `until` when it waits at the latest (the version and the database are kept to the same
+  callers; without a session an unknown route answers 401 like a protected one). A second
+  signal, an administrator's `POST /restart/now` (the panel's "Restart now", `capi update
+  --now`; `Engine.StopWaiting`), or the limit cuts what is still running (failed as
+  interrupted on the next start). An execution paused in a wait step is not waited for:
+  waits live in memory and still end with the process. Nor is an assistant answer waiting
+  for a person (an approval, a question, a connection; `Agent.Answering` leaves it out):
+  the person may be away for hours.
 - **Ports that stay open.** As a service, the ports belong to `capivaraflow.socket`,
   not to the process (socket activation: `LISTEN_FDS`, taken by `listen` in
   `app/inherit.go` for the panel's port and the public ones). During the seconds

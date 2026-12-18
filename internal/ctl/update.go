@@ -36,7 +36,7 @@ type updateStatus struct {
 // serverUpdateCmd is the older "capi admin update [--install]", kept hidden
 // for scripts: it acts like capi update, without asking.
 func serverUpdateCmd() *cobra.Command {
-	var install bool
+	var install, now bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -98,19 +98,22 @@ read-only, and a server installed as a service.`,
 				fmt.Println("backup:", asked.Backup)
 			}
 			fmt.Printf("Installing and restarting; waiting for %s to answer...\n", want)
-			return c.waitUpdated(ctx, want, time.Now(), timeout)
+			return c.waitUpdated(ctx, want, time.Now(), timeout, now)
 		},
 	}
 	cmd.Flags().BoolVar(&install, "install", false, "update the server to the latest release")
+	cmd.Flags().BoolVar(&now, "now", false, "restart at once, cutting the executions and assistant answers still running")
 	cmd.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "how long to wait for the new version")
 	return cmd
 }
 
 // waitUpdated asks the server until it runs want, or says the update
-// failed. The server is away for a moment while it restarts.
-func (c *Client) waitUpdated(ctx context.Context, want string, since time.Time, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+// failed. The server is away for a moment while it restarts. Before that it
+// may wait for what still runs (exec.drain_timeout): the command says what,
+// waits as long, and with now asks it not to wait.
+func (c *Client) waitUpdated(ctx context.Context, want string, since time.Time, timeout time.Duration, now bool) error {
+	deadline := time.Now().Add(timeout)
+	told, cut := false, false
 	for {
 		var st updateStatus
 		rctx, done := context.WithTimeout(ctx, 10*time.Second)
@@ -128,13 +131,123 @@ func (c *Client) waitUpdated(ctx context.Context, want string, since time.Time, 
 				}
 				return errors.New(msg)
 			}
+			if h, err := c.health(ctx); err == nil && h.Status == "draining" {
+				switch {
+				case now && !cut:
+					if err := c.stopWaiting(ctx); err != nil {
+						return err
+					}
+					cut = true
+				case !now && !told:
+					fmt.Println("Note: " + h.waiting() + "; capi update --now stops waiting")
+					told = true
+				}
+				// Its wait is not the restart failing: wait as long as it does.
+				if later := h.Until.Add(timeout); later.After(deadline) {
+					deadline = later
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s did not answer in time; see Settings > Updates in the panel, or the capivaraflow-update service on the server", want)
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("%s did not answer in %s; see Settings > Updates in the panel, or the capivaraflow-update service on the server", want, timeout)
+			return ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+// serverHealth is what GET /health tells a signed-in caller.
+type serverHealth struct {
+	Status    string    `json:"status"`
+	Version   string    `json:"version"`
+	Running   int       `json:"running"`
+	Answering int       `json:"answering"`
+	Until     time.Time `json:"until"`
+}
+
+func (c *Client) health(ctx context.Context) (serverHealth, error) {
+	var h serverHealth
+	rctx, done := context.WithTimeout(ctx, 10*time.Second)
+	defer done()
+	err := c.Do(rctx, "GET", "/health", nil, &h)
+	return h, err
+}
+
+// waiting says what a restarting server waits for, and until when (in
+// lower case: it goes in an error, or after "Note: ").
+func (h serverHealth) waiting() string {
+	var what []string
+	if h.Running > 0 {
+		what = append(what, plural(h.Running, "execution", "executions"))
+	}
+	if h.Answering > 0 {
+		what = append(what, plural(h.Answering, "assistant answer", "assistant answers"))
+	}
+	msg := "the server is restarting"
+	if len(what) > 0 {
+		msg += "; it lets " + strings.Join(what, " and ") + " finish first"
+	}
+	if !h.Until.IsZero() {
+		msg += " (until " + h.Until.Local().Format("15:04") + " at the latest)"
+	}
+	return msg
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// stopWaiting asks a restarting server to stop now (POST /restart/now).
+func (c *Client) stopWaiting(ctx context.Context) error {
+	var cut struct {
+		Executions int `json:"executionsCut"`
+		Answers    int `json:"answersCut"`
+	}
+	if err := c.Do(ctx, "POST", "/restart/now", nil, &cut); err != nil {
+		return err
+	}
+	msg := "Restarting now"
+	if cut.Executions+cut.Answers > 0 {
+		msg += fmt.Sprintf(": cut %d running executions and %d assistant answers", cut.Executions, cut.Answers)
+	}
+	fmt.Println(msg + ".")
+	return nil
+}
+
+// restartingNow handles a server that is already restarting when capi
+// update starts: with now it stops the wait and waits for the server to
+// answer again; without, it says what the restart waits for.
+func (c *Client) restartingNow(ctx context.Context, now bool, timeout time.Duration) (bool, error) {
+	h, err := c.health(ctx)
+	if err != nil || h.Status != "draining" {
+		return false, nil
+	}
+	if !now {
+		return true, errors.New(h.waiting() + "; capi update --now stops waiting")
+	}
+	announceTarget(c.Context, c.Server)
+	if err := c.stopWaiting(ctx); err != nil {
+		return true, err
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		if h, err := c.health(ctx); err == nil && h.Status == "ok" {
+			fmt.Printf("The server runs %s.\n", h.Version)
+			return true, nil
+		}
+	}
+	return true, fmt.Errorf("the server did not answer in %s; see capi server service status on its machine", timeout)
 }
 
 // releaseList is what GET /update/releases answers.
@@ -233,7 +346,7 @@ func IsServerMachine() (bool, string) { return thisMachine().IsServer() }
 
 // updateCmd updates the server of the current context, through its API.
 func updateCmd() *cobra.Command {
-	var yes bool
+	var yes, now bool
 	var timeout time.Duration
 	var auto, days string
 	cmd := &cobra.Command{
@@ -249,6 +362,12 @@ checked) and restarts, and the command waits until the new version answers. If
 the new version does not come up, the server puts the previous one back and
 the command says so.
 
+Before it restarts, the server lets running executions and assistant answers
+finish (up to exec.drain_timeout, 10 minutes); the command says what it waits
+for and waits as long. --now restarts at once and cuts them. On a server that
+is already restarting (an update asked for in the panel), "capi update --now"
+stops that wait.
+
 Without VERSION it installs the latest release; "capi update list" shows the
 releases the server can install. It needs an instance administrator's API key
 that is not read-only, and a server installed as a service.
@@ -263,6 +382,7 @@ schedule in words and the next run.`,
 		Example: `  capi update
   capi update v0.1.29
   capi update list
+  capi update --now
   capi update --context staging --yes
   capi update --auto 04:00
   capi update --auto 04:00 --days mon-fri
@@ -281,6 +401,10 @@ schedule in words and the next run.`,
 			}
 			if cmd.Flags().Changed("days") {
 				return errors.New("--days goes with --auto HH:MM, for example: capi update --auto 04:00 --days mon-fri")
+			}
+			// Already restarting (an update asked for in the panel, say).
+			if done, err := c.restartingNow(ctx, now, timeout); done || err != nil {
+				return err
 			}
 			var st updateStatus
 			if err := c.Do(ctx, "GET", "/update?refresh=1", nil, &st); err != nil {
@@ -341,7 +465,7 @@ schedule in words and the next run.`,
 				fmt.Println("backup:", asked.Backup)
 			}
 			fmt.Printf("Installing and restarting; waiting for %s to answer...\n", want)
-			if err := c.waitUpdated(ctx, want, time.Now(), timeout); err != nil {
+			if err := c.waitUpdated(ctx, want, time.Now(), timeout, now); err != nil {
 				return err
 			}
 			if olderThan(Version, want) {
@@ -353,6 +477,7 @@ schedule in words and the next run.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before updating")
+	cmd.Flags().BoolVar(&now, "now", false, "restart at once, cutting the executions and assistant answers still running; on a server that is already restarting, stop its wait")
 	cmd.Flags().DurationVar(&timeout, "timeout", 5*time.Minute, "how long to wait for the new version")
 	cmd.Flags().StringVar(&auto, "auto", "", `install new releases on their own: HH:MM (every day, or the --days), a cron line "M H * * D" (server time); off to only notify; show to print the setting`)
 	cmd.Flags().StringVar(&days, "days", "", "with --auto HH:MM: the days of the week, as mon-fri, mon,wed,fri or sat")

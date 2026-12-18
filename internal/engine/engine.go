@@ -81,8 +81,10 @@ type Engine struct {
 	wait   map[string][]chan struct{}
 	flow   flowState
 	wg     sync.WaitGroup
-	// draining: start no more executions (see Drain).
-	draining atomic.Bool
+	// draining: start no more executions (see Drain); drainWait is how long
+	// the server waits for running work and whether someone cut that short.
+	draining  atomic.Bool
+	drainWait drainWait
 	// resolve finishes a connection's values before a step gets them (the
 	// access token of one that signs in to an account).
 	resolve func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)

@@ -57,6 +57,26 @@ func (s *Server) requestUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"requested": in.Version, "backup": backupName})
 }
 
+// restartNow cuts short the wait of a server that is restarting: it stops
+// now instead of waiting for what still runs (up to exec.drain_timeout).
+func (s *Server) restartNow(w http.ResponseWriter, r *http.Request) {
+	if !userFrom(r).IsAdmin {
+		writeError(w, http.StatusForbidden, "forbidden", "only instance administrators restart the server")
+		return
+	}
+	running, answering := s.Engine.Busy(), 0
+	if s.Agent != nil {
+		answering = s.Agent.Answering()
+	}
+	if !s.Engine.StopWaiting() {
+		s.fail(w, r, fmt.Errorf("%w: the server is not restarting", domain.ErrConflict))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "instance.restart.now", Target: s.Version, TargetName: s.Version,
+		Details: map[string]any{"executionsCut": running, "answersCut": answering}})
+	writeJSON(w, http.StatusAccepted, map[string]any{"executionsCut": running, "answersCut": answering})
+}
+
 // backupBeforeUpdate makes the copy taken before an update (nil: backups are
 // not available here).
 func (s *Server) backupBeforeUpdate() func(context.Context) (string, error) {

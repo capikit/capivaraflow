@@ -1,0 +1,121 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeMachine plays systemd and a capivaraflow that drains before it stops.
+type fakeMachine struct {
+	mu       sync.Mutex
+	pid      string
+	state    string
+	status   string // what /health says
+	calls    []string
+	stopped  []int
+	restartE error
+	dead     bool // never comes back after the restart
+}
+
+func (m *fakeMachine) install(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.status == "" {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(`{"status":"` + m.status + `"}`))
+	}))
+	t.Cleanup(srv.Close)
+	oldCtl, oldStop, oldPoll, oldRun := systemctlOut, stopPID, pollEvery, systemdRun
+	t.Cleanup(func() { systemctlOut, stopPID, pollEvery, systemdRun = oldCtl, oldStop, oldPoll, oldRun })
+	pollEvery, systemdRun = time.Millisecond, func() bool { return true }
+	systemctlOut = func(_ context.Context, args ...string) (string, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.calls = append(m.calls, strings.Join(args, " "))
+		switch {
+		case args[0] == "show" && args[2] == "MainPID":
+			return m.pid, nil
+		case args[0] == "show" && args[2] == "ActiveState":
+			return m.state, nil
+		case args[0] == "restart":
+			// The server drains: it keeps answering, now as "draining".
+			m.state, m.status = "deactivating", "draining"
+			if m.dead {
+				m.status = ""
+			}
+			return "", m.restartE
+		}
+		return "", nil
+	}
+	stopPID = func(pid int) error {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.stopped = append(m.stopped, pid)
+		// The second request ends the wait: a new process answers.
+		m.pid, m.state, m.status = "200", "active", "ok"
+		return nil
+	}
+	return srv
+}
+
+func TestRestartNow(t *testing.T) {
+	m := &fakeMachine{pid: "100", state: "active", status: "ok"}
+	srv := m.install(t)
+	var out bytes.Buffer
+	if err := RestartNow(context.Background(), srv.URL, 5*time.Second, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.stopped) != 1 || m.stopped[0] != 100 {
+		t.Fatalf("stopped %v, want the old process (100) once", m.stopped)
+	}
+	if !strings.Contains(strings.Join(m.calls, "\n"), "restart --no-block capivaraflow.service") {
+		t.Errorf("no restart asked: %v", m.calls)
+	}
+	if !strings.Contains(out.String(), "stopping now") || !strings.Contains(out.String(), "answers at") {
+		t.Errorf("output: %s", out.String())
+	}
+
+	// Already restarting (an update): no second restart, only the stop.
+	m = &fakeMachine{pid: "300", state: "deactivating", status: "draining"}
+	srv = m.install(t)
+	if err := RestartNow(context.Background(), srv.URL, 5*time.Second, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.stopped) != 1 || m.stopped[0] != 300 || strings.Contains(strings.Join(m.calls, "\n"), "restart") {
+		t.Errorf("stopped %v, calls %v: want only the stop of 300", m.stopped, m.calls)
+	}
+
+	// systemctl refuses, or capivaraflow never answers again.
+	m = &fakeMachine{pid: "100", state: "active", status: "ok", restartE: context.DeadlineExceeded}
+	srv = m.install(t)
+	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err == nil {
+		t.Error("no error when systemctl failed")
+	}
+	m = &fakeMachine{pid: "0", state: "inactive", dead: true}
+	srv = m.install(t)
+	if err := RestartNow(context.Background(), srv.URL, 10*time.Millisecond, &out); err == nil || !strings.Contains(err.Error(), "did not answer") {
+		t.Errorf("err = %v, want: did not answer", err)
+	}
+	systemdRun = func() bool { return false }
+	if err := RestartNow(context.Background(), srv.URL, time.Second, &out); err != ErrNoSystemd {
+		t.Errorf("err = %v without systemd", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if sleep(ctx, time.Hour) == nil {
+		t.Error("sleep ignored a cancelled context")
+	}
+	if HealthStatus(context.Background(), "http://127.0.0.1:1") != "" || HealthStatus(context.Background(), "::bad") != "" {
+		t.Error("a status from nowhere")
+	}
+}
