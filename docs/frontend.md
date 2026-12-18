@@ -34,7 +34,7 @@ src/
                            fixed inset. Tooltips say what each section is for (nav.*.d). The
                            account row opens the user menu (profile, mode, language, workspace,
                            sign out). Phones: top bar and bottom bar. The editor renders full screen
-    (app)/+page.svelte     home: "describe an automation" composer, projects, recent workflows
+    (app)/+page.svelte     home: "describe an automation" box (several lines; Enter sends on a keyboard, makes a new line on a touch screen), the list with "New workflow", projects with "New project"
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
