@@ -283,6 +283,9 @@ func writeParams(b *strings.Builder, ps []nodes.ParamSpec, indent string) {
 			}
 			b.WriteString(wrap("one of: "+strings.Join(vals, ", "), 76-len(indent), indent+"    ") + "\n")
 		}
+		if p.Type == nodes.TKeyValue {
+			fmt.Fprintf(b, "%s    pairs: a map {name: value}, or a list of {name, value}\n", indent)
+		}
 		for k, vs := range p.ShowIf {
 			fmt.Fprintf(b, "%s    only when %s is %s\n", indent, k, strings.Join(vs, " or "))
 		}

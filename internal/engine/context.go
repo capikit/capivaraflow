@@ -80,6 +80,9 @@ func (c *nodeContext) spec(name string) *nodes.ParamSpec {
 
 func (c *nodeContext) Raw(name string) any {
 	if v, ok := c.node.Params[name]; ok {
+		if s := c.spec(name); s != nil && s.Type == nodes.TKeyValue {
+			return nodes.KeyValueList(v) // saved as an object by older versions or the API
+		}
 		return v
 	}
 	if s := c.spec(name); s != nil {

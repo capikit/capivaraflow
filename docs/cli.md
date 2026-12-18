@@ -633,6 +633,10 @@ Rules:
   mark (or the setting left out) keeps the saved value, a new value replaces it and `""`
   clears it; the mark on a step that has no saved secret is an error. Settings left at
   their default are not exported.
+- Pairs settings (`keyvalue` in `capi explain <type>`: a table step's `values`, `core.set`'s
+  `fields`, headers, environment variables) take a map, `values: { day: "{{ $json.day }}" }`,
+  or the list of `{name, value}` they are stored as. A map is stored as that list, ordered
+  by name, so export writes the list.
 - `notes:` adds canvas notes; `around:` frames steps.
 - `settings:` holds the workflow's options. `error_workflow` names the workflow (in any
   project of the workspace; a name must be unique, else use the id) that runs when a
