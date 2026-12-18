@@ -227,6 +227,11 @@ func TestCtlParity(t *testing.T) {
 	has(t, ctlOK(t, "interactions", "-"), "ID", "KIND")
 	ctlOK(t, "assistant", "clear", "-")
 	ctlFails(t, "no workflow named", "assistant", "no such workflow")
+	ctlFails(t, "no workflow named", "assistant", "ask", "no such workflow", "hi")
+	ctlFails(t, "no workflow named", "assistant", "compact", "no such workflow")
+	ctlFails(t, "", "assistant", "ask", "-", "hi", "--provider", "no such provider")
+	ctlFails(t, "", "assistant", "compact", "-", "--provider", "no such provider")
+	ctlOK(t, "assistant", "compact", "-")
 
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")

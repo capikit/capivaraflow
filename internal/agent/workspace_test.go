@@ -42,8 +42,12 @@ func TestWorkspaceAssistant(t *testing.T) {
 	events, cancel := f.bus.Subscribe(eventbus.ConversationTopic(conv.ID))
 	defer cancel()
 	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	ag.SetPublicURL("https://flows.example.test")
 	ws := domain.Workflow{WorkspaceID: f.ws.ID}
-	page := &agent.Page{Kind: "app", ID: "app-1", Name: "Sales\nreport", Path: "/apps/app-1/edit"}
+	if info, err := ag.ContextUsage(ctx, *f.u, ws, conv, agent.Options{}); err != nil || info.Used <= 0 {
+		t.Fatalf("context usage %+v (%v)", info, err)
+	}
+	page := &agent.Page{Kind: "app", ID: "app-1", Name: "Sales\nreport", Path: "/apps/app-1/edit?q=" + strings.Repeat("x", 400)}
 	if _, err := ag.Send(*f.u, ws, conv, "add a chart", agent.Options{Mode: domain.AgentAuto, Page: page}); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +85,8 @@ func TestWorkspaceAssistant(t *testing.T) {
 		}
 	}
 	note := req.Messages[0].Parts[1].Text
-	if !strings.Contains(note, `screen: app "Sales report" (id app-1) at /apps/app-1/edit`) || !strings.Contains(note, "no workflow open") {
+	if !strings.Contains(note, `screen: app "Sales report" (id app-1) at /apps/app-1/edit`) || !strings.Contains(note, "no workflow open") ||
+		!strings.Contains(note, "https://flows.example.test") {
 		t.Errorf("context note = %s", note)
 	}
 	msgs, _ := f.st.Messages(ctx, conv.ID)

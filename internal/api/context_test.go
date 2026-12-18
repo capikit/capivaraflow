@@ -96,6 +96,25 @@ func TestWorkspaceAssistantRoutes(t *testing.T) {
 	if !cleared {
 		t.Fatal("clear never succeeded")
 	}
+	// What does not resolve stops each route early, with a 4xx and no change.
+	for _, c := range []struct{ method, path, body string }{
+		{"GET", "/workflows/no-such-workflow/conversation", ""},
+		{"GET", "/workflows/no-such-workflow/conversation/context", ""},
+		{"POST", "/workflows/no-such-workflow/conversation/messages", `{"text":"hi"}`},
+		{"POST", "/workflows/no-such-workflow/conversation/compact", `{}`},
+		{"POST", "/workflows/no-such-workflow/conversation/stop", `{}`},
+		{"POST", "/workflows/no-such-workflow/conversation/clear", `{}`},
+		{"POST", "/assistant/conversation/messages", `{"text":`},
+		{"POST", "/assistant/conversation/compact", `{"focus":`},
+		{"POST", "/assistant/conversation/messages", `{"text":"hi","providerId":"no-such-provider"}`},
+		{"POST", "/assistant/conversation/compact", `{"providerId":"no-such-provider"}`},
+		{"GET", "/assistant/conversation/context?providerId=no-such-provider", ""},
+	} {
+		if res := call(c.method, c.path, c.body); res.StatusCode < 400 || res.StatusCode >= 500 {
+			t.Errorf("%s %s %s: %d, want a 4xx", c.method, c.path, c.body, res.StatusCode)
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", f.server+"/api/v1/workspaces/"+f.ws+"/assistant/events", nil)
