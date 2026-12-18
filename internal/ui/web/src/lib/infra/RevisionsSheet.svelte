@@ -62,7 +62,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 sm:max-w-2xl">
+	<Sheet.Content side="right" class="flex data-[side=right]:w-full flex-col gap-0 sm:max-w-2xl">
 		<Sheet.Header class="border-b">
 			<Sheet.Title>{t('History')}: {service?.name}</Sheet.Title>
 			<Sheet.Description>{t('infra.history.body')}</Sheet.Description>

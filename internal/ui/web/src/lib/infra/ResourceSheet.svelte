@@ -52,7 +52,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex w-full flex-col gap-0 sm:max-w-lg">
+	<Sheet.Content side="right" class="flex data-[side=right]:w-full flex-col gap-0 sm:max-w-lg">
 		<Sheet.Header class="border-b">
 			<Sheet.Title>{title}</Sheet.Title>
 			<Sheet.Description>{description}</Sheet.Description>

@@ -87,8 +87,14 @@ The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
 
 - below `md` (768 px) the main sections move from the top bar to a bottom tab bar that
   respects the safe area (`viewport-fit=cover` + `env(safe-area-inset-bottom)`);
-- the editor shows one pane at a time: the canvas or the assistant, switched from a
-  bottom bar (`IsMobile` hook); a step's settings cover the whole screen;
+- the editor shows one pane at a time: the steps, the canvas or the assistant, switched
+  from a bottom bar (`IsMobile` hook); an empty workflow shows its starter (describe it,
+  or add the first step) in the Steps view too; a step's settings cover the whole screen,
+  with Parameters, Settings, Input and Output as tabs in one row, each with the whole
+  height (`NodeInspector`; the split between settings and data is for wider screens);
+- side sheets (`Sheet.Content`, side right) take the whole width on phones: write
+  `data-[side=right]:w-full`, since the component's own `data-[side=right]:w-3/4` wins
+  over a plain `w-full`;
 - the editor's top bar says what each control does in words (Saved, Step, Test,
   Active/Inactive, Publish) and never overflows: the name shrinks, labels drop to icons
   on narrow screens, and what is used less (undo/redo below `xl`, check run, settings)

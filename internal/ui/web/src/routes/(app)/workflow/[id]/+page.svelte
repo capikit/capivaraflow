@@ -565,7 +565,9 @@
 
 		{#if mobile.current}
 			<div class="relative min-h-0 flex-1">
-				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas'}>
+				<!-- An empty workflow has no steps to list: the Steps view shows the
+				     stage's starter (describe it, or add a step by hand) instead. -->
+				<div class="absolute inset-0" class:invisible={mobileView !== 'canvas' && !(empty && mobileView === 'steps')}>
 					{@render stage()}
 				</div>
 				{#if mobileView === 'steps' && !empty}
