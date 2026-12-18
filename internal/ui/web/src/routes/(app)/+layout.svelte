@@ -22,6 +22,8 @@
 		PanelLeftClose,
 		PanelLeftOpen,
 		UserRound,
+		Building2,
+		Users,
 		Compass,
 		MessagesSquare
 	} from '@lucide/svelte';
@@ -125,13 +127,6 @@
 			desc: 'nav.connections.d',
 			icon: Plug,
 			match: (p) => p.startsWith('/credentials')
-		},
-		{
-			href: '/settings',
-			label: 'Settings',
-			desc: 'nav.settings.d',
-			icon: Settings,
-			match: (p) => p.startsWith('/settings')
 		}
 	];
 	const layers = nav.filter((i) => i.layer);
@@ -201,6 +196,21 @@
 		clearSession();
 		goto('/login', { replaceState: true });
 	}
+	// Settings lives in the account menu, one entry per tab of the page.
+	const settingsTabs = $derived([
+		{ id: 'account', href: '/settings', label: 'settings.tab.account', icon: UserRound },
+		{ id: 'workspace', href: '/settings/workspace', label: 'Workspace', icon: Building2 },
+		...(session.user?.isAdmin
+			? [
+					{ id: 'users', href: '/settings/users', label: 'Users', icon: Users },
+					{ id: 'server', href: '/settings/server', label: 'settings.tab.server', icon: Server }
+				]
+			: [])
+	]);
+	// Which settings tab is open, if any: the avatar is marked while Settings shows.
+	const onSettings = $derived(
+		page.url.pathname.startsWith('/settings') ? (page.url.pathname.split('/')[2] || 'account') : ''
+	);
 	const initials = $derived(
 		(session.user?.name ?? '')
 			.split(/\s+/)
@@ -211,62 +221,37 @@
 	);
 </script>
 
-{#snippet userMenu(inRail: boolean)}
+<!-- The account menu: who is signed in, then everything about the account and
+     this browser (settings, profile, theme, language, the tour), then sign out.
+     It is the only place for the theme and for Settings. -->
+{#snippet userMenu()}
 	<DropdownMenu.Root>
-		{#if inRail}
-			<!-- The rail: the whole row (who and which workspace) opens the menu. -->
-			<DropdownMenu.Trigger
-				aria-label={session.user?.name}
-				class="flex w-full min-w-0 items-center gap-2.5 rounded-md p-2 text-left whitespace-nowrap transition-colors hover:bg-accent focus-visible:outline-2 data-[state=open]:bg-accent"
-			>
-				{@render avatar()}
-				<span class="min-w-0 flex-1 transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">
-					<span class="block truncate text-sm font-medium">{session.user?.name}</span>
-					<span class="block truncate text-xs text-muted-foreground">{workspace?.system ? t('ws.system') : workspace?.name}</span>
-				</span>
-				<ChevronsUpDown class="size-4 shrink-0 text-muted-foreground transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}" />
-			</DropdownMenu.Trigger>
-		{:else}
-			<DropdownMenu.Trigger class="rounded-md focus-visible:outline-2" aria-label={session.user?.name}>
-				{@render avatar()}
-			</DropdownMenu.Trigger>
-		{/if}
-		<!-- Narrow rail: beside the rail, never over it; phones: below the bar. -->
-		<DropdownMenu.Content
-			side={!inRail ? 'bottom' : wide ? 'top' : 'right'}
-			align={!inRail ? 'end' : wide ? 'start' : 'end'}
-			sideOffset={!inRail ? 6 : wide ? 8 : 18}
-			class={inRail && wide ? 'w-(--bits-dropdown-menu-anchor-width) min-w-56' : 'w-60'}
+		<DropdownMenu.Trigger
+			class="rounded-md focus-visible:outline-2 data-[state=open]:ring-2 data-[state=open]:ring-ring/40 {onSettings ? 'ring-2 ring-ring/40' : ''}"
+			aria-label={t('Account menu')}
 		>
+			{@render avatar()}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content side="bottom" align="end" sideOffset={6} class="w-64">
 			<DropdownMenu.Group>
 				<DropdownMenu.Label class="font-normal">
 					<div class="font-medium">{session.user?.name}</div>
 					<div class="truncate text-xs text-muted-foreground">{session.user?.email}</div>
 				</DropdownMenu.Label>
 			</DropdownMenu.Group>
-			{#if session.workspaces.length > 1}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Group>
-					<DropdownMenu.Sub>
-						<DropdownMenu.SubTrigger><ChevronsUpDown /><span class="flex-1 truncate">{workspace?.system ? t('ws.system') : workspace?.name}</span></DropdownMenu.SubTrigger>
-						<DropdownMenu.SubContent>
-							<DropdownMenu.Group>
-								{#each session.workspaces as w}
-									<DropdownMenu.Item onclick={() => switchWorkspace(w.id)}>
-										<span class="flex-1 truncate">{w.system ? t('ws.system') : w.name}</span>
-										{#if w.id === session.wsId}<Check />{/if}
-									</DropdownMenu.Item>
-								{/each}
-							</DropdownMenu.Group>
-						</DropdownMenu.SubContent>
-					</DropdownMenu.Sub>
-				</DropdownMenu.Group>
-			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
-				<DropdownMenu.Item onclick={() => goto('/settings#profile')}><UserRound />{t('Profile and password')}</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => (welcome.open = true)}><Compass />{t('Tour of capivaraflow')}</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={toggleMode}>
+				<DropdownMenu.Label class="flex items-center gap-2 text-xs font-normal text-muted-foreground"><Settings class="size-3.5" />{t('Settings')}</DropdownMenu.Label>
+				{#each settingsTabs as tb}
+					<DropdownMenu.Item onclick={() => goto(tb.href)}>
+						<tb.icon /><span class="flex-1">{t(tb.label)}</span>
+						{#if onSettings === tb.id}<Check />{/if}
+					</DropdownMenu.Item>
+				{/each}
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
+				<DropdownMenu.Item onclick={toggleMode} closeOnSelect={false}>
 					{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
 					{mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
 				</DropdownMenu.Item>
@@ -283,6 +268,7 @@
 						</DropdownMenu.Group>
 					</DropdownMenu.SubContent>
 				</DropdownMenu.Sub>
+				<DropdownMenu.Item onclick={() => (welcome.open = true)}><Compass />{t('Tour of capivaraflow')}</DropdownMenu.Item>
 			</DropdownMenu.Group>
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
@@ -360,7 +346,7 @@
 
 	<div class="flex h-dvh flex-col overflow-hidden">
 		<!-- One bar across the top: the mark on the left; the project, the
-		     workspace, the theme and the account on the right. -->
+		     workspace and the account menu on the right. -->
 		<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:h-16 md:gap-3 md:px-5">
 			<a href="/" class="flex items-center gap-2.5" aria-label="capivaraflow">
 				<Logo class="size-7 md:size-8" />
@@ -369,17 +355,7 @@
 			<div class="min-w-0 flex-1"></div>
 			<ProjectScope variant="bar" />
 			{@render workspaceSwitch(true)}
-			<Tip text={mode.current === 'dark' ? t('Light mode') : t('Dark mode')}>
-				{#snippet trigger(tip)}<button
-						{...tip}
-						onclick={toggleMode}
-						aria-label={mode.current === 'dark' ? t('Light mode') : t('Dark mode')}
-						class="hidden size-9 place-items-center rounded-lg border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:grid"
-					>
-						{#if mode.current === 'dark'}<Sun class="size-4" />{:else}<Moon class="size-4" />{/if}
-					</button>{/snippet}
-			</Tip>
-			{@render userMenu(false)}
+{@render userMenu()}
 		</header>
 		<div class="flex min-h-0 flex-1">
 		<!-- Tablets and up: a rail on the left (icons only until there is room for labels). -->
@@ -421,7 +397,7 @@
 						{t('update.banner', { version: updates.status?.latest?.version ?? '' })}
 					</span>
 					<a
-						href="/settings#updates"
+						href="/settings/server#updates"
 						class="shrink-0 font-medium text-agent-foreground hover:underline"
 					>
 						{t('update.review')}
