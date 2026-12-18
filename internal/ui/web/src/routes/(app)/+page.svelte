@@ -85,8 +85,11 @@
 		}
 	}
 
+	// Enter sends on a keyboard; on a touch screen it starts a new line, and the
+	// button sends (a phone's keyboard has no Shift+Enter).
+	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && prompt.trim()) {
+		if (e.key === 'Enter' && !e.shiftKey && !touch && prompt.trim()) {
 			e.preventDefault();
 			create(prompt.trim());
 		}
@@ -102,23 +105,29 @@
 		<!-- The starting point: describe an automation; the editor opens and the
 		     assistant starts on it right away. -->
 		{#if can('edit')}
+			<!-- A box for a description in several lines, as in the assistant's panel:
+			     what to automate is usually more than one sentence. -->
 			<section
-				class="mt-6 flex max-w-3xl items-center gap-2 rounded-lg border bg-card py-1.5 pr-1.5 pl-3.5 transition-[border-color,box-shadow] focus-within:border-agent focus-within:ring-4 focus-within:ring-agent-soft"
+				class="mt-6 max-w-3xl rounded-xl border bg-card transition-[border-color,box-shadow] focus-within:border-agent focus-within:ring-4 focus-within:ring-agent-soft"
 				aria-label={t('home.title')}
 			>
-				<Sparkles class="size-4 shrink-0 text-agent" aria-hidden="true" />
 				<label for="home-prompt" class="sr-only">{t('home.title')}</label>
-				<input
+				<textarea
 					id="home-prompt"
 					bind:value={prompt}
 					onkeydown={onKey}
+					rows="3"
 					autocomplete="off"
-					class="h-9 min-w-0 flex-1 truncate border-0 bg-transparent px-1 text-[15px] placeholder:text-muted-foreground/80 focus:ring-0"
+					class="block max-h-60 min-h-[84px] w-full resize-none border-0 bg-transparent px-3.5 pt-3 text-[16px] leading-relaxed placeholder:text-muted-foreground/80 focus:ring-0 sm:text-[15px]"
 					placeholder={t('hero.placeholder')}
-				/>
-				<Button variant="secondary" disabled={!prompt.trim() || creating} onclick={() => create(prompt.trim())}>
-					{t('Build it')}<ArrowUp data-icon="inline-end" />
-				</Button>
+				></textarea>
+				<div class="flex items-center gap-2 px-2.5 pb-2.5">
+					<Sparkles class="ml-1 size-4 shrink-0 text-agent" aria-hidden="true" />
+					<span class="min-w-0 flex-1 truncate text-[12.5px] text-muted-foreground">{t('home.title')}</span>
+					<Button disabled={!prompt.trim() || creating} onclick={() => create(prompt.trim())}>
+						{t('Build it')}<ArrowUp data-icon="inline-end" />
+					</Button>
+				</div>
 			</section>
 		{/if}
 
@@ -142,8 +151,7 @@
 			</div>
 			<div class="flex-1"></div>
 			{#if can('edit')}
-				<Button variant="outline" class="h-10" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
-				<Button class="h-10" onclick={() => create()} disabled={creating}><Plus data-icon="inline-start" />{t('New workflow')}</Button>
+				<Button variant="outline" class="h-10" onclick={() => create()} disabled={creating}><Plus data-icon="inline-start" />{t('New workflow')}</Button>
 			{/if}
 		</div>
 	</div>
@@ -185,6 +193,10 @@
 		<div class="flex items-center gap-2.5">
 			<h2 class="section-title">{t('Projects')}</h2>
 			<span class="text-[14px] text-muted-foreground tabular-nums">{projects ? cards.length : ''}</span>
+			<div class="flex-1"></div>
+			{#if can('edit')}
+				<Button variant="outline" size="sm" onclick={() => (newProject = true)}><Plus data-icon="inline-start" />{t('New project')}</Button>
+			{/if}
 		</div>
 		{#if projects === null}
 			<Skeleton class="mt-3 h-20 rounded-lg" />
