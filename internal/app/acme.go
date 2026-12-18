@@ -104,14 +104,21 @@ func (a *App) publicServers(handler http.Handler) ([]*http.Server, error) {
 	return out, nil
 }
 
+// listenError explains a refused public port: below 1024 the service needs a
+// permission (CAP_NET_BIND_SERVICE) that it gets only from the installer's
+// --public-ports, so the message names that command.
+func listenError(addr string, err error) error {
+	if errors.Is(err, syscall.EACCES) {
+		return fmt.Errorf("listen on %s: %w (ports below 1024 need a permission this service lacks; grant it with: sudo capi server service install --public-ports)", addr, err)
+	}
+	return fmt.Errorf("listen on %s: %w", addr, err)
+}
+
 // listenPublic binds addr and serves h on it, over TLS with tlsCfg.
 func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*http.Server, error) {
 	ln, err := listen(addr)
 	if err != nil {
-		if errors.Is(err, syscall.EACCES) {
-			return nil, fmt.Errorf("listen on %s: %w (ports below 1024 need CAP_NET_BIND_SERVICE; the installer can grant it)", addr, err)
-		}
-		return nil, fmt.Errorf("listen on %s: %w", addr, err)
+		return nil, listenError(addr, err)
 	}
 	srv := &http.Server{Handler: h, TLSConfig: tlsCfg, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	scheme := "http://"

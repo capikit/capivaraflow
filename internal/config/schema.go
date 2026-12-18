@@ -47,7 +47,7 @@ var Keys = []Key{
 	{Name: "address", Default: "127.0.0.1", Help: "address to listen on (0.0.0.0 for every interface)"},
 	{Name: "port", Default: "7731", Help: "port to listen on", Kind: "port"},
 	{Name: "http_addr", Default: "", Help: "public HTTP listener for routes, e.g. :80: ACME challenges, redirects to HTTPS and routes with tls off (empty: none; :80 when acme.enabled)"},
-	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE"},
+	{Name: "https_addr", Default: "", Help: "public HTTPS listener for routes, e.g. :443 (empty: none; :443 when acme.enabled). Ports below 1024 need CAP_NET_BIND_SERVICE: sudo capi server service install --public-ports"},
 	{Name: "public_host", Default: "", Help: "capivaraflow's own domain on the public listeners (gets a certificate like a route); empty keeps capivaraflow's pages off them"},
 	{Name: "data_dir", Default: "", Help: "database (SQLite), files, images and containers; empty: /opt/capivaraflow/data for root, ~/.capivaraflow/data for anyone else"},
 	{Name: "master_key_file", Default: "", Help: "file holding the master key; the key itself never goes in this file (or set CAPIVARAFLOW_MASTER_KEY)"},
