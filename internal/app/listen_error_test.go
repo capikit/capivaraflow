@@ -25,3 +25,16 @@ func TestListenErrorNamesTheFix(t *testing.T) {
 		t.Fatalf("other errors get no permission hint: %q", other)
 	}
 }
+
+// A public listener that cannot bind reports the address and the cause.
+func TestListenPublicReportsBindFailure(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	addr := ln.Addr().String() // taken: the second bind fails
+	if _, err := (&App{}).listenPublic(addr, nil, nil); err == nil || !strings.Contains(err.Error(), "listen on "+addr) {
+		t.Fatalf("want a bind error naming %s, got %v", addr, err)
+	}
+}
