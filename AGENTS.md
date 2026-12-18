@@ -218,6 +218,7 @@ internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
+brand/                  the mascot: masters of every pose (mascot/), the reference sheet, the rules (README.md) and tools/ that cut new art and make every icon and picture the product shows
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi server service install` (also `capi install`)
 internal/service        `capi server service`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
