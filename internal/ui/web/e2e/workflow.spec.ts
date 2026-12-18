@@ -99,3 +99,34 @@ test.describe('the full code editor on a phone', () => {
 		await page.keyboard.press('Escape');
 	});
 });
+
+// v0.1.44: while the assistant worked, its notice sat centred over the canvas
+// and covered the canvas buttons (Arrange, Note) at the top left.
+test('the assistant-at-work notice covers no canvas button', async ({ page, isMobile }) => {
+	const id = await createWorkflow(page, 'Busy assistant', [
+		{ id: 's', type: 'trigger.manual', name: 'Start', params: {}, position: { x: 0, y: 0 } },
+		codeStep
+	]);
+	// The assistant is busy, as the server says while a turn runs.
+	await page.route('**/conversation', async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		const res = await route.fetch();
+		await route.fulfill({ response: res, json: { ...(await res.json()), busy: true } });
+	});
+	await page.goto(`/workflow/${id}`);
+	if (isMobile) await page.getByRole('button', { name: 'Canvas' }).click();
+	const notice = page.getByRole('status').filter({ hasText: /assistant is working|Working/ });
+	await expect(notice).toBeVisible();
+	const n = (await notice.boundingBox())!;
+	for (const name of ['Arrange', 'Note']) {
+		const b = page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
+		const r = (await b.boundingBox())!;
+		const apart =
+			r.x + r.width <= n.x ||
+			n.x + n.width <= r.x ||
+			r.y + r.height <= n.y ||
+			n.y + n.height <= r.y;
+		expect(apart, `the notice covers ${name}`).toBe(true);
+	}
+	expect(n.x + n.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

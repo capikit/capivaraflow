@@ -262,10 +262,25 @@
 			</span>
 		{/if}
 	{/snippet}
+	<!-- the assistant at work: the flow stays in view, only editing waits. It sits
+	     in the row of canvas buttons, after them, so it never covers one. -->
+	{#snippet working()}
+		{#if ed.busy}
+			<div
+				class="pointer-events-none flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-[12.5px] text-agent-foreground shadow-sm"
+				role="status"
+				transition:show
+			>
+				<span class="agent-breathe size-2 shrink-0 rounded-full bg-agent"></span>{editable && !empty
+					? t('assistant.working.locked')
+					: t('Working') + '…'}
+			</div>
+		{/if}
+	{/snippet}
 	{#if empty}
-		<div class="absolute top-3 left-3 z-10 flex gap-1.5">{@render showAssistant()}</div>
+		<div class="absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">{@render showAssistant()}{@render working()}</div>
 	{:else}
-		<div class="absolute top-3 left-3 z-10 flex gap-1.5">
+		<div class="absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
 			{@render showAssistant()}
 			<Tip text={t('Fit view')}>
 				{#snippet trigger(tip)}<Button
@@ -303,23 +318,11 @@
 						</Button>{/snippet}
 				</Tip>
 			{/if}
+			{@render working()}
 		</div>
 	{/if}
 
 	<!-- empty canvas: the prompt is the starting point -->
-	<!-- the assistant at work: the flow stays in view, only editing waits -->
-	{#if ed.busy}
-		<div class="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3" transition:show>
-			<div
-				class="flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-[12.5px] text-agent-foreground shadow-sm"
-				role="status"
-			>
-				<span class="agent-breathe size-2 rounded-full bg-agent"></span>{editable && !empty
-					? t('assistant.working.locked')
-					: t('Working') + '…'}
-			</div>
-		</div>
-	{/if}
 
 	{#if empty && editable && !ed.busy}
 		<div class="pointer-events-none absolute inset-0 z-10 grid place-items-center p-6">
