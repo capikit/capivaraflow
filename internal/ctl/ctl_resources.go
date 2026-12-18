@@ -863,11 +863,11 @@ the panel opens from any other screen (apps, tables, infrastructure).`,
 				ms = ms[len(ms)-last:]
 			}
 			printMessages(ms)
-			if conv.Busy {
-				fmt.Println("(the assistant is working)")
-			}
 			if len(conv.Pending) > 0 {
-				fmt.Printf("(%d request(s) wait for you: capi assistant interactions %q)\n", len(conv.Pending), wf.Name)
+				// Busy too, but it does nothing until someone answers.
+				fmt.Printf("(the assistant waits for your answer to go on: capi assistant interactions %q)\n", wf.Name)
+			} else if conv.Busy {
+				fmt.Println("(the assistant is working)")
 			}
 			var ctxInfo struct {
 				Model     string `json:"model"`

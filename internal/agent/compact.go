@@ -25,7 +25,7 @@ var compactTools = map[string]bool{
 const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.
 
 Steps:
-1. If something essential is missing (which service, when it runs), ask with ask_user. Otherwise decide yourself.
+1. If something essential is missing (which service, when it runs), ask with ask_user: one short sentence per question, with options. Otherwise decide yourself.
 2. Find node types with search_node_types; read get_node_type before using a type.
 3. Build with ONE apply_patch call: add the trigger first, then the other nodes, then connect them ({"op":"connect","source":"a","target":"b"} with the ids you gave in add_node).
 4. Test with run_workflow, read the result, fix with apply_patch if a node failed.

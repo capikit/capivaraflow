@@ -8,7 +8,7 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Sparkles } from '@lucide/svelte';
+	import { Sparkles, MessageCircleQuestion } from '@lucide/svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import AgentPanel from '#lib/editor/AgentPanel.svelte';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
@@ -113,16 +113,24 @@
 		style:bottom={mobile.current ? `calc(${lift} + env(safe-area-inset-bottom))` : undefined}
 		data-tour="dock"
 	>
-		<Tip text={t('dock.open')} side="left">
+		<Tip text={t(dock.waiting ? 'dock.waiting' : 'dock.open')} side="left">
 			{#snippet trigger(tip)}
 				<button
 					{...tip}
 					class="relative grid size-14 place-items-center rounded-full bg-agent text-background shadow-lg ring-4 ring-background transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agent motion-reduce:transition-none"
-					aria-label={t('dock.open')}
+					aria-label={t(dock.waiting ? 'dock.waiting' : 'dock.open')}
 					onclick={() => dock.show('assistant')}
 				>
 					<Sparkles class="size-6" />
-					{#if dock.busy}
+					{#if dock.waiting}
+						<!-- it asked something: a question mark, not the working dot -->
+						<span
+							class="absolute -top-1 -right-1 grid size-6 place-items-center rounded-full border-2 border-background bg-warning text-background"
+							data-testid="dock-waiting"
+						>
+							<MessageCircleQuestion class="size-3.5" />
+						</span>
+					{:else if dock.busy}
 						<span
 							class="agent-breathe absolute top-0.5 right-0.5 size-3.5 rounded-full border-2 border-agent bg-background"
 							aria-label={t('Working')}

@@ -85,7 +85,8 @@ or the arrow keys on the focused separator; `capivaraflow.dock.width`), and whet
 open is kept (`capivaraflow.dock.open`). On a phone it covers the screen and slides up. It
 closes with its X, Esc or a click outside it (on the app's own page: menus and dialogs the
 panel opens are portals outside the app's root, so clicks there keep it open); the slide is skipped when the system asks for less motion. While
-the assistant works with the panel closed, the button shows a dot.
+the assistant works with the panel closed, the button shows a dot; when it waits for an
+answer (a question, an approval), a question mark instead (`dock.waiting`).
 
 `lib/assistant/dock.svelte.ts` holds the state. The conversation shown is the open
 workflow's (the editor lends `Editor.chat` with `dock.useEditor`) or the person's

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
@@ -90,13 +91,13 @@ func (r *run) baseTools() []llm.Tool {
 				"triggerData": map[string]any{"type": "object", "description": "optional data for the trigger output item"}})},
 		{Name: "get_execution", Description: "Inspect the items a node received and produced in a past execution (up to 20 items).",
 			Schema: obj(map[string]any{"executionId": str("execution id"), "node": str("node id or name")}, "executionId", "node")},
-		{Name: "ask_user", Description: "Ask the user one or more clarifying questions shown as a form. Prefer options when there are obvious choices. Waits for the answers.",
+		{Name: "ask_user", Description: "Ask the user one or more clarifying questions shown as a form, and wait for the answers (nothing else happens until then). Each question is one short sentence (at most 200 characters) with 2-4 options to click whenever there are choices; the user can still type another answer. Say why you ask (what failed, what you found) in your message before calling, not in the questions.",
 			Schema: obj(map[string]any{"questions": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"id":          str("short key for the answer"),
-					"question":    str("the question, in the user's language"),
-					"options":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"question":    str("one short sentence, in the user's language (at most 200 characters)"),
+					"options":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "2-4 short answers to click"},
 					"multiSelect": map[string]any{"type": "boolean"},
 					"placeholder": str("hint for a free-text answer"),
 				},
@@ -273,8 +274,16 @@ func (r *run) queryTable(in map[string]any) (any, error) {
 			return nil, fmt.Errorf("where: %w", err)
 		}
 	}
-	if col := s(in, "sort"); col != "" {
-		q.Sort = []userdata.Sort{{Column: strings.TrimPrefix(col, "-"), Desc: strings.HasPrefix(col, "-")}}
+	// A filter or an order without a column means none ("-" alone, say).
+	where := q.Where[:0]
+	for _, w := range q.Where {
+		if strings.TrimSpace(w.Column) != "" {
+			where = append(where, w)
+		}
+	}
+	q.Where = where
+	if col := strings.TrimSpace(strings.TrimPrefix(s(in, "sort"), "-")); col != "" {
+		q.Sort = []userdata.Sort{{Column: col, Desc: strings.HasPrefix(s(in, "sort"), "-")}}
 	}
 	rows, total, err := st.Select(r.ctx, r.wsID, s(in, "name"), q)
 	if err != nil {
@@ -690,6 +699,9 @@ func (r *run) getExecution(in map[string]any) (any, error) {
 	return nil, fmt.Errorf("node %q did not run in execution %s", want, ex.ID)
 }
 
+// maxQuestion is the longest question ask_user puts in front of someone.
+const maxQuestion = 200
+
 func (r *run) askUser(in map[string]any) (any, error) {
 	qs, ok := in["questions"].([]any)
 	if text, isText := in["questions"].(string); isText {
@@ -698,6 +710,14 @@ func (r *run) askUser(in map[string]any) (any, error) {
 	}
 	if !ok || len(qs) == 0 {
 		return nil, errors.New(`questions are required: a list such as [{"id":"when","question":"When should it run?","type":"choice","options":["Every hour","Every day"]}]`)
+	}
+	// A question someone can answer at a glance: long text goes in the
+	// message before it, where it reads as an explanation.
+	for _, q := range qs {
+		m, _ := q.(map[string]any)
+		if text, _ := m["question"].(string); utf8.RuneCountInString(text) > maxQuestion {
+			return nil, fmt.Errorf("question %q is %d characters long: keep each question to one sentence of at most %d characters with options to click; write the explanation (what failed, what you found) as your message first, then ask again", m["id"], utf8.RuneCountInString(text), maxQuestion)
+		}
 	}
 	ans, err := r.ask("question", map[string]any{"questions": qs})
 	if err != nil {
