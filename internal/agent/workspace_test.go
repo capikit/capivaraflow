@@ -27,6 +27,11 @@ func TestWorkspaceAssistant(t *testing.T) {
 	if err != nil || again.ID != conv.ID || conv.WorkflowID != "" {
 		t.Fatalf("conversation %+v then %+v (%v): want the same one, about no workflow", conv, again, err)
 	}
+	gone, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := f.st.ConversationForWorkspace(gone, f.ws.ID, "a-new-person"); err == nil {
+		t.Error("no error from a cancelled lookup")
+	}
 	other, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, "someone-else")
 	if err != nil || other.ID == conv.ID {
 		t.Fatalf("another person got conversation %q (%v): each person has their own", other.ID, err)

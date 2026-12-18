@@ -470,11 +470,16 @@ func (s *Server) workflowConversation(w http.ResponseWriter, r *http.Request) (d
 		return wf, domain.Conversation{}, false
 	}
 	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	return wf, conv, s.succeeded(w, r, err)
+}
+
+// succeeded answers with err when there is one, and says whether there was none.
+func (s *Server) succeeded(w http.ResponseWriter, r *http.Request, err error) bool {
 	if err != nil {
 		s.fail(w, r, err)
-		return wf, conv, false
+		return false
 	}
-	return wf, conv, true
+	return true
 }
 
 // workspaceConversation is the person's conversation with the workspace
@@ -482,11 +487,7 @@ func (s *Server) workflowConversation(w http.ResponseWriter, r *http.Request) (d
 func (s *Server) workspaceConversation(w http.ResponseWriter, r *http.Request) (domain.Workflow, domain.Conversation, bool) {
 	wf := domain.Workflow{WorkspaceID: wsID(r)}
 	conv, err := s.Store.ConversationForWorkspace(r.Context(), wf.WorkspaceID, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return wf, conv, false
-	}
-	return wf, conv, true
+	return wf, conv, s.succeeded(w, r, err)
 }
 
 func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
@@ -496,12 +497,8 @@ func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
 			return
 		}
 		msgs, err := s.Store.Messages(r.Context(), conv.ID)
-		if err != nil {
-			s.fail(w, r, err)
+		if !s.succeeded(w, r, err) {
 			return
-		}
-		if msgs == nil {
-			msgs = []domain.Message{}
 		}
 		pending := s.Agent.PendingConversation(conv.ID)
 		if wf.ID != "" {
@@ -606,11 +603,9 @@ func (s *Server) clearConversation(of conversationOf) http.HandlerFunc {
 			s.fail(w, r, fmt.Errorf("%w: stop the agent first", domain.ErrConflict))
 			return
 		}
-		if err := s.Store.ClearConversation(r.Context(), conv.ID); err != nil {
-			s.fail(w, r, err)
-			return
+		if s.succeeded(w, r, s.Store.ClearConversation(r.Context(), conv.ID)) {
+			w.WriteHeader(http.StatusNoContent)
 		}
-		w.WriteHeader(http.StatusNoContent)
 	}
 }
 

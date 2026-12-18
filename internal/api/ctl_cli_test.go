@@ -232,6 +232,7 @@ func TestCtlParity(t *testing.T) {
 	ctlFails(t, "", "assistant", "ask", "-", "hi", "--provider", "no such provider")
 	ctlFails(t, "", "assistant", "compact", "-", "--provider", "no such provider")
 	ctlOK(t, "assistant", "compact", "-")
+	has(t, ctlOK(t, "assistant", "ask", "-", "hello", "--no-wait"), "Sent.")
 
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")
