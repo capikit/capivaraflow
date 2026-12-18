@@ -89,7 +89,8 @@ func TestQueryTableIgnoresEmptyColumns(t *testing.T) {
 			t.Errorf("%v: %v", in, err)
 		}
 	}
-	if _, err := r.queryTable(map[string]any{"name": "rates", "sort": "-bid", "limit": float64(5)}); err != nil {
+	if _, err := r.queryTable(map[string]any{"name": "rates", "sort": "-bid", "limit": float64(5),
+		"where": []any{map[string]any{"column": "bid", "op": "gt", "value": 0}, map[string]any{"column": " ", "op": "eq"}}}); err != nil {
 		t.Errorf("a real order: %v", err)
 	}
 	if _, err := r.queryTable(map[string]any{"name": "rates", "where": "not a list"}); err == nil {
