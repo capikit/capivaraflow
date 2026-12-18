@@ -93,6 +93,15 @@ is an integration reached through a Docker host connection. The vision and how e
   command or is reachable with `apply`. Handlers never change state themselves; they
   validate, call the service and audit. Every route has an entry in `internal/api/reference.go`
   (served at `GET /api/v1/reference` and by `capi api`); a test fails when one is missing.
+- **Every screen a change touches is checked on a desktop and on a phone** before its
+  pull request: at 1280 px or wider and at 390 px (also 360 px when the screen is dense),
+  in the dark and the light theme. Not just "it renders": use it there. Every action
+  can be reached and tapped (targets of at least 40 px, nothing hidden behind the
+  bottom bar or the keyboard), dialogs and sheets fit and scroll, nothing scrolls the
+  page sideways, text and buttons do not overlap or get cut off. A screen that cannot be
+  used on a phone is a bug, not a polish item. The checklist is in
+  [docs/frontend.md](docs/frontend.md#checking-a-screen-on-desktop-and-phone); the pull
+  request says which screens were checked at which widths.
 - **Every picture is reviewed before it enters the project** (logo, icons, favicon,
   mascot poses, illustrations, screenshots): follow the checklist in
   [docs/frontend.md](docs/frontend.md#reviewing-pictures) on the picture itself, at full

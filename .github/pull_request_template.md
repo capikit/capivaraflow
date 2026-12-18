@@ -6,6 +6,8 @@
 
 <!-- Tests added, and what was tried on a development server (never production). -->
 
+<!-- Screens changed: list each one, checked on desktop (1280 px+) and phone (390 px), dark and light, and used there (see docs/frontend.md "Checking a screen on desktop and phone"). Or "no screen changed". -->
+
 ## Docs
 
 <!-- README.md (three languages), AGENTS.md, docs/ and deploy/config.example.yaml updated where this change alters what people see or do; or why none had to. -->

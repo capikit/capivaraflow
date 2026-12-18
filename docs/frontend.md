@@ -301,6 +301,26 @@ The mechanism:
 - `app.html` paints the page background before the stylesheet loads, so a page never
   flashes white in dark mode.
 
+### Checking a screen on desktop and phone
+
+Every screen a change touches is checked at two widths before its pull request: a
+desktop (1280 px or wider) and a phone (390 px; also 360 px when the screen is dense:
+tables, forms, the editor, dialogs), each in the dark and the light theme. Use it, do
+not only look at it:
+
+- every action can be reached and tapped: targets at least 40 px, none under the bottom
+  tab bar, the safe area or the on-screen keyboard (open a field and type);
+- dialogs, sheets and menus fit the screen, scroll inside when they are long, and can
+  be closed;
+- nothing scrolls the page sideways; wide content (tables, code, charts) scrolls in its
+  own box or becomes a card list;
+- no text or button overlaps another or is cut off; long names wrap or shrink;
+- the main task of the screen can be done end to end on the phone (create, edit, save,
+  delete), not only read.
+
+A screen that cannot be used on a phone is a bug and is fixed in the same pull request.
+The pull request lists the screens checked and the widths.
+
 ### Reviewing pictures
 
 No picture enters the project unchecked: the logo, the favicon and app icons, the
