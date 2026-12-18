@@ -132,10 +132,14 @@ is an integration reached through a Docker host connection. The vision and how e
   - Go with `CGO_ENABLED=0`, frontend embedded;
   - workers are goroutines, not separate services;
   - the CLI uses **cobra + viper**.
-- The schema is a **bun migration in Go** that works on SQLite, Postgres and MySQL.
-  **Servers are in use**, so an applied migration is never edited: a schema change is
-  a new file `internal/store/<YYYYMMDDHHMMSS>_<name>.go` (the first after
-  `20261211000001_init.go` is `20261215000001_app_links.go`).
+- The schema is **bun migrations in Go**, in `internal/store/migrations`, one per file
+  `<YYYYMMDDHHMMSS>_<what>.go`, working on SQLite, Postgres and MySQL. The first files
+  create one resource each (`…_create_users.go`…); a migration that creates a table
+  declares its own frozen copy of it, never the row types of `internal/store`. A
+  released migration is never edited: a change is a new file (`…_alter_users_add_phone.go`)
+  in a transaction, and `internal/store/schema_test.go` must still pass. In
+  `internal/store`, one file per resource named after its table holds its row type and
+  queries. See [docs/development.md](docs/development.md#database-migrations).
 - **Stored data is kept.** A change to the schema, to the stored format of workflows,
   steps, apps or executions, to configuration keys or to data files must keep working
   with what servers already hold (a migration, or reading the old form). Prefer
@@ -185,7 +189,7 @@ internal/manifest       workflows, apps, tables and infrastructure as simple YAM
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
-internal/store          bun persistence + migrations
+internal/store          bun persistence: one file per resource (row type + queries); migrations/: the schema, one migration per file
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip

@@ -460,7 +460,7 @@ without a project stays in no project (`infra.WithProject` lets the assistant pu
 the project of the workflow it builds); an update without one keeps its project, and
 `Manager.Move` (`POST …/move`, or `project:` in a file) changes it without touching the
 running containers. A volume takes the project of the first application or job that
-mounts it (`volumes.project_id`, migration `20261217000002_volume_projects.go`).
+mounts it (`volumes.project_id`).
 
 ### Applications (`internal/orchestrator`)
 
@@ -937,8 +937,10 @@ with `nodes.ErrNoToolCalls` for Codex CLI, Claude Code CLI, Antigravity CLI and 
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
 code runs on SQLite (pure-Go driver, `data_dir/capivaraflow.db`, WAL mode), Postgres and
-MySQL/MariaDB. Row structs live in `models.go`. Until v1 the whole schema is one migration,
-`20261211000001_init.go`, edited in place (see [development.md](development.md)).
+MySQL/MariaDB. One file per resource, named after its table, holds its row struct and
+queries; the schema is in [`internal/store/migrations`](../internal/store/migrations), one
+migration per file, each with its own frozen copy of the tables it creates (see
+[development.md](development.md#database-migrations)).
 
 ## Manifests folder
 

@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
-
-	"capivaraflow/internal/domain"
 )
 
 // triggerStateRow is what a polling trigger remembers between checks (the
@@ -45,19 +43,4 @@ func (s *Store) SaveTriggerState(ctx context.Context, workflowID, nodeID string,
 		_, err := tx.NewInsert().Model(&r).Exec(ctx)
 		return err
 	})
-}
-
-// SetExecutionStatus changes the status of an unfinished execution (running
-// or waiting while a step is paused).
-func (s *Store) SetExecutionStatus(ctx context.Context, id string, status domain.ExecStatus) error {
-	_, err := s.db.NewUpdate().Model((*executionRow)(nil)).Set("status = ?", string(status)).
-		Where("id = ?", id).Where("finished_at IS NULL").Exec(ctx)
-	return err
-}
-
-// SetErrorWorkflow names the workflow called when a run of this one fails.
-func (s *Store) SetErrorWorkflow(ctx context.Context, id, errorWorkflowID string) error {
-	_, err := s.db.NewUpdate().Model((*workflowRow)(nil)).Set("error_workflow_id = ?", errorWorkflowID).
-		Set("updated_at = ?", now()).Where("id = ?", id).Exec(ctx)
-	return err
 }

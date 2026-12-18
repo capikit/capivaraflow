@@ -5,16 +5,13 @@ import (
 	"fmt"
 
 	"github.com/uptrace/bun/migrate"
-)
 
-// Migrations are written in Go against bun's query builder so one migration
-// produces the right DDL for every dialect. Each lives in a file named
-// <timestamp>_<comment>.go, which bun uses as the migration name.
-var migrations = migrate.NewMigrations()
+	"capivaraflow/internal/store/migrations"
+)
 
 // Migrate applies pending migrations and returns the names applied.
 func (s *Store) Migrate(ctx context.Context) ([]string, error) {
-	m := migrate.NewMigrator(s.db, migrations, migrate.WithMarkAppliedOnSuccess(true))
+	m := migrate.NewMigrator(s.db, migrations.Migrations, migrate.WithMarkAppliedOnSuccess(true))
 	if err := m.Init(ctx); err != nil {
 		return nil, fmt.Errorf("init migrations: %w", err)
 	}
@@ -35,7 +32,7 @@ func (s *Store) Migrate(ctx context.Context) ([]string, error) {
 
 // MigrationStatus lists applied and pending migrations.
 func (s *Store) MigrationStatus(ctx context.Context) (applied, pending []string, err error) {
-	m := migrate.NewMigrator(s.db, migrations)
+	m := migrate.NewMigrator(s.db, migrations.Migrations)
 	if err := m.Init(ctx); err != nil {
 		return nil, nil, err
 	}

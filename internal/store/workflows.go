@@ -9,6 +9,43 @@ import (
 	"capivaraflow/internal/domain"
 )
 
+// SetErrorWorkflow names the workflow called when a run of this one fails.
+func (s *Store) SetErrorWorkflow(ctx context.Context, id, errorWorkflowID string) error {
+	_, err := s.db.NewUpdate().Model((*workflowRow)(nil)).Set("error_workflow_id = ?", errorWorkflowID).
+		Set("updated_at = ?", now()).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
+type workflowRow struct {
+	bun.BaseModel      `bun:"table:workflows"`
+	ID                 string       `bun:",pk,type:varchar(64)"`
+	WorkspaceID        string       `bun:",notnull,type:varchar(64)"`
+	ProjectID          string       `bun:",notnull,default:'',type:varchar(64)"`
+	FolderID           string       `bun:",notnull,default:'',type:varchar(64)"`
+	Name               string       `bun:",notnull,type:varchar(200)"`
+	Description        string       `bun:",notnull,type:text"`
+	Graph              domain.Graph `bun:",type:json"`
+	Revision           int          `bun:",notnull,default:0"`
+	Active             bool         `bun:",notnull,default:false"`
+	PublishedVersionID *string      `bun:",type:varchar(64)"`
+	PublishedRevision  int          `bun:",notnull,default:0"`
+	ErrorWorkflowID    string       `bun:",notnull,default:'',type:varchar(64)"`
+	CreatedBy          string       `bun:",notnull,type:varchar(64)"`
+	CreatedAt          time.Time    `bun:",notnull"`
+	UpdatedAt          time.Time    `bun:",notnull"`
+}
+
+type versionRow struct {
+	bun.BaseModel `bun:"table:workflow_versions"`
+	ID            string       `bun:",pk,type:varchar(64)"`
+	WorkflowID    string       `bun:",notnull,type:varchar(64)"`
+	Number        int          `bun:",notnull"`
+	Graph         domain.Graph `bun:",type:json"`
+	Message       string       `bun:",notnull,type:text"`
+	CreatedBy     string       `bun:",notnull,type:varchar(64)"`
+	CreatedAt     time.Time    `bun:",notnull"`
+}
+
 func (r *workflowRow) toDomain() domain.Workflow {
 	g := r.Graph
 	if g.Nodes == nil {

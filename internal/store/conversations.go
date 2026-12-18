@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
+
 	"github.com/uptrace/bun"
 
 	"capivaraflow/internal/domain"
@@ -102,4 +104,30 @@ func (s *Store) TruncateConversation(ctx context.Context, conversationID, fromMe
 	_, err = s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).
 		Where("id IN (?)", bun.In(ids)).Exec(ctx)
 	return err
+}
+
+type conversationRow struct {
+	bun.BaseModel `bun:"table:conversations"`
+	ID            string    `bun:",pk,type:varchar(64)"`
+	WorkspaceID   string    `bun:",notnull,type:varchar(64)"`
+	WorkflowID    string    `bun:",notnull,type:varchar(64)"`
+	Title         string    `bun:",notnull,type:varchar(300)"`
+	CreatedBy     string    `bun:",notnull,type:varchar(64)"`
+	CreatedAt     time.Time `bun:",notnull"`
+	// RoomID is set on the conversation a room task runs in; empty on a
+	// workflow's own conversation.
+	RoomID string `bun:",nullzero,type:varchar(64)"`
+}
+
+type messageRow struct {
+	bun.BaseModel  `bun:"table:messages"`
+	ID             string    `bun:",pk,type:varchar(64)"`
+	ConversationID string    `bun:",notnull,type:varchar(64)"`
+	Role           string    `bun:",notnull,type:varchar(16)"`
+	Parts          []any     `bun:",type:json"`
+	Provider       string    `bun:",notnull,type:varchar(64),default:''"`
+	Model          string    `bun:",notnull,type:varchar(200),default:''"`
+	InputTokens    int       `bun:",notnull,default:0"`
+	OutputTokens   int       `bun:",notnull,default:0"`
+	CreatedAt      time.Time `bun:",notnull"`
 }

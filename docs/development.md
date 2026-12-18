@@ -203,15 +203,33 @@ engine/agent flow, then integration test with `setup`).
 
 ## Database migrations
 
-The first migration, `internal/store/20261211000001_init.go`, creates the tables and
-indexes the first release had. Servers are in use, so it and every applied migration
-stay as they are: a schema change is a new file `<YYYYMMDDHHMMSS>_<name>.go` (the first
-is `20261215000001_app_links.go`) and must keep what is stored. The server applies
-pending migrations when it starts (`auto_migrate`), which is how an update from the
-panel brings the schema along.
+The schema lives in its own package, [`internal/store/migrations`](../internal/store/migrations),
+one migration per file named `<YYYYMMDDHHMMSS>_<what>.go` (lower snake case; a test
+checks the name and that no two share a timestamp). bun applies them in that order and
+records each in `bun_migrations`; the server applies pending ones when it starts
+(`auto_migrate`), which is how an update brings the schema along.
 
-Use bun's query builder (`NewCreateTable`, `NewCreateIndex`…) so the DDL works on
-every dialect; for MySQL, skip `IfNotExists` on indexes. Commands:
+- **The first files create one resource each**, with all its columns and indexes:
+  `…_create_users.go` (users, sessions, API keys, invites), `…_create_workflows.go`,
+  `…_create_executions.go`, `…_create_services.go` and so on.
+- **A migration that creates a table declares its own copy of it** as a Go struct,
+  inside the migration file. That copy never changes, so a migration makes the same
+  table on every server whatever version runs it. The row types in `internal/store`
+  are another thing: they change with the code. bun turns the struct into the DDL of
+  SQLite, Postgres and MySQL, so one file serves the three.
+- **A released migration is never edited.** A change is a new file:
+  `…_alter_users_add_phone.go` (bun's `NewAddColumn`, `NewCreateIndex`…), or
+  `…_create_<table>.go` for a new resource. It must keep what servers already store.
+- **Each migration runs in a transaction** (`createTables` does it for new tables):
+  one that fails leaves nothing behind. MySQL commits DDL on its own, so there a
+  failure may leave part of it.
+- **Row types and migrations must agree.** `internal/store/schema_test.go` migrates an
+  empty database and fails when a row type has a column no migration made, or the
+  other way round. A new table also adds its row type to `rowModels` there.
+
+In `internal/store`, one file per resource, named after its table (`users.go`,
+`api_keys.go`, `jobs.go`…), holds the row type and its queries, with its tests beside
+it. Commands:
 - `capi server migrate` applies pending migrations;
 - `capi server migrate status` lists them.
 
