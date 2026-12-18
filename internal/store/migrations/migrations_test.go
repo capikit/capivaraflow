@@ -113,4 +113,16 @@ func TestCreateTablesIsAllOrNothing(t *testing.T) {
 	if got := tables(t, db); len(got) != 0 {
 		t.Fatalf("a failed migration left %v", got)
 	}
+	// An index that cannot be made fails the migration too.
+	up, down := createTables(table{model: (*first)(nil), indexes: []index{{name: "idx_first", columns: []string{"missing_column"}}}})
+	if err := up(ctx, db); err == nil {
+		t.Fatal("an index on a missing column should fail")
+	}
+	if got := tables(t, db); len(got) != 0 {
+		t.Fatalf("a failed migration left %v", got)
+	}
+	db.Close()
+	if err := down(ctx, db); err == nil {
+		t.Fatal("going down on a closed database should fail")
+	}
 }

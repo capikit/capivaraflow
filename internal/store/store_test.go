@@ -58,6 +58,7 @@ func TestSessions(t *testing.T) {
 	if _, err := st.SessionUser(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unknown session: %v", err)
 	}
+	must(t, st.PurgeExpiredSessions(ctx))
 	must(t, st.DeleteOtherSessions(ctx, u.ID, "s1"))
 	if _, err := st.SessionUser(ctx, "s2"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal("the other session should be gone")
@@ -265,6 +266,23 @@ func TestRoutesAndVolumes(t *testing.T) {
 	if entries, err := st.VolumeEntries(ctx, ws.ID); err != nil || len(entries) != 1 {
 		t.Fatalf("entries: %v %v", entries, err)
 	}
+	p := &domain.Project{WorkspaceID: ws.ID, Name: "Data"}
+	must(t, st.CreateProject(ctx, p))
+	must(t, st.SetProject(ctx, "volume", ws.ID, "data", p.ID))
+	if c, err := st.CountInProject(ctx, ws.ID, p.ID); err != nil || c.Volumes != 1 || c.Infra() != 1 {
+		t.Fatalf("counts: %+v %v", c, err)
+	}
+	must(t, st.SetProject(ctx, "volume", ws.ID, "data", ""))
+	if entries, _ := st.VolumeEntries(ctx, ws.ID); entries[0].ProjectID != "" {
+		t.Fatalf("out of the project: %+v", entries)
+	}
+	if err := st.SetProject(ctx, "volume", ws.ID, "missing", ""); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("moving a missing volume: %v", err)
+	}
+	must(t, st.ForgetVolume(ctx, ws.ID, "data"))
+	if err := st.ForgetVolume(ctx, ws.ID, "data"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("forgetting twice: %v", err)
+	}
 }
 
 // Every query reports the database's error instead of an empty answer.
@@ -299,6 +317,9 @@ func TestClosedDatabase(t *testing.T) {
 	errs["SetProject"] = st.SetProject(ctx, "app", ws.ID, "x", "")
 	_, _, errs["MigrationStatus"] = st.MigrationStatus(ctx)
 	errs["DeleteRoute"] = st.DeleteRoute(ctx, ws.ID, "x")
+	_, errs["CountInProject"] = st.CountInProject(ctx, ws.ID, "p")
+	errs["PurgeExpiredSessions"] = st.PurgeExpiredSessions(ctx)
+	errs["ForgetVolume"] = st.ForgetVolume(ctx, ws.ID, "v")
 	for name, err := range errs {
 		if err == nil {
 			t.Errorf("%s on a closed database returned no error", name)
