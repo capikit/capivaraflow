@@ -126,11 +126,30 @@
 	--sidebar-accent-foreground: var(--foreground);
 	--sidebar-border: var(--border);
 	--sidebar-ring: var(--ring);
-	--chart-1: var(--cat-logic);
-	--chart-2: var(--cat-data);
-	--chart-3: var(--agent);
-	--chart-4: var(--cat-communication);
-	--chart-5: var(--cat-trigger);
+}
+
+/* Series colours of charts (apps, usage): eight hues far enough apart to tell
+   lines, bars and slices apart, caramel first. No green: it means "it worked". */
+:root,
+.light {
+	--chart-1: #e07524;
+	--chart-2: #1f8fd1;
+	--chart-3: #cc4f86;
+	--chart-4: #7a5bd6;
+	--chart-5: #b8893a;
+	--chart-6: #5f7aa3;
+	--chart-7: #d9503f;
+	--chart-8: #a56fc4;
+}
+.dark {
+	--chart-1: #f08a3c;
+	--chart-2: #4fb3e8;
+	--chart-3: #e06c9f;
+	--chart-4: #9b7ee8;
+	--chart-5: #d9b36c;
+	--chart-6: #8fa6c9;
+	--chart-7: #f26d5b;
+	--chart-8: #c79be0;
 }
 
 @theme inline {
@@ -178,6 +197,9 @@
 	--color-chart-3: var(--chart-3);
 	--color-chart-4: var(--chart-4);
 	--color-chart-5: var(--chart-5);
+	--color-chart-6: var(--chart-6);
+	--color-chart-7: var(--chart-7);
+	--color-chart-8: var(--chart-8);
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
