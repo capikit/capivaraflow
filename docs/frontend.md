@@ -309,7 +309,7 @@ green (a design choice): green only ever means "it worked" (`--success`).
   `--layer-infra` (steel); Tailwind exposes them as `text-layer-flow`, `bg-layer-infra`…;
 - `--agent` is the sky-blue indicator lamp: only what the AI is doing uses it;
 - **one capybara everywhere**: the mascot of [`brand/`](../brand/README.md), a caramel
-  sticker with a dark outline. Its thinking pose is the mark: `routes/Logo.svelte`
+  sticker with a dark outline. Its head in profile is the mark: `routes/Logo.svelte`
   (`lib/assets/logo.png`, the same on both themes), `static/favicon.svg`,
   `lib/assets/favicon.svg`, the app icons (`icon-192`, `icon-512`, `apple-touch-icon`, the
   mark on graphite) and `docs/images/logo.png`. `lib/components/Mascot.svelte` shows a pose

@@ -31,8 +31,8 @@ POSES = {
     "mascot-waving.webp": "waving",
 }
 
-# The mark of the product (top bar, tab, app icon, README) is the thinking pose.
-MARK = "thinking"
+# The mark of the product (top bar, tab, app icon, README): the mascot's head.
+MARK = "head"
 
 
 def master(name):
@@ -60,7 +60,7 @@ def on_graphite(im, side, scale):
 
 def reference_sheet():
     """Every pose side by side on dark and on light: the character model."""
-    names = ["thinking", "waving", "working", "oops", "sleeping"]
+    names = ["head", "thinking", "waving", "working", "oops", "sleeping"]
     cell = 280
     sheet = Image.new("RGBA", (cell * len(names), cell * 2), (0, 0, 0, 0))
     draw = ImageDraw.Draw(sheet)

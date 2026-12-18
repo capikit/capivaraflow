@@ -25,7 +25,8 @@ so they all look like the same character.
 
 | File | Pose | Where |
 |---|---|---|
-| `mascot/thinking.webp` | sitting, paw on the chin, a sky-blue sparkle | **the mark** (top bar, tab, app icon, README) and the empty assistant chat |
+| `mascot/head.webp` | the head alone, in profile facing right | **the mark**: top bar, browser tab, app icon, README |
+| `mascot/thinking.webp` | sitting, paw on the chin, a sky-blue sparkle | the empty assistant chat |
 | `mascot/waving.webp` | sitting, waving | the sign-in panel and welcomes |
 | `mascot/working.webp` | holding a small flow of blocks | the neutral pose |
 | `mascot/oops.webp` | a drop of sweat, two cable ends that do not meet | errors |
