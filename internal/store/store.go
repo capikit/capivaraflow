@@ -1,5 +1,12 @@
 // Package store persists domain entities using bun, which lets the same code
 // run on SQLite (default), PostgreSQL and MySQL/MariaDB.
+//
+// One file per resource, named after its table (users.go: users,
+// api_keys.go: api_keys…), holds the resource's row type and its queries.
+// Row types are the persistence shape of domain entities: keeping them apart
+// from the domain structs keeps bun's tags out of the domain layer. The
+// schema itself lives in package migrations; schema_test.go fails when a row
+// type and the migrated database disagree.
 package store
 
 import (
@@ -23,7 +30,18 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// Store is the database gateway. Methods are grouped by entity in files.
+func deleteOne(ctx context.Context, q *bun.DeleteQuery) error {
+	res, err := q.Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+// Store is the database gateway.
 type Store struct {
 	db     *bun.DB
 	driver string
