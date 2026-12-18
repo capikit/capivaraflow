@@ -84,6 +84,29 @@ your saved credentials is created once and kept encrypted by systemd. Open
 `http://127.0.0.1:7731` (through an SSH tunnel, or after giving the server a domain in
 Settings) to create the first administrator.
 
+#### A server with its own domain (ports 80 and 443)
+
+By default capivaraflow answers only inside the machine, on `127.0.0.1:7731`, and the
+service runs as a user that may not open ports below 1024. To serve a domain from the
+internet, directly or behind a proxy such as a CDN, it has to answer on 80 (HTTP, also
+used to get certificates) and 443 (HTTPS). Install it with `--public-ports`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+```
+
+`--public-ports` grants the service only the right to open those low ports
+(`CAP_NET_BIND_SERVICE`); it still runs as its own user, without root or sudo. Then set
+`https_addr: ":443"`, `http_addr: ":80"`, `public_host` and `acme` in
+`/opt/capivaraflow/config.yaml` (see `deploy/config.example.yaml`; behind a proxy, also
+its addresses in `trusted_proxies`) and run `sudo capi server service restart`.
+
+Without `--public-ports`, a `config.yaml` that asks for :80 or :443 keeps the service
+from starting: its log (`sudo capi server service logs`) says "listen on :443 … permission
+denied". Run `sudo capi server service install --public-ports` once; later installs and
+updates keep it. `uninstall --purge` removes it with everything else, so after a clean
+reinstall pass `--public-ports` again.
+
 #### Managing the service
 
 ```bash
@@ -244,6 +267,29 @@ dados. O serviço roda com um usuário próprio sem privilégios, e a chave mest
 as credenciais salvas é criada uma vez e guardada cifrada pelo systemd. Abra
 `http://127.0.0.1:7731` (por um túnel SSH, ou depois de dar um domínio ao servidor em
 Configurações) para criar o primeiro administrador.
+
+#### Um servidor com domínio próprio (portas 80 e 443)
+
+Por padrão o capivaraflow só responde dentro da máquina, em `127.0.0.1:7731`, e o serviço
+roda com um usuário que não pode abrir portas abaixo de 1024. Para atender um domínio pela
+internet, direto ou atrás de um proxy como uma CDN, ele precisa responder na 80 (HTTP,
+usada também para obter certificados) e na 443 (HTTPS). Instale com `--public-ports`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+```
+
+O `--public-ports` dá ao serviço só o direito de abrir essas portas baixas
+(`CAP_NET_BIND_SERVICE`); ele continua rodando com o usuário próprio, sem root nem sudo.
+Depois preencha `https_addr: ":443"`, `http_addr: ":80"`, `public_host` e `acme` em
+`/opt/capivaraflow/config.yaml` (veja `deploy/config.example.yaml`; atrás de um proxy,
+também os endereços dele em `trusted_proxies`) e rode `sudo capi server service restart`.
+
+Sem o `--public-ports`, um `config.yaml` que pede :80 ou :443 impede o serviço de subir: o
+log (`sudo capi server service logs`) diz "listen on :443 … permission denied". Rode
+`sudo capi server service install --public-ports` uma vez; as instalações e atualizações
+seguintes mantêm a permissão. O `uninstall --purge` apaga ela junto com todo o resto, então
+numa reinstalação limpa passe o `--public-ports` de novo.
 
 #### Gerenciando o serviço
 
@@ -406,6 +452,30 @@ datos. El servicio corre con un usuario propio sin privilegios, y la clave maest
 cifra las credenciales guardadas se crea una vez y systemd la guarda cifrada. Abre
 `http://127.0.0.1:7731` (por un túnel SSH, o tras dar un dominio al servidor en
 Configuración) para crear el primer administrador.
+
+#### Un servidor con dominio propio (puertos 80 y 443)
+
+Por defecto capivaraflow solo responde dentro de la máquina, en `127.0.0.1:7731`, y el
+servicio corre con un usuario que no puede abrir puertos por debajo de 1024. Para servir un
+dominio desde internet, directo o detrás de un proxy como una CDN, tiene que responder en
+el 80 (HTTP, usado también para obtener certificados) y el 443 (HTTPS). Instálalo con
+`--public-ports`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/deploy/install.sh | sudo sh -s -- --server --public-ports
+```
+
+`--public-ports` da al servicio solo el derecho de abrir esos puertos bajos
+(`CAP_NET_BIND_SERVICE`); sigue corriendo con su propio usuario, sin root ni sudo. Después
+rellena `https_addr: ":443"`, `http_addr: ":80"`, `public_host` y `acme` en
+`/opt/capivaraflow/config.yaml` (mira `deploy/config.example.yaml`; detrás de un proxy,
+también sus direcciones en `trusted_proxies`) y ejecuta `sudo capi server service restart`.
+
+Sin `--public-ports`, un `config.yaml` que pide :80 o :443 impide que el servicio arranque:
+su registro (`sudo capi server service logs`) dice "listen on :443 … permission denied".
+Ejecuta `sudo capi server service install --public-ports` una vez; las instalaciones y
+actualizaciones siguientes lo mantienen. `uninstall --purge` lo borra junto con todo lo
+demás, así que en una reinstalación limpia pasa `--public-ports` otra vez.
 
 #### Gestionar el servicio
 
