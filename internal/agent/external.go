@@ -227,7 +227,7 @@ func (r *run) external(ext llm.ExternalAgent, info llm.Info, model string) error
 
 	var mu sync.Mutex // text events and tool calls persist in order
 	sessionID := session
-	instructions := systemPrompt
+	instructions := r.system()
 	if r.sub != nil {
 		instructions = r.sub.role.system()
 	}

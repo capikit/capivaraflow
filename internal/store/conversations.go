@@ -33,6 +33,29 @@ func (s *Store) ConversationForWorkflow(ctx context.Context, wf domain.Workflow,
 	return c, err
 }
 
+// ConversationForWorkspace returns (creating it on first use) a person's
+// conversation with the workspace assistant: the one opened from any screen
+// but a workflow's editor, so it belongs to no workflow.
+func (s *Store) ConversationForWorkspace(ctx context.Context, workspaceID, userID string) (domain.Conversation, error) {
+	var r conversationRow
+	err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ''").
+		Where("created_by = ?", userID).
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			return q.Where("room_id IS NULL").WhereOr("room_id = ''")
+		}).Order("created_at DESC").Limit(1).Scan(ctx)
+	if err == nil {
+		return domain.Conversation{ID: r.ID, WorkspaceID: r.WorkspaceID, Title: r.Title,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}, nil
+	}
+	if notFound(err) != domain.ErrNotFound {
+		return domain.Conversation{}, err
+	}
+	c := domain.Conversation{ID: domain.NewID(), WorkspaceID: workspaceID, Title: "Assistant", CreatedBy: userID, CreatedAt: now()}
+	_, err = s.db.NewInsert().Model(&conversationRow{ID: c.ID, WorkspaceID: c.WorkspaceID, Title: c.Title,
+		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt}).Exec(ctx)
+	return c, err
+}
+
 // CreateRoomConversation starts the assistant conversation a room task
 // runs in: about the task's workflow, but apart from its own conversation.
 func (s *Store) CreateRoomConversation(ctx context.Context, wf domain.Workflow, roomID, title, userID string) (domain.Conversation, error) {

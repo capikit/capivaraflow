@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount, onDestroy } from 'svelte';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -100,6 +101,24 @@
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
 			goto('/apps', { replaceState: true });
+		}
+	});
+
+	// The assistant saved this app (from the dock): show its version, unless
+	// changes made here wait to be saved; then say so and keep them.
+	onAssistantChange(async () => {
+		if (!app) return;
+		if (unsavedNow() || status === 'saving') {
+			toast.info(t('apps.assistant.changed'));
+			return;
+		}
+		try {
+			const next = await api.get<App>(wsPath(`/apps/${app.id}`));
+			if (!next.pages.some((p) => p.id === pageId)) pageId = next.pages[0]?.id ?? '';
+			app = next;
+			history.reset(next);
+		} catch {
+			/* deleted or out of reach: the page stays as it is */
 		}
 	});
 

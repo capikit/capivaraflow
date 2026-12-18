@@ -9,6 +9,7 @@ package ctl
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -643,9 +644,9 @@ type conversation struct {
 	LastError string           `json:"lastError"`
 }
 
-func (c *Client) conversation(cmd *cobra.Command, wfID string) (conversation, error) {
+func (c *Client) conversation(cmd *cobra.Command, path string) (conversation, error) {
 	var conv conversation
-	return conv, c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wfID+"/conversation"), nil, &conv)
+	return conv, c.Do(cmd.Context(), "GET", c.ws(path+"/conversation"), nil, &conv)
 }
 
 // interactionSummary says in one line what the assistant waits for.
@@ -674,7 +675,7 @@ func interactionSummary(p map[string]any) string {
 func interactionsCmd() *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
-		Use:     "interactions WORKFLOW",
+		Use:     "interactions WORKFLOW|-",
 		Aliases: []string{"interaction", "asks"},
 		Short:   "List what the assistant is waiting for on a workflow; approve, reject or answer it",
 		Long: `While the assistant works on a workflow it may stop and ask: to approve a
@@ -692,11 +693,11 @@ server for up to 30 minutes; answer them here or in the panel.`,
 			if err != nil {
 				return err
 			}
-			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			wf, err := c.chatTarget(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
-			conv, err := c.conversation(cmd, wf.ID)
+			conv, err := c.conversation(cmd, wf.Path)
 			if err != nil {
 				return err
 			}
@@ -830,10 +831,14 @@ func assistantCmd() *cobra.Command {
 	var output string
 	var last int
 	cmd := &cobra.Command{
-		Use:     "assistant WORKFLOW",
+		Use:     "assistant WORKFLOW|-",
 		Aliases: []string{"chat"},
-		Short:   "Talk to the AI assistant of a workflow: history, ask, stop, clear",
+		Short:   "Talk to the AI assistant of a workflow (or, with -, the workspace's): history, ask, stop, clear",
+		Long: `Talks to the AI assistant. WORKFLOW (a name or id) is the conversation in that
+workflow's editor; "-" is your conversation with the workspace assistant, the one
+the panel opens from any other screen (apps, tables, infrastructure).`,
 		Example: `  capi assistant "Daily report"
+  capi assistant ask - "Add a chart of orders per day to the Sales app"
   capi assistant ask "Daily report" "Also send the euro rate" --mode ask
   capi assistant stop "Daily report"`,
 		Args: cobra.ExactArgs(1),
@@ -842,11 +847,11 @@ func assistantCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			wf, err := c.chatTarget(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
-			conv, err := c.conversation(cmd, wf.ID)
+			conv, err := c.conversation(cmd, wf.Path)
 			if err != nil {
 				return err
 			}
@@ -871,7 +876,7 @@ func assistantCmd() *cobra.Command {
 				CompactAt int    `json:"compactAt"`
 				External  bool   `json:"external"`
 			}
-			if c.Do(cmd.Context(), "GET", c.ws("/workflows/"+wf.ID+"/conversation/context"), nil, &ctxInfo) == nil && ctxInfo.Window > 0 {
+			if c.Do(cmd.Context(), "GET", c.ws(wf.Path+"/conversation/context"), nil, &ctxInfo) == nil && ctxInfo.Window > 0 {
 				fmt.Printf("Context (%s): about %d of %d tokens (%d%%); older messages are summarised at %d.\n",
 					ctxInfo.Model, ctxInfo.Used, ctxInfo.Window, ctxInfo.Used*100/ctxInfo.Window, ctxInfo.CompactAt)
 			}
@@ -888,7 +893,7 @@ func assistantCmd() *cobra.Command {
 
 func assistantSimpleCmd(verb, short, path, done string) *cobra.Command {
 	return &cobra.Command{
-		Use:   verb + " WORKFLOW",
+		Use:   verb + " WORKFLOW|-",
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -896,11 +901,11 @@ func assistantSimpleCmd(verb, short, path, done string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			wf, err := c.chatTarget(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
-			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+path), map[string]any{}, nil); err != nil {
+			if err := c.Do(cmd.Context(), "POST", c.ws(wf.Path+path), map[string]any{}, nil); err != nil {
 				return err
 			}
 			fmt.Println(done)
@@ -912,7 +917,7 @@ func assistantSimpleCmd(verb, short, path, done string) *cobra.Command {
 func assistantCompactCmd() *cobra.Command {
 	var provider, model, focus string
 	cmd := &cobra.Command{
-		Use:   "compact WORKFLOW",
+		Use:   "compact WORKFLOW|-",
 		Short: "Summarise the conversation's older messages to free the model's context",
 		Long: `Replaces the older messages the model reads with a summary written by the
 model; recent messages stay word for word and every message stays visible.
@@ -926,7 +931,7 @@ model's limit.`,
 			if err != nil {
 				return err
 			}
-			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			wf, err := c.chatTarget(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
@@ -938,7 +943,7 @@ model's limit.`,
 				}
 				body["providerId"] = p.ID
 			}
-			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+"/conversation/compact"), body, nil); err != nil {
+			if err := c.Do(cmd.Context(), "POST", c.ws(wf.Path+"/conversation/compact"), body, nil); err != nil {
 				return err
 			}
 			fmt.Println("Summarising. See it with: capi assistant", strconvQuote(wf.Name))
@@ -956,7 +961,7 @@ func assistantAskCmd() *cobra.Command {
 	var noWait, replaceLast bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
-		Use:   "ask WORKFLOW MESSAGE",
+		Use:   "ask WORKFLOW|- MESSAGE",
 		Short: "Send a message to the assistant and print its answer",
 		Long: `Sends a message to the workflow's assistant and waits for it to finish,
 printing its answer. When it stops to ask for approval or answers, the
@@ -975,11 +980,11 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 				return err
 			}
 			ctx := cmd.Context()
-			wf, err := c.findWorkflow(ctx, args[0])
+			wf, err := c.chatTarget(ctx, args[0])
 			if err != nil {
 				return err
 			}
-			before, err := c.conversation(cmd, wf.ID)
+			before, err := c.conversation(cmd, wf.Path)
 			if err != nil {
 				return err
 			}
@@ -1004,7 +1009,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 				}
 				body["providerId"] = p.ID
 			}
-			if err := c.Do(ctx, "POST", c.ws("/workflows/"+wf.ID+"/conversation/messages"), body, nil); err != nil {
+			if err := c.Do(ctx, "POST", c.ws(wf.Path+"/conversation/messages"), body, nil); err != nil {
 				return err
 			}
 			if noWait {
@@ -1016,7 +1021,7 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 			deadline := time.Now().Add(timeout)
 			for {
 				time.Sleep(time.Second)
-				conv, err := c.conversation(cmd, wf.ID)
+				conv, err := c.conversation(cmd, wf.Path)
 				if err != nil {
 					return err
 				}
@@ -1062,6 +1067,22 @@ Modes: plan (talk and propose only), ask (every change needs approval), auto
 	cmd.Flags().BoolVar(&replaceLast, "replace-last", false, "put this message in the place of your last one: it and the answers after it leave the conversation")
 	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long to wait for the answer")
 	return cmd
+}
+
+// chatTarget is the conversation an assistant command talks to: a
+// workflow's (by name or id), or with "-" the workspace assistant, the one
+// the panel opens from any other screen.
+type chatTarget struct{ Path, Name string }
+
+func (c *Client) chatTarget(ctx context.Context, arg string) (chatTarget, error) {
+	if arg == "-" {
+		return chatTarget{Path: "/assistant", Name: "-"}, nil
+	}
+	wf, err := c.findWorkflow(ctx, arg)
+	if err != nil {
+		return chatTarget{}, err
+	}
+	return chatTarget{Path: "/workflows/" + wf.ID, Name: wf.Name}, nil
 }
 
 func strconvQuote(s string) string { return strconv.Quote(s) }

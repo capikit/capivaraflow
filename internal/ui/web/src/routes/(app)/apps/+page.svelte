@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { onMount } from 'svelte';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { Plus, LayoutDashboard, Pencil, ExternalLink, Trash2, Globe, Lock, Link2, Ellipsis, Users, FolderInput } from '@lucide/svelte';
@@ -28,6 +29,7 @@
 	let list = $state<App[] | null>(null);
 	const load = async () => (list = await api.get<App[]>(wsPath('/apps')));
 	onMount(load);
+	onAssistantChange(load);
 	// The apps of the project chosen for the panel; every project shows them grouped.
 	const groups = $derived(byProject(list ?? [], (a) => a.projectId));
 	const shownCount = $derived(groups.reduce((n, g) => n + g.items.length, 0));

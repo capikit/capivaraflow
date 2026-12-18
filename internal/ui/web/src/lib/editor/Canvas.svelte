@@ -23,7 +23,7 @@
 	const isNote = (id: string) => id.startsWith('note:');
 	// While the assistant works the flow is shown, not edited: two hands on
 	// the same steps would overwrite each other.
-	const editable = $derived(can('edit') && !ed.busy);
+	const editable = $derived(can('edit') && !ed.chat.busy);
 
 	let nodes = $state.raw<Node[]>([]);
 	let edges = $state.raw<Edge[]>([]);
@@ -274,7 +274,7 @@
 >
 	<Background variant={BackgroundVariant.Lines} gap={28} lineWidth={1} patternColor="var(--canvas-line)" />
 	<!-- Zoom only: fitting the flow is the animated button of the toolbar (center). -->
-	<Controls position="bottom-right" orientation="horizontal" showLock={false} showFitView={false} />
+	<Controls position="bottom-left" orientation="horizontal" showLock={false} showFitView={false} />
 	{#if ed.graph.nodes.length > 6}
 		<MiniMap position="top-right" pannable zoomable nodeColor={(n) => (n.type === 'note' ? 'color-mix(in oklch, var(--muted-foreground) 25%, transparent)' : catColor(nodeType((n.data as any).node.type)?.category))} nodeBorderRadius={6} />
 	{/if}

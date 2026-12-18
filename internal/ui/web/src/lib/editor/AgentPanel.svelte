@@ -25,7 +25,6 @@
 		Layers,
 		ChevronDown,
 		RotateCw,
-		PanelLeftClose,
 		Copy,
 		Pencil,
 		Minus,
@@ -52,7 +51,9 @@
 	import { wsPath } from '#lib/session.svelte.js';
 	import { askText } from '#lib/ask/ask.svelte.js';
 	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
-	import { editorUI } from './context';
+	import type { Chat } from '#lib/assistant/chat.svelte.js';
+	import { setChat } from '#lib/assistant/context.js';
+	import DockRooms from '#lib/assistant/DockRooms.svelte';
 	import { markdown, mdActions } from './markdown';
 	import StreamingText from './StreamingText.svelte';
 	import InteractionCard from './InteractionCard.svelte';
@@ -61,9 +62,24 @@
 	import ContextMeter from './ContextMeter.svelte';
 	import ModelPicker from '#lib/components/ModelPicker.svelte';
 
-	const { ed } = editorUI();
-	// onhide: set when the panel can be folded away (the desktop editor).
-	let { onhide }: { onhide?: () => void } = $props();
+	// conv: the conversation shown (a workflow's, or the workspace
+	// assistant's); workflowId: the workflow it is about, whose room the Room
+	// view shows (without one, the Rooms view lists the workspace's rooms);
+	// onhide: closes the panel.
+	let {
+		conv,
+		workflowId = '',
+		view = $bindable('assistant'),
+		onhide
+	}: {
+		conv: Chat;
+		workflowId?: string;
+		view?: 'assistant' | 'room';
+		onhide?: () => void;
+	} = $props();
+	// The dock shows a new panel when the conversation changes ({#key}).
+	// svelte-ignore state_referenced_locally
+	setChat(conv);
 	const editable = can('edit');
 	let text = $state('');
 	const chat = new StickToBottom();
@@ -80,23 +96,23 @@
 	// A provider this browser remembers but the workspace does not have (one
 	// deleted, or saved for another server) is forgotten: the default answers.
 	$effect(() => {
-		if (session.loaded) ed.dropMissingProviders(session.providers.map((p) => p.id));
+		if (session.loaded) conv.dropMissingProviders(session.providers.map((p) => p.id));
 	});
 	const provider = $derived(
-		session.providers.find((p) => p.id === ed.providerId) ?? session.providers[0]
+		session.providers.find((p) => p.id === conv.providerId) ?? session.providers[0]
 	);
 
 	// Tool results arrive as separate "user" messages; index them by call id
 	// so each call line can show its outcome.
 	const results = $derived.by(() => {
 		const m = new Map<string, Part>();
-		for (const msg of ed.messages)
+		for (const msg of conv.messages)
 			for (const p of msg.parts) if (p.type === 'tool_result' && p.id) m.set(p.id, p);
 		return m;
 	});
 	const persistedCalls = $derived.by(() => {
 		const s = new Set<string>();
-		for (const msg of ed.messages)
+		for (const msg of conv.messages)
 			for (const p of msg.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
 		return s;
 	});
@@ -105,7 +121,7 @@
 	function subRecord(p: Part): SubagentRecord | null {
 		const r = p.id ? results.get(p.id) : undefined;
 		if (r?.meta) return r.meta;
-		const live = p.id ? ed.subagents[p.id] : undefined;
+		const live = p.id ? conv.subagents[p.id] : undefined;
 		if (live) return live;
 		const input = (p.input ?? {}) as Record<string, any>;
 		return input.role
@@ -120,8 +136,8 @@
 	// The calls of the newest assistant message: only these can still be running.
 	const lastCalls = $derived.by(() => {
 		const s = new Set<string>();
-		for (let i = ed.messages.length - 1; i >= 0; i--) {
-			const m = ed.messages[i];
+		for (let i = conv.messages.length - 1; i >= 0; i--) {
+			const m = conv.messages[i];
 			if (m.role !== 'assistant') continue;
 			for (const p of m.parts) if (p.type === 'tool_call' && p.id) s.add(p.id);
 			break;
@@ -132,18 +148,18 @@
 		if (!p.id || results.has(p.id)) return undefined;
 		// No result and nothing running it: the turn was stopped, or the
 		// person wrote a new message instead of answering.
-		if (!ed.busy || !lastCalls.has(p.id)) return 'stopped';
-		return ed.tools.find((x) => x.id === p.id)?.status ?? 'running';
+		if (!conv.busy || !lastCalls.has(p.id)) return 'stopped';
+		return conv.tools.find((x) => x.id === p.id)?.status ?? 'running';
 	}
 	function setSubagent(role: string, providerId: string) {
-		const next = { ...ed.subagentModels };
+		const next = { ...conv.subagentModels };
 		if (providerId) next[role] = { providerId, model: '' };
 		else delete next[role];
-		ed.subagentModels = next;
+		conv.subagentModels = next;
 		localStorage.setItem('capivaraflow.subagents', JSON.stringify(next));
 	}
 	const visible = $derived(
-		ed.messages.filter((m) =>
+		conv.messages.filter((m) =>
 			m.parts.some(
 				(p) =>
 					!p.hidden &&
@@ -157,10 +173,10 @@
 
 	export async function submit(value = text) {
 		const v = value.trim();
-		if (!v || ed.busy) return;
+		if (!v || conv.busy) return;
 		text = '';
 		chat.toBottom(false);
-		await ed.send(v);
+		await conv.send(v);
 	}
 	function onKey(e: KeyboardEvent) {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -226,7 +242,7 @@
 		}
 	}
 	function setMode(m: AgentMode) {
-		ed.mode = m;
+		conv.mode = m;
 		localStorage.setItem('capivaraflow.mode', m);
 	}
 	// Local model files carry their quantization (qwen3.5-4b-ud-q4_k_xl);
@@ -236,7 +252,7 @@
 	}
 	const efforts: AgentEffort[] = ['', 'off', 'low', 'medium', 'high', 'max'];
 	function setEffort(e: AgentEffort) {
-		ed.effort = e;
+		conv.effort = e;
 		localStorage.setItem('capivaraflow.effort', e);
 	}
 	// One window chooses the model (ModelPicker).
@@ -283,11 +299,11 @@
 	}
 	async function saveEdit() {
 		const v = draft.trim();
-		if (!v || ed.busy) return;
+		if (!v || conv.busy) return;
 		const id = editing;
 		editing = '';
 		chat.toBottom(false);
-		await ed.send(v, id);
+		await conv.send(v, id);
 	}
 	function editKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') editing = '';
@@ -299,29 +315,29 @@
 	// Asks again for the answer that holds m: the person's message before it
 	// is sent anew, and what followed it leaves the conversation.
 	async function retry(m: ChatMessage) {
-		if (ed.busy) return;
-		const i = ed.messages.findIndex((x) => x.id === m.id);
-		const ask = ed.messages.slice(0, i + 1).findLast((x) => isAsk(x));
+		if (conv.busy) return;
+		const i = conv.messages.findIndex((x) => x.id === m.id);
+		const ask = conv.messages.slice(0, i + 1).findLast((x) => isAsk(x));
 		if (!ask) return;
 		chat.toBottom(false);
-		await ed.send(plain(ask), ask.id);
+		await conv.send(plain(ask), ask.id);
 	}
-	const canAct = $derived(editable && !ed.busy && !!session.providers.length);
+	const canAct = $derived(editable && !conv.busy && !!session.providers.length);
 	// Ticks while a retry waits, for its countdown.
 	let now = $state(Date.now());
 	$effect(() => {
-		if (!ed.retry) return;
+		if (!conv.retry) return;
 		now = Date.now();
 		const id = setInterval(() => (now = Date.now()), 500);
 		return () => clearInterval(id);
 	});
 	// The context meter follows the chosen model and every new message.
 	$effect(() => {
-		ed.providerId;
-		ed.model;
-		ed.messages.length;
-		ed.busy;
-		const id = setTimeout(() => ed.loadContext(), 400);
+		conv.providerId;
+		conv.model;
+		conv.messages.length;
+		conv.busy;
+		const id = setTimeout(() => conv.loadContext(), 400);
 		return () => clearTimeout(id);
 	});
 	async function compact() {
@@ -331,22 +347,20 @@
 			action: t('chat.compact.action'),
 			optional: true
 		});
-		if (focus !== null) ed.compact(focus.trim());
+		if (focus !== null) conv.compact(focus.trim());
 	}
 	function setProvider(id: string, model = '') {
-		ed.providerId = id;
-		ed.model = model;
+		conv.providerId = id;
+		conv.model = model;
 		localStorage.setItem('capivaraflow.provider', id);
 		localStorage.setItem('capivaraflow.model', model);
 	}
-	// The panel shows the assistant or the workflow's room.
-	let view = $state<'assistant' | 'room'>('assistant');
 </script>
 
 <ModelPicker
 	bind:open={modelsOpen}
 	providerId={provider?.id ?? ''}
-	model={ed.model}
+	model={conv.model}
 	onchoose={(id, m) => setProvider(id, m)}
 />
 
@@ -453,7 +467,7 @@
 {/snippet}
 
 {#snippet message(m: ChatMessage)}
-	{@const fresh = ed.fresh.get(m.id)}
+	{@const fresh = conv.fresh.get(m.id)}
 	{@const sum = m.parts.find((p) => p.type === 'summary')}
 	{#if sum}
 		<Collapsible.Root class="rounded-lg border border-dashed bg-muted/40 text-[12.5px]">
@@ -494,7 +508,7 @@
 						{t('chat.edit.d')}
 					</span>
 					<Button size="sm" variant="ghost" onclick={() => (editing = '')}>{t('Cancel')}</Button>
-					<Button size="sm" disabled={!draft.trim() || ed.busy} onclick={saveEdit}>
+					<Button size="sm" disabled={!draft.trim() || conv.busy} onclick={saveEdit}>
 						{t('Send')}
 					</Button>
 				</div>
@@ -513,7 +527,7 @@
 							<ContextMenu.Item disabled={!canAct} onclick={() => startEdit(m)}>
 								<Pencil />{t('chat.edit')}
 							</ContextMenu.Item>
-							<ContextMenu.Item disabled={!canAct} onclick={() => ed.send(txt, m.id)}>
+							<ContextMenu.Item disabled={!canAct} onclick={() => conv.send(txt, m.id)}>
 								<RotateCw />{t('chat.resend')}
 							</ContextMenu.Item>
 						{/if}
@@ -553,7 +567,7 @@
 						{@render toolLine(p)}
 					{/if}
 				{/each}
-				{#if answerEnd.has(m.id) && !(ed.busy && m === visible.at(-1))}
+				{#if answerEnd.has(m.id) && !(conv.busy && m === visible.at(-1))}
 					<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
 						{@render act(t('Copy'), Copy, () => copy(answer))}
 						{#if editable}{@render act(t('chat.retry'), RotateCw, () => retry(m), !canAct)}{/if}
@@ -609,18 +623,20 @@
 			<ToggleGroup.Item value="assistant" class="px-2.5 text-[13px]">
 				{t('Assistant')}
 			</ToggleGroup.Item>
-			<ToggleGroup.Item value="room" class="px-2.5 text-[13px]">{t('Room')}</ToggleGroup.Item>
+			<ToggleGroup.Item value="room" class="px-2.5 text-[13px]"
+				>{t(workflowId ? 'Room' : 'Rooms')}</ToggleGroup.Item
+			>
 		</ToggleGroup.Root>
 		<div class="flex-1"></div>
 		{#if onhide}
-			<Tip text={t('Hide assistant')}>
+			<Tip text={t('Close')}>
 				{#snippet trigger(tip)}<button
 						{...tip}
 						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent"
 						onclick={onhide}
-						aria-label={t('Hide assistant')}
+						aria-label={t('Close')}
 					>
-						<PanelLeftClose class="size-4" />
+						<X class="size-4" />
 					</button>{/snippet}
 			</Tip>
 		{/if}
@@ -633,10 +649,10 @@
 					<MoreHorizontal class="size-4" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="w-60">
-					<DropdownMenu.Item disabled={ed.busy || !editable || !visible.length} onclick={compact}>
+					<DropdownMenu.Item disabled={conv.busy || !editable || !visible.length} onclick={compact}>
 						<Layers class="size-4" />{t('chat.compact')}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item disabled={ed.busy || !editable} onclick={() => ed.clearConversation()}>
+					<DropdownMenu.Item disabled={conv.busy || !editable} onclick={() => conv.clearConversation()}>
 						<Trash2 class="size-4" />{t('Clear conversation')}
 					</DropdownMenu.Item>
 					{#if session.providers.length}
@@ -646,7 +662,7 @@
 						</DropdownMenu.Label>
 						{#each roles as role}
 							{@const pick = session.providers.find(
-								(x) => x.id === ed.subagentModels[role]?.providerId
+								(x) => x.id === conv.subagentModels[role]?.providerId
 							)}
 							{@const Icon = roleIcon[role]}
 							<DropdownMenu.Sub>
@@ -697,9 +713,9 @@
 		{/if}
 	</header>
 
-	{#if view === 'room' && ed.wf}
+	{#if view === 'room'}
 		<div class="min-h-0 flex-1">
-			<WorkflowRoom workflowId={ed.wf.id} />
+			{#if workflowId}<WorkflowRoom {workflowId} />{:else}<DockRooms />{/if}
 		</div>
 	{:else}
 		<div class="relative flex min-h-0 flex-1 flex-col">
@@ -708,7 +724,7 @@
 				class="min-h-0 flex-1 scrollbar-thin overflow-x-hidden overflow-y-auto px-4 py-4"
 			>
 				<div class="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
-					{#if !visible.length && !ed.busy && !session.providers.length}
+					{#if !visible.length && !conv.busy && !session.providers.length}
 						<!-- No AI yet: say what a provider is and where to get one; the
 						     box below stays shut until there is one to answer. -->
 						<div class="mt-2 grid justify-items-center gap-3">
@@ -738,11 +754,11 @@
 								{/if}
 							</div>
 						</div>
-					{:else if !visible.length && !ed.busy}
+					{:else if !visible.length && !conv.busy}
 						<div class="mt-6 grid justify-items-center gap-3">
 							<Mascot pose="thinking" class="w-24" />
 							<p class="text-center text-[13px] text-balance text-muted-foreground">
-								{t('chat.empty')}
+								{t(workflowId ? 'chat.empty' : 'chat.empty.workspace')}
 							</p>
 						</div>
 					{/if}
@@ -750,39 +766,39 @@
 						{@render message(m)}
 					{/each}
 
-					{#if ed.busy}
+					{#if conv.busy}
 						<div class="grid gap-1.5">
-							{#if ed.thinking && !ed.streamText}
+							{#if conv.thinking && !conv.streamText}
 								<div
 									class="line-clamp-3 border-l-2 border-agent/40 pl-3 text-[12.5px] text-muted-foreground italic"
 								>
-									{ed.thinking.slice(-400)}
+									{conv.thinking.slice(-400)}
 								</div>
 							{/if}
-							{#if ed.streamText}
-								<StreamingText text={ed.streamText} onprogress={(n) => (ed.streamShown = n)} />
+							{#if conv.streamText}
+								<StreamingText text={conv.streamText} onprogress={(n) => (conv.streamShown = n)} />
 							{/if}
-							{#each ed.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
+							{#each conv.tools.filter((x) => (x.status === 'running' || x.status === 'preparing') && !persistedCalls.has(x.id)) as tool}
 								{@render toolLine({ type: 'tool_call', name: tool.name, id: tool.id }, tool.status)}
 							{/each}
-							{#if ed.retry}
-								{@const left = Math.max(0, Math.ceil((ed.retry.until - now) / 1000))}
+							{#if conv.retry}
+								{@const left = Math.max(0, Math.ceil((conv.retry.until - now) / 1000))}
 								<div class="flex items-start gap-2 text-[12.5px] text-warning" role="status">
 									<RotateCw class="mt-0.5 size-3.5 shrink-0 {left ? '' : 'animate-spin'}" />
 									<span>
-										{t('retry.' + ed.retry.reason)}
-										{#if ed.retry.reason !== 'context'}
+										{t('retry.' + conv.retry.reason)}
+										{#if conv.retry.reason !== 'context'}
 											{left
-												? t('retry.wait', { s: left, n: ed.retry.attempt, max: ed.retry.max })
-												: t('retry.now', { n: ed.retry.attempt, max: ed.retry.max })}
+												? t('retry.wait', { s: left, n: conv.retry.attempt, max: conv.retry.max })
+												: t('retry.now', { n: conv.retry.attempt, max: conv.retry.max })}
 										{/if}
 									</span>
 								</div>
-							{:else if !ed.pending.length}
+							{:else if !conv.pending.length}
 								<div class="flex items-center gap-2 text-[12.5px] text-agent-foreground">
-									<span class="agent-breathe size-2 rounded-full bg-agent"></span>{ed.compacting
+									<span class="agent-breathe size-2 rounded-full bg-agent"></span>{conv.compacting
 										? t('chat.compacting')
-										: ed.thinking && !ed.streamText
+										: conv.thinking && !conv.streamText
 											? t('Thinking')
 											: t('Working')}…
 								</div>
@@ -790,19 +806,19 @@
 						</div>
 					{/if}
 
-					{#each ed.pending as it (it.id)}
+					{#each conv.pending as it (it.id)}
 						<InteractionCard {it} />
 					{/each}
 
-					{#if ed.agentError}
+					{#if conv.agentError}
 						<div
 							class="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive"
 						>
-							{#if ed.agentWhy}
-								<p class="font-medium">{t('provider.fail.' + ed.agentWhy)}</p>
-								<p class="mt-1 text-[11.5px] break-words opacity-80">{ed.agentError}</p>
+							{#if conv.agentWhy}
+								<p class="font-medium">{t('provider.fail.' + conv.agentWhy)}</p>
+								<p class="mt-1 text-[11.5px] break-words opacity-80">{conv.agentError}</p>
 							{:else}
-								{ed.agentError}
+								{conv.agentError}
 							{/if}
 						</div>
 					{/if}
@@ -823,12 +839,12 @@
 						placeholder={t(session.providers.length ? 'chat.placeholder' : 'agent.setup.placeholder')}
 						aria-label={t('chat.placeholder')}></textarea>
 					<div class="flex items-center justify-end px-2 pb-2">
-						{#if ed.busy}
+						{#if conv.busy}
 							<Button
 								size="icon-sm"
 								variant="secondary"
 								class="shrink-0 rounded-full"
-								onclick={() => ed.stopAgent()}
+								onclick={() => conv.stopAgent()}
 								aria-label={t('Stop')}
 							>
 								<Square class="size-3 fill-current" />
@@ -859,7 +875,7 @@
 					>
 						{#if provider}<ProviderIcon kind={provider.kind} class="size-3.5" />{/if}
 						<span class="min-w-0 truncate font-medium text-foreground/80">
-							{shortModel(ed.model || provider?.defaultModel || '') ||
+							{shortModel(conv.model || provider?.defaultModel || '') ||
 								provider?.name ||
 								t('No AI provider configured')}
 						</span>
@@ -869,10 +885,10 @@
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger
 								class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
-								aria-label={t('chat.effort') + ': ' + t('effort.' + (ed.effort || 'default'))}
+								aria-label={t('chat.effort') + ': ' + t('effort.' + (conv.effort || 'default'))}
 							>
 								<Brain class="size-3.5" /><span class="hidden @[19rem]:inline">
-									{t('effort.' + (ed.effort || 'default'))}
+									{t('effort.' + (conv.effort || 'default'))}
 								</span>
 								<ChevronDown class="size-3" />
 							</DropdownMenu.Trigger>
@@ -888,20 +904,20 @@
 												{t('effort.' + (e || 'default') + '.d')}
 											</span>
 										</span>
-										{#if ed.effort === e}<Check class="mt-0.5 size-4" />{/if}
+										{#if conv.effort === e}<Check class="mt-0.5 size-4" />{/if}
 									</DropdownMenu.Item>
 								{/each}
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					{/if}
 					<DropdownMenu.Root>
-						{@const ModeIcon = modeIcons[ed.mode]}
+						{@const ModeIcon = modeIcons[conv.mode]}
 						<DropdownMenu.Trigger
 							class="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 hover:bg-accent hover:text-foreground"
-							aria-label={t('Mode') + ': ' + t('mode.' + ed.mode)}
+							aria-label={t('Mode') + ': ' + t('mode.' + conv.mode)}
 						>
 							<ModeIcon class="size-3.5" /><span class="hidden @[15rem]:inline">
-								{t('mode.' + ed.mode)}
+								{t('mode.' + conv.mode)}
 							</span>
 							<ChevronDown class="size-3" />
 						</DropdownMenu.Trigger>
@@ -916,7 +932,7 @@
 											{t('mode.' + m + '.d')}
 										</span>
 									</span>
-									{#if ed.mode === m}<Check class="mt-0.5 size-4" />{/if}
+									{#if conv.mode === m}<Check class="mt-0.5 size-4" />{/if}
 								</DropdownMenu.Item>
 							{/each}
 						</DropdownMenu.Content>

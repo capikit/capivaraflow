@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -374,13 +375,17 @@ type ContextInfo struct {
 func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Workflow, conv domain.Conversation, opts Options) (ContextInfo, error) {
 	r := &run{a: a, ctx: ctx, user: user, wsID: wf.WorkspaceID, wfID: wf.ID, conv: conv, opts: opts, inspected: map[string]bool{}}
 	p, info, model, err := r.provider(opts.ProviderID, opts.Model)
+	if errors.Is(err, llm.ErrProviderNotFound) {
+		// A provider remembered by the browser that was removed since.
+		return ContextInfo{}, domain.Invalid("providerId", "the chosen AI provider no longer exists: pick another one in the model menu")
+	}
 	if err != nil {
 		return ContextInfo{}, err
 	}
 	if _, ok := p.(llm.ExternalAgent); ok {
 		return ContextInfo{Model: model, External: true}, nil
 	}
-	tools, system := r.tools(), systemPrompt
+	tools, system := r.tools(), r.system()
 	window := r.contextWindow(p, info.Kind, model)
 	small := r.compactFor(p, model) > 0
 	if small {

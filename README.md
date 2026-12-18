@@ -133,7 +133,9 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwawa
 
 ### An example
 
-Ask the assistant for it in plain words, draw it on the canvas, or keep it as a file in git:
+Ask the assistant for it in plain words, draw it on the canvas, or keep it as a file in git. The assistant opens from the round button in the corner of every screen and knows what is open there: in an app, "this app" is that one.
+
+The example as a file:
 
 ```yaml
 workflow: New order from the website
@@ -317,7 +319,9 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwawa
 
 ### Um exemplo
 
-Peça ao assistente com palavras simples, desenhe no canvas, ou guarde como arquivo no git:
+Peça ao assistente com palavras simples, desenhe no canvas, ou guarde como arquivo no git. O assistente abre pelo botão redondo no canto de toda tela e sabe o que está aberto ali: num app, "este app" é aquele.
+
+O exemplo como arquivo:
 
 ```yaml
 workflow: New order from the website
@@ -503,7 +507,9 @@ export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwawa
 
 ### Un ejemplo
 
-Pídeselo al asistente con palabras sencillas, dibújalo en el lienzo, o guárdalo como archivo en git:
+Pídeselo al asistente con palabras sencillas, dibújalo en el lienzo, o guárdalo como archivo en git. El asistente se abre con el botón redondo en la esquina de cada pantalla y sabe qué está abierto allí: en una app, "esta app" es esa.
+
+El ejemplo como archivo:
 
 ```yaml
 workflow: New order from the website

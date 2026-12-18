@@ -1,6 +1,7 @@
 <script lang="ts">
 	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import { onMount } from 'svelte';
+	import { onAssistantChange } from '#lib/assistant/dock.svelte.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import {
@@ -85,6 +86,7 @@
 		loadTables();
 		loadProjects();
 	});
+	onAssistantChange(() => reload());
 
 	type Group = { key: string; name: string; sections: { folder: string; tables: DataTable[] }[]; count: number };
 	// Tables by project (in the projects' order, "No project" last), then by

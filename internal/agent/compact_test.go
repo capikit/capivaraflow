@@ -34,7 +34,7 @@ func TestFitHistory(t *testing.T) {
 }
 
 func TestCompactTools(t *testing.T) {
-	r := &run{}
+	r := &run{wfID: "wf"} // a workflow's assistant: every tool
 	got := compactToolList(r.tools())
 	if len(got) != len(compactTools) {
 		t.Fatalf("got %d compact tools, want %d (a name in compactTools does not exist?)", len(got), len(compactTools))

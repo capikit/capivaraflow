@@ -16,7 +16,9 @@
 		Check,
 		Plus,
 		Plug,
-		Compass
+		Compass,
+		MessagesSquare,
+		X
 	} from '@lucide/svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -25,6 +27,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { Workflow as WorkflowT } from '#lib/types.js';
 	import { welcome, closeWelcome } from './welcome.svelte.js';
+	import { dock } from '#lib/assistant/dock.svelte.js';
 
 	// A short tour of what capivaraflow is: its layers, the assistant, and where to
 	// begin. Each step carries its layer's wire colour, as the rail does.
@@ -47,6 +50,13 @@
 		},
 		{ id: 'infra', color: 'var(--layer-infra)', title: 'welcome.infra.title', body: 'welcome.infra.body', note: 'welcome.infra.note' },
 		{ id: 'agent', color: 'var(--agent)', title: 'welcome.agent.title', body: 'welcome.agent.body' },
+		{
+			id: 'dock',
+			color: 'var(--agent)',
+			title: 'welcome.dock.title',
+			body: 'welcome.dock.body',
+			points: ['welcome.dock.p1', 'welcome.dock.p2', 'welcome.dock.p3']
+		},
 		{ id: 'start', color: 'var(--foreground)', title: 'welcome.start.title', body: 'welcome.start.body' }
 	];
 
@@ -68,6 +78,10 @@
 	$effect(() => {
 		// Every opening starts from the beginning.
 		if (welcome.open) at = 0;
+	});
+	// While the step about it shows, the real button in the corner lights up.
+	$effect(() => {
+		dock.spotlight = welcome.open && step.id === 'dock';
 	});
 
 	const next = () => (at = Math.min(steps.length - 1, at + 1));
@@ -180,6 +194,37 @@
 						<li class="flex items-start gap-1.5"><Check class="mt-0.5 size-3 shrink-0 text-agent" />{t(d)}</li>
 					{/each}
 				</ul>
+			</div>
+		</div>
+	{:else if step.id === 'dock'}
+		<!-- A screen with the assistant's panel open over it. -->
+		<div class="relative h-56 w-full overflow-hidden rounded-md border bg-card">
+			<div class="flex h-6 items-center gap-1 border-b px-2">
+				{#each [0, 1, 2] as i (i)}<span class="size-1.5 rounded-full bg-border"></span>{/each}
+			</div>
+			<div class="grid gap-1.5 p-2.5" aria-hidden="true">
+				<div class="h-2 w-2/3 rounded-sm bg-muted"></div>
+				<div class="h-2 w-1/2 rounded-sm bg-muted"></div>
+				<div class="mt-1 grid grid-cols-3 gap-1.5">
+					{#each [0, 1, 2] as i (i)}<div class="h-8 rounded-sm bg-muted/70"></div>{/each}
+				</div>
+			</div>
+			<!-- the panel it opens, over the screen, with the rooms a switch away -->
+			<div class="absolute inset-y-0 right-0 grid w-44 grid-rows-[auto_1fr] border-l bg-popover shadow-xl">
+				<div class="flex items-center gap-1 border-b p-1.5 text-[10px]">
+					<span class="flex items-center gap-1 rounded-sm bg-accent px-1.5 py-1 font-medium"
+						><Sparkles class="size-3 text-agent" />{t('Assistant')}</span
+					>
+					<span class="flex items-center gap-1 px-1.5 py-1 text-muted-foreground"
+						><MessagesSquare class="size-3" />{t('Rooms')}</span
+					>
+					<X class="ml-auto size-3 text-muted-foreground" />
+				</div>
+				<div class="grid content-start gap-1.5 p-2" aria-hidden="true">
+					<div class="ml-auto h-4 w-3/4 rounded-md bg-primary/70"></div>
+					<div class="h-2 w-full rounded-sm bg-muted"></div>
+					<div class="h-2 w-5/6 rounded-sm bg-muted"></div>
+				</div>
 			</div>
 		</div>
 	{:else}

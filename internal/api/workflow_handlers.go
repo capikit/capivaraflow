@@ -459,145 +459,162 @@ func (s *Server) runWorkflow(w http.ResponseWriter, r *http.Request) {
 
 // --- conversation -----------------------------------------------------------
 
-func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
+// conversationOf finds what an assistant request is about: the workflow
+// (empty for the workspace assistant) and the person's conversation.
+type conversationOf func(w http.ResponseWriter, r *http.Request) (domain.Workflow, domain.Conversation, bool)
+
+// workflowConversation is the conversation in a workflow's editor.
+func (s *Server) workflowConversation(w http.ResponseWriter, r *http.Request) (domain.Workflow, domain.Conversation, bool) {
 	wf, ok := s.loadWorkflow(w, r)
 	if !ok {
-		return
+		return wf, domain.Conversation{}, false
 	}
 	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
+	return wf, conv, s.succeeded(w, r, err)
+}
+
+// succeeded answers with err when there is one, and says whether there was none.
+func (s *Server) succeeded(w http.ResponseWriter, r *http.Request, err error) bool {
 	if err != nil {
 		s.fail(w, r, err)
-		return
+		return false
 	}
-	msgs, err := s.Store.Messages(r.Context(), conv.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	return true
+}
+
+// workspaceConversation is the person's conversation with the workspace
+// assistant, opened from any other screen: it belongs to no workflow.
+func (s *Server) workspaceConversation(w http.ResponseWriter, r *http.Request) (domain.Workflow, domain.Conversation, bool) {
+	wf := domain.Workflow{WorkspaceID: wsID(r)}
+	conv, err := s.Store.ConversationForWorkspace(r.Context(), wf.WorkspaceID, userFrom(r).ID)
+	return wf, conv, s.succeeded(w, r, err)
+}
+
+func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wf, conv, ok := of(w, r)
+		if !ok {
+			return
+		}
+		msgs, err := s.Store.Messages(r.Context(), conv.ID)
+		if !s.succeeded(w, r, err) {
+			return
+		}
+		pending := s.Agent.PendingConversation(conv.ID)
+		if wf.ID != "" {
+			pending = s.Agent.Pending(wf.ID)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
+			"pending": pending, "lastError": s.Agent.LastError(conv.ID)})
 	}
-	if msgs == nil {
-		msgs = []domain.Message{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
-		"pending": s.Agent.Pending(wf.ID), "lastError": s.Agent.LastError(conv.ID)})
 }
 
 // conversationContext reports how full the model's context window is for
 // the model in ?providerId= and ?model= (the workspace default otherwise).
-func (s *Server) conversationContext(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.loadWorkflow(w, r)
-	if !ok {
-		return
+func (s *Server) conversationContext(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wf, conv, ok := of(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		// Without a provider there is no model whose window could fill up.
+		info, err := s.Agent.ContextUsage(r.Context(), userFrom(r), wf, conv, agent.Options{ProviderID: q.Get("providerId"), Model: q.Get("model")})
+		if errors.Is(err, llm.ErrNoProvider) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
 	}
-	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	q := r.URL.Query()
-	// Without a provider there is no model whose window could fill up.
-	info, err := s.Agent.ContextUsage(r.Context(), userFrom(r), wf, conv, agent.Options{ProviderID: q.Get("providerId"), Model: q.Get("model")})
-	if errors.Is(err, llm.ErrNoProvider) {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, info)
 }
 
-func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.loadWorkflow(w, r)
-	if !ok {
-		return
+func (s *Server) sendMessage(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+			// ReplaceFrom is the id of an earlier message of the person: it
+			// and what followed leave the conversation, and this text takes
+			// its place (an edited message, or an answer asked for again).
+			ReplaceFrom string `json:"replaceFrom"`
+			agent.Options
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if strings.TrimSpace(in.Text) == "" {
+			s.fail(w, r, domain.Invalid("text", "write a message"))
+			return
+		}
+		wf, conv, ok := of(w, r)
+		if !ok {
+			return
+		}
+		msg, err := s.Agent.SendFrom(userFrom(r), wf, conv, in.ReplaceFrom, strings.TrimSpace(in.Text), in.Options)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, msg)
 	}
-	var in struct {
-		Text string `json:"text"`
-		// ReplaceFrom is the id of an earlier message of the person: it
-		// and what followed leave the conversation, and this text takes
-		// its place (an edited message, or an answer asked for again).
-		ReplaceFrom string `json:"replaceFrom"`
-		agent.Options
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if strings.TrimSpace(in.Text) == "" {
-		s.fail(w, r, domain.Invalid("text", "write a message"))
-		return
-	}
-	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	msg, err := s.Agent.SendFrom(userFrom(r), wf, conv, in.ReplaceFrom, strings.TrimSpace(in.Text), in.Options)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, msg)
 }
 
 // compactConversation summarises the conversation's older messages now.
-func (s *Server) compactConversation(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.loadWorkflow(w, r)
-	if !ok {
-		return
+func (s *Server) compactConversation(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Focus string `json:"focus"`
+			agent.Options
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		wf, conv, ok := of(w, r)
+		if !ok {
+			return
+		}
+		if err := s.Agent.Compact(userFrom(r), wf, conv, strings.TrimSpace(in.Focus), in.Options); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
 	}
-	var in struct {
-		Focus string `json:"focus"`
-		agent.Options
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if err := s.Agent.Compact(userFrom(r), wf, conv, strings.TrimSpace(in.Focus), in.Options); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
 }
 
-func (s *Server) stopAgent(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.loadWorkflow(w, r)
-	if !ok {
-		return
+func (s *Server) stopAgent(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, conv, ok := of(w, r); ok {
+			s.Agent.Stop(conv.ID)
+			w.WriteHeader(http.StatusNoContent)
+		}
 	}
-	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.Agent.Stop(conv.ID)
-	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) clearConversation(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.loadWorkflow(w, r)
-	if !ok {
-		return
+func (s *Server) clearConversation(of conversationOf) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, conv, ok := of(w, r)
+		if !ok {
+			return
+		}
+		if s.Agent.Busy(conv.ID) {
+			s.fail(w, r, fmt.Errorf("%w: stop the agent first", domain.ErrConflict))
+			return
+		}
+		if s.succeeded(w, r, s.Store.ClearConversation(r.Context(), conv.ID)) {
+			w.WriteHeader(http.StatusNoContent)
+		}
 	}
-	conv, err := s.Store.ConversationForWorkflow(r.Context(), wf, userFrom(r).ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
+}
+
+// assistantEvents streams the workspace assistant's events (agent.*) to
+// the person whose conversation it is.
+func (s *Server) assistantEvents(w http.ResponseWriter, r *http.Request) {
+	if _, conv, ok := s.workspaceConversation(w, r); ok {
+		s.stream(w, r, eventbus.ConversationTopic(conv.ID))
 	}
-	if s.Agent.Busy(conv.ID) {
-		s.fail(w, r, fmt.Errorf("%w: stop the agent first", domain.ErrConflict))
-		return
-	}
-	if err := s.Store.ClearConversation(r.Context(), conv.ID); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) resolveInteraction(w http.ResponseWriter, r *http.Request) {
@@ -709,3 +726,13 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 }
 
 var _ = nodes.RiskRead
+
+// conversationRoutes are the assistant's routes for one kind of conversation.
+func (s *Server) conversationRoutes(r chi.Router, of conversationOf) {
+	r.Get("/conversation", s.need(domain.ActView, s.getConversation(of)))
+	r.Get("/conversation/context", s.need(domain.ActView, s.conversationContext(of)))
+	r.Post("/conversation/messages", s.need(domain.ActEdit, s.sendMessage(of)))
+	r.Post("/conversation/stop", s.need(domain.ActEdit, s.stopAgent(of)))
+	r.Post("/conversation/clear", s.need(domain.ActEdit, s.clearConversation(of)))
+	r.Post("/conversation/compact", s.need(domain.ActEdit, s.compactConversation(of)))
+}

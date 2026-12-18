@@ -64,5 +64,9 @@ func (b *Bus) Subscribe(topic string) (<-chan Event, func()) {
 // WorkflowTopic is the topic for everything about one workflow.
 func WorkflowTopic(id string) string { return "wf:" + id }
 
+// ConversationTopic is the topic of an assistant conversation that belongs
+// to no workflow (the workspace assistant, opened from any screen).
+func ConversationTopic(id string) string { return "conv:" + id }
+
 // WorkspaceTopic is the topic for workspace-wide notifications.
 func WorkspaceTopic(id string) string { return "ws:" + id }
