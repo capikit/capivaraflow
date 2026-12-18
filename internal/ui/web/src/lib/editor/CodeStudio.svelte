@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-	import { Play, ChevronRight, ChevronLeft, CircleAlert, TriangleAlert, Braces, Search, Check } from '@lucide/svelte';
+	import { Play, ChevronRight, ChevronLeft, CircleAlert, TriangleAlert, Braces, Search, Check, Menu, X } from '@lucide/svelte';
 	import * as Menubar from '#lib/components/ui/menubar/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -70,7 +70,10 @@
 	})();
 	const SIZE = 13.5;
 	let size = $state<number>(saved.size ?? SIZE);
-	let wrap = $state<boolean>(saved.wrap ?? false);
+	// On a phone long lines wrap unless the person chose otherwise: the screen
+	// shows too few characters to read code that runs off its edge.
+	const narrow = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 639px)').matches;
+	let wrap = $state<boolean>(saved.wrap ?? narrow);
 	let side = $state<boolean>(saved.side ?? true);
 	let bottom = $state<boolean>(saved.bottom ?? true);
 	let minimap = $state<boolean>(saved.minimap ?? true);
@@ -199,7 +202,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex h-[92dvh] max-w-[min(1400px,97vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1400px,97vw)]" showCloseButton={false}>
+	<Dialog.Content class="flex h-[92dvh] max-w-[min(1400px,97vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1400px,97vw)] max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-full max-sm:rounded-none max-sm:ring-0" showCloseButton={false}>
 		<Dialog.Header class="sr-only">
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>{t('code.editor.help')}</Dialog.Description>
@@ -207,8 +210,34 @@
 
 		<input bind:this={picker} type="file" class="hidden" onchange={openFile} tabindex="-1" aria-hidden="true" />
 		<!-- Menus, the file's tab and what is used most. -->
-		<div class="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/40 pr-2 pl-1">
-			<Menubar.Root class="h-8 border-0 bg-transparent p-0 shadow-none">
+		<div class="flex h-11 min-w-0 shrink-0 items-center gap-1 border-b bg-muted/40 pr-2 pl-1">
+			<!-- A phone has no room for the menu bar: the same menus open from one button. -->
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="ghost" size="sm" class="gap-2 sm:hidden"><Menu />{t('Menu')}</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="start" class="min-w-52">
+					{#each MENUS as m (m.id)}
+						<DropdownMenu.Sub>
+							<DropdownMenu.SubTrigger>{t(m.label)}</DropdownMenu.SubTrigger>
+							<DropdownMenu.SubContent class="min-w-56">
+								<!-- The minimap and the data column need a wide screen: not offered here. -->
+								{#each COMMANDS.filter((c) => c.menu === m.id && !(c.studio && !studio) && c.id !== 'minimap' && c.id !== 'side') as c, i (c.id)}
+									{#if c.sep && i > 0}<DropdownMenu.Separator />{/if}
+									{#if c.toggle}
+										<DropdownMenu.CheckboxItem checked={toggles[c.id]} onCheckedChange={() => exec(c.id)}>{t(c.label)}</DropdownMenu.CheckboxItem>
+									{:else}
+										<DropdownMenu.Item disabled={!usable(c)} onSelect={() => later(c.id)}>{t(c.label)}</DropdownMenu.Item>
+									{/if}
+								{/each}
+							</DropdownMenu.SubContent>
+						</DropdownMenu.Sub>
+					{/each}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+			<Menubar.Root class="h-8 border-0 bg-transparent p-0 shadow-none max-sm:hidden">
 				{#each MENUS as m (m.id)}
 					<Menubar.Menu>
 						<Menubar.Trigger class="px-2 text-[13px] font-normal">{t(m.label)}</Menubar.Trigger>
@@ -238,10 +267,11 @@
 				</Button>
 				{#if studio && !readonly}
 					<Button size="sm" onclick={run} disabled={studio.running}>
-						{#if studio.running}<Spinner data-icon="inline-start" />{:else}<Play data-icon="inline-start" />{/if}{t('Run')}
+						{#if studio.running}<Spinner data-icon="inline-start" />{:else}<Play data-icon="inline-start" />{/if}<span class="max-sm:sr-only">{t('Run')}</span>
 					</Button>
 				{/if}
-				<Button variant="outline" size="sm" onclick={() => (open = false)}>{t('Close')}</Button>
+				<Button variant="outline" size="sm" class="max-sm:hidden" onclick={() => (open = false)}>{t('Close')}</Button>
+				<Button variant="ghost" size="icon-sm" class="sm:hidden" onclick={() => (open = false)} aria-label={t('Close')}><X /></Button>
 			</div>
 		</div>
 

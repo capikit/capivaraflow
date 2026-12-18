@@ -166,6 +166,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
+| Frontend unit tests | `cd internal/ui/web && bun test src` (pure logic in `*.test.ts`) |
 | Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen) ./dist/capivaraflow server start` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |

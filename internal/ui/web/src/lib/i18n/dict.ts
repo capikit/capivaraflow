@@ -485,6 +485,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'Add a cursor below': ['Add a cursor below', 'Adicionar cursor abaixo', 'Añadir cursor abajo'],
 	'Command palette…': ['Command palette…', 'Paleta de comandos…', 'Paleta de comandos…'],
 	'Commands': ['Commands', 'Comandos', 'Comandos'],
+	'Menu': ['Menu', 'Menu', 'Menú'],
 	'Comment the block': ['Comment the block', 'Comentar o bloco', 'Comentar el bloque'],
 	'Copy everything': ['Copy everything', 'Copiar tudo', 'Copiar todo'],
 	'Copy the line down': ['Copy the line down', 'Copiar a linha para baixo', 'Copiar la línea abajo'],

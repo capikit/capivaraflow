@@ -120,6 +120,18 @@ pace that follows the backlog, so providers that send whole answers (Codex CLI) 
 read like a live chat; a message that arrives while the page is open keeps revealing
 from where the stream was. Message styles live in `layout.css` (`.prose-agent`).
 
+### Dialogs and touch
+
+While a dialog or sheet is open the page behind it must not move. The dialog library
+hides the body's overflow, which is not enough on an iPhone: Safari hands a finger's
+drag to the page (or to the canvas behind) when it starts on a part of the dialog that
+does not scroll, or when a list inside is already at its end. `lib/touch-lock.ts`,
+installed once in `hooks.client.ts`, cancels such a drag: while the page is locked, a
+drag goes through only when an element under the finger can still scroll that way
+(inputs, editable text and sliders keep their own drags). Command lists also stop
+their scroll at their ends (`overscroll-contain`). `e2e/phone-touch.spec.ts` drags a
+finger with real touch events.
+
 ### Following the newest message
 
 The assistant's panel and the rooms share `lib/chat/stick-to-bottom.svelte.ts`: a
@@ -227,6 +239,9 @@ three layers, each usable alone:
   code); and a status bar whose parts act: the position opens go to line, the counts
   open Problems, the indentation and (for plain text) the language can be chosen.
   File has open from disk, download, copy and discard changes.
+  On a phone (below 640px) the window fills the screen, the menus open from one
+  Menu button, Run and Close are icons, and long lines wrap unless the person turned
+  wrapping off.
 
 Run (Ctrl+Enter) is the step's own test run: `NodeInspector` passes a `StudioContext`
 (`input`, `run`, `running`, `onrun`) through `ParamField`, so the window has no

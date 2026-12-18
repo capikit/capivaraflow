@@ -145,12 +145,17 @@ its rules and of its main path, so a later change cannot bring a solved problem 
 
 - **Unit tests** sit next to the code (`*_test.go`), at the level where the behaviour
   lives: a domain rule, a parser, a node.
+  The web interface's pure logic has its own (`*.test.ts`, run with `bun test src` in
+  `internal/ui/web`; CI runs them in the web job).
 - **End-to-end tests of the API** start the real HTTP handlers on a temporary database
   and drive them as a client would (`internal/api`: `ctlServer`, `infraCLIServer`), or
   run the assistant with a scripted model (`internal/agent`: `setup`).
 - **Browser tests** (`internal/ui/web/e2e`, Playwright) walk through a screen on a
   desktop (1280 px) and a phone (390 px). A bug people could see gets one that repeats
   what they did; name the version in a comment (`// v0.1.41: ...`).
+  Touch gestures use raw touch events (`Input.dispatchTouchEvent`, see
+  `e2e/phone-touch.spec.ts`); only Chromium runs in CI, so a bug seen in Safari on an
+  iPhone is repeated by checking what the fix does (a cancelled drag) in Chromium.
 
 **Coverage.** CI runs `go test -coverpkg=./... -coverprofile=cover.out ./...`, so code
 counts as covered when any package's tests run it, then `scripts/covercheck`:
