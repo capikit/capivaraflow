@@ -43,7 +43,7 @@
 		<header class="flex items-end justify-between gap-4">
 			<div>
 				<h1 class="page-title">{t('Connections')}</h1>
-				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('cred.secure')}</p>
+				<p class="page-lead">{t('cred.secure')}</p>
 			</div>
 			{#if can('edit')}<Button onclick={() => (open = true)}><Plus data-icon="inline-start" />{t('New connection')}</Button>{/if}
 		</header>

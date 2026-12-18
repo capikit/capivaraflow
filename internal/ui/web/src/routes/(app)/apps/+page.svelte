@@ -91,7 +91,7 @@
 				>
 					{t('Apps')}
 				</h1>
-				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('apps.lead')}</p>
+				<p class="page-lead">{t('apps.lead')}</p>
 			</div>
 			{#if can('edit') && shownCount}<Button onclick={() => (open = true)}>
 					<Plus data-icon="inline-start" />{t('New app')}

@@ -36,27 +36,27 @@
 	--font-code: 'JetBrains Mono Variable';
 	--radius: 0.375rem;
 	--radius-panel: 0.625rem;
-	--background: #eceff4; /* brushed steel */
+	--background: #f5f6f8; /* steel, a shade off white */
 	--foreground: #121a2b; /* night ink */
-	--card: #f8fafc;
-	--popover: #fcfdfe;
+	--card: #ffffff;
+	--popover: #ffffff;
 	--primary: #0f1a30;
 	--primary-foreground: #f4f7fb;
-	--secondary: #dfe4ec;
-	--muted: #e3e7ee;
+	--secondary: #eceff3;
+	--muted: #eef1f5;
 	--muted-foreground: #55607a;
-	--accent: #dde3ec;
+	--accent: #e9edf2;
 	--destructive: #c2362b;
-	--border: #c9d1dd;
-	--input: #b8c2d1;
+	--border: #dfe3ea;
+	--input: #cdd4de;
 	--ring: #0a84c6;
 	--agent: #0a84c6; /* indicator lamp */
 	--agent-soft: rgb(10 132 198 / 14%);
 	--agent-foreground: #075a8a;
 	--success: #2f8a4c;
 	--warning: #c47a12;
-	--canvas: #e5e9f0;
-	--canvas-line: #d4dae4;
+	--canvas: #f0f2f5;
+	--canvas-line: #dde2e9;
 	--node-shadow: 0 1px 0 rgb(18 26 43 / 8%);
 	--brand-accent: #38bdf8; /* the logo's bar, on the dark tile */
 	--layer-flow: #c8642a;
@@ -327,12 +327,11 @@
 @keyframes appear {
 	from {
 		opacity: 0;
-		transform: translateY(4px);
 	}
 }
 .appear,
 [data-slot='tabs-content'][data-state='active'] {
-	animation: appear var(--motion) var(--motion-ease) both;
+	animation: appear 160ms ease-out both;
 }
 /* blocks that fold open and shut */
 @keyframes fold-down {
@@ -713,5 +712,13 @@
 	@apply mx-auto w-full max-w-5xl px-4 pt-7 pb-16 sm:px-8 sm:pt-10;
 }
 @utility page-title {
-	@apply font-display text-[30px] leading-[1.05] font-semibold tracking-tight sm:text-[34px];
+	@apply font-display text-[24px] leading-tight font-semibold tracking-tight;
+}
+/* One quiet line under the title: what the page is for. */
+@utility page-lead {
+	@apply mt-1 max-w-2xl text-[14px] text-pretty text-muted-foreground;
+}
+/* A section inside a page (Projects, Recently changed). */
+@utility section-title {
+	@apply font-display text-[16px] font-semibold tracking-tight;
 }

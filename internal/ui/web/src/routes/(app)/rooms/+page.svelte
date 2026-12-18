@@ -60,7 +60,7 @@
 		<header class="flex items-end justify-between gap-4">
 			<div>
 				<h1 class="page-title">{t('Rooms')}</h1>
-				<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('rooms.lead')}</p>
+				<p class="page-lead">{t('rooms.lead')}</p>
 			</div>
 			{#if can('edit') && shownCount}<Button onclick={newRoom}>
 					<Plus data-icon="inline-start" />{t('New room')}

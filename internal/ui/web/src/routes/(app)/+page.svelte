@@ -93,7 +93,7 @@
 	<div class="page-frame">
 		<header class="max-w-2xl">
 			<h1 class="page-title">{t('Automations')}</h1>
-			<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('automations.lead')}</p>
+			<p class="page-lead">{t('automations.lead')}</p>
 		</header>
 
 		<!-- The starting point: describe an automation; the editor opens and the
@@ -124,7 +124,7 @@
 
 		<section class="mt-10">
 			<div class="flex flex-wrap items-center gap-3">
-				<h2 class="font-display text-[22px] font-semibold tracking-tight">{t('Projects')}</h2>
+				<h2 class="section-title">{t('Projects')}</h2>
 				<span class="text-[15px] text-muted-foreground tabular-nums">{projects ? cards.length : ''}</span>
 				<div class="flex-1"></div>
 				{#if can('edit')}
@@ -138,7 +138,7 @@
 					{t('scope.noProject.workflows')}
 				</p>
 			{:else}
-				<ul class="mt-4 grid gap-px overflow-hidden rounded-[var(--radius-panel)] border bg-border sm:grid-cols-2">
+				<ul class="mt-3 grid gap-px overflow-hidden rounded-[var(--radius-panel)] border bg-border {cards.length > 1 ? 'sm:grid-cols-2' : ''}">
 					{#each cards as p (p.id)}
 						<li class="bg-card">
 							<a href="/project/{p.id}" onclick={() => setScope(p.id)} class="flex h-full items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-accent/60">
@@ -153,14 +153,14 @@
 							</a>
 						</li>
 					{/each}
-					{#if cards.length % 2 === 1}<li class="hidden bg-card sm:block" aria-hidden="true"></li>{/if}
+					{#if cards.length > 1 && cards.length % 2 === 1}<li class="hidden bg-card sm:block" aria-hidden="true"></li>{/if}
 				</ul>
 			{/if}
 		</section>
 
 		<section class="mt-10">
 			<div class="flex flex-wrap items-center gap-3">
-				<h2 class="font-display text-[22px] font-semibold tracking-tight">{q ? t('Search results') : t('Recently changed')}</h2>
+				<h2 class="section-title">{q ? t('Search results') : t('Recently changed')}</h2>
 				<div class="flex-1"></div>
 				<InputGroup.Root class="w-full sm:max-w-xs">
 					<InputGroup.Input placeholder={t('Search all workflows')} bind:value={q} aria-label={t('Search')} />

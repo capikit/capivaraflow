@@ -346,17 +346,11 @@
 					aria-label={t(item.label)}
 					aria-current={active ? 'page' : undefined}
 					{...tip}
-					class="group/link relative flex h-10 items-center gap-3 rounded-md px-[15px] text-[15px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[var(--node-shadow)]"
+					class="group/link relative flex h-9 items-center gap-3 rounded-md px-[15px] text-[14px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
 				>
-					{#if item.layer}
-						<!-- the layer's wire: a short coloured lead on the left edge -->
-						<span
-							class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-sm opacity-60 group-aria-[current=page]/link:opacity-100"
-							style:background="var(--layer-{item.layer})"
-						></span>
-					{/if}
+					<!-- the layer's wire colour shows on the icon of the open section only -->
 					<item.icon
-						class="size-[18px] shrink-0"
+						class="size-[17px] shrink-0"
 						style={item.layer && active ? `color: var(--layer-${item.layer})` : ''}
 					/>
 					<span class="truncate transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">{t(item.label)}</span>
@@ -377,7 +371,7 @@
 				aria-label="capivaraflow"
 			>
 				<Logo class="size-8 shrink-0" />
-				<span class="truncate font-display text-[19px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">capivaraflow</span>
+				<span class="truncate font-display text-[17px] font-semibold tracking-tight transition-opacity duration-[380ms] motion-reduce:transition-none {wide ? 'opacity-100' : 'opacity-0'}">capivaraflow</span>
 			</a>
 			<div class="-mt-2 mb-3">
 				<ProjectScope {wide} />

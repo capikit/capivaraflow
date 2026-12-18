@@ -121,7 +121,7 @@
 			>
 				{t('Infrastructure')}
 			</h1>
-			<p class="mt-2 text-[16px] text-pretty text-muted-foreground">{t('infra.body')}</p>
+			<p class="page-lead">{t('infra.body')}</p>
 		</header>
 
 		{#if status && !status.engine}
