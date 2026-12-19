@@ -349,6 +349,10 @@ func listCmd() *cobra.Command {
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Infrastructure has its own commands now.
+			if name, ok := map[string]string{"application": "deployment", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
+				return fmt.Errorf("use: capi %s list", name)
+			}
 			c, err := connect()
 			if err != nil {
 				return err
@@ -407,10 +411,6 @@ func listCmd() *cobra.Command {
 						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
 					}
 				})
-			case "application", "route", "job":
-				// Infrastructure has its own commands now.
-				name := map[string]string{"application": "deployment", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]
-				return fmt.Errorf("use: capi %s list", name)
 			case "app":
 				var list []domain.App
 				if err := c.Do(ctx, "GET", c.ws("/apps"+projectQuery(projectName)), nil, &list); err != nil {
