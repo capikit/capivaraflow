@@ -686,20 +686,11 @@ func repeated(seen map[string]int, c llm.Part, out string) string {
 	key := c.Name + "\x00" + string(c.Input) + "\x00" + out
 	seen[key]++
 	if n := seen[key]; n > 1 {
-		return out + fmt.Sprintf("\n\n(Note: this is the %s time you made exactly this call and got exactly this result in this message. Doing it again changes nothing: try something else, or stop and tell the user what blocks you.)", ordinal(n))
+		return out + fmt.Sprintf("\n\n(Note: you have now made exactly this call and got exactly this result %d times in this message. Doing it again changes nothing: try something else, or stop and tell the user what blocks you.)", n)
 	}
 	return out
 }
 
-func ordinal(n int) string {
-	switch n {
-	case 2:
-		return "second"
-	case 3:
-		return "third"
-	}
-	return fmt.Sprintf("%dth", n)
-}
 
 // wrapUp leaves the person a message when the step limit ends a turn: what
 // was done, what works, what is left. Without it the turn ends on a tool

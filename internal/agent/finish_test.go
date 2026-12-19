@@ -45,7 +45,7 @@ func TestStepLimitLeavesASummary(t *testing.T) {
 	if last.Role != "assistant" || !strings.Contains(string(last.Parts), "the source refused") {
 		t.Fatalf("last message: %s %s", last.Role, last.Parts)
 	}
-	if !strings.Contains(string(msgs[len(msgs)-2].Parts), "second time you made exactly this call") {
+	if !strings.Contains(string(msgs[len(msgs)-2].Parts), "got exactly this result 2 times") {
 		t.Errorf("the repeat was not pointed out: %s", msgs[len(msgs)-2].Parts)
 	}
 	// The model is told to stop calling tools.
