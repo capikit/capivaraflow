@@ -16,9 +16,9 @@ controls servers. **Every command says what it acts on**:
 | Automations | `workflows`, `executions`, `assistant` | the current context's server, with its API key |
 | Data and apps | `tables`, `apps`, `media` | the current context's server |
 | Integrations | `connections`, `providers`, `modules` | the current context's server |
-| Infrastructure | `infra` (apps, routes, jobs, containers, images, volumes, networks, events) | the current context's server |
+| Infrastructure | one group per kind: `pod`, `deployment`, `service`, `route`, `job`, `volume`, `secret`, `config`, `network`, `image`, `build`; `infra` (events, top, containers) | the current context's server |
 | Account and workspace | `workspace` (members, keys, projects, folders, audit), `admin` (users, invites, backups, https, manifests) | the current context's server |
-| Files and reference | `apply`, `export`, `explain`, `api` | the current context's server |
+| Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
 | Advanced: this machine | `install` (make this machine a server), `server` (start, config, migrate, users, keygen, rotate-master-key, update, restore, service) | this machine: its config file and database |
 
 Every group uses the same verbs: the group alone lists (also `list`, `ls`), and its
@@ -240,10 +240,11 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workflows edit NAME`, `workflows rename NAME NEW` | name, description, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
 | `workflows move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
 | `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
+| `workflows plan NAME` | what publishing would create, update or delete in the infrastructure its steps declare, changing nothing | `POST /workflows/{id}/infra/plan` |
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
 | `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
 | `workflows resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
-| `workflows delete NAME` | asks to type the name, or `--yes` | `DELETE /workflows/{id}` |
+| `workflows delete NAME` | asks to type the name, or `--yes`; a workflow that owns infrastructure also asks keep or delete (`--resources keep\|delete`; volumes and secrets are always kept) | `DELETE /workflows/{id}?resources=` |
 | `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
 | `executions show ID` | what each step did | `GET /executions/{id}` |
 | `executions logs ID` | each step; `--step NAME` for its full input and output, `-f` to follow | `GET /executions/{id}` |
@@ -319,9 +320,10 @@ name, the command lists their ids. Every command has `--help` with examples.
 
 | Command | Does |
 |---|---|
-| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`), applications (`application:`), routes (`route:`), jobs (`job:`) and images (`image:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
-| `export WORKFLOW`, `export --app SLUG`, `export --kind application\|route\|job NAME` | the workflow, app or infrastructure resource as a YAML file (`-o file`) |
-| `explain workflow\|app\|table\|application\|image\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
+| `diff -f FILE` | what `apply` would change in the infrastructure, field by field, changing nothing |
+| `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values |
+| `explain workflow\|app\|table\|infrastructure\|types\|TYPE` | the file format, the step types, one type's settings with an example |
 | `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
@@ -346,13 +348,15 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi server users invite --for NAME --days 7` on the server, which prints the link's path);
 `capi admin invites` lists them and `capi admin invites delete ID` cancels one.
 
-`capi infra routes -A` lists the routes of every workspace, capivaraflow's own (the
+`GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
 system workspace, which holds the panel's route) included; instance administrators only.
 
 ## Parity: panel action, REST endpoint, command
 
 Every action of the panel, by the endpoint it calls (`internal/ui/web/src`), and the
-command that does the same. Infrastructure is in the `capi infra` table below.
+command that does the same. Infrastructure is in the table under
+[Infrastructure from the terminal](#infrastructure-from-the-terminal): every kind has the
+same verbs over `/infra/{kind}`.
 
 | Panel action | REST | Command |
 |---|---|---|
@@ -389,8 +393,8 @@ command that does the same. Infrastructure is in the `capi infra` table below.
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
-| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `POST /services\|routes\|jobs\|volumes/{id}/move`, `POST /image-builds/{name}/move` | `apps move`, `infra apps\|routes\|jobs\|volumes move`, `project:` in a file |
-| the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/services`, `/routes`, `/jobs`, `/volumes`, `/image-builds` | `--project` on the matching list command |
+| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `apps move`, `capi <kind> edit NAME --project NAME`, `project:` in a file |
+| the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `ctl apps links [create\|rm]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `ctl media [upload\|rm]` |
 | apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `ctl tables rows insert\|update\|rm` (the table itself) |
@@ -409,202 +413,158 @@ the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files
 
-Files that start with `application:`, `route:`, `job:` or `image:` describe infrastructure
-(`internal/manifest/infra.go`). The server applies them (`POST /infra/apply`, through
-`internal/infra`, the same path the page and the MCP `apply_infra` tool take): the
-resource with that name is created or updated in place, and applying the same file again
-changes nothing. `capi explain application` prints the four formats. Their optional
-`project:` (a project's name) puts a new resource in that project and moves an existing
-one there; a file without it creates the resource in no project and leaves an existing
-one where it is (`project: none` is refused: move it out with `move --no-project`).
-Exports write `project:` for resources in a project. A route with a
-host takes `tls: auto | manual | off` (default `auto`, left out of exports); `ctl list
-routes` shows each route's certificate state (the `tlsStatus` of `GET /routes`: `issued`
-with its expiry, `pending`, `error` with the CA's message, `manual`, `off`, or `disabled`
-when `acme.enabled` is off). An `image:`
-file is built in the background when its definition changed; `capi infra images
-builds NAME` shows the status and the build log.
+Infrastructure is described in documents that start with `kind:` (pod, deployment,
+service, route, domain, job, volume, secret, config, network, image, build): flat objects with
+`kind`, `name`, optional `project` and `labels`, then the kind's fields. The full model,
+a complete example and the merge rules are in [infrastructure.md](infrastructure.md);
+`capi explain infrastructure` prints every kind's fields and actions. `capi apply -f`
+sends them to `POST /infra/apply` (through `internal/infra.Manager`, the same path the
+page, MCP and the assistant take): each resource is created or has the file's fields
+merged in, fields the file leaves out keep their value, and applying the same file again
+changes nothing. `capi diff -f` shows what would change. `project:` (a project's name)
+puts a new resource in that project and moves an existing one there; a file without it
+leaves an existing one where it is. A route with a host takes `tls: auto | manual | off`
+(default `auto`); `capi route show NAME` shows its certificate state (`status.details.tls`).
 
 ### Health checks, stopping and logs
 
-Applications take health checks like Kubernetes probes, and applications and jobs take
-stop and log settings (all optional; empty means the defaults):
+Pods and deployments take health checks; pods, deployments and jobs take stop and log
+settings (all optional; empty means the defaults):
 
 ```yaml
-application: api
+kind: deployment
+name: api
 image: ghcr.io/me/api:2
-ports:
-  - target: 8080
-    port: 9090
+ports: [8080]
 health:
   startup:                    # the other checks wait until it passes once;
-    type: exec                # after failure_threshold failures the copy restarts
-    command: [cat, /tmp/started]
-    period_seconds: 2
-    failure_threshold: 30
-  readiness:                  # failing copies get no traffic
-    type: http                # http (path, port) | tcp (port) | exec (command)
-    path: /ready              # 2xx/3xx passes; port defaults to the first one
-  liveness:                   # a failing copy is restarted
+    command: [cat, /tmp/started]   # after failureThreshold failures the pod restarts
+    periodSec: 2
+    failureThreshold: 30
+  readiness:                  # failing pods get no traffic
+    path: /ready              # http (path, port) | tcp (port) | exec (command)
+    port: 8080
+  liveness:                   # a failing pod is restarted
     type: tcp
     port: 8080
-    initial_delay_seconds: 10 # defaults: 0, period 5, timeout 3, failures 3
-stop_signal: SIGQUIT          # default: the image's STOPSIGNAL, else SIGTERM
-stop_timeout_seconds: 30      # grace period before the kill (default 10)
-log_max_size_mb: 20           # log rotation (default 10 MB x 3 files)
-log_max_files: 5
-progress_deadline_seconds: 600 # an update fails when no new copy gets ready for this long
-auto_rollback: false          # default true: a failed update goes back to the last
+    initialDelaySec: 10       # defaults: 0, period 5, timeout 3, failures 3
+stopSignal: SIGQUIT           # default: the image's STOPSIGNAL, else SIGTERM
+stopTimeoutSec: 30            # grace period before the kill (default 10)
+logMaxSizeMb: 20              # log rotation (default 10 MB x 3 files)
+logMaxFiles: 5
+progressDeadlineSec: 600      # an update fails when no new pod gets ready for this long
+autoRollback: false           # default true: a failed update goes back to the last
                               # revision that completed
 ```
 
-`health: {path: /health, port: 80}` is the short form of an HTTP readiness check (the
-only check before) and exports that way; without a readiness check the first port must
-accept connections. Jobs take the same four `stop_*`/`log_*` keys: the stop signal and
-grace period apply when a run hits `timeout_seconds` or is stopped.
+Without a readiness check the first port must accept connections. For a job, the stop
+signal and grace period apply when a run hits `timeoutSec` or is stopped.
 
 ### Job retries, overlapping runs and history
 
 ```yaml
-job: nightly-report
+kind: job
+name: nightly-report
 image: ghcr.io/me/report:1
 schedule: "0 3 * * *"
-timeout_seconds: 900
-retries: 3            # a failed run is tried again up to 3 times (default 0, at most 20)
+timeoutSec: 900
+retries: 3            # a failed run is tried again up to 3 times (default 0)
 concurrency: queue    # a scheduled run while one runs: skip (default) | queue | replace
-history_limit: 100    # runs kept (default 50, at most 1000)
+historyLimit: 100     # runs kept (default 50)
 ```
 
 - `retries`: a run that fails (non-zero exit, time limit, image or start error) is
   tried again after 10s, 20s, 40s… (doubling, at most 5 minutes). A run stopped by hand
-  is not. Each attempt is its own run, listed as `attempt 2/4` by `infra jobs runs`
-  and in the runs sheet; `infra jobs run NAME --wait` and the *Run job* step wait for
-  the last attempt. Stopping a run that waits for its next attempt cancels the retry.
+  is not. Each attempt is its own run (`capi job runs NAME`, the Runs window). Stopping a
+  run that waits for its next attempt cancels the retry.
 - `concurrency` applies to scheduled runs only: `skip` drops the new run, `queue`
-  starts it when the current one ends (at most one waits; more are dropped), `replace`
-  stops the runs in progress (grace period, no retry) and starts the new one. Runs by
-  hand or from a workflow always start, even beside a run in progress.
-- Defaults (`concurrency: skip`, `history_limit: 50`, `retries: 0`) are left out of
-  exports.
+  starts it when the current one ends (at most one waits), `replace` stops the runs in
+  progress and starts the new one. Runs by hand or from a workflow always start.
 
-### Configuration and secrets
+### Secrets and configs
 
-Applications and jobs take configuration the way Kubernetes pods take ConfigMaps and
-Secrets, in a smaller form:
+Secrets and configs are resources of their own (`kind: secret`, `kind: config`, each
+with `data: {KEY: value}`), given to pods, deployments and jobs as variables or files:
 
 ```yaml
-application: api
+kind: deployment
+name: api
 image: ghcr.io/me/api:1
 env:
-  MODE: production                                  # a plain value
-  DB_PASSWORD: { secret: main-db, key: password }   # a field of the connection "main-db"
+  MODE: production                            # a plain value
+  DB_PASSWORD: {secret: db, key: password}    # a key of the secret "db"
+  LOG_LEVEL: {config: api, key: level}        # a key of the config "api"
 files:
-  - path: /etc/api/config.yaml                      # text kept in the definition
+  - path: /etc/api/config.yaml                # text kept in the definition
     content: |
       level: info
-    mode: "0644"                                    # optional, octal; default 0644
-  - path: db-password                               # a bare name: /run/secrets/db-password
-    secret: main-db
-    key: password                                   # default mode 0400
+    mode: "0644"                              # optional, octal; default 0644
+  - path: db-password                         # a bare name: /run/secrets/db-password
+    secret: db
+    key: password                             # default mode 0400
 ```
 
-- `secret` is a connection's name (Settings > Connections) and `key` one of its fields.
-  The value is read from the vault when a container starts; the definition, `export`,
-  the API and the audit log hold only names.
-- Editing the connection, or the env and files, replaces the application's copies one
-  by one (jobs use the new value on their next run).
-- Only owners and admins (who manage connections) can add a reference; editors can
-  change an application that keeps its references. The assistant may propose a new
-  reference: the change is always shown to a person (auto mode included) and only an
-  owner's or admin's approval applies it. A connection in use
-  cannot be deleted or renamed.
+- The values are read when a container starts; the definition, `export`, the API and
+  the audit log hold only names. A secret's values are write-only: `show` and `export`
+  list its keys, never its values.
+- Changing a secret or config, or the env and files, replaces a deployment's pods one by
+  one (jobs use the new value on their next run).
+- Only owners and admins (who manage secrets) can make a workload read a secret it did
+  not read; editors can change one that keeps its references. A secret, config, volume or
+  network in use cannot be deleted. The secret or config must exist first.
 - At most 64 files and 1 MB of text together; use a volume for more.
 
 ### Private images
 
 An image from a private registry needs only a *Container registry* connection
-(`dockerRegistry`: server, username, password or token) in the workspace. Applications,
-jobs and image builds then pull from that registry with its login by themselves; the
-file does not change. The connection's server is matched to the image's registry host:
-an empty server, `docker.io`, `index.docker.io` and `registry-1.docker.io` all mean
-Docker Hub, a port is part of the host (`localhost:5000`), and a scheme or path
-(`https://ghcr.io/`) is ignored.
+(`dockerRegistry`: server, username, password or token) in the workspace. Pods,
+deployments, jobs and builds then pull from that registry with its login by themselves.
+The connection's server is matched to the image's registry host: an empty server,
+`docker.io`, `index.docker.io` and `registry-1.docker.io` all mean the default public
+registry, a port is part of the host (`localhost:5000`), and a scheme or path is ignored.
+`registry: NAME` picks the connection when two are for the same registry; it must be a
+connection for the image's registry, since a login is never sent to another one.
 
-```yaml
-application: api
-image: ghcr.io/me/api:1
-registry: ghcr-deploy     # optional: which registry connection to pull with
-```
+## Infrastructure from the terminal
 
-- `registry` is needed only when two connections are for the same registry (without
-  it the first by name is used). It must be a registry connection for the image's
-  registry, since a login is never sent to another one, and a connection in use cannot
-  be deleted or renamed. Jobs take the same key.
-- Changing `registry` does not replace an application's copies (it changes only how
-  the image is pulled).
-- A pull the registry refuses (401/403) fails with an event that names the host to add
-  a connection for, or the connection whose login to check.
-
-## Infrastructure from the terminal: `capi infra`
-
-`capi infra` does from the terminal everything the Infrastructure page does:
-applications, routes, jobs, image definitions, containers, images, volumes and
-networks, with the login of `capi` and only through the REST API
-(`internal/ctl/infra.go`, `internal/ctl/infra_resources.go`). Every subcommand has
-`--help` with examples. Resources are found by name (or id).
-
-Applications, routes, jobs, volumes and image definitions may belong to a project of the
-workspace, like workflows and tables. Their names stay unique in the workspace, so a move
-changes nothing that refers to them: routes, mounts and steps keep finding them by name
-and a running application is not restarted. `infra apps`, `infra routes`, `infra jobs`
-and `infra volumes` show a PROJECT column and take `--project NAME` (or `--project none`)
-to list one project's; each has `move NAME --project NAME` (or `--no-project`), which
-calls `POST /services|routes|jobs|volumes/{id}/move`. Image definitions move with an
-`image:` file's `project:` (or `POST /image-builds/{name}/move`).
+Every kind has its own group with the same verbs, made from the catalog
+(`internal/ctl/resources.go`); `capi <kind> --help` lists a kind's fields and actions.
+See [infrastructure.md](infrastructure.md) for the full picture.
 
 | Command | Does |
 |---|---|
-| `infra apply -f FILE` | create or update applications, routes, jobs and image definitions from YAML (`POST /infra/apply`); a file may hold several separated by `---`; `--dry-run`, several `-f`, `-f -`; `--project NAME` for the files that name no project |
-| `infra export [--kind KIND] [NAME]` | a resource as YAML, or without NAME every resource of the kind (or of every kind) separated by `---`, ready for `infra apply`; `-o FILE` |
-| `infra apps` | applications with ready copies, restarts and ports; `-o json\|yaml` |
-| `infra apps get NAME` | the application's YAML file (`-o json`: the API record with its live state) |
-| `infra apps status NAME` | copies, containers, port addresses and last error; `--wait` until every copy runs the latest definition and is ready (`--timeout`, fails after it) |
-| `infra apps scale NAME COPIES` | set the replicas (keeps every other field); `--wait` |
-| `infra apps restart\|stop\|start NAME` | rolling restart, stop (the definition stays), start; `--wait` |
-| `infra apps history NAME` | the application's revisions (`GET /services/{id}/revisions`): number (`*` current), when, who, source (form, cli, yaml, workflow, assistant, restart, rollback, auto-rollback), rollout state, image, what changed; `-o json\|yaml` with each full definition |
-| `infra apps rollback NAME [--to N]` | bring back an earlier revision (default the one before) as a new revision (`POST /services/{id}/rollback {"revision": N}`); copies and stopped state stay; `--wait` |
-| `infra apps top` | CPU (percent of one core) and memory each running application uses, its copies summed (`GET /infra/usage`); needs cgroups delegated to capivaraflow or the Docker engine; `-o json\|yaml` |
-| `infra apps logs NAME` | every copy's output merged by time, prefixed with the container (`--tail`) |
-| `infra apps describe NAME` | like `kubectl describe`: the definition (image, copies, ports, volumes, checks, limits), the live state (each copy, ports, last error) and the last 30 events, oldest first (`GET /services/{id}`, `GET /services/{id}/events`) |
-| `infra apps apply -f FILE`, `infra apps rm NAME` | apply an `application:` file; remove the application and its containers |
-| `infra routes`, `infra routes get\|rm NAME`, `infra routes apply -f FILE` | routes with address and target; YAML or `-o json` (`GET /routes/{id}`); remove; apply a `route:` file |
-| `infra routes check NAME [PATH]` | a test GET through the route as a visitor would (`GET /routes/{id}/check`); fails on 400 or more |
-| `infra jobs`, `infra jobs get\|rm NAME`, `infra jobs apply -f FILE` | jobs with schedule, next and last run; YAML or `-o json` (`GET /jobs/{id}`); remove (with its runs); apply a `job:` file |
-| `infra jobs run NAME` | start a run; `--wait` follows its retries, prints the last attempt's output and fails when it fails (`--timeout`) |
-| `infra jobs runs NAME` | the runs kept (`history_limit`, default 50): status (`retrying` while a retry waits), attempt, exit code, trigger, duration, error |
-| `infra jobs logs NAME [RUN]` | a run's output (default the latest); a run in progress shows its container's output so far |
-| `infra jobs stop NAME [RUN]` | stop the runs in progress (or one), and cancel retries waiting to start |
-| `infra jobs pause\|resume NAME` | keep the schedule from starting runs, or let it again |
-| `infra jobs describe NAME` | the definition, the last 5 runs and the last 30 events (`GET /jobs/{id}/events`) |
-| `infra events` | the workspace's events (`GET /infra/events`): last seen, type, reason, object, count, message, oldest first; `--warnings`, `--kind application\|job\|route\|image`, `--limit`, `-o json\|yaml`; `-w`/`--watch` keeps printing new and updated events (polls with `?since=`) |
-| `infra containers` (`ps`) | running containers and what they belong to; `-a` also stopped ones, `-o json\|yaml` |
-| `infra containers logs\|stop\|start\|rm CONTAINER` | output (`--tail`; the built-in engine keeps the last 3 files of 10 MiB, older lines are dropped), stop (the image's `STOPSIGNAL`, else SIGTERM, then a kill after 10 seconds), start, remove |
-| `infra containers top` | CPU and memory of each running container, with its limits |
-| `infra containers exec CONTAINER -- CMD...` | run a command inside a running container and exit with its code; `-e K=V`, `-w DIR`, `-u USER`; piped input is passed on; `-it` joins a terminal to this one (a shell, an editor) |
-| `infra apps shell NAME [-- CMD...]` | a terminal in a running copy of the application (bash where the image has it, else sh): keys as typed, the window's size, the exit code; `-u USER`, `--copy CONTAINER`; audited, closed after 30 minutes idle (`GET /containers/{id}/shell`, a WebSocket) |
-| `infra images` | the images this workspace may use (administrators: all) |
-| `infra images pull IMAGE` | download an image |
-| `infra images build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine: `FOLDER/Dockerfile`, `-f FILE` or `--recipe FILE`; `--build-arg K=V`, `--no-cache`; `.dockerignore` honoured; the output streams as it builds. The context may weigh up to `containers.build_context_max_mb` (1024 MB), sent and unpacked |
-| `infra images builds [NAME]` | the workspace's image definitions, or one with its last build log |
-| `infra images rebuild NAME` | build a definition again in the background (`--no-cache`) |
-| `infra images stop-build NAME`, `infra images rm-build NAME` | stop a build in progress; delete a definition (the image stays until `images rm`) |
-| `infra images rm IMAGE` | remove an image (instance administrators) |
-| `infra images prune` | remove every image no container uses and no application, job or image definition names (instance administrators; `POST /images/prune`). The server also does it on its own, least recently used first, when the disk is above `containers.image_gc_high` |
-| `infra volumes`, `infra volumes rm VOLUME` | volumes with size and users; delete one nothing uses |
-| `infra volumes files VOLUME [DIR]` | the files and folders in a folder of a volume, with size and modification time (`GET /volumes/{vol}/files?path=`; `-o json`) |
-| `infra volumes cp SRC DST` | copy a file or folder into a volume or out of it; one side is `VOLUME:PATH` (`VOLUME:` is its root). Like `cp -r`: into an existing folder (or a DST ending in `/`) it keeps its name. Uploads make the volume and missing folders and replace files (`PUT /volumes/{vol}/files/content?path=`, up to `containers.volume_upload_max_mb`, 512 MB); a file downloaded to `-` goes to standard output. Built-in engine only |
-| `infra volumes rm VOLUME:PATH [-r]` | delete a file of a volume, or a folder and what it holds with `-r` (`DELETE /volumes/{vol}/files?path=`) |
-| `infra networks` | the workspace's networks, with each container's address |
+| `capi <kind> list` | the kind's resources with their state and summary; `--project NAME\|none`, `-o yaml\|json` |
+| `capi <kind> show NAME` | its state, reason and details, then its file; `-o yaml` is the file alone |
+| `capi <kind> create NAME` | from flags (one per field: `--image`, `--replicas`, `--memory-mb`…), `--set PATH=VALUE`, `--label K=V`, `--project`, or `-f FILE`; `--dry-run` |
+| `capi <kind> edit NAME` | change only the fields given (the others keep their value); with none, opens `$EDITOR`; `--dry-run` shows the changes |
+| `capi <kind> delete NAME` | delete it (refused while in use); `-y`, `--dry-run` |
+| `capi pod\|deployment logs NAME` | every pod's output, marked with its name; `-f`, `--tail`, `--pod` |
+| `capi pod\|deployment exec NAME -- CMD...` | run a command in a pod and exit with its code; `-it`, `-e`, `-u`, `-w`, `--pod` |
+| `capi pod\|deployment shell NAME` | a terminal in a pod (audited, closed after 30 minutes idle) |
+| `capi pod\|deployment cp SRC DST` | copy files in or out of a pod (`NAME:PATH`) |
+| `capi pod\|deployment\|service port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server |
+| `capi pod\|deployment\|service request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`) |
+| `capi pod\|deployment restart\|stop\|start NAME` | replace its pods; stop and start set `stopped` |
+| `capi pod\|deployment pause\|resume NAME` | freeze its pods where they are, and let them go on (`--pod`) |
+| `capi pod\|deployment signal NAME --signal HUP` | send a signal to its program (`--pod`) |
+| `capi deployment revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
+| `capi route check NAME` | a request through the route as a visitor would (`--path`); for a tcp route, a connection to its service |
+| `capi route create db --protocol tcp --listen-port 30432 --set to.service=postgres --set to.port=5432` | a port of the server that leads to a service (within `routes.tcp_ports`) |
+| `capi route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
+| `capi route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
+| `capi KIND attach NAME --workflow WF`, `capi KIND detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |
+| `capi infra orphans` | what workflows let go (kept with no owner) |
+| `capi domain create\|list\|delete NAME` | claim a domain for the workspace; its routes; give it up when no route uses it |
+| `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
+| `capi volume files\|read\|write\|remove NAME` | list a folder, show, write or remove a file (`--path`) |
+| `capi volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
+| `capi image tag NAME --as NEW`, `capi image prune` | another name for an image; remove images nothing uses (`--all`) |
+| `capi image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
+| `capi build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
+| `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
+| `capi infra`, `capi infra status` | the overview: each kind counted by state, the containers, and what does not work and why (`GET /infra/summary`; `-o json`) |
+| `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |
+| `capi infra containers` | every container, workflow steps' included; `logs`, `exec`, `stop`, `start`, `delete`, `top` |
 
 ## Workflow files
 

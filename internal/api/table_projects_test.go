@@ -243,3 +243,19 @@ func (f *ctlFixture) patch(t *testing.T, path string, body any) int {
 func (f *ctlFixture) post(t *testing.T, path string, body any) int {
 	return f.send(t, "POST", path, body)
 }
+
+// get reads a workspace route with the CLI's key into out.
+func (f *ctlFixture) get(t *testing.T, path string, out any) int {
+	t.Helper()
+	req, _ := http.NewRequest("GET", f.server+"/api/v1/workspaces/"+f.ws+path, nil)
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("CAPIVARAFLOW_TOKEN"))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if out != nil {
+		json.NewDecoder(res.Body).Decode(out)
+	}
+	return res.StatusCode
+}

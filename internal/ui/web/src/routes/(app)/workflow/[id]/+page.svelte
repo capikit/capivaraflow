@@ -46,13 +46,14 @@
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
-	import ResourcesSheet from '#lib/editor/ResourcesSheet.svelte';
+	import ResourcesDialog from '#lib/editor/ResourcesDialog.svelte';
 	import PlanPanel from '#lib/editor/PlanPanel.svelte';
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
 	import { guardUnsaved } from '#lib/autosave.svelte.js';
 	import { reveal, show } from '#lib/motion.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import InfraPlanDialog from '#lib/infra/InfraPlanDialog.svelte';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
 	// readable list (the default) or the canvas; a step's settings open over
@@ -597,5 +598,14 @@
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
 	{#if ed.wf}<WorkflowSettings bind:open={settingsOpen} wf={ed.wf} readonly={!editable} />{/if}
-	{#if ed.wf}<ResourcesSheet bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
+	{#if ed.wf}<ResourcesDialog bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
+	{#if ed.infraPlan}
+		<InfraPlanDialog
+			open={true}
+			outcomes={ed.infraPlan}
+			busy={ed.publishing}
+			onconfirm={() => ed.publishNow()}
+			onclose={() => (ed.infraPlan = null)}
+		/>
+	{/if}
 {/if}

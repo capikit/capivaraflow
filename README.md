@@ -51,7 +51,7 @@ always open a step and change it yourself.
 - **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules; modules can also start workflows from a service's events).
 - **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
-- **Infrastructure:** applications kept running with health checks and rolling updates, routes with automatic HTTPS, scheduled jobs and volumes, on a built-in container engine.
+- **Infrastructure:** deployments kept running with health checks and rolling updates, routes with automatic HTTPS (domains, wildcards, `*.localhost`, traffic shared between versions, and a log of every request), TCP routes for databases, scheduled jobs, volumes, secrets and configs, on a built-in container engine with helper containers, pause and limits changed while a pod runs. Every kind is a short YAML file with the same commands (`capi deployment edit api --replicas 3`, `capi apply`, `capi diff`). A workflow can own its infrastructure: its steps declare it and publishing applies it, with what will change shown first; see [docs/infrastructure.md](docs/infrastructure.md).
 - **Projects and workspaces:** a project gathers the workflows, data, apps and infrastructure of one piece of work, and the panel shows one project or all of them. Workspaces keep teams or people fully apart.
 
 ![An app made of blocks, reading a table. No HTML was written.](docs/images/app.png)
@@ -179,6 +179,7 @@ capi workflows run "New order from the website"
 capi executions logs <execution>
 capi export "New order from the website" > order.yaml
 capi explain workflow                    # the file format; "explain types" lists every step
+capi deployment list                     # infrastructure: capi <kind> list|show|create|edit|delete
 ```
 
 ### From AI agents
@@ -237,7 +238,7 @@ pode abrir um passo e mudar por conta própria.
 - **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis; os módulos também podem iniciar fluxos a partir dos eventos de um serviço).
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
-- **Infraestrutura:** aplicações mantidas no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático, tarefas agendadas e volumes, em um motor de containers embutido.
+- **Infraestrutura:** deployments mantidos no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático (domínios, curingas, `*.localhost`, tráfego dividido entre versões e o registro de cada acesso), rotas TCP para bancos de dados, jobs agendados, volumes, secrets e configs, em um motor de containers embutido com contêineres ajudantes, pausa e limites alterados com o pod rodando. Cada tipo é um arquivo YAML curto com os mesmos comandos (`capi deployment edit api --replicas 3`, `capi apply`, `capi diff`). Um fluxo pode ser dono da sua infraestrutura: os passos a declaram e publicar a aplica, mostrando antes o que vai mudar; veja [docs/infrastructure.md](docs/infrastructure.md).
 - **Projetos e workspaces:** um projeto reúne os fluxos, dados, apps e infraestrutura de um trabalho, e o painel mostra um projeto ou todos. Os workspaces mantêm equipes ou pessoas totalmente separadas.
 
 ![Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.](docs/images/app.png)
@@ -365,6 +366,7 @@ capi workflows run "New order from the website"
 capi executions logs <execution>
 capi export "New order from the website" > order.yaml
 capi explain workflow                    # the file format; "explain types" lists every step
+capi deployment list                     # infrastructure: capi <kind> list|show|create|edit|delete
 ```
 
 ### Por agentes de IA
@@ -424,7 +426,7 @@ abrir un paso y cambiarlo tú.
 - **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables; los módulos también pueden iniciar flujos a partir de los eventos de un servicio).
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
-- **Infraestructura:** aplicaciones mantenidas en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático, tareas programadas y volúmenes, sobre un motor de contenedores integrado.
+- **Infraestructura:** deployments mantenidos en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático (dominios, comodines, `*.localhost`, tráfico repartido entre versiones y el registro de cada acceso), rutas TCP para bases de datos, jobs programados, volúmenes, secrets y configs, sobre un motor de contenedores integrado con contenedores ayudantes, pausa y límites cambiados con el pod en marcha. Cada tipo es un archivo YAML corto con los mismos comandos (`capi deployment edit api --replicas 3`, `capi apply`, `capi diff`). Un flujo puede ser dueño de su infraestructura: sus pasos la declaran y publicarlo la aplica, mostrando antes lo que va a cambiar; consulta [docs/infrastructure.md](docs/infrastructure.md).
 - **Proyectos y espacios de trabajo:** un proyecto reúne los flujos, datos, apps e infraestructura de un trabajo, y el panel muestra un proyecto o todos. Los espacios de trabajo mantienen equipos o personas totalmente separados.
 
 ![Una app hecha de bloques que lee una tabla. No se escribió HTML.](docs/images/app.png)
@@ -553,6 +555,7 @@ capi workflows run "New order from the website"
 capi executions logs <execution>
 capi export "New order from the website" > order.yaml
 capi explain workflow                    # the file format; "explain types" lists every step
+capi deployment list                     # infrastructure: capi <kind> list|show|create|edit|delete
 ```
 
 ### Desde agentes de IA

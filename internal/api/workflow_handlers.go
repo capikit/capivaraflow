@@ -181,6 +181,9 @@ func (s *Server) deleteWorkflow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !s.releaseInfra(w, r, wf) {
+		return
+	}
 	if err := s.Store.DeleteWorkflow(r.Context(), wsID(r), wf.ID); err != nil {
 		s.fail(w, r, err)
 		return
@@ -349,6 +352,14 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 		if probs := nodes.CheckParams(node.Descriptor(), n.Params); len(probs) > 0 && !n.Disabled {
 			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
 		}
+	}
+	// Its infrastructure first: checked whole, then applied; a workflow
+	// whose resources cannot be made is not published.
+	if _, err := s.declareInfra(r, *wf, true); err != nil {
+		return domain.WorkflowVersion{}, err
+	}
+	if _, err := s.declareInfra(r, *wf, false); err != nil {
+		return domain.WorkflowVersion{}, err
 	}
 	v, err := s.Store.PublishWorkflow(r.Context(), *wf, message, userFrom(r).ID)
 	if err != nil {

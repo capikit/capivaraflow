@@ -97,3 +97,15 @@ func TestSecureCookiesSet(t *testing.T) {
 		t.Fatalf("true in the environment: %+v", c)
 	}
 }
+
+// Every key belongs to a section of the example file; one that does not
+// would be left out of it without a word.
+func TestEveryKeyHasASection(t *testing.T) {
+	ex := string(Example())
+	for _, k := range Keys {
+		leaf := k.Name[strings.LastIndex(k.Name, ".")+1:]
+		if !strings.Contains(ex, leaf+":") {
+			t.Errorf("%s is not in the example file: add its section to sections", k.Name)
+		}
+	}
+}

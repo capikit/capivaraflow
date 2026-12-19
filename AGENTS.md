@@ -23,10 +23,14 @@ Pillar 1 is implemented. Integrations beyond the built-in core come as node modu
 installed at run time; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page:
-applications kept running with health checks and rolling updates, routes (domain or path
-to an application or app), jobs (run to completion, on a schedule or from a workflow) and
-volumes, on a built-in container engine (no Docker or root needed: private networks with
+served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page, a small
+Kubernetes-like model where everything is a flat YAML resource of a kind: pods,
+deployments (copies kept running with health checks and rolling updates, each with a
+service of the same name), routes (the only way in from outside: a domain or path to a
+service or an app), jobs (run to completion, on a schedule or from a workflow), volumes,
+secrets, configs, networks, images and builds, all with the same verbs
+(`capi <kind> list|show|create|edit|delete`, `capi apply`/`diff`; see
+[docs/infrastructure.md](docs/infrastructure.md)), on a built-in container engine (no Docker or root needed: private networks with
 names and internet run on an embedded network stack, and images are built from a
 Dockerfile or a YAML recipe), plus idempotent Container and Docker nodes, a Code block that
 runs many languages in containers, plus SSH, AWX and Jenkins nodes. Nothing is switched on by
@@ -143,7 +147,11 @@ is an integration reached through a Docker host connection. The vision and how e
 - **Stored data is kept.** A change to the schema, to the stored format of workflows,
   steps, apps or executions, to configuration keys or to data files must keep working
   with what servers already hold (a migration, or reading the old form). Prefer
-  additions; ask the owner before a change that cannot keep old data.
+  additions; ask the owner before a change that cannot keep old data. Recorded
+  exception: the infrastructure redesign (pods, deployments, services, routes, jobs,
+  volumes, secrets, configs, networks, images) does not keep the old infrastructure
+  data: existing infrastructure resources may be wiped on that update. Workflows,
+  tables, apps and executions are kept.
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 - **Documentation moves with the code.** A change that alters what people see or do (a
@@ -184,14 +192,14 @@ The frontend uses **bun**. Before committing, run at least `make cover`, and
 ```
 main.go                 cobra entry point
 internal/cli            the root command (root.go: help headings, --context, the hidden older forms), `capi install`, `capi self-update` (selfupdate.go: this machine's capi only, refused on a server machine) and `capi server`: start, migrate, config, users (create, invite, password, list, disable, enable, admin), keygen, rotate-master-key, update (recovery), restore, service; version
-internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi update [VERSION|list]` on the current context's server; tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi auth`, `capi admin update`, `capi ctl` kept hidden; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; rooms.go: `capi rooms`; infra*.go: `capi infra`)
-internal/manifest       workflows, apps, tables and infrastructure as simple YAML files (export/apply), and the `explain` references
+internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi update [VERSION|list]` on the current context's server; tree.go: the command tree, one group per thing with the same verbs list/show/create/edit/delete, and `capi auth`, `capi admin update`, `capi ctl` kept hidden; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; rooms.go: `capi rooms`; resources.go: `capi <kind> <verb>` for every infrastructure kind, built from the catalog, and `capi diff`; infra*.go: `capi infra` (events, top, containers))
+internal/manifest       workflows (`workflow:`), apps (`app:`) and tables (`table:`) as simple YAML files (export/apply), and the `explain` references; infrastructure documents (`kind:`) go to internal/infra/resource
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
 internal/app            composition root (wires everything), vault bootstrap
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence: one file per resource (row type + queries); migrations/: the schema, one migration per file
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
-internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations)
+internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations; infra_steps.go: the infra.<kind> steps that declare a workflow's infrastructure and infra.action)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip
 internal/netguard       the one way out for addresses users choose: a dialer and HTTP client that check the resolved address (loopback, link-local, private ranges refused unless outbound.allow / outbound.allow_private open them); every outbound client of steps, the assistant, providers and connections uses it
 internal/oauthconn      connections that sign in to an account (OAuth 2 with PKCE on golang.org/x/oauth2): authorization address, callback, sealed tokens, renewal before use
@@ -200,16 +208,16 @@ internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): sig
 internal/mailbox        reads a mailbox over IMAP (go-imap, go-message): newest, unread or after a known message; for email.read and trigger.email
 internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
-internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
 internal/build          image build plans from a Dockerfile or capivaraflow's YAML recipe (run by container.Native.Build)
-internal/orchestrator   keeps applications (services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
-internal/routing        routes: proxies a host and path to an application, or sends it to an app; public :80/:443 listeners with automatic HTTPS (ACME)
+internal/orchestrator   keeps pods and deployments (stored as services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision
+internal/routing        routes: proxies a host (exact, wildcard or .localhost) and path to a service, shares traffic among services (split) or sends it to an app; accesslog.go: every request of a route, written in batches; tcp.go: tcp routes (a server port within routes.tcp_ports passed to a service, each connection logged); public :80/:443 listeners with automatic HTTPS (ACME)
 internal/dnscert        HTTPS on a private network: a name at a DNS service (DuckDNS, deSEC) pointed at the server and a wildcard certificate proved through DNS (ACME DNS-01); internal/app/dnscert.go wires it (one port for HTTP and HTTPS)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow; retry.go: retries with back-off; concurrency.go: overlapping scheduled runs (skip, queue, replace)
-internal/runconfig      configuration and secrets of applications and jobs: env from connections and files, resolved at container start; registry.go: the registry connection (login) each image pull uses
-internal/events         event history of applications, jobs and routes (Kubernetes-style: type, reason, merged count), coalesced and written in batches
-internal/infra          the one place that changes applications, routes, jobs and image definitions (API, YAML files, MCP); projects.go: which project a resource is in, and moves
+internal/runconfig      configuration and secrets of pods, deployments and jobs: env and files from secret and config resources, resolved at container start; registry.go: the registry connection (login) each image pull uses
+internal/events         event history of infrastructure resources (deployments, pods, jobs, routes…) (Kubernetes-style: type, reason, merged count), coalesced and written in batches
+internal/infra          the one place that changes infrastructure (API, CLI, YAML files, MCP, the assistant): Manager with List/Get/Create/Edit/Delete/Apply/Diff/Act/Export over the catalog; kind_*.go: one implementation per kind (workloads, services including those that reach pods by labels, routes and jobs, domains and which workspace owns each, the generic store of volumes/secrets/configs/networks, images and builds); resource/: the catalog of kinds (kinds.go), objects, merge, diff and the reference; projects.go: which project a resource is in; managed.go: infrastructure a workflow owns (its infra.<kind> steps applied on publish, attach/detach, what a deleted workflow lets go); plan.go: what a dry run would make or delete, so a file or a workflow can refer to its own resources
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
 internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
@@ -219,7 +227,7 @@ internal/scheduler      trigger activation: cron, webhooks, hosted forms, pollin
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
 internal/ui/web         SvelteKit SPA (embedded via internal/ui)
-internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change
+internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change: tables, then infrastructure (`kind:`) in one apply, then workflows and apps
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
 brand/                  the mascot: masters of every pose (mascot/), the reference sheet, the rules (README.md) and tools/ that cut new art and make every icon and picture the product shows
@@ -240,6 +248,7 @@ docs/                   documentation for humans and agents
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
 - [docs/modules.md](docs/modules.md): node modules: the module.yaml format, installing, limits.
 - [docs/cli.md](docs/cli.md): `capi` and the workflow YAML format.
+- [docs/infrastructure.md](docs/infrastructure.md): the infrastructure model: kinds, the YAML format, `capi <kind> <verb>`, merge rules, REST and MCP.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.
 - [docs/agent.md](docs/agent.md): the AI assistant, its tools, modes and subagents.
 - [docs/frontend.md](docs/frontend.md): UI structure, visual identity, editor.

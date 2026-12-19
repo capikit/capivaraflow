@@ -55,16 +55,27 @@ type Orchestrator struct {
 	kick chan struct{}
 	mu   sync.Mutex
 	svcs map[string]*state // by service id
+	// limits are the memory and CPU limits set on running containers since
+	// they were made (their label says what they were made with).
+	limits map[string]string
 
 	// config reads the connections applications take values from.
 	config *runconfig.Resolver
 
 	// events records what the loop does (nil records nothing).
 	events *events.Recorder
+
+	// aliases gives more names a new replica is found by in its network: the
+	// services that choose its workload by label (nil gives none).
+	aliases func(domain.Service) []string
 }
 
 // UseConfig lets applications take variables and files from connections.
 func (o *Orchestrator) UseConfig(r *runconfig.Resolver) { o.config = r }
+
+// UseAliases sets the names, beyond its own, a service's new replicas are
+// found by in their network. Call it before Run.
+func (o *Orchestrator) UseAliases(f func(domain.Service) []string) { o.aliases = f }
 
 // state is what the orchestrator remembers about a service between passes.
 type state struct {
@@ -137,11 +148,20 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 		return
 	}
 	bySvc := map[string][]container.Info{}
+	exists := map[string]bool{}
 	for _, c := range ctrs {
+		exists[c.ID] = true
 		if id := c.Labels[LabelService]; id != "" {
 			bySvc[id] = append(bySvc[id], c)
 		}
 	}
+	o.mu.Lock()
+	for id := range o.limits {
+		if !exists[id] {
+			delete(o.limits, id)
+		}
+	}
+	o.mu.Unlock()
 	wanted := map[string]bool{}
 	for _, svc := range svcs {
 		wanted[svc.ID] = true
@@ -253,6 +273,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 	o.noteDesired(st, desired)
+	o.syncLimits(ctx, st, current)
 	o.syncPorts(st)
 	o.syncProbes(ctx, st, ctrs)
 	o.killUnhealthy(st, ctrs)
@@ -261,7 +282,8 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	// stopped by a failed check counts as failed, whatever its exit code.
 	running := 0
 	for _, c := range current {
-		if c.Running() {
+		if c.Running() || c.State == container.StatePaused {
+			// A paused copy is left as it is until it is resumed.
 			running++
 			continue
 		}
@@ -305,6 +327,23 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		running++
 	}
 
+	// Recreate: the old replicas go before new ones start (a volume only
+	// one may write to, a port only one may hold).
+	if svc.Strategy == domain.StrategyRecreate && len(outdated) > 0 {
+		ids := make([]string, len(outdated))
+		for i, c := range outdated {
+			ids[i] = c.ID
+		}
+		err := o.retire(ctx, ids...)
+		for _, c := range outdated {
+			o.audit(svc, "infra.service.replica.replaced", c.Name, nil)
+		}
+		if err != nil {
+			return err
+		}
+		outdated = nil
+	}
+
 	// Scale up (also how an update starts: new replicas first).
 	if len(current) < desired {
 		if time.Now().Before(st.nextTry) {
@@ -316,6 +355,16 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image, login); err != nil {
 			return err
+		}
+		// Helpers' images are the workspace's to use, like the main one's.
+		for _, h := range svc.Helpers {
+			hl, err := o.config.RegistryLogin(ctx, svc.WorkspaceID, h.Image, "")
+			if err != nil {
+				return fmt.Errorf("helper %s: registry login: %w", h.Name, err)
+			}
+			if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), h.Image, hl); err != nil {
+				return fmt.Errorf("helper %s: %w", h.Name, err)
+			}
 		}
 		for i := len(current); i < desired; i++ {
 			spec := o.spec(svc, hash)
@@ -367,7 +416,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 	for _, c := range outdated {
-		if readyCurrent < desired && c.Running() && desired > 0 {
+		if readyCurrent < desired && (c.Running() || c.State == container.StatePaused) && desired > 0 {
 			break // keep serving with the old version until the new one runs
 		}
 		if err := o.retire(ctx, c.ID); err != nil {
@@ -435,8 +484,20 @@ func (o *Orchestrator) spec(svc domain.Service, hash string) container.Spec {
 	s := container.Spec{Name: svc.Name + "-" + suffix, Image: svc.Image, Cmd: svc.Command, Env: svc.Env, Hostname: svc.Name,
 		MemoryMB: svc.MemoryMB, CPUs: svc.CPUs, Network: container.NetworkFor(svc.Network, svc.WorkspaceID), Aliases: []string{svc.Name},
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: svc.WorkspaceID,
-			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"},
-		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles}
+			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service", container.LabelLimits: svc.LimitsKey()},
+		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles,
+		Entrypoint: svc.Entrypoint, User: svc.User, WorkDir: svc.WorkDir, ReadOnly: svc.ReadOnly, DNS: svc.DNS, Hosts: svc.Hosts}
+	for _, t := range svc.Tmpfs {
+		s.Tmpfs = append(s.Tmpfs, container.Tmpfs{Target: t.Target, SizeMB: t.SizeMB})
+	}
+	s.Helpers = container.HelpersOf(svc.Helpers)
+	if o.aliases != nil {
+		for _, a := range o.aliases(svc) {
+			if a != svc.Name {
+				s.Aliases = append(s.Aliases, a)
+			}
+		}
+	}
 	for _, v := range svc.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}
@@ -449,7 +510,9 @@ func (o *Orchestrator) syncPorts(st *state) {
 	defer o.mu.Unlock()
 	want := map[int]domain.ServicePort{}
 	for _, p := range st.svc.Ports {
-		want[p.Port] = p
+		if p.Port > 0 { // 0: reached through routes and the service name only
+			want[p.Port] = p
+		}
 	}
 	for port, l := range st.ports {
 		p, ok := want[port]
@@ -651,6 +714,27 @@ func (o *Orchestrator) Restart(ctx context.Context, workspaceID, idOrName string
 	svc.RestartedAt = &now
 	out, _, err := o.Apply(ctx, svc)
 	return out, err
+}
+
+// RemoveReplica stops one replica of a service (by container name); the
+// next pass starts another in its place.
+func (o *Orchestrator) RemoveReplica(ctx context.Context, workspaceID, service, replica string) error {
+	svc, err := o.store.Service(ctx, workspaceID, service)
+	if err != nil {
+		return err
+	}
+	list, err := o.eng.List(ctx, map[string]string{LabelService: svc.ID}, true)
+	if err != nil {
+		return err
+	}
+	for _, c := range list {
+		if c.Name == replica {
+			err := o.retire(ctx, c.ID)
+			o.Kick()
+			return err
+		}
+	}
+	return fmt.Errorf("%w: %s has no replica %q", domain.ErrNotFound, service, replica)
 }
 
 // Status reports the observed state of a service.

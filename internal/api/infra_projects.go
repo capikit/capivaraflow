@@ -62,27 +62,6 @@ func (s *Server) readMove(w http.ResponseWriter, r *http.Request) (string, bool)
 	return strings.TrimSpace(*in.ProjectID), true
 }
 
-// moveInfra moves an application, route, job, volume or image definition
-// (named by the URL parameter param) into another project.
-func (s *Server) moveInfra(kind, param string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		to, ok := s.readMove(w, r)
-		if !ok {
-			return
-		}
-		mv, err := s.Infra.Move(r.Context(), wsID(r), kind, chi.URLParam(r, param), to)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if mv.From != mv.To {
-			s.auditEvent(r, domain.AuditEvent{Action: "infra." + kind + ".move", Target: mv.Name, TargetName: mv.Name, ProjectID: mv.To,
-				Details: map[string]any{"from": mv.From, "to": mv.To}})
-		}
-		writeJSON(w, http.StatusOK, mv)
-	}
-}
-
 // moveApp moves an app into another project.
 func (s *Server) moveApp(w http.ResponseWriter, r *http.Request) {
 	a, err := s.Store.App(r.Context(), wsID(r), chi.URLParam(r, "app"))

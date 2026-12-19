@@ -241,11 +241,17 @@ func runOwnContainer(c nodes.Context, eng container.Engine, i int, name string) 
 			volumes = append(volumes, m.Source)
 		}
 	}
-	// A volume belongs to the first workspace that named it: another one
-	// never mounts its files.
+	// A volume is the workspace's: the engine knows it by a name that
+	// another workspace's volume of the same name never has.
 	if len(volumes) > 0 {
-		if err := c.ClaimVolumes(volumes); err != nil {
+		refs, err := c.Volumes(volumes)
+		if err != nil {
 			return nil, err
+		}
+		for i := range s.Mounts {
+			if ref, ok := refs[s.Mounts[i].Source]; ok {
+				s.Mounts[i].Source = ref
+			}
 		}
 	}
 	if v, err := c.Number("memoryMb", i); err == nil && v > 0 {

@@ -28,6 +28,7 @@ type Key struct {
 var sections = []struct{ prefix, title string }{
 	{"", "Server"},
 	{"tls", "HTTPS. With a certificate and key capivaraflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
+	{"routes", "Routes: the access log of every request that comes in through one"},
 	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
@@ -35,7 +36,7 @@ var sections = []struct{ prefix, title string }{
 	{"exec", "Workflow executions"},
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys (made by hand or by MCP sign-in)"},
-	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
+	{"manifests", "A folder of YAML files (workflows, apps, tables and infrastructure resources) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow server restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"outbound", "Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
@@ -68,6 +69,10 @@ var Keys = []Key{
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
 
+	{Name: "routes.access_log_days", Default: 14, Help: "days the access log of routes (every request that came in through one) is kept"},
+	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports tcp routes may take (a range like 30000-30999; empty: no tcp routes). A firewall may still need to let them in"},
+	{Name: "routes.tcp_host", Default: "", Help: "address the ports of tcp routes listen on (empty: every address; 127.0.0.1: this machine only)"},
+
 	{Name: "acme.enabled", Default: false, Help: "request certificates automatically; turning it on accepts the CA's subscriber agreement"},
 	{Name: "acme.email", Default: "", Help: "contact for the CA account (expiry and policy notices), optional"},
 	{Name: "acme.directory", Default: "https://acme-v02.api.letsencrypt.org/directory", Help: "ACME directory; try https://acme-staging-v02.api.letsencrypt.org/directory first (untrusted certificates, high rate limits)"},
@@ -82,8 +87,8 @@ var Keys = []Key{
 	{Name: "containers.image_gc_low", Default: 80, Help: "disk use (percent) the removal brings it below"},
 	{Name: "containers.image_gc_interval", Default: "5m", Help: "how often the disk is checked (it is also checked before each image download)", Kind: "duration"},
 
-	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB"},
-	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB"},
+	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi volume cp, the Infrastructure page), in MB"},
+	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi image build), and the most its files may add up to once unpacked, in MB"},
 
 	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
 	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},

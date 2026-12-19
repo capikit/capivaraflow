@@ -5,6 +5,7 @@
 package container
 
 import (
+	"capivaraflow/internal/domain"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,9 @@ const (
 	LabelWorkflow  = "io.capivaraflow.workflow"
 	LabelSpec      = "io.capivaraflow.spec"
 	LabelRole      = "io.capivaraflow.role"
+	// LabelLimits holds the memory and CPU limits a container was made
+	// with ("256/0.5"); they can change while it runs.
+	LabelLimits = "io.capivaraflow.limits"
 )
 
 // Network modes.
@@ -99,8 +103,10 @@ func NetworkFor(setting, workspaceID string) string {
 		return NetworkHost
 	case "isolated", "none":
 		return NetworkNone
+	case "", "default", "private":
+		return WorkspaceNetwork(workspaceID)
 	}
-	return WorkspaceNetwork(workspaceID)
+	return WorkspaceNetwork(workspaceID) + "-" + setting
 }
 
 // SystemWorkspace is the workspace of the instance's administrators
@@ -153,6 +159,15 @@ type Mount struct {
 	ReadOnly bool   `json:"readOnly,omitempty"`
 }
 
+// Tmpfs is a folder in memory.
+type Tmpfs struct {
+	Target string `json:"target"`
+	SizeMB int64  `json:"sizeMb,omitempty"` // 0: 64 MB
+}
+
+// TmpfsDefaultMB is a tmpfs's size when none is given.
+const TmpfsDefaultMB = 64
+
 // Spec describes a container to run.
 type Spec struct {
 	Name       string            `json:"name"`
@@ -191,6 +206,21 @@ type Spec struct {
 	// StopTimeout is how long Stop with a negative timeout waits for the
 	// workload before killing it, in seconds (0: DefaultStopTimeout).
 	StopTimeout int `json:"stopTimeout,omitempty"`
+	// ReadOnly makes the container's own files read-only: only volumes and
+	// Tmpfs can be written.
+	ReadOnly bool `json:"readOnly,omitempty"`
+	// Tmpfs are folders in memory (counted in the memory limit), empty at
+	// every start.
+	Tmpfs []Tmpfs `json:"tmpfs,omitempty"`
+	// DNS replaces the name servers the container asks (addresses); names
+	// of the network's other containers are then not answered.
+	DNS []string `json:"dns,omitempty"`
+	// Hosts are more lines of /etc/hosts: a name and its address.
+	Hosts map[string]string `json:"hosts,omitempty"`
+	// Helpers are more containers in the same pod: the same network,
+	// hostname and view of processes, each with its own image and files
+	// (the built-in engine only).
+	Helpers []Helper `json:"helpers,omitempty"`
 
 	// rootfs runs the container on these layers and configuration instead
 	// of a named image (image builds).
@@ -366,4 +396,51 @@ type VolumeRoots interface {
 type VolumeStore interface {
 	Volumes(ctx context.Context) ([]VolumeInfo, error)
 	RemoveVolume(ctx context.Context, name string) error
+}
+
+// Controller is what an engine can do to a running container past
+// stopping it: send it a signal, freeze and thaw its processes, and change
+// its memory and CPU limits while it runs. Both engines have it.
+type Controller interface {
+	// Signal sends sig ("SIGHUP", "HUP" or "1") to the workload.
+	Signal(ctx context.Context, id, sig string) error
+	// Pause freezes every process of the container; Resume thaws them.
+	Pause(ctx context.Context, id string) error
+	Resume(ctx context.Context, id string) error
+	// SetLimits changes memory (MB) and CPUs while it runs; 0 removes one.
+	SetLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error
+}
+
+// StatePaused is the state of a frozen container.
+const StatePaused = "paused"
+
+// ErrNotRunning is a control of a container that is not running.
+var ErrNotRunning = errors.New("the container is not running")
+
+// Helper is one more container of a pod (Spec.Helpers). Once: it runs to the
+// end before the main container starts, and must end with exit code 0.
+// Otherwise it runs beside the main container, and its end ends the pod.
+type Helper struct {
+	Name   string            `json:"name"`
+	Image  string            `json:"image"`
+	Cmd    []string          `json:"cmd,omitempty"`
+	Env    map[string]string `json:"env,omitempty"`
+	Mounts []Mount           `json:"mounts,omitempty"`
+	Once   bool              `json:"once,omitempty"`
+}
+
+// ErrNoHelpers: the engine cannot run helper containers.
+var ErrNoHelpers = errors.New("helper containers need the built-in engine")
+
+// HelpersOf turns a pod's helpers as stored into the engine's.
+func HelpersOf(hs []domain.Helper) []Helper {
+	var out []Helper
+	for _, h := range hs {
+		e := Helper{Name: h.Name, Image: h.Image, Cmd: h.Command, Env: h.Env, Once: h.Once}
+		for _, v := range h.Volumes {
+			e.Mounts = append(e.Mounts, Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
+		}
+		out = append(out, e)
+	}
+	return out
 }

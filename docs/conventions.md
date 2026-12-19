@@ -59,6 +59,8 @@ rules:
   | Grids of records | `Table` on desktop, `Item` cards on phones |
   | Right-click actions | `ContextMenu`, always mirrored by a visible control |
   | Confirmations and short questions | `confirmAction` / `askText` from `lib/ask` (AlertDialog and Dialog); never the browser's `confirm()` or `prompt()` |
+  | Creating or editing a thing with many fields | a large centered `Dialog` (full screen on phones), its sections as `Tabs`, fields side by side, a YAML tab for the same object and a review of what will change before saving (`lib/infra/ResourceDialog.svelte`); never a side sheet |
+  | Watching something run (logs, a terminal, files) or a short side task (a list of participants, settings) | a large centered `Dialog` too (full screen on phones, `p-0` with its own header and a body that scrolls inside); never a side sheet sliding in from the right |
 
   Write a custom component only when shadcn-svelte has none for the job (the canvas,
   the code editor), and keep it built from the same tokens and primitives.

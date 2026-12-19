@@ -358,17 +358,22 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		if !nameRe.MatchString(m.Source) {
 			return fail(fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -) or give an absolute host path", m.Source))
 		}
-		vol := filepath.Join(n.root, "volumes", m.Source)
-		if err := os.MkdirAll(vol, 0o700); err != nil {
+		vol, err := n.volumeDir(m.Source)
+		if err != nil {
 			return fail(err)
 		}
 		s.Mounts[i].Source = vol
 	}
 	c.Spec.Mounts = s.Mounts
+	helpers, err := n.prepareHelpers(ctx, c, s, host)
+	if err != nil {
+		return fail(err)
+	}
 	lower, base := lowerDirs(img.Lowers)
 	cfg := initConfig{Lower: lower, LowerBase: base, Upper: filepath.Join(c.dir, "upper"), Work: filepath.Join(c.dir, "work"),
 		Merged: filepath.Join(c.dir, "merged"), Args: args, Env: envList, WorkDir: wd, Hostname: host, Network: s.Network, Mounts: s.Mounts,
-		UID: uid, GID: gid, MappedIDs: n.ids.Multi(), LogMaxSize: s.LogMaxSizeMB << 20, LogMaxFiles: s.LogMaxFiles}
+		UID: uid, GID: gid, MappedIDs: n.ids.Multi(), LogMaxSize: s.LogMaxSizeMB << 20, LogMaxFiles: s.LogMaxFiles,
+		ReadOnly: s.ReadOnly, Tmpfs: s.Tmpfs, DNS: s.DNS, Hosts: s.Hosts, Helpers: helpers}
 	if c.netAddrs.Address != "" {
 		a := c.netAddrs
 		cfg.Net = &a
@@ -536,6 +541,10 @@ func (n *Native) kill(c *native, timeout time.Duration) error {
 	if pid == 0 || done == nil {
 		return nil
 	}
+	if n.paused(c) {
+		// A frozen process gets no signal: thaw it so it can stop.
+		_ = n.freeze(c.ID, false)
+	}
 	if timeout > 0 {
 		sig, err := signals.Parse(name)
 		if err != nil {
@@ -638,7 +647,7 @@ func (n *Native) List(ctx context.Context, labels map[string]string, all bool) (
 	n.mu.Lock()
 	out := make([]Info, 0, len(n.ctrs))
 	for _, c := range n.ctrs {
-		if (all || c.State == "running") && matchLabels(c.Labels, labels) {
+		if (all || c.State == "running" || c.State == StatePaused) && matchLabels(c.Labels, labels) {
 			out = append(out, c.Info)
 		}
 	}
@@ -780,7 +789,7 @@ func (n *Native) adopt() {
 			c.netAddrs = *st.Net
 		}
 		n.ctrs[c.ID] = c
-		if c.State != "running" {
+		if c.State != "running" && c.State != StatePaused {
 			continue
 		}
 		if c.Pid > 0 && isInit(c.Pid, dir) {
@@ -941,3 +950,6 @@ func lastUsed(img oci.Image) *time.Time {
 	t := img.LastUsed
 	return &t
 }
+
+// TagImage gives an image another name for a workspace (scope).
+func (n *Native) TagImage(src, dst, scope string) error { return n.images.Tag(src, dst, scope) }

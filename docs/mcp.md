@@ -56,17 +56,27 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `add_rows` | no | adds rows to a data table |
 | `list_apps`, `get_app` | yes | the workspace's apps with their project; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
-| `list_infra`, `get_infra` | yes | the workspace's applications (with the CPU and memory they use, when measurable), routes and jobs, each with its project (`project`: only one project's, by name or id, `none` for those in no project); one of them as its YAML file, with `project:` when it is in one |
-| `apply_infra` | no | creates or updates an application, route or job from its YAML file (`dry_run` to check) |
-| `run_job`, `get_job_runs` | no / yes | starts a job; its latest runs with status and output |
-| `explain` | yes | the workflow, app and table formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
+| `infra_kinds` | yes | the kinds of infrastructure (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build), each with its fields and actions ([infrastructure.md](infrastructure.md)) |
+| `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary, the workflow that owns it (`managedBy`) or let it go (`noOwner`) and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
+| `create_infra`, `edit_infra`, `delete_infra` | no | create one resource from YAML; change only the given fields (the others keep their value, `null` removes one); delete one (refused while in use). Each takes `dry_run` |
+| `apply_infra`, `diff_infra` | no / yes | create or update resources by name from YAML (several documents separated by `---`; fields left out keep their value; `dry_run`); what applying would change, field by field |
+| `infra_action` | no | an action of a resource or of a whole kind: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside), run and runs (a job), check, logs (the requests that came in) and usage (a route; usage covers every route), files/read/write/remove (a volume; `encoding: base64` for files that are not text), tag and prune (images). Takes `dry_run` |
+| `infra_overview`, `infra_events` | yes | every kind counted by state, the containers, and what failed with its reason; the workspace's latest events (`kind`, `warnings`, `limit`) |
+| `list_containers`, `container_logs` | yes | every container of the workspace (pods, job runs, workflow steps' containers) with its state and, when measured, CPU and memory; a container's last lines |
+| `container_action` | no | stops, starts or removes one container (a stop of a stopped one is refused) |
+| `get_quota` | yes | the workspace's quota and what is in use |
+| `plan_workflow` | yes | what publishing a workflow's draft would change in the infrastructure, without changing it |
+| `explain` | yes | the workflow, app, table and infrastructure (`infrastructure`) formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
 | `stop_execution` | no | stops a run |
 | `list_rooms`, `read_room` | yes | the workspace's agent rooms; one room's agents, decisions and latest messages |
 | `post_room_message` | no | writes in a room as the key's user (calls the agents the way a person's message does); it never agrees to send the content to providers: a person does that first in the panel |
-| `delete_workflow` | no | needs `confirm_name` equal to the workflow's name; marked destructive |
+| `delete_workflow` | no | needs `confirm_name` equal to the workflow's name, and `resources` (keep or delete) when it owns infrastructure; marked destructive |
+
+The infrastructure tools call the same `/infra` routes as `capi`, with the key's role: writing a
+secret, or making a workload read a secret it did not read, needs an owner's or admin's key.
 
 Tools take an optional `workspace` (name); the default is the first workspace of the
 key's user. A key of MCP sign-in reaches only the workspace chosen when it was allowed. Read tools carry `readOnlyHint`, `delete_workflow` carries

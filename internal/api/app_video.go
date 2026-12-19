@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -169,20 +168,16 @@ func (s *Server) blockFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := clips[0].Path
-	owned, err := s.Store.Volumes(r.Context(), a.WorkspaceID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
+	res, err := s.Store.InfraResource(r.Context(), a.WorkspaceID, "volume", volume)
 	files, can := s.Containers.(container.VolumeFiles)
-	if !can || !slices.Contains(owned, volume) {
+	if !can || err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "volume "+volume+" is not readable here")
 		return
 	}
-	f, err := files.OpenVolumeFile(volume, path)
+	f, err := files.OpenVolumeFile(res.Ref, path)
 	// A path as the job saw it ("/out/x.mp4", volume mounted at /out).
 	if errors.Is(err, container.ErrNotFound) && strings.HasPrefix(path, "/") && strings.Count(path, "/") > 1 {
-		f, err = files.OpenVolumeFile(volume, path[strings.Index(path[1:], "/")+1:])
+		f, err = files.OpenVolumeFile(res.Ref, path[strings.Index(path[1:], "/")+1:])
 	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "the video file is not in volume "+volume)

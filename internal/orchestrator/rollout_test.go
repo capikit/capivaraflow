@@ -153,3 +153,36 @@ func TestRolloutCrashLoop(t *testing.T) {
 		t.Fatalf("rolled back with auto_rollback off: %d", again.Revision)
 	}
 }
+
+// A revision still rolling out when a newer one comes says it was
+// replaced, instead of staying "progressing" forever.
+func TestRolloutReplacedRevision(t *testing.T) {
+	MinReady = 500 * time.Millisecond
+	t.Cleanup(func() { MinReady = 5 * time.Second })
+	o, _, st := setup(t)
+	ctx := context.Background()
+	v1 := startGood(t, o, "web")
+
+	v2 := v1
+	v2.Command = []string{"/bin/app", "serve", "8081"}
+	v2.Health = &domain.ServiceHealth{Readiness: &domain.Probe{Command: []string{"/bin/app", "exists", "/never"}, PeriodSec: 1}}
+	v2, _, err := o.Apply(ctx, v2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "revision 2 to be seen", func() bool {
+		_, ro := rolloutOf(t, o, "web")
+		return ro != nil && ro.Revision == 2 && ro.State == domain.RolloutProgressing
+	})
+	time.Sleep(300 * time.Millisecond) // a pass has tracked it
+	v3 := v2
+	v3.Health = nil
+	v3.Command = []string{"/bin/app", "serve", "8082"}
+	if _, _, err := o.Apply(ctx, v3); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "revision 2 to be marked replaced", func() bool {
+		r, _ := st.ServiceRevision(ctx, v1.ID, 2)
+		return r.State == domain.RolloutReplaced
+	})
+}

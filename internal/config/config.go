@@ -40,6 +40,12 @@ type Config struct {
 
 	ExecTimeout       time.Duration
 	ExecRetentionDays int
+	// AccessLogDays is how long the access log of routes is kept.
+	AccessLogDays int
+	// TCPPorts is the range of server ports tcp routes may take
+	// ("30000-30999"; empty: none) and TCPHost the address they listen on.
+	TCPPorts string
+	TCPHost  string
 	// DrainTimeout is how long a stop waits for running work to finish.
 	DrainTimeout time.Duration
 	DockerHost   string // unix:///var/run/docker.sock or tcp://host:2375
@@ -243,6 +249,9 @@ func Load(v *viper.Viper) *Config {
 		LogLevel:             v.GetString("log.level"),
 		ExecTimeout:          v.GetDuration("exec.timeout"),
 		ExecRetentionDays:    v.GetInt("exec.retention_days"),
+		AccessLogDays:        v.GetInt("routes.access_log_days"),
+		TCPPorts:             v.GetString("routes.tcp_ports"),
+		TCPHost:              v.GetString("routes.tcp_host"),
 		DrainTimeout:         v.GetDuration("exec.drain_timeout"),
 		DockerHost:           v.GetString("docker_host"),
 		ContainerEngine:      v.GetString("container_engine"),
@@ -323,6 +332,9 @@ func Load(v *viper.Viper) *Config {
 	}
 	if cfg.ExecRetentionDays <= 0 {
 		cfg.ExecRetentionDays = 30
+	}
+	if cfg.AccessLogDays <= 0 {
+		cfg.AccessLogDays = 14
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir, cfg.DataDirLegacy = defaultDataDir(os.Geteuid(), os.UserHomeDir, fileExists)

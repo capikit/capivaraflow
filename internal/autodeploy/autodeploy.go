@@ -261,7 +261,8 @@ func pick(wss []domain.Workspace, rel string) (domain.Workspace, error) {
 	return domain.Workspace{}, fmt.Errorf("%d workspaces are named %q: name the folder with the workspace's id", len(match), dir)
 }
 
-var kindOrder = []string{"table", "image", "application", "job", "route", "workflow", "app"}
+// Infrastructure files apply in one go, which orders their kinds itself.
+var kindOrder = []string{"table", "infra", "workflow", "app"}
 
 func rank(kind string) int {
 	for i, k := range kindOrder {

@@ -36,6 +36,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
@@ -607,12 +608,12 @@
 {/if}
 
 {#if app}
-	<Sheet.Root bind:open={settingsOpen}>
-		<Sheet.Content class="overflow-y-auto">
-			<Sheet.Header>
-				<Sheet.Title>{t('App settings')}</Sheet.Title>
-				<Sheet.Description>{t(autosave.on ? 'apps.settings.help' : 'apps.settings.help.manual')}</Sheet.Description>
-			</Sheet.Header>
+	<Dialog.Root bind:open={settingsOpen}>
+		<Dialog.Content class="block max-h-[85dvh] gap-0 overflow-y-auto p-0 sm:max-w-lg max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+			<Dialog.Header class="p-4 pr-12">
+				<Dialog.Title>{t('App settings')}</Dialog.Title>
+				<Dialog.Description>{t(autosave.on ? 'apps.settings.help' : 'apps.settings.help.manual')}</Dialog.Description>
+			</Dialog.Header>
 			<Tabs.Root bind:value={settingsTab} class="px-4 pb-6">
 				<Tabs.List class="mb-4 w-full">
 					<Tabs.Trigger value="general" class="flex-1">{t('General')}</Tabs.Trigger>
@@ -685,6 +686,6 @@
 					/>
 				</Tabs.Content>
 			</Tabs.Root>
-		</Sheet.Content>
-	</Sheet.Root>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}

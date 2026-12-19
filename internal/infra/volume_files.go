@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -20,7 +21,7 @@ import (
 )
 
 // Files of a workspace's volumes, put in and taken out by people (the API,
-// capi infra volumes cp, the Infrastructure page) instead of only by the
+// capi volume cp, the Infrastructure page) instead of only by the
 // containers and workflow steps that mount them. Every path goes through an
 // os.Root opened on the volume, so neither "..", an absolute path nor a link
 // a container left there reaches anything outside it.
@@ -89,9 +90,9 @@ func CleanVolumePath(p string, root bool) (string, error) {
 	return c, nil
 }
 
-// volumeRoot opens a volume of the workspace. create claims the name for
-// the workspace (refused when another workspace owns it) and makes the
-// volume; otherwise a volume the workspace does not own is not found.
+// volumeRoot opens a volume of the workspace (by name); a volume the
+// workspace has not got is not found. create makes its folder when no
+// container made it yet.
 func (m *Manager) volumeRoot(ctx context.Context, ws, name string, create bool) (*os.Root, error) {
 	if m.Engine == nil {
 		return nil, fmt.Errorf("%w: containers are not available on this server", domain.ErrInvalid)
@@ -100,20 +101,11 @@ func (m *Manager) volumeRoot(ctx context.Context, ws, name string, create bool) 
 	if !ok {
 		return nil, ErrVolumeFilesUnsupported
 	}
-	if create {
-		if err := m.Store.ClaimVolumes(ctx, ws, []string{name}); err != nil {
-			return nil, err
-		}
-	} else {
-		owned, err := m.Store.Volumes(ctx, ws)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.Contains(owned, name) {
-			return nil, domain.ErrNotFound
-		}
+	res, err := m.Store.InfraResource(ctx, ws, "volume", name)
+	if err != nil {
+		return nil, err
 	}
-	r, err := vr.OpenVolumeRoot(name, create)
+	r, err := vr.OpenVolumeRoot(res.Ref, create)
 	if errors.Is(err, container.ErrNotFound) {
 		return nil, domain.ErrNotFound
 	}
@@ -141,7 +133,7 @@ func (m *Manager) ListVolumeFiles(ctx context.Context, ws, volume, dir string) (
 	}
 	root, err := m.volumeRoot(ctx, ws, volume, false)
 	if errors.Is(err, domain.ErrNotFound) && rel == "." {
-		if owned, e := m.Store.Volumes(ctx, ws); e == nil && slices.Contains(owned, volume) {
+		if _, e := m.Store.InfraResource(ctx, ws, "volume", volume); e == nil {
 			return []VolumeEntry{}, nil
 		}
 	}
@@ -197,7 +189,15 @@ func (m *Manager) OpenVolumeFile(ctx context.Context, ws, volume, p string) (*os
 		return nil, nil, err
 	}
 	defer root.Close() // an open file outlives its root
-	f, err := root.Open(rel)
+	// Look before opening: opening a FIFO (or a device) blocks until someone
+	// writes to it. O_NONBLOCK covers a swap between the look and the open;
+	// the Stat below refuses what is not a regular file anyway.
+	if fi, err := root.Stat(rel); err != nil {
+		return nil, nil, notFound(err)
+	} else if !fi.Mode().IsRegular() {
+		return nil, nil, domain.Invalid("path", rel+" is not a file")
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, notFound(err)
 	}

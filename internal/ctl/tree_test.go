@@ -19,7 +19,7 @@ func TestCommandTree(t *testing.T) {
 		"assistant ask", "assistant interactions answer",
 		"tables show", "tables rows insert", "tables delete", "apps show", "apps links create", "media upload",
 		"connections show", "connections create", "connections connect", "providers models", "modules",
-		"infra apps scale", "infra routes", "infra jobs run", "infra containers", "infra images build",
+		"deployment edit", "deployment port-forward", "route list", "job run", "infra containers", "build create", "volume cp", "diff",
 		"login", "logout", "use", "status", "update", "update list",
 		"auth login", "auth logout", "auth whoami",
 		"workspace list", "workspace create", "workspace members add", "workspace keys", "workspace projects show", "workspace folders move", "workspace audit",

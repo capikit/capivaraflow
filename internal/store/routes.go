@@ -29,6 +29,9 @@ func (r *routeRow) toDomain() domain.Route {
 	o := r.Spec
 	o.ID, o.WorkspaceID, o.ProjectID, o.Name, o.Host, o.Path = r.ID, r.WorkspaceID, r.ProjectID, r.Name, r.Host, r.Path
 	o.CreatedAt, o.UpdatedAt = r.CreatedAt, r.UpdatedAt
+	if o.TCP() {
+		o.Path = ""
+	}
 	return o
 }
 
@@ -39,10 +42,17 @@ func (s *Store) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, e
 		return domain.Route{}, err
 	}
 	var out domain.Route
+	path := rt.Path
+	if rt.TCP() {
+		path = domain.TCPPath(rt.ListenPort)
+	}
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var taken routeRow
-		err := tx.NewSelect().Model(&taken).Where("host = ? AND path = ?", rt.Host, rt.Path).Limit(1).Scan(ctx)
+		err := tx.NewSelect().Model(&taken).Where("host = ? AND path = ?", rt.Host, path).Limit(1).Scan(ctx)
 		if err == nil && !(taken.WorkspaceID == rt.WorkspaceID && taken.Name == rt.Name) {
+			if rt.TCP() {
+				return domain.Invalid("listenPort", fmt.Sprintf("another route already takes port %d of the server", rt.ListenPort))
+			}
 			return domain.Invalid("path", fmt.Sprintf("another route already answers %s%s", rt.Host, rt.Path))
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -63,7 +73,7 @@ func (s *Store) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, e
 			}
 		}
 		rt.UpdatedAt = t
-		row := routeRow{ID: rt.ID, WorkspaceID: rt.WorkspaceID, ProjectID: rt.ProjectID, Name: rt.Name, Host: rt.Host, Path: rt.Path,
+		row := routeRow{ID: rt.ID, WorkspaceID: rt.WorkspaceID, ProjectID: rt.ProjectID, Name: rt.Name, Host: rt.Host, Path: path,
 			Spec: rt, CreatedAt: rt.CreatedAt, UpdatedAt: t}
 		if isNew {
 			_, err = tx.NewInsert().Model(&row).Exec(ctx)

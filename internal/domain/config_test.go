@@ -27,7 +27,7 @@ func TestConfigNormalize(t *testing.T) {
 	if f[0].FileMode() != 0o644 || f[1].FileMode() != 0o400 || f[2].FileMode() != 0o440 {
 		t.Fatalf("file modes: %o %o %o", f[0].FileMode(), f[1].FileMode(), f[2].FileMode())
 	}
-	if got := s.Secrets(); len(got) != 2 || got[0] != "api" || got[1] != "main-db" {
+	if got := s.Secrets(); len(got) != 2 || got[0] != "secret/api" || got[1] != "secret/main-db" {
 		t.Fatalf("secrets: %v", got)
 	}
 

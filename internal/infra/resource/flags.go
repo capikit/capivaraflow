@@ -1,0 +1,155 @@
+package resource
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"capivaraflow/internal/domain"
+)
+
+// FlagName is a field's name on the command line: memoryMb is memory-mb.
+func FlagName(field string) string {
+	var b strings.Builder
+	for i, r := range field {
+		if r >= 'A' && r <= 'Z' {
+			if i > 0 {
+				b.WriteByte('-')
+			}
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// FieldValue turns what was typed for a field (each occurrence of its flag)
+// into the value a spec holds:
+//
+//	string, int, number, bool  the last occurrence
+//	strings                    each occurrence, also split at commas
+//	map                        KEY=value per occurrence; for env, a value
+//	                           secret:NAME/KEY or config:NAME/KEY reads a
+//	                           key of a secret or config
+//	object                     JSON (or YAML-like) text
+func FieldValue(f Field, typed []string) (any, error) {
+	if len(typed) == 0 {
+		return nil, nil
+	}
+	last := typed[len(typed)-1]
+	switch f.Type {
+	case "string":
+		if len(f.Enum) > 0 && last != "" && !contains(f.Enum, last) {
+			return nil, domain.Invalid(f.Name, "use one of "+strings.Join(f.Enum, ", "))
+		}
+		return last, nil
+	case "int":
+		n, err := strconv.ParseInt(strings.TrimSpace(last), 10, 64)
+		if err != nil {
+			return nil, domain.Invalid(f.Name, fmt.Sprintf("%q is not a whole number", last))
+		}
+		return n, nil
+	case "number":
+		n, err := strconv.ParseFloat(strings.TrimSpace(last), 64)
+		if err != nil {
+			return nil, domain.Invalid(f.Name, fmt.Sprintf("%q is not a number", last))
+		}
+		return n, nil
+	case "bool":
+		if last == "" {
+			return true, nil
+		}
+		b, err := strconv.ParseBool(last)
+		if err != nil {
+			return nil, domain.Invalid(f.Name, "use true or false")
+		}
+		return b, nil
+	case "strings":
+		var out []any
+		for _, t := range typed {
+			for _, p := range strings.Split(t, ",") {
+				if p = strings.TrimSpace(p); p != "" {
+					out = append(out, p)
+				}
+			}
+		}
+		if out == nil {
+			out = []any{}
+		}
+		return out, nil
+	case "map":
+		out := map[string]any{}
+		for _, t := range typed {
+			k, v, ok := strings.Cut(t, "=")
+			k = strings.TrimSpace(k)
+			if !ok || k == "" {
+				return nil, domain.Invalid(f.Name, fmt.Sprintf("%q: write KEY=value", t))
+			}
+			if f.Name == "env" {
+				if ref, ok := envRef(v); ok {
+					out[k] = ref
+					continue
+				}
+			}
+			out[k] = v
+		}
+		return out, nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(last), &v); err != nil {
+		return nil, domain.Invalid(f.Name, "write it as JSON, or use a file with -f")
+	}
+	return v, nil
+}
+
+// envRef reads secret:NAME/KEY and config:NAME/KEY.
+func envRef(v string) (map[string]any, bool) {
+	for _, src := range []string{"secret", "config"} {
+		rest, ok := strings.CutPrefix(v, src+":")
+		if !ok {
+			continue
+		}
+		name, key, ok := strings.Cut(rest, "/")
+		if !ok || name == "" || key == "" {
+			return nil, false
+		}
+		return map[string]any{src: name, "key": key}, true
+	}
+	return nil, false
+}
+
+// SetPath sets a value at a dotted path (health.readiness.path) in a spec
+// change, for what has no flag of its own: --set health.readiness.path=/up.
+// The value is read as JSON when it is valid JSON, as text otherwise.
+func SetPath(spec map[string]any, assignment string) error {
+	path, raw, ok := strings.Cut(assignment, "=")
+	if !ok || strings.TrimSpace(path) == "" {
+		return domain.Invalid("set", fmt.Sprintf("%q: write field.sub=value", assignment))
+	}
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		v = raw
+	}
+	parts := strings.Split(strings.TrimSpace(path), ".")
+	m := spec
+	for _, p := range parts[:len(parts)-1] {
+		next, ok := m[p].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			m[p] = next
+		}
+		m = next
+	}
+	m[parts[len(parts)-1]] = v
+	return nil
+}
+
+func contains(list []string, s string) bool {
+	for _, e := range list {
+		if e == s {
+			return true
+		}
+	}
+	return false
+}

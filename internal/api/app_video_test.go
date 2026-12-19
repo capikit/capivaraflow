@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"capivaraflow/internal/container"
@@ -18,6 +19,10 @@ type volumeEngine struct {
 }
 
 func (e *volumeEngine) OpenVolumeFile(name, path string) (*os.File, error) {
+	// The engine gets the volume's disk name; the test keeps it by its plain name.
+	if i := strings.LastIndex(name, "_"); i >= 0 {
+		name = name[i+1:]
+	}
 	f, err := os.Open(filepath.Join(e.dir, name, filepath.Clean("/"+path)))
 	if os.IsNotExist(err) {
 		return nil, container.ErrNotFound
@@ -38,7 +43,7 @@ func TestVideoBlockRows(t *testing.T) {
 		}
 	}
 	f.api.Containers = &volumeEngine{dir: dir}
-	if err := f.st.ClaimVolumes(t.Context(), f.ws, []string{"media"}); err != nil {
+	if _, err := f.st.EnsureVolumes(t.Context(), f.ws, []string{"media"}); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, body string) string {
@@ -127,7 +132,7 @@ func TestVideoBlockServesOtherFilesAsAttachments(t *testing.T) {
 		}
 	}
 	f.api.Containers = &volumeEngine{dir: dir}
-	if err := f.st.ClaimVolumes(t.Context(), f.ws, []string{"media"}); err != nil {
+	if _, err := f.st.EnsureVolumes(t.Context(), f.ws, []string{"media"}); err != nil {
 		t.Fatal(err)
 	}
 	p := filepath.Join(t.TempDir(), "a.yaml")

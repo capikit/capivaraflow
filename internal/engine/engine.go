@@ -25,7 +25,7 @@ import (
 // Store is the persistence the engine needs.
 type Store interface {
 	CreateExecution(ctx context.Context, e *domain.Execution) error
-	ClaimVolumes(ctx context.Context, workspaceID string, names []string) error
+	EnsureVolumes(ctx context.Context, workspaceID string, names []string) (map[string]string, error)
 	MarkExecutionRunning(ctx context.Context, id string, at time.Time) error
 	FinishExecution(ctx context.Context, id string, status domain.ExecStatus, errMsg string, at time.Time) error
 	SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error
@@ -55,6 +55,8 @@ type Options struct {
 	Images nodes.Images
 	// Jobs runs jobs; nil when containers are unavailable.
 	Jobs nodes.Jobs
+	// Infra reads infrastructure resources; set with SetInfra.
+	Infra nodes.Infra
 	// Runtimes are the container languages of the Code block, by id.
 	Runtimes map[string]script.Runtime
 	// CodeTimeout bounds one container Code run (default 5 minutes).
@@ -98,6 +100,9 @@ func (e *Engine) SetCredentialResolver(f func(ctx context.Context, c domain.Cred
 // New creates an engine.
 // SetImages gives workflows the image builder.
 func (e *Engine) SetImages(im nodes.Images) { e.opts.Images = im }
+
+// SetInfra gives steps the infrastructure manager.
+func (e *Engine) SetInfra(in nodes.Infra) { e.opts.Infra = in }
 
 func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus, vault *crypto.Vault, llm nodes.LLM, opts Options, log *slog.Logger) *Engine {
 	if opts.Workers <= 0 {

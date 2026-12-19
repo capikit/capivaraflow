@@ -54,7 +54,7 @@ func TestScanAppliesChangedFilesInOrder(t *testing.T) {
 	ctx := context.Background()
 	write(t, w.Dir, "web.yaml", "app: site\nname: Site\n")
 	write(t, w.Dir, "data.yaml", "table: quotes\ncolumns: []\n")
-	write(t, w.Dir, "marketing/jobs.yml", "job: a\nimage: x\n---\n# nothing\n---\njob: b\nimage: y\n")
+	write(t, w.Dir, "marketing/jobs.yml", "kind: job\nname: a\nimage: x\n---\n# nothing\n---\nkind: job\nname: b\nimage: y\n")
 	write(t, w.Dir, "notes.txt", "ignored")
 	w.Scan(ctx)
 	got := *calls

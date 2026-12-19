@@ -23,9 +23,8 @@ type Job struct {
 	Command  []string          `json:"command,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
 	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: "private" is the workspace's network (internet, and the
-	// workspace's applications by name); "isolated" has no network at all;
-	// "host" shares the server's network.
+	// Network: as for a pod: default (the workspace's network), a
+	// network's name, none, or host (system workspace only).
 	Network  string  `json:"network"`
 	MemoryMB int64   `json:"memoryMb,omitempty"`
 	CPUs     float64 `json:"cpus,omitempty"`
@@ -42,6 +41,10 @@ type Job struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of its runs.
 	Lifecycle
+	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
+	Runtime
+	// Helpers are more containers of each run (helpers.go).
+	Helpers []Helper `json:"helpers,omitempty"`
 	// Retries is how many more times a failed run (non-zero exit, time
 	// limit, start error; not a stop by hand) is tried, with an
 	// exponential back-off between attempts. 0 never retries.
@@ -122,11 +125,9 @@ func (j *Job) Normalize() error {
 		return Invalid("image", "set the image, e.g. alpine:3.20")
 	}
 	j.Registry = strings.TrimSpace(j.Registry)
-	if j.Network == "" {
-		j.Network = "private"
-	}
-	if j.Network != "private" && j.Network != "isolated" && j.Network != "host" {
-		return Invalid("network", "use private, isolated or host")
+	var err error
+	if j.Network, err = NormalizeNetwork(j.Network); err != nil {
+		return err
 	}
 	if j.TimeoutSec == 0 {
 		j.TimeoutSec = 3600
@@ -165,6 +166,13 @@ func (j *Job) Normalize() error {
 	}
 	if err := normalizeConfig(j.Env, j.SecretEnv, j.Files); err != nil {
 		return err
+	}
+	if err := j.Runtime.normalize(); err != nil {
+		return err
+	}
+	var herr error
+	if j.Helpers, herr = normalizeHelpers(j.WorkspaceID, j.Network, j.Helpers); herr != nil {
+		return herr
 	}
 	return j.Lifecycle.normalize()
 }

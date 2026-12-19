@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
-	import { confirmAction, askText } from '#lib/ask/ask.svelte.js';
+	import { confirmAction, chooseAction, askText } from '#lib/ask/ask.svelte.js';
 	import {
 		MoreHorizontal,
 		Trash2,
@@ -53,7 +53,29 @@
 	}
 
 	async function remove(w: WorkflowSummary) {
-		if (
+		// A workflow that owns infrastructure asks what happens to it.
+		let held: { kind: string; name: string }[] = [];
+		try {
+			held = await api.get(wsPath(`/workflows/${w.id}/infra`));
+		} catch {
+			held = [];
+		}
+		let query = '';
+		if (held.length) {
+			const choice = await chooseAction({
+				title: t('confirm.delete', { name: w.name }),
+				body:
+					t('workflow.delete.resources') +
+					': ' +
+					held.map((r) => `${t('kind.' + r.kind)} ${r.name}`).join(', ') +
+					'. ' +
+					t('workflow.delete.resourcesHelp'),
+				action: t('workflow.delete.keep'),
+				alt: t('workflow.delete.deleteThem')
+			});
+			if (!choice) return;
+			query = choice === 'alt' ? '?resources=delete' : '?resources=keep';
+		} else if (
 			!(await confirmAction({
 				title: t('confirm.delete', { name: w.name }),
 				action: t('Delete'),
@@ -61,7 +83,12 @@
 			}))
 		)
 			return;
-		await api.del(wsPath(`/workflows/${w.id}`));
+		try {
+			await api.del(wsPath(`/workflows/${w.id}${query}`));
+		} catch (e) {
+			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+			return;
+		}
 		toast.success(t('Deleted'));
 		onchanged();
 	}

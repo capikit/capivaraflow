@@ -215,16 +215,17 @@ func TestJobRunStopsOnlyThroughItsJob(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	code, body, _ := doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.wsB+"/jobs/"+jb.Name+"/runs/"+run.ID+"/stop", f.keyB, nil)
+	stop := func() io.Reader { return strings.NewReader(`{"args":{"run":"` + run.ID + `"}}`) }
+	code, body, _ := doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.wsB+"/infra/job/"+jb.Name+"/actions/stop", f.keyB, stop())
 	if code != http.StatusNotFound {
 		t.Fatalf("B stopping A's run through B's job: %d %s, want 404", code, body)
 	}
 	if runner.Running(ja.ID) != 1 {
 		t.Fatal("A's run was stopped from another workspace")
 	}
-	code, body, _ = doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.ws+"/jobs/"+ja.Name+"/runs/"+run.ID+"/stop", f.keyA, nil)
-	if code != http.StatusNoContent {
-		t.Fatalf("A stopping own run: %d %s, want 204", code, body)
+	code, body, _ = doReq(t, "POST", f.server+"/api/v1/workspaces/"+f.ws+"/infra/job/"+ja.Name+"/actions/stop", f.keyA, stop())
+	if code != http.StatusOK {
+		t.Fatalf("A stopping own run: %d %s, want 200", code, body)
 	}
 	for runner.Running(ja.ID) != 0 {
 		if time.Now().After(deadline) {

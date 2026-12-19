@@ -1,0 +1,794 @@
+{
+  "a container run to the end: when asked, on a schedule or from a workflow": [
+    "um contêiner executado até o fim: quando pedido, em uma agenda ou por um fluxo",
+    "un contenedor ejecutado hasta el final: cuando se pide, en un horario o desde un flujo"
+  ],
+  "a Dockerfile": [
+    "um Dockerfile",
+    "un Dockerfile"
+  ],
+  "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain": [
+    "um domínio deste workspace: as rotas dele podem usá-lo e todo nome abaixo dele, e nenhum outro workspace pode; a primeira rota salva reserva o seu domínio",
+    "un dominio de este workspace: sus rutas pueden usarlo y todo nombre debajo de él, y ningún otro workspace puede; la primera ruta guardada reserva su dominio"
+  ],
+  "a folder that outlives the pods that use it": [
+    "uma pasta que dura mais que os pods que a usam",
+    "una carpeta que dura más que los pods que la usan"
+  ],
+  "a folder with what is in it": [
+    "uma pasta com o que há dentro",
+    "una carpeta con lo que contiene"
+  ],
+  "a private network: pods on it reach each other by name and the internet; default always exists": [
+    "uma rede privada: os pods nela se acham pelo nome e chegam à internet; a default sempre existe",
+    "una red privada: los pods en ella se encuentran por nombre y llegan a internet; default siempre existe"
+  ],
+  "a recipe (a Dockerfile or capivaraflow's YAML) that makes the image local/NAME:latest": [
+    "uma receita (um Dockerfile ou o YAML do capivaraflow) que gera a imagem local/NOME:latest",
+    "una receta (un Dockerfile o el YAML de capivaraflow) que genera la imagen local/NOMBRE:latest"
+  ],
+  "a run's output": [
+    "a saída de uma execução",
+    "la salida de una ejecución"
+  ],
+  "a scheduled run while another runs: skip, queue or replace": [
+    "uma execução agendada enquanto outra roda: pular (skip), enfileirar (queue) ou substituir (replace)",
+    "una ejecución programada mientras otra corre: saltar (skip), encolar (queue) o reemplazar (replace)"
+  ],
+  "All": [
+    "Todas",
+    "Todas"
+  ],
+  "also those kept for later": [
+    "também as guardadas para depois",
+    "también las guardadas para después"
+  ],
+  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
+    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
+    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
+  ],
+  "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)": [
+    "uma imagem guardada no servidor; criar uma a baixa (o nome é o que baixar: nginx:1.27-alpine)",
+    "una imagen guardada en el servidor; crear una la descarga (el nombre es lo que descargar: nginx:1.27-alpine)"
+  ],
+  "an update fails when no new copy is ready for this long (600)": [
+    "uma atualização falha quando nenhuma cópia nova fica pronta nesse tempo (600)",
+    "una actualización falla cuando ninguna copia nueva está lista en este tiempo (600)"
+  ],
+  "Answer": [
+    "Resposta",
+    "Respuesta"
+  ],
+  "Body": [
+    "Corpo",
+    "Cuerpo"
+  ],
+  "build arguments": [
+    "argumentos do build",
+    "argumentos del build"
+  ],
+  "Build arguments": [
+    "Argumentos do build",
+    "Argumentos del build"
+  ],
+  "build every step again": [
+    "refazer todos os passos",
+    "rehacer todos los pasos"
+  ],
+  "Build folder": [
+    "Pasta do build",
+    "Carpeta del build"
+  ],
+  "build the image now": [
+    "gerar a imagem agora",
+    "generar la imagen ahora"
+  ],
+  "checks: {readiness, liveness, startup}, each {path, port} or {command}": [
+    "verificações: {readiness, liveness, startup}, cada uma {path, port} ou {command}",
+    "comprobaciones: {readiness, liveness, startup}, cada una {path, port} o {command}"
+  ],
+  "Comes with": [
+    "Vem com",
+    "Viene con"
+  ],
+  "Command": [
+    "Comando",
+    "Comando"
+  ],
+  "Content": [
+    "Conteúdo",
+    "Contenido"
+  ],
+  "Copies": [
+    "Cópias",
+    "Copias"
+  ],
+  "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name": [
+    "cópias de um pod mantidas no ar e trocadas aos poucos a cada mudança; vem com um service de mesmo nome",
+    "copias de un pod mantenidas en marcha y reemplazadas de a poco en cada cambio; viene con un service del mismo nombre"
+  ],
+  "CPU limit (0.5 is half a core)": [
+    "limite de CPU (0.5 é meio núcleo)",
+    "límite de CPU (0.5 es medio núcleo)"
+  ],
+  "CPUs": [
+    "CPUs",
+    "CPUs"
+  ],
+  "cron schedule (0 3 * * *); empty: only when asked": [
+    "agenda cron (0 3 * * *); vazio: só quando pedido",
+    "horario cron (0 3 * * *); vacío: solo cuando se pide"
+  ],
+  "Dockerfile": [
+    "Dockerfile",
+    "Dockerfile"
+  ],
+  "Domain": [
+    "Domínio",
+    "Dominio"
+  ],
+  "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any": [
+    "domínio ou subdomínio (loja.exemplo.com, *.exemplo.com, api.localhost); vazio: qualquer um",
+    "dominio o subdominio (tienda.ejemplo.com, *.ejemplo.com, api.localhost); vacío: cualquiera"
+  ],
+  "Entrypoint": [
+    "Entrypoint",
+    "Entrypoint"
+  ],
+  "Environment variables": [
+    "Variáveis de ambiente",
+    "Variables de entorno"
+  ],
+  "Files": [
+    "Arquivos",
+    "Archivos"
+  ],
+  "files written before it starts: {path, content} or {path, secret|config, key}": [
+    "arquivos escritos antes de iniciar: {path, content} ou {path, secret|config, key}",
+    "archivos escritos antes de iniciar: {path, content} o {path, secret|config, key}"
+  ],
+  "Folders in memory": [
+    "Pastas em memória",
+    "Carpetas en memoria"
+  ],
+  "folders in memory, empty at every start: [{target: /tmp, sizeMb: 64}]": [
+    "pastas em memória, vazias a cada início: [{target: /tmp, sizeMb: 64}]",
+    "carpetas en memoria, vacías en cada inicio: [{target: /tmp, sizeMb: 64}]"
+  ],
+  "Follow": [
+    "Acompanhar",
+    "Seguir"
+  ],
+  "freeze its pods: every process stops where it is until resume (checks wait meanwhile)": [
+    "congelar os pods: cada processo para onde está até retomar (as verificações esperam)",
+    "congelar sus pods: cada proceso se detiene donde está hasta reanudar (las comprobaciones esperan)"
+  ],
+  "GET (default), POST...": [
+    "GET (padrão), POST...",
+    "GET (predeterminado), POST..."
+  ],
+  "give it another name": [
+    "dar outro nome a ela",
+    "darle otro nombre"
+  ],
+  "go back to a version": [
+    "voltar para uma versão",
+    "volver a una versión"
+  ],
+  "go back to the last version that worked when an update fails (true)": [
+    "voltar para a última versão que funcionou quando uma atualização falha (true)",
+    "volver a la última versión que funcionó cuando una actualización falla (true)"
+  ],
+  "Go back when an update fails": [
+    "Voltar se uma atualização falhar",
+    "Volver si una actualización falla"
+  ],
+  "Goes to": [
+    "Leva a",
+    "Lleva a"
+  ],
+  "hand it to a workflow: the workflow's draft gets a step that declares it, and from then on it changes only through that workflow": [
+    "entregar a um fluxo: o rascunho do fluxo ganha um passo que o declara, e daí em diante ele só muda pelo fluxo",
+    "entregarlo a un flujo: el borrador del flujo recibe un paso que lo declara, y desde entonces solo cambia a través de ese flujo"
+  ],
+  "Health checks": [
+    "Verificações de saúde",
+    "Comprobaciones de salud"
+  ],
+  "Helpers": [
+    "Ajudantes",
+    "Ayudantes"
+  ],
+  "how far back: 15m, 1h, 7d (default: all that is kept)": [
+    "até quando para trás: 15m, 1h, 7d (padrão: tudo o que está guardado)",
+    "hasta cuándo hacia atrás: 15m, 1h, 7d (predeterminado: todo lo guardado)"
+  ],
+  "how far back: 1h, 24h, 7d (default 24h)": [
+    "até quando para trás: 1h, 24h, 7d (padrão 24h)",
+    "hasta cuándo hacia atrás: 1h, 24h, 7d (predeterminado 24h)"
+  ],
+  "How many": [
+    "Quantos",
+    "Cuántos"
+  ],
+  "how many copies (default 1)": [
+    "quantas cópias (padrão 1)",
+    "cuántas copias (predeterminado 1)"
+  ],
+  "how many more times a failed run is tried": [
+    "quantas vezes mais uma execução que falhou é tentada",
+    "cuántas veces más se intenta una ejecución fallida"
+  ],
+  "how many of the last lines": [
+    "quantas das últimas linhas",
+    "cuántas de las últimas líneas"
+  ],
+  "how many of the last lines (default 200)": [
+    "quantas das últimas linhas (padrão 200)",
+    "cuántas de las últimas líneas (predeterminado 200)"
+  ],
+  "how many requests (default 100, at most 1000)": [
+    "quantas requisições (padrão 100, no máximo 1000)",
+    "cuántas solicitudes (predeterminado 100, como máximo 1000)"
+  ],
+  "how many rotated logs to keep": [
+    "quantos logs antigos guardar",
+    "cuántos logs antiguos guardar"
+  ],
+  "how many runs to keep (50)": [
+    "quantas execuções guardar (50)",
+    "cuántas ejecuciones guardar (50)"
+  ],
+  "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)": [
+    "http (um domínio e um caminho, o padrão) ou tcp (uma porta do servidor, para bancos de dados e outros programas)",
+    "http (un dominio y una ruta, por defecto) o tcp (un puerto del servidor, para bases de datos y otros programas)"
+  ],
+  "HTTPS": [
+    "HTTPS",
+    "HTTPS"
+  ],
+  "HTTPS: auto (a certificate is fetched), manual or off": [
+    "HTTPS: auto (um certificado é obtido), manual ou off",
+    "HTTPS: auto (se obtiene un certificado), manual u off"
+  ],
+  "Image": [
+    "Imagem",
+    "Imagen"
+  ],
+  "in this pod (default: the first ready one)": [
+    "neste pod (padrão: o primeiro pronto)",
+    "en este pod (predeterminado: el primero listo)"
+  ],
+  "its own files cannot be written; volumes and tmpfs can": [
+    "os próprios arquivos não podem ser alterados; volumes e tmpfs podem",
+    "sus propios archivos no se pueden escribir; los volúmenes y tmpfs sí"
+  ],
+  "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods": [
+    "as portas dele: 80, ou {port: 80, targetPort: 8080} para chegar a outra porta dos pods",
+    "sus puertos: 80, o {port: 80, targetPort: 8080} para llegar a otro puerto de los pods"
+  ],
+  "its runs": [
+    "suas execuções",
+    "sus ejecuciones"
+  ],
+  "its versions": [
+    "suas versões",
+    "sus versiones"
+  ],
+  "keep every copy stopped": [
+    "manter todas as cópias paradas",
+    "mantener todas las copias detenidas"
+  ],
+  "keep it stopped": [
+    "manter parado",
+    "mantenerlo detenido"
+  ],
+  "keep printing new lines": [
+    "continuar mostrando as linhas novas",
+    "seguir mostrando las líneas nuevas"
+  ],
+  "keep the schedule from starting runs": [
+    "impedir que a agenda inicie execuções",
+    "impedir que el horario inicie ejecuciones"
+  ],
+  "KEY=value pairs": [
+    "pares CHAVE=valor",
+    "pares CLAVE=valor"
+  ],
+  "KEY=value pairs (a value can be a whole file)": [
+    "pares CHAVE=valor (um valor pode ser um arquivo inteiro)",
+    "pares CLAVE=valor (un valor puede ser un archivo entero)"
+  ],
+  "Keys and values": [
+    "Chaves e valores",
+    "Claves y valores"
+  ],
+  "Last lines": [
+    "Últimas linhas",
+    "Últimas líneas"
+  ],
+  "let paused pods go on from where they stopped": [
+    "deixar os pods pausados seguirem de onde pararam",
+    "dejar que los pods pausados sigan desde donde se detuvieron"
+  ],
+  "list a folder": [
+    "listar uma pasta",
+    "listar una carpeta"
+  ],
+  "Log files kept": [
+    "Logs guardados",
+    "Logs guardados"
+  ],
+  "Log size (MB)": [
+    "Tamanho do log (MB)",
+    "Tamaño del log (MB)"
+  ],
+  "Memory (MB)": [
+    "Memória (MB)",
+    "Memoria (MB)"
+  ],
+  "memory limit in MB": [
+    "limite de memória em MB",
+    "límite de memoria en MB"
+  ],
+  "Method": [
+    "Método",
+    "Método"
+  ],
+  "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)": [
+    "mais contêineres no mesmo pod, alcançados por localhost: [{name, image, command, env, volumes, once}]; once: roda até o fim antes do contêiner principal (prepara dados), senão roda ao lado dele (se terminar, o pod termina)",
+    "más contenedores en el mismo pod, alcanzados por localhost: [{name, image, command, env, volumes, once}]; once: corre hasta el final antes del contenedor principal (prepara datos), si no corre a su lado (si termina, el pod termina)"
+  ],
+  "More hosts": [
+    "Mais hosts",
+    "Más hosts"
+  ],
+  "more names and their addresses: db.local=10.0.0.5": [
+    "mais nomes e seus endereços: db.local=10.0.0.5",
+    "más nombres y sus direcciones: db.local=10.0.0.5"
+  ],
+  "Name servers": [
+    "Servidores de nomes",
+    "Servidores de nombres"
+  ],
+  "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered": [
+    "servidores de nomes a consultar no lugar dos do workspace (1.1.1.1); os nomes dos outros pods deixam de ser respondidos",
+    "servidores de nombres a consultar en lugar de los del workspace (1.1.1.1); los nombres de otros pods dejan de responderse"
+  ],
+  "Network": [
+    "Rede",
+    "Red"
+  ],
+  "New name": [
+    "Novo nome",
+    "Nuevo nombre"
+  ],
+  "one container kept running (or run until it ends); a deployment's pods are listed here too": [
+    "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
+    "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
+  ],
+  "only paths that start with this": [
+    "só caminhos que começam com isto",
+    "solo rutas que empiezan con esto"
+  ],
+  "only these answers: a class (5xx, 4xx) or a code (404)": [
+    "só estas respostas: uma classe (5xx, 4xx) ou um código (404)",
+    "solo estas respuestas: una clase (5xx, 4xx) o un código (404)"
+  ],
+  "only this pod": [
+    "só este pod",
+    "solo este pod"
+  ],
+  "open a terminal in it": [
+    "abrir um terminal nele",
+    "abrir una terminal en él"
+  ],
+  "or capivaraflow's YAML recipe": [
+    "ou a receita YAML do capivaraflow",
+    "o la receta YAML de capivaraflow"
+  ],
+  "Path": [
+    "Caminho",
+    "Ruta"
+  ],
+  "path prefix (default /)": [
+    "prefixo do caminho (padrão /)",
+    "prefijo de la ruta (predeterminado /)"
+  ],
+  "Paused": [
+    "Pausado",
+    "Pausado"
+  ],
+  "Pod": [
+    "Pod",
+    "Pod"
+  ],
+  "Port": [
+    "Porta",
+    "Puerto"
+  ],
+  "Ports": [
+    "Portas",
+    "Puertos"
+  ],
+  "ports it listens on (8080); its service reaches them by name": [
+    "portas em que escuta (8080); o service dele as alcança pelo nome",
+    "puertos en los que escucha (8080); su service los alcanza por nombre"
+  ],
+  "Protocol": [
+    "Protocolo",
+    "Protocolo"
+  ],
+  "reach one of its ports from this machine": [
+    "alcançar uma das portas dele a partir desta máquina",
+    "alcanzar uno de sus puertos desde esta máquina"
+  ],
+  "Reaches labels": [
+    "Alcança os rótulos",
+    "Alcanza las etiquetas"
+  ],
+  "Read-only files": [
+    "Arquivos só leitura",
+    "Archivos de solo lectura"
+  ],
+  "Recipe": [
+    "Receita",
+    "Receta"
+  ],
+  "Registry login": [
+    "Login do registry",
+    "Login del registry"
+  ],
+  "remove a file or folder": [
+    "remover um arquivo ou pasta",
+    "eliminar un archivo o carpeta"
+  ],
+  "remove images nothing uses": [
+    "remover imagens que nada usa",
+    "eliminar imágenes que nada usa"
+  ],
+  "Remove the path": [
+    "Remover o caminho",
+    "Quitar la ruta"
+  ],
+  "remove the path before passing the request on": [
+    "remover o caminho antes de repassar a requisição",
+    "quitar la ruta antes de pasar la solicitud"
+  ],
+  "replace its pods with new ones": [
+    "trocar os pods dele por novos",
+    "reemplazar sus pods por nuevos"
+  ],
+  "requests, errors, bytes and time of each route": [
+    "requisições, erros, bytes e tempo de cada rota",
+    "solicitudes, errores, bytes y tiempo de cada ruta"
+  ],
+  "Restart": [
+    "Reiniciar",
+    "Reiniciar"
+  ],
+  "restart it when it ends: always (default), on-failure or never": [
+    "reiniciar quando terminar: always (padrão), on-failure ou never",
+    "reiniciarlo cuando termine: always (predeterminado), on-failure o never"
+  ],
+  "Retries": [
+    "Tentativas",
+    "Reintentos"
+  ],
+  "rolling (new copies first) or recreate (old ones go first)": [
+    "rolling (cópias novas primeiro) ou recreate (as antigas saem primeiro)",
+    "rolling (copias nuevas primero) o recreate (las antiguas salen primero)"
+  ],
+  "rotate its log at this size": [
+    "trocar de arquivo de log neste tamanho",
+    "rotar su log en este tamaño"
+  ],
+  "Run": [
+    "Execução",
+    "Ejecución"
+  ],
+  "run a command in it and show the output": [
+    "executar um comando nele e mostrar a saída",
+    "ejecutar un comando en él y mostrar la salida"
+  ],
+  "Runs kept": [
+    "Execuções guardadas",
+    "Ejecuciones guardadas"
+  ],
+  "Schedule": [
+    "Agenda",
+    "Horario"
+  ],
+  "seconds it gets to stop before it is killed": [
+    "segundos que ele tem para parar antes de ser encerrado à força",
+    "segundos que tiene para detenerse antes de ser terminado a la fuerza"
+  ],
+  "send a request through it and show the answer": [
+    "enviar uma requisição por ela e mostrar a resposta",
+    "enviar una solicitud a través de ella y mostrar la respuesta"
+  ],
+  "send a signal to its program (SIGHUP to reload, SIGUSR1…)": [
+    "enviar um sinal ao programa (SIGHUP para recarregar, SIGUSR1…)",
+    "enviar una señal a su programa (SIGHUP para recargar, SIGUSR1…)"
+  ],
+  "send an HTTP request to it from inside and show the answer": [
+    "enviar uma requisição HTTP a ele por dentro e mostrar a resposta",
+    "enviarle una solicitud HTTP desde dentro y mostrar la respuesta"
+  ],
+  "Server port": [
+    "Porta do servidor",
+    "Puerto del servidor"
+  ],
+  "show its output (follow to keep watching)": [
+    "mostrar a saída dele (acompanhar para continuar vendo)",
+    "mostrar su salida (seguir para continuar viendo)"
+  ],
+  "Signal": [
+    "Sinal",
+    "Señal"
+  ],
+  "signal sent first to stop it (SIGTERM)": [
+    "sinal enviado primeiro para pará-lo (SIGTERM)",
+    "señal enviada primero para detenerlo (SIGTERM)"
+  ],
+  "Since": [
+    "Desde",
+    "Desde"
+  ],
+  "Size limit (MB)": [
+    "Tamanho máximo (MB)",
+    "Tamaño máximo (MB)"
+  ],
+  "start a run now": [
+    "iniciar uma execução agora",
+    "iniciar una ejecución ahora"
+  ],
+  "start it again (sets stopped: false)": [
+    "iniciar de novo (define stopped: false)",
+    "iniciarlo de nuevo (define stopped: false)"
+  ],
+  "stop a run": [
+    "parar uma execução",
+    "detener una ejecución"
+  ],
+  "stop a run after this long (3600)": [
+    "parar uma execução depois desse tempo (3600)",
+    "detener una ejecución después de este tiempo (3600)"
+  ],
+  "stop it (sets stopped: true)": [
+    "parar (define stopped: true)",
+    "detenerlo (define stopped: true)"
+  ],
+  "Stop signal": [
+    "Sinal de parada",
+    "Señal de parada"
+  ],
+  "stop the build in progress": [
+    "parar o build em andamento",
+    "detener el build en curso"
+  ],
+  "Stopped": [
+    "Parado",
+    "Detenido"
+  ],
+  "take it back from its workflow: it keeps running, changed by hand from now on, and its step leaves the workflow's draft": [
+    "tomar de volta do fluxo: ele continua rodando, alterado à mão daqui em diante, e o passo sai do rascunho do fluxo",
+    "recuperarlo de su flujo: sigue funcionando, cambiado a mano desde ahora, y su paso sale del borrador del flujo"
+  ],
+  "tcp: the port of the server people connect to": [
+    "tcp: a porta do servidor à qual as pessoas se conectam",
+    "tcp: el puerto del servidor al que la gente se conecta"
+  ],
+  "the command": [
+    "o comando",
+    "el comando"
+  ],
+  "the command, replacing the image's": [
+    "o comando, no lugar do da imagem",
+    "el comando, en lugar del de la imagen"
+  ],
+  "the deployment or pod it comes with (deployment/api); only services that come with one": [
+    "o deployment ou pod com que ele vem (deployment/api); só services que vêm com um",
+    "el deployment o pod con el que viene (deployment/api); solo services que vienen con uno"
+  ],
+  "the file": [
+    "o arquivo",
+    "el archivo"
+  ],
+  "the file or folder": [
+    "o arquivo ou pasta",
+    "el archivo o carpeta"
+  ],
+  "the folder (default /)": [
+    "a pasta (padrão /)",
+    "la carpeta (predeterminado /)"
+  ],
+  "the folder COPY reads: {volume, path}, and {dockerfile} to use one kept there": [
+    "a pasta que o COPY lê: {volume, path}, e {dockerfile} para usar um guardado lá",
+    "la carpeta que lee COPY: {volume, path}, y {dockerfile} para usar uno guardado allí"
+  ],
+  "the folder it starts in (/app)": [
+    "a pasta em que começa (/app)",
+    "la carpeta en la que empieza (/app)"
+  ],
+  "the image to run (nginx:1.27-alpine, or one built here)": [
+    "a imagem a executar (nginx:1.27-alpine, ou uma gerada aqui)",
+    "la imagen a ejecutar (nginx:1.27-alpine, o una generada aquí)"
+  ],
+  "the labels of the deployments and pods it reaches (app=web)": [
+    "os rótulos dos deployments e pods que ele alcança (app=web)",
+    "las etiquetas de los deployments y pods que alcanza (app=web)"
+  ],
+  "the last build's output": [
+    "a saída do último build",
+    "la salida del último build"
+  ],
+  "the most it may hold in MB (0: no limit)": [
+    "o máximo que pode guardar em MB (0: sem limite)",
+    "lo máximo que puede guardar en MB (0: sin límite)"
+  ],
+  "the network: default, a network's name, or none": [
+    "a rede: default, o nome de uma rede, ou none",
+    "la red: default, el nombre de una red, o none"
+  ],
+  "the new name (myapp:stable)": [
+    "o novo nome (meuapp:stable)",
+    "el nuevo nombre (miapp:stable)"
+  ],
+  "the path (default /)": [
+    "o caminho (padrão /)",
+    "la ruta (predeterminado /)"
+  ],
+  "the path to try": [
+    "o caminho a testar",
+    "la ruta a probar"
+  ],
+  "the port (default: the first)": [
+    "a porta (padrão: a primeira)",
+    "el puerto (predeterminado: el primero)"
+  ],
+  "the program, replacing the image's; command then gives its arguments": [
+    "o programa, no lugar do da imagem; o comando passa a dar os argumentos",
+    "el programa, en lugar del de la imagen; el comando da entonces sus argumentos"
+  ],
+  "the registry connection to pull the image with (default: the workspace's for that registry)": [
+    "a conexão de registry para baixar a imagem (padrão: a do workspace para aquele registry)",
+    "la conexión de registry para descargar la imagen (predeterminado: la del workspace para ese registry)"
+  ],
+  "the registry connection to pull with": [
+    "a conexão de registry para baixar",
+    "la conexión de registry para descargar"
+  ],
+  "the request body": [
+    "o corpo da requisição",
+    "el cuerpo de la solicitud"
+  ],
+  "the requests that came in through it, newest first": [
+    "as requisições que entraram por ela, as mais novas primeiro",
+    "las solicitudes que entraron por ella, las más nuevas primero"
+  ],
+  "the run (default: every running one)": [
+    "a execução (padrão: todas as que estão rodando)",
+    "la ejecución (predeterminado: todas las que están corriendo)"
+  ],
+  "the run (default: the last)": [
+    "a execução (padrão: a última)",
+    "la ejecución (predeterminado: la última)"
+  ],
+  "the signal: SIGHUP, HUP or 1": [
+    "o sinal: SIGHUP, HUP ou 1",
+    "la señal: SIGHUP, HUP o 1"
+  ],
+  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
+    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
+    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
+  ],
+  "the user it runs as (1000, 1000:1000 or a name of the image)": [
+    "o usuário com que roda (1000, 1000:1000 ou um nome da imagem)",
+    "el usuario con que se ejecuta (1000, 1000:1000 o un nombre de la imagen)"
+  ],
+  "the version (default: the one before)": [
+    "a versão (padrão: a anterior)",
+    "la versión (predeterminado: la anterior)"
+  ],
+  "the workflow's name or id": [
+    "o nome ou o id do fluxo",
+    "el nombre o el id del flujo"
+  ],
+  "Time limit (s)": [
+    "Tempo máximo (s)",
+    "Tiempo máximo (s)"
+  ],
+  "Time to stop (s)": [
+    "Tempo para parar (s)",
+    "Tiempo para detenerse (s)"
+  ],
+  "Update deadline (s)": [
+    "Prazo da atualização (s)",
+    "Plazo de la actualización (s)"
+  ],
+  "Update strategy": [
+    "Estratégia de atualização",
+    "Estrategia de actualización"
+  ],
+  "User": [
+    "Usuário",
+    "Usuario"
+  ],
+  "values and files that are not secret, shared by pods as variables or files": [
+    "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
+    "valores y archivos que no son secretos, usados por los pods como variables o archivos"
+  ],
+  "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value": [
+    "valores guardados criptografados (senhas, chaves), entregues aos pods como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
+    "valores guardados cifrados (contraseñas, claves), entregados a los pods como variables o archivos; se muestran por clave, nunca por valor"
+  ],
+  "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})": [
+    "variáveis: NOME=valor, ou uma chave de um secret ou config ({secret: db, key: password})",
+    "variables: NOMBRE=valor, o una clave de un secret o config ({secret: db, key: password})"
+  ],
+  "Version": [
+    "Versão",
+    "Versión"
+  ],
+  "Volumes": [
+    "Volumes",
+    "Volúmenes"
+  ],
+  "volumes to mount: name:/path or name:/path:ro": [
+    "volumes a montar: nome:/caminho ou nome:/caminho:ro",
+    "volúmenes a montar: nombre:/ruta o nombre:/ruta:ro"
+  ],
+  "what happened to it lately": [
+    "o que aconteceu com ele recentemente",
+    "lo que le pasó últimamente"
+  ],
+  "what it holds": [
+    "o que ele contém",
+    "lo que contiene"
+  ],
+  "When a run is still going": [
+    "Se uma execução ainda está rodando",
+    "Si una ejecución sigue en curso"
+  ],
+  "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services": [
+    "para onde vai: {service, port}, {app}, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
+    "a dónde va: {service, port}, {app}, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
+  ],
+  "With what is inside": [
+    "Com o que há dentro",
+    "Con lo que contiene"
+  ],
+  "Without cache": [
+    "Sem cache",
+    "Sin caché"
+  ],
+  "Workflow": [
+    "Fluxo",
+    "Flujo"
+  ],
+  "Working folder": [
+    "Pasta de trabalho",
+    "Carpeta de trabajo"
+  ],
+  "write a file": [
+    "escrever um arquivo",
+    "escribir un archivo"
+  ],
+  "show a file (up to 256 KiB; a file that is not text comes as base64)": [
+    "mostrar um arquivo (até 256 KiB; um arquivo que não é texto vem em base64)",
+    "mostrar un archivo (hasta 256 KiB; un archivo que no es texto llega en base64)"
+  ],
+  "text or base64 (default: text when it is text)": [
+    "texto ou base64 (padrão: texto quando for texto)",
+    "texto o base64 (por defecto: texto cuando es texto)"
+  ],
+  "text (default) or base64, for a file that is not text": [
+    "texto (padrão) ou base64, para um arquivo que não é texto",
+    "texto (por defecto) o base64, para un archivo que no es texto"
+  ],
+  "Encoding": [
+    "Codificação",
+    "Codificación"
+  ]
+}

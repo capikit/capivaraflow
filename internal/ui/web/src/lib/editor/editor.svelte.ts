@@ -6,6 +6,7 @@ import { session, wsPath } from '#lib/session.svelte.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { autosave } from '#lib/autosave.svelte.js';
 import { Chat } from '#lib/assistant/chat.svelte.js';
+import type { Outcome } from '#lib/infra/kinds.js';
 import type {
 	Execution, ExecStatus, Graph, GraphNode, GraphNote, NodeRun, Workflow
 } from '#lib/types.js';
@@ -426,10 +427,31 @@ export class Editor {
 
 	// --- publishing ------------------------------------------------------------
 
+	/** What publishing changes in the infrastructure, asked before it. */
+	infraPlan = $state<Outcome[] | null>(null);
+	publishing = $state(false);
+
 	async publish() {
 		this.flushMoves();
 		await this.save();
 		if (this.unsaved) return;
+		if (this.graph.nodes.some((n) => n.type.startsWith('infra.') && n.type !== 'infra.action' && !n.disabled)) {
+			try {
+				const plan = await api.post<{ results: Outcome[] }>(this.path('/infra/plan'), {});
+				if (plan.results.some((o) => o.action !== 'unchanged')) {
+					this.infraPlan = plan.results;
+					return;
+				}
+			} catch (e) {
+				toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+				return;
+			}
+		}
+		await this.publishNow();
+	}
+
+	async publishNow() {
+		this.publishing = true;
 		try {
 			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), {});
 			if (this.wf) {
@@ -438,8 +460,11 @@ export class Editor {
 			}
 			this.publishedRevision = res.workflow.publishedRevision;
 			toast.success(t('published.toast', { n: res.version.number }));
+			this.infraPlan = null;
 		} catch (e) {
 			toast.error(e instanceof ApiError ? e.message : t('error.generic'));
+		} finally {
+			this.publishing = false;
 		}
 	}
 

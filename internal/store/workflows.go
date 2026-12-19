@@ -77,6 +77,9 @@ type WorkflowSummary struct {
 
 // CreateWorkflow inserts a workflow.
 func (s *Store) CreateWorkflow(ctx context.Context, w *domain.Workflow) error {
+	if err := domain.NoSecretValues(w.Graph); err != nil {
+		return err
+	}
 	w.ID = domain.NewID()
 	w.CreatedAt, w.UpdatedAt = now(), now()
 	if w.Graph.Nodes == nil {
@@ -135,6 +138,9 @@ func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string
 // SaveWorkflowGraph stores a new draft graph using optimistic locking on
 // revision. It returns the new revision.
 func (s *Store) SaveWorkflowGraph(ctx context.Context, id string, expectedRev int, g domain.Graph) (int, error) {
+	if err := domain.NoSecretValues(g); err != nil {
+		return 0, err
+	}
 	res, err := s.db.NewUpdate().Model((*workflowRow)(nil)).
 		Set("graph = ?", g).Set("revision = revision + 1").Set("updated_at = ?", now()).
 		Where("id = ? AND revision = ?", id, expectedRev).Exec(ctx)

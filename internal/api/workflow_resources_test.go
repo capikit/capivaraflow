@@ -47,8 +47,8 @@ func TestStepAndAppLinks(t *testing.T) {
 	wf := domain.Workflow{ID: "wf1", Name: "Daily report", Graph: domain.Graph{Nodes: []domain.Node{
 		{Name: "Save", Type: "table.insert", Params: map[string]any{"table": "orders"}},
 		{Name: "Run", Type: "job.run", Params: map[string]any{"job": "nightly"}},
-		{Name: "Keep up", Type: "service.manage", Params: map[string]any{"name": "web"}},
-		{Name: "Dynamic", Type: "service.manage", Params: map[string]any{"name": "{{ $json.svc }}"}},
+		{Name: "Keep up", Type: "infra.deployment", Params: map[string]any{"resource": "name: web\nimage: nginx:1"}},
+		{Name: "Dynamic", Type: "infra.action", Params: map[string]any{"kind": "deployment", "name": "{{ $json.svc }}", "action": "restart"}},
 		{Name: "Unknown", Type: "no.such.type", Params: map[string]any{"table": "x"}},
 	}}}
 	var l linkSet
@@ -58,7 +58,7 @@ func TestStepAndAppLinks(t *testing.T) {
 	for _, it := range l.order {
 		got[it.Kind] = it.Name + " " + strings.Join(it.Steps, ",")
 	}
-	if got["table"] != "orders Save" || got["job"] != "nightly Run" || got["application"] != "web Keep up" || len(l.order) != 3 {
+	if got["table"] != "orders Save" || got["job"] != "nightly Run" || got["deployment"] != "web Keep up" || len(l.order) != 3 {
 		t.Fatalf("%v", got)
 	}
 
@@ -88,7 +88,7 @@ func TestAssistantLinks(t *testing.T) {
 		{Role: "assistant", Parts: parts(t,
 			call("c1", "create_table", map[string]any{"name": "quotes"}),
 			call("c2", "save_app", map[string]any{"app": map[string]any{"name": "Quotes board"}}),
-			call("c3", "apply_infra", map[string]any{"yaml": "application: fetcher\nimage: alpine:3\n"}),
+			call("c3", "apply_infra", map[string]any{"yaml": "kind: deployment\nname: fetcher\nimage: alpine:3\n---\nkind: route\nname: fetcher\nhost: f.example.com\n"}),
 			call("c4", "create_table", map[string]any{"name": "failed_one"}),
 			call("c5", "apply_infra", map[string]any{"yaml": "not: [valid"}),
 			call("c6", "apply_infra", map[string]any{"yaml": "workflow: x\n"}),
@@ -104,11 +104,14 @@ func TestAssistantLinks(t *testing.T) {
 	for _, it := range l.order {
 		got = append(got, it.Kind+":"+it.Name+":"+strings.Join(it.Via, ","))
 	}
-	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant application:fetcher:assistant" {
+	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant deployment:fetcher:assistant route:fetcher:assistant" {
 		t.Fatalf("%v", got)
 	}
-	if k, n := infraKindName("job: nightly\n"); k != "job" || n != "nightly" {
-		t.Fatal(k, n)
+	if kn := infraKindNames("kind: job\nname: nightly\n"); len(kn) != 1 || kn[0] != [2]string{"job", "nightly"} {
+		t.Fatal(kn)
+	}
+	if kn := infraKindNames("kind: nothing\nname: x\n"); len(kn) != 0 {
+		t.Fatal(kn)
 	}
 }
 

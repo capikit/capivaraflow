@@ -266,6 +266,27 @@ func TestStopChecksTheJob(t *testing.T) {
 	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
 }
 
+// Without a run id, every run of the job in progress stops; with none in
+// progress there is nothing to stop.
+func TestStopEveryRun(t *testing.T) {
+	g := fakeSetup(t, true, -1)
+	j := g.job(t, domain.Job{Name: "long"})
+	ctx := context.Background()
+	if err := g.r.Stop(ctx, j.ID, ""); err == nil {
+		t.Fatal("stopped nothing without saying so")
+	}
+	for range 2 {
+		if _, err := g.r.Launch(ctx, j, "manual", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "both start", func() bool { return g.eng.started() == 2 })
+	if err := g.r.Stop(ctx, j.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "both end", func() bool { return g.r.Running(j.ID) == 0 })
+}
+
 // A run stopped by hand is not tried again, nor is one stopped while it
 // waits for its next attempt.
 func TestRetriesStopByHand(t *testing.T) {
@@ -355,6 +376,24 @@ func TestConcurrencyQueue(t *testing.T) {
 	}
 	if _, ok := evs[domain.ReasonSkipped]; !ok {
 		t.Fatalf("events: %+v", evs)
+	}
+}
+
+// Stopping the job by hand (no run named) also drops the scheduled run
+// queued behind it.
+func TestStopJobDropsQueued(t *testing.T) {
+	g := fakeSetup(t, false)
+	j := g.job(t, domain.Job{Name: "tick", Schedule: "* * * * *", Concurrency: domain.ConcurrencyQueue})
+	g.r.scheduledRun("ws", j.ID)
+	eventually(t, "the first run starts", func() bool { return g.eng.started() == 1 })
+	g.r.scheduledRun("ws", j.ID)
+	if err := g.r.Stop(context.Background(), j.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
+	time.Sleep(80 * time.Millisecond)
+	if n := g.eng.started(); n != 1 {
+		t.Fatalf("a queued run started after the stop: %d started", n)
 	}
 }
 

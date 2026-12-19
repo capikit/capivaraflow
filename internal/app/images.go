@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 
 	"capivaraflow/internal/build"
 	"capivaraflow/internal/container"
@@ -26,14 +25,11 @@ type imageBuilder struct {
 func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noCache bool, log func(string)) (infra.BuildOutcome, error) {
 	dir := ""
 	if c := def.Context; c != nil {
-		owned, err := b.store.Volumes(ctx, def.WorkspaceID)
+		res, err := b.store.InfraResource(ctx, def.WorkspaceID, "volume", c.Volume)
 		if err != nil {
-			return infra.BuildOutcome{}, err
-		}
-		if !slices.Contains(owned, c.Volume) {
 			return infra.BuildOutcome{}, fmt.Errorf("volume %s is not one of this workspace's volumes", c.Volume)
 		}
-		vol, err := b.engine.VolumeDir(c.Volume)
+		vol, err := b.engine.VolumeDir(res.Ref)
 		if err != nil {
 			return infra.BuildOutcome{}, fmt.Errorf("volume %s does not exist yet", c.Volume)
 		}

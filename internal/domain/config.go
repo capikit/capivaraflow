@@ -25,10 +25,20 @@ import (
 // Only connection names and field names are kept, so the definitions can be
 // exported, compared and audited without revealing a value.
 
-// SecretRef points at one field of a connection (a credential), by name.
+// SecretRef points at one key of a secret, or of a config when Config is
+// set, by name.
 type SecretRef struct {
-	Secret string `json:"secret"` // the connection's name
-	Key    string `json:"key"`    // the field, e.g. password
+	Secret string `json:"secret,omitempty"` // the secret's name
+	Config string `json:"config,omitempty"` // or the config's name
+	Key    string `json:"key"`              // the key, e.g. password
+}
+
+// Source is "secret/NAME" or "config/NAME".
+func (r SecretRef) Source() string {
+	if r.Config != "" {
+		return "config/" + r.Config
+	}
+	return "secret/" + r.Secret
 }
 
 // ConfigFile is a small file placed in each container before it starts:
@@ -37,6 +47,7 @@ type ConfigFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content,omitempty"`
 	Secret  string `json:"secret,omitempty"`
+	Config  string `json:"config,omitempty"`
 	Key     string `json:"key,omitempty"`
 	// Mode is the octal permission ("0644"); empty is the default: 0644
 	// for text, 0400 for a secret.
@@ -51,8 +62,15 @@ const (
 	maxConfigBytes = 1 << 20 // like a ConfigMap
 )
 
-// IsSecret reports whether the file's content comes from a connection.
+// IsSecret reports whether the file's content comes from a secret.
 func (f ConfigFile) IsSecret() bool { return f.Secret != "" }
+
+// Ref is the key the file's content comes from (Secret and Config empty
+// when it has its own content).
+func (f ConfigFile) Ref() SecretRef { return SecretRef{Secret: f.Secret, Config: f.Config, Key: f.Key} }
+
+// FromKey reports whether the content comes from a secret or config.
+func (f ConfigFile) FromKey() bool { return f.Secret != "" || f.Config != "" }
 
 // FileMode is the file's permission bits.
 func (f ConfigFile) FileMode() uint32 {
@@ -72,14 +90,14 @@ func (f ConfigFile) FileMode() uint32 {
 func normalizeConfig(env map[string]string, secretEnv map[string]SecretRef, files []ConfigFile) error {
 	for name, ref := range secretEnv {
 		if !validEnvName(name) {
-			return Invalid("secretEnv", fmt.Sprintf("%q is not a valid variable name", name))
+			return Invalid("env", fmt.Sprintf("%q is not a valid variable name", name))
 		}
 		if _, ok := env[name]; ok {
-			return Invalid("secretEnv", fmt.Sprintf("%s has a value and also comes from a connection; keep one", name))
+			return Invalid("env", fmt.Sprintf("%s has a value and also comes from a secret or config; keep one", name))
 		}
-		ref.Secret, ref.Key = strings.TrimSpace(ref.Secret), strings.TrimSpace(ref.Key)
-		if ref.Secret == "" || ref.Key == "" {
-			return Invalid("secretEnv", fmt.Sprintf("%s needs a connection and the name of its field", name))
+		ref.Secret, ref.Config, ref.Key = strings.TrimSpace(ref.Secret), strings.TrimSpace(ref.Config), strings.TrimSpace(ref.Key)
+		if (ref.Secret == "") == (ref.Config == "") || ref.Key == "" {
+			return Invalid("env", fmt.Sprintf("%s needs a secret or a config, and a key", name))
 		}
 		secretEnv[name] = ref
 	}
@@ -90,13 +108,13 @@ func normalizeConfig(env map[string]string, secretEnv map[string]SecretRef, file
 	size := 0
 	for i := range files {
 		f := &files[i]
-		f.Secret, f.Key, f.Path = strings.TrimSpace(f.Secret), strings.TrimSpace(f.Key), strings.TrimSpace(f.Path)
-		if f.Secret != "" || f.Key != "" {
-			if f.Secret == "" || f.Key == "" {
-				return Invalid("files", f.Path+": a secret file needs a connection and the name of its field")
+		f.Secret, f.Config, f.Key, f.Path = strings.TrimSpace(f.Secret), strings.TrimSpace(f.Config), strings.TrimSpace(f.Key), strings.TrimSpace(f.Path)
+		if f.Secret != "" || f.Config != "" || f.Key != "" {
+			if (f.Secret == "") == (f.Config == "") || f.Key == "" {
+				return Invalid("files", f.Path+": a file from a key needs a secret or a config, and the key")
 			}
 			if f.Content != "" {
-				return Invalid("files", f.Path+": give either the text or a connection, not both")
+				return Invalid("files", f.Path+": give either the text or a key, not both")
 			}
 			// A bare name is a secret under /run/secrets, as Docker places them.
 			if f.Path != "" && !strings.Contains(f.Path, "/") {
@@ -139,15 +157,16 @@ func validEnvName(s string) bool {
 	return s != "" && !strings.ContainsAny(s, "= \t\n\x00")
 }
 
-// secretNames lists the connections a definition reads, sorted, once each.
+// secretNames lists the secrets and configs a definition reads
+// ("secret/db", "config/web"), sorted, once each.
 func secretNames(secretEnv map[string]SecretRef, files []ConfigFile) []string {
 	set := map[string]bool{}
 	for _, r := range secretEnv {
-		set[r.Secret] = true
+		set[r.Source()] = true
 	}
 	for _, f := range files {
-		if f.IsSecret() {
-			set[f.Secret] = true
+		if f.FromKey() {
+			set[f.Ref().Source()] = true
 		}
 	}
 	out := make([]string, 0, len(set))
@@ -169,9 +188,9 @@ func configKey(secretEnv map[string]SecretRef, files []ConfigFile) string {
 	return string(b)
 }
 
-// ConfigDigest fingerprints a definition's variables from connections, its
-// files and the versions of the connections they read (versions holds an
-// opaque version per connection name, never a value). It is empty without
+// ConfigDigest fingerprints a definition's variables from secrets and
+// configs, its files and the versions of what they read (versions holds an
+// opaque version per "secret/NAME" or "config/NAME", never a value). It is empty without
 // configuration, so definitions without any keep their containers.
 func ConfigDigest(secretEnv map[string]SecretRef, files []ConfigFile, versions map[string]string) string {
 	key := configKey(secretEnv, files)
@@ -195,19 +214,19 @@ func WithConfig(specHash, digest string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// Secrets lists the connections the application reads.
+// Secrets lists the secrets and configs the application reads
+// ("secret/db", "config/web").
 func (s Service) Secrets() []string { return secretNames(s.SecretEnv, s.Files) }
 
-// Secrets lists the connections the job reads.
+// Secrets lists the secrets and configs the job reads.
 func (j Job) Secrets() []string { return secretNames(j.SecretEnv, j.Files) }
 
-// Connections lists every connection the application depends on: those
-// its containers read and its registry login. A connection in use cannot
-// be deleted.
-func (s Service) Connections() []string { return withRegistry(s.Secrets(), s.Registry) }
+// Connections lists the connections the application depends on: its
+// registry login. A connection in use cannot be deleted.
+func (s Service) Connections() []string { return withRegistry(nil, s.Registry) }
 
-// Connections lists every connection the job depends on, as for applications.
-func (j Job) Connections() []string { return withRegistry(j.Secrets(), j.Registry) }
+// Connections lists the connections the job depends on, as for applications.
+func (j Job) Connections() []string { return withRegistry(nil, j.Registry) }
 
 func withRegistry(names []string, registry string) []string {
 	if registry == "" || slices.Contains(names, registry) {

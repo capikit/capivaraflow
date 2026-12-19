@@ -10,6 +10,7 @@ package orchestrator
 // failed new ones are retired as outdated.
 
 import (
+	"capivaraflow/internal/container"
 	"context"
 	"fmt"
 	"time"
@@ -59,7 +60,15 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 	ro := &st.rollout
 	if ro.revision != svc.Revision {
 		restarts := st.restarts
+		// A revision still rolling out when a newer one came never
+		// finishes: it says so instead of "progressing" forever.
+		prev, prevState := ro.revision, ro.state
 		o.mu.Unlock()
+		if prev != 0 && prevState == domain.RolloutProgressing {
+			if err := rs.SetRevisionState(ctx, svc.ID, prev, domain.RolloutReplaced, ""); err != nil {
+				o.log.Warn("orchestrator: revision state", "service", svc.Name, "error", err)
+			}
+		}
 		rev, err := rs.ServiceRevision(ctx, svc.ID, svc.Revision)
 		o.mu.Lock()
 		*ro = rollout{revision: svc.Revision, state: domain.RolloutProgressing, progressAt: time.Now(), restarts0: restarts}
@@ -74,13 +83,16 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 	if svc.Stopped {
 		desired = 0
 	}
-	ready, outdated := 0, 0
+	ready, outdated, paused := 0, 0, 0
 	for _, r := range st.replicas {
 		switch {
 		case !r.Current:
 			outdated++
 		case r.Ready:
 			ready++
+		}
+		if r.Current && r.State == container.StatePaused {
+			paused++
 		}
 	}
 	crashes := st.restarts - ro.restarts0
@@ -94,6 +106,10 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 		ro.state, save = domain.RolloutComplete, true
 	case ro.state == domain.RolloutFailed:
 		// Failed already: stays so until its replicas are ready.
+	case paused > 0:
+		// Someone paused it: the deadline waits until it is resumed, so
+		// a pause does not fail the rollout or roll it back.
+		ro.progressAt = time.Now()
 	case observed && ready > ro.bestReady:
 		ro.bestReady, ro.progressAt = ready, time.Now()
 	case crashes >= CrashLoopRestarts:

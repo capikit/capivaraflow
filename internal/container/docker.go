@@ -1,11 +1,13 @@
 package container
 
 import (
+	"capivaraflow/internal/container/signals"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +57,21 @@ func dockerDenied(err error) bool {
 func (d Docker) spec(s Spec) docker.ContainerSpec {
 	ds := docker.ContainerSpec{Name: s.Name, Image: s.Image, Cmd: s.Cmd, Entrypoint: s.Entrypoint, Env: s.Env,
 		Labels: s.Labels, WorkingDir: s.WorkDir, User: s.User, MemoryMB: s.MemoryMB, CPUs: s.CPUs, AutoRemove: s.AutoRemove,
-		StopSignal: s.StopSignal, StopTimeout: s.StopTimeout}
+		StopSignal: s.StopSignal, StopTimeout: s.StopTimeout, ReadOnly: s.ReadOnly, DNS: s.DNS}
+	for _, t := range s.Tmpfs {
+		if ds.Tmpfs == nil {
+			ds.Tmpfs = map[string]int64{}
+		}
+		mb := t.SizeMB
+		if mb <= 0 {
+			mb = TmpfsDefaultMB
+		}
+		ds.Tmpfs[t.Target] = mb
+	}
+	for name, addr := range s.Hosts {
+		ds.ExtraHosts = append(ds.ExtraHosts, name+":"+addr)
+	}
+	sort.Strings(ds.ExtraHosts)
 	switch s.Network {
 	case NetworkNone, "":
 		ds.NetworkNone = len(s.Ports) == 0
@@ -87,6 +103,9 @@ func (d Docker) ensureNetwork(ctx context.Context, s Spec) error {
 }
 
 func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
+	if len(s.Helpers) > 0 {
+		return Info{}, ErrNoHelpers
+	}
 	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
 		return Info{}, err
 	}
@@ -111,6 +130,9 @@ func (d Docker) Run(ctx context.Context, s Spec) (Info, error) {
 }
 
 func (d Docker) RunOnce(ctx context.Context, s Spec) (Result, error) {
+	if len(s.Helpers) > 0 {
+		return Result{}, ErrNoHelpers
+	}
 	if err := d.EnsureImage(ctx, s.Image, Auth{}, false, nil); err != nil {
 		return Result{}, err
 	}
@@ -286,4 +308,24 @@ func (d Docker) Usage(ctx context.Context, ids []string) ([]Usage, error) {
 		}
 		return rawUsage{cpuUsec: st.CPUNanos / 1000, memory: st.Memory}, true
 	}), nil
+}
+
+var _ Controller = Docker{}
+
+func (d Docker) Signal(ctx context.Context, id, sig string) error {
+	s, err := signals.Parse(sig)
+	if err != nil {
+		return err
+	}
+	return wrap(d.C.KillContainer(ctx, id, signals.Name(s)))
+}
+
+func (d Docker) Pause(ctx context.Context, id string) error { return wrap(d.C.PauseContainer(ctx, id)) }
+
+func (d Docker) Resume(ctx context.Context, id string) error {
+	return wrap(d.C.UnpauseContainer(ctx, id))
+}
+
+func (d Docker) SetLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error {
+	return wrap(d.C.UpdateLimits(ctx, id, memoryMB, cpus))
 }

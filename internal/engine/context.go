@@ -276,8 +276,8 @@ func (c *nodeContext) Containers() (container.Engine, error) {
 	return c.eng.opts.Containers, nil
 }
 
-func (c *nodeContext) ClaimVolumes(names []string) error {
-	return c.eng.store.ClaimVolumes(c.ctx, c.ex.WorkspaceID, names)
+func (c *nodeContext) Volumes(names []string) (map[string]string, error) {
+	return c.eng.store.EnsureVolumes(c.ctx, c.ex.WorkspaceID, names)
 }
 
 func (c *nodeContext) Images() (nodes.Images, error) {
@@ -285,6 +285,13 @@ func (c *nodeContext) Images() (nodes.Images, error) {
 		return nil, errors.New("building images needs containers, which are unavailable on this server (see the server log)")
 	}
 	return c.eng.opts.Images, nil
+}
+
+func (c *nodeContext) Infra() (nodes.Infra, error) {
+	if c.eng.opts.Infra == nil {
+		return nil, errors.New("infrastructure is unavailable on this server")
+	}
+	return c.eng.opts.Infra, nil
 }
 
 func (c *nodeContext) Services() (nodes.Services, error) {

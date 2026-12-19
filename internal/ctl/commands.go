@@ -20,6 +20,7 @@ import (
 	"golang.org/x/term"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 	"capivaraflow/internal/nodes"
 )
@@ -348,6 +349,10 @@ func listCmd() *cobra.Command {
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"workflows", "executions", "projects", "connections", "tables", "apps", "applications", "routes", "jobs", "types"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Infrastructure has its own commands now.
+			if name, ok := map[string]string{"application": "deployment", "route": "route", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
+				return fmt.Errorf("use: capi %s list", name)
+			}
 			c, err := connect()
 			if err != nil {
 				return err
@@ -404,70 +409,6 @@ func listCmd() *cobra.Command {
 					t.head("ID", "WORKFLOW", "STATUS", "STARTED BY", "WHEN", "TOOK")
 					for _, e := range list {
 						t.row(e.ID, e.WorkflowName, e.Status, e.Mode, ago(e.CreatedAt), took(e.StartedAt, e.FinishedAt))
-					}
-				})
-			case "application":
-				var list []struct {
-					domain.Service
-					Status domain.ServiceStatus `json:"status"`
-				}
-				if err := c.Do(ctx, "GET", c.ws("/services"), nil, &list); err != nil {
-					return err
-				}
-				return render(output, list, func(t *table) {
-					t.head("NAME", "IMAGE", "READY", "RESTARTS", "UPDATED")
-					for _, s := range list {
-						ready := fmt.Sprintf("%d/%d", s.Status.Ready, s.Status.Desired)
-						if s.Stopped {
-							ready = "stopped"
-						}
-						t.row(s.Name, s.Image, ready, fmt.Sprint(s.Status.Restarts), ago(s.UpdatedAt))
-					}
-				})
-			case "route":
-				var list []domain.RouteView
-				if err := c.Do(ctx, "GET", c.ws("/routes"), nil, &list); err != nil {
-					return err
-				}
-				return render(output, list, func(t *table) {
-					t.head("NAME", "ADDRESS", "TO", "HTTPS")
-					for _, r := range list {
-						to := fmt.Sprintf("%s:%d", r.Service, r.Port)
-						if r.App != "" {
-							to = "app " + r.App
-						}
-						host := r.Host
-						if host == "" {
-							host = "*"
-						}
-						t.row(r.Name, host+r.Path, to, httpsState(r.TLSStatus))
-					}
-				})
-			case "job":
-				var list []struct {
-					domain.Job
-					Running int            `json:"running"`
-					LastRun *domain.JobRun `json:"lastRun"`
-				}
-				if err := c.Do(ctx, "GET", c.ws("/jobs"), nil, &list); err != nil {
-					return err
-				}
-				return render(output, list, func(t *table) {
-					t.head("NAME", "IMAGE", "SCHEDULE", "LAST RUN", "WHEN")
-					for _, j := range list {
-						last, when := "-", "-"
-						if j.Running > 0 {
-							last = "running"
-						} else if j.LastRun != nil {
-							last, when = j.LastRun.Status, ago(j.LastRun.StartedAt)
-						}
-						sched := j.Schedule
-						if sched == "" {
-							sched = "-"
-						} else if j.Paused {
-							sched += " (paused)"
-						}
-						t.row(j.Name, j.Image, sched, last, when)
 					}
 				})
 			case "app":
@@ -1121,7 +1062,7 @@ func exportCmd() *cobra.Command {
 	var out, kind string
 	var asApp bool
 	cmd := &cobra.Command{
-		Use:   "export WORKFLOW | export --kind app|table|application|route|job NAME",
+		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
@@ -1129,8 +1070,14 @@ See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
   capi export --kind table quotes -o quotes.yaml
-  capi export --kind application web -o web.yaml`,
-		Args: cobra.ExactArgs(1),
+  capi export --kind deployment api -o api.yaml
+  capi export --kind infra -o infra.yaml      # every infrastructure resource`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if k, _ := cmd.Flags().GetString("kind"); (k == "infra" || resource.KindOf(k) != nil) && len(args) == 0 {
+				return nil
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -1145,7 +1092,14 @@ See the format with: capi explain workflow`,
 					return err
 				}
 			} else if kind != "" && kind != "app" && kind != "workflow" {
-				if data, err = exportInfra(cmd.Context(), c, kind, args[0]); err != nil {
+				name := ""
+				if len(args) == 1 {
+					name = args[0]
+				}
+				if kind == "infra" {
+					kind = ""
+				}
+				if data, err = exportInfra(cmd.Context(), c, kind, name); err != nil {
 					return err
 				}
 			} else if kind == "app" {
@@ -1187,11 +1141,11 @@ See the format with: capi explain workflow`,
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
 	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
-	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, application, route or job")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (deployment, route…) or infra (all of it)")
 	return cmd
 }
 
-// exportInfra prints an application, route or job as a file.
+// exportInfra prints infrastructure resources (of a kind, or one) as a file.
 func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, error) {
 	var data []byte
 	q := url.Values{"kind": {kind}, "name": {name}}
@@ -1241,14 +1195,20 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
 	case "table":
 		return applyTable(ctx, c, data, dryRun)
-	case "application", "route", "job", "image":
+	case "infra":
 		var res struct {
-			Message string `json:"message"`
+			Results []outcome `json:"results"`
 		}
-		if err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res); err != nil {
-			return "", err
+		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res)
+		var ae *APIError
+		if errors.As(err, &ae) && len(ae.Body) > 0 {
+			_ = json.Unmarshal(ae.Body, &res)
 		}
-		return res.Message, nil
+		var lines []string
+		for _, o := range res.Results {
+			lines = append(lines, o.line())
+		}
+		return strings.Join(lines, "; "), err
 	}
 	return "", fmt.Errorf("unknown kind %q", kind)
 }
@@ -1281,11 +1241,15 @@ makes it an error too, so a pipeline stops on a typo.
 
 A file that starts with app: creates or replaces the app with that slug; one
 that starts with table: creates the table or adds the columns it lacks (it
-never removes columns or rows). See: capi explain app|table`,
+never removes columns or rows). Documents with kind: (deployment, route,
+secret…) create or update infrastructure; fields they leave out keep their
+value, and capi diff -f shows what would change. See: capi explain
+app|table|infrastructure`,
 		Example: `  capi apply -f daily-report.yaml
   capi apply -f workflows/*.yaml --publish
   capi apply -f daily-report.yaml --dry-run      # only check it
   capi apply -f workflows/*.yaml --strict        # warnings are errors (CI)
+  capi apply -f api.yaml                         # kind: deployment, route…
   cat daily-report.yaml | capi apply -f -`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -1324,7 +1288,7 @@ never removes columns or rows). See: capi explain app|table`,
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow file (repeat for several; - for standard input)")
+	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the file; change nothing")
 	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
@@ -1333,12 +1297,15 @@ never removes columns or rows). See: capi explain app|table`,
 
 func deleteCmd() *cobra.Command {
 	var yes bool
+	var resources string
 	cmd := &cobra.Command{
 		Use:   "delete workflow NAME",
 		Short: "Delete a workflow",
-		Long:  "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given.",
+		Long: "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given. " +
+			"A workflow that manages infrastructure asks what to do with it: keep it (with no owner) or delete it (--resources keep|delete); volumes and secrets are always kept.",
 		Example: `  capi workflows delete "Old import"
-  capi workflows delete 0193a7c2-... --yes`,
+  capi workflows delete 0193a7c2-... --yes
+  capi workflows delete "Shop" --yes --resources keep`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSuffix(args[0], "s") != "workflow" {
@@ -1362,7 +1329,15 @@ func deleteCmd() *cobra.Command {
 					return errors.New("nothing was deleted")
 				}
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/workflows/"+wf.ID), nil, nil); err != nil {
+			choice, err := c.resourcesChoice(cmd.Context(), wf, resources)
+			if err != nil {
+				return err
+			}
+			path := c.ws("/workflows/" + wf.ID)
+			if choice != "" {
+				path += "?resources=" + choice
+			}
+			if err := c.Do(cmd.Context(), "DELETE", path, nil, nil); err != nil {
 				return err
 			}
 			fmt.Printf("Deleted workflow %q.\n", wf.Name)
@@ -1370,23 +1345,56 @@ func deleteCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	cmd.Flags().StringVar(&resources, "resources", "", "what to do with the infrastructure it manages: keep or delete (volumes and secrets are always kept)")
 	return cmd
+}
+
+// resourcesChoice asks what to do with the infrastructure a workflow that
+// is being deleted manages ("" when it manages none).
+func (c *Client) resourcesChoice(ctx context.Context, wf workflowSummary, given string) (string, error) {
+	if given != "" && given != "keep" && given != "delete" {
+		return "", errors.New("--resources is keep or delete")
+	}
+	var held []resource.Object
+	if err := c.Do(ctx, "GET", c.ws("/workflows/"+wf.ID+"/infra"), nil, &held); err != nil || len(held) == 0 {
+		return given, nil
+	}
+	if given != "" {
+		return given, nil
+	}
+	var names []string
+	for _, o := range held {
+		names = append(names, o.Kind+"/"+o.Name)
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return "", fmt.Errorf("%q manages %s: add --resources keep or --resources delete", wf.Name, strings.Join(names, ", "))
+	}
+	fmt.Fprintf(os.Stderr, "%q manages %s.\nKeep them (with no owner) or delete them? Volumes and secrets are kept either way. [keep/delete]: ", wf.Name, strings.Join(names, ", "))
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	switch strings.TrimSpace(strings.ToLower(line)) {
+	case "keep":
+		return "keep", nil
+	case "delete":
+		return "delete", nil
+	}
+	return "", errors.New("nothing was deleted")
 }
 
 // --- explain ----------------------------------------------------------------
 
 func explainCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "explain workflow | app | table | application | route | job | types | TYPE",
+		Use:   "explain workflow | app | table | infrastructure | KIND | types | TYPE",
 		Short: "Explain the file formats and the step types",
 		Long: `Quick reference without leaving the terminal:
 
-  capi explain workflow       the YAML format, field by field
-  capi explain app            app files and every block
-  capi explain table          table files
-  capi explain application    application, route and job files
-  capi explain types          every step type, by category
-  capi explain http.request   one type: its settings and an example`,
+  capi explain workflow         the YAML format, field by field
+  capi explain app              app files and every block
+  capi explain table            table files
+  capi explain infrastructure   infrastructure files: every kind, its fields and actions
+  capi explain deployment       one kind (pod, deployment, service, route, job, volume…)
+  capi explain types            every step type, by category
+  capi explain http.request     one type: its settings and an example`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if args[0] == "workflow" || args[0] == "workflows" || args[0] == "file" {
@@ -1400,8 +1408,12 @@ func explainCmd() *cobra.Command {
 			case "table", "tables":
 				fmt.Print(manifest.TableReference)
 				return nil
-			case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
-				fmt.Print(manifest.InfraReference)
+			case "infra", "infrastructure":
+				fmt.Print(resource.Reference())
+				return nil
+			}
+			if k := resource.KindOf(args[0]); k != nil {
+				fmt.Print(resource.KindReference(*k))
 				return nil
 			}
 			c, err := connect()

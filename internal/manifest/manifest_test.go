@@ -1,7 +1,6 @@
 package manifest
 
 import (
-	"bytes"
 	"fmt"
 	"reflect"
 	"strings"
@@ -309,103 +308,6 @@ func TestTableFile(t *testing.T) {
 	tb, err := ParseTable(src)
 	if err != nil || tb.Table != "quotes" || len(tb.Columns) != 1 {
 		t.Fatalf("%+v %v", tb, err)
-	}
-}
-
-func TestInfraFiles(t *testing.T) {
-	app := []byte("application: web\nimage: nginx:1\nreplicas: 2\nports:\n  - target: 80\n  - target: 81\n    port: 8081\nhealth: { path: /health }\nvolumes: [{ source: data, target: /data }]\n")
-	if k, _ := Kind(app); k != "application" {
-		t.Fatalf("kind %q", k)
-	}
-	s, err := ParseApplication(app)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.Replicas != 2 || len(s.Ports) != 1 || s.Ports[0].Port != 8081 || s.Health.Readiness.Port != 80 || s.Health.Readiness.Path != "/health" {
-		t.Fatalf("parsed %+v", s)
-	}
-	out, err := ExportApplication(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := ParseApplication(out)
-	if err != nil || !again.SameDesired(s) {
-		t.Fatalf("round trip:\n%s\n%+v %v", out, again, err)
-	}
-	if _, err := ParseApplication([]byte("application: web\nimage: x\nreplica: 2\n")); err == nil {
-		t.Fatal("an unknown key should fail")
-	}
-
-	r, err := ParseRoute([]byte("route: shop\nhost: Shop.Example.com\nto: { application: web, port: 80 }\n"))
-	if err != nil || r.Host != "shop.example.com" || r.Service != "web" || r.Path != "/" {
-		t.Fatalf("route %+v %v", r, err)
-	}
-	if _, err := ParseRoute([]byte("route: shop\npath: /api\nto: { app: x }\n")); err == nil {
-		t.Fatal("a route on capivaraflow's own path should fail")
-	}
-	if r.TLS != "auto" {
-		t.Fatalf("a route with a host defaults to tls auto: %q", r.TLS)
-	}
-	if out, _ := ExportRoute(r); bytes.Contains(out, []byte("tls:")) {
-		t.Fatalf("the default tls is left out:\n%s", out)
-	}
-	off, err := ParseRoute([]byte("route: shop\nhost: shop.example.com\ntls: off\nto: { application: web, port: 80 }\n"))
-	if err != nil || off.TLS != "off" {
-		t.Fatalf("tls off: %+v %v", off, err)
-	}
-	if out, _ := ExportRoute(off); !bytes.Contains(out, []byte("tls: \"off\"")) && !bytes.Contains(out, []byte("tls: off")) {
-		t.Fatalf("tls off must round-trip:\n%s", out)
-	} else if again, err := ParseRoute(out); err != nil || again.TLS != "off" {
-		t.Fatalf("round trip: %+v %v\n%s", again, err, out)
-	}
-	if _, err := ParseRoute([]byte("route: shop\nhost: shop.example.com\ntls: maybe\nto: { application: web, port: 80 }\n")); err == nil {
-		t.Fatal("an unknown tls mode should fail")
-	}
-
-	j, err := ParseJob([]byte("job: render\nimage: alpine\nschedule: \"*/5 * * * *\"\n"))
-	if err != nil || j.TimeoutSec != 3600 || j.Network != "private" {
-		t.Fatalf("job %+v %v", j, err)
-	}
-	if out, _ := ExportJob(j); !bytes.Contains(out, []byte("job: render")) {
-		t.Fatalf("export: %s", out)
-	}
-}
-
-func TestImageFile(t *testing.T) {
-	src := []byte(`image: video-tools
-recipe:
-  from: python:3.12-slim
-  packages: [ffmpeg]
-  pip: [soundfile]
-  cmd: [python3, app.py]
-context: { volume: sources, path: video }
-`)
-	if k, _ := Kind(src); k != "image" {
-		t.Fatalf("kind %q", k)
-	}
-	if k, _ := Kind([]byte("job: x\nimage: alpine\n")); k != "job" {
-		t.Fatalf("a job file is a %q", k)
-	}
-	b, err := ParseImage(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Tag() != "local/video-tools:latest" || b.Context.Volume != "sources" || !strings.Contains(b.Recipe, "ffmpeg") {
-		t.Fatalf("%+v", b)
-	}
-	out, err := ExportImage(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := ParseImage(out)
-	if err != nil || again.DefinitionHash() != b.DefinitionHash() {
-		t.Fatalf("round trip:\n%s\n%v", out, err)
-	}
-	if _, err := ParseImage([]byte("image: x\nrecipe:\n  from: alpine\n  packages: [\"curl; rm -rf /\"]\n")); err == nil {
-		t.Fatal("a package name with a shell command was accepted")
-	}
-	if _, err := ParseImage([]byte("image: x\n")); err == nil {
-		t.Fatal("an image without recipe or Dockerfile was accepted")
 	}
 }
 

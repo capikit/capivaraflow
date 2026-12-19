@@ -42,12 +42,15 @@ func Kind(data []byte) (string, error) {
 	if err := yaml.Unmarshal(data, &top); err != nil {
 		return "", fmt.Errorf("not valid YAML: %w", err)
 	}
-	for _, k := range []string{"workflow", "app", "table", "application", "route", "job", "image"} {
+	if _, ok := top["kind"].(string); ok {
+		return "infra", nil
+	}
+	for _, k := range []string{"workflow", "app", "table"} {
 		if _, ok := top[k]; ok {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("the file must start with workflow:, app:, table:, application:, route:, job: or image:")
+	return "", fmt.Errorf("the file must start with workflow:, app:, table: or (infrastructure) kind:")
 }
 
 // App is an app file.

@@ -6,14 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 
 	"github.com/coder/websocket"
-	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
@@ -21,12 +19,12 @@ import (
 // one: keys go as they are typed (Ctrl-C included, it reaches what runs
 // there), the window's size follows, and the remote command's exit code
 // comes back. No cmd: a shell.
-func (c *Client) terminal(ctx context.Context, name string, cmd []string, user string) (int, error) {
+func (c *Client) terminal(ctx context.Context, path string, cmd []string, user string) (int, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	hc := *c.http
 	hc.Timeout = 0
-	addr := "ws" + strings.TrimPrefix(c.Server, "http") + "/api/v1" + c.ws("/containers/"+url.PathEscape(name)+"/shell")
+	addr := "ws" + strings.TrimPrefix(c.Server, "http") + "/api/v1" + c.ws(path)
 	conn, resp, err := websocket.Dial(ctx, addr, &websocket.DialOptions{HTTPClient: &hc,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.Token}, "User-Agent": {"capivaraflow-ctl"}}})
 	if err != nil {
@@ -112,57 +110,4 @@ func (c *Client) terminal(ctx context.Context, name string, cmd []string, user s
 			return -1, errors.New(m.Message)
 		}
 	}
-}
-
-// appShellCmd opens a terminal in a running copy of an application.
-func appShellCmd() *cobra.Command {
-	var user, copyName string
-	cmd := &cobra.Command{
-		Use:     "shell NAME [-- COMMAND [ARGS...]]",
-		Aliases: []string{"sh", "terminal"},
-		Short:   "Open a terminal in a running copy of an application",
-		Long: `Opens a terminal inside one of the application's running containers: bash
-where the image has it, else sh, or the command after "--". Keys go as they
-are typed and the command's exit code comes back. It needs a role that may
-change the workspace, is recorded in the audit log, and closes after 30
-minutes with nothing typed. With several copies, the first running one is
-used; --copy picks another (names: capi infra apps status NAME).`,
-		Example: `  capi infra apps shell web
-  capi infra apps shell db -u postgres -- psql
-  capi infra apps shell web --copy web-1a2b`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			target := copyName
-			if target == "" {
-				svc, err := c.service(cmd.Context(), args[0])
-				if err != nil {
-					return err
-				}
-				for _, r := range svc.Status.Replicas {
-					if r.State == "running" {
-						target = r.Name
-						break
-					}
-				}
-				if target == "" {
-					return fmt.Errorf("application %q has no running copy", args[0])
-				}
-			}
-			code, err := c.terminal(cmd.Context(), target, args[1:], user)
-			if err != nil {
-				return err
-			}
-			if code != 0 {
-				os.Exit(code)
-			}
-			return nil
-		},
-	}
-	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as (default: the container's; root, a name or uid[:gid])")
-	cmd.Flags().StringVar(&copyName, "copy", "", "the container to enter, when the application has several copies")
-	return cmd
 }

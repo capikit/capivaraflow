@@ -639,14 +639,6 @@
     "Cria, verifica ou lê JSON Web Tokens assinados com um segredo compartilhado (HS256, HS384, HS512).",
     "Crea, verifica o lee JSON Web Tokens firmados con un secreto compartido (HS256, HS384, HS512)."
   ],
-  "Creates, lists or removes networks that connect containers, and attaches containers to them.": [
-    "Cria, lista ou remove redes que conectam contêineres, e liga contêineres a elas.",
-    "Crea, lista o elimina redes que conectan contenedores, y une contenedores a ellas."
-  ],
-  "Creates, lists or removes volumes: storage that survives when containers are recreated.": [
-    "Cria, lista ou remove volumes: armazenamento que continua quando os contêineres são recriados.",
-    "Crea, lista o elimina volúmenes: almacenamiento que se conserva cuando se recrean los contenedores."
-  ],
   "Cron expression": [
     "Expressão cron",
     "Expresión cron"
@@ -739,26 +731,6 @@
     "Não falhar em 4xx/5xx",
     "No fallar con 4xx/5xx"
   ],
-  "Docker command": [
-    "Comando Docker",
-    "Comando Docker"
-  ],
-  "Docker container": [
-    "Contêiner Docker",
-    "Contenedor Docker"
-  ],
-  "Docker image": [
-    "Imagem Docker",
-    "Imagen Docker"
-  ],
-  "Docker network": [
-    "Rede Docker",
-    "Red Docker"
-  ],
-  "Docker volume": [
-    "Volume Docker",
-    "Volumen Docker"
-  ],
   "Does not start with the host": [
     "Não inicia com o servidor",
     "No se inicia con el servidor"
@@ -790,10 +762,6 @@
   "Downloads, lists and removes the images capivaraflow's containers run from.": [
     "Baixa, lista e remove as imagens usadas pelos contêineres do capivaraflow.",
     "Descarga, lista y elimina las imágenes que usan los contenedores de capivaraflow."
-  ],
-  "Downloads, lists or removes container images on this server.": [
-    "Baixa, lista ou remove imagens de contêiner neste servidor.",
-    "Descarga, lista o elimina imágenes de contenedor en este servidor."
   ],
   "E-mail": [
     "E-mail",
@@ -2371,10 +2339,6 @@
     "Executa SQL no seu banco PostgreSQL e devolve as linhas.",
     "Ejecuta SQL en tu base de datos PostgreSQL y devuelve las filas."
   ],
-  "Runs a command inside a running container and returns its output.": [
-    "Executa um comando dentro de um contêiner em execução e devolve a saída.",
-    "Ejecuta un comando dentro de un contenedor en marcha y devuelve su salida."
-  ],
   "Runs a shell command on a remote host over SSH.": [
     "Executa um comando de shell em um host remoto via SSH.",
     "Ejecuta un comando de shell en un host remoto por SSH."
@@ -2382,10 +2346,6 @@
   "Runs and manages capivaraflow's own containers on this server, no Docker needed: run (create or update), start, stop, restart, remove, logs, list.": [
     "Executa e gerencia os contêineres do próprio capivaraflow neste servidor, sem precisar de Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
     "Ejecuta y gestiona los contenedores propios de capivaraflow en este servidor, sin necesitar Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
-  ],
-  "Runs and manages containers on a Docker daemon: run (create or update), start, stop, restart, remove, logs, list.": [
-    "Executa e gerencia contêineres em um daemon Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
-    "Ejecuta y gestiona contenedores en un daemon Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
   ],
   "Runs another workflow of this workspace and continues with the items it returns.": [
     "Executa outro fluxo deste workspace e continua com os itens que ele devolver.",
@@ -3798,5 +3758,137 @@
   "Off: the operation runs once per input item (8 items, 8 starts). On: it runs once, with the first item's values, and gives one item.": [
     "Desligado: a operação roda uma vez por item de entrada (8 itens, 8 inícios). Ligado: roda uma vez, com os valores do primeiro item, e gera um item.",
     "Apagado: la operación se ejecuta una vez por elemento de entrada (8 elementos, 8 inicios). Encendido: se ejecuta una vez, con los valores del primer elemento, y da un elemento."
+  ],
+  "a container run to the end: when asked, on a schedule or from a workflow": [
+    "um contêiner executado até o fim: quando pedido, em uma agenda ou por um fluxo",
+    "un contenedor ejecutado hasta el final: cuando se pide, en un horario o desde un flujo"
+  ],
+  "a folder that outlives the pods that use it": [
+    "uma pasta que dura mais que os pods que a usam",
+    "una carpeta que dura más que los pods que la usan"
+  ],
+  "a private network: pods on it reach each other by name and the internet; default always exists": [
+    "uma rede privada: os pods nela se acham pelo nome e chegam à internet; a default sempre existe",
+    "una red privada: los pods en ella se encuentran por nombre y llegan a internet; default siempre existe"
+  ],
+  "Action": [
+    "Ação",
+    "Acción"
+  ],
+  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
+    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
+    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
+  ],
+  "Build": [
+    "Build",
+    "Build"
+  ],
+  "Config": [
+    "Config",
+    "Config"
+  ],
+  "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name": [
+    "cópias de um pod mantidas no ar e trocadas aos poucos a cada mudança; vem com um service de mesmo nome",
+    "copias de un pod mantenidas en marcha y reemplazadas de a poco en cada cambio; viene con un service del mismo nombre"
+  ],
+  "Creates, lists or removes networks of a Docker host, and attaches its containers to them.": [
+    "Cria, lista ou remove redes de um Docker host e conecta os contêineres dele a elas.",
+    "Crea, lista o elimina redes de un Docker host y conecta sus contenedores a ellas."
+  ],
+  "Creates, lists or removes volumes of a Docker host: storage that survives when its containers are recreated.": [
+    "Cria, lista ou remove volumes de um Docker host: armazenamento que sobrevive quando os contêineres dele são recriados.",
+    "Crea, lista o elimina volúmenes de un Docker host: almacenamiento que sobrevive cuando sus contenedores se recrean."
+  ],
+  "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it.": [
+    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso, e remover este passo o apaga.",
+    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza, y quitar este paso lo borra."
+  ],
+  "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow).": [
+    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso; remover este passo o mantém, sem dono (dados nunca são apagados junto com um fluxo).",
+    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza; quitar este paso lo conserva, sin dueño (los datos nunca se borran junto con un flujo)."
+  ],
+  "Deployment": [
+    "Deployment",
+    "Deployment"
+  ],
+  "Docker host": [
+    "Docker host",
+    "Docker host"
+  ],
+  "Docker host: command": [
+    "Docker host: comando",
+    "Docker host: comando"
+  ],
+  "Docker host: container": [
+    "Docker host: contêiner",
+    "Docker host: contenedor"
+  ],
+  "Docker host: image": [
+    "Docker host: imagem",
+    "Docker host: imagen"
+  ],
+  "Docker host: network": [
+    "Docker host: rede",
+    "Docker host: red"
+  ],
+  "Docker host: volume": [
+    "Docker host: volume",
+    "Docker host: volumen"
+  ],
+  "Does an action of a resource during a run: restart a deployment after a new image is built, roll it back, run a job, read its events.": [
+    "Faz uma ação de um recurso durante uma execução: reiniciar um deployment depois que uma imagem nova é construída, voltar a versão, rodar um job, ler os eventos.",
+    "Hace una acción de un recurso durante una ejecución: reiniciar un deployment después de construir una imagen nueva, volver a una versión, ejecutar un job, leer sus eventos."
+  ],
+  "Domain": [
+    "Domínio",
+    "Dominio"
+  ],
+  "Downloads, lists or removes images on a Docker host.": [
+    "Baixa, lista ou remove imagens de um Docker host.",
+    "Descarga, lista o elimina imágenes de un Docker host."
+  ],
+  "Infrastructure action": [
+    "Ação de infraestrutura",
+    "Acción de infraestructura"
+  ],
+  "Kind": [
+    "Tipo",
+    "Tipo"
+  ],
+  "one container kept running (or run until it ends); a deployment's pods are listed here too": [
+    "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
+    "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
+  ],
+  "Pod": [
+    "Pod",
+    "Pod"
+  ],
+  "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
+    "restart, rollback, stop, start, run (um job), revisions, events… (capi explain infrastructure lista as ações de cada tipo)",
+    "restart, rollback, stop, start, run (un job), revisions, events… (capi explain infrastructure lista las acciones de cada tipo)"
+  ],
+  "Route": [
+    "Rota",
+    "Ruta"
+  ],
+  "Runs a command inside a running container of a Docker host and returns its output.": [
+    "Roda um comando dentro de um contêiner em execução de um Docker host e devolve a saída.",
+    "Ejecuta un comando dentro de un contenedor en ejecución de un Docker host y devuelve su salida."
+  ],
+  "Runs and manages containers on another machine's Docker (a Docker host connection), apart from capivaraflow's own infrastructure: run (create or update), start, stop, restart, remove, logs, list.": [
+    "Roda e administra contêineres no Docker de outra máquina (uma conexão de Docker host), fora da infraestrutura do próprio capivaraflow: rodar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
+    "Ejecuta y administra contenedores en el Docker de otra máquina (una conexión de Docker host), fuera de la infraestructura del propio capivaraflow: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
+  ],
+  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
+    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
+    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
+  ],
+  "values and files that are not secret, shared by pods as variables or files": [
+    "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
+    "valores y archivos que no son secretos, usados por los pods como variables o archivos"
+  ],
+  "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value": [
+    "valores guardados criptografados (senhas, chaves), entregues aos pods como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
+    "valores guardados cifrados (contraseñas, claves), entregados a los pods como variables o archivos; se muestran por clave, nunca por valor"
   ]
 }

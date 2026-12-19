@@ -52,6 +52,12 @@ type ContainerSpec struct {
 	StopTimeout   int               `json:"stopTimeout,omitempty"` // seconds; 0 leaves the daemon's default
 	AutoRemove    bool              `json:"-"`
 	NetworkNone   bool              `json:"-"`
+	// ReadOnly root filesystem, Tmpfs (target: size in MB), DNS servers and
+	// ExtraHosts ("name:address").
+	ReadOnly   bool             `json:"readOnly,omitempty"`
+	Tmpfs      map[string]int64 `json:"tmpfs,omitempty"`
+	DNS        []string         `json:"dns,omitempty"`
+	ExtraHosts []string         `json:"extraHosts,omitempty"`
 }
 
 // Container is the summary of a container.
@@ -229,6 +235,22 @@ func (c *Client) CreateContainer(ctx context.Context, s ContainerSpec) (string, 
 	}
 	if s.CPUs > 0 {
 		host["NanoCpus"] = int64(s.CPUs * 1e9)
+	}
+	if s.ReadOnly {
+		host["ReadonlyRootfs"] = true
+	}
+	if len(s.Tmpfs) > 0 {
+		t := map[string]string{}
+		for target, mb := range s.Tmpfs {
+			t[target] = "size=" + strconv.FormatInt(mb, 10) + "m"
+		}
+		host["Tmpfs"] = t
+	}
+	if len(s.DNS) > 0 {
+		host["Dns"] = s.DNS
+	}
+	if len(s.ExtraHosts) > 0 {
+		host["ExtraHosts"] = s.ExtraHosts
 	}
 	body := map[string]any{
 		"Image": s.Image, "Env": env, "Labels": s.Labels, "ExposedPorts": exposed, "HostConfig": host,
@@ -529,4 +551,30 @@ func (c *Client) ContainerStats(ctx context.Context, id string) (Stats, error) {
 		mem -= int64(inactive)
 	}
 	return Stats{CPUNanos: r.CPU.Usage.Total, Memory: mem}, nil
+}
+
+// KillContainer sends a signal ("SIGHUP") to a container.
+func (c *Client) KillContainer(ctx context.Context, id, signal string) error {
+	q := url.Values{}
+	q.Set("signal", signal)
+	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/kill", q, nil, nil)
+}
+
+// PauseContainer freezes a container; UnpauseContainer thaws it.
+func (c *Client) PauseContainer(ctx context.Context, id string) error {
+	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/pause", nil, nil, nil)
+}
+
+func (c *Client) UnpauseContainer(ctx context.Context, id string) error {
+	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/unpause", nil, nil, nil)
+}
+
+// UpdateLimits changes a running container's memory (MB) and CPUs; 0
+// removes a limit.
+func (c *Client) UpdateLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error {
+	body := map[string]any{"Memory": memoryMB << 20, "MemorySwap": -1, "NanoCpus": int64(cpus * 1e9)}
+	if memoryMB > 0 {
+		body["MemorySwap"] = memoryMB << 20
+	}
+	return c.json(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/update", nil, body, nil)
 }

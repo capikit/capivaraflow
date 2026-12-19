@@ -234,10 +234,11 @@ func gitFetch() nodes.Node {
 			if !ok {
 				return nil, errors.New("getting code into a volume needs capivaraflow's built-in container engine")
 			}
-			if err := c.ClaimVolumes([]string{volume}); err != nil {
+			refs, err := c.Volumes([]string{volume})
+			if err != nil {
 				return nil, err
 			}
-			vol, err := vols.EnsureVolume(volume)
+			vol, err := vols.EnsureVolume(refs[volume])
 			if err != nil {
 				return nil, err
 			}
@@ -288,7 +289,7 @@ func imageBuild() nodes.Node {
 		},
 		AgentHints: `Builds an image definition (create it with the infra tools or ctl apply, kind: image; its context is a volume folder, e.g. where git.fetch put the code; context: {volume, path, dockerfile: Dockerfile} builds from the repository's own Dockerfile). ` +
 			`Output: {"image","tag" (use it as an application's or job's image),"status":"ready|failed","imageId","cached","steps","output" (end of the build log),"error"}. ` +
-			`To deploy what was built, follow with service.manage (restart or apply the application that runs the tag).`,
+			`To deploy what was built, follow with infra.action (restart the deployment that runs the tag, or roll it back).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		images, err := c.Images()
 		if err != nil {

@@ -56,8 +56,8 @@ Nothing runs as a separate service.
   and a `folderId` (empty = project root). A workspace always has at least one project;
   new workspaces get "General".
   Folder and project deletes refuse when they are not empty.
-  Tables, apps and infrastructure (applications, routes, jobs, volumes, image
-  definitions) may belong to a project too (`project_id`, empty or NULL for "no
+  Tables, apps and infrastructure resources (deployments, routes, jobs, volumes, secrets,
+  builds…) may belong to a project too (`project_id`, empty or NULL for "no
   project"); their names stay unique per workspace, so a move never changes what refers
   to them by name. A project that still holds any of them is not deleted. The panel
   shows one project at a time, or all of them, with a selector in the sidebar
@@ -149,7 +149,7 @@ A run started with `check: true` changes nothing and answers with a plan, like
 - steps that only read (`nodes.RiskFor` is `read`) run as usual, so data flows;
 - steps whose descriptor sets `Check` are called with `Context.Check()` true: they
   compare what is asked with what exists and return the items they would return, with
-  `changed` and `action`, without doing it (containers, images, applications, jobs;
+  `changed` and `action`, without doing it (containers, images, deployments, jobs;
   HTTP calls send GET/HEAD/OPTIONS and only announce the others, without the query
   string). Their step run is marked `planned`;
 - other steps with side effects (Code in a container, SSH, messages, tables, SQL
@@ -293,7 +293,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`. Init
     rotates the log as it writes, like Docker's json-file driver: past 10 MiB the file
     becomes `log.jsonl.1` (older ones shift to `.2`, the oldest beyond 3 files is
-    removed) and a new one starts, so a long-running application never fills the disk
+    removed) and a new one starts, so a long-running pod never fills the disk
     (`Spec.LogMaxSizeMB` and `LogMaxFiles` change the limits per container). Init
     renames and reopens through a descriptor of the container directory opened before
     `pivot_root` (`renameat`/`openat`). Reading the logs (`--tail`, run output) goes
@@ -325,14 +325,15 @@ services) through `container.Engine`. Two implementations, picked by `container_
       metadata) are refused.
     Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
-  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `capi infra containers exec`):
+  **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
+  `capi <kind> exec`, `capi infra containers exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
   `ctl.sock`; init, already inside the namespaces and root filesystem, starts it as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
-  **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` over a WebSocket,
-  `capi infra apps shell`, `capi infra containers exec -it`, the Terminal button of the
+  **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` or `/infra/{kind}/{name}/shell` over a WebSocket,
+  `capi <kind> shell`, `capi infra containers exec -it`, the Terminal item of the
   Infrastructure page): the engine opens a pseudo-terminal, keeps the master and sends
   init the other end as the command's three files; init starts the command as the leader
   of a new session with that terminal as its controlling one, so a shell has job control
@@ -384,21 +385,20 @@ later. `cpuPercent` 100 is one core busy. Containers are only measured when they
 their own cgroup (a delegated cgroup, see above); otherwise `GET /infra/usage` answers
 `available: false` with a note and the interface shows nothing. The Docker engine
 uses the daemon's one-shot stats (`/containers/{id}/stats?stream=false&one-shot=true`)
-with the same sampler, without limits. `infra.Manager.Usage` sums an application's
-copies (by the `io.capivaraflow.service` label); the Infrastructure page shows it on each
-application and in the containers tab, `capi infra apps top` and
-`infra containers top` print it, and MCP's `list_infra` adds it to applications.
+with the same sampler, without limits. `infra.Manager.Usage` sums a deployment's
+pods (by the `io.capivaraflow.service` label); the Infrastructure page shows it in the
+containers tab and `capi infra top` prints it.
 
 ### Image collection (`container/imagegc*.go`, `infra/imagegc.go`)
 
-Images fill the disk over time (every new tag of an application is a new image), so
+Images fill the disk over time (every new tag a deployment runs is a new image), so
 the built-in engine collects them like the kubelet's image garbage collection: when the
 file system holding `<data_dir>/containers` is at least `containers.image_gc_high`
 (default 85%) full, images are removed least recently used first until it is below
 `containers.image_gc_low` (default 80%). It is checked every
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
-not), images named by an application, a job or an image definition of any workspace
+not), images named by a pod, deployment, job or build of any workspace
 (its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
@@ -406,13 +406,14 @@ while an image is being built. When an image was last used is the time of an emp
 row: images live in the store's files); without it, when it was stored. Each removal
 is an event (kind `image`, reason `ImageRemoved`) in every workspace with
 infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
-every unused image at once (`POST /images/prune`, the *Remove unused images* button on
-the Images tab, `capi infra images prune`), audited as `image.prune`. Docker keeps
+every unused image at once (the image kind's `prune` action: `POST /infra/image/actions/prune`,
+the button on the Images tab, `capi image prune`), audited as `image.prune`. Docker keeps
 its own images (`docker image prune`).
 
-Applications and jobs choose `private` (the default: the workspace's network,
-`container.WorkspaceNetwork`, so they reach the internet and each other by name, an
-application by its own name for any of its copies), `isolated` or `host`. Code steps
+Pods, deployments and jobs choose a `network`: `default` (the workspace's network,
+`container.WorkspaceNetwork`, so they reach the internet and each other by name, a
+deployment by its service's name for any of its pods), a `kind: network` of the workspace,
+`none`, or `host` (only in the system workspace). Code steps
 that ask for network access use the workspace's network too, and image builds run on
 `capivaraflow-build`.
 
@@ -440,43 +441,55 @@ and both become the same `build.Plan`. `Native.Build` runs it:
 
 Builds reach the product two ways:
 
-- **Image definitions** (`domain.ImageBuild`, table `image_builds`, YAML kind `image:`,
-  the *Built here* list on the Images tab, `POST/PUT /image-builds`):
+- **Builds** (`kind: build`; `domain.ImageBuild`, table `image_builds`; the *Builds* tab,
+  `capi build`):
   a recipe or Dockerfile, an optional build context (a folder of one of the workspace's
-  volumes) and args. `infra.Manager.SaveImage` builds in the background when the
+  volumes) and args. Saving one builds it in the background when the
   definition's hash changed, one build at a time, keeping a live log; the outcome
   (status, image ID, the log's end, steps and cached steps) is stored on the definition.
   The image is `local/<name>:latest`; names are unique on the server since images are
   shared. Builds cut short by a restart are marked failed on start.
-- **Uploads** (`POST /images/build`, `capi infra images build`): the terminal sends
+- **Uploads** (`POST /images/build`, `capi image build`): the terminal sends
   a folder as a gzip tar (honouring `.dockerignore`) with the Dockerfile or recipe; the
   build output streams back as text and ends with a `result:` line.
 
-## Infrastructure: applications, routes, jobs, volumes
+## Infrastructure: pods, deployments, services, routes, jobs, volumes, secrets
 
-Infrastructure is its own layer, managed on the *Infrastructure* page, through the REST
-API, `capi apply` (kinds `application`, `route`, `job`, `image`), `capi infra`
-(every action of the page from the terminal: applications, routes, jobs, containers,
-images, volumes, apply and export; `internal/ctl/infra*.go`), the MCP tools or from
-workflows. A workflow is never needed to keep it running. Every change goes through
-`internal/infra.Manager`, so each path gets the same checks and side effects (project
-checked, route targets checked, router and schedules reloaded). A resource created
-without a project stays in no project (`infra.WithProject` lets the assistant put it in
-the project of the workflow it builds); an update without one keeps its project, and
-`Manager.Move` (`POST …/move`, or `project:` in a file) changes it without touching the
-running containers. A volume takes the project of the first application or job that
-mounts it (`volumes.project_id`).
+Infrastructure is its own layer. The model (kinds, the flat YAML format, merge rules,
+commands and routes) is described in [infrastructure.md](infrastructure.md); this
+section is how it is built. `internal/infra/resource` is the catalog every interface
+reads (`kinds.go`: each kind's fields, verbs and actions; `object.go`: the one shape of a
+resource with `status` and `meta`; `merge.go`: the JSON-merge of edits and applies and
+the field diff; `reference.go`: `capi explain infrastructure`). `internal/infra.Manager`
+is the one place that changes anything: `List`, `Get`, `Create`, `Edit`, `Delete`,
+`Apply`, `Diff`, `Act` and `Export` work over the catalog and hand each kind to its
+implementation (`kind_workload.go`: pods, deployments and services;
+`kind_route_job.go`: routes and jobs; `kind_store.go`: volumes, secrets, configs and
+networks; `kind_image.go`: images and builds). The page, the generic REST routes
+(`/infra/{kind}…`), `capi <kind> <verb>`, `capi apply`, MCP and the assistant all call
+it, so each path gets the same checks and side effects (project checked, references
+checked, router and schedules reloaded, audit). A workflow is never needed to keep it
+running. A resource created without a project stays in no project (`infra.WithProject`
+lets the assistant put it in the project of the workflow it builds); an update without
+one keeps its project, and `project:` changes it without touching running containers.
+`Apply` orders a file's resources itself (networks, volumes, secrets and configs before
+what uses them, routes last). Volumes, secrets, configs and networks must exist before a
+workload names them; workflow steps that name a volume create it when missing
+(`Store.EnsureVolumes`).
 
-### Applications (`internal/orchestrator`)
+### Pods and deployments (`internal/orchestrator`)
 
-An **application** (`domain.Service`, table `services`) is a long-running workload
-declared by its desired state: image, command, environment, volumes, network, replicas,
-ports, health checks, restart policy, limits, stop and log settings. It is a simplified
-Kubernetes Deployment + Service. It is created from the page (`POST/PUT /services`), with the *Service* step
-(`service.manage`, idempotent `apply`, once per input item unless `once` is set) or by `ctl apply`; from then on the
-orchestrator keeps it running:
+A **deployment** or **pod** (`domain.Service`, table `services`; a pod is one with kind
+pod and one replica) is a long-running workload declared by its desired state: image,
+command, environment, volumes, network, replicas, ports, health checks, restart policy,
+limits, stop and log settings. Each one with ports has a **service** of the same name,
+the stable name its ready pods are reached by. It is created with `kind: deployment` or
+`kind: pod` (`POST /infra/{kind}`, `capi apply`, the page), or by an `infra.deployment`
+step of a workflow, applied when the workflow is published (see "Infrastructure a workflow
+owns" in [infrastructure.md](infrastructure.md)); from then on the orchestrator keeps it
+running:
 
-- a control loop (every 5 s, or at once after a change) compares each application with
+- a control loop (every 5 s, or at once after a change) compares each deployment and pod with
   its containers (label `io.capivaraflow.service`, spec hash in `io.capivaraflow.spec`);
 - missing replicas are started; stopped ones restart per policy (`always`,
   `on-failure`, `never`) with exponential backoff, and the reason is reported;
@@ -500,7 +513,7 @@ orchestrator keeps it running:
   passed and its readiness check passing. A crash-looping replica is never shown as
   ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
-  once the new ones are ready, so the application never goes down;
+  once the new ones are ready, so the deployment never goes down;
 - **revisions and rollbacks**, like a Deployment's ReplicaSet history (`kubectl rollout
   history/undo`): every change to what the replicas run (`Service.TemplateHash`: the
   spec hash plus ports, checks, restart policy and configuration references; not
@@ -510,8 +523,8 @@ orchestrator keeps it running:
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
   replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
-  `infra.Manager.Rollback` (`POST /services/{id}/rollback`, `capi infra apps
-  rollback`) applies an older revision's definition, keeping replicas, stopped and the
+  The `rollback` action (`POST /infra/deployment/{name}/actions/rollback`,
+  `capi deployment rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
 - **rollout tracking and automatic rollback** (`internal/orchestrator/rollout.go`):
   after each pass the current revision's rollout is `progressing` until every desired
@@ -524,10 +537,9 @@ orchestrator keeps it running:
   it again and the failed new ones are retired as outdated. The status shows `rollout`
   (`progressing`, `complete`, `failed`, or `rolled-back` with the reason and the
   revision brought back);
-- each published port is a listener owned by capivaraflow (127.0.0.1, or all interfaces when
-  `public`) that spreads connections over the ready replicas
-  (`container.Engine.Dial`), so replicas need no host ports of their own;
-- containers of deleted applications are removed; every action is audited (actor
+- ports are reached through the service (`Orchestrator.DialService`, over the ready
+  replicas), a route or `port-forward`, so replicas need no host ports of their own;
+- containers of deleted deployments and pods are removed; every action is audited (actor
   `system`);
 - `stopSignal`, `stopTimeoutSec` (Kubernetes' `terminationGracePeriodSeconds`),
   `logMaxSizeMb` and `logMaxFiles` (`domain.Lifecycle`, shared with jobs) go into the
@@ -540,7 +552,7 @@ orchestrator keeps it running:
 Events are each object's history of what the system did or noticed, like Kubernetes
 Events (`kubectl describe`, `kubectl get events`): the audit log says *who changed
 what*; events say *what happened next*. A `domain.InfraEvent` (table `infra_events`)
-belongs to an application, job or route and has a type (`normal` or `warning`), a
+belongs to a resource (a deployment, pod, job, route…) and has a type (`normal` or `warning`), a
 short CamelCase reason, a message, a count and first/last seen times.
 
 - **Who records**: the orchestrator (`orchestrator/events.go`: `Pulling`/`Pulled`
@@ -561,23 +573,21 @@ short CamelCase reason, a message, a count and first/last seen times.
   an event into an identical one last seen within `MergeWithin` (1 h): count added,
   last seen moved. Each object keeps its 100 most recent events, and events not seen
   for 72 h are deleted every 10 minutes. Reads flush first, so they see everything.
-- **Reading**: `GET /services/{id}/events`, `/jobs/{id}/events`, `/routes/{id}/events`
-  and `GET /infra/events?kind=&type=&since=&limit=` (view role, through
-  `infra.Manager.Events`/`ObjectEvents`), `capi infra events [-w]`,
-  `infra apps|jobs describe`, and the *Events* section of each application card and
-  of a job's runs sheet.
+- **Reading**: the `events` action of a resource (`POST /infra/{kind}/{name}/actions/events`,
+  `capi <kind> events NAME`) and `GET /infra/events?kind=&type=&since=&limit=` (view
+  role, through `infra.Manager.Events`/`ObjectEvents`), `capi infra events [-w]`.
 
 ### Routes (`internal/routing`)
 
 A **route** (`domain.Route`, table `routes`) sends requests for a host and a path
-prefix to an application's container port, or to a public app. `routing.Router` wraps
+prefix to a service's port, or to an app. `routing.Router` wraps
 the whole HTTP handler: a matching request is proxied (`httputil.ReverseProxy` whose
-dialer is `Orchestrator.DialService`, so the application needs no published port),
+dialer is `Orchestrator.DialService`, so the pods need no published port),
 everything else goes on to capivaraflow. Rules:
 
 - every route has a host, and longer paths come first; a host belongs to the first
   workspace that routed it. There are no routes on capivaraflow's own address: a path there
-  would share the panel's origin, so an application's pages could act as the signed-in
+  would share the panel's origin, so a deployment's pages could act as the signed-in
   person who opens them. A server with a name from *Domain and HTTPS* gives every name
   right under it (`shop.<name>`) the same certificate;
 - an address of capivaraflow itself (an IP, the machine's hostname, `public_host`, the DNS
@@ -597,8 +607,8 @@ everything else goes on to capivaraflow. Rules:
   on a path);
 - each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
 
-The router reloads after each change through the API. `GET /routes/{id}/check?path=`
-(`capi infra routes check`, the assistant's route check) sends a test GET through the
+The router reloads after each change through the API. The route's `check` action
+(`capi route check`, `infra_action` for the assistant and MCP) sends a test GET through the
 router as a visitor would and returns the status and the start of the body.
 
 #### Public listeners and automatic HTTPS (`routing/public.go`, `routing/acme.go`)
@@ -677,7 +687,8 @@ and branches, and anything else is answered 200 without a run. *Get the code*
 (`git.fetch`) downloads the repository at that commit as an archive over the host's API
 (no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
-container that mounts the volume; `service.manage` deploys. The GitHub module's *Mark a
+container that mounts the volume; `infra.action` restarts the deployment that runs the
+new tag. The GitHub module's *Mark a
 commit* reports the result on the commit.
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until
@@ -698,11 +709,11 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
   `domain.JobBackoff`: 10s, 20s, 40s… doubling, capped at 5 minutes. A run stopped by
   hand (or replaced) is not. Each attempt is its own `job_runs` row with `attempt`,
   `attempts` (retries + 1 when the run began) and `retryOf` (the first attempt's id),
-  shown as "attempt 2/4" in the runs sheet and `infra jobs runs`; a failed attempt that
+  shown as "attempt 2/4" in the Runs window and `capi job runs`; a failed attempt that
   will be tried again carries `retryAt`. The runner keeps one *chain* per run (its
   attempts) in memory: `Runner.Run`, and so the *Run job* step, returns the last
   attempt; `Running` counts chains, a chain waiting for its next attempt included.
-  Stopping any attempt's id stops the chain (`POST .../runs/{run}/stop` also cancels a
+  Stopping any attempt's id stops the chain (the job's `stop` action also cancels a
   pending retry). The wait lives in memory: at start, `FailRunningJobRuns` clears the
   `retryAt` of attempts whose next attempt never began. The next attempt runs the job's
   current definition; a job removed meanwhile is not tried again. Events: `BackoffRetry`
@@ -718,33 +729,33 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
 
 ### Configuration and secrets (`internal/runconfig`)
 
-Applications and jobs carry `secretEnv` (variable → `{secret, key}`: a connection's name
-and one of its fields) and `files` (`{path, content | secret+key, mode}`), defined in
-`domain/config.go`. Only names are stored, so the rows, the API, `export` and the audit
-log never hold a value. The design follows Kubernetes `secretKeyRef` and
-ConfigMap/Secret volumes and Docker's `/run/secrets`, reduced:
+Secrets and configs are resources of their own (`kind: secret`, `kind: config`), kept
+in the generic table `infra_resources` with volumes and networks (`infra/kind_store.go`);
+a secret's `data` is sealed by the vault and never shown back, only its keys. Pods,
+deployments and jobs carry `secretEnv` (variable → `{secret|config, key}`) and `files`
+(`{path, content | secret|config + key, mode}`), defined in `domain/config.go`. Only
+names are stored, so the workload rows, the API, `export` and the audit log never hold a
+value. The design follows Kubernetes `secretKeyRef` and ConfigMap/Secret volumes and
+Docker's `/run/secrets`, reduced:
 
-- `runconfig.Apply` reads the referenced connections from the vault right before a
-  container starts (orchestrator replica start, job run) and adds the values to a copy
-  of the container spec: variables, and files (`container.Spec.Files` and
-  `FileModes`, written by the built-in engine into the container's upper layer before
-  it starts, or copied by the Docker engine). A secret file without a folder goes to
-  `/run/secrets`, mode 0400 by default; text files default to 0644.
+- `runconfig.Apply` reads the referenced secrets and configs right before a container
+  starts (orchestrator replica start, job run) and adds the values to a copy of the
+  container spec: variables, and files (`container.Spec.Files` and `FileModes`, written
+  by the built-in engine into the container's upper layer before it starts, or copied by
+  the Docker engine). A secret file without a folder goes to `/run/secrets`, mode 0400
+  by default; text files default to 0644.
 - The replica hash (`io.capivaraflow.spec`) folds in `runconfig.Digest`: the env and file
-  definitions plus each connection's id and change time (never its value). Editing a
-  connection changes the digest and rolls the application, as a changed pod template
-  would; applications without configuration keep their old hash.
-- `infra.Manager` checks every reference when saving (the connection exists, is
-  unique by name, has the field) and refuses new references unless the caller may
-  manage connections (`infra.AllowSecrets`, set by the API for owners and admins). The
-  refusal is an `infra.SecretsNeeded` naming the connections: the assistant's
-  `apply_infra` then asks a person whatever the mode, and applies the change only when
-  the one who approved may manage connections (`Answer.ManagesConnections`, set by the
-  API from their role).
-- Table `credential_refs` records which application or job reads which connection
-  (kept by `store.SaveService`/`SaveJob` and the deletes), so a connection in use
-  cannot be deleted or renamed. It also holds the optional `registry` connection
-  (`Service.Connections()`/`Job.Connections()`).
+  definitions plus each secret's or config's version (never its value). Changing one
+  changes the digest and rolls the deployment, as a changed pod template would.
+- `infra.Manager` checks every reference when saving (the secret or config exists and
+  has the key) and refuses new secret references unless the caller may manage secrets
+  (`infra.AllowSecrets`, set by the API for owners and admins). The refusal is an
+  `infra.SecretsNeeded` naming the secrets: the assistant then asks a person whatever
+  the mode, and applies the change only when the one who approved may manage them
+  (`Answer.ManagesConnections`, set by the API from their role).
+- A secret, config, volume or network in use (its status lists `usedBy`) cannot be
+  deleted. Table `credential_refs` now records only the optional `registry` connection
+  a workload pulls with, so that connection cannot be deleted or renamed while in use.
 
 ### Private registries (`runconfig/registry.go`)
 
@@ -755,7 +766,7 @@ registries file. `Resolver.RegistryLogin(ws, image, name)` picks the login for a
   is put in the same form by `oci.NormalizeRegistry` (scheme and path dropped,
   lowercase, `:443` dropped, other ports kept; empty, `docker.io`, `index.docker.io`
   and `registry-1.docker.io` are Docker Hub);
-- with an explicit `registry` (applications and jobs), that connection must be a
+- with an explicit `registry` (pods, deployments and jobs), that connection must be a
   `dockerRegistry` for the image's host, checked on save by `infra.Manager`
   (`checkRegistry`), so a login is never sent to another registry; adding one needs
   no connection permission since the container never sees the login;
@@ -802,42 +813,44 @@ image, as Docker does.
 
 Workspaces already separate infrastructure the way Kubernetes namespaces do (names,
 networks, DNS, permissions). A quota is the ResourceQuota part: an instance
-administrator caps the CPUs, memory and replicas a workspace's applications and
+administrator caps the CPUs, memory and replicas a workspace's pods, deployments and
 running jobs may use in all (`PUT /workspaces/{ws}/quota`, `capi workspace
-quota`, the bar on the Infrastructure page). An application counts its limits times its
-replicas; with a CPU or memory cap every application and job needs that limit.
+quota`, the bar on the Infrastructure page). A deployment counts its limits times its
+replicas; with a CPU or memory cap every pod, deployment and job needs that limit.
 
-- `Orchestrator.Apply` checks it, so every way of changing an application (form,
-  file, scale, rollback, workflow node) is covered. A change that does not grow a
+- `Orchestrator.Apply` checks it, so every way of changing a deployment or pod (edit,
+  file, rollback, workflow node) is covered. A change that does not grow a
   capped amount is always allowed, so a workspace over a lowered quota can still
   shrink; a rollback is never refused for a missing limit.
 - Saving a job refuses one without the capped limits or bigger than the whole quota.
   At run time `jobs.Runner.admit` reserves the run's share (one replica plus its
-  limits) next to the applications and the other runs in progress; a run that does
+  limits) next to the deployments and the other runs in progress; a run that does
   not fit fails at once with the reason and, with retries, is tried after the back-off.
-- Applications made before the quota without a limit are listed as not counted
+- Deployments made before the quota without a limit are listed as not counted
   (`unlimited`) until they get one. Quotas live in `workspace_quotas` (one row per
   capped workspace) and every change is audited (`workspace.quota`).
 
 ### Volumes
 
-A volume source that is a name (not an absolute path) is a named volume. The first
-workspace to mount a name owns it (table `volumes`), so another workspace cannot mount
-its files. Engines that keep volumes implement `container.VolumeStore` (sizes for the
-built-in engine). The page lists a workspace's volumes with who mounts them; a volume
-can be deleted only when nothing mounts it.
+A volume is a resource (`kind: volume`, optional `sizeMb`) in the generic table; the
+engine knows it by a name that carries the workspace's key (`domain.VolumeDisk`), so two
+workspaces' volumes of the same name never meet. A pod, deployment, job or build that
+names a volume that does not exist is refused; a workflow step that names one creates it
+(`Store.EnsureVolumes`), and it then shows with the others. Engines that keep volumes
+implement `container.VolumeStore` (sizes for the built-in engine). A volume's status
+lists who mounts it, and it can be deleted only when nothing does.
 
-Files go in and out of a volume without a workflow (inputs for jobs in; their results
-out) through
-`/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete), used by
-`capi infra volumes files|cp|rm` and the page's *Files* sheet. The handlers validate and
-audit (`infra.volume.file.write`, `infra.volume.file.delete`); `infra.Manager`
-(`volume_files.go`) does the work on an `os.Root` that the engine opens on the volume
-(`container.VolumeRoots`, built-in engine only; with Docker the routes answer 501, as
-Docker keeps volumes inside the daemon). Paths are relative: an absolute path or `..` is
-refused, and the root keeps links a container left from reaching outside the volume. An
-upload claims the name for the workspace (like a step would), makes missing folders,
-streams to a file beside the target that is renamed into place, and stops at
+Files go in and out of a volume without a workflow (inputs for jobs in; their
+results out) through the volume's actions (`files`, `read`,
+`write`, `remove`), `capi volume cp` and the page's *Files* window, over
+`/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete). The handlers
+validate and audit (`infra.volume.file.write`, `infra.volume.file.delete`);
+`infra.Manager` (`volume_files.go`) does the work on an `os.Root` that the engine opens on
+the volume (`container.VolumeRoots`, built-in engine only; with Docker the routes answer
+501, as Docker keeps volumes inside the daemon). Paths are relative: an absolute path or
+`..` is refused, and the root keeps links a container left from reaching outside the
+volume. An upload needs the volume to exist, makes missing folders, streams to a file
+beside the target that is renamed into place, and stops at
 `containers.volume_upload_max_mb` (512 MB). A folder is deleted only with
 `recursive=true`.
 
@@ -952,8 +965,9 @@ migration per file, each with its own frozen copy of the tables it creates (see
 [`internal/autodeploy`](../internal/autodeploy) applies a folder of YAML files when they
 change, like the manifests folder of k3s (`manifests.dir`, default `data_dir/manifests`;
 `off` turns it off). Every 10 seconds it reads the folder and applies new or changed
-files, several documents per file with `---`, in dependency order (tables, images,
-applications, jobs, routes, workflows, apps); a file that failed is tried again once a
+files, several documents per file with `---`, in dependency order: tables, then every
+infrastructure document (`kind:`) in one apply (which orders the kinds itself), then
+workflows and apps; a file that failed is tried again once a
 minute. Files at the top go to the oldest workspace, files in a subfolder to the
 workspace with that name or id.
 
@@ -1018,11 +1032,11 @@ database capivaraflow itself uses. The file holds its own table definitions
 The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connections
 by the `postgres.query` and `mysql.query` steps; they have nothing to do with
 capivaraflow's database either. Both dial through `nodes.Context.Dial`: a host that is
-the name of an application of the workspace (a database in a container) is reached
+the name of a service of the workspace (a database in a deployment) is reached
 through `Orchestrator.DialService`, on the container's own port, so nothing needs
-publishing on the server; any other host is dialled as usual. One connection can
-then serve both sides: its password goes to the container
-(`POSTGRES_PASSWORD: { secret: NAME, key: password }`) and the SQL steps use it.
+publishing on the server; any other host is dialled as usual. The container takes its
+password from a secret (`POSTGRES_PASSWORD: {secret: db, key: password}`) and the SQL
+steps' connection holds the same password.
 
 ## Apps
 

@@ -223,8 +223,32 @@ func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env ma
 // Stop ends a run in progress, with its job's grace period, or one waiting
 // to be tried again: no other attempt starts after a stop. Any attempt's
 // id stops the run it belongs to. The run must belong to jobID: a run of
-// another job (perhaps of another workspace) is domain.ErrNotFound.
+// another job (perhaps of another workspace) is domain.ErrNotFound. An
+// empty runID stops every run of the job in progress and the scheduled run
+// queued behind them (none in progress: an invalid-input error).
 func (r *Runner) Stop(ctx context.Context, jobID, runID string) error {
+	if runID == "" {
+		r.mu.Lock()
+		var all []*chain
+		for ch := range r.chains[jobID] {
+			all = append(all, ch)
+		}
+		r.mu.Unlock()
+		if len(all) == 0 {
+			return domain.Invalid("run", "no run of this job is in progress")
+		}
+		// Stopping the job by hand also drops a scheduled run waiting
+		// behind it: it would start the moment this one ends.
+		r.mu.Lock()
+		delete(r.queued, jobID)
+		r.mu.Unlock()
+		for _, ch := range all {
+			if err := r.stopChain(ctx, ch, stopByHand); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	r.mu.Lock()
 	ch, ok := r.byRun[runID]
 	r.mu.Unlock()
@@ -289,6 +313,16 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image, login); err != nil {
 		return finish("error", -1, err.Error(), "")
 	}
+	// Helpers' images are the workspace's to use, like the main one's.
+	for _, h := range j.Helpers {
+		hl, err := r.config.RegistryLogin(ctx, j.WorkspaceID, h.Image, "")
+		if err == nil {
+			err = r.events.EnsureImage(ctx, r.eng, events.ForJob(j), h.Image, hl)
+		}
+		if err != nil {
+			return finish("error", -1, "helper "+h.Name+": "+err.Error(), "")
+		}
+	}
 	spec := r.spec(j, run, extra)
 	if err := runconfig.Apply(ctx, r.config, j.WorkspaceID, runconfig.OfJob(j), &spec); err != nil {
 		return finish("error", -1, "configuration: "+err.Error(), "")
@@ -345,7 +379,12 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkFor(j.Network, j.WorkspaceID),
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: j.WorkspaceID,
 			container.LabelRole: "job", LabelJob: j.ID},
-		StopSignal: j.StopSignal, StopTimeout: j.StopTimeoutSec, LogMaxSizeMB: j.LogMaxSizeMB, LogMaxFiles: j.LogMaxFiles}
+		StopSignal: j.StopSignal, StopTimeout: j.StopTimeoutSec, LogMaxSizeMB: j.LogMaxSizeMB, LogMaxFiles: j.LogMaxFiles,
+		Entrypoint: j.Entrypoint, User: j.User, WorkDir: j.WorkDir, ReadOnly: j.ReadOnly, DNS: j.DNS, Hosts: j.Hosts}
+	for _, t := range j.Tmpfs {
+		s.Tmpfs = append(s.Tmpfs, container.Tmpfs{Target: t.Target, SizeMB: t.SizeMB})
+	}
+	s.Helpers = container.HelpersOf(j.Helpers)
 	for _, v := range j.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

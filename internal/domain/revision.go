@@ -41,6 +41,7 @@ const (
 	RolloutComplete    = "complete"    // every replica it wants is ready
 	RolloutFailed      = "failed"      // it did not get ready in time or its replicas kept crashing
 	RolloutRolledBack  = "rolled-back" // status only: the current revision undid a failed one
+	RolloutReplaced    = "replaced"    // a newer revision came before it finished
 )
 
 // DefaultProgressDeadline is how long a rollout may go without a new ready
@@ -122,14 +123,15 @@ func (s Service) TemplateHash() string {
 		Health  *ServiceHealth
 		Restart string
 		Config  string
-	}{s.SpecHash(), s.Ports, s.Health, s.Restart, configKey(s.SecretEnv, s.Files)})
+		Limits  string
+	}{s.SpecHash(), s.Ports, s.Health, s.Restart, configKey(s.SecretEnv, s.Files), s.LimitsKey()})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
 
 // ChangedFields names what differs between two definitions of an
 // application, for the history: image, command, env, ports, volumes,
-// network, resources, health, config, lifecycle, restart-policy, restart.
+// network, resources, health, config, lifecycle, runtime, restart-policy, restart.
 func ChangedFields(prev, next Service) []string {
 	out := []string{}
 	add := func(name string, a, b any) {
@@ -149,6 +151,8 @@ func ChangedFields(prev, next Service) []string {
 		out = append(out, "config")
 	}
 	add("lifecycle", prev.Lifecycle, next.Lifecycle)
+	add("runtime", runtimeOrNil(prev.Runtime), runtimeOrNil(next.Runtime))
+	add("helpers", prev.Helpers, next.Helpers)
 	add("restart-policy", prev.Restart, next.Restart)
 	if !timesEqual(prev.RestartedAt, next.RestartedAt) {
 		out = append(out, "restart")

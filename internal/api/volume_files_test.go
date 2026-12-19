@@ -59,6 +59,9 @@ func TestVolumeFilesAPI(t *testing.T) {
 	dir := t.TempDir()
 	f.api.Infra.Engine = folderVolumes{dir: dir}
 	f.api.Infra.VolumeUploadMax = 16
+	if _, err := f.st.EnsureVolumes(ctx, f.ws, []string{"assets"}); err != nil {
+		t.Fatal(err)
+	}
 
 	viewer := &domain.User{Email: "viewer@example.com", Name: "Viewer"}
 	if err := f.st.CreateUser(ctx, viewer); err != nil {
@@ -133,7 +136,7 @@ func TestVolumeFilesAPI(t *testing.T) {
 	}
 }
 
-// capi infra volumes files, cp and rm do what the API does.
+// capi volume cp, files and remove do what the API does.
 func TestVolumeFilesCLI(t *testing.T) {
 	f := ctlServer(t)
 	f.api.Infra.Engine = folderVolumes{dir: t.TempDir()}
@@ -144,33 +147,35 @@ func TestVolumeFilesCLI(t *testing.T) {
 	os.WriteFile(filepath.Join(local, "pack", "sfx", "boom.wav"), []byte("WAV"), 0o644)
 	os.WriteFile(filepath.Join(local, "hero.yaml"), []byte("name: hero"), 0o644)
 
-	mustCLI(t, "volumes", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
-	mustCLI(t, "volumes", "cp", filepath.Join(local, "pack"), "assets:")
-	if out := mustCLI(t, "volumes", "files", "assets"); !strings.Contains(out, "chars/") || !strings.Contains(out, "pack/") {
+	capiFails(t, "not found", "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
+	capiOK(t, "volume", "create", "assets")
+	capiOK(t, "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
+	capiOK(t, "volume", "cp", filepath.Join(local, "pack"), "assets:")
+	if out := capiOK(t, "volume", "files", "assets"); !strings.Contains(out, "chars") || !strings.Contains(out, "pack") {
 		t.Fatalf("files:\n%s", out)
 	}
-	if out := mustCLI(t, "volumes", "files", "assets", "pack/sfx"); !strings.Contains(out, "boom.wav") || !strings.Contains(out, "3 B") {
+	if out := capiOK(t, "volume", "files", "assets", "--path", "pack/sfx"); !strings.Contains(out, "boom.wav") {
 		t.Fatalf("files sfx:\n%s", out)
 	}
+	if out := capiOK(t, "volume", "read", "assets", "--path", "pack/sfx/boom.wav"); out != "WAV" {
+		t.Fatalf("read: %q", out)
+	}
+	capiOK(t, "volume", "write", "assets", "--path", "notes.txt", "--content", "hello")
 	// Download a folder into an existing one, and a file to a new name.
 	back := t.TempDir()
-	mustCLI(t, "volumes", "cp", "assets:pack", back)
+	capiOK(t, "volume", "cp", "assets:pack", back)
 	if b, _ := os.ReadFile(filepath.Join(back, "pack", "sfx", "boom.wav")); string(b) != "WAV" {
 		t.Fatalf("downloaded %q", b)
 	}
-	mustCLI(t, "volumes", "cp", "assets:/chars/hero.yaml", filepath.Join(back, "h.yaml"))
+	capiOK(t, "volume", "cp", "assets:/chars/hero.yaml", filepath.Join(back, "h.yaml"))
 	if b, _ := os.ReadFile(filepath.Join(back, "h.yaml")); string(b) != "name: hero" {
 		t.Fatalf("downloaded %q", b)
 	}
-	if _, err := infraCLI(t, "volumes", "cp", local, back); err == nil {
-		t.Fatal("cp between two local paths")
-	}
-	if _, err := infraCLI(t, "volumes", "rm", "assets:pack"); err == nil {
-		t.Fatal("removed a folder without -r")
-	}
-	mustCLI(t, "volumes", "rm", "assets:pack", "-r")
-	mustCLI(t, "volumes", "rm", "assets:chars/hero.yaml")
-	if out := mustCLI(t, "volumes", "files", "assets", "-o", "json"); !strings.Contains(out, `"chars"`) || strings.Contains(out, "pack") {
-		t.Fatalf("after rm:\n%s", out)
+	capiFails(t, "", "volume", "cp", local, back)
+	capiFails(t, "", "volume", "remove", "assets", "--path", "pack")
+	capiOK(t, "volume", "remove", "assets", "--path", "pack", "--recursive")
+	capiOK(t, "volume", "remove", "assets", "--path", "chars/hero.yaml")
+	if out := capiOK(t, "volume", "files", "assets", "-o", "json"); !strings.Contains(out, `"chars"`) || strings.Contains(out, "pack") {
+		t.Fatalf("after remove:\n%s", out)
 	}
 }

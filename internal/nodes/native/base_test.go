@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"capivaraflow/internal/domain"
-	"capivaraflow/internal/nodes"
 )
 
 func items(n int) []domain.Item {
@@ -110,45 +109,5 @@ func TestPerItemStoppedRunStopsTheStep(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want the run's cancellation", err)
-	}
-}
-
-// countingServices answers Get with a stopped service and counts the calls.
-type countingServices struct {
-	nodes.Services
-	gets atomic.Int32
-}
-
-func (f *countingServices) Get(_ context.Context, ws, name string) (domain.Service, error) {
-	f.gets.Add(1)
-	return domain.Service{WorkspaceID: ws, Name: name, Image: "img"}, nil
-}
-func (f *countingServices) Status(domain.Service) domain.ServiceStatus { return domain.ServiceStatus{} }
-
-type servicesCtx struct {
-	*fakeCtx
-	svcs *countingServices
-}
-
-func (c servicesCtx) Services() (nodes.Services, error) { return c.svcs, nil }
-func (c servicesCtx) WorkflowID() string                { return "wf" }
-func (c servicesCtx) Check() bool                       { return false }
-
-func TestServiceRunsPerItemOrOnce(t *testing.T) {
-	n := serviceNode()
-	for _, tc := range []struct {
-		once bool
-		want int
-	}{{false, 3}, {true, 1}} {
-		svcs := &countingServices{}
-		c := servicesCtx{fakeCtx: &fakeCtx{desc: n.Descriptor(), in: items(3),
-			params: map[string]any{"operation": "get", "name": "web", "once": tc.once}}, svcs: svcs}
-		res, err := n.Execute(c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := len(res["main"]); got != tc.want || int(svcs.gets.Load()) != tc.want {
-			t.Fatalf("once=%v: %d items, %d calls, want %d", tc.once, got, svcs.gets.Load(), tc.want)
-		}
 	}
 }

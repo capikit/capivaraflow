@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/crypto"
@@ -36,14 +35,27 @@ func (f *fakeStore) Credential(_ context.Context, ws, id string) (domain.Credent
 
 const secret = "s3cr3t-value"
 
+// fakeSources holds secrets and configs by workspace and "kind/name".
+type fakeSources map[string]map[string]Source
+
+func (f fakeSources) Source(_ context.Context, ws, kind, name string) (Source, error) {
+	if s, ok := f[ws][kind+"/"+name]; ok {
+		return s, nil
+	}
+	return Source{}, domain.ErrNotFound
+}
+
 func setup(t *testing.T) (*Resolver, *fakeStore, *crypto.Vault) {
 	v := crypto.TestVault()
-	enc, err := v.EncryptJSON(context.Background(), "ws", map[string]any{"password": secret, "port": 5432.0, "tls": true})
+	// A connection named like the secret: registry logins are connections.
+	enc, err := v.EncryptJSON(context.Background(), "ws", map[string]any{"password": secret})
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := &fakeStore{creds: []domain.Credential{{ID: "c1", WorkspaceID: "ws", Name: "main-db", Type: "postgres", Data: enc, UpdatedAt: time.Unix(1, 0)}}}
-	return New(st, v), st, v
+	st := &fakeStore{creds: []domain.Credential{{ID: "c1", WorkspaceID: "ws", Name: "main-db", Type: "postgres", Data: enc}}}
+	r := New(st, v)
+	r.UseSources(fakeSources{"ws": {"secret/main-db": {Data: map[string]string{"password": secret, "port": "5432"}, Version: 1}}})
+	return r, st, v
 }
 
 func TestApplyResolvesIntoACopy(t *testing.T) {
@@ -110,7 +122,8 @@ func TestErrorsNameNoValues(t *testing.T) {
 }
 
 func TestDigestFollowsVersionsNotValues(t *testing.T) {
-	r, st, v := setup(t)
+	r, _, _ := setup(t)
+	src := r.src.(fakeSources)
 	ctx := context.Background()
 	cfg := Config{SecretEnv: map[string]domain.SecretRef{"P": {Secret: "main-db", Key: "password"}}}
 	d1, err := r.Digest(ctx, "ws", cfg)
@@ -120,17 +133,21 @@ func TestDigestFollowsVersionsNotValues(t *testing.T) {
 	if d, _ := r.Digest(ctx, "ws", cfg); d != d1 {
 		t.Fatal("digest is not stable")
 	}
-	enc, _ := v.EncryptJSON(ctx, "ws", map[string]any{"password": "new"})
-	st.creds[0].Data, st.creds[0].UpdatedAt = enc, time.Unix(2, 0)
-	if d, _ := r.Digest(ctx, "ws", cfg); d == d1 {
-		t.Fatal("editing the connection must change the digest")
+	src["ws"]["secret/main-db"] = Source{Data: map[string]string{"password": "new"}, Version: 2}
+	d2, _ := r.Digest(ctx, "ws", cfg)
+	if d2 == d1 {
+		t.Fatal("editing the secret must change the digest")
+	}
+	if strings.Contains(d2, "new") {
+		t.Fatal("the digest holds a value")
 	}
 	if d, _ := r.Digest(ctx, "ws", Config{}); d != "" {
 		t.Fatal("no configuration, no digest")
 	}
-	// Two connections with one name are ambiguous.
-	st.creds = append(st.creds, domain.Credential{ID: "c2", WorkspaceID: "ws", Name: "main-db"})
-	if _, err := r.Digest(ctx, "ws", cfg); err == nil || !strings.Contains(err.Error(), "rename") {
-		t.Fatalf("ambiguous name: %v", err)
+	if _, err := r.Digest(ctx, "ws", Config{SecretEnv: map[string]domain.SecretRef{"P": {Secret: "gone", Key: "k"}}}); err == nil || !strings.Contains(err.Error(), `no secret named "gone"`) {
+		t.Fatalf("missing secret: %v", err)
+	}
+	if _, err := New(nil, nil).Digest(ctx, "ws", cfg); err == nil {
+		t.Fatal("a resolver without sources resolved a secret")
 	}
 }

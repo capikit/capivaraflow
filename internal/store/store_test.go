@@ -269,7 +269,13 @@ func TestRoutesAndVolumes(t *testing.T) {
 	p := &domain.Project{WorkspaceID: ws.ID, Name: "Data"}
 	must(t, st.CreateProject(ctx, p))
 	must(t, st.SetProject(ctx, "volume", ws.ID, "data", p.ID))
-	if c, err := st.CountInProject(ctx, ws.ID, p.ID); err != nil || c.Volumes != 1 || c.Infra() != 1 {
+	// Projects count volume, secret and config resources.
+	for _, kind := range []string{"volume", "secret", "config"} {
+		if _, _, err := st.SaveInfraResource(ctx, InfraResource{WorkspaceID: ws.ID, ProjectID: p.ID, Kind: kind, Name: "in-" + kind, Spec: []byte("{}")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c, err := st.CountInProject(ctx, ws.ID, p.ID); err != nil || c.Volumes != 1 || c.Other != 2 || c.Infra() != 3 {
 		t.Fatalf("counts: %+v %v", c, err)
 	}
 	must(t, st.SetProject(ctx, "volume", ws.ID, "data", ""))

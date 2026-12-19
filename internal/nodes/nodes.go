@@ -5,6 +5,7 @@
 package nodes
 
 import (
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/userdata"
 	"context"
 	"fmt"
@@ -225,9 +226,10 @@ type Context interface {
 	Docker() (*docker.Client, error)
 	// Containers returns capivaraflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
-	// ClaimVolumes records volume names as this workspace's before a step
-	// mounts them; a name another workspace owns is refused.
-	ClaimVolumes(names []string) error
+	// Volumes returns the engine's names of the workspace's volumes a step
+	// mounts, by name, creating those that do not exist yet (they show
+	// with the workspace's other volumes).
+	Volumes(names []string) (map[string]string, error)
 	// Dial opens a TCP connection to host:port for a step. A host that is
 	// the name of one of the workspace's applications reaches its container
 	// (no published port needed), as that name does between containers of
@@ -242,6 +244,8 @@ type Context interface {
 	Images() (Images, error)
 	// Jobs returns the runner of the workspace's jobs.
 	Jobs() (Jobs, error)
+	// Infra reads the workspace's infrastructure resources.
+	Infra() (Infra, error)
 	// ProjectID is the project of the running workflow.
 	ProjectID() string
 	WorkflowID() string
@@ -551,6 +555,15 @@ type Images interface {
 	Image(ctx context.Context, workspaceID, name string) (domain.ImageBuild, error)
 	StartBuild(ctx context.Context, workspaceID, name string, noCache bool) (domain.ImageBuild, error)
 	StopBuild(ctx context.Context, workspaceID, name string) error
+}
+
+// Infra reads infrastructure resources (the steps that declare them show
+// their state when they run).
+type Infra interface {
+	Get(ctx context.Context, workspaceID, kind, name string) (resource.Object, error)
+	// Act does an action of a resource (restart, rollback, run...) for a
+	// running workflow.
+	Act(ctx context.Context, workspaceID, workflowID, kind, name, action string, args map[string]any) (any, error)
 }
 
 // Services keeps long-running services in their desired state.

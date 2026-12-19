@@ -50,9 +50,9 @@ func All() []nodes.Node {
 		aiClassify(), aiExtract(), aiSentiment(), aiSummarize(), aiTranslate(), aiAgent(),
 		telegramSend(), telegramTrigger(), slackWebhook(), discordWebhook(), emailSend(), emailRead(), emailTrigger(), redisRun(), mongoRun(),
 		jenkinsBuild(), awxLaunch(),
-		ctrContainer(), ctrImage(), serviceNode(), jobNode(), gitFetch(), imageBuild(),
+		ctrContainer(), ctrImage(), jobNode(), gitFetch(), imageBuild(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
-	}, append(tableNodes(), sshModules()...)...), sqlNodes()...)
+	}, append(tableNodes(), sshModules()...)...), append(sqlNodes(), infraSteps()...)...)
 }
 
 // Credentials returns the credential types used by native nodes.

@@ -192,3 +192,65 @@ func (s *Store) allowed(name, scope string) (ok, local bool) {
 	}
 	return a.allows(scope), a != nil && a.Local
 }
+
+// Tag gives the image src another name, dst, for scope: only an image
+// scope may use, and never a name another workspace built. The new name is
+// scope's, like an image it built.
+func (s *Store) Tag(src, dst, scope string) error {
+	if !s.Allowed(src, scope) {
+		return fmt.Errorf("image %s: %w", src, ErrNotYours)
+	}
+	img, err := s.Get(src)
+	if err != nil {
+		return err
+	}
+	ref, err := ParseReference(dst)
+	if err != nil {
+		return err
+	}
+	if err := s.CanTag(dst, scope); err != nil {
+		return err
+	}
+	if err := s.nameFree(ref, scope); err != nil {
+		return err
+	}
+	if err := s.tag(ref, img.ID); err != nil {
+		return err
+	}
+	return s.built(ref.String(), scope)
+}
+
+// ErrNameInUse means a new name given by Tag already belongs to an image
+// someone else may rely on.
+var ErrNameInUse = errors.New("is in use on this server; pick another name")
+
+// nameFree tells whether scope may write the name ref with Tag: only a name
+// that is not stored and has no record, or one scope alone built. Tag makes
+// the name scope's (Local), so taking a name pulled from a registry, or one
+// another workspace may use, would lock everybody else out of it. The server
+// itself (no scope) may name anything.
+func (s *Store) nameFree(ref Reference, scope string) error {
+	if scope == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refs, err := s.refsLocked()
+	if err != nil {
+		return err
+	}
+	m, err := s.accessLocked()
+	if err != nil {
+		return err
+	}
+	key := ref.String()
+	a := m[key]
+	_, stored := refs[key]
+	if a == nil && !stored {
+		return nil
+	}
+	if a != nil && a.Local && !a.Public && len(a.Scopes) == 1 && a.Scopes[0] == scope {
+		return nil
+	}
+	return fmt.Errorf("image name %s %w", ref.Short(), ErrNameInUse)
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,7 +16,9 @@ import (
 // restarted when they fail, replaced one by one when the spec changes, and
 // reachable on stable ports that capivaraflow balances across the replicas.
 type Service struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// Kind is KindPod for a single pod; empty is a deployment.
+	Kind        string `json:"kind,omitempty"`
 	WorkspaceID string `json:"workspaceId"`
 	ProjectID   string `json:"projectId"`
 	WorkflowID  string `json:"workflowId,omitempty"` // the workflow that last applied it
@@ -28,14 +31,18 @@ type Service struct {
 	Env      map[string]string `json:"env,omitempty"`
 	Ports    []ServicePort     `json:"ports,omitempty"`
 	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: "private" is the workspace's network (internet, other
-	// applications and jobs by name); "isolated" none; "host" the server's.
+	// Network: "default" is the workspace's network (internet, other pods
+	// by name), another name one of its networks, "none" no network and
+	// "host" the server's (system workspace only).
 	Network  string  `json:"network"`
 	Replicas int     `json:"replicas"`
 	MemoryMB int64   `json:"memoryMb,omitempty"`
 	CPUs     float64 `json:"cpus,omitempty"`
 	Restart  string  `json:"restart"` // always | on-failure | never
 	Stopped  bool    `json:"stopped"`
+	// Strategy: rolling (new replicas before old ones go) or recreate (the
+	// old ones go first).
+	Strategy string `json:"strategy,omitempty"`
 	// Health says how to tell that a replica works; nil checks that its first
 	// port accepts connections (or only that it keeps running, without ports).
 	Health *ServiceHealth `json:"health,omitempty"`
@@ -51,6 +58,10 @@ type Service struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of the replicas.
 	Lifecycle
+	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
+	Runtime
+	// Helpers are more containers of each pod (helpers.go).
+	Helpers []Helper `json:"helpers,omitempty"`
 	// RolloutPolicy: when a rolling update has failed and whether it goes
 	// back (see revision.go).
 	RolloutPolicy
@@ -60,9 +71,10 @@ type Service struct {
 
 // ServicePort publishes a container port on a stable server port.
 type ServicePort struct {
-	Port   int  `json:"port"`   // on the server
-	Target int  `json:"target"` // in the containers
-	Public bool `json:"public"` // listen on all interfaces, not only 127.0.0.1
+	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through routes)
+	Target int    `json:"target"`           // in the containers
+	Public bool   `json:"public,omitempty"` // listen on all interfaces, not only 127.0.0.1
+	Name   string `json:"name,omitempty"`
 }
 
 // ServiceHealth holds an application's checks, like a Kubernetes pod's
@@ -135,11 +147,9 @@ func (s *Service) Normalize() error {
 		return Invalid("image", "set the image, e.g. nginx:1.27-alpine")
 	}
 	s.Registry = strings.TrimSpace(s.Registry)
-	if s.Network == "" {
-		s.Network = "private"
-	}
-	if s.Network != "private" && s.Network != "isolated" && s.Network != "host" {
-		return Invalid("network", "use private, isolated or host")
+	var err error
+	if s.Network, err = NormalizeNetwork(s.Network); err != nil {
+		return err
 	}
 	if s.Restart == "" {
 		s.Restart = "always"
@@ -147,21 +157,49 @@ func (s *Service) Normalize() error {
 	if s.Restart != "always" && s.Restart != "on-failure" && s.Restart != "never" {
 		return Invalid("restart", "use always, on-failure or never")
 	}
+	switch s.Kind {
+	case KindPod:
+		if s.Replicas != 1 {
+			return Invalid("replicas", "a pod is one copy; use a deployment for more")
+		}
+		if s.Strategy != "" {
+			return Invalid("strategy", "a pod has no update strategy; use a deployment")
+		}
+	case "":
+		if s.Restart != "always" {
+			return Invalid("restart", "a deployment's pods always restart; use a pod or a job for one that ends")
+		}
+		if s.Strategy != "" && s.Strategy != StrategyRolling && s.Strategy != StrategyRecreate {
+			return Invalid("strategy", "use rolling or recreate")
+		}
+		if s.Strategy == StrategyRolling {
+			s.Strategy = ""
+		}
+	default:
+		return Invalid("kind", "pod or deployment")
+	}
 	if s.Replicas < 0 || s.Replicas > 50 {
 		return Invalid("replicas", "between 0 and 50")
 	}
-	if s.Network == "host" && s.Replicas > 1 && len(s.Ports) > 0 {
+	if s.Network == NetworkHost && s.Replicas > 1 && len(s.Ports) > 0 {
 		return Invalid("replicas", "with the server network every replica would listen on the same port; use the private network to run several")
 	}
-	seen := map[int]bool{}
+	seen, seenTarget := map[int]bool{}, map[int]bool{}
 	for _, p := range s.Ports {
-		if p.Port < 1 || p.Port > 65535 || p.Target < 1 || p.Target > 65535 {
+		if p.Port < 0 || p.Port > 65535 || p.Target < 1 || p.Target > 65535 {
 			return Invalid("ports", "ports go from 1 to 65535")
+		}
+		if p.Port == 0 {
+			if seenTarget[p.Target] {
+				return Invalid("ports", fmt.Sprintf("port %d is listed twice", p.Target))
+			}
+			seenTarget[p.Target] = true
+			continue
 		}
 		if seen[p.Port] {
 			return Invalid("ports", fmt.Sprintf("port %d is listed twice", p.Port))
 		}
-		if s.Network == "host" && p.Port == p.Target {
+		if s.Network == NetworkHost && p.Port == p.Target {
 			return Invalid("ports", fmt.Sprintf("with the server network the container already listens on %d; publish a different server port or use the private network", p.Port))
 		}
 		seen[p.Port] = true
@@ -177,6 +215,12 @@ func (s *Service) Normalize() error {
 		if h.Startup == nil && h.Readiness == nil && h.Liveness == nil {
 			s.Health = nil
 		}
+	}
+	if err := s.Runtime.normalize(); err != nil {
+		return err
+	}
+	if s.Helpers, err = normalizeHelpers(s.WorkspaceID, s.Network, s.Helpers); err != nil {
+		return err
 	}
 	if err := s.Lifecycle.normalize(); err != nil {
 		return err
@@ -207,11 +251,10 @@ func (s Service) SpecHash() string {
 		Targets     []int
 		Volumes     []ServiceVolume
 		Network     string
-		MemoryMB    int64
-		CPUs        float64
 		RestartedAt *time.Time
 		// NetGen 2: private became the workspace's network (internet,
-		// names), so containers made before move to it.
+		// names), so containers made before move to it. 3: memory and CPU
+		// limits left the hash (they change on running copies).
 		NetGen int
 		// The stop and log settings are fixed when a container is made;
 		// omitted when empty so older replicas keep their hash.
@@ -219,8 +262,11 @@ func (s Service) SpecHash() string {
 		StopTimeout  int    `json:",omitempty"`
 		LogMaxSizeMB int64  `json:",omitempty"`
 		LogMaxFiles  int    `json:",omitempty"`
-	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt, 2,
-		s.StopSignal, s.StopTimeoutSec, s.LogMaxSizeMB, s.LogMaxFiles})
+		// How it runs: omitted when nothing is set.
+		Runtime *Runtime `json:",omitempty"`
+		Helpers []Helper `json:",omitempty"`
+	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.RestartedAt, 3,
+		s.StopSignal, s.StopTimeoutSec, s.LogMaxSizeMB, s.LogMaxFiles, runtimeOrNil(s.Runtime), s.Helpers})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
@@ -252,7 +298,8 @@ func desiredView(s Service) any {
 		Health   *ServiceHealth
 		Rollout  RolloutPolicy
 		Registry string `json:",omitempty"`
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry}
+		Limits   string
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey()}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server
@@ -264,8 +311,8 @@ func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 	if workspaceID == "" || workspaceID == SystemWorkspaceID {
 		return nil
 	}
-	if network == "host" {
-		return Invalid("network", "the server's own network is only for the system workspace; use private")
+	if network == NetworkHost {
+		return Invalid("network", "the server's own network is only for the system workspace; use default")
 	}
 	for _, v := range vols {
 		if strings.HasPrefix(v.Source, "/") {
@@ -273,4 +320,56 @@ func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 		}
 	}
 	return nil
+}
+
+// Kinds of workload kept in the services table.
+const KindPod = "pod"
+
+// Update strategies of a deployment.
+const (
+	StrategyRolling  = "rolling"
+	StrategyRecreate = "recreate"
+)
+
+// Network settings of a pod, deployment or job.
+const (
+	NetworkDefault = "default"
+	NetworkNone    = "none"
+	NetworkHost    = "host"
+)
+
+var networkNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+
+// NormalizeNetwork checks a network setting: default (also empty or
+// "private"), none (also "isolated"), host, or a network's name.
+func NormalizeNetwork(n string) (string, error) {
+	switch n = strings.ToLower(strings.TrimSpace(n)); n {
+	case "", NetworkDefault, "private":
+		return NetworkDefault, nil
+	case NetworkNone, "isolated":
+		return NetworkNone, nil
+	case NetworkHost:
+		return n, nil
+	}
+	if !networkNameRe.MatchString(n) {
+		return "", Invalid("network", "default, none, or the name of a network of the workspace")
+	}
+	return n, nil
+}
+
+// VolumeDisk is the engine's name for a workspace's volume: the
+// workspace's key and the volume's name, so two workspaces' volumes of the
+// same name never meet (container.WorkspaceNetwork gives the same key).
+func VolumeDisk(workspaceID, name string) string {
+	id := strings.ReplaceAll(workspaceID, "-", "")
+	if len(id) > 20 {
+		id = id[len(id)-20:]
+	}
+	return "ws-" + id + "_" + name
+}
+
+// LimitsKey is the memory and CPU limits as a container's label keeps them
+// ("256/0.5"; "0/0" without limits).
+func (s Service) LimitsKey() string {
+	return strconv.FormatInt(s.MemoryMB, 10) + "/" + strconv.FormatFloat(s.CPUs, 'f', -1, 64)
 }
