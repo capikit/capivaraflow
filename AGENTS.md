@@ -8,7 +8,7 @@ matching page in `docs/` in the same commit.
 ## What capivaraflow is
 
 The product is **capivaraflow**; its command is **`capi`** (the binary is installed as
-`/opt/capivaraflow/bin/capivaraflow` and linked on the PATH as `capi`). Settings from the
+`/opt/capivaraflow/bin/capi` and linked on the PATH as `capi`). Settings from the
 environment are `CAPIVARAFLOW_*`.
 
 A self-hosted, single-binary platform where an AI assistant builds and runs
@@ -170,7 +170,7 @@ is an integration reached through a Docker host connection. The vision and how e
 
 | Task | Command |
 |---|---|
-| Build everything | `make build` (frontend, then `dist/capivaraflow`) |
+| Build everything | `make build` (frontend, then `dist/capi`) |
 | Backend only | `make backend` |
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
@@ -179,7 +179,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
 | Frontend unit tests | `cd internal/ui/web && bun test src` (pure logic in `*.test.ts`) |
-| Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen) ./dist/capivaraflow server start` (throwaway key: only for a scratch data dir) |
+| Run | `CAPIVARAFLOW_MASTER_KEY=$(./dist/capi server keygen) ./dist/capi server start` (throwaway key: only for a scratch data dir) |
 | Frontend hot reload | `make dev-web` (Vite proxies the API on :7731) |
 | Release binaries | `make web && make release` (Linux amd64 and arm64 + SHA256SUMS in `dist/release`) |
 | Publish a release | a pull request that only raises `VERSION` (about once a week, or a security fix), merged into `main`; `.github/workflows/release.yml` builds and publishes it |

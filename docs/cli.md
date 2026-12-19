@@ -193,7 +193,7 @@ more rights by itself.
 
 On **a machine that runs a server** self-update refuses with "This machine is a server: use
 capi update (backs up and restarts safely)." The machine counts as a server when the running
-binary is the service's (`/opt/capivaraflow/bin/capivaraflow`), a `capivaraflow.service`
+binary is the service's (`/opt/capivaraflow/bin/capi`), a `capivaraflow.service`
 unit is installed (`/etc/systemd/system`, `/lib/systemd/system`, `/usr/lib/systemd/system`),
 or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 `$CAPIVARAFLOW_DATA_DIR` or in the `data` folder beside the binary's `bin` folder.

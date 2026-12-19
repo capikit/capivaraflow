@@ -126,9 +126,9 @@ A server started by a regular user (`capi server start`, no service) keeps every
 Go and [bun](https://bun.sh) are needed.
 
 ```bash
-make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow server start                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capi
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi server keygen)   # throwaway key: fine for a first look only
+./dist/capi server start                        # http://127.0.0.1:7731
 ```
 
 ### An example
@@ -313,9 +313,9 @@ Um servidor iniciado por um usuário comum (`capi server start`, sem serviço) g
 É preciso ter Go e [bun](https://bun.sh).
 
 ```bash
-make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow server start                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capi
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi server keygen)   # throwaway key: fine for a first look only
+./dist/capi server start                        # http://127.0.0.1:7731
 ```
 
 ### Um exemplo
@@ -502,9 +502,9 @@ Un servidor iniciado por un usuario normal (`capi server start`, sin servicio) g
 Hacen falta Go y [bun](https://bun.sh).
 
 ```bash
-make build                                  # web interface, then dist/capivaraflow
-export CAPIVARAFLOW_MASTER_KEY=$(./dist/capivaraflow server keygen)   # throwaway key: fine for a first look only
-./dist/capivaraflow server start                        # http://127.0.0.1:7731
+make build                                  # web interface, then dist/capi
+export CAPIVARAFLOW_MASTER_KEY=$(./dist/capi server keygen)   # throwaway key: fine for a first look only
+./dist/capi server start                        # http://127.0.0.1:7731
 ```
 
 ### Un ejemplo

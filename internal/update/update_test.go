@@ -145,3 +145,9 @@ func TestInstallRejectsTamperedBinary(t *testing.T) {
 		t.Fatal("target changed")
 	}
 }
+
+func TestAssetNameIsCapi(t *testing.T) {
+	if got := AssetName("linux", "amd64"); got != "capi_linux_amd64" {
+		t.Fatalf("asset: %s", got)
+	}
+}

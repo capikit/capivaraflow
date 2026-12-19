@@ -3,7 +3,7 @@
 # a throwaway master key and one administrator. Used by playwright.config.ts;
 # never point it at a real data folder.
 set -eu
-BIN=${CAPI_BIN:?set CAPI_BIN to a built capivaraflow binary}
+BIN=${CAPI_BIN:?set CAPI_BIN to a built capi binary}
 DIR=$(mktemp -d "${TMPDIR:-/tmp}/capi-e2e-XXXXXX")
 trap 'rm -rf "$DIR"' EXIT INT TERM
 export CAPIVARAFLOW_DATA_DIR="$DIR/data"

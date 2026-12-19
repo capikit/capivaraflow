@@ -80,7 +80,7 @@ jobs:
         run: make release VERSION=${{ steps.version.outputs.tag }}
       - name: Check the Linux binary reports its version
         if: steps.version.outputs.new == 'true'
-        run: test "$(dist/release/capivaraflow_linux_amd64 version)" = "${{ steps.version.outputs.tag }}"
+        run: test "$(dist/release/capi_linux_amd64 version)" = "${{ steps.version.outputs.tag }}"
       - name: Publish the release
         if: steps.version.outputs.new == 'true'
         env:
@@ -89,4 +89,4 @@ jobs:
         run: |
           flags=(--target "$GITHUB_SHA" --generate-notes --title "$TAG")
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" "${flags[@]}" dist/release/capivaraflow_* dist/release/SHA256SUMS
+          gh release create "$TAG" "${flags[@]}" dist/release/capi_* dist/release/SHA256SUMS

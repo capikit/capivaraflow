@@ -171,7 +171,7 @@ func ReadFile(v *viper.Viper, configFile string) error {
 			dirs = append(dirs, filepath.Join(dir, "capivaraflow"))
 		}
 		dirs = append(dirs, "/etc/capivaraflow")
-		// An installed binary (<prefix>/bin/capivaraflow) finds <prefix>/config.yaml,
+		// An installed binary (<prefix>/bin/capi) finds <prefix>/config.yaml,
 		// so admin commands on the server need no --config.
 		if exe, err := os.Executable(); err == nil {
 			if exe, err = filepath.EvalSymlinks(exe); err == nil && filepath.Base(filepath.Dir(exe)) == "bin" {

@@ -24,7 +24,7 @@ type Layout struct {
 // Default is the layout install.sh has always used.
 var Default = Layout{Prefix: "/opt/capivaraflow", User: "capivaraflow", Units: "/etc/systemd/system", Link: "/usr/local/bin/capi"}
 
-func (l Layout) Bin() string           { return l.Prefix + "/bin/capivaraflow" }
+func (l Layout) Bin() string           { return l.Prefix + "/bin/capi" }
 func (l Layout) Config() string        { return l.Prefix + "/config.yaml" }
 func (l Layout) EnvFile() string       { return l.Prefix + "/capivaraflow.env" }
 func (l Layout) Data() string          { return l.Prefix + "/data" }
