@@ -80,6 +80,7 @@ func TestWorkloadEnds(t *testing.T) {
 	}{
 		{"fine", []any{"/bin/app", "echo", "hi"}, resource.StateStopped, "Completed"},
 		{"bad", []any{"/bin/app", "exit"}, resource.StateFailed, "Ended"},
+		{"awful", []any{"/bin/app", "exit"}, resource.StateFailed, "Ended"},
 	} {
 		spec := map[string]any{"image": containertest.Image, "command": c.cmd, "restart": "never"}
 		if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: c.name, Spec: spec}, Opts{}); err != nil {
@@ -109,6 +110,11 @@ func TestWorkloadEnds(t *testing.T) {
 		if _, err := m.Act(ctx, ws, "pod", "fine", "signal", map[string]any{"signal": "HUP", "pod": pod}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "is not running") {
 			t.Fatalf("signal an ended replica: %v", err)
 		}
+	}
+	// The overview lists both, by name.
+	sum, err := m.Summary(ctx, ws)
+	if err != nil || len(sum.Failed) != 2 || sum.Failed[0].Name != "awful" || sum.Failed[1].Name != "bad" || sum.Kinds["pod"].Bad != 2 || sum.Containers.Off == 0 {
+		t.Fatalf("summary: %+v %v", sum, err)
 	}
 	bad, _ := m.Get(ctx, ws, "pod", "bad")
 	if !strings.Contains(bad.Status.Message+bad.Status.Summary, "7") {

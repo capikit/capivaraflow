@@ -22,9 +22,11 @@ func TestInfraStatusAndPlan(t *testing.T) {
 			}
 			json.NewEncoder(w).Encode(sum)
 		case strings.HasSuffix(r.URL.Path, "/workflows"):
-			json.NewEncoder(w).Encode([]map[string]any{{"id": "wf1", "name": "Shop"}, {"id": "wf2", "name": "Empty"}})
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "wf1", "name": "Shop"}, {"id": "wf2", "name": "Empty"}, {"id": "wf3", "name": "Broken"}})
 		case strings.HasSuffix(r.URL.Path, "/wf1/infra/plan"):
 			json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{{"kind": "config", "name": "cfg-shop", "action": "created", "dryRun": true}}})
+		case strings.HasSuffix(r.URL.Path, "/wf3/infra/plan"):
+			http.Error(w, `{"error":{"message":"broken draft"}}`, 400)
 		case strings.HasSuffix(r.URL.Path, "/wf2/infra/plan"):
 			json.NewEncoder(w).Encode(map[string]any{"results": []any{}})
 		default:
@@ -56,6 +58,12 @@ func TestInfraStatusAndPlan(t *testing.T) {
 	out, _, err = run(t, "workflows", "plan", "Empty")
 	if err != nil || !strings.Contains(out, "Publishing changes no infrastructure.") {
 		t.Fatalf("empty plan: %q %v", out, err)
+	}
+	if _, _, err := run(t, "workflows", "plan", "Broken"); err == nil {
+		t.Fatal("a plan error is returned")
+	}
+	if _, _, err := run(t, "workflows", "plan", "Nope"); err == nil {
+		t.Fatal("plan of a missing workflow")
 	}
 	out, _, err = run(t, "workflows", "plan", "Shop", "-o", "json")
 	if err != nil || !strings.Contains(out, `"cfg-shop"`) {

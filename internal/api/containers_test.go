@@ -142,3 +142,42 @@ func TestMCPTableRows(t *testing.T) {
 	out, err = mcp("add_rows", map[string]any{"table": "nope", "rows": []any{}})
 	restFails(t, out, err, "")
 }
+
+// Without a container engine nor infrastructure, the routes answer empty
+// or not found.
+func TestContainersWithoutEngine(t *testing.T) {
+	s := restServer(t)
+	s.api.Containers = nil
+	code, body := s.restDo(t, "GET", "/containers", s.viewer, "")
+	restWant(t, code, body, 200, "[]")
+	code, body = s.restDo(t, "GET", "/containers/x/logs", s.viewer, "")
+	restWant(t, code, body, 404)
+	code, body = s.restDo(t, "POST", "/containers/x/stop", s.editor, "")
+	restWant(t, code, body, 404)
+	s.api.Infra = nil
+	code, body = s.restDo(t, "GET", "/infra/summary", s.viewer, "")
+	restWant(t, code, body, 200, `"failed":[]`)
+}
+
+// MCP's container list carries each one's CPU and memory when measured.
+func TestMCPContainersWithUsage(t *testing.T) {
+	s := restServer(t)
+	eng := &usageEngine{memEngine: memEngine{ctrs: map[string]*container.Info{
+		"web-1": {ID: "web-1", Name: "web-1", State: "running", Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: s.ws}},
+	}}}
+	s.api.Containers = eng
+	s.api.Infra.Engine = eng
+	mcp := s.restMCP(t, s.ctlFixture.admin.ID)
+	out, err := mcp("list_containers", map[string]any{})
+	restHas(t, out, err, `"cpuPercent": 42`)
+	out, err = mcp("container_logs", map[string]any{"container": "nope"})
+	restFails(t, out, err, "")
+}
+
+type usageEngine struct{ memEngine }
+
+func (e *usageEngine) Usage(context.Context, []string) ([]container.Usage, error) {
+	return []container.Usage{{ID: "web-1", CPUPercent: 42, MemoryBytes: 1 << 20}}, nil
+}
+
+func (e *usageEngine) Images(context.Context) ([]container.ImageInfo, error) { return nil, nil }

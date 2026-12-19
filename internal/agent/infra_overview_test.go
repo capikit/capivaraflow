@@ -16,6 +16,7 @@ type overviewInfra struct {
 	*fakeInfra
 	ctrs  map[string]container.Info
 	acted []string
+	err   error
 	q     domain.InfraEventQuery
 }
 
@@ -24,6 +25,9 @@ func (o *overviewInfra) Summary(context.Context, string) (infra.Summary, error) 
 }
 
 func (o *overviewInfra) Containers(context.Context, string) ([]container.Info, error) {
+	if o.err != nil {
+		return nil, o.err
+	}
 	var out []container.Info
 	for _, c := range o.ctrs {
 		out = append(out, c)
@@ -43,6 +47,9 @@ func (o *overviewInfra) ContainerLogs(_ context.Context, _, ref string, tail int
 }
 
 func (o *overviewInfra) ContainerAct(_ context.Context, _, ref, action string) (container.Info, error) {
+	if o.err != nil {
+		return container.Info{}, o.err
+	}
 	o.acted = append(o.acted, action+" "+ref)
 	return o.ctrs[ref], nil
 }
@@ -57,6 +64,9 @@ func (o *overviewInfra) Usage(context.Context, string) (infra.UsageReport, error
 
 func (o *overviewInfra) Events(_ context.Context, q domain.InfraEventQuery) ([]domain.InfraEvent, error) {
 	o.q = q
+	if o.err != nil {
+		return nil, o.err
+	}
 	return []domain.InfraEvent{{Reason: "Started"}}, nil
 }
 
@@ -120,6 +130,21 @@ func TestInfraOverviewTools(t *testing.T) {
 	if len(list) != 2 || list[0].Via != "assistant" {
 		t.Fatalf("audit: %+v", list)
 	}
+
+	// The engine's errors come back.
+	o.err = errors.New("engine down")
+	if _, err := r.infraEvents(nil); err == nil {
+		t.Fatal("events error")
+	}
+	if _, err := r.listContainers(nil); err == nil {
+		t.Fatal("containers error")
+	}
+	if _, err, _ := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
+		return r.containerAction(map[string]any{"container": "c1", "action": "start"})
+	}); err == nil {
+		t.Fatal("action error")
+	}
+	o.err = nil
 
 	// In plan mode nothing is changed.
 	rp, _ := e.run(o, domain.AgentPlan)
