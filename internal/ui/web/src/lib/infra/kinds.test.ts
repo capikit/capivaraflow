@@ -19,6 +19,7 @@ describe('kinds', () => {
 		const y = toYAML(r);
 		expect(y).toContain('replicas: 2');
 		expect(y).not.toContain('status');
+		expect(toYAML(r, { fields: [{ name: 'image' }, { name: 'replicas' }] })).toBe('kind: deployment\nname: api\nimage: a:1\nreplicas: 2\n');
 		expect(parseOne(y)).toEqual({ kind: 'deployment', name: 'api', image: 'a:1', replicas: 2 });
 		expect(() => parseOne('- a\n- b')).toThrow();
 		expect(() => parseOne('')).toThrow();

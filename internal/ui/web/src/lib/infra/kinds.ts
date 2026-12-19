@@ -95,10 +95,21 @@ export function tone(s?: ResourceStatus): 'ok' | 'busy' | 'bad' | 'off' {
 	}
 }
 
-/** The YAML a resource is edited as: no status or meta. */
-export function toYAML(r: Resource): string {
+/**
+ * The YAML a resource is edited as: no status or meta; kind, name, project
+ * and labels first, then its fields in the kind's order.
+ */
+export function toYAML(r: Resource, k?: Kind): string {
+	const order = ['kind', 'name', 'project', 'labels', ...(k?.fields ?? []).map((f) => f.name)];
+	const rank = (key: string) => {
+		const i = order.indexOf(key);
+		return i < 0 ? order.length : i;
+	};
+	const keys = Object.keys(r)
+		.filter((key) => key !== 'status' && key !== 'meta')
+		.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 	const out: Record<string, unknown> = {};
-	for (const [k, v] of Object.entries(r)) if (k !== 'status' && k !== 'meta') out[k] = v;
+	for (const key of keys) out[key] = r[key];
 	return stringify(out, { lineWidth: 0 });
 }
 

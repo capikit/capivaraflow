@@ -37,7 +37,7 @@
 
 	$effect(() => {
 		if (!open) return;
-		text = resource ? toYAML(resource) : template(kind);
+		text = resource ? toYAML(resource, kind) : template(kind);
 		changes = null;
 		error = '';
 	});
@@ -101,7 +101,7 @@
 
 		{#if changes === null}
 			<CodeField
-				class="min-h-0 flex-1"
+				class="min-h-72 flex-1"
 				value={text}
 				language="yaml"
 				title={kind.name + '.yaml'}
