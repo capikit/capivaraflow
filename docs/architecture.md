@@ -827,8 +827,8 @@ its files. Engines that keep volumes implement `container.VolumeStore` (sizes fo
 built-in engine). The page lists a workspace's volumes with who mounts them; a volume
 can be deleted only when nothing mounts it.
 
-Files go in and out of a volume without a workflow (character drawings, pictures, music
-for media steps in; their results out) through
+Files go in and out of a volume without a workflow (inputs for jobs in; their results
+out) through
 `/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete), used by
 `capi infra volumes files|cp|rm` and the page's *Files* sheet. The handlers validate and
 audit (`infra.volume.file.write`, `infra.volume.file.delete`); `infra.Manager`

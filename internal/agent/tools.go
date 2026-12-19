@@ -384,7 +384,7 @@ func (r *run) validateOps(ops []domain.PatchOp) error {
 	for i, op := range ops {
 		if op.Op == "add_node" {
 			if _, ok := reg.Get(op.Type); !ok {
-				problems = append(problems, fmt.Sprintf("op %d: unknown node type %q", i, op.Type))
+				problems = append(problems, fmt.Sprintf("op %d: %v", i, nodes.UnknownType(op.Type)))
 			}
 		}
 		if op.Credential != nil && *op.Credential != "" {

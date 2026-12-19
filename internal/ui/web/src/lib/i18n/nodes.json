@@ -3595,273 +3595,45 @@
     "Banco de dados",
     "Base de datos"
   ],
-  "1 is normal.": [
-    "1 é o normal.",
-    "1 es lo normal."
-  ],
-  "A list of scenes per item (a video per item)": [
-    "Uma lista de cenas por item (um vídeo por item)",
-    "Una lista de escenas por elemento (un vídeo por elemento)"
-  ],
-  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" are the word timings from Time the speech.": [
-    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" são os tempos das palavras de Marcar o tempo da fala.",
-    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" son los tiempos de las palabras de Medir el tiempo del habla."
-  ],
-  "A list of {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.": [
-    "Uma lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.",
-    "Una lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}."
-  ],
-  "A picture from Create a picture, a path in the volume, or empty for a plain background.": [
-    "Uma imagem de Criar imagem, um caminho no volume, ou vazio para um fundo liso.",
-    "Una imagen de Crear imagen, una ruta en el volumen, o vacío para un fondo liso."
-  ],
-  "A short audio file in the volume.": [
-    "Um arquivo de áudio curto no volume.",
-    "Un archivo de audio corto en el volumen."
-  ],
-  "Added before every description, so a series of pictures keeps one look.": [
-    "Vai antes de toda descrição, para uma série de imagens manter o mesmo visual.",
-    "Se añade antes de cada descripción, para que una serie de imágenes mantenga el mismo estilo."
-  ],
-  "An audio file in the volume, looped under the voice.": [
-    "Um arquivo de áudio no volume, repetido por baixo da voz.",
-    "Un archivo de audio en el volumen, repetido bajo la voz."
-  ],
   "Audio": [
     "Áudio",
     "Audio"
-  ],
-  "Audio from Text to speech or a path in the volume; the scene lasts as long as it.": [
-    "Áudio de Texto para voz ou um caminho no volume; a cena dura o mesmo que ele.",
-    "Audio de Texto a voz o una ruta en el volumen; la escena dura lo mismo que él."
-  ],
-  "Background colour": [
-    "Cor de fundo",
-    "Color de fondo"
-  ],
-  "Background music": [
-    "Música de fundo",
-    "Música de fondo"
-  ],
-  "Captions text": [
-    "Texto da legenda",
-    "Texto de los subtítulos"
   ],
   "Create a picture": [
     "Criar imagem",
     "Crear imagen"
   ],
-  "Creates a picture from a description with one of the workspace's AI providers and keeps it in a volume.": [
-    "Cria uma imagem a partir de uma descrição com um dos provedores de IA do workspace e a guarda num volume.",
-    "Crea una imagen a partir de una descripción con uno de los proveedores de IA del espacio de trabajo y la guarda en un volumen."
-  ],
-  "Each input item is a scene (one video)": [
-    "Cada item de entrada é uma cena (um vídeo)",
-    "Cada elemento de entrada es una escena (un vídeo)"
-  ],
   "ElevenLabs": [
     "ElevenLabs",
     "ElevenLabs"
-  ],
-  "Empty names it after the execution and the item.": [
-    "Vazio dá o nome da execução e do item.",
-    "Vacío lo nombra según la ejecución y el elemento."
-  ],
-  "Empty names it after the execution.": [
-    "Vazio dá o nome da execução.",
-    "Vacío lo nombra según la ejecución."
-  ],
-  "Empty uses black-forest-labs/flux.2-klein-4b on NVIDIA and gpt-image-1 on OpenAI.": [
-    "Vazio usa black-forest-labs/flux.2-klein-4b na NVIDIA e gpt-image-1 na OpenAI.",
-    "Vacío usa black-forest-labs/flux.2-klein-4b en NVIDIA y gpt-image-1 en OpenAI."
-  ],
-  "Empty uses the model's default.": [
-    "Vazio usa o padrão do modelo.",
-    "Vacío usa el valor por defecto del modelo."
-  ],
-  "Empty uses the service's default.": [
-    "Vazio usa o padrão do serviço.",
-    "Vacío usa el valor por defecto del servicio."
-  ],
-  "Extra fields the service accepts, sent as they are (numbers and true/false are converted).": [
-    "Campos extras que o serviço aceita, enviados como estão (números e true/false são convertidos).",
-    "Campos extra que acepta el servicio, enviados tal cual (números y true/false se convierten)."
-  ],
-  "File path in the volume": [
-    "Caminho do arquivo no volume",
-    "Ruta del archivo en el volumen"
-  ],
-  "Fixed text at the top": [
-    "Texto fixo no topo",
-    "Texto fijo arriba"
-  ],
-  "For a scene without audio.": [
-    "Para uma cena sem áudio.",
-    "Para una escena sin audio."
-  ],
-  "Frames per second": [
-    "Quadros por segundo",
-    "Fotogramas por segundo"
-  ],
-  "From 0 to 1.": [
-    "De 0 a 1.",
-    "De 0 a 1."
   ],
   "Height": [
     "Altura",
     "Alto"
   ],
-  "Highlight colour": [
-    "Cor de destaque",
-    "Color de resaltado"
-  ],
-  "Landscape 1920×1080": [
-    "Horizontal 1920×1080",
-    "Horizontal 1920×1080"
-  ],
-  "Make a video": [
-    "Montar vídeo",
-    "Montar vídeo"
-  ],
   "Memory (MB)": [
     "Memória (MB)",
     "Memoria (MB)"
-  ],
-  "More options": [
-    "Mais opções",
-    "Más opciones"
-  ],
-  "Music volume": [
-    "Volume da música",
-    "Volumen de la música"
-  ],
-  "Pause after each scene (seconds)": [
-    "Pausa depois de cada cena (segundos)",
-    "Pausa después de cada escena (segundos)"
   ],
   "Picture": [
     "Imagem",
     "Imagen"
   ],
-  "Portrait 1080×1920": [
-    "Vertical 1080×1920",
-    "Vertical 1080×1920"
-  ],
-  "Puts pictures, spoken audio, captions and texts together into an MP4 video kept in a volume.": [
-    "Junta imagens, áudio falado, legendas e textos num vídeo MP4 guardado num volume.",
-    "Une imágenes, audio hablado, subtítulos y textos en un vídeo MP4 guardado en un volumen."
-  ],
-  "Scene length (seconds)": [
-    "Duração da cena (segundos)",
-    "Duración de la escena (segundos)"
-  ],
-  "Scenes": [
-    "Cenas",
-    "Escenas"
-  ],
-  "Scenes from": [
-    "Cenas a partir de",
-    "Escenas a partir de"
-  ],
-  "Seed": [
-    "Semente",
-    "Semilla"
-  ],
-  "Service address": [
-    "Endereço do serviço",
-    "Dirección del servicio"
-  ],
-  "Show captions": [
-    "Mostrar legendas",
-    "Mostrar subtítulos"
-  ],
-  "Slow zoom on pictures": [
-    "Zoom lento nas imagens",
-    "Zoom lento en las imágenes"
-  ],
-  "Sound between scenes": [
-    "Som entre as cenas",
-    "Sonido entre escenas"
-  ],
-  "Speech API (/audio/speech)": [
-    "API de voz (/audio/speech)",
-    "API de voz (/audio/speech)"
-  ],
-  "Speech service": [
-    "Serviço de voz",
-    "Servicio de voz"
-  ],
   "Speed": [
     "Velocidade",
     "Velocidad"
-  ],
-  "Square 1080×1080": [
-    "Quadrado 1080×1080",
-    "Cuadrado 1080×1080"
   ],
   "Steps": [
     "Passos",
     "Pasos"
   ],
-  "Text to speech": [
-    "Texto para voz",
-    "Texto a voz"
-  ],
-  "Texts on screen": [
-    "Textos na tela",
-    "Textos en pantalla"
-  ],
-  "The /audio/speech form is spoken by many services, including ones you run yourself as an application.": [
-    "O formato /audio/speech é aceito por muitos serviços, inclusive os que você roda como aplicação.",
-    "El formato /audio/speech lo aceptan muchos servicios, incluidos los que ejecutas tú mismo como aplicación."
-  ],
-  "The same seed and description give a similar picture. 0 picks one at random; some models (such as NVIDIA's hosted FLUX.2 klein) take none, so leave it at 0 for them.": [
-    "A mesma semente e descrição dão uma imagem parecida. 0 sorteia uma; alguns modelos (como o FLUX.2 klein hospedado pela NVIDIA) não aceitam semente, então deixe 0 neles.",
-    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar; algunos modelos (como el FLUX.2 klein alojado por NVIDIA) no aceptan semilla, así que déjala en 0 para ellos."
-  ],
-  "The word being spoken and highlighted lines.": [
-    "A palavra sendo falada e as linhas destacadas.",
-    "La palabra que se dice y las líneas resaltadas."
-  ],
-  "Time limit (minutes)": [
-    "Tempo máximo (minutos)",
-    "Tiempo máximo (minutos)"
-  ],
-  "Turns a text into spoken audio with a speech service and keeps the WAV file in a volume.": [
-    "Transforma um texto em áudio falado com um serviço de voz e guarda o arquivo WAV num volume.",
-    "Convierte un texto en audio hablado con un servicio de voz y guarda el archivo WAV en un volumen."
-  ],
-  "Video path in the volume": [
-    "Caminho do vídeo no volume",
-    "Ruta del vídeo en el volumen"
-  ],
   "Voice": [
     "Voz",
     "Voz"
   ],
-  "What is said in the scene, shown as captions.": [
-    "O que é dito na cena, mostrado como legenda.",
-    "Lo que se dice en la escena, mostrado como subtítulos."
-  ],
-  "What the picture shows. Most picture models follow English best.": [
-    "O que a imagem mostra. A maioria dos modelos de imagem entende melhor em inglês.",
-    "Lo que muestra la imagen. La mayoría de los modelos de imagen siguen mejor el inglés."
-  ],
-  "Where the video is saved; pictures and audio given as paths are read from it too.": [
-    "Onde o vídeo é salvo; imagens e áudios dados como caminho também são lidos dele.",
-    "Donde se guarda el vídeo; las imágenes y audios dados como ruta también se leen de él."
-  ],
   "Width": [
     "Largura",
     "Ancho"
-  ],
-  "Words per caption": [
-    "Palavras por legenda",
-    "Palabras por subtítulo"
-  ],
-  "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses the hosted service (api.openai.com or api.elevenlabs.io).": [
-    "Endereço até /v1. O nome de uma aplicação do workspace serve como host. Vazio usa o serviço hospedado (api.openai.com ou api.elevenlabs.io).",
-    "Dirección hasta /v1. El nombre de una aplicación del espacio de trabajo sirve como host. Vacío usa el servicio alojado (api.openai.com o api.elevenlabs.io)."
   ],
   "The keys of the object, e.g. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. For a list of objects, the shape of each one.": [
     "As chaves do objeto, ex.: {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. Numa lista de objetos, o formato de cada um.",
@@ -3891,141 +3663,17 @@
     "Vazio usa o padrão do provedor. Vários, separados por vírgula, são tentados em ordem enquanto um estiver ocupado.",
     "Vacío usa el predeterminado del proveedor. Varios, separados por comas, se prueban en orden mientras uno esté ocupado."
   ],
-  "Finds when each word of a text is spoken in its audio, for captions and lip sync.": [
-    "Descobre quando cada palavra de um texto é dita no áudio, para legendas e sincronia labial.",
-    "Encuentra cuándo se dice cada palabra de un texto en su audio, para subtítulos y sincronía labial."
-  ],
-  "Time the speech": [
-    "Marcar o tempo da fala",
-    "Medir el tiempo del habla"
-  ],
-  "A WAV file from Text to speech or a path in the volume.": [
-    "Um arquivo WAV de Texto para voz ou um caminho no volume.",
-    "Un archivo WAV de Texto a voz o una ruta en el volumen."
-  ],
-  "How syllables and numbers are read.": [
-    "Como as sílabas e os números são lidos.",
-    "Cómo se leen las sílabas y los números."
-  ],
   "English": [
     "Inglês",
     "Inglés"
-  ],
-  "Spanish": [
-    "Espanhol",
-    "Español"
   ],
   "Portuguese": [
     "Português",
     "Portugués"
   ],
-  "What is said in the audio, as written.": [
-    "O que é dito no áudio, como está escrito.",
-    "Lo que se dice en el audio, tal como está escrito."
-  ],
-  "Where an audio given as a path is read from.": [
-    "De onde é lido um áudio dado como caminho.",
-    "De dónde se lee un audio dado como ruta."
-  ],
-  "From Time the speech: times the captions to the voice. Empty estimates them from the words' lengths.": [
-    "De Marcar o tempo da fala: sincroniza as legendas com a voz. Vazio as estima pelo tamanho das palavras.",
-    "De Medir el tiempo del habla: sincroniza los subtítulos con la voz. Vacío los estima por la longitud de las palabras."
-  ],
-  "Word timings": [
-    "Tempos das palavras",
-    "Tiempos de las palabras"
-  ],
-  "Spoken language": [
-    "Idioma falado",
-    "Idioma hablado"
-  ],
-  "Draws flat 2D characters that talk, move and change poses over backgrounds, timed by the speech, into an MP4 video kept in a volume.": [
-    "Desenha personagens 2D que falam, se movem e mudam de pose sobre cenários, no tempo da fala, num vídeo MP4 guardado num volume.",
-    "Dibuja personajes 2D que hablan, se mueven y cambian de pose sobre fondos, al ritmo del habla, en un vídeo MP4 guardado en un volumen."
-  ],
-  "Animate characters": [
-    "Animar personagens",
-    "Animar personajes"
-  ],
-  "The spoken audio (a WAV from Text to speech or a path in the volume); the video lasts as long as it plus the tail.": [
-    "O áudio falado (um WAV de Texto para voz ou um caminho no volume); o vídeo dura o mesmo que ele mais o final.",
-    "El audio hablado (un WAV de Texto a voz o una ruta en el volumen); el vídeo dura lo mismo que él más el final."
-  ],
-  "Captions in capitals": [
-    "Legendas em maiúsculas",
-    "Subtítulos en mayúsculas"
-  ],
-  "Names to drawing files in the volume, e.g. {\"host\":\"characters/host.yaml\"}. The drawing format is in docs/animation.md.": [
-    "Nomes para arquivos de desenho no volume, por exemplo {\"host\":\"characters/host.yaml\"}. O formato do desenho está em docs/animation.md.",
-    "Nombres a archivos de dibujo en el volumen, por ejemplo {\"host\":\"characters/host.yaml\"}. El formato del dibujo está en docs/animation.md."
-  ],
-  "Without audio, or to make the video longer than the audio.": [
-    "Sem áudio, ou para deixar o vídeo mais longo que o áudio.",
-    "Sin audio, o para que el vídeo dure más que el audio."
-  ],
-  "Length (seconds)": [
-    "Duração (segundos)",
-    "Duración (segundos)"
-  ],
-  "How words turn into mouth shapes.": [
-    "Como as palavras viram formas da boca.",
-    "Cómo las palabras se vuelven formas de la boca."
-  ],
   "What to do": [
     "O que fazer",
     "Qué hacer"
-  ],
-  "List what each character can do": [
-    "Listar o que cada personagem sabe fazer",
-    "Listar lo que cada personaje puede hacer"
-  ],
-  "Make the video": [
-    "Fazer o vídeo",
-    "Hacer el vídeo"
-  ],
-  "A list of {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; times are seconds or {\"word\": n}.": [
-    "Uma lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; os tempos são segundos ou {\"word\": n}.",
-    "Una lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; los tiempos son segundos o {\"word\": n}."
-  ],
-  "A list of {\"at\",\"file\",\"volume\"}: short audio files in the volume played at a time.": [
-    "Uma lista de {\"at\",\"file\",\"volume\"}: áudios curtos do volume tocados num momento.",
-    "Una lista de {\"at\",\"file\",\"volume\"}: audios cortos del volumen que suenan en un momento."
-  ],
-  "Sound effects": [
-    "Efeitos sonoros",
-    "Efectos de sonido"
-  ],
-  "Time after the speech (seconds)": [
-    "Tempo depois da fala (segundos)",
-    "Tiempo después del habla (segundos)"
-  ],
-  "Without word timings, this text is timed against the audio here.": [
-    "Sem os tempos das palavras, este texto é sincronizado com o áudio aqui.",
-    "Sin los tiempos de las palabras, este texto se sincroniza con el audio aquí."
-  ],
-  "Spoken text": [
-    "Texto falado",
-    "Texto hablado"
-  ],
-  "Where the drawings, pictures and sounds are read from and the video is saved.": [
-    "De onde vêm os desenhos, imagens e sons, e onde o vídeo é salvo.",
-    "De dónde se leen los dibujos, imágenes y sonidos, y dónde se guarda el vídeo."
-  ],
-  "From Time the speech: {\"words\":[...],\"duration\"} or the list of {\"text\",\"start\",\"end\"}. They time captions, lip sync and {\"word\": n}.": [
-    "De Marcar o tempo da fala: {\"words\":[...],\"duration\"} ou a lista de {\"text\",\"start\",\"end\"}. Marcam o tempo das legendas, da boca e de {\"word\": n}.",
-    "De Medir el tiempo del habla: {\"words\":[...],\"duration\"} o la lista de {\"text\",\"start\",\"end\"}. Marcan el tiempo de los subtítulos, la boca y {\"word\": n}."
-  ],
-  "How many frames are drawn at once; empty uses every processor (at most 8).": [
-    "Quantos quadros são desenhados ao mesmo tempo; vazio usa todos os processadores (no máximo 8).",
-    "Cuántos cuadros se dibujan a la vez; vacío usa todos los procesadores (como máximo 8)."
-  ],
-  "Drawing threads": [
-    "Linhas de desenho",
-    "Hilos de dibujo"
-  ],
-  "Caption size": [
-    "Tamanho das legendas",
-    "Tamaño de los subtítulos"
   ],
   "Large": [
     "Grande",

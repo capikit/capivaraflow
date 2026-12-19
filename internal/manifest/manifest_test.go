@@ -183,6 +183,16 @@ steps:
 		t.Fatalf("problems: %v", probs)
 	}
 
+	// A step type taken out of capivaraflow says so instead of guessing a near name.
+	m, _ = Parse([]byte("workflow: Old\nsteps:\n  - name: Start\n    type: trigger.manual\n  - name: Video\n    type: media.video\n"))
+	if _, probs = Build(m, cat, nil); len(probs) != 1 || !strings.Contains(probs[0].Message, "step type media.video is no longer part of capivaraflow") {
+		t.Fatalf("retired type: %v", probs)
+	}
+	m, _ = Parse([]byte("workflow: Old\nsteps:\n  - name: Start\n"))
+	if _, probs = Build(m, cat, nil); len(probs) != 1 || !strings.Contains(probs[0].Message, "missing type") {
+		t.Fatalf("missing type: %v", probs)
+	}
+
 	_, probs = Parse([]byte("workflow: X\nsteps:\n  - name: A\n    typ: core.set\n"))
 	if len(probs) != 1 || !strings.Contains(probs[0].Message, "line 4") {
 		t.Fatalf("unknown field: %v", probs)

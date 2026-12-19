@@ -4,7 +4,7 @@ import {
 	Workflow, Box, ListFilter, Layers, CornerDownRight, Network, HardDrive,
 	Banknote, Puzzle, Database, Cloud, Calendar, FileText, Bell, ShoppingCart, Users, ChartLine, GitPullRequest,
 	Sigma, CopyMinus, Replace, GitCompare, CalendarClock, ShieldCheck, BadgeCheck, CodeXml, FileCode, FileType,
-	Sheet, Braces, FilePlus, FileInput, AudioLines, AudioWaveform, Image as ImageIcon, Clapperboard, Drama,
+	Sheet, Braces, FilePlus, FileInput,
 	Repeat, OctagonX, Reply, UserCheck, Siren, ClipboardList, Rss,
 	FileCog, TextCursorInput, Package, Activity, UserCog, BrickWall, Type as TypeIcon
 } from '@lucide/svelte';
@@ -23,8 +23,6 @@ const icons: Record<string, Component<any>> = {
 	sigma: Sigma, 'copy-minus': CopyMinus, replace: Replace, 'git-compare': GitCompare, 'calendar-clock': CalendarClock,
 	'shield-check': ShieldCheck, 'badge-check': BadgeCheck, 'code-xml': CodeXml, 'file-code': FileCode, 'file-type': FileType,
 	sheet: Sheet, braces: Braces, 'file-plus': FilePlus, 'file-input': FileInput, type: TypeIcon,
-	// Media.
-	'audio-lines': AudioLines, 'audio-waveform': AudioWaveform, image: ImageIcon, clapperboard: Clapperboard, drama: Drama,
 	repeat: Repeat, 'octagon-x': OctagonX, reply: Reply, 'user-check': UserCheck, siren: Siren, 'clipboard-list': ClipboardList, rss: Rss,
 	// For modules (docs/modules.md lists them).
 	banknote: Banknote, puzzle: Puzzle, database: Database, cloud: Cloud, calendar: Calendar, 'file-text': FileText,

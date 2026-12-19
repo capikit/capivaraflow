@@ -545,7 +545,7 @@ func (e *Engine) runNode(ctx context.Context, ex *domain.Execution, node domain.
 func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain.Node, in map[string][]domain.Item, outputs map[string][]domain.Item, logs *logBuffer, branch *[]domain.NodeRun) (nodes.Result, error) {
 	typ, ok := e.reg.Get(node.Type)
 	if !ok {
-		return nil, fmt.Errorf("unknown node type %q", node.Type)
+		return nil, nodes.UnknownType(node.Type)
 	}
 	desc := typ.Descriptor()
 	ports := nodes.OutputsFor(desc, node)
