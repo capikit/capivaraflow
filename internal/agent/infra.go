@@ -8,18 +8,20 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
-	"capivaraflow/internal/manifest"
+	"capivaraflow/internal/infra/resource"
 )
 
-// Infra is what the assistant uses to see and change applications, routes
-// and jobs (infra.Manager).
+// Infra is what the assistant uses to see and change infrastructure
+// (infra.Manager): the same verbs the API, capi and MCP use.
 type Infra interface {
-	Inventory(ctx context.Context, ws string) ([]infra.Item, error)
-	Export(ctx context.Context, ws, kind, name string) ([]byte, error)
-	Apply(ctx context.Context, ws, userID string, data []byte, dryRun bool) (infra.Result, error)
-	RunJob(ctx context.Context, ws, name string) (domain.JobRun, error)
-	Runs(ctx context.Context, ws, name string, limit int) ([]domain.JobRun, error)
-	CheckRoute(ctx context.Context, ws, name, path string) (infra.Check, error)
+	List(ctx context.Context, ws, kind, project string) ([]resource.Object, error)
+	Get(ctx context.Context, ws, kind, name string) (resource.Object, error)
+	Create(ctx context.Context, ws string, obj resource.Object, opt infra.Opts) (infra.Outcome, error)
+	Edit(ctx context.Context, ws, kind, name string, change resource.Object, opt infra.Opts) (infra.Outcome, error)
+	Delete(ctx context.Context, ws, kind, name string, opt infra.Opts) (infra.Outcome, error)
+	Apply(ctx context.Context, ws string, objs []resource.Object, opt infra.Opts) ([]infra.Outcome, error)
+	Diff(ctx context.Context, ws string, objs []resource.Object) ([]infra.Outcome, error)
+	Act(ctx context.Context, ws, kind, name, action string, args map[string]any, opt infra.Opts) (any, error)
 }
 
 // SetInfra gives the assistant the infrastructure tools.
@@ -32,16 +34,68 @@ func (r *run) infraOrErr() (Infra, error) {
 	return r.a.infra, nil
 }
 
-func (r *run) listInfra(map[string]any) (any, error) {
+// infraKinds describes the kinds: fields and actions.
+func (r *run) infraKinds(in map[string]any) (any, error) {
+	if k := s(in, "kind"); k != "" {
+		kind := resource.KindOf(k)
+		if kind == nil {
+			return nil, fmt.Errorf("unknown kind %q; one of %s", k, strings.Join(resource.KindNames(), ", "))
+		}
+		return kind, nil
+	}
+	return resource.Kinds(), nil
+}
+
+// InfraRow is a resource in a list: what it is and how it is.
+func InfraRow(o resource.Object) map[string]any {
+	row := map[string]any{"kind": o.Kind, "name": o.Name}
+	if o.Project != "" {
+		row["project"] = o.Project
+	}
+	if st := o.Status; st != nil {
+		row["state"] = st.State
+		if st.Summary != "" {
+			row["summary"] = st.Summary
+		}
+		if st.Reason != "" {
+			row["reason"] = st.Reason
+			row["message"] = st.Message
+		}
+	}
+	if m := o.Meta; m != nil {
+		if m.Owner != "" {
+			row["owner"] = m.Owner
+		}
+		if m.ManagedBy != nil {
+			row["managedBy"] = m.ManagedBy.WorkflowName
+		}
+	}
+	return row
+}
+
+func (r *run) listInfra(in map[string]any) (any, error) {
 	i, err := r.infraOrErr()
 	if err != nil {
 		return nil, err
 	}
-	items, err := i.Inventory(r.ctx, r.wsID)
-	if err != nil {
-		return nil, err
+	kinds := resource.KindNames()
+	if k := s(in, "kind"); k != "" {
+		kinds = []string{k}
 	}
-	return map[string]any{"resources": items}, nil
+	var rows []map[string]any
+	for _, k := range kinds {
+		list, err := i.List(r.ctx, r.wsID, k, "")
+		if errors.Is(err, infra.ErrUnavailable) && len(kinds) > 1 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range list {
+			rows = append(rows, InfraRow(o))
+		}
+	}
+	return map[string]any{"resources": rows}, nil
 }
 
 func (r *run) getInfra(in map[string]any) (any, error) {
@@ -49,11 +103,15 @@ func (r *run) getInfra(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := i.Export(r.ctx, r.wsID, s(in, "kind"), s(in, "name"))
+	o, err := i.Get(r.ctx, r.wsID, s(in, "kind"), s(in, "name"))
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"yaml": string(data)}, nil
+	y, err := resource.EncodeYAML(o.Clean())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"yaml": string(y), "status": o.Status, "meta": o.Meta}, nil
 }
 
 // approveInfra asks the user before a change to running infrastructure,
@@ -76,13 +134,15 @@ func (r *run) approveInfra(summary string, diff []string) error {
 	return nil
 }
 
-// approveSecrets asks about a change that gives containers the values of
-// connections, whatever the mode, and takes only the yes of someone who may
-// manage the workspace's connections.
-func (r *run) approveSecrets(summary string, diff, connections []string) error {
-	names := strings.Join(connections, ", ")
-	ans, err := r.ask("infra", map[string]any{"diff": diff, "connections": connections,
-		"summary": summary + ". Its containers will read the connection " + names + " (only an owner or admin of the workspace can approve this)"})
+// approveSecrets asks about a change that touches secrets (gives
+// containers their values, or writes one), whatever the mode, and takes
+// only the yes of someone who may manage the workspace's secrets.
+func (r *run) approveSecrets(summary string, diff, secrets []string) error {
+	if len(secrets) > 0 {
+		summary += ". Its containers will read the secret " + strings.Join(secrets, ", ")
+	}
+	ans, err := r.ask("infra", map[string]any{"diff": diff, "connections": secrets,
+		"summary": summary + " (only an owner or admin of the workspace can approve this)"})
 	if err != nil {
 		return err
 	}
@@ -94,116 +154,239 @@ func (r *run) approveSecrets(summary string, diff, connections []string) error {
 		return errors.New(msg)
 	}
 	if !ans.ManagesConnections {
-		return errors.New("The person who approved may not manage the workspace's connections, so the containers cannot read " + names +
-			". Tell the user an owner or admin of the workspace has to approve this change, and stop here.")
+		return errors.New("The person who approved may not manage the workspace's secrets. " +
+			"Tell the user an owner or admin of the workspace has to approve this change, and stop here.")
 	}
 	return nil
 }
 
-func (r *run) applyInfra(in map[string]any) (any, error) {
+// infraCtx is where what the assistant creates goes: the project of the
+// workflow being built, unless the file names another one.
+func (r *run) infraCtx() context.Context {
+	ctx := r.ctx
+	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil && wf.ProjectID != "" {
+		ctx = infra.WithProject(ctx, wf.ProjectID)
+	}
+	return ctx
+}
+
+// infraWrite checks a change with a dry run, shows it to the user (who
+// approves) and makes it. A change that makes a container read a secret,
+// or that writes a secret, is as sensitive as seeing the secret: the
+// assistant may not decide it. It is always shown to a person, auto mode
+// included, and only an owner or admin of the workspace can approve it.
+func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error)) (any, error) {
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
 	}
+	ctx := r.infraCtx()
+	dry := infra.Opts{DryRun: true, UserID: r.user.ID}
+	check, err := do(ctx, dry)
+	var need *infra.SecretsNeeded
+	if errors.As(err, &need) {
+		ctx = infra.AllowSecrets(ctx)
+		check, err = do(ctx, dry)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var diff, what []string
+	changed := false
+	for _, o := range check {
+		if o.Action == infra.ActUnchanged {
+			continue
+		}
+		changed = true
+		what = append(what, o.Action+" "+o.Kind+" "+o.Name)
+		diff = append(diff, o.Action+" "+o.Kind+"/"+o.Name)
+		for _, l := range strings.Split(strings.TrimRight(resource.FormatChanges(o.Changes), "\n"), "\n") {
+			if l != "" {
+				diff = append(diff, "  "+l)
+			}
+		}
+	}
+	if !changed {
+		return map[string]any{"results": check, "note": "nothing to change"}, nil
+	}
+	summary := strings.Join(what, "; ")
+	switch {
+	case need != nil:
+		err = r.approveSecrets(summary, diff, need.Secrets)
+	case touchesSecret:
+		ctx = infra.AllowSecrets(ctx)
+		err = r.approveSecrets(summary, diff, nil)
+	default:
+		err = r.approveInfra(summary, diff)
+	}
+	if err != nil {
+		return nil, err
+	}
+	actx := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
+	out, err := do(actx, infra.Opts{UserID: r.user.ID})
+	for _, o := range out {
+		if o.Action != infra.ActUnchanged {
+			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
+		}
+	}
+	if err != nil {
+		return map[string]any{"results": out}, err
+	}
+	return map[string]any{"results": out}, nil
+}
+
+// objectsOf reads the "yaml" input (one or more documents).
+func objectsOf(in map[string]any) ([]resource.Object, bool, error) {
+	objs, err := resource.Decode([]byte(s(in, "yaml")))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(objs) == 0 {
+		return nil, false, errors.New("the yaml holds no resource")
+	}
+	secret := false
+	for _, o := range objs {
+		if k := resource.KindOf(o.Kind); k != nil && k.Name == "secret" {
+			secret = true
+		}
+	}
+	return objs, secret, nil
+}
+
+func (r *run) applyInfra(in map[string]any) (any, error) {
 	i, err := r.infraOrErr()
 	if err != nil {
 		return nil, err
 	}
-	data := []byte(s(in, "yaml"))
-	if kind, err := manifest.Kind(data); err != nil {
-		return nil, err
-	} else if kind != "application" && kind != "route" && kind != "job" && kind != "image" {
-		return nil, fmt.Errorf("apply_infra takes application, route, job or image files, not %s", kind)
-	}
-	// A change that makes a container read a connection is as sensitive as
-	// seeing the connection: the assistant may not decide it. It is always
-	// shown to a person, auto mode included, and only an owner or admin of
-	// the workspace can approve it.
-	ctx := r.ctx
-	// What it creates goes into the project of the workflow being built,
-	// unless the file names another one.
-	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil && wf.ProjectID != "" {
-		ctx = infra.WithProject(ctx, wf.ProjectID)
-	}
-	check, err := i.Apply(ctx, r.wsID, r.user.ID, data, true)
-	var need *infra.SecretsNeeded
-	if errors.As(err, &need) {
-		ctx = infra.AllowSecrets(ctx)
-		check, err = i.Apply(ctx, r.wsID, r.user.ID, data, true)
-	}
+	objs, secret, err := objectsOf(in)
 	if err != nil {
 		return nil, err
 	}
-	if check.Action == "unchanged" {
-		return check, nil
-	}
-	var before []byte
-	if check.Action == "updated" {
-		before, _ = i.Export(r.ctx, r.wsID, check.Kind, check.Name)
-	}
-	after, err := manifest.NormalizeInfra(data)
+	return r.infraWrite(secret, func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {
+		return i.Apply(ctx, r.wsID, objs, opt)
+	})
+}
+
+func (r *run) diffInfra(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
 	if err != nil {
 		return nil, err
 	}
-	diff := lineDiff(string(before), string(after))
-	if need != nil {
-		if err := r.approveSecrets(check.Message, diff, need.Connections); err != nil {
-			return nil, err
-		}
-	} else if err := r.approveInfra(check.Message, diff); err != nil {
+	objs, _, err := objectsOf(in)
+	if err != nil {
 		return nil, err
 	}
-	actx := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
-	res, err := i.Apply(actx, r.wsID, r.user.ID, data, false)
+	out, err := i.Diff(infra.AllowSecrets(r.infraCtx()), r.wsID, objs)
+	return map[string]any{"results": out}, err
+}
+
+func (r *run) createInfra(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
+	if err != nil {
+		return nil, err
+	}
+	objs, secret, err := objectsOf(in)
+	if err != nil {
+		return nil, err
+	}
+	if len(objs) != 1 {
+		return nil, errors.New("create_infra makes one resource; apply_infra takes several")
+	}
+	return r.infraWrite(secret, func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {
+		o, err := i.Create(ctx, r.wsID, objs[0], opt)
+		return []infra.Outcome{o}, err
+	})
+}
+
+func (r *run) editInfra(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
+	if err != nil {
+		return nil, err
+	}
+	kind, name := s(in, "kind"), s(in, "name")
+	change, err := resource.Decode([]byte(s(in, "changes")))
+	if err != nil {
+		return nil, err
+	}
+	if len(change) != 1 {
+		return nil, errors.New("changes holds the fields to change, as YAML (replicas: 3)")
+	}
+	k := resource.KindOf(kind)
+	return r.infraWrite(k != nil && k.Name == "secret", func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {
+		o, err := i.Edit(ctx, r.wsID, kind, name, change[0], opt)
+		return []infra.Outcome{o}, err
+	})
+}
+
+func (r *run) deleteInfra(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
+	if err != nil {
+		return nil, err
+	}
+	kind, name := s(in, "kind"), s(in, "name")
+	k := resource.KindOf(kind)
+	return r.infraWrite(k != nil && k.Name == "secret", func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {
+		o, err := i.Delete(ctx, r.wsID, kind, name, opt)
+		return []infra.Outcome{o}, err
+	})
+}
+
+// infraAction runs an action (logs, run, restart, request…). One that
+// changes something is approved like any change.
+func (r *run) infraAction(in map[string]any) (any, error) {
+	i, err := r.infraOrErr()
+	if err != nil {
+		return nil, err
+	}
+	kind, name, action := s(in, "kind"), s(in, "name"), s(in, "action")
+	k := resource.KindOf(kind)
+	if k == nil {
+		return nil, fmt.Errorf("unknown kind %q", kind)
+	}
+	a, ok := k.Action(action)
+	if !ok {
+		return i.Act(r.ctx, r.wsID, kind, name, action, nil, infra.Opts{})
+	}
+	switch a.Mode {
+	case resource.ModeTerminal, resource.ModeTunnel:
+		return nil, fmt.Errorf("%s needs a terminal or a local port; use the action request (HTTP from inside) or exec instead", a.Name)
+	}
+	args, _ := in["args"].(map[string]any)
+	if !a.Write {
+		return i.Act(r.ctx, r.wsID, kind, name, action, args, infra.Opts{UserID: r.user.ID})
+	}
+	if err := r.blockedInPlan(); err != nil {
+		return nil, err
+	}
+	target := kind + " " + name
+	if name == "" {
+		target = "the " + kind + "s"
+	}
+	if err := r.approveInfra(fmt.Sprintf("%s %s %s", action, target, argsText(args)), nil); err != nil {
+		return nil, err
+	}
+	out, err := i.Act(r.ctx, r.wsID, kind, name, action, args, infra.Opts{UserID: r.user.ID})
 	if err != nil {
 		return nil, err
 	}
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
-		Action: "infra." + res.Kind + "." + res.Action, Target: res.Name, TargetName: res.Name, Via: "assistant"})
-	return res, nil
+		Action: "infra." + k.Name + "." + a.Name, Target: name, TargetName: name, Via: "assistant"})
+	return out, nil
 }
 
-func (r *run) runJob(in map[string]any) (any, error) {
-	if err := r.blockedInPlan(); err != nil {
-		return nil, err
+func argsText(args map[string]any) string {
+	if len(args) == 0 {
+		return ""
 	}
-	i, err := r.infraOrErr()
-	if err != nil {
-		return nil, err
-	}
-	name := s(in, "job")
-	if err := r.approveInfra(fmt.Sprintf("Run the job %q now", name), nil); err != nil {
-		return nil, err
-	}
-	run, err := i.RunJob(r.ctx, r.wsID, name)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"run": run.ID, "status": run.Status, "note": "Check its result with get_job_runs."}, nil
-}
-
-func (r *run) getJobRuns(in map[string]any) (any, error) {
-	i, err := r.infraOrErr()
-	if err != nil {
-		return nil, err
-	}
-	runs, err := i.Runs(r.ctx, r.wsID, s(in, "job"), 5)
-	if err != nil {
-		return nil, err
-	}
-	for k := range runs {
-		if o := runs[k].Output; len(o) > 4<<10 {
-			runs[k].Output = "..." + o[len(o)-4<<10:]
+	var parts []string
+	for k, v := range args {
+		t := fmt.Sprint(v)
+		if len(t) > 80 {
+			t = t[:80] + "…"
 		}
+		parts = append(parts, k+"="+t)
 	}
-	return map[string]any{"runs": runs}, nil
-}
-
-func (r *run) checkRoute(in map[string]any) (any, error) {
-	i, err := r.infraOrErr()
-	if err != nil {
-		return nil, err
-	}
-	return i.CheckRoute(r.ctx, r.wsID, s(in, "route"), s(in, "path"))
+	return "(" + strings.Join(parts, ", ") + ")"
 }
 
 // lineDiff lists the lines of after, each starting with "+ " when new,
@@ -249,3 +432,25 @@ func splitLines(s string) []string {
 	}
 	return strings.Split(s, "\n")
 }
+
+func kindEnum() map[string]any {
+	return map[string]any{"type": "string", "enum": resource.KindNames()}
+}
+
+// InfraGuide is how infrastructure YAML is written, for tool descriptions.
+const InfraGuide = `A resource is flat YAML: kind, name, optional project and labels, then its fields. Example:
+kind: deployment
+name: api
+image: ghcr.io/me/api:1.2
+replicas: 2
+ports: [8080]
+env:
+  LOG_LEVEL: info
+  DB_PASSWORD: {secret: db, key: password}
+volumes: ["data:/var/lib/app"]
+---
+kind: route
+name: api
+host: api.example.com
+to: {service: api, port: 8080}
+A deployment or pod with ports gets a service of the same name; a route reaches it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing replicas or the image is changing that field.`

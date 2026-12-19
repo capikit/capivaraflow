@@ -42,6 +42,16 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if info.State != "running" {
+		writeError(w, http.StatusConflict, "not_running", "the container is not running")
+		return
+	}
+	s.shellInto(w, r, info.ID, "container", info.Name)
+}
+
+// shellInto opens a terminal in a running container; kind and name are
+// what the audit log names.
+func (s *Server) shellInto(w http.ResponseWriter, r *http.Request, id, kind, name string) {
 	ex, ok := s.Containers.(container.Execer)
 	if !ok {
 		writeError(w, http.StatusConflict, "unavailable", "this container engine cannot run commands in containers")
@@ -51,10 +61,6 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 	// reading.
 	if key, _ := r.Context().Value(ctxAPIKey).(*store.APIKey); key != nil && key.ReadOnly {
 		writeError(w, http.StatusForbidden, "read_only", "this API key is read-only")
-		return
-	}
-	if info.State != "running" {
-		writeError(w, http.StatusConflict, "not_running", "the container is not running")
 		return
 	}
 	// Accept refuses a page of another site: the browser sends the cookie
@@ -91,7 +97,7 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 	if len(cmd) == 0 {
 		cmd = defaultShell
 	}
-	s.auditEvent(r, domain.AuditEvent{Action: "infra.container.shell", Target: info.Name, TargetName: info.Name,
+	s.auditEvent(r, domain.AuditEvent{Action: "infra." + kind + ".shell", Target: name, TargetName: name,
 		Details: map[string]any{"cmd": strings.Join(start.Cmd, " "), "user": start.User}})
 
 	inR, inW := io.Pipe()
@@ -129,7 +135,7 @@ func (s *Server) shellContainer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	code, err := ex.Exec(ctx, info.ID, container.ExecSpec{Cmd: cmd, User: start.User, TTY: true, Rows: start.Rows, Cols: start.Cols,
+	code, err := ex.Exec(ctx, id, container.ExecSpec{Cmd: cmd, User: start.User, TTY: true, Rows: start.Rows, Cols: start.Cols,
 		Stdin: inR, Stdout: wsWriter{ctx, conn}, Resize: resize})
 	inR.Close()
 	switch {

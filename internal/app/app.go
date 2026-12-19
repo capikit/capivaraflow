@@ -246,6 +246,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
 		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
+	if vault != nil {
+		im.Vault = vault
+	}
+	// Pods and jobs read secrets and configs through the manager.
+	runCfg.UseSources(im)
 	if im.Builder != nil {
 		eng.SetImages(im)
 	}

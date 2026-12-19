@@ -7,9 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/nodes"
 )
@@ -90,7 +89,7 @@ func stepLinks(l *linkSet, wf domain.Workflow, reg *nodes.Registry) {
 		case "job.run":
 			l.add("job", str("job"), "steps", n.Name)
 		case "service.manage":
-			l.add("application", str("name"), "steps", n.Name)
+			l.add("deployment", str("name"), "steps", n.Name)
 		}
 	}
 }
@@ -149,28 +148,29 @@ func assistantLinks(l *linkSet, msgs []domain.Message) {
 			app, _ := in["app"].(map[string]any)
 			name, _ := app["name"].(string)
 			l.add("app", name, "assistant", "")
-		case "apply_infra":
+		case "apply_infra", "create_infra":
 			text, _ := in["yaml"].(string)
-			if kind, name := infraKindName(text); kind != "" {
-				l.add(kind, name, "assistant", "")
+			for _, kn := range infraKindNames(text) {
+				l.add(kn[0], kn[1], "assistant", "")
 			}
 		}
 	}
 }
 
-// infraKindName reads the kind and name of an infrastructure file
-// ("application: web" is an application named web).
-func infraKindName(text string) (string, string) {
-	var top map[string]any
-	if yaml.Unmarshal([]byte(text), &top) != nil {
-		return "", ""
+// infraKindNames reads the kind and name of each resource of an
+// infrastructure file.
+func infraKindNames(text string) [][2]string {
+	objs, err := resource.Decode([]byte(text))
+	if err != nil {
+		return nil
 	}
-	for _, k := range []string{"application", "route", "job", "image"} {
-		if v, ok := top[k].(string); ok {
-			return k, v
+	var out [][2]string
+	for _, o := range objs {
+		if k := resource.KindOf(o.Kind); k != nil && o.Name != "" {
+			out = append(out, [2]string{k.Name, o.Name})
 		}
 	}
-	return "", ""
+	return out
 }
 
 // workflowResources answers GET /workspaces/{ws}/workflows/{id}/resources.
@@ -216,10 +216,14 @@ func (s *Server) collectResources(ctx context.Context, wf domain.Workflow) map[s
 		}
 	}
 	if s.Infra != nil {
-		if items, err := s.Infra.Inventory(ctx, wf.WorkspaceID); err == nil {
-			for _, x := range items {
-				if it := l.by[x.Kind+"\x00"+strings.ToLower(x.Name)]; it != nil {
-					it.Name, it.Exists, it.State = x.Name, true, x.State
+		for _, it := range l.order {
+			if it.Kind == "table" || it.Kind == "app" {
+				continue
+			}
+			if o, err := s.Infra.Get(ctx, wf.WorkspaceID, it.Kind, it.Name); err == nil {
+				it.Exists = true
+				if o.Status != nil {
+					it.State = o.Status.State
 				}
 			}
 		}

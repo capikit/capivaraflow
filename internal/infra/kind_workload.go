@@ -786,8 +786,9 @@ func (m *Manager) Request(ctx context.Context, ws, name string, port int, method
 }
 
 // FollowLogs writes a pod's or deployment's new output to w as it comes,
-// one "pod | line" per line, until ctx ends.
-func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, w io.Writer, flush func()) error {
+// one "pod | line" per line, until ctx ends; without follow it writes the
+// last tail lines and returns.
+func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, follow bool, w io.Writer, flush func()) error {
 	if kind == "pod" {
 		if o, err := (podKind{m}).get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
 			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
@@ -821,7 +822,7 @@ func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, ta
 	}
 	_ = bw.Flush()
 	flush()
-	for {
+	for follow {
 		select {
 		case <-ctx.Done():
 			return nil
@@ -842,6 +843,7 @@ func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, ta
 		_ = bw.Flush()
 		flush()
 	}
+	return nil
 }
 
 // Services: one per pod and deployment with ports, named after it.

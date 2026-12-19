@@ -6,15 +6,12 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
-	"capivaraflow/internal/store"
 )
 
 // volumeView is a named volume of this workspace and what uses it.
@@ -50,82 +47,6 @@ func (s *Server) workspaceVolumes(r *http.Request, ws string) (map[string][]stri
 		add("job", j.Name, j.Volumes)
 	}
 	return used, nil
-}
-
-func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
-	project, all, err := s.projectFilter(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	entries, err := s.Store.VolumeEntries(r.Context(), wsID(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	entries = inProject(entries, project, all, func(x store.VolumeEntry) string { return x.ProjectID })
-	used, err := s.workspaceVolumes(r, wsID(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	sizes := map[string]container.VolumeInfo{}
-	if vs, ok := s.Containers.(container.VolumeStore); ok {
-		if list, err := vs.Volumes(r.Context()); err == nil {
-			for _, v := range list {
-				sizes[v.Name] = v
-			}
-		}
-	}
-	out := make([]volumeView, 0, len(entries))
-	for _, e := range entries {
-		info, ok := sizes[e.Name]
-		if !ok {
-			info = container.VolumeInfo{Name: e.Name} // made on first use
-		}
-		out = append(out, volumeView{info, nonNil(used[e.Name]), e.ProjectID})
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-// deleteVolume removes a volume's files once nothing of this workspace uses it.
-func (s *Server) deleteVolume(w http.ResponseWriter, r *http.Request) {
-	name := chi.URLParam(r, "vol")
-	used, err := s.workspaceVolumes(r, wsID(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	owned, err := s.Store.Volumes(r.Context(), wsID(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if !slices.Contains(owned, name) {
-		s.fail(w, r, domain.ErrNotFound)
-		return
-	}
-	if by := used[name]; len(by) > 0 {
-		writeError(w, http.StatusConflict, "in_use", "still mounted by "+strings.Join(by, ", ")+"; remove it from them first")
-		return
-	}
-	if vs, ok := s.Containers.(container.VolumeStore); ok {
-		err := vs.RemoveVolume(r.Context(), name)
-		if errors.Is(err, container.ErrVolumeInUse) {
-			writeError(w, http.StatusConflict, "in_use", err.Error())
-			return
-		}
-		if err != nil && !errors.Is(err, container.ErrNotFound) {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	if err := s.Store.ForgetVolume(r.Context(), wsID(r), name); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.auditEvent(r, domain.AuditEvent{Action: "infra.volume.delete", Target: name, TargetName: name})
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // --- files in volumes -------------------------------------------------------
