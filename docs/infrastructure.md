@@ -271,7 +271,12 @@ admin can approve it. See [mcp.md](mcp.md) and [agent.md](agent.md).
 
 ## The Infrastructure page
 
-One tab per kind (from `/infra/kinds`) plus *Containers*, each with its *New* button.
+One list per kind (from `/infra/kinds`) plus *Containers*, each at its own address
+(`/infra/deployment`, `/infra/route`…; `/infra` opens deployments) and with its *New*
+button. A menu groups them by what they are for: *Workloads* (deployments, pods, jobs,
+containers), *Networking* (services, routes, domains, networks), *Storage and settings*
+(volumes, secrets, configs) and *Images* (images, builds), each with its icon; it is a
+column beside the list on a wide screen and one list to pick from on a phone.
 Each row has a menu: *Edit*, the kind's actions, *Copy name*, *Delete*.
 
 Creating and editing open a large centered window (the whole screen on a phone). Its

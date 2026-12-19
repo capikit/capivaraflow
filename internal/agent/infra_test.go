@@ -838,3 +838,28 @@ func TestInfraWriteStoppedWhileAsking(t *testing.T) {
 		}
 	}
 }
+
+// refusingDelete passes the dry run and refuses the real delete, the way
+// the server refuses a pod's own service: nothing came of it.
+type refusingDelete struct{ *fakeInfra }
+
+func (f refusingDelete) Delete(ctx context.Context, ws, kind, name string, opt infra.Opts) (infra.Outcome, error) {
+	if opt.DryRun {
+		return f.fakeInfra.Delete(ctx, ws, kind, name, opt)
+	}
+	return infra.Outcome{}, errors.New("service \"shop\" belongs to deployment/shop and goes away with it")
+}
+
+// A refused change leaves no empty entry ("infra..") in the audit log.
+func TestRefusedDeleteIsNotAudited(t *testing.T) {
+	e := newInfraEnv(t)
+	f := refusingDelete{&fakeInfra{outcomes: []infra.Outcome{{Kind: "service", Name: "shop", Action: infra.ActDeleted}}}}
+	r, _ := e.run(f, domain.AgentAuto)
+	if _, err := r.deleteInfra(map[string]any{"kind": "service", "name": "shop"}); err == nil {
+		t.Fatal("the refusal was lost")
+	}
+	evs, err := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "infra.", Limit: 10})
+	if err != nil || len(evs) != 0 {
+		t.Fatalf("audit: %+v %v", evs, err)
+	}
+}

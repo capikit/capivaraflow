@@ -38,16 +38,10 @@
 			.catch(() => (failed = true));
 	});
 
-	const infraTab: Record<string, string> = {
-		application: 'services',
-		route: 'routes',
-		job: 'jobs',
-		image: 'images'
-	};
 	function href(it: Linked): string {
 		if (it.kind === 'table') return `/data?table=${encodeURIComponent(it.name)}`;
 		if (it.kind === 'app') return `/apps/${it.id}/edit`;
-		return `/infra?tab=${infraTab[it.kind] ?? 'services'}`;
+		return `/infra/${encodeURIComponent(it.kind)}/${encodeURIComponent(it.name)}`;
 	}
 	function detail(it: Linked): string {
 		const parts: string[] = [];

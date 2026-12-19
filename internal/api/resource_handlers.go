@@ -91,7 +91,7 @@ func dryRunParam(r *http.Request) bool {
 }
 
 func (s *Server) auditOutcome(r *http.Request, o infra.Outcome, via string) {
-	if o.DryRun || o.Action == infra.ActUnchanged {
+	if o.DryRun || o.Kind == "" || o.Action == infra.ActUnchanged {
 		return
 	}
 	details := map[string]any{"via": via}

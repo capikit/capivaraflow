@@ -211,7 +211,7 @@
 				{/if}
 			{/snippet}
 			{#snippet tools()}
-				<Button variant="ghost" size="sm" href={`/infra?tab=${kindName}`}>← {t(`kind.${kindName}.plural`)}</Button>
+				<Button variant="ghost" size="sm" href={`/infra/${kindName}`}>← {t(`kind.${kindName}.plural`)}</Button>
 				{#if kind && res}
 					{#if kind.edit && writable(res)}
 						<Button size="sm" onclick={() => (dialog = true)}><Pencil />{t('Edit')}</Button>
@@ -235,7 +235,7 @@
 						{kind}
 						resource={res}
 						label
-						deleted={() => goto(`/infra?tab=${kindName}`)}
+						deleted={() => goto(`/infra/${kindName}`)}
 						onedit={() => (dialog = true)}
 						onaction={(_, a) => (action = { open: true, action: a })}
 						onlogs={() => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' })}

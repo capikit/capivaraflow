@@ -40,7 +40,7 @@ src/
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
-    (app)/infra/           Infrastructure: one tab per kind from GET /infra/kinds, plus Containers (?tab=)
+    (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus Containers (/infra and an old ?tab= go there)
     (app)/infra/[kind]/[name]/  one resource: state and reason, the way in (route → service → deployment or pod → pods), its fields by section, events, versions (with going back) and its YAML; the same actions as its row
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
@@ -509,9 +509,13 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 
 ## Infrastructure page
 
-`routes/(app)/infra/+page.svelte` loads the catalog (`GET /infra/kinds`) and lays out one
-tab per kind plus *Containers*; nothing in the page is written per kind (see
-[infrastructure.md](infrastructure.md)). `lib/infra/kinds.ts` holds the types of kinds,
+`routes/(app)/infra/[kind]/+page.svelte` shows `lib/infra/InfraPage.svelte` for the kind
+in the address; `/infra` (and an old `?tab=` link) goes to `/infra/deployment`, and an
+unknown kind goes there too. The page loads the catalog (`GET /infra/kinds`) and shows
+one list per kind plus *Containers*; nothing in it is written per kind (see
+[infrastructure.md](infrastructure.md)). `InfraNav` is its menu: the kinds grouped by
+what they are for, each with an icon (`lib/infra/sections.ts`; a kind it does not know
+goes under *Other*), a column of links from `md` up and a grouped `Select` below it. `lib/infra/kinds.ts` holds the types of kinds,
 actions and objects and the small conversions the panels need (tested with `bun test`).
 `KindPanel` lists a kind's resources with state, summary and project; each row has a
 menu with *Edit*, the kind's actions, *Copy name* and *Delete*, and actions of the whole

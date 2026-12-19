@@ -97,3 +97,26 @@ func TestKindsAreNamedInTheInterface(t *testing.T) {
 		}
 	}
 }
+
+// Every action's name (a button and a menu item) and every kind's plural (a
+// menu item) has a label in the interface's dictionary.
+func TestCatalogNamesHaveLabels(t *testing.T) {
+	raw, err := os.ReadFile("../../ui/web/src/lib/i18n/dict.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dict := string(raw)
+	has := func(key string) bool {
+		return strings.Contains(dict, `"`+key+`":`) || strings.Contains(dict, `'`+key+`':`)
+	}
+	for _, k := range Kinds() {
+		if !has("kind." + k.Name + ".plural") {
+			t.Errorf("no label kind.%s.plural", k.Name)
+		}
+		for _, a := range k.Actions {
+			if !has("infra.action." + a.Name) {
+				t.Errorf("no label infra.action.%s (%s)", a.Name, k.Name)
+			}
+		}
+	}
+}

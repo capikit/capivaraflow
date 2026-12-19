@@ -37,7 +37,7 @@ recreate updates, rollback, restart with back-off), services, routes with TLS (o
 certificates, ACME, and a DNS-proved wildcard certificate for servers on a private
 network), jobs (schedule, retries, concurrency policy), volumes, secrets, configs,
 networks, images and builds; one grammar for every kind (`capi <kind> <verb>`, generic
-REST routes, MCP and assistant tools, one page tab per kind), `apply`/`diff` that merge
+REST routes, MCP and assistant tools, one page list per kind), `apply`/`diff` that merge
 instead of replacing, port-forward and requests from inside; events, quotas, backups,
 the manifests folder, check runs of workflows with a plan (what each infrastructure step
 would change), service install through `capi server service`; workflows that own the

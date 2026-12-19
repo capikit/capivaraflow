@@ -8,7 +8,7 @@ for (const mode of ['light', 'dark'] as const) {
 	test(`a config is created, edited, opened and deleted (${mode})`, async ({ page }) => {
 		await theme(page, mode);
 		const name = `cfg-${mode}-${Date.now() % 100000}`;
-		await page.goto('/infra?tab=config');
+		await page.goto('/infra/config');
 		await page.getByRole('button', { name: 'New config' }).click();
 
 		// The form: name and one key, in the General tab.
@@ -62,7 +62,7 @@ for (const mode of ['light', 'dark'] as const) {
 		await page.getByRole('button', { name: `Actions for ${name}` }).click();
 		await page.getByRole('menuitem', { name: 'Delete' }).click();
 		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-		await expect(page).toHaveURL(/\/infra\?tab=config$/);
+		await expect(page).toHaveURL(/\/infra\/config$/);
 		await expect(page.getByRole('button', { name: `Actions for ${name}` }).locator('visible=true')).toBeHidden();
 	});
 }
@@ -74,7 +74,7 @@ test('a resource that is not there says so', async ({ page }) => {
 
 test('a domain is claimed for the workspace and given up', async ({ page }) => {
 	const name = `d${Date.now() % 100000}.example.org`;
-	await page.goto('/infra?tab=domain');
+	await page.goto('/infra/domain');
 	await page.getByRole('button', { name: 'New domain' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByLabel('Name', { exact: true }).fill(name);
@@ -90,7 +90,7 @@ test('a domain is claimed for the workspace and given up', async ({ page }) => {
 	await page.getByRole('button', { name: `Actions for ${name}` }).click();
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-	await expect(page).toHaveURL(/\/infra\?tab=domain$/);
+	await expect(page).toHaveURL(/\/infra\/domain$/);
 });
 
 // A workflow's step declares a config: publishing shows what will change,
@@ -114,7 +114,7 @@ test('a workflow owns the infrastructure its steps declare', async ({ page }) =>
 	await plan.getByRole('button', { name: 'Publish' }).click();
 	await expect(plan).toBeHidden();
 
-	await page.goto('/infra?tab=config');
+	await page.goto('/infra/config');
 	await expect(page.getByText(`managed by the workflow ${wfName}`).locator('visible=true')).toBeVisible();
 
 	await page.goto('/');
@@ -127,8 +127,30 @@ test('a workflow owns the infrastructure its steps declare', async ({ page }) =>
 	await ask.getByRole('button', { name: 'Keep, with no owner' }).click();
 	await expect(ask).toBeHidden();
 
-	await page.goto('/infra?tab=config');
+	await page.goto('/infra/config');
 	await page.getByRole('button', { name: /No owner only/ }).click();
 	await expect(page.getByRole('link', { name: cfg, exact: true }).locator('visible=true')).toBeVisible();
 	await expect(page.getByTestId('orphan-badge').locator('visible=true').first()).toBeVisible();
+});
+
+// Each list has its own address, picked from a grouped menu (a list to
+// choose from on a phone); /infra and the older ?tab= links go there.
+test('the lists have their own addresses and a grouped menu', async ({ page, isMobile }) => {
+	await page.goto('/infra?tab=secret');
+	await expect(page).toHaveURL(/\/infra\/secret$/);
+	await page.goto('/infra');
+	await expect(page).toHaveURL(/\/infra\/deployment$/);
+	if (isMobile) {
+		await page.getByRole('combobox', { name: 'Choose what to see' }).click();
+		await page.getByRole('option', { name: 'Volumes' }).click();
+	} else {
+		const nav = page.getByRole('navigation', { name: 'Infrastructure' });
+		await expect(nav.getByText('Networking')).toBeVisible();
+		await nav.getByRole('link', { name: 'Volumes' }).click();
+	}
+	await expect(page).toHaveURL(/\/infra\/volume$/);
+	await expect(page.getByRole('button', { name: 'New volume' })).toBeVisible();
+	await page.goto('/infra/nothing');
+	await expect(page).toHaveURL(/\/infra\/deployment$/);
+	await noSidewaysScroll(page);
 });

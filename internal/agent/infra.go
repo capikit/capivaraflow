@@ -227,7 +227,8 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 	actx := domain.WithRevisionInfo(ctx, domain.RevisionInfo{Source: domain.RevisionAssistant, Actor: r.user.ID})
 	out, err := do(actx, infra.Opts{UserID: r.user.ID})
 	for _, o := range out {
-		if o.Action != infra.ActUnchanged {
+		// A refused change comes back empty: there is nothing to record.
+		if o.Kind != "" && o.Action != infra.ActUnchanged {
 			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
 		}
