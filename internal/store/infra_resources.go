@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -185,3 +186,30 @@ func (s *Store) InfraResourceByRef(ctx context.Context, kind, ref string) (Infra
 	}
 	return r.toDomain(), nil
 }
+
+// EnsureVolumes returns the engine names of a workspace's volumes, by
+// name, and creates the ones it lacks (a workflow step that names a volume
+// makes it, as the step always did; it then shows with the others).
+func (s *Store) EnsureVolumes(ctx context.Context, workspaceID string, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, n := range names {
+		if _, ok := out[n]; ok {
+			continue
+		}
+		r, err := s.InfraResource(ctx, workspaceID, "volume", n)
+		if errors.Is(err, domain.ErrNotFound) {
+			if !volumeNameRe.MatchString(n) {
+				return nil, domain.Invalid("volume", fmt.Sprintf("%q is not a volume name (lowercase letters, digits and dashes)", n))
+			}
+			r, _, err = s.SaveInfraResource(ctx, InfraResource{WorkspaceID: workspaceID, Kind: "volume", Name: n,
+				Spec: []byte("{}"), Ref: domain.VolumeDisk(workspaceID, n)})
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[n] = r.Ref
+	}
+	return out, nil
+}
+
+var volumeNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

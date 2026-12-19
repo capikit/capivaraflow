@@ -276,8 +276,8 @@ func (c *nodeContext) Containers() (container.Engine, error) {
 	return c.eng.opts.Containers, nil
 }
 
-func (c *nodeContext) ClaimVolumes(names []string) error {
-	return c.eng.store.ClaimVolumes(c.ctx, c.ex.WorkspaceID, names)
+func (c *nodeContext) Volumes(names []string) (map[string]string, error) {
+	return c.eng.store.EnsureVolumes(c.ctx, c.ex.WorkspaceID, names)
 }
 
 func (c *nodeContext) Images() (nodes.Images, error) {

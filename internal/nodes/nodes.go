@@ -250,9 +250,10 @@ type Context interface {
 	Docker() (*docker.Client, error)
 	// Containers returns capivaraflow's own container engine (built-in or Docker).
 	Containers() (container.Engine, error)
-	// ClaimVolumes records volume names as this workspace's before a step
-	// mounts them; a name another workspace owns is refused.
-	ClaimVolumes(names []string) error
+	// Volumes returns the engine's names of the workspace's volumes a step
+	// mounts, by name, creating those that do not exist yet (they show
+	// with the workspace's other volumes).
+	Volumes(names []string) (map[string]string, error)
 	// Dial opens a TCP connection to host:port for a step. A host that is
 	// the name of one of the workspace's applications reaches its container
 	// (no published port needed), as that name does between containers of

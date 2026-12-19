@@ -116,7 +116,7 @@ func inUse(kind, name string, by []string) error {
 // Volumes.
 
 // volumeDisk is the folder a new volume of the workspace gets.
-func volumeDisk(ws, name string) string { return container.WorkspaceNetwork(ws) + "_" + name }
+func volumeDisk(ws, name string) string { return domain.VolumeDisk(ws, name) }
 
 func (k volumeKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "volume")

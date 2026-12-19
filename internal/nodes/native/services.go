@@ -263,8 +263,25 @@ func serviceFromParams(c nodes.Context, i int, name string) (domain.Service, err
 	if rows, err = collection(c, "volumes", i); err != nil {
 		return s, err
 	}
+	var names []string
 	for _, r := range rows {
-		s.Volumes = append(s.Volumes, domain.ServiceVolume{Source: str(r["source"]), Target: str(r["target"]), ReadOnly: r["readOnly"] == true})
+		v := domain.ServiceVolume{Source: str(r["source"]), Target: str(r["target"]), ReadOnly: r["readOnly"] == true}
+		s.Volumes = append(s.Volumes, v)
+		if v.Source != "" && !strings.HasPrefix(v.Source, "/") {
+			names = append(names, v.Source)
+		}
+	}
+	// Volumes by name are the workspace's (made when missing).
+	if len(names) > 0 {
+		refs, err := c.Volumes(names)
+		if err != nil {
+			return s, err
+		}
+		for k := range s.Volumes {
+			if ref, ok := refs[s.Volumes[k].Source]; ok {
+				s.Volumes[k].Source = ref
+			}
+		}
 	}
 	s.Network, _ = c.Raw("network").(string)
 	s.Restart, _ = c.Raw("restart").(string)

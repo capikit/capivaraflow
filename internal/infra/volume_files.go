@@ -132,7 +132,7 @@ func (m *Manager) ListVolumeFiles(ctx context.Context, ws, volume, dir string) (
 	}
 	root, err := m.volumeRoot(ctx, ws, volume, false)
 	if errors.Is(err, domain.ErrNotFound) && rel == "." {
-		if owned, e := m.Store.Volumes(ctx, ws); e == nil && slices.Contains(owned, volume) {
+		if _, e := m.Store.InfraResource(ctx, ws, "volume", volume); e == nil {
 			return []VolumeEntry{}, nil
 		}
 	}

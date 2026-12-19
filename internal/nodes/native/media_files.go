@@ -48,10 +48,11 @@ func volumeDir(c nodes.Context, volume string) (string, error) {
 	if !ok {
 		return "", errors.New("files in volumes need capivaraflow's built-in container engine")
 	}
-	if err := c.ClaimVolumes([]string{volume}); err != nil {
+	refs, err := c.Volumes([]string{volume})
+	if err != nil {
 		return "", err
 	}
-	return vols.EnsureVolume(volume)
+	return vols.EnsureVolume(refs[volume])
 }
 
 // writeVolumeFile saves data at a path of a volume and returns the

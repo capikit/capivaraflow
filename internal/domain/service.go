@@ -342,3 +342,14 @@ func NormalizeNetwork(n string) (string, error) {
 	}
 	return n, nil
 }
+
+// VolumeDisk is the engine's name for a workspace's volume: the
+// workspace's key and the volume's name, so two workspaces' volumes of the
+// same name never meet (container.WorkspaceNetwork gives the same key).
+func VolumeDisk(workspaceID, name string) string {
+	id := strings.ReplaceAll(workspaceID, "-", "")
+	if len(id) > 20 {
+		id = id[len(id)-20:]
+	}
+	return "ws-" + id + "_" + name
+}

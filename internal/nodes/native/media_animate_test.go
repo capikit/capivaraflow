@@ -30,11 +30,11 @@ type animCtx struct {
 	check bool
 }
 
-func (c *animCtx) Check() bool                           { return c.check }
-func (c *animCtx) Containers() (container.Engine, error) { return c.eng, nil }
-func (c *animCtx) ClaimVolumes([]string) error           { return nil }
-func (c *animCtx) ExecutionID() string                   { return "exec" }
-func (c *animCtx) Audit(string, string, map[string]any)  {}
+func (c *animCtx) Check() bool                                   { return c.check }
+func (c *animCtx) Containers() (container.Engine, error)         { return c.eng, nil }
+func (c *animCtx) Volumes(n []string) (map[string]string, error) { return identity(n), nil }
+func (c *animCtx) ExecutionID() string                           { return "exec" }
+func (c *animCtx) Audit(string, string, map[string]any)          {}
 
 const testFigure = `
 channels: { arm: 0, look.x: 0, look.y: 0 }
@@ -145,4 +145,13 @@ func TestDrawFrames(t *testing.T) {
 	if len(files) != 10 || filepath.Base(files[0]) != "00000.jpg" {
 		t.Fatalf("frames = %v", files)
 	}
+}
+
+// identity maps each volume name to itself (no workspace prefix in tests).
+func identity(names []string) map[string]string {
+	out := map[string]string{}
+	for _, n := range names {
+		out[n] = n
+	}
+	return out
 }

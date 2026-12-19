@@ -234,10 +234,11 @@ func gitFetch() nodes.Node {
 			if !ok {
 				return nil, errors.New("getting code into a volume needs capivaraflow's built-in container engine")
 			}
-			if err := c.ClaimVolumes([]string{volume}); err != nil {
+			refs, err := c.Volumes([]string{volume})
+			if err != nil {
 				return nil, err
 			}
-			vol, err := vols.EnsureVolume(volume)
+			vol, err := vols.EnsureVolume(refs[volume])
 			if err != nil {
 				return nil, err
 			}
