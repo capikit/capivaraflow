@@ -48,7 +48,11 @@ func TestRouteAddressBelongsToOneWorkspace(t *testing.T) {
 	if err := save("a", "local", "", "/shop"); err == nil {
 		t.Fatal("a route without a domain was saved")
 	}
-	if err := save("b", "local", "b.example.com", "/shop"); err != nil {
+	// a's first route claimed example.com: names under it are a's.
+	if err := save("b", "local", "b.example.com", "/shop"); err == nil {
+		t.Fatal("another workspace took a name under a claimed domain")
+	}
+	if err := save("b", "local", "b.example.org", "/shop"); err != nil {
 		t.Fatal(err)
 	}
 	rt, err := st.Route(ctx, "b", "local")

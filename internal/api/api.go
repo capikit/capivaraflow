@@ -774,6 +774,9 @@ func (s *Server) realIP(next http.Handler) http.Handler {
 	})
 }
 
+// RealIP is realIP for handlers in front of the API's (routes).
+func (s *Server) RealIP(next http.Handler) http.Handler { return s.realIP(next) }
+
 func clientIP(r *http.Request) string {
 	host := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(host); err == nil {

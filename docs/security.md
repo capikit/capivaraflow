@@ -468,6 +468,22 @@ from then on the route wins. The panel's own port keeps answering whatever the r
 say, so a wrong route never locks the administrator out. `GET /api/v1/routes` lists
 the routes of every workspace, for administrators.
 
+**Domains belong to one workspace.** A route's first save claims its registrable
+domain for its workspace (`internal/infra/kind_domain.go`), and from then on another
+workspace's route under that domain, or a claim that overlaps it, is refused, so one
+family member cannot take over another's addresses (or catch their traffic with a
+wildcard). Under the panel's own domain and under `localhost` only exact names are
+claimed. Nobody but the system workspace can claim the panel's address, the panel's
+domain, a public suffix (`golang.org/x/net/publicsuffix`) or an address of the server.
+Claims are checked under one lock, so two workspaces saving at once cannot both win.
+
+**The access log** of routes stores visitors' addresses and browsers (personal data) for
+`routes.access_log_days` (14 by default), readable only by the route's workspace,
+deleted with the route. The address comes from `X-Forwarded-For` only when the
+connection comes from one of `trusted_proxies`; fields are cut to fixed sizes, the query
+string is never stored (it may hold tokens), and a full queue drops entries instead of
+holding requests.
+
 ### Accounts and invites
 
 **Managing accounts.** Instance administrators see every account in Settings > Users

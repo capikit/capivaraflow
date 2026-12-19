@@ -89,6 +89,19 @@ func (s *Store) InfraResources(ctx context.Context, workspaceID, kind string) ([
 	return out, nil
 }
 
+// InfraResourcesOfKind lists the resources of a kind in every workspace.
+func (s *Store) InfraResourcesOfKind(ctx context.Context, kind string) ([]InfraResource, error) {
+	var rows []infraResourceRow
+	if err := s.db.NewSelect().Model(&rows).Where("kind = ?", kind).Order("name ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]InfraResource, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
 // InfraResource reads one resource; domain.ErrNotFound when there is none.
 func (s *Store) InfraResource(ctx context.Context, workspaceID, kind, name string) (InfraResource, error) {
 	var r infraResourceRow

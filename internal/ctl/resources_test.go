@@ -121,6 +121,14 @@ func TestResourcesPrintAction(t *testing.T) {
 		{"runs", []any{map[string]any{"id": "r1"}}, "", "- id: r1\n"},
 		{"files", map[string]any{"content": "x", "a": 1, "b": 2, "c": 3}, "", "content: x"},
 		{"runs", map[string]any{"message": "m"}, "json", `"message": "m"`},
+		{"logs", []any{map[string]any{"at": "2026-12-19T04:21:41Z", "ip": "203.0.113.4", "method": "GET", "host": "a.localhost", "path": "/x",
+			"status": 404.0, "bytes": 2048.0, "durationMs": 3.0, "service": "web"}}, "", "203.0.113.4 GET a.localhost/x 404 2.0KB 3ms → web\n"},
+		{"logs", []any{}, "", "no requests\n"},
+		{"usage", []any{}, "", "no requests in that time\n"},
+		{"usage", []any{map[string]any{"route": "site", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
+			"", "site   5         1    2    3.0MB  4ms  9ms  bad"},
+		{"logs", []any{map[string]any{"line": "x"}}, "", "- line: x\n"},
+		{"logs", []any{"x"}, "", "- x\n"},
 	} {
 		got := cliStdout(t, func() {
 			if err := printAction(c.action, c.out, c.output); err != nil {

@@ -98,7 +98,6 @@ func TestCreateChecksObject(t *testing.T) {
 		{"unknown field", objOf("config", "web", map[string]any{"nope": 1})},
 		{"wrong type", objOf("volume", "data", map[string]any{"sizeMb": "big"})},
 		{"bad image name", objOf("image", "Not An Image", nil)},
-		{"service by hand", objOf("service", "api", nil)},
 	} {
 		if _, err := m.Create(ctx, "ws", tc.obj, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("%s: %v", tc.name, err)
@@ -615,8 +614,8 @@ func TestSameLabelsAndHideWriteOnly(t *testing.T) {
 	}
 }
 
-// A service is made by its deployment or pod: it is neither created nor
-// deleted by hand.
+// The service a deployment or pod comes with is not deleted by hand, nor
+// exported.
 func TestServiceIsNotDeletedByHand(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
@@ -626,7 +625,7 @@ func TestServiceIsNotDeletedByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := m.Delete(ctx, "ws", "service", "api", Opts{})
-	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "goes away with it") {
+	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "goes away with deployment/api") {
 		t.Fatalf("delete a service: %v", err)
 	}
 	if b, err := m.Export(ctx, "ws", "", ""); err != nil || strings.Contains(string(b), "kind: service") {

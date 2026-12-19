@@ -23,7 +23,7 @@ import (
 )
 
 // The infrastructure API: one set of routes for every kind of resource
-// (pod, deployment, service, route, job, volume, secret, config, network,
+// (pod, deployment, service, route, domain, job, volume, secret, config, network,
 // image, build), all through infra.Manager's verbs. The kinds' catalog
 // (GET /infra/kinds) says what each kind has.
 

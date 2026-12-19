@@ -61,10 +61,18 @@ type Orchestrator struct {
 
 	// events records what the loop does (nil records nothing).
 	events *events.Recorder
+
+	// aliases gives more names a new replica is found by in its network: the
+	// services that choose its workload by label (nil gives none).
+	aliases func(domain.Service) []string
 }
 
 // UseConfig lets applications take variables and files from connections.
 func (o *Orchestrator) UseConfig(r *runconfig.Resolver) { o.config = r }
+
+// UseAliases sets the names, beyond its own, a service's new replicas are
+// found by in their network. Call it before Run.
+func (o *Orchestrator) UseAliases(f func(domain.Service) []string) { o.aliases = f }
 
 // state is what the orchestrator remembers about a service between passes.
 type state struct {
@@ -454,6 +462,13 @@ func (o *Orchestrator) spec(svc domain.Service, hash string) container.Spec {
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: svc.WorkspaceID,
 			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"},
 		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles}
+	if o.aliases != nil {
+		for _, a := range o.aliases(svc) {
+			if a != svc.Name {
+				s.Aliases = append(s.Aliases, a)
+			}
+		}
+	}
 	for _, v := range svc.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

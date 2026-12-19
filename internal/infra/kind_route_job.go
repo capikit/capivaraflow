@@ -3,7 +3,9 @@ package infra
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
@@ -16,6 +18,9 @@ type jobKind struct{ m *Manager }
 func (m *Manager) routeObject(ctx context.Context, rt domain.Route) resource.Object {
 	spec := resource.RouteSpec{Host: rt.Host, StripPath: rt.StripPath, TLS: rt.TLS,
 		To: resource.RouteTarget{Service: rt.Service, Port: rt.Port, App: rt.App, Panel: rt.Panel}}
+	for _, b := range rt.Split {
+		spec.To.Split = append(spec.To.Split, resource.SplitTarget{Service: b.Service, Port: b.Port, Weight: b.Weight})
+	}
 	if rt.Path != "/" {
 		spec.Path = rt.Path
 	}
@@ -25,12 +30,8 @@ func (m *Manager) routeObject(ctx context.Context, rt domain.Route) resource.Obj
 	}
 	status := &resource.Status{State: resource.StateReady, Summary: addr + rt.Path}
 	switch {
-	case rt.Service != "" && m.Orch != nil:
-		if s, err := m.Orch.Get(ctx, rt.WorkspaceID, rt.Service); err != nil {
-			status.State, status.Reason, status.Message = resource.StateFailed, "NoService", "there is no service "+rt.Service
-		} else if st := m.Orch.Status(s); st.Ready == 0 {
-			status.State, status.Reason, status.Message = resource.StateProgressing, "NoReadyPods", "no pod of "+rt.Service+" is ready to answer"
-		}
+	case len(rt.Backends()) > 0 && m.Orch != nil:
+		m.backendStatus(ctx, rt, status)
 	case rt.App != "":
 		if _, err := m.Store.App(ctx, rt.WorkspaceID, rt.App); err != nil {
 			status.State, status.Reason, status.Message = resource.StateFailed, "NoApp", "there is no app "+rt.App
@@ -45,6 +46,56 @@ func (m *Manager) routeObject(ctx context.Context, rt domain.Route) resource.Obj
 	return resource.Object{Kind: "route", Name: rt.Name, Project: m.ProjectName(ctx, rt.WorkspaceID, rt.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: status,
 		Meta: &resource.Meta{CreatedAt: rt.CreatedAt, UpdatedAt: rt.UpdatedAt, CreatedBy: rt.CreatedBy}}
+}
+
+// routeBackends checks the services a route goes to and fills in their
+// ports.
+func (m *Manager) routeBackends(ctx context.Context, rt *domain.Route) error {
+	if rt.Service != "" {
+		p, err := m.servicePort(ctx, rt.WorkspaceID, rt.Service, rt.Port)
+		if err != nil {
+			return err
+		}
+		rt.Port = p
+	}
+	for i := range rt.Split {
+		b := &rt.Split[i]
+		if b.Service == "" {
+			continue // Normalize says so
+		}
+		p, err := m.servicePort(ctx, rt.WorkspaceID, b.Service, b.Port)
+		if err != nil {
+			return err
+		}
+		b.Port = p
+	}
+	return nil
+}
+
+// backendStatus: a route is ready when each service it sends traffic to
+// has a ready pod.
+func (m *Manager) backendStatus(ctx context.Context, rt domain.Route, status *resource.Status) {
+	for _, b := range rt.Backends() {
+		if b.Weight == 0 && len(rt.Split) > 0 {
+			continue
+		}
+		ready := 0
+		if s, err := m.Orch.Get(ctx, rt.WorkspaceID, b.Service); err == nil {
+			ready = m.Orch.Status(s).Ready
+		} else if _, spec, ok := m.labelService(ctx, rt.WorkspaceID, b.Service); ok {
+			list, _ := m.matching(ctx, rt.WorkspaceID, spec.Match)
+			for _, s := range list {
+				ready += m.Orch.Status(s).Ready
+			}
+		} else {
+			status.State, status.Reason, status.Message = resource.StateFailed, "NoService", "there is no service "+b.Service
+			return
+		}
+		if ready == 0 {
+			status.State, status.Reason, status.Message = resource.StateProgressing, "NoReadyPods", "no pod of "+b.Service+" is ready to answer"
+			return
+		}
+	}
 }
 
 func (k routeKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
@@ -74,39 +125,24 @@ func (k routeKind) save(ctx context.Context, ws string, obj resource.Object, cur
 	}
 	rt := domain.Route{WorkspaceID: ws, Name: obj.Name, Host: spec.Host, Path: spec.Path, Service: spec.To.Service, Port: spec.To.Port,
 		App: spec.To.App, Panel: spec.To.Panel, StripPath: spec.StripPath, TLS: spec.TLS, CreatedBy: opt.UserID}
+	for _, b := range spec.To.Split {
+		rt.Split = append(rt.Split, domain.RouteBackend{Service: b.Service, Port: b.Port, Weight: b.Weight})
+	}
 	targets := 0
-	for _, set := range []bool{rt.Service != "", rt.App != "", rt.Panel} {
+	for _, set := range []bool{rt.Service != "", rt.App != "", rt.Panel, len(rt.Split) > 0} {
 		if set {
 			targets++
 		}
 	}
 	if targets != 1 {
-		return domain.Invalid("to", "a route goes to one thing: {service, port} or {app}")
-	}
-	if rt.Service != "" && rt.Port == 0 && k.m.Orch != nil {
-		if s, err := k.m.Orch.Get(ctx, ws, rt.Service); err == nil && len(s.Ports) > 0 {
-			rt.Port = s.Ports[0].Target
-		}
+		return domain.Invalid("to", "a route goes to one thing: {service, port}, {split: [...]} or {app}")
 	}
 	var err error
 	if rt.ProjectID, err = k.m.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
 	}
-	if rt.Service != "" {
-		if k.m.Orch == nil {
-			return ErrUnavailable
-		}
-		s, err := k.m.Orch.Get(ctx, ws, rt.Service)
-		if err != nil {
-			return domain.Invalid("to", fmt.Sprintf("there is no service %q; a pod or deployment with ports makes one", rt.Service))
-		}
-		found := false
-		for _, p := range s.Ports {
-			found = found || p.Target == rt.Port
-		}
-		if !found {
-			return domain.Invalid("to", fmt.Sprintf("service %s has no port %d", rt.Service, rt.Port))
-		}
+	if err := k.m.routeBackends(ctx, &rt); err != nil {
+		return err
 	}
 	if opt.DryRun {
 		if rt.App != "" {
@@ -137,8 +173,45 @@ func (k routeKind) act(ctx context.Context, ws string, obj *resource.Object, act
 		return k.m.CheckRoute(ctx, ws, obj.Name, argString(args, "path"))
 	case "events":
 		return k.m.ObjectEvents(ctx, ws, domain.EventKindRoute, obj.Name, domain.InfraEventQuery{Limit: 50})
+	case "logs":
+		since, err := sinceArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return k.m.Store.RouteAccess(ctx, ws, domain.RouteAccessQuery{Route: obj.Name, Since: since,
+			Status: argString(args, "status"), Path: argString(args, "path"), Limit: argInt(args, "limit")})
+	case "usage":
+		since, err := sinceArg(args, 24*time.Hour)
+		if err != nil {
+			return nil, err
+		}
+		return k.m.Store.RouteUsage(ctx, ws, since)
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
+}
+
+// sinceArg reads "since" (15m, 1h, 7d) as the time that far back; def when
+// it is missing (0: no limit).
+func sinceArg(args map[string]any, def time.Duration) (time.Time, error) {
+	text := strings.TrimSpace(argString(args, "since"))
+	d := def
+	if text != "" {
+		var err error
+		if n, ok := strings.CutSuffix(text, "d"); ok {
+			var days int
+			days, err = strconv.Atoi(n)
+			d = time.Duration(days) * 24 * time.Hour
+		} else {
+			d, err = time.ParseDuration(text)
+		}
+		if err != nil || d <= 0 {
+			return time.Time{}, domain.Invalid("since", "how far back, like 15m, 1h or 7d")
+		}
+	}
+	if d == 0 {
+		return time.Time{}, nil
+	}
+	return time.Now().Add(-d), nil
 }
 
 // Jobs.

@@ -12,6 +12,7 @@ import (
 var rowModels = []any{
 	(*credentialRefRow)(nil),
 	(*infraResourceRow)(nil),
+	(*routeAccessRow)(nil),
 	(*appLinkRow)(nil),
 	(*mediaRow)(nil),
 	(*dataKeyRow)(nil),

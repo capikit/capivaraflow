@@ -202,7 +202,7 @@ func (k buildKind) save(ctx context.Context, ws string, obj resource.Object, cur
 	}
 	b := domain.ImageBuild{WorkspaceID: ws, Name: obj.Name, Dockerfile: spec.Dockerfile, Recipe: spec.Recipe, Args: spec.Args, CreatedBy: opt.UserID}
 	if c := spec.Context; c != nil {
-		if _, err := k.m.Store.InfraResource(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) {
+		if _, err := k.m.Store.InfraResource(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) && !isPlanned(ctx, "volume", c.Volume) {
 			return domain.Invalid("context", fmt.Sprintf("there is no volume %q", c.Volume))
 		}
 		b.Context = &domain.BuildContext{Volume: c.Volume, Path: c.Path, Dockerfile: c.Dockerfile}

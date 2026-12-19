@@ -71,3 +71,24 @@ test('a resource that is not there says so', async ({ page }) => {
 	await page.goto('/infra/config/no-such-config');
 	await expect(page.getByText('There is no no-such-config here')).toBeVisible();
 });
+
+test('a domain is claimed for the workspace and given up', async ({ page }) => {
+	const name = `d${Date.now() % 100000}.example.org`;
+	await page.goto('/infra?tab=domain');
+	await page.getByRole('button', { name: 'New domain' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByLabel('Name', { exact: true }).fill(name);
+	await dialog.getByRole('button', { name: 'Review changes' }).click();
+	await dialog.getByRole('button', { name: 'Create' }).click();
+	await expect(dialog).toBeHidden();
+
+	await page.getByRole('link', { name, exact: true }).locator('visible=true').click();
+	await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+	await expect(page.getByText('0 routes').first()).toBeVisible();
+	await noSidewaysScroll(page);
+
+	await page.getByRole('button', { name: `Actions for ${name}` }).click();
+	await page.getByRole('menuitem', { name: 'Delete' }).click();
+	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+	await expect(page).toHaveURL(/\/infra\?tab=domain$/);
+});

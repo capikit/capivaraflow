@@ -99,6 +99,8 @@ func (m *Manager) ops(kind string) (kindOps, *resource.Kind, error) {
 		return configKind{m}, k, nil
 	case "network":
 		return networkKind{m}, k, nil
+	case "domain":
+		return domainKind{m}, k, nil
 	case "image":
 		return imageKind{m}, k, nil
 	case "build":
@@ -187,7 +189,7 @@ func applyRow(o *resource.Object, r store.InfraResource) {
 // (its labels come with it).
 func ownTable(kind string) bool {
 	switch kind {
-	case "volume", "secret", "config", "network":
+	case "volume", "secret", "config", "network", "domain", "service":
 		return true
 	}
 	return false
@@ -286,10 +288,17 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 	sorted := append([]resource.Object{}, objs...)
 	sort.SliceStable(sorted, func(i, j int) bool { return applyOrder(sorted[i].Kind) < applyOrder(sorted[j].Kind) })
 	var out []Outcome
+	var p plan
+	if opt.DryRun {
+		ctx, p = withPlan(ctx)
+	}
 	for _, o := range sorted {
 		res, err := m.applyOne(ctx, ws, o, opt)
 		if err != nil {
 			return out, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
+		}
+		if p != nil {
+			p.add(o)
 		}
 		out = append(out, res)
 	}
@@ -330,7 +339,7 @@ func (m *Manager) Diff(ctx context.Context, ws string, objs []resource.Object) (
 
 func applyOrder(kind string) int {
 	switch strings.ToLower(kind) {
-	case "network", "volume", "secret", "config":
+	case "network", "volume", "secret", "config", "domain":
 		return 0
 	case "image", "build":
 		return 1
@@ -347,8 +356,12 @@ func applyOrder(kind string) int {
 func checkObject(k resource.Kind, o *resource.Object) error {
 	o.Name = strings.TrimSpace(o.Name)
 	valid := resource.ValidName
-	if k.ImageNames {
+	switch {
+	case k.ImageNames:
 		valid = resource.ValidImageName
+	case k.DomainNames:
+		o.Name = strings.TrimSuffix(strings.ToLower(o.Name), ".")
+		valid = resource.ValidDomainName
 	}
 	if err := valid(o.Name); err != nil {
 		return err

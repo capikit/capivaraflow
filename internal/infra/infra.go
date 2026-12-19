@@ -113,9 +113,9 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 		if rt.WorkspaceID != domain.SystemWorkspaceID {
 			return rt, domain.Invalid("panel", "only the system workspace has the route of capivaraflow's panel")
 		}
-	case rt.Service != "":
-		if _, err := m.Store.Service(ctx, rt.WorkspaceID, rt.Service); err != nil {
-			return rt, domain.Invalid("service", "no application named "+rt.Service+" in this workspace")
+	case len(rt.Backends()) > 0:
+		if err := m.routeBackends(ctx, &rt); err != nil {
+			return rt, err
 		}
 	case rt.App != "":
 		if _, err := m.Store.App(ctx, rt.WorkspaceID, rt.App); err != nil {
@@ -135,6 +135,10 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	}
 	rt.ID, rt.ProjectID = "", pid
 	out, err := m.Store.SaveRoute(ctx, rt)
+	if err == nil {
+		// Its first route claims the domain for the workspace.
+		err = m.routeDomain(ctx, out, false)
+	}
 	if err == nil {
 		err = m.ReloadRoutes(ctx)
 	}
@@ -164,7 +168,8 @@ func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 			return domain.Invalid("host", "the domain "+rt.Host+" is already in use on this server")
 		}
 	}
-	return nil
+	// The domain is this workspace's, or nobody's yet.
+	return m.routeDomain(ctx, rt, true)
 }
 
 // Route returns a route by id or name.
@@ -174,8 +179,15 @@ func (m *Manager) Route(ctx context.Context, ws, ref string) (domain.Route, erro
 
 // DeleteRoute removes a route and reloads the router.
 func (m *Manager) DeleteRoute(ctx context.Context, ws, id string) error {
+	rt, getErr := m.Store.Route(ctx, ws, id)
 	if err := m.Store.DeleteRoute(ctx, ws, id); err != nil {
 		return err
+	}
+	if getErr == nil {
+		// Its log goes with it: a new route of the same name starts afresh.
+		if err := m.Store.DeleteRouteAccess(ctx, ws, rt.Name); err != nil {
+			return err
+		}
 	}
 	return m.ReloadRoutes(ctx)
 }
@@ -293,7 +305,7 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, full, nil)
+	req := routing.Quiet(httptest.NewRequestWithContext(ctx, http.MethodGet, full, nil))
 	req.Host = host
 	rec := httptest.NewRecorder()
 	m.Routes.Wrap(http.NotFoundHandler()).ServeHTTP(rec, req)

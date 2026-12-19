@@ -28,6 +28,7 @@ type Key struct {
 var sections = []struct{ prefix, title string }{
 	{"", "Server"},
 	{"tls", "HTTPS. With a certificate and key capivaraflow serves HTTPS itself; behind a reverse proxy leave them empty and set secure_cookies"},
+	{"routes", "Routes: the access log of every request that comes in through one"},
 	{"acme", "Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr"},
 	{"db", "Database"},
 	{"log", "Logs"},
@@ -67,6 +68,8 @@ var Keys = []Key{
 
 	{Name: "tls.cert_file", Default: "", Help: "PEM certificate (full chain)"},
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
+
+	{Name: "routes.access_log_days", Default: 14, Help: "days the access log of routes (every request that came in through one) is kept"},
 
 	{Name: "acme.enabled", Default: false, Help: "request certificates automatically; turning it on accepts the CA's subscriber agreement"},
 	{Name: "acme.email", Default: "", Help: "contact for the CA account (expiry and policy notices), optional"},

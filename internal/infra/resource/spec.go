@@ -77,9 +77,13 @@ type DeploymentSpec struct {
 
 // ServiceSpec: a stable name for the pods of a deployment or pod.
 type ServiceSpec struct {
-	// Selector: the deployment or pod it reaches ("deployment/api").
+	// Selector: the deployment or pod it comes with ("deployment/api"),
+	// for the service every deployment and pod with ports has.
 	Selector string `json:"selector,omitempty"`
-	Ports    []Port `json:"ports,omitempty"`
+	// Match: for a service of one's own, the labels of the deployments and
+	// pods it reaches (app: web reaches every one labelled app=web).
+	Match map[string]string `json:"match,omitempty"`
+	Ports []Port            `json:"ports,omitempty"`
 }
 
 // RouteSpec: an address outside reaches a service or app through.
@@ -96,12 +100,25 @@ type RouteSpec struct {
 	TLS string `json:"tls,omitempty"`
 }
 
-// RouteTarget is a service and port, an app, or capivaraflow's panel.
-type RouteTarget struct {
-	Service string `json:"service,omitempty"`
+// DomainSpec: a domain has no fields; its name is the domain.
+type DomainSpec struct{}
+
+// SplitTarget is one service of a route that splits its traffic: it gets
+// weight parts of the requests (90 and 10 send nine in ten to the first).
+type SplitTarget struct {
+	Service string `json:"service"`
 	Port    int    `json:"port,omitempty"`
-	App     string `json:"app,omitempty"`
-	Panel   bool   `json:"panel,omitempty"`
+	Weight  int    `json:"weight"`
+}
+
+// RouteTarget is a service and port, services sharing the traffic, an app,
+// or capivaraflow's panel.
+type RouteTarget struct {
+	Service string        `json:"service,omitempty"`
+	Port    int           `json:"port,omitempty"`
+	Split   []SplitTarget `json:"split,omitempty"`
+	App     string        `json:"app,omitempty"`
+	Panel   bool          `json:"panel,omitempty"`
 }
 
 // JobSpec: a container run to the end, by hand, on a schedule or from a
@@ -317,11 +334,14 @@ func (m Mount) String() string {
 type Port struct {
 	Port int    `json:"port"`
 	Name string `json:"name,omitempty"`
+	// TargetPort is the pods' port a service's port leads to (default: the
+	// same number). Only services of one's own have it.
+	TargetPort int `json:"targetPort,omitempty"`
 }
 
 // MarshalJSON writes a port without a name as a number.
 func (p Port) MarshalJSON() ([]byte, error) {
-	if p.Name == "" {
+	if p.Name == "" && p.TargetPort == 0 {
 		return json.Marshal(p.Port)
 	}
 	type raw Port
@@ -337,7 +357,7 @@ func (p *Port) UnmarshalJSON(b []byte) error {
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.DisallowUnknownFields()
 		if err := d.Decode(&r); err != nil {
-			return fmt.Errorf("a port is a number or {port, name}: %w", err)
+			return fmt.Errorf("a port is a number or {port, name, targetPort}: %w", err)
 		}
 		*p = Port(r)
 		return nil

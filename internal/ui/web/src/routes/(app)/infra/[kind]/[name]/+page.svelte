@@ -22,6 +22,7 @@
 	import LogsSheet from '#lib/infra/LogsSheet.svelte';
 	import TerminalSheet from '#lib/infra/TerminalSheet.svelte';
 	import VolumeFilesSheet from '#lib/infra/VolumeFilesSheet.svelte';
+	import AccessLog from '#lib/infra/AccessLog.svelte';
 	import { fail } from '#lib/infra/actions.js';
 	import { buildChain, chained, type Chain, type Lists } from '#lib/infra/chain.js';
 	import { writable } from '#lib/infra/access.js';
@@ -268,20 +269,28 @@
 							{/if}
 						</div>
 						<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
-						<div class="min-w-0 flex-1">
+						<div class="flex min-w-0 flex-1 flex-col">
 							{#if chain.app}
 								<div class="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2">
 									<span class="text-xs text-muted-foreground">{t('App')}</span>
 									<span class="truncate text-sm font-medium">{chain.app}</span>
 								</div>
 							{:else}
-								{@render link('service', chain.service, t('kind.service'), kindName === 'service')}
+								<div class="flex flex-col gap-2">
+									{#each chain.services as sv (sv.name)}{@render link('service', sv, t('kind.service'), kindName === 'service' && sv.name === name)}{:else}
+										{@render link('service', undefined, t('kind.service'), false)}
+									{/each}
+								</div>
 							{/if}
 						</div>
 						{#if !chain.app}
 							<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
-							<div class="min-w-0 flex-1">
-								{@render link(chain.workloadKind, chain.workload, t(`kind.${chain.workloadKind}`), kindName === chain.workloadKind && chain.workload?.name === name)}
+							<div class="flex min-w-0 flex-1 flex-col gap-2">
+								{#each chain.workloads as w (w.kind + w.resource.name)}
+									{@render link(w.kind, w.resource, t(`kind.${w.kind}`), kindName === w.kind && w.resource.name === name)}
+								{:else}
+									{@render link('deployment', undefined, t('kind.deployment'), false)}
+								{/each}
 							</div>
 							<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
 							<div class="flex min-w-0 flex-1 flex-col gap-2">
@@ -298,6 +307,7 @@
 				<div class="-mx-4 overflow-x-auto px-4 pb-1.5 sm:mx-0 sm:px-0">
 					<Tabs.List variant="line">
 						<Tabs.Trigger value="overview">{t('Details')}</Tabs.Trigger>
+						{#if has('logs') && kindName === 'route'}<Tabs.Trigger value="access">{t('infra.access')}</Tabs.Trigger>{/if}
 						{#if has('events')}<Tabs.Trigger value="events">{t('infra.action.events')}</Tabs.Trigger>{/if}
 						{#if has('revisions')}<Tabs.Trigger value="versions">{t('infra.action.revisions')}</Tabs.Trigger>{/if}
 						<Tabs.Trigger value="yaml">YAML</Tabs.Trigger>
@@ -329,6 +339,12 @@
 						</p>
 					{/if}
 				</Tabs.Content>
+
+				{#if has('logs') && kindName === 'route'}
+					<Tabs.Content value="access" class="mt-5">
+						<AccessLog route={name} active={tab === 'access'} />
+					</Tabs.Content>
+				{/if}
 
 				<Tabs.Content value="events" class="mt-5">
 					{#if events === null}

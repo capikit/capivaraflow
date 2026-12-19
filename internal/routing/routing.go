@@ -6,12 +6,15 @@ package routing
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,10 +49,11 @@ type Router struct {
 
 	mu      sync.RWMutex
 	routes  []domain.Route
-	proxies map[domain.Route]*httputil.ReverseProxy // kept while the route is unchanged
-	tls     TLSOptions                              // public listeners and certificates
+	proxies map[string]*httputil.ReverseProxy // by routeKey: kept while the route is unchanged
+	tls     TLSOptions                        // public listeners and certificates
 
 	events *events.Recorder // certificate events (nil records nothing)
+	access *AccessLog       // every request of a route (nil records nothing)
 
 	// AppPage answers with an app's page for an address under its route
 	// (the frontend's page, told which app and base path). Set once, before
@@ -62,6 +66,13 @@ func New(src Source, dial Dialer, log *slog.Logger) *Router {
 	return &Router{src: src, dial: dial, log: log}
 }
 
+// SetDialer changes how services are reached. Call it before serving.
+func (r *Router) SetDialer(d Dialer) {
+	r.mu.Lock()
+	r.dial = d
+	r.mu.Unlock()
+}
+
 // Reload reads the routes again; call it after a route changes.
 func (r *Router) Reload(ctx context.Context) error {
 	list, err := r.src.Routes(ctx, "")
@@ -71,10 +82,10 @@ func (r *Router) Reload(ctx context.Context) error {
 	// Longer paths first.
 	sort.SliceStable(list, func(i, j int) bool { return len(list[i].Path) > len(list[j].Path) })
 	r.mu.Lock()
-	keep := map[domain.Route]*httputil.ReverseProxy{}
+	keep := map[string]*httputil.ReverseProxy{}
 	for _, rt := range list {
-		if p := r.proxies[rt]; p != nil {
-			keep[rt] = p
+		if p := r.proxies[routeKey(rt)]; p != nil {
+			keep[routeKey(rt)] = p
 		}
 	}
 	for rt, p := range r.proxies {
@@ -91,7 +102,14 @@ func (r *Router) Reload(ctx context.Context) error {
 	return nil
 }
 
-// Match finds the route for a request host and path.
+// routeKey tells routes apart by everything they hold, so a changed route
+// gets a new proxy.
+func routeKey(rt domain.Route) string {
+	return fmt.Sprintf("%+v", rt)
+}
+
+// Match finds the route for a request host and path: a route for the name
+// itself before a wildcard over its domain, then the longest path.
 func (r *Router) Match(host, path string) (domain.Route, bool) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -99,9 +117,16 @@ func (r *Router) Match(host, path string) (domain.Route, bool) {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	for _, rt := range r.routes {
-		if rt.Host == host && rt.Matches(path) {
-			return rt, true
+	return r.match(host, path)
+}
+
+// match is Match with r.mu held and host normalized.
+func (r *Router) match(host, path string) (domain.Route, bool) {
+	for _, wild := range []bool{false, true} {
+		for _, rt := range r.routes {
+			if rt.Wildcard() == wild && rt.HostMatches(host) && rt.Matches(path) {
+				return rt, true
+			}
 		}
 	}
 	return domain.Route{}, false
@@ -118,7 +143,7 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 		// A name capivaraflow's own pages answer at is never handed to a
 		// workspace's route: whoever opened it would be signing in to
 		// somebody else's application.
-		if rt.WorkspaceID != domain.SystemWorkspaceID && r.PanelHost(rt.Host) {
+		if rt.WorkspaceID != domain.SystemWorkspaceID && r.PanelHost(req.Host) {
 			next.ServeHTTP(w, req)
 			return
 		}
@@ -126,31 +151,34 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, req)
 			return
 		}
-		if rt.App != "" {
-			r.serveApp(w, req, rt, next)
-			return
-		}
-		r.proxyFor(rt).ServeHTTP(w, req)
+		r.logged(rt, w, req, func(w http.ResponseWriter, req *http.Request) {
+			if rt.App != "" {
+				r.serveApp(w, req, rt, next)
+				return
+			}
+			r.proxyFor(rt).ServeHTTP(w, req)
+		})
 	})
 }
 
 // proxyFor returns the route's proxy, built once so connections to the
 // application are reused.
 func (r *Router) proxyFor(rt domain.Route) http.Handler {
+	key := routeKey(rt)
 	r.mu.RLock()
-	p := r.proxies[rt]
+	p := r.proxies[key]
 	r.mu.RUnlock()
 	if p != nil {
 		return p
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if p = r.proxies[rt]; p == nil {
+	if p = r.proxies[key]; p == nil {
 		p = r.proxy(rt)
 		if r.proxies == nil {
-			r.proxies = map[domain.Route]*httputil.ReverseProxy{}
+			r.proxies = map[string]*httputil.ReverseProxy{}
 		}
-		r.proxies[rt] = p
+		r.proxies[key] = p
 	}
 	return p
 }
@@ -234,10 +262,35 @@ func (r *Router) PanelHost(host string) bool {
 	return r.ui(host)
 }
 
+// pick chooses one of a route's services by weight; its index names the
+// connection pool the request goes through.
+func pick(backends []domain.RouteBackend, n int) int {
+	total := 0
+	for _, b := range backends {
+		total += b.Weight
+	}
+	if total <= 0 || len(backends) < 2 {
+		return 0
+	}
+	n %= total
+	for i, b := range backends {
+		if n < b.Weight {
+			return i
+		}
+		n -= b.Weight
+	}
+	return len(backends) - 1
+}
+
 func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
+	backends := rt.Backends()
 	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", rt.Service
+			// The outgoing host is the backend's index ("b1"): the transport
+			// dials that service, with one pool of connections for each.
+			i := pick(backends, rand.IntN(1<<30))
+			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", "b"+strconv.Itoa(i)
+			noteService(pr.In, backends[i].Service)
 			if rt.StripPath && rt.Path != "/" {
 				pr.Out.URL.Path = "/" + strings.TrimPrefix(strings.TrimPrefix(pr.In.URL.Path, rt.Path), "/")
 				pr.Out.URL.RawPath = ""
@@ -259,8 +312,17 @@ func (r *Router) proxy(rt domain.Route) *httputil.ReverseProxy {
 			return nil
 		},
 		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return r.dial.DialService(ctx, rt.WorkspaceID, rt.Service, rt.Port)
+			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+				host, _, _ := net.SplitHostPort(addr)
+				i, err := strconv.Atoi(strings.TrimPrefix(host, "b"))
+				if err != nil || i < 0 || i >= len(backends) {
+					return nil, errors.New("no service for " + addr)
+				}
+				b := backends[i]
+				r.mu.RLock()
+				d := r.dial
+				r.mu.RUnlock()
+				return d.DialService(ctx, rt.WorkspaceID, b.Service, b.Port)
 			},
 			MaxIdleConnsPerHost:   16,
 			IdleConnTimeout:       60 * time.Second,

@@ -77,8 +77,10 @@ type App struct {
 	Orchestrator *orchestrator.Orchestrator
 	Jobs         *jobs.Runner
 	Routes       *routing.Router
-	Infra        *infra.Manager
-	Modules      *modules.Manager
+	// Access writes the access log of routes.
+	Access  *routing.AccessLog
+	Infra   *infra.Manager
+	Modules *modules.Manager
 	// UserData keeps the workspaces' tables, apart from capivaraflow's database.
 	UserData *userdata.Store
 	// Events records what the infrastructure layer does, per object.
@@ -243,6 +245,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	mods.InUse = sch.HooksInUse
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)
+	access := routing.NewAccessLog(st, time.Duration(cfg.AccessLogDays)*24*time.Hour)
+	routes.UseAccessLog(access)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
 		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
@@ -251,6 +255,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 	// Pods and jobs read secrets and configs through the manager.
 	runCfg.UseSources(im)
+	if orch != nil {
+		// Routes reach services of one's own (chosen by label) through the
+		// manager, and new pods are found by those services' names.
+		routes.SetDialer(im)
+		orch.UseAliases(func(s domain.Service) []string { return im.ServiceAliases(context.Background(), s) })
+	}
 	if im.Builder != nil {
 		eng.SetImages(im)
 	}
@@ -270,7 +280,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	rooms := &room.Service{Store: st, Providers: mgr, Bus: bus, Log: log, Parallel: cfg.RoomParallel,
 		Tasks: room.AgentTasks{Agent: ag, Store: st}, Workflows: room.GraphSummary{Store: st, Registry: reg}}
 	return &App{Cfg: cfg, Log: log, Store: st, Vault: vault, Bus: bus, Registry: reg, Engine: eng, LLM: mgr, Agent: ag, Rooms: rooms, Scheduler: sch,
-		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
+		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
@@ -290,6 +300,9 @@ func (a *App) Run(sig context.Context) error {
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
 	a.Events.Start(ctx)
+	if a.Access != nil {
+		go a.Access.Run(ctx)
+	}
 	if a.Orchestrator != nil {
 		a.Orchestrator.Start(ctx)
 	}
@@ -352,7 +365,9 @@ func (a *App) Run(sig context.Context) error {
 		Media:   &media.Library{Dir: filepath.Join(a.Cfg.DataDir, "media"), Records: a.Store},
 		Closing: closing, Updates: updates, AutoUpdate: autoUpdate, Backups: a.Backups, HTTPS: a.DNSCert, Manifests: manifests, MCP: a.Cfg.MCPEnabled, MCPOrigins: a.Cfg.MCPAllowedOrigins, PublicHost: a.Cfg.PublicHost,
 		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
-	handler := a.Routes.Wrap(apiSrv.Handler())
+	// The visitor's address (from a trusted proxy's X-Forwarded-For) is
+	// known before routes: their access log and applications see it.
+	handler := apiSrv.RealIP(a.Routes.Wrap(apiSrv.Handler()))
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API
 	}

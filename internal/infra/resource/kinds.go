@@ -19,6 +19,8 @@ type Kind struct {
 	// ImageNames: the name is an image reference (nginx:1.27-alpine,
 	// ghcr.io/me/app:2), not a plain name.
 	ImageNames bool `json:"imageNames,omitempty"`
+	// DomainNames: the name is a domain (example.com).
+	DomainNames bool `json:"domainNames,omitempty"`
 	// Fields are the spec's fields, in the order forms and files show them.
 	Fields  []Field  `json:"fields"`
 	Actions []Action `json:"actions,omitempty"`
@@ -66,7 +68,7 @@ var labels = map[string]string{
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
 	"stopped": "Stopped", "replicas": "Copies", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "autoRollback": "Go back when an update fails",
-	"selector": "Reaches", "host": "Domain", "path": "Path", "to": "Goes to", "stripPath": "Remove the path",
+	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "to": "Goes to", "stripPath": "Remove the path",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
@@ -204,6 +206,14 @@ func with(base []Field, extra ...Field) []Field {
 	return append(out, extra...)
 }
 
+// accessArgs filter a route's access log.
+var accessArgs = []Field{
+	{Name: "since", Type: "string", Help: "how far back: 15m, 1h, 7d (default: all that is kept)"},
+	{Name: "status", Type: "string", Help: "only these answers: a class (5xx, 4xx) or a code (404)"},
+	{Name: "path", Type: "string", Help: "only paths that start with this"},
+	{Name: "limit", Type: "int", Help: "how many requests (default 100, at most 1000)"},
+}
+
 var podActions = []Action{
 	{Name: "logs", Mode: ModeStream, Help: "show its output (follow to keep watching)", Args: []Field{
 		{Name: "follow", Type: "bool", Help: "keep printing new lines"},
@@ -262,11 +272,12 @@ var kinds = []*Kind{
 		spec: reflect.TypeFor[DeploymentSpec](),
 	},
 	{
-		Name: "service", Title: "Service",
-		Help: "the stable name a deployment's or pod's pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one",
+		Name: "service", Title: "Service", Create: true, Edit: true, Delete: true,
+		Help: "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels",
 		Fields: []Field{
-			{Name: "selector", Type: "string", Help: "the deployment or pod it reaches (deployment/api)"},
-			{Name: "ports", Type: "strings", Help: "its ports"},
+			{Name: "match", Type: "map", Help: "the labels of the deployments and pods it reaches (app=web)"},
+			{Name: "ports", Type: "strings", Help: "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods"},
+			{Name: "selector", Type: "string", Help: "the deployment or pod it comes with (deployment/api); only services that come with one"},
 		},
 		Actions: pick(podActions, "port-forward", "request", "events"),
 		spec:    reflect.TypeFor[ServiceSpec](),
@@ -277,7 +288,7 @@ var kinds = []*Kind{
 		Fields: []Field{
 			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
 			{Name: "path", Type: "string", Help: "path prefix (default /)"},
-			{Name: "to", Type: "object", Help: "where it goes: {service, port} or {app}", Required: true},
+			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
 			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
 		},
@@ -286,8 +297,17 @@ var kinds = []*Kind{
 				{Name: "path", Type: "string", Help: "the path to try"},
 			}},
 			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
+			{Name: "logs", Mode: ModeCall, Help: "the requests that came in through it, newest first", Args: accessArgs},
+			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each route", Args: []Field{
+				{Name: "since", Type: "string", Help: "how far back: 1h, 24h, 7d (default 24h)"},
+			}},
 		},
 		spec: reflect.TypeFor[RouteSpec](),
+	},
+	{
+		Name: "domain", Title: "Domain", Create: true, Delete: true, DomainNames: true,
+		Help: "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain",
+		spec: reflect.TypeFor[DomainSpec](),
 	},
 	{
 		Name: "job", Title: "Job", Create: true, Edit: true, Delete: true,

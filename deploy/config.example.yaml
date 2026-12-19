@@ -48,6 +48,11 @@ tls:
   # PEM private key
   key_file: ""
 
+# Routes: the access log of every request that comes in through one
+routes:
+  # days the access log of routes (every request that came in through one) is kept
+  access_log_days: 14
+
 # Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr
 acme:
   # request certificates automatically; turning it on accepts the CA's subscriber agreement

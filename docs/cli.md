@@ -413,7 +413,7 @@ the formats and every block (`internal/manifest/resources.go`).
 ## Infrastructure files
 
 Infrastructure is described in documents that start with `kind:` (pod, deployment,
-service, route, job, volume, secret, config, network, image, build): flat objects with
+service, route, domain, job, volume, secret, config, network, image, build): flat objects with
 `kind`, `name`, optional `project` and `labels`, then the kind's fields. The full model,
 a complete example and the merge rules are in [infrastructure.md](infrastructure.md);
 `capi explain infrastructure` prints every kind's fields and actions. `capi apply -f`
@@ -546,6 +546,9 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi pod\|deployment restart\|stop\|start NAME` | replace its pods; stop and start set `stopped` |
 | `capi deployment revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
 | `capi route check NAME` | a request through the route as a visitor would (`--path`) |
+| `capi route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
+| `capi route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
+| `capi domain create\|list\|delete NAME` | claim a domain for the workspace; its routes; give it up when no route uses it |
 | `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
 | `capi volume files\|read\|write\|remove NAME` | list a folder, show, write or remove a file (`--path`) |
 | `capi volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |

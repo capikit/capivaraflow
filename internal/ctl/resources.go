@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/spf13/cobra"
@@ -402,7 +403,7 @@ func createExample(k resource.Kind) string {
 	case "deployment":
 		return "  capi deployment create api --image ghcr.io/me/api:1.2 --replicas 3 --ports 8080\n  capi deployment create api -f api.yaml"
 	case "route":
-		return "  capi route create api --host api.example.com --to '{\"service\": \"api\", \"port\": 8080}'\n  capi route create shop --host shop.example.com --set to.app=shop"
+		return "  capi route create api --host api.example.com --to '{\"service\": \"api\", \"port\": 8080}'\n  capi route create shop --host shop.example.com --set to.app=shop\n  capi route create web --host '*.example.com' --to '{\"split\": [{\"service\": \"v1\", \"port\": 80, \"weight\": 9}, {\"service\": \"v2\", \"port\": 80, \"weight\": 1}]}'"
 	case "job":
 		return "  capi job create backup --image alpine:3 --command sh,-c,'tar czf /backup/x.tgz /data' --schedule '0 3 * * *'"
 	case "volume":
@@ -413,6 +414,10 @@ func createExample(k resource.Kind) string {
 		return "  capi config create nginx --data nginx.conf=\"$(cat nginx.conf)\""
 	case "network":
 		return "  capi network create backend"
+	case "service":
+		return "  capi service create web --match app=web --ports 80"
+	case "domain":
+		return "  capi domain create example.com"
 	case "image":
 		return "  capi image create nginx:1.27-alpine\n  capi image create ghcr.io/me/api:1.2 --registry ghcr"
 	case "build":
@@ -616,9 +621,87 @@ func printAction(action string, out any, output string) error {
 				return nil
 			}
 		}
+		if list, ok := out.([]any); ok && (action == "logs" || action == "usage") && accessShaped(list) {
+			printAccess(action, list)
+			return nil
+		}
 		output = "yaml"
 	}
 	return render(output, out, nil)
+}
+
+// accessShaped reports whether a list is a route's access log or usage.
+func accessShaped(list []any) bool {
+	if len(list) == 0 {
+		return true
+	}
+	m, ok := list[0].(map[string]any)
+	if !ok {
+		return false
+	}
+	_, req := m["requests"]
+	_, status := m["status"]
+	_, path := m["path"]
+	return req || (status && path)
+}
+
+// printAccess shows a route's requests one per line, the way a web server
+// logs them, or each route's usage as a table.
+func printAccess(action string, list []any) {
+	if len(list) == 0 {
+		if action == "usage" {
+			fmt.Println("no requests in that time")
+		} else {
+			fmt.Println("no requests")
+		}
+		return
+	}
+	num := func(v any) int64 {
+		f, _ := v.(float64)
+		return int64(f)
+	}
+	str := func(v any) string { s, _ := v.(string); return s }
+	if action == "usage" {
+		t := newTable()
+		t.head("ROUTE", "REQUESTS", "5XX", "4XX", "SENT", "AVG", "MAX", "LAST")
+		for _, x := range list {
+			m, _ := x.(map[string]any)
+			t.row(str(m["route"]), fmt.Sprint(num(m["requests"])), fmt.Sprint(num(m["errors"])), fmt.Sprint(num(m["clientErrors"])),
+				humanBytes(num(m["bytes"])), fmt.Sprintf("%dms", num(m["avgMs"])), fmt.Sprintf("%dms", num(m["maxMs"])), shortTime(str(m["last"])))
+		}
+		t.flush()
+		return
+	}
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		line := fmt.Sprintf("%s %s %s %s%s %d %s %dms", shortTime(str(m["at"])), str(m["ip"]), str(m["method"]), str(m["host"]), str(m["path"]),
+			num(m["status"]), humanBytes(num(m["bytes"])), num(m["durationMs"]))
+		if s := str(m["service"]); s != "" {
+			line += " → " + s
+		}
+		fmt.Println(line)
+	}
+}
+
+// shortTime is an RFC 3339 time in this machine's zone, to the second.
+func shortTime(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.Local().Format("2006-01-02 15:04:05")
+}
+
+func humanBytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1fGB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1fMB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1fKB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%dB", n)
 }
 
 // logsCmd2 prints a pod's or deployment's output, every pod's lines

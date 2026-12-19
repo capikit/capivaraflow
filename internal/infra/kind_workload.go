@@ -19,6 +19,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/runconfig"
+	"capivaraflow/internal/store"
 )
 
 // Pods and deployments are kept by the orchestrator, one row each in the
@@ -415,6 +416,9 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 			continue
 		}
 		r, err := m.Store.InfraResource(ctx, ws, "volume", v.Volume)
+		if _, ok := planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
+			r, err = store.InfraResource{Ref: v.Volume}, nil // the dry run would have made it
+		}
 		if errors.Is(err, domain.ErrNotFound) {
 			return p, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi volume create %s)", v.Volume, v.Volume))
 		}
@@ -429,13 +433,24 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 	}
 	p.network = n
 	if n != domain.NetworkDefault && n != domain.NetworkNone && n != domain.NetworkHost {
-		if _, err := m.Store.InfraResource(ctx, ws, "network", n); errors.Is(err, domain.ErrNotFound) {
+		_, err := m.Store.InfraResource(ctx, ws, "network", n)
+		if errors.Is(err, domain.ErrNotFound) && isPlanned(ctx, "network", n) {
+			err = nil // the dry run would have made it
+		}
+		if errors.Is(err, domain.ErrNotFound) {
 			return p, domain.Invalid("network", fmt.Sprintf("there is no network %q; create it first (capi network create %s)", n, n))
 		} else if err != nil {
 			return p, err
 		}
 	}
 	return p, nil
+}
+
+func kindWord(kind string) string {
+	if kind == domain.KindPod {
+		return "pod"
+	}
+	return "deployment"
 }
 
 // saveWorkload stores a pod (kind pod) or deployment (kind "").
@@ -450,6 +465,9 @@ func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resourc
 	if cur == nil {
 		if _, err := m.workload(ctx, ws, other, obj.Name); err == nil {
 			return fmt.Errorf("%w: a %s is already named %q (pods and deployments share their names, which are also their services')", domain.ErrConflict, other, obj.Name)
+		}
+		if _, _, ok := m.labelService(ctx, ws, obj.Name); ok {
+			return fmt.Errorf("%w: a service is already named %q, and a %s's service takes its name", domain.ErrConflict, obj.Name, kindWord(kind))
 		}
 	}
 	svc := domain.Service{WorkspaceID: ws, Name: obj.Name, Kind: kind, CreatedBy: opt.UserID}
@@ -748,6 +766,12 @@ func (m *Manager) Dial(ctx context.Context, ws, name string, port int) (net.Conn
 	}
 	s, err := m.Orch.Get(ctx, ws, name)
 	if err != nil {
+		if _, spec, ok := m.labelService(ctx, ws, name); ok {
+			if port == 0 && len(spec.Ports) > 0 {
+				port = spec.Ports[0].Port
+			}
+			return m.DialService(ctx, ws, name, port)
+		}
 		return nil, fmt.Errorf("%w: service %q", domain.ErrNotFound, name)
 	}
 	if port == 0 {
@@ -865,54 +889,6 @@ func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, ta
 		flush()
 	}
 	return nil
-}
-
-// Services: one per pod and deployment with ports, named after it.
-
-func (k serviceKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
-	if k.m.Orch == nil {
-		return nil, nil
-	}
-	all, err := k.m.Orch.List(ctx, ws, "")
-	if err != nil {
-		return nil, err
-	}
-	var out []resource.Object
-	for _, s := range all {
-		if len(s.Ports) > 0 {
-			out = append(out, k.m.serviceObject(ctx, s))
-		}
-	}
-	return out, nil
-}
-
-func (k serviceKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
-	if k.m.Orch == nil {
-		return resource.Object{}, ErrUnavailable
-	}
-	s, err := k.m.Orch.Get(ctx, ws, name)
-	if err != nil || len(s.Ports) == 0 {
-		return resource.Object{}, fmt.Errorf("%w: service %q", domain.ErrNotFound, name)
-	}
-	return k.m.serviceObject(ctx, s), nil
-}
-
-func (k serviceKind) save(context.Context, string, resource.Object, *resource.Object, Opts) error {
-	return domain.Invalid("kind", "a service comes with its pod or deployment: give that ports")
-}
-
-func (k serviceKind) remove(context.Context, string, resource.Object, Opts) error {
-	return domain.Invalid("kind", "a service goes away with its pod or deployment")
-}
-
-func (k serviceKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
-	switch action {
-	case "request":
-		return k.m.Request(ctx, ws, obj.Name, argInt(args, "port"), argString(args, "method"), argString(args, "path"), argString(args, "body"))
-	case "events":
-		return k.m.ObjectEvents(ctx, ws, domain.EventKindApplication, obj.Name, domain.InfraEventQuery{Limit: 50})
-	}
-	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
 func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.Object {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,5 +181,18 @@ func TestCrashLoopIsNotReady(t *testing.T) {
 	s := o.Status(applied)
 	if s.Restarts == 0 || s.LastError == "" {
 		t.Fatalf("expected restarts and an error, got %+v", s)
+	}
+}
+
+// New replicas are found by the names UseAliases gives, besides their own.
+func TestSpecAliases(t *testing.T) {
+	o := New(nil, nil, nil)
+	svc := domain.Service{Name: "web-v1", Image: "x", WorkspaceID: "ws"}
+	if s := o.spec(svc, "h"); len(s.Aliases) != 1 || s.Aliases[0] != "web-v1" {
+		t.Fatalf("aliases: %v", s.Aliases)
+	}
+	o.UseAliases(func(s domain.Service) []string { return []string{"web", s.Name} })
+	if s := o.spec(svc, "h"); strings.Join(s.Aliases, ",") != "web-v1,web" {
+		t.Fatalf("aliases: %v", s.Aliases)
 	}
 }

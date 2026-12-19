@@ -7,6 +7,10 @@
     "um Dockerfile",
     "un Dockerfile"
   ],
+  "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain": [
+    "um domínio deste workspace: as rotas dele podem usá-lo e todo nome abaixo dele, e nenhum outro workspace pode; a primeira rota salva reserva o seu domínio",
+    "un dominio de este workspace: sus rutas pueden usarlo y todo nombre debajo de él, y ningún otro workspace puede; la primera ruta guardada reserva su dominio"
+  ],
   "a folder that outlives the pods that use it": [
     "uma pasta que dura mais que os pods que a usam",
     "una carpeta que dura más que los pods que la usan"
@@ -51,6 +55,10 @@
     "uma atualização falha quando nenhuma cópia nova fica pronta nesse tempo (600)",
     "una actualización falla cuando ninguna copia nueva está lista en este tiempo (600)"
   ],
+  "Answer": [
+    "Resposta",
+    "Respuesta"
+  ],
   "Body": [
     "Corpo",
     "Cuerpo"
@@ -78,6 +86,10 @@
   "checks: {readiness, liveness, startup}, each {path, port} or {command}": [
     "verificações: {readiness, liveness, startup}, cada uma {path, port} ou {command}",
     "comprobaciones: {readiness, liveness, startup}, cada una {path, port} o {command}"
+  ],
+  "Comes with": [
+    "Vem com",
+    "Viene con"
   ],
   "Command": [
     "Comando",
@@ -163,6 +175,18 @@
     "Verificações de saúde",
     "Comprobaciones de salud"
   ],
+  "how far back: 15m, 1h, 7d (default: all that is kept)": [
+    "até quando para trás: 15m, 1h, 7d (padrão: tudo o que está guardado)",
+    "hasta cuándo hacia atrás: 15m, 1h, 7d (predeterminado: todo lo guardado)"
+  ],
+  "how far back: 1h, 24h, 7d (default 24h)": [
+    "até quando para trás: 1h, 24h, 7d (padrão 24h)",
+    "hasta cuándo hacia atrás: 1h, 24h, 7d (predeterminado 24h)"
+  ],
+  "How many": [
+    "Quantos",
+    "Cuántos"
+  ],
   "how many copies (default 1)": [
     "quantas cópias (padrão 1)",
     "cuántas copias (predeterminado 1)"
@@ -178,6 +202,10 @@
   "how many of the last lines (default 200)": [
     "quantas das últimas linhas (padrão 200)",
     "cuántas de las últimas líneas (predeterminado 200)"
+  ],
+  "how many requests (default 100, at most 1000)": [
+    "quantas requisições (padrão 100, no máximo 1000)",
+    "cuántas solicitudes (predeterminado 100, como máximo 1000)"
   ],
   "how many rotated logs to keep": [
     "quantos logs antigos guardar",
@@ -203,9 +231,9 @@
     "neste pod (padrão: o primeiro pronto)",
     "en este pod (predeterminado: el primero listo)"
   ],
-  "its ports": [
-    "suas portas",
-    "sus puertos"
+  "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods": [
+    "as portas dele: 80, ou {port: 80, targetPort: 8080} para chegar a outra porta dos pods",
+    "sus puertos: 80, o {port: 80, targetPort: 8080} para llegar a otro puerto de los pods"
   ],
   "its runs": [
     "suas execuções",
@@ -283,6 +311,14 @@
     "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
     "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
   ],
+  "only paths that start with this": [
+    "só caminhos que começam com isto",
+    "solo rutas que empiezan con esto"
+  ],
+  "only these answers: a class (5xx, 4xx) or a code (404)": [
+    "só estas respostas: uma classe (5xx, 4xx) ou um código (404)",
+    "solo estas respuestas: una clase (5xx, 4xx) o un código (404)"
+  ],
   "only this pod": [
     "só este pod",
     "solo este pod"
@@ -327,9 +363,9 @@
     "alcançar uma das portas dele a partir desta máquina",
     "alcanzar uno de sus puertos desde esta máquina"
   ],
-  "Reaches": [
-    "Alcança",
-    "Alcanza"
+  "Reaches labels": [
+    "Alcança os rótulos",
+    "Alcanza las etiquetas"
   ],
   "Recipe": [
     "Receita",
@@ -358,6 +394,10 @@
   "replace its pods with new ones": [
     "trocar os pods dele por novos",
     "reemplazar sus pods por nuevos"
+  ],
+  "requests, errors, bytes and time of each route": [
+    "requisições, erros, bytes e tempo de cada rota",
+    "solicitudes, errores, bytes y tiempo de cada ruta"
   ],
   "Restart": [
     "Reiniciar",
@@ -419,6 +459,10 @@
     "sinal enviado primeiro para pará-lo (SIGTERM)",
     "señal enviada primero para detenerlo (SIGTERM)"
   ],
+  "Since": [
+    "Desde",
+    "Desde"
+  ],
   "Size limit (MB)": [
     "Tamanho máximo (MB)",
     "Tamaño máximo (MB)"
@@ -463,9 +507,9 @@
     "o comando, no lugar do da imagem",
     "el comando, en lugar del de la imagen"
   ],
-  "the deployment or pod it reaches (deployment/api)": [
-    "o deployment ou pod que ele alcança (deployment/api)",
-    "el deployment o pod que alcanza (deployment/api)"
+  "the deployment or pod it comes with (deployment/api); only services that come with one": [
+    "o deployment ou pod com que ele vem (deployment/api); só services que vêm com um",
+    "el deployment o pod con el que viene (deployment/api); solo services que vienen con uno"
   ],
   "the file": [
     "o arquivo",
@@ -486,6 +530,10 @@
   "the image to run (nginx:1.27-alpine, or one built here)": [
     "a imagem a executar (nginx:1.27-alpine, ou uma gerada aqui)",
     "la imagen a ejecutar (nginx:1.27-alpine, o una generada aquí)"
+  ],
+  "the labels of the deployments and pods it reaches (app=web)": [
+    "os rótulos dos deployments e pods que ele alcança (app=web)",
+    "las etiquetas de los deployments y pods que alcanza (app=web)"
   ],
   "the last build's output": [
     "a saída do último build",
@@ -527,6 +575,10 @@
     "o corpo da requisição",
     "el cuerpo de la solicitud"
   ],
+  "the requests that came in through it, newest first": [
+    "as requisições que entraram por ela, as mais novas primeiro",
+    "las solicitudes que entraron por ella, las más nuevas primero"
+  ],
   "the run (default: every running one)": [
     "a execução (padrão: todas as que estão rodando)",
     "la ejecución (predeterminado: todas las que están corriendo)"
@@ -535,9 +587,9 @@
     "a execução (padrão: a última)",
     "la ejecución (predeterminado: la última)"
   ],
-  "the stable name a deployment's or pod's pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one": [
-    "o nome fixo pelo qual se chega aos pods de um deployment ou pod (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um",
-    "el nombre fijo con el que se llega a los pods de un deployment o pod (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno"
+  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
+    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
+    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
   ],
   "the version (default: the one before)": [
     "a versão (padrão: a anterior)",
@@ -595,9 +647,9 @@
     "Se uma execução ainda está rodando",
     "Si una ejecución sigue en curso"
   ],
-  "where it goes: {service, port} or {app}": [
-    "para onde vai: {service, port} ou {app}",
-    "a dónde va: {service, port} o {app}"
+  "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services": [
+    "para onde vai: {service, port}, {app}, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
+    "a dónde va: {service, port}, {app}, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
   ],
   "With what is inside": [
     "Com o que há dentro",

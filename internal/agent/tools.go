@@ -126,7 +126,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
 		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. " + AppGuide,
 			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}, "app")},
-		{Name: "infra_kinds", Description: "The kinds of infrastructure (pod, deployment, service, route, job, volume, secret, config, network, image, build): each one's fields and actions. Read a kind before writing its YAML.",
+		{Name: "infra_kinds", Description: "The kinds of infrastructure (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build): each one's fields and actions. Read a kind before writing its YAML.",
 			Schema: obj(map[string]any{"kind": str("one kind; empty for all")})},
 		{Name: "list_infra", Description: "List this workspace's infrastructure (all kinds, or one): each resource's state, a short summary and, when it is not ready, the reason. What you create goes into the project of this workflow unless the YAML names another (project: NAME).",
 			Schema: obj(map[string]any{"kind": str("only this kind")})},

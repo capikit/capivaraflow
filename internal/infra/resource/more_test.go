@@ -336,7 +336,7 @@ func TestKindsCatalog(t *testing.T) {
 	for _, a := range svc.Actions {
 		names = append(names, a.Name)
 	}
-	if strings.Join(names, ",") != "port-forward,request,events" || svc.Create {
+	if strings.Join(names, ",") != "port-forward,request,events" || !svc.Create {
 		t.Fatalf("service actions: %v", names)
 	}
 	if a, ok := KindOf("deployment").Action("shell"); !ok || a.Mode != ModeTerminal {

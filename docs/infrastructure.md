@@ -33,8 +33,9 @@ way with only what capivaraflow needs.
 |---|---|---|
 | `pod` | one container kept running (or run until it ends); a deployment's pods are listed here too | `kind: pod`, `name: worker`, `image: ghcr.io/me/worker:1`, `restart: on-failure` |
 | `deployment` | copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name | `kind: deployment`, `name: api`, `image: ghcr.io/me/api:1.2`, `replicas: 2`, `ports: [8080]` |
-| `service` | the stable name a deployment's or pod's pods are reached by; made with them, never by hand | `selector: deployment/api`, `ports: [8080]` |
-| `route` | an address from outside (domain, subdomain or path) that reaches a service or an app | `host: api.example.com`, `to: {service: api, port: 8080}` |
+| `service` | the stable name pods are reached by: every deployment and pod with ports comes with one (`selector: deployment/api`); one of your own reaches every deployment and pod with some labels | `match: {app: web}`, `ports: [80]` |
+| `route` | an address from outside (domain, subdomain, wildcard or path) that reaches a service, shares its traffic among services, or reaches an app | `host: api.example.com`, `to: {service: api, port: 8080}` |
+| `domain` | a domain this workspace owns: its routes may use it and every name under it, and no other workspace can | `kind: domain`, `name: example.com` |
 | `job` | a container run to the end: when asked, on a schedule or from a workflow | `image: ghcr.io/me/report:1`, `schedule: "0 3 * * *"`, `retries: 2` |
 | `volume` | a folder that outlives the pods that use it | `kind: volume`, `name: data`, `sizeMb: 2048` |
 | `secret` | values kept encrypted, given to pods as variables or files; shown by key, never by value | `data: {password: ...}` |
@@ -244,6 +245,70 @@ shows the same thing: `number`, `current`, `createdAt`, `source`, `by` (the pers
 name), `changes`, `restoredFrom`, `state`, `reason` and `spec` (the fields as in the
 file).
 
+## The way in: routes, domains and the access log
+
+Every request from outside comes in through a route; nothing a pod runs opens a port of
+the server.
+
+**Addresses.** A route's `host` is a name (`api.example.com`), a wildcard that covers one
+level (`*.example.com` takes `shop.example.com`, not `a.shop.example.com`, nor
+`example.com` itself), or a name under `localhost` (`api.localhost`), which browsers send
+to the machine they run on without any setup: handy on your own computer. An exact name
+wins over a wildcard. `path` narrows a route to a part of the address (`/api`), and
+`stripPath` removes it before the request goes on.
+
+A wildcard needs a certificate that covers it (`tls.cert_file`, or the DNS name of
+`https_dns`); with automatic certificates alone it answers only over HTTP, and its
+status says why. `.localhost` routes are served over HTTP.
+
+**Domains.** A domain belongs to one workspace. The first route saved under a domain
+claims it for its workspace: the registrable part of the name (`shop.example.com`
+claims `example.com`). From then on no other workspace can use that domain or any name
+under it. Under capivaraflow's own domain (the panel's), and under `localhost`, only the
+exact name is claimed, so several workspaces share them name by name; nobody can claim
+the panel's address itself, a public suffix (`com`, `github.io`) or an address of the
+server. `capi domain create example.com` claims a domain before any route uses it;
+`capi domain list` shows each domain with the number of routes under it; a domain its
+routes still use cannot be deleted. The system workspace may use any name.
+
+**Services of your own.** A service with `match` (labels) reaches every deployment and
+pod with those labels; its `ports` say which ports it answers on (`{port: 80,
+targetPort: 8080}` reaches another port of the pods). Connections go to the pods that
+are ready, more often to the workload with more ready pods, and to another one when a
+connection fails. A deployment's own service keeps its name and `selector`; it cannot
+be created, edited or deleted by hand. Pods reach a service of your own by its name
+once they are started after the service exists (a pod started before it is replaced on
+its next change).
+
+```yaml
+kind: service
+name: web
+match: {app: web}       # web-v1 and web-v2 both carry app=web
+ports: [80]
+```
+
+**Sharing traffic.** A route sends a share of its requests to each service of a `split`:
+`to: {split: [{service: web-v1, port: 80, weight: 9}, {service: web-v2, port: 80, weight: 1}]}`
+sends about one request in ten to `web-v2`. From 2 to 10 services, weights from 0 to 1000
+(a weight of 0 sends nothing, to turn a version off without removing it).
+
+**The access log.** Every request that comes in through a route is recorded: when, the
+method, host and path (without the query), the answer's status, how long it took, how many
+bytes went out, the visitor's address (from `X-Forwarded-For` only when the connection
+comes from one of `trusted_proxies`), whether it came over HTTPS, the browser, and which
+service answered. Requests are written in batches every few seconds; under a flood the
+log drops requests rather than slowing visitors down. They are kept for
+`routes.access_log_days` (14 by default) and deleted with their route.
+
+```
+capi route logs shop --since 1h --status 5xx --path /api
+capi route usage --since 7d     # requests, errors, bytes and time of each route
+```
+
+The same are the route actions `logs` and `usage` in the REST API
+(`POST /infra/route/shop/actions/logs`, `POST /infra/route/actions/usage`), in MCP (`infra_action`), and
+the **Access** tab of the route's page.
+
 ## Autodeploy
 
 In the manifests folder, files whose documents start with `kind:` are applied in one go,
@@ -254,8 +319,7 @@ after tables and before workflows and apps (`internal/autodeploy`).
 - **Managed and unmanaged resources**: a workflow will declare the resources it needs
   and own them (`meta.managedBy`); a managed resource is changed only through its
   workflow, or detached first. Today every resource is unmanaged.
-- **One entry door**: a single listener for every route of the server, with access logs
-  per route.
+- **TCP routes**: a port of the server that leads to a service, with a log per connection.
 - **Pods with helper containers**: init and sidecar containers next to the main one.
 
 See [roadmap.md](roadmap.md) for the rest of the plan.

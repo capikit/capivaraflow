@@ -54,6 +54,23 @@ func (r *Router) ui(host string) bool {
 	return host != "" && (host == r.tls.UIHost || (r.tls.Private != nil && host == r.tls.Private.Domain()))
 }
 
+// PanelNames are the addresses capivaraflow's own pages answer at on the
+// public listeners: public_host and the DNS certificate's name.
+func (r *Router) PanelNames() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []string
+	if r.tls.UIHost != "" {
+		out = append(out, r.tls.UIHost)
+	}
+	if r.tls.Private != nil {
+		if d := normHost(r.tls.Private.Domain()); d != "" && d != r.tls.UIHost {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // SetHTTPS records that the public HTTPS listener runs on port, for
 // redirects, when it was started after SetTLS.
 func (r *Router) SetHTTPS(port string) {
@@ -87,7 +104,9 @@ func (r *Router) autoHosts() []string {
 	}
 	add(r.tls.UIHost)
 	for _, rt := range r.routes {
-		if rt.TLSMode() == domain.TLSAuto {
+		// A wildcard needs a certificate proved through DNS, and no
+		// authority signs .localhost: neither is asked for one.
+		if rt.TLSMode() == domain.TLSAuto && !rt.Wildcard() && !rt.Local() {
 			add(rt.Host)
 		}
 	}
@@ -149,13 +168,24 @@ func (r *Router) hostMode(host string) (string, bool) {
 		return domain.TLSAuto, true
 	}
 	mode, known := "", false
-	for _, rt := range r.routes {
-		if rt.Host != host {
-			continue
+	for _, wild := range []bool{false, true} {
+		for _, rt := range r.routes {
+			if rt.Wildcard() != wild || !rt.HostMatches(host) {
+				continue
+			}
+			known = true
+			m := rt.TLSMode()
+			// A name under a wildcard has HTTPS only when capivaraflow's own
+			// certificate or the DNS certificate covers it.
+			if wild && m == domain.TLSAuto && !r.manualCovers(host) && !r.private(host) {
+				m = domain.TLSOff
+			}
+			if mode == "" || m == domain.TLSAuto || (m == domain.TLSManual && mode == domain.TLSOff) {
+				mode = m
+			}
 		}
-		known = true
-		if m := rt.TLSMode(); mode == "" || m == domain.TLSAuto || (m == domain.TLSManual && mode == domain.TLSOff) {
-			mode = m
+		if known {
+			return mode, true
 		}
 	}
 	return mode, known
@@ -189,6 +219,9 @@ func (r *Router) TLSStatus(rt domain.Route) *domain.CertStatus {
 	if o.Private != nil && o.Private.Covers(rt.Host) {
 		st := o.Private.CertStatus()
 		return &st
+	}
+	if rt.Wildcard() {
+		return &domain.CertStatus{State: "error", Error: "a wildcard is served over HTTPS with a certificate proved through DNS (dns_cert) or capivaraflow's own (tls.cert_file) covering it; until then it answers on plain HTTP"}
 	}
 	if o.ACME == nil {
 		return &domain.CertStatus{State: "disabled"}
@@ -262,7 +295,7 @@ func (r *Router) publicAllowed(req *http.Request) bool {
 		return true
 	}
 	for _, rt := range r.routes {
-		if rt.Host != host {
+		if !rt.HostMatches(host) {
 			continue
 		}
 		if rt.Matches(req.URL.Path) || (rt.AppID != "" && appPath(rt.AppID, req.URL.Path)) {

@@ -26,7 +26,7 @@ func TestReferenceListsTheCatalog(t *testing.T) {
 	if !strings.Contains(ref, "(string, required)") || !strings.Contains(ref, "(always|on-failure|never)") {
 		t.Fatal("field types")
 	}
-	if !strings.Contains(ref, "verbs: list, show\n") {
-		t.Fatal("a kind that only lists")
+	if !strings.Contains(ref, "verbs: list, show, create, delete\n") {
+		t.Fatal("a kind that cannot be edited")
 	}
 }
