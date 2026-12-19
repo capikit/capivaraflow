@@ -1,0 +1,240 @@
+# Infrastructure
+
+Pillar 3: what a workspace runs on the server besides workflows. Everything is a
+**resource** of a **kind**, written as a small flat YAML (or JSON) object, and every way
+in (the Infrastructure page, `capi`, YAML files, the REST API, MCP and the assistant)
+offers the same kinds, fields, verbs and actions, because they are all built from one
+catalog: `internal/infra/resource/kinds.go`. `capi explain infrastructure` prints the
+reference made from it (`resource.Reference()`).
+
+The model follows the ideas of Kubernetes (pods, deployments, services), written our own
+way with only what capivaraflow needs.
+
+## The picture
+
+```
+ visitor ──> route ──> service ──> deployment ──> pod, pod, pod
+             (host,     (stable     (replicas,      (one container each,
+              path,      name and    rolling         with its env, files,
+              HTTPS)     ports)      updates)        volumes, health checks)
+```
+
+- A **route** is the only way in from outside: a domain, subdomain or path that leads to
+  a service (or to an app of the workspace).
+- Every **deployment**, and every **pod** with ports, gets a **service** of the same name.
+  Inside the workspace it is reached by that name (`http://api:8080`); a route points at it.
+- A deployment keeps copies of a pod running and replaces them a few at a time when it
+  changes; its pods and its service belong to it (`meta.owner: deployment/api`) and go
+  away with it.
+
+## The kinds
+
+| Kind | What it is | Example |
+|---|---|---|
+| `pod` | one container kept running (or run until it ends); a deployment's pods are listed here too | `kind: pod`, `name: worker`, `image: ghcr.io/me/worker:1`, `restart: on-failure` |
+| `deployment` | copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name | `kind: deployment`, `name: api`, `image: ghcr.io/me/api:1.2`, `replicas: 2`, `ports: [8080]` |
+| `service` | the stable name a deployment's or pod's pods are reached by; made with them, never by hand | `selector: deployment/api`, `ports: [8080]` |
+| `route` | an address from outside (domain, subdomain or path) that reaches a service or an app | `host: api.example.com`, `to: {service: api, port: 8080}` |
+| `job` | a container run to the end: when asked, on a schedule or from a workflow | `image: ghcr.io/me/report:1`, `schedule: "0 3 * * *"`, `retries: 2` |
+| `volume` | a folder that outlives the pods that use it | `kind: volume`, `name: data`, `sizeMb: 2048` |
+| `secret` | values kept encrypted, given to pods as variables or files; shown by key, never by value | `data: {password: ...}` |
+| `config` | values and files that are not secret, shared by pods as variables or files | `data: {LOG_LEVEL: info}` |
+| `network` | a private network: pods on it reach each other by name and the internet; `default` always exists | `kind: network`, `name: backend` |
+| `image` | an image kept on the server; creating one pulls it (the name is the reference) | `kind: image`, `name: nginx:1.27-alpine` |
+| `build` | a recipe (a Dockerfile or capivaraflow's YAML recipe) that makes the image `local/NAME:latest` | `dockerfile: ...`, `context: {volume: src}` |
+
+Pods, deployments and jobs share the container fields: `image`, `registry`, `command`,
+`env`, `files`, `volumes`, `network`, `memoryMb`, `cpus`, `stopSignal`, `stopTimeoutSec`,
+`logMaxSizeMb`, `logMaxFiles`. Pods and deployments add `ports` and `health`
+(`readiness`, `liveness`, `startup`, each `{path, port}` or `{command}`). Every field,
+its type and help is in `capi explain infrastructure` and `GET /infra/kinds`.
+
+Secrets and configs are resources of their own. Connections (Settings > Connections)
+stay what workflow integrations sign in with, and the registry logins images are pulled
+with (`registry:`).
+
+## The file format
+
+Every resource is a flat object: `kind`, `name`, an optional `project` and `labels`,
+then the kind's fields. `status` (`state`: ready, progressing, failed, stopped, idle or
+unknown, with a `reason`, a `message` and a one-line `summary`) and `meta` (created and
+updated, `owner`, `managedBy`, a secret's or config's `version`) come back from the
+server and are ignored when a file is applied. Several resources go in one file,
+separated by `---`. A Kubernetes-style document (`metadata.name`, fields under `spec:`)
+is read too.
+
+```yaml
+kind: secret
+name: db
+data:
+  password: change-me            # write-only: never shown or exported again
+---
+kind: volume
+name: api-data
+sizeMb: 1024
+---
+kind: deployment
+name: api
+project: Web shop
+labels: {tier: backend}
+image: ghcr.io/me/api:1.2
+replicas: 2
+ports: [8080]
+env:
+  LOG_LEVEL: info
+  DB_PASSWORD: {secret: db, key: password}
+files:
+  - path: /etc/api/db-password
+    secret: db
+    key: password
+volumes: ["api-data:/var/lib/api"]   # volume:path[:ro]
+health:
+  readiness: {path: /ready, port: 8080}
+memoryMb: 256
+---
+kind: route
+name: api
+host: api.example.com
+to: {service: api, port: 8080}
+tls: auto
+```
+
+Apply it with `capi apply -f api.yaml`. The server orders the documents itself
+(networks, volumes, secrets and configs before what uses them, routes last), so the
+order in the file does not matter.
+
+Volumes, secrets, configs and networks must exist before a pod uses them: naming one
+that does not exist is an error, and nothing is created by mistake. (Workflow steps that
+name a volume are the exception: the step makes the workspace's volume when it is
+missing, as steps always did, and it then shows with the others.)
+
+## The command line
+
+One grammar for every kind:
+
+```
+capi <kind> <verb> [NAME] [--field value]
+```
+
+Verbs: `list`, `show`, `create`, `edit`, `delete` (a kind takes the ones that make sense:
+a service is only listed and shown; networks and images are created and deleted, not
+edited). Every verb takes `-o yaml|json`, and those that change something take
+`--dry-run`. Fields are flags in dashes (`memoryMb` is `--memory-mb`); `--set PATH=VALUE`
+reaches any nested field, `--label KEY=value` (`KEY-` removes it), `--project NAME`, and
+`-f FILE` reads the fields from a file. `capi <kind> edit NAME` with no change opens the
+resource in `$EDITOR`.
+
+```
+capi deployment list
+capi deployment show api -o yaml
+capi deployment create api --image ghcr.io/me/api:1.2 --ports 8080 --replicas 2
+capi deployment edit api --replicas 5           # scaling is changing a field
+capi deployment edit api --image ghcr.io/me/api:1.3
+capi secret create db --data password=change-me
+capi route create api --host api.example.com --set to.service=api --set to.port=8080
+capi deployment delete api
+```
+
+There are no separate scale or set-image commands, and no aliases: a change is always a
+change of a field, so it is stored in the definition and a later `apply` never undoes it.
+
+Files:
+
+| Command | What it does |
+|---|---|
+| `capi apply -f FILE` | create or update resources by name (with workflows, apps and tables in the same run); `--dry-run` |
+| `capi diff -f FILE` | what `apply` would change, field by field, changing nothing |
+| `capi export --kind KIND [NAME]` | a resource, or every resource of the kind, as a file; `--kind infra` exports everything (secrets without values) |
+| `capi explain infrastructure` | the reference of every kind, its fields and actions |
+
+Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
+
+| Kinds | Actions |
+|---|---|
+| pod, deployment | `logs` (`-f`, `--tail`, `--pod`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `events`; deployments also `revisions`, `rollback` |
+| service | `port-forward`, `request`, `events` |
+| route | `check`, `events` |
+| job | `run`, `runs`, `stop`, `logs`, `events` |
+| volume | `files`, `read`, `write`, `remove`, `cp` |
+| image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
+| build | `run`, `stop`, `logs` |
+
+`capi infra` keeps what concerns all of them: `events`, `top` (CPU and memory) and
+`containers` (every container, workflow steps' included).
+
+## Edit and apply never fight
+
+An edit and an apply merge the same way (a JSON merge patch, `resource.Merge`):
+
+- fields not mentioned keep their value, so a file without `replicas` leaves the
+  replicas someone set with `edit` alone, and applying the same file twice changes
+  nothing;
+- `null` removes a field (back to its default);
+- a label with an empty value is removed;
+- a secret's `data` is merged key by key: a key set to `null` is removed, the others stay.
+
+Secret values are write-only: `show`, `get`, `export`, MCP and the assistant show the
+keys, never the values, and a diff shows a changed value as `(hidden)`.
+
+## Reaching a pod from your machine, and testing from inside
+
+- `capi deployment port-forward api 8080` (or `9000:8080`) opens a local port that
+  reaches the deployment's port through an authenticated tunnel (the same rights as
+  editing it). Each connection goes to a ready pod; it works for pods and services too.
+- `capi deployment request api --path /health` sends an HTTP request to it from inside
+  the workspace's network and shows the answer: the way to test a service that has no
+  route yet, and what the assistant uses to check its own work.
+- `capi route check api --path /` sends a request through the route as a visitor would.
+
+## REST API
+
+All under `/api/v1/workspaces/{ws}/infra` (the full list with rights is `capi api infra`
+or `GET /api/v1/reference`):
+
+| Route | What it does |
+|---|---|
+| `GET /infra/kinds` | the catalog: kinds, fields, verbs, actions |
+| `POST /infra/apply`, `POST /infra/diff` | apply a file (`{yaml}` or `{objects}`, `dryRun`), or only say what it would change |
+| `GET /infra/export` | resources as a file (`?kind=&name=`) |
+| `GET`, `POST /infra/{kind}` | list (`?project=`), create |
+| `GET`, `PATCH`, `DELETE /infra/{kind}/{name}` | read (`?format=yaml`), change fields (merge patch), delete (refused while in use) |
+| `POST /infra/{kind}/{name}/actions/{action}` | an action `{args, dryRun}` |
+| `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`) |
+| `GET .../logs`, `POST .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (WebSockets for shell and port-forward) |
+| `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
+
+Writes take `?dryRun=1`. Creating or changing a secret needs the right to manage the
+workspace's connections and secrets.
+
+## MCP and the assistant
+
+Both offer the same tools: `infra_kinds`, `list_infra`, `get_infra`, `create_infra`,
+`edit_infra`, `delete_infra`, `apply_infra`, `diff_infra` and `infra_action` (logs, exec,
+restart, request, run, check, files…; not shell or port-forward, which need a terminal
+or a local port). The assistant checks every change with a dry run, shows the field
+changes and asks before making it (unless the conversation is in auto mode); a change
+that gives containers a secret or writes one is always asked about and only an owner or
+admin can approve it. See [mcp.md](mcp.md) and [agent.md](agent.md).
+
+## The Infrastructure page
+
+One tab per kind (from `/infra/kinds`) plus *Containers*. Each row has a menu: *Edit*, the
+kind's actions, *Copy name*, *Delete*. Creating and editing open a dialog with a YAML
+editor; *Review changes* runs a dry run and shows each field with its value now and
+after, before anything is saved.
+
+## Autodeploy
+
+In the manifests folder, files whose documents start with `kind:` are applied in one go,
+after tables and before workflows and apps (`internal/autodeploy`).
+
+## What is next
+
+- **Managed and unmanaged resources**: a workflow will declare the resources it needs
+  and own them (`meta.managedBy`); a managed resource is changed only through its
+  workflow, or detached first. Today every resource is unmanaged.
+- **One entry door**: a single listener for every route of the server, with access logs
+  per route.
+- **Pods with helper containers**: init and sidecar containers next to the main one.
+
+See [roadmap.md](roadmap.md) for the rest of the plan.

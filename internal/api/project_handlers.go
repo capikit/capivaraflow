@@ -123,7 +123,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"project": p, "folders": folders, "workflows": wfs,
 		"counts": map[string]any{"workflows": len(wfs), "tables": tables, "apps": counts.Apps, "infra": counts.Infra(),
-			"applications": counts.Applications, "routes": counts.Routes, "jobs": counts.Jobs, "volumes": counts.Volumes, "images": counts.Images}})
+			"applications": counts.Applications, "routes": counts.Routes, "jobs": counts.Jobs, "volumes": counts.Volumes, "images": counts.Images, "other": counts.Other}})
 }
 
 func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {

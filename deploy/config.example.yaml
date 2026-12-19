@@ -79,9 +79,9 @@ containers:
   image_gc_low: 80
   # how often the disk is checked (it is also checked before each image download)
   image_gc_interval: 5m
-  # largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB
+  # largest file one upload may write into a volume (API, capi volume cp, the Infrastructure page), in MB
   volume_upload_max_mb: 512
-  # largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB
+  # largest build context an image build may upload (capi image build), and the most its files may add up to once unpacked, in MB
   build_context_max_mb: 1024
 
 # Workflow executions
@@ -117,7 +117,7 @@ mcp:
   # browser origins allowed to call /mcp (empty: none; agents send no Origin)
   allowed_origins: []
 
-# A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change
+# A folder of YAML files (workflows, apps, tables and infrastructure resources) applied automatically when they change
 manifests:
   # folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name
   dir: ""

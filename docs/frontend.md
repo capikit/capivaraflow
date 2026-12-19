@@ -40,7 +40,7 @@ src/
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
-    (app)/infra/           Infrastructure: tabs composed from lib/infra panels (?tab=)
+    (app)/infra/           Infrastructure: one tab per kind from GET /infra/kinds, plus Containers (?tab=)
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
@@ -68,8 +68,8 @@ the chosen project's card and workflows (workflows always have a project, so "No
 project" shows none); Data, Apps and every Infrastructure tab show only the chosen
 project's items, and "All projects" groups them by project (`byProject`, "No project"
 last). What is created goes into the chosen project. Opening a project's page chooses
-it. Apps and infrastructure move with "Move to…" (`MoveDialog` with `projectOnly`: a
-`POST …/move`); their forms have no project field when editing.
+it. Apps move with "Move to…" (`MoveDialog` with `projectOnly`: a `POST …/move`);
+an infrastructure resource moves by changing its `project:` in its YAML dialog.
 
 ## Rooms
 
@@ -503,18 +503,22 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 
 ## Infrastructure page
 
-`routes/(app)/infra/+page.svelte` only loads data and lays out tabs; each tab is a panel
-in `lib/infra/` (`ServicesPanel`, `RoutesPanel`, `JobsPanel`, `VolumesPanel`,
-`ContainersPanel`, `ImagesPanel`). `VolumeFilesSheet` browses a volume's folders, downloads
-files and, for editors, uploads (button or drop) and deletes them. Create and edit forms are `ResourceSheet` (a side
-sheet) drawing `SpecForm`, the same field specs and `ParamField` controls that steps and
-app blocks use. `lib/infra/resources.ts` holds each resource's fields and the
-conversion between the resource and the form values (tested with `bun test`).
-Shared actions with toasts and confirmations are in `lib/infra/actions.ts`.
-`TerminalSheet` is a terminal in a running container (the Terminal item of an
-application's menu and the button of a running container, for people who may edit): an
-xterm.js screen joined to `GET /containers/{id}/shell` by a WebSocket that lives only
-while the sheet is open.
+`routes/(app)/infra/+page.svelte` loads the catalog (`GET /infra/kinds`) and lays out one
+tab per kind plus *Containers*; nothing in the page is written per kind (see
+[infrastructure.md](infrastructure.md)). `lib/infra/kinds.ts` holds the types of kinds,
+actions and objects and the small conversions the panels need (tested with `bun test`).
+`KindPanel` lists a kind's resources with state, summary and project; each row has a
+menu with *Edit*, the kind's actions, *Copy name* and *Delete*, and actions of the whole
+kind (image prune) are buttons above the list. `ResourceDialog` creates and edits: a
+centered dialog with a YAML editor, where *Review changes* sends a dry run and shows a
+table of field, now and after before *Save* (or *Create*). `ActionDialog` asks for an
+action's arguments and shows its answer; `LogsSheet` follows a stream action (logs);
+`VolumeFilesSheet` browses a volume's folders, downloads files and, for editors, uploads
+(button or drop) and deletes them. `TerminalSheet` is a terminal in a pod
+(`GET /infra/{kind}/{name}/shell`) or a container (`GET /containers/{id}/shell`): an
+xterm.js screen joined by a WebSocket that lives only while the sheet is open, for people
+who may edit. `ContainersPanel` lists every container, workflow steps' included. Shared
+toasts and confirmations are in `lib/infra/actions.ts`.
 
 ## The tour for new people
 

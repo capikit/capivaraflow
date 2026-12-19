@@ -176,7 +176,7 @@ func kindListCmd(k resource.Kind) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "table (default), yaml or json")
-	projectFlag(cmd, &project, "only "+k.Name+"s of this project")
+	projectFlag(cmd, &project, k.Name+"s")
 	return cmd
 }
 
@@ -184,7 +184,7 @@ func kindShowCmd(k resource.Kind) *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:   "show NAME",
-		Short: "Show a " + k.Name + ": its fields and how it is",
+		Short: "Show " + article(k.Name) + ": its fields and how it is",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -322,10 +322,10 @@ func kindWriteCmd(k resource.Kind, verb string) *cobra.Command {
 		cmd.Use = verb + " NAME"
 	}
 	if verb == "create" {
-		cmd.Short = "Create a " + k.Name + " from flags or a file"
+		cmd.Short = "Create " + article(k.Name) + " from flags or a file"
 		cmd.Example = createExample(k)
 	} else {
-		cmd.Short = "Change fields of a " + k.Name + "; the others keep their values"
+		cmd.Short = "Change fields of " + article(k.Name) + "; the others keep their values"
 		cmd.Long = `Changes only the fields given (flags, --set or a file with just those fields);
 the others keep their values. With no change given, in a terminal, it opens
 the resource in your editor ($EDITOR) and saves what you change.`
@@ -492,7 +492,7 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
 		Use:   "delete NAME",
-		Short: "Delete a " + k.Name,
+		Short: "Delete " + article(k.Name),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

@@ -69,3 +69,24 @@ func capiFails(t *testing.T, want string, args ...string) string {
 	}
 	return out
 }
+
+// The older list command points infrastructure at its own commands, and
+// explain covers every kind.
+func TestOlderListAndExplainKinds(t *testing.T) {
+	for kind, want := range map[string]string{"applications": "capi deployment list", "route": "capi route list", "jobs": "capi job list"} {
+		root := &cobra.Command{Use: "capi", SilenceUsage: true, SilenceErrors: true}
+		root.AddGroup(ctl.HelpGroups()...)
+		root.AddCommand(ctl.Legacy(nil))
+		root.SetArgs([]string{"ctl", "list", kind})
+		root.SetOut(io.Discard)
+		if err := root.Execute(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ctl list %s: %v, want %q", kind, err, want)
+		}
+	}
+	if out := capiOK(t, "explain", "deployments"); !strings.Contains(out, "DEPLOYMENT (kind: deployment)") || strings.Contains(out, "kind: route") {
+		t.Fatalf("explain deployments: %s", out)
+	}
+	if out := capiOK(t, "explain", "infrastructure"); !strings.Contains(out, "(kind: route)") {
+		t.Fatalf("explain infrastructure: %s", out)
+	}
+}

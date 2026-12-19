@@ -103,7 +103,7 @@ ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_
 behind HTTPS, requests for it get Secure cookies by themselves while `secure_cookies` is
 left unset; set `secure_cookies: true` for every address, or `false` if `public_host` is
 plain HTTP. The routes' certificate state is on the
-*Routes* tab, in `GET /routes` (`tlsStatus`) and in `capi infra routes`.
+*Routes* tab and in `capi route show NAME` (`status.details.tls`).
 
 | Setting | Default |
 |---|---|
@@ -148,7 +148,7 @@ its rules and of its main path, so a later change cannot bring a solved problem 
   The web interface's pure logic has its own (`*.test.ts`, run with `bun test src` in
   `internal/ui/web`; CI runs them in the web job).
 - **End-to-end tests of the API** start the real HTTP handlers on a temporary database
-  and drive them as a client would (`internal/api`: `ctlServer`, `infraCLIServer`), or
+  and drive them as a client would (`internal/api`: `ctlServer`, `restServer`; `resource_*_test.go` drive the infrastructure through REST, `capi` and MCP), or
   run the assistant with a scripted model (`internal/agent`: `setup`).
 - **Browser tests** (`internal/ui/web/e2e`, Playwright) walk through a screen on a
   desktop (1280 px) and a phone (390 px). A bug people could see gets one that repeats

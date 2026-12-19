@@ -66,10 +66,14 @@ type ProjectCounts struct {
 	Jobs         int `json:"jobs"`
 	Volumes      int `json:"volumes"`
 	Images       int `json:"images"`
+	// Other counts secrets, configs, networks and builds.
+	Other int `json:"other"`
 }
 
 // Infra is the number of infrastructure resources.
-func (c ProjectCounts) Infra() int { return c.Applications + c.Routes + c.Jobs + c.Volumes + c.Images }
+func (c ProjectCounts) Infra() int {
+	return c.Applications + c.Routes + c.Jobs + c.Volumes + c.Images + c.Other
+}
 
 // CountInProject counts the apps and infrastructure of a workspace placed in
 // a project.
@@ -80,12 +84,28 @@ func (s *Store) CountInProject(ctx context.Context, workspaceID, projectID strin
 func countInProject(ctx context.Context, db bun.IDB, workspaceID, projectID string) (ProjectCounts, error) {
 	var c ProjectCounts
 	for kind, to := range map[string]*int{"app": &c.Apps, "application": &c.Applications, "route": &c.Routes,
-		"job": &c.Jobs, "volume": &c.Volumes, "image": &c.Images} {
+		"job": &c.Jobs, "image": &c.Images} {
 		n, err := db.NewSelect().Model(placed[kind].model).Where("workspace_id = ? AND project_id = ?", workspaceID, projectID).Count(ctx)
 		if err != nil {
 			return c, err
 		}
 		*to = int(n)
+	}
+	// Volumes, secrets, configs, networks and builds are resource rows.
+	var rows []struct {
+		Kind string
+		N    int
+	}
+	if err := db.NewSelect().Model((*infraResourceRow)(nil)).Column("kind").ColumnExpr("COUNT(*) AS n").
+		Where("workspace_id = ? AND project_id = ?", workspaceID, projectID).Group("kind").Scan(ctx, &rows); err != nil {
+		return c, err
+	}
+	for _, r := range rows {
+		if r.Kind == "volume" {
+			c.Volumes += r.N
+		} else {
+			c.Other += r.N
+		}
 	}
 	return c, nil
 }

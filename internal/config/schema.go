@@ -35,7 +35,7 @@ var sections = []struct{ prefix, title string }{
 	{"exec", "Workflow executions"},
 	{"llm", "AI models from the environment (providers can also be added in Settings, encrypted in the database)"},
 	{"mcp", "MCP server for external AI agents (Claude Code, Codex, OpenCode...) at /mcp, authenticated with API keys (made by hand or by MCP sign-in)"},
-	{"manifests", "A folder of YAML files (workflows, apps, tables, applications, routes, jobs, images) applied automatically when they change"},
+	{"manifests", "A folder of YAML files (workflows, apps, tables and infrastructure resources) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capivaraflow server restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
 	{"outbound", "Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
@@ -82,8 +82,8 @@ var Keys = []Key{
 	{Name: "containers.image_gc_low", Default: 80, Help: "disk use (percent) the removal brings it below"},
 	{Name: "containers.image_gc_interval", Default: "5m", Help: "how often the disk is checked (it is also checked before each image download)", Kind: "duration"},
 
-	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi infra volumes cp, the Infrastructure page), in MB"},
-	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi infra images build), and the most its files may add up to once unpacked, in MB"},
+	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi volume cp, the Infrastructure page), in MB"},
+	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi image build), and the most its files may add up to once unpacked, in MB"},
 
 	{Name: "exec.timeout", Default: "30m", Help: "longest a workflow execution may run", Kind: "duration"},
 	{Name: "exec.retention_days", Default: 30, Help: "days execution history is kept"},

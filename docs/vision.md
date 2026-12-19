@@ -78,6 +78,14 @@ Keep growing the integration catalogue without hand-writing every node:
 
 ## Pillar 2: Infrastructure
 
+**Where it stands (2026-12-18):** the built-in layer is a small, Kubernetes-like model
+on one server: pods, deployments, services, routes, jobs, volumes, secrets, configs,
+networks, images and builds, each a flat YAML resource with the same verbs everywhere
+(`capi <kind> <verb>`, `capi apply`/`diff`, REST, MCP, the assistant, the page), on the
+built-in container engine. See [infrastructure.md](infrastructure.md). What follows is
+the original direction; next come resources owned by workflows (managed and unmanaged),
+one entry door with access logs, and pods with helper containers.
+
 ### New first-class objects
 
 - **Host**: a machine capivaraflow can act on. Two kinds:

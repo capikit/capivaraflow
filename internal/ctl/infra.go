@@ -321,12 +321,12 @@ func imageBuildCmd() *cobra.Command {
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
 -f; --recipe takes capivaraflow's YAML recipe instead (see "capi explain
-image"). The image is named local/NAME; applications and jobs use it so.
+image"). The image is named local/NAME; pods, deployments and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,
-		Example: `  capi infra images build -t video-tools ./video
-  capi infra images build -t api -f deploy/Dockerfile --build-arg VERSION=1.2 .
-  capi infra images build -t tools --recipe tools.yaml`,
+		Example: `  capi image build -t video-tools ./video
+  capi image build -t api -f deploy/Dockerfile --build-arg VERSION=1.2 .
+  capi image build -t tools --recipe tools.yaml`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if tag == "" {

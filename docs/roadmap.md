@@ -11,7 +11,7 @@ Depth before breadth:
 
 1. **Container engine maturity**: what runc, Podman and Moby do by default, studied
    from their source and written our own way.
-2. **Infrastructure at k3s maturity**: applications that stay up the way they would on
+2. **Infrastructure at k3s maturity**: deployments that stay up the way they would on
    Kubernetes, on one server.
 3. **Workflows, the main product**: many ready, specialist nodes with rich options, so
    the assistant assembles pieces instead of writing code.
@@ -31,42 +31,52 @@ private registries, and images kept to the workspaces that may have them.
 
 ### 2. Infrastructure
 
-Done: applications (replicas, probes, rolling updates, rollback, restart with
-back-off, secrets and files), routes with TLS (own certificates, ACME, and a DNS-proved wildcard certificate for servers on a private network), jobs
-(schedule, retries, concurrency policy), volumes, events, quotas, backups, the
-manifests folder, `apply` with a dry run, check runs of workflows with a plan (what
-each infrastructure step would change), service install through `capi server service`.
+Done: the resource model rebuilt on one catalog (2026-12-18, see
+[infrastructure.md](infrastructure.md)): pods, deployments (replicas, probes, rolling or
+recreate updates, rollback, restart with back-off), services, routes with TLS (own
+certificates, ACME, and a DNS-proved wildcard certificate for servers on a private
+network), jobs (schedule, retries, concurrency policy), volumes, secrets, configs,
+networks, images and builds; one grammar for every kind (`capi <kind> <verb>`, generic
+REST routes, MCP and assistant tools, one page tab per kind), `apply`/`diff` that merge
+instead of replacing, port-forward and requests from inside; events, quotas, backups,
+the manifests folder, check runs of workflows with a plan (what each infrastructure step
+would change), service install through `capi server service`.
+
+- **Managed and unmanaged resources**: a workflow declares the resources it needs and
+  owns them (`meta.managedBy`, already refused elsewhere when set); changing one is done
+  in its workflow, or after detaching it. The workflow steps that declare them are next.
+- **One entry door**: every route of the server behind a single listener, with access
+  logs per route (who asked for what, the answer, how long it took).
+- **Pods with helper containers**: init and sidecar containers next to the main one.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
 - **Resources under pressure** (designed 2026-12-16, not started; *Scale to zero* comes
-  first: on the reference server a voice application alone holds about 6 GB all day). Three pieces that
-  work together, so a heavy application (a local model, a voice server) does not hold
+  first: on the reference server a voice deployment alone holds about 6 GB all day). Three pieces that
+  work together, so a heavy deployment (a local model, a voice server) does not hold
   the server's memory all day nor take it down:
-  - *Scale to zero*: an application may set `idle: 10m`. With no calls for that long
+  - *Scale to zero*: a deployment may set `idle: 10m`. With no calls for that long
     it is stopped (replicas 0, image and volumes kept). `DialService` is already on
-    the path of every call from steps, routes and other applications: when it finds a
-    sleeping application it starts it, waits for readiness (`WaitReady`, with a
+    the path of every call from steps, routes and other pods: when it finds a
+    sleeping deployment it starts it, waits for readiness (`WaitReady`, with a
     `wakeTimeout`) and then passes the call on. Routes answer while waking (hold the
     request, or a "starting" page). Events: `ScaledToZero`, `Woke`. Later, the same
     counters give simple autoscaling between `min` and `max` replicas.
   - *Default limits per workspace* (LimitRange): quotas exist; add the default
-    memory and CPU given to an application or job that sets none, and a maximum per
+    memory and CPU given to a pod, deployment or job that sets none, and a maximum per
     container, so nothing runs unbounded.
-  - *Priority on memory pressure*: a `priority` per application (`critical`,
+  - *Priority on memory pressure*: a `priority` per deployment (`critical`,
     `normal`, `low`; jobs default to `low`). Set as `memory.oom.group` and
     `oom_score_adj` on the cgroup, so the kernel kills low ones first, and watched
     through cgroup `memory.events`/PSI: under pressure capivaraflow puts idle
-    low-priority applications to sleep before the kernel has to kill anything.
+    low-priority deployments to sleep before the kernel has to kill anything.
     capivaraflow itself and the routes are never chosen.
   - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
     clock and fake cgroup files.
 - **Later from Kubernetes, when a real need shows**: network policies between the
-  applications of a workspace (on our own network stack), init and sidecar
-  containers, a pre-stop hook and grace period per application, a `recreate`
-  deploy strategy.
+  pods of a workspace (on our own network stack), a pre-stop hook.
 - **Local models** (idea 2026-12-16; **on hold**, decided 2026-12-16: not built as
   first proposed, and never the default provider). Running open models (GGUF from
-  Hugging Face on a pinned, MIT llama.cpp server image, as a managed application with
+  Hugging Face on a pinned, MIT llama.cpp server image, as a managed deployment with
   scale to zero and a memory limit, shown as a provider of kind `local`) only pays off
   on servers with room to spare. Measured on the reference server (2 vCPU, 8 GB,
   no GPU, with a voice server holding about 6 GB): a 4B model at Q4 needs 3 GB plus
@@ -79,9 +89,9 @@ each infrastructure step would change), service install through `capi server ser
     summaries, embeddings (small embedding models of under 1 GB run well on a CPU),
     and as the last fallback when hosted providers are down or out of quota;
   - the panel says up front how much memory and how many cores a model needs and
-    refuses one that would not fit next to the running applications;
+    refuses one that would not fit next to the running deployments;
   - it needs *Scale to zero* (above) first, so the model and other heavy
-    applications sleep while idle.
+    deployments sleep while idle.
   - Same idea later for speech, pictures and transcription (a runtime image per kind).
 - **AI that works from the first minute** (idea 2026-12-16, not started). Free, with
   no local model:
@@ -99,7 +109,7 @@ each infrastructure step would change), service install through `capi server ser
 
 Done: triggers (manual, schedule, webhook, form, feed, called, error), flow control,
 data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
-containers, applications and jobs, Docker, AWX and Jenkins; code in any language in
+containers, deployments and jobs, Docker, AWX and Jenkins; code in any language in
 a container; media steps (text to speech, pictures, videos kept in volumes).
 
 - Many more specialist nodes.

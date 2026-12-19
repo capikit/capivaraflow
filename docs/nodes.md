@@ -192,13 +192,15 @@ Audio, pictures and videos are too big for items, so the media steps keep them i
 {"volume": "media", "path": "speech/run-0.wav", "fileName": "run-0.wav", "mimeType": "audio/wav", "size": 182044, "duration": 1.9}
 ```
 
-The helpers are in `internal/nodes/native/media_files.go`. `writeVolumeFile` claims the volume
-for the workspace and writes inside it with `os.Root`, so a path cannot leave it.
+The helpers are in `internal/nodes/native/media_files.go`. A step names a volume by its name,
+resolved to the workspace's volume resource (created when missing, then listed with the
+others; `Context.Volumes`, `Store.EnsureVolumes`); `writeVolumeFile` writes inside it with
+`os.Root`, so a path cannot leave it.
 `readMediaFile` accepts a reference, a file object or a path in the step's volume.
 
 | Type | Name | What it does |
 |---|---|---|
-| `media.speech` | Text to speech | A text to a WAV file through a `/audio/speech` service (hosted, or a speech server run as an application of the workspace and reached by its name), or ElevenLabs; adds the length in seconds |
+| `media.speech` | Text to speech | A text to a WAV file through a `/audio/speech` service (hosted, or a speech server run as a deployment of the workspace and reached by its service's name), or ElevenLabs; adds the length in seconds |
 | `media.image` | Create a picture | A description (plus a fixed style) to a picture with the workspace's NVIDIA or OpenAI-compatible provider (`nodes.Pictures`, implemented in `internal/llm/pictures.go`) |
 | `media.align` | Time the speech | A WAV and the text spoken in it to `{"words":[{"text","start","end"}],"duration"}`, for karaoke captions and lip sync |
 | `media.video` | Make a video | Scenes (picture, audio, captions, texts on screen) to an MP4 |

@@ -86,23 +86,27 @@ capivaraflow never ships a shared client.
   and their bodies are never logged. Connecting and disconnecting are audited
   (`credential.oauth.connect`, `credential.oauth.disconnect`).
 
-### Secrets in applications and jobs
+### Secrets in pods, deployments and jobs
 
-Applications and jobs can take a variable or a file from a connection field
-(`internal/runconfig`, see [architecture.md](architecture.md#configuration-and-secrets-internalrunconfig)):
-- only the connection name and field are stored; the value is decrypted when a
-  container starts and never returned by the API, `export` or MCP, nor written to the
-  audit log (which records the connection names under `secrets`);
-- error messages name the connection and field, never the value;
-- the spec hash that triggers rolling updates uses the connection's id and change time,
-  not a hash of the value (a short hash of a weak password could be brute-forced);
-- adding a reference needs the permission to manage connections (owner, admin): a
+Secrets are their own infrastructure resource (`kind: secret`, see
+[infrastructure.md](infrastructure.md)); pods, deployments and jobs take a variable or a
+file from one of its keys (`internal/runconfig`, see [architecture.md](architecture.md#configuration-and-secrets-internalrunconfig)):
+- a secret's `data` is sealed by the vault and write-only: the API, `show`, `export`, MCP
+  and the assistant list its keys, never its values, and diffs show a changed value as
+  `(hidden)`. Workloads store only the secret's name and key; the value is decrypted
+  when a container starts and never written to the audit log;
+- error messages name the secret and key, never the value;
+- the spec hash that triggers rolling updates uses the secret's version, not a hash of
+  the value (a short hash of a weak password could be brute-forced);
+- writing a secret, or making a workload read a secret it did not read, needs the
+  permission to manage connections and secrets (owner, admin; `infra.AllowSecrets`): a
   container its author controls can print any value it is given, so this is as
-  sensitive as seeing the connection. Editors can keep existing
-  references but not add new ones. The assistant cannot decide it either: a change of
-  its that adds a reference is always shown to a person, auto mode included, naming the
-  connection, and is applied only when an owner or admin approves it (an editor's
-  approval is refused). A connection in use cannot be deleted or renamed;
+  sensitive as seeing the secret. Editors can keep existing references but not add new
+  ones. The assistant cannot decide it either: such a change is always shown to a
+  person, auto mode included, naming the secret, and is applied only when an owner or
+  admin approves it (an editor's approval is refused). A secret in use cannot be deleted;
+- connections are no longer read by workloads, except a registry connection for pulling
+  images (`registry:`);
 - container views (`container.Info`) carry no environment. Limitations: like Docker
   and Kubernetes, the resolved values live in the running container's state under the
   data directory (built-in engine: `config.json`/`state.json` mode 0600 in a 0700
@@ -301,8 +305,8 @@ outbound:
   allow: [127.0.0.1/32, 192.168.1.20, jenkins.lan]
 ```
 
-What goes through the guard: the HTTP Request step (any host that is not the name of an
-application of the workspace, which still goes over the private network), the
+What goes through the guard: the HTTP Request step (any host that is not the name of a
+service of the workspace, which still goes over the private network), the
 assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
 OpenAI-compatible, Ollama, NVIDIA, their base URLs and the pictures they return), text to
 speech, node modules' HTTP steps and module downloads, the integrations' own requests
@@ -317,7 +321,7 @@ capivaraflow's behalf, past the check. A refusal names the key that opens it, e.
 
 Not guarded, on purpose: what the server's own configuration names (`db.dsn`,
 `docker_host`, `acme.directory`, `update.*`, the DNS services of the DNS certificate),
-health checks and routes to the workspace's own applications (the private network), and
+health checks and routes to the workspace's own services (the private network), and
 a Docker host connection to a `unix://` socket, whose access is granted by the operating
 system's file permissions. The Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode providers run as separate programs
 and make their own connections.
@@ -428,7 +432,7 @@ Workspace roles and their actions (`domain/user.go`):
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
-Workspace quotas (CPUs, memory and replicas for its applications and jobs) are set
+Workspace quotas (CPUs, memory and replicas for its pods, deployments and jobs) are set
 only by instance administrators, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a
 `capi` key that is not read-only (never through MCP).
@@ -445,8 +449,8 @@ server's addresses, so addresses are handed out without leaking who has what:
 - a route's address belongs to one workspace (`infra.Manager.routeFree`): another
   workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
   that contains or sits inside one already taken. The refusal does not say whose it is;
-- every route that names a thing by id (`/workflows/{id}/versions`, `/jobs/{jid}/runs/{run}`,
-  …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
+- every route that names a thing by id or name (`/workflows/{id}/versions`,
+  `/infra/{kind}/{name}`, …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
   belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
   asks for another workspace's workflow versions and gets 404. A job run is stopped
   only through its own job (`jobs.Runner.Stop(ctx, jobID, runID)` refuses a run of
@@ -461,8 +465,8 @@ owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the wh
 server. The panel's domain is its `panel` route (`to: { panel: true }`, only valid
 there): `public_host` in the configuration only seeds that route the first time, and
 from then on the route wins. The panel's own port keeps answering whatever the routes
-say, so a wrong route never locks the administrator out. `GET /api/v1/routes` and
-`capi infra routes -A` list the routes of every workspace, for administrators.
+say, so a wrong route never locks the administrator out. `GET /api/v1/routes` lists
+the routes of every workspace, for administrators.
 
 ### Accounts and invites
 
@@ -522,7 +526,10 @@ it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on w
 - people: workflow create/edit/save/move/delete, publish, activate, restore, run, stop;
   projects and folders; connections; members; sign-in;
 - the assistant: each change it applies to a workflow and each run it starts;
-- terminals opened in containers (`infra.container.shell`: who, which container, the
+- infrastructure: every create, change and delete of a resource and every action that
+  changes something (`infra.<kind>.<action>`, by people, keys and the assistant), exec,
+  port-forward and file writes in volumes;
+- terminals opened in pods and containers (`infra.<kind>.shell`, `infra.container.shell`: who, which one, the
   command and user asked for; what is typed is not recorded). A terminal needs the edit
   role, is refused to read-only keys and to pages of another origin, and closes after
   30 minutes with nothing typed;
@@ -583,17 +590,18 @@ the step's *Logs* tab.
   every workspace's files) and the server's network (capivaraflow's API and every port on
   127.0.0.1). An ordinary workspace gets named volumes and its private network. The
   definition is refused when saved and again by the engine when the container starts.
-- A volume belongs to the first workspace that named it, also for containers a workflow
-  step starts (`Store.ClaimVolumes`).
-- Files of a volume reached through the API (`/volumes/{vol}/files`, `capi infra volumes
-  cp`): viewers list and download, editors upload and delete, and only in volumes of
-  their workspace (an upload to a name another workspace owns is refused). Every path
+- Volumes are per workspace: the engine's name for one carries the workspace's key
+  (`domain.VolumeDisk`), so two workspaces' volumes of the same name never meet, also
+  for containers a workflow step starts.
+- Files of a volume reached through the API (`/volumes/{vol}/files`, `capi volume cp`,
+  the volume actions): viewers list and download, editors upload and delete, and only in
+  volumes of their workspace (a volume the workspace has not got is not found). Every path
   goes through an `os.Root` opened on the volume: absolute paths and `..` are refused,
   and a link a container left inside cannot lead out of it. Downloads are always
   attachments sent as `application/octet-stream` with `nosniff`, so a page a container
   wrote never runs in capivaraflow's origin. Uploads stop at
   `containers.volume_upload_max_mb`; writes and deletes are audited.
-- An uploaded build context (`capi infra images build`) stops at
+- An uploaded build context (`capi image build`) stops at
   `containers.build_context_max_mb` (1024 MB), both as sent and once unpacked, so a small
   compressed archive cannot fill the disk; an imported image archive cannot unpack to
   more than its own size.
