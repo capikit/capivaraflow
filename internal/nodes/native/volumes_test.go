@@ -48,6 +48,17 @@ func newVolCtx(params map[string]any) *volCtx {
 	return &volCtx{fakeCtx: &fakeCtx{params: params}, refs: map[string]string{"data": "ws-1_data", "media": "ws-1_media"}}
 }
 
+// volumeEngine is an engine whose volumes are folders under dir.
+type volumeEngine struct {
+	container.Engine
+	dir string
+}
+
+func (e volumeEngine) EnsureVolume(name string) (string, error) {
+	d := filepath.Join(e.dir, name)
+	return d, os.MkdirAll(d, 0o755)
+}
+
 // runEngine records the container it is asked to run.
 type runEngine struct {
 	volumeEngine
@@ -107,36 +118,6 @@ func TestOwnContainerMountsVolumeRefs(t *testing.T) {
 		t.Fatalf("server folder: %v, asked %v", err, c.asked)
 	}
 }
-
-func TestVolumeDir(t *testing.T) {
-	dir := t.TempDir()
-	c := newVolCtx(nil)
-	c.eng = volumeEngine{dir: dir}
-	got, err := volumeDir(c, "  media ")
-	if err != nil || got != filepath.Join(dir, "ws-1_media") {
-		t.Fatalf("dir %q %v", got, err)
-	}
-	if len(c.asked) != 1 || c.asked[0][0] != "media" {
-		t.Fatalf("asked %v", c.asked)
-	}
-	if _, err := volumeDir(c, " "); err == nil || !strings.Contains(err.Error(), "set the volume") {
-		t.Fatalf("no volume: %v", err)
-	}
-	c.volErr = errors.New("refused")
-	if _, err := volumeDir(c, "media"); err == nil || err.Error() != "refused" {
-		t.Fatalf("volume error: %v", err)
-	}
-	c.eng = noVolumes{}
-	if _, err := volumeDir(c, "media"); err == nil || !strings.Contains(err.Error(), "built-in container engine") {
-		t.Fatalf("docker: %v", err)
-	}
-	c.engErr = errors.New("no containers")
-	if _, err := volumeDir(c, "media"); err == nil || err.Error() != "no containers" {
-		t.Fatalf("no engine: %v", err)
-	}
-}
-
-// git.fetch puts the code in the workspace's volume, by its ref.
 func TestGitFetchUsesVolumeRef(t *testing.T) {
 	n := gitFetch()
 	params := map[string]any{"repository": "https://github.com/owner/name", "ref": "main", "volume": "data", "folder": "/src/"}

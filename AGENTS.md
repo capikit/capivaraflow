@@ -206,7 +206,7 @@ internal/oauthconn      connections that sign in to an account (OAuth 2 with PKC
 internal/script         goja JavaScript for expressions and the Code node; Code languages run in containers (runtimes.go)
 internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): signature check and one common shape, for the trigger.git step
 internal/mailbox        reads a mailbox over IMAP (go-imap, go-message): newest, unread or after a known message; for email.read and trigger.email
-internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id; compose/: the plan of a video (ASS captions and texts, ffmpeg arguments) for the media.video step; puppet/: drawing files of flat 2D characters, a pure-Go renderer and the timeline for media.animate (see docs/animation.md); align/: word timings of a spoken text against its WAV (loudness, syllables, pauses; no models), mouth shapes per frame and loudness, for media.align
+internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
@@ -247,7 +247,6 @@ docs/                   documentation for humans and agents
 - [docs/conventions.md](docs/conventions.md): Go, frontend, i18n, UI design rules.
 - [docs/nodes.md](docs/nodes.md): how to add a node or connection type.
 - [docs/modules.md](docs/modules.md): node modules: the module.yaml format, installing, limits.
-- [docs/animation.md](docs/animation.md): animated characters: the drawing format, the timeline and how media.animate renders.
 - [docs/cli.md](docs/cli.md): `capi` and the workflow YAML format.
 - [docs/infrastructure.md](docs/infrastructure.md): the infrastructure model: kinds, the YAML format, `capi <kind> <verb>`, merge rules, REST and MCP.
 - [docs/mcp.md](docs/mcp.md): the MCP endpoint for external agents and its security.

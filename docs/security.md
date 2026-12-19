@@ -308,8 +308,7 @@ outbound:
 What goes through the guard: the HTTP Request step (any host that is not the name of a
 service of the workspace, which still goes over the private network), the
 assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
-OpenAI-compatible, Ollama, NVIDIA, their base URLs and the pictures they return), text to
-speech, node modules' HTTP steps and module downloads, the integrations' own requests
+OpenAI-compatible, Ollama, NVIDIA and their base URLs), node modules' HTTP steps and module downloads, the integrations' own requests
 (Jenkins, AWX, chat services), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
 MongoDB and Redis connections, Docker host connections over `tcp://` and image pulls from
 registries. There is no exemption for the system workspace.

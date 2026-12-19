@@ -840,8 +840,8 @@ names a volume that does not exist is refused; a workflow step that names one cr
 implement `container.VolumeStore` (sizes for the built-in engine). A volume's status
 lists who mounts it, and it can be deleted only when nothing does.
 
-Files go in and out of a volume without a workflow (character drawings, pictures, music
-for media steps in; their results out) through the volume's actions (`files`, `read`,
+Files go in and out of a volume without a workflow (inputs for jobs in; their
+results out) through the volume's actions (`files`, `read`,
 `write`, `remove`), `capi volume cp` and the page's *Files* window, over
 `/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete). The handlers
 validate and audit (`infra.volume.file.write`, `infra.volume.file.delete`);

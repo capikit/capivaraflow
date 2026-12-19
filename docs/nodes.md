@@ -63,6 +63,17 @@ containers, the user's tables, SSH, or several outputs. An integration that call
 API with a secret is a **module** ([modules.md](modules.md)): a `module.yaml` in
 `modules/`, installed at run time, which keeps the binary small.
 
+The core holds only what is useful to everyone: a step made for one product belongs in a
+module or in the product's own workflows, not here.
+
+### Retired step types
+
+A step type taken out of the core is listed in `internal/nodes/retired.go` (today the
+former `media.speech`, `media.image`, `media.align`, `media.video` and `media.animate`).
+Workflows saved with one still open, export, change and delete; the step fails when it
+runs, and publishing or `capi apply` refuse it, all with "step type … is no longer part of
+capivaraflow". Any other unknown type (a typo, an uninstalled module) stays "unknown".
+
 ## Writing a native node
 
 Native nodes live in `internal/nodes/native` (integrations) or `internal/nodes/core`
@@ -182,47 +193,6 @@ files (downloads, incoming attachments) should output one. Files are kept in mem
 execution records, so these nodes cap them at 25 MB (`core.FileMaxBytes`). The HTTP call
 node already produces one with "Save the response as a file" (`asFile`: the name comes from
 `Content-Disposition` or the URL); uploads and e-mail attachments do not read file objects yet.
-
-### Media steps and files in volumes
-
-Audio, pictures and videos are too big for items, so the media steps keep them in a
-**volume** of the workspace and pass on a reference instead of the bytes:
-
-```json
-{"volume": "media", "path": "speech/run-0.wav", "fileName": "run-0.wav", "mimeType": "audio/wav", "size": 182044, "duration": 1.9}
-```
-
-The helpers are in `internal/nodes/native/media_files.go`. A step names a volume by its name,
-resolved to the workspace's volume resource (created when missing, then listed with the
-others; `Context.Volumes`, `Store.EnsureVolumes`); `writeVolumeFile` writes inside it with
-`os.Root`, so a path cannot leave it.
-`readMediaFile` accepts a reference, a file object or a path in the step's volume.
-
-| Type | Name | What it does |
-|---|---|---|
-| `media.speech` | Text to speech | A text to a WAV file through a `/audio/speech` service (hosted, or a speech server run as a deployment of the workspace and reached by its service's name), or ElevenLabs; adds the length in seconds |
-| `media.image` | Create a picture | A description (plus a fixed style) to a picture with the workspace's NVIDIA or OpenAI-compatible provider (`nodes.Pictures`, implemented in `internal/llm/pictures.go`) |
-| `media.align` | Time the speech | A WAV and the text spoken in it to `{"words":[{"text","start","end"}],"duration"}`, for karaoke captions and lip sync |
-| `media.video` | Make a video | Scenes (picture, audio, captions, texts on screen) to an MP4 |
-| `media.animate` | Animate characters | Drawing files (characters, props, backgrounds) moved on a timeline timed by the speech, with lip sync, camera shots, captions and sound cues, to an MP4; `mode: describe` lists each character's poses, expressions and channels. The drawing format and the timeline are in [animation.md](animation.md) |
-
-How `media.video` works:
-- `internal/media/compose` plans the video without I/O: an ASS subtitle file and the ffmpeg arguments. The ASS file holds the karaoke captions, the texts on screen (box or plain, optionally revealed line by line) and a fixed header. The ffmpeg arguments cover the slow zoom, scene concatenation, background music and a sound between scenes.
-- The plan runs in a container of the built-in engine: the pinned `FFmpegImage` (a static ffmpeg with libass and x264), with the volume mounted at `/work/vol`.
-- Pictures and audio files from another volume, and file objects, are copied in through `Spec.Files`.
-- The typeface is Montserrat ExtraBold (SIL Open Font License, `internal/media/compose/fonts/OFL.txt`), embedded and handed to libass through `fontsdir`.
-
-- Captions are timed by a scene's word timings when it has them (`timing` for `items` scenes, read from `{{ $json.timing }}` by default; `words` in a `list` scene): one to one when the caption has the same words, otherwise by each word's position in the text. Without them the time is shared out by the words' lengths.
-
-An app's video block on the same volume plays the result.
-
-How `media.align` works (`internal/media/align`, pure Go, no models or downloads):
-- `ReadWAV` reads 16-bit PCM (mono, stereo, streamed files of unknown size) into mono samples.
-- Loudness in 20 ms windows every 10 ms, with a threshold between the recording's quiet floor and its loud peaks, finds the voiced stretches and the silences inside the speech.
-- Each written word weighs its syllables (vowel groups, with rough Portuguese, Spanish and English diphthong and hiatus rules) plus a little per letter; numbers count as the words they are read as (`SpellNumber`: "240" is "duzentos e quarenta", "doscientos cuarenta", "two hundred forty").
-- A dynamic programme decides which silences hold which word boundaries: a stretch whose speaking rate is far from the overall rate costs more, a silence left inside words costs its length, and a sentence end or comma earns a bonus for a silence. Inside a stretch words follow the voiced time. Every time stays inside the audio.
-- On a 12-second Portuguese speech the word starts are within about 0.08 s of a speech recogniser's on average.
-- `Visemes(words, lang, fps, frames, loudness)` gives one mouth shape per frame (X rest, A closed m/b/p, B teeth, C open e, D wide a, E round o, F pucker u/w, G lip on teeth f/v), each held at least two frames; quiet frames rest. `Loudness` measures each video frame from 0 to 1. Both are for steps that animate characters.
 
 ## Steps that steer the run
 

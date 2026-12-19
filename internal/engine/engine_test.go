@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -258,4 +259,41 @@ func TestCodeAllModeFirstItem(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A workflow saved with a step type taken out of capivaraflow still runs up
+// to that step, which fails with a clear message instead of crashing.
+func TestRetiredStepFailsClearly(t *testing.T) {
+	eng, _ := setup(t)
+	g, _, err := domain.ApplyPatch(domain.Graph{}, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "v", Type: "media.video", Name: "Video", Params: map[string]any{"volume": "media"}},
+		{Op: "connect", Source: "t", Target: "v"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g}
+	if err := eng.Submit(context.Background(), ex); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := eng.Wait(ctx, "", ex.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "step type media.video is no longer part of capivaraflow"
+	if res.Status != domain.StatusError || !strings.Contains(res.Error, want) {
+		t.Fatalf("status %s: %q", res.Status, res.Error)
+	}
+	for _, r := range res.NodeRuns {
+		if r.NodeID == "v" {
+			if r.Status != domain.StatusError || !strings.Contains(r.Error, want) {
+				t.Fatalf("step run %s: %q", r.Status, r.Error)
+			}
+			return
+		}
+	}
+	t.Fatal("the retired step has no run")
 }

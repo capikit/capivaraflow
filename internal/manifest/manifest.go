@@ -327,6 +327,8 @@ func Build(m *Workflow, cat Catalog, old *domain.Graph) (domain.Graph, []Problem
 			msg := fmt.Sprintf("unknown type %q", s.Type)
 			if s.Type == "" {
 				msg = "missing type (see: capi explain types)"
+			} else if nodes.Retired(s.Type) {
+				msg = nodes.UnknownType(s.Type).Error()
 			} else if near := nearest(s.Type, cat.typeNames()); near != "" {
 				msg += fmt.Sprintf("; did you mean %q?", near)
 			}

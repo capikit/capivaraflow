@@ -106,7 +106,7 @@ containers (once and beside), pause, resume, signals and limits changed on runni
 Done: triggers (manual, schedule, webhook, form, feed, called, error), flow control,
 data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
 containers, deployments and jobs, Docker, AWX and Jenkins; code in any language in
-a container; media steps (text to speech, pictures, videos kept in volumes).
+a container.
 
 - Many more specialist nodes.
 - CI: done: the git trigger (GitHub, GitLab, Gitea/Forgejo), getting the code into a volume, building an image from
