@@ -36,4 +36,3 @@ func TestCommandSections(t *testing.T) {
 		t.Error("capi local install reads the config")
 	}
 }
-
