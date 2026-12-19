@@ -11,7 +11,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// capi rooms and the MCP room tools go through the same API.
+// capi room and the MCP room tools go through the same API.
 func TestRoomsCLIAndMCP(t *testing.T) {
 	f := ctlServer(t)
 	ctx := context.Background()
@@ -21,13 +21,13 @@ func TestRoomsCLIAndMCP(t *testing.T) {
 	if err := f.st.CreateProvider(ctx, prov); err != nil {
 		t.Fatal(err)
 	}
-	has(t, ctlOK(t, "rooms", "create", "Product", "--agent", "Astrinha=Local", "--agent", "Claudinho=Local:qwen3"), "Created room Product")
-	has(t, ctlOK(t, "rooms"), "Product", "Astrinha, Claudinho")
-	has(t, ctlOK(t, "rooms", "show", "Product"), "@Astrinha", "@Claudinho", "qwen3")
-	ctlFails(t, "--accept-providers", "rooms", "say", "Product", "hello")
-	out := ctlOK(t, "rooms", "say", "Product", "hello", "--accept-providers")
+	has(t, ctlOK(t, "room", "create", "Product", "--agent", "Astrinha=Local", "--agent", "Claudinho=Local:qwen3"), "Created room Product")
+	has(t, ctlOK(t, "room"), "Product", "Astrinha, Claudinho")
+	has(t, ctlOK(t, "room", "show", "Product"), "@Astrinha", "@Claudinho", "qwen3")
+	ctlFails(t, "--accept-providers", "room", "say", "Product", "hello")
+	out := ctlOK(t, "room", "say", "Product", "hello", "--accept-providers")
 	has(t, out, "@Astrinha", "@Claudinho (qwen3)", "noted")
-	has(t, ctlOK(t, "rooms", "log", "Product"), "Admin", "hello", "@Claudinho")
+	has(t, ctlOK(t, "room", "log", "Product"), "Admin", "hello", "@Claudinho")
 
 	token, hash, err := auth.NewToken("lf_")
 	if err != nil {

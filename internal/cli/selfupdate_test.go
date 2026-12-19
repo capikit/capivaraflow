@@ -38,7 +38,7 @@ func TestSelfUpdateRefusesOnAServer(t *testing.T) {
 			executable: func() (string, error) { t.Fatal("looked at the executable"); return "", nil },
 			client:     func() *update.Client { t.Fatal("went to GitHub"); return nil }}
 		err := su.run(context.Background(), "")
-		if !errors.Is(err, errServerMachine) || !strings.Contains(err.Error(), "This machine is a server: use capi update (backs up and restarts safely).") {
+		if !errors.Is(err, errServerMachine) || !strings.Contains(err.Error(), "This machine is a server: use capi admin update (backs up and restarts safely).") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -91,16 +91,16 @@ func TestSelfUpdateInstalls(t *testing.T) {
 	}
 }
 
-// "capi update" with the flags of the older updater is still that updater
-// (the capivaraflow-update unit of servers installed before 0.1.18 runs it).
-func TestOldUpdateFlagsStillUpdateThisMachine(t *testing.T) {
+// capi local recover with --request is the updater the capivaraflow-update
+// unit runs.
+func TestLocalRecoverRequest(t *testing.T) {
 	t.Setenv("CAPIVARAFLOW_CTL_CONFIG", filepath.Join(t.TempDir(), "none.yaml"))
 	req := filepath.Join(t.TempDir(), "request") // absent: nothing was asked for
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	os.WriteFile(cfg, []byte("data_dir: "+t.TempDir()+"\n"), 0o600)
-	out := runCLI(t, "update", "--config", cfg, "--request", req)
+	out := runCLI(t, "local", "recover", "--config", cfg, "--request", req)
 	if !strings.Contains(out, "no update was requested") {
-		t.Fatalf("old form: %q", out)
+		t.Fatalf("recover: %q", out)
 	}
 }
 
@@ -121,8 +121,8 @@ func runCLI(t *testing.T, args ...string) string {
 	return string(b)
 }
 
-// No two top-level commands answer to one name (the hidden older forms
-// included), and the new everyday commands are where the help says.
+// No two top-level commands answer to one name, and the everyday commands
+// are where the help says.
 func TestRootCommands(t *testing.T) {
 	root := newRoot()
 	seen := map[string]bool{}
@@ -134,8 +134,8 @@ func TestRootCommands(t *testing.T) {
 			seen[n] = true
 		}
 	}
-	for _, path := range []string{"login", "logout", "use", "status", "update", "update list", "self-update", "self-update list",
-		"install", "server update", "server service install", "version", "auth login", "admin update"} {
+	for _, path := range []string{"login", "logout", "use", "status", "admin update", "admin update list", "self-update", "self-update list",
+		"local install", "local recover", "version"} {
 		if c, rest, err := root.Find(strings.Fields(path)); err != nil || len(rest) > 0 || c == root {
 			t.Errorf("capi %s: not found", path)
 		}

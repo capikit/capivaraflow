@@ -183,7 +183,7 @@ func TestResourceCRUD(t *testing.T) {
 	// Known bug: "none" should list only what is in no project, but the
 	// handler drops projectFilter's "all" flag and lists everything.
 	restWant(t, code, body, 200, `"name":"data"`)
-	ctlOK(t, "projects", "create", "Other")
+	ctlOK(t, "workspace", "project", "create", "Other")
 	code, body = s.restDo(t, "GET", "/infra/volumes?project=Other", s.viewer, "")
 	restWant(t, code, body, 200)
 	if strings.TrimSpace(body) != "[]" {

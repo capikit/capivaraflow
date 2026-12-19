@@ -44,13 +44,13 @@ func TestWorkflowDeleteAndOrphans(t *testing.T) {
 	t.Setenv("CAPIVARAFLOW_WORKSPACE", "w")
 
 	// No terminal to ask on, and no choice: refused, naming what it holds.
-	if _, _, err := run(t, "workflows", "delete", "Shop", "--yes"); err == nil || !strings.Contains(err.Error(), "deployment/api, volume/data") || !strings.Contains(err.Error(), "--resources") {
+	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes"); err == nil || !strings.Contains(err.Error(), "deployment/api, volume/data") || !strings.Contains(err.Error(), "--resources") {
 		t.Fatalf("no choice: %v", err)
 	}
-	if _, _, err := run(t, "workflows", "delete", "Shop", "--yes", "--resources", "maybe"); err == nil {
+	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes", "--resources", "maybe"); err == nil {
 		t.Fatal("a wrong choice accepted")
 	}
-	out, _, err := run(t, "workflows", "delete", "Shop", "--yes", "--resources", "keep")
+	out, _, err := run(t, "workflow", "delete", "Shop", "--yes", "--resources", "keep")
 	if err != nil || !strings.Contains(out, `Deleted workflow "Shop"`) {
 		t.Fatalf("keep: %q %v", out, err)
 	}
@@ -60,7 +60,7 @@ func TestWorkflowDeleteAndOrphans(t *testing.T) {
 	mu.Lock()
 	held = false
 	mu.Unlock()
-	if _, _, err := run(t, "workflows", "delete", "Shop", "--yes"); err != nil {
+	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(deleted, "|") != "resources=keep|resources=delete|" {

@@ -31,12 +31,15 @@ func newRoot() *cobra.Command {
 		Short: "Automations, apps and infrastructure in a single binary",
 		Long: "capivaraflow runs workflows, low-code apps and containers. This one binary is the server\n" +
 			"and the client that controls servers from any machine.\n\n" +
-			"Commands act on the server of the current context: sign in with \"capi login URL\", see\n" +
+			"The commands follow the sections of the panel: capi workflow, data, app, infra, room;\n" +
+			"then settings, workspace and admin. Each has the same verbs: list, show, create, edit,\n" +
+			"delete.\n\n" +
+			"They act on the server of the current context: sign in with \"capi login URL\", see\n" +
 			"every context and which one is current with \"capi status\", switch with \"capi use NAME\",\n" +
 			"or add --context NAME to one command. A command that changes something prints its\n" +
 			"target first: → NAME (address).\n\n" +
-			"\"capi update\" updates that server; \"capi self-update\" updates only this machine's capi.\n" +
-			"The commands under \"Advanced: this machine\" act here, not through a context.",
+			"\"capi admin update\" updates that server; \"capi self-update\" updates only this machine's capi.\n" +
+			"\"capi local\" acts on this machine's own server (install, start, config), not through a context.",
 		SilenceUsage: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			ctl.Begin(cmd)
@@ -65,58 +68,9 @@ func newRoot() *cobra.Command {
 	root.AddCommand(ctl.Commands(client)...)
 	selfUpdate := c.selfUpdateCmd()
 	selfUpdate.GroupID, selfUpdate.Annotations = ctl.GroupContext, client
-	root.AddCommand(selfUpdate, installCmd(), c.serverCmd(serverFlags, serveFlags), versionCmd())
+	root.AddCommand(selfUpdate, c.localCmd(serverFlags, serveFlags), versionCmd())
 
-	// The older forms stay, hidden, so services and scripts that use them
-	// keep working: capi server start, capi server users, capi ctl ...
-	// (not "config" and "service": those are kinds of infrastructure now;
-	// capi server config and capi server service are their place).
-	for _, old := range []*cobra.Command{c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), keygenCmd(),
-		c.rotateKeyCmd(), c.backupCmd()} {
-		old.Hidden = true
-		old.PersistentFlags().AddFlagSet(serverFlags)
-		root.AddCommand(old)
-	}
-	root.AddCommand(ctl.Legacy(client))
-	for _, cmd := range root.Commands() {
-		if cmd.Name() == "update" {
-			c.keepOldUpdate(cmd, serverFlags)
-		}
-	}
 	return root
-}
-
-// keepOldUpdate lets "capi update" still be the updater of this machine's
-// binary when it is given that command's flags (--install, --request,
-// --restart, --health, --config...). Before 0.1.18 that was its meaning, and
-// the capivaraflow-update unit of servers installed then still runs
-// "capivaraflow update --config FILE --request FILE --restart UNIT". Without
-// those flags it updates the server of the current context.
-func (c *cli) keepOldUpdate(cmd *cobra.Command, serverFlags *pflag.FlagSet) {
-	old := c.updateCmd()
-	var added []*pflag.Flag
-	add := func(f *pflag.Flag) {
-		if cmd.Flags().Lookup(f.Name) != nil || (f.Shorthand != "" && cmd.Flags().ShorthandLookup(f.Shorthand) != nil) {
-			return
-		}
-		f.Hidden = true
-		cmd.Flags().AddFlag(f)
-		added = append(added, f)
-	}
-	old.Flags().VisitAll(add)
-	serverFlags.VisitAll(add)
-	run := cmd.RunE
-	cmd.RunE = func(cc *cobra.Command, args []string) error {
-		for _, f := range added {
-			if f.Changed {
-				if err := config.ReadFile(c.v, c.cfgFile); err != nil {
-					return err
-				}
-				return old.RunE(cc, args)
-			}
-		}
-		return run(cc, args)
-	}
 }
 
 // noConfig marks a command that does not read the server configuration.
@@ -124,48 +78,42 @@ const noConfig = "capivaraflow/no-config"
 
 func (c *cli) config() *config.Config { return config.Load(c.v) }
 
-// serverCmd groups what runs on the server's own machine: starting it, its
-// configuration, database, accounts, keys, updates, backups and service.
-func (c *cli) serverCmd(serverFlags, serveFlags *pflag.FlagSet) *cobra.Command {
+// localCmd is "capi local": this machine's own server, run here and not
+// through a context. The service commands (install, start, stop...) are
+// right under it; "run" starts the server in the foreground.
+func (c *cli) localCmd(serverFlags, serveFlags *pflag.FlagSet) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "server",
+		Use:     "local",
 		GroupID: ctl.GroupServer,
-		Short:   "THIS machine's server: start it, its config, database, accounts, keys, recovery and service",
+		Short:   "THIS machine's server: install it as a service, start and stop it, its config, accounts, keys and recovery",
 		Long: `Commands that act on THIS machine: they run where the server runs and read its
 configuration (flags > CAPIVARAFLOW_* environment > config file > defaults), not
-through a context. They are for the service and for emergencies. To control a
-server, this one included, use the other commands: "capi login URL" (or the
-context "local" on the server itself) and "capi status".`,
-		Example: `  capi server start
-  capi server config init
-  capi server users create --email ana@example.com --admin
-  sudo capi server service install
-  sudo capi server update --install v0.1.29   # recovery, with the server down`,
+through a context. To control a server, this one included, use the other commands:
+"capi login URL" (or the context "local" on the server itself) and "capi status".
+
+install, uninstall, start, stop, restart, enable, disable, status and logs manage the
+systemd service under /opt/capivaraflow; run starts the server in the foreground
+(without systemd, in a container image).`,
+		Example: `  sudo capi local install --public-ports
+  sudo capi local users create --email ana@example.com --admin
+  sudo capi local config validate && sudo capi local restart
+  capi local logs -f
+  capi local run                               # in the foreground
+  sudo capi local recover --install v0.1.29    # with the server down`,
 	}
 	cmd.PersistentFlags().AddFlagSet(serverFlags)
-	start := c.serveCmd(serveFlags)
-	start.Use, start.Short, start.Aliases = "start", "Start the server", []string{"serve", "run"}
+	run := c.serveCmd(serveFlags)
+	run.Use, run.Short, run.Aliases = "run", "Start the server in the foreground (the service runs this)", []string{"serve"}
 	users := c.userCmd()
-	users.Use, users.Aliases = "users", []string{"user"}
+	users.Use, users.Aliases = "user", []string{"users"}
 	restore := c.backupCmd().Commands()[0]
 	restore.Short = "Put a backup back into data_dir (stop the server first)"
-	cmd.AddCommand(start, c.migrateCmd(), c.configCmd(), users, keygenCmd(), c.rotateKeyCmd(), c.updateCmd(), restore, serviceCmd())
-	return cmd
-}
-
-// installCmd is "capi install": it makes this machine a server, the same as
-// capi server service install.
-func installCmd() *cobra.Command {
+	recover := c.updateCmd()
+	recover.Use = "recover"
+	cmd.AddCommand(run, c.migrateCmd(), c.configCmd(), users, keygenCmd(), c.rotateKeyCmd(), recover, restore)
 	for _, sub := range serviceCmd().Commands() {
-		if sub.Name() != "install" {
-			continue
-		}
-		sub.GroupID = ctl.GroupServer
 		sub.Annotations = map[string]string{noConfig: "1"}
-		sub.Short = "Make THIS machine a capivaraflow server (a systemd service; the same as capi server service install)"
-		sub.Example = `  sudo capi install
-  sudo capi install --address 0.0.0.0 --port 8000 --public-ports`
-		return sub
+		cmd.AddCommand(sub)
 	}
-	panic("capi server service has no install")
+	return cmd
 }

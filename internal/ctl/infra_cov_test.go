@@ -136,22 +136,22 @@ func TestPodCpCov(t *testing.T) {
 	})
 
 	dst := t.TempDir()
-	if _, _, err := run(t, "pod", "cp", "api:/app/pack", dst); err != nil {
+	if _, _, err := run(t, "infra", "pod", "cp", "api:/app/pack", dst); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dst, "pack", "a.txt")); err != nil || string(b) != "hi" {
 		t.Fatalf("copied out: %q %v", b, err)
 	}
-	if _, _, err := run(t, "pod", "cp", "garbled:/x", dst); err == nil || !strings.Contains(err.Error(), "not readable") {
+	if _, _, err := run(t, "infra", "pod", "cp", "garbled:/x", dst); err == nil || !strings.Contains(err.Error(), "not readable") {
 		t.Fatalf("garbled: %v", err)
 	}
-	if _, _, err := run(t, "pod", "cp", "gone:/x", dst); err == nil || err.Error() != "no such pod" {
+	if _, _, err := run(t, "infra", "pod", "cp", "gone:/x", dst); err == nil || err.Error() != "no such pod" {
 		t.Fatalf("out of a missing pod: %v", err)
 	}
 
 	src := filepath.Join(t.TempDir(), "conf.txt")
 	os.WriteFile(src, []byte("value"), 0o644)
-	if _, _, err := run(t, "pod", "cp", src, "api:/etc/app"); err != nil {
+	if _, _, err := run(t, "infra", "pod", "cp", src, "api:/etc/app"); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -169,7 +169,7 @@ func TestPodCpCov(t *testing.T) {
 	if b, _ := io.ReadAll(tr); string(b) != "value" {
 		t.Fatalf("sent content: %q", b)
 	}
-	if _, _, err := run(t, "pod", "cp", src, "gone:/etc/app"); err == nil || err.Error() != "no such pod" {
+	if _, _, err := run(t, "infra", "pod", "cp", src, "gone:/etc/app"); err == nil || err.Error() != "no such pod" {
 		t.Fatalf("into a missing pod: %v", err)
 	}
 }

@@ -341,7 +341,7 @@ func TestUpdateListAndVersion(t *testing.T) {
 	Version = "v1.1.0"
 	defer func() { Version = old }()
 
-	out, _, err := run(t, "update", "list")
+	out, _, err := run(t, "admin", "update", "list")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,21 +352,21 @@ func TestUpdateListAndVersion(t *testing.T) {
 	oldTerm := terminal
 	defer func() { terminal = oldTerm }()
 	terminal = func() (io.Reader, bool) { return strings.NewReader(""), false }
-	if _, _, err := run(t, "update", "v1.2.0"); err == nil || !strings.Contains(err.Error(), "--yes") || srv.posts != 0 {
+	if _, _, err := run(t, "admin", "update", "v1.2.0"); err == nil || !strings.Contains(err.Error(), "--yes") || srv.posts != 0 {
 		t.Fatalf("without a terminal: %v (posts %d)", err, srv.posts)
 	}
 	// Not a release: refused.
-	if _, _, err := run(t, "update", "v1.2.5", "--yes"); err == nil || srv.posts != 0 {
+	if _, _, err := run(t, "admin", "update", "v1.2.5", "--yes"); err == nil || srv.posts != 0 {
 		t.Fatalf("unknown release: %v", err)
 	}
 	// Answered no on the terminal.
 	terminal = func() (io.Reader, bool) { return strings.NewReader("n\n"), true }
-	if _, _, err := run(t, "update", "v1.2.0"); err == nil || srv.posts != 0 {
+	if _, _, err := run(t, "admin", "update", "v1.2.0"); err == nil || srv.posts != 0 {
 		t.Fatalf("answered no: %v", err)
 	}
 	// Answered yes: the question names the target and the versions.
 	terminal = func() (io.Reader, bool) { return strings.NewReader("y\n"), true }
-	out, errOut, err := run(t, "update", "v1.2.0")
+	out, errOut, err := run(t, "admin", "update", "v1.2.0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestUpdateListAndVersion(t *testing.T) {
 		t.Fatalf("question: %q", errOut)
 	}
 	// Going back is refused.
-	if _, _, err := run(t, "update", "v1.1.0", "--yes"); err == nil {
+	if _, _, err := run(t, "admin", "update", "v1.1.0", "--yes"); err == nil {
 		t.Fatal("an older release was asked for")
 	}
 }
@@ -391,7 +391,7 @@ func regexpLine(out, a, b string) bool {
 	return false
 }
 
-// A restart waits for running work: capi update says so and waits; --now
+// A restart waits for running work: capi admin update says so and waits; --now
 // stops the wait, also on a server that is already restarting.
 func TestUpdateNow(t *testing.T) {
 	scratch(t)
@@ -402,14 +402,14 @@ func TestUpdateNow(t *testing.T) {
 	defer func() { Version = old }()
 
 	srv.drain, srv.drainPolls = true, -1
-	out, _, err := run(t, "update", "v1.2.0", "--yes", "--now")
+	out, _, err := run(t, "admin", "update", "v1.2.0", "--yes", "--now")
 	if err != nil || !strings.Contains(out, "Restarting now: cut 1 running executions and 1 assistant answers") || !strings.Contains(out, "The server runs v1.2.0") {
 		t.Fatalf("update --now: %v\n%s", err, out)
 	}
 
 	// Without --now it says what the restart waits for, and waits.
 	srv.drainPolls = 2
-	out, _, err = run(t, "update", "v1.3.0", "--yes")
+	out, _, err = run(t, "admin", "update", "v1.3.0", "--yes")
 	if err != nil || !strings.Contains(out, "Note: the server is restarting; it lets 1 execution and 1 assistant answer finish first (until ") ||
 		!strings.Contains(out, "The server runs v1.3.0") {
 		t.Fatalf("update waiting: %v\n%s", err, out)
@@ -420,46 +420,38 @@ func TestUpdateNow(t *testing.T) {
 	srv.mu.Lock()
 	srv.draining, srv.pending, srv.drainPolls = true, "v1.3.0", -1
 	srv.mu.Unlock()
-	if _, _, err := run(t, "update"); err == nil || !strings.Contains(err.Error(), "capi update --now stops waiting") {
+	if _, _, err := run(t, "admin", "update"); err == nil || !strings.Contains(err.Error(), "capi admin update --now stops waiting") {
 		t.Fatalf("restarting, no --now: %v", err)
 	}
-	out, _, err = run(t, "update", "--now")
+	out, _, err = run(t, "admin", "update", "--now")
 	if err != nil || !strings.Contains(out, "Restarting now") || !strings.Contains(out, "The server runs v1.3.0") {
 		t.Fatalf("restarting, --now: %v\n%s", err, out)
 	}
 
-	// The older command does the same.
-	srv.mu.Lock()
-	srv.version, srv.drainPolls = "v1.1.0", -1
-	srv.mu.Unlock()
-	out, _, err = run(t, "admin", "update", "--install", "--now")
-	if err != nil || !strings.Contains(out, "Restarting now") || !strings.Contains(out, "The server runs v1.3.0") {
-		t.Fatalf("admin update --install --now: %v\n%s", err, out)
-	}
 	// The server refuses to cut, or does not come back in time.
 	srv.mu.Lock()
 	srv.draining, srv.refuseCut = true, true
 	srv.mu.Unlock()
-	if _, _, err := run(t, "update", "--now"); err == nil || !strings.Contains(err.Error(), "not restarting") {
+	if _, _, err := run(t, "admin", "update", "--now"); err == nil || !strings.Contains(err.Error(), "not restarting") {
 		t.Fatalf("refused: %v", err)
 	}
 	srv.mu.Lock()
 	srv.version, srv.drain, srv.draining, srv.refuseCut = "v1.1.0", true, false, true
 	srv.mu.Unlock()
-	if _, _, err := run(t, "update", "v1.2.0", "--yes", "--now"); err == nil {
+	if _, _, err := run(t, "admin", "update", "v1.2.0", "--yes", "--now"); err == nil {
 		t.Fatal("update --now went on after the cut was refused")
 	}
 	// An update whose restart never ends.
 	srv.mu.Lock()
 	srv.version, srv.draining, srv.refuseCut, srv.noUntil, srv.drainPolls = "v1.1.0", false, false, true, -1
 	srv.mu.Unlock()
-	if _, _, err := run(t, "update", "v1.2.0", "--yes", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+	if _, _, err := run(t, "admin", "update", "v1.2.0", "--yes", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
 		t.Fatalf("restart never ends: %v", err)
 	}
 	srv.mu.Lock()
 	srv.slowCut = true
 	srv.mu.Unlock()
-	if _, _, err := run(t, "update", "--now", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in 1s") {
+	if _, _, err := run(t, "admin", "update", "--now", "--timeout", "1s"); err == nil || !strings.Contains(err.Error(), "did not answer in 1s") {
 		t.Fatalf("never back: %v", err)
 	}
 	if h := (serverHealth{Running: 2, Answering: 3}).waiting(); !strings.Contains(h, "2 executions and 3 assistant answers") {
@@ -475,14 +467,14 @@ func TestAssistantWaitsForAnswer(t *testing.T) {
 	scratch(t)
 	srv := newFakeServer(t, "v1.1.0")
 	Save(Settings{Server: srv.URL, Token: "lf_ok", Workspace: "w", Context: "prod"})
-	out, _, err := run(t, "assistant", "-")
+	out, _, err := run(t, "workflow", "assistant", "-")
 	if err != nil || !strings.Contains(out, "(the assistant is working)") {
 		t.Fatalf("working: %v\n%s", err, out)
 	}
 	srv.mu.Lock()
 	srv.asked = true
 	srv.mu.Unlock()
-	out, _, err = run(t, "assistant", "-")
+	out, _, err = run(t, "workflow", "assistant", "-")
 	if err != nil || !strings.Contains(out, "waits for your answer") || strings.Contains(out, "is working") {
 		t.Fatalf("waiting: %v\n%s", err, out)
 	}

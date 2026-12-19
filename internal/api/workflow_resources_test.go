@@ -144,19 +144,19 @@ func TestWorkflowResourcesCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := ctlOK(t, "workflows", "resources", "Daily report")
+	out := ctlOK(t, "workflow", "resources", "Daily report")
 	for _, want := range []string{"orders", "0 rows", "steps, assistant: Save", "ghost", "MISSING", "Sales", "app"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
 	var res map[string][]linked
-	if err := json.Unmarshal([]byte(ctlOK(t, "workflows", "resources", "Daily report", "-o", "json")), &res); err != nil {
+	if err := json.Unmarshal([]byte(ctlOK(t, "workflow", "resources", "Daily report", "-o", "json")), &res); err != nil {
 		t.Fatal(err)
 	}
 	if len(res["tables"]) != 2 || res["tables"][0].Name != "ghost" || res["tables"][0].Exists || !res["tables"][1].Exists ||
 		len(res["apps"]) != 1 || res["apps"][0].ID == "" || len(res["infra"]) != 0 {
 		t.Fatalf("%+v", res)
 	}
-	ctlFails(t, "no workflow named", "workflows", "resources", "Nope")
+	ctlFails(t, "no workflow named", "workflow", "resources", "Nope")
 }
