@@ -1,0 +1,315 @@
+package resource
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"capivaraflow/internal/domain"
+)
+
+// Every kind lists exactly the fields its spec has, so the CLI flags, forms
+// and the files never offer one that does not exist or miss one.
+func TestKindFieldsMatchSpecs(t *testing.T) {
+	for _, k := range Kinds() {
+		got := k.FieldNames()
+		sort.Strings(got)
+		want := jsonFields(k.spec)
+		if want == nil {
+			want = []string{}
+		}
+		if len(got) == 0 {
+			got = []string{}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: fields %v, spec has %v", k.Name, got, want)
+		}
+		if k.NewSpec() == nil {
+			t.Errorf("%s: no spec", k.Name)
+		}
+		seen := map[string]bool{}
+		for _, a := range k.Actions {
+			if seen[a.Name] {
+				t.Errorf("%s: action %s twice", k.Name, a.Name)
+			}
+			seen[a.Name] = true
+			if a.Mode == "" || a.Help == "" {
+				t.Errorf("%s: action %s needs a mode and help", k.Name, a.Name)
+			}
+		}
+	}
+}
+
+func TestKindOf(t *testing.T) {
+	if k := KindOf("Deployments"); k == nil || k.Name != "deployment" {
+		t.Fatalf("KindOf plural: %+v", k)
+	}
+	if KindOf("ingress") != nil {
+		t.Fatal("unknown kind found")
+	}
+	k := KindOf("job")
+	if _, ok := k.Field("schedule"); !ok {
+		t.Fatal("job has schedule")
+	}
+	if _, ok := k.Field("nope"); ok {
+		t.Fatal("job has no nope")
+	}
+	if _, ok := k.Action("run"); !ok {
+		t.Fatal("job runs")
+	}
+	if _, ok := k.Action("nope"); ok {
+		t.Fatal("no nope action")
+	}
+	if len(KindNames()) != len(Kinds()) {
+		t.Fatal("names")
+	}
+}
+
+func TestDecodeFlatAndNested(t *testing.T) {
+	objs, err := Decode([]byte(`
+kind: Deployment
+name: api
+project: Shop
+labels: {tier: back, n: 1}
+image: api:1.2
+replicas: 3
+ports: [8080, {port: 9090, name: metrics}]
+env:
+  LOG: info
+  N: 2
+  DB: {secret: db, key: password}
+volumes: ["data:/var/lib/data:ro"]
+---
+kind: route
+metadata: {name: web}
+spec:
+  host: api.localhost
+  to: {service: api, port: 8080}
+---
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(objs) != 2 {
+		t.Fatalf("got %d objects", len(objs))
+	}
+	d := objs[0]
+	if d.Kind != "deployment" || d.Name != "api" || d.Project != "Shop" || d.Labels["n"] != "1" {
+		t.Fatalf("meta: %+v", d)
+	}
+	var spec DeploymentSpec
+	if err := DecodeSpec(d, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if *spec.Replicas != 3 || spec.Ports[1].Name != "metrics" || spec.Env["N"].Value != "2" || spec.Env["DB"].Secret != "db" {
+		t.Fatalf("spec: %+v", spec)
+	}
+	if m := spec.Volumes[0]; m.Volume != "data" || m.Path != "/var/lib/data" || !m.ReadOnly {
+		t.Fatalf("mount: %+v", m)
+	}
+	r := objs[1]
+	if r.Name != "web" || r.Kind != "route" {
+		t.Fatalf("route: %+v", r)
+	}
+	var rs RouteSpec
+	if err := DecodeSpec(r, &rs); err != nil || rs.To.Port != 8080 {
+		t.Fatalf("route spec: %+v %v", rs, err)
+	}
+
+	// Back out: ports without names are numbers, env values strings.
+	out := EncodeSpec(spec)
+	b, _ := json.Marshal(Object{Kind: "deployment", Name: "api", Spec: out})
+	s := string(b)
+	for _, want := range []string{`"ports":[8080,{"name":"metrics","port":9090}]`, `"LOG":"info"`, `"DB":{"key":"password","secret":"db"}`, `"kind":"deployment"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%s missing in %s", want, s)
+		}
+	}
+	y, err := EncodeYAML(d.Clean())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(y), "kind: deployment\nname: api\nproject: Shop\nlabels:") || !strings.Contains(string(y), "image: api:1.2") {
+		t.Fatalf("yaml:\n%s", y)
+	}
+	// image comes before replicas (catalog order).
+	if strings.Index(string(y), "image:") > strings.Index(string(y), "replicas:") {
+		t.Fatalf("order:\n%s", y)
+	}
+	again, err := Decode(y)
+	if err != nil || len(again) != 1 {
+		t.Fatal(err)
+	}
+}
+
+func TestDecodeErrors(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                       "empty",
+		"name: x":                "kind:",
+		"- a":                    "key: value",
+		"kind: 3\nname: x":       "text",
+		"kind: pod\nlabels: [a]": "labels",
+		"kind: pod\nname: [":     "document 1",
+	} {
+		_, err := Decode([]byte(in))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", in, err, want)
+		}
+	}
+	list, err := Decode([]byte(`[{"kind":"volume","name":"data","sizeMb":5}]`))
+	if err != nil || len(list) != 1 || list[0].Spec["sizeMb"] == nil {
+		t.Fatalf("json list: %+v %v", list, err)
+	}
+}
+
+func TestDecodeSpecErrors(t *testing.T) {
+	var spec DeploymentSpec
+	err := DecodeSpec(Object{Kind: "deployment", Spec: map[string]any{"replica": 3}}, &spec)
+	var ve *domain.ValidationError
+	if !errors.As(err, &ve) || ve.Field != "replica" || !strings.Contains(ve.Message, "replicas") {
+		t.Fatalf("unknown field: %v", err)
+	}
+	err = DecodeSpec(Object{Kind: "deployment", Spec: map[string]any{"replicas": "x"}}, &spec)
+	if !errors.As(err, &ve) || !strings.Contains(ve.Message, "whole number") {
+		t.Fatalf("type: %v", err)
+	}
+	for _, bad := range []map[string]any{
+		{"ports": []any{true}}, {"ports": []any{"x"}}, {"ports": []any{map[string]any{"nope": 1}}},
+		{"env": map[string]any{"A": []any{1}}}, {"env": map[string]any{"A": map[string]any{"x": 1}}},
+		{"volumes": []any{"nocolon"}}, {"volumes": []any{"a:/b:zz"}}, {"volumes": []any{map[string]any{"x": 1}}},
+	} {
+		if err := DecodeSpec(Object{Kind: "deployment", Spec: bad}, &spec); err == nil {
+			t.Errorf("%v: no error", bad)
+		}
+	}
+	var p PodSpec
+	if err := DecodeSpec(Object{Kind: "pod", Spec: map[string]any{"ports": []any{"80"}, "env": map[string]any{"B": true, "F": 1.5, "N": nil},
+		"volumes": []any{"/srv:/srv:rw", map[string]any{"volume": "v", "path": "/v"}}}}, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Ports[0].Port != 80 || p.Env["B"].Value != "true" || p.Env["F"].Value != "1.5" || p.Volumes[0].HostPath != "/srv" || p.Volumes[1].String() != "v:/v" {
+		t.Fatalf("pod: %+v", p)
+	}
+	if (Mount{HostPath: "/a", Path: "/b", ReadOnly: true}).String() != "/a:/b:ro" {
+		t.Fatal("mount string")
+	}
+}
+
+func TestMergeAndDiff(t *testing.T) {
+	base := map[string]any{"image": "a:1", "replicas": 3, "env": map[string]any{"A": "1", "B": "2"}, "ports": []any{80}}
+	got := Merge(base, map[string]any{"replicas": 5, "env": map[string]any{"B": nil, "C": "3"}, "ports": nil, "health": map[string]any{"liveness": map[string]any{"path": "/"}}})
+	want := map[string]any{"image": "a:1", "replicas": 5, "env": map[string]any{"A": "1", "C": "3"}, "health": map[string]any{"liveness": map[string]any{"path": "/"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("merge: %v", got)
+	}
+	ch := Diff(base, got)
+	var fields []string
+	for _, c := range ch {
+		fields = append(fields, c.Field)
+	}
+	if strings.Join(fields, ",") != "env.B,env.C,health,ports,replicas" {
+		t.Fatalf("diff fields: %v", fields)
+	}
+	txt := FormatChanges(ch)
+	for _, want := range []string{"- env.B: \"2\"", "+ env.C: \"3\"", "~ replicas: 3 -> 5"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("%q missing in\n%s", want, txt)
+		}
+	}
+	// Numbers of either kind are the same; empty values are no change.
+	if d := Diff(map[string]any{"n": json.Number("3"), "s": ""}, map[string]any{"n": 3, "b": false}); len(d) != 0 {
+		t.Fatalf("same: %v", d)
+	}
+	if s := short(strings.Repeat("x", 100)); len(s) != 80 {
+		t.Fatal("short")
+	}
+}
+
+func TestFlags(t *testing.T) {
+	if FlagName("memoryMb") != "memory-mb" || FlagName("image") != "image" {
+		t.Fatal("flag names")
+	}
+	k := KindOf("deployment")
+	f := func(name string) Field { x, _ := k.Field(name); return x }
+	cases := []struct {
+		field string
+		in    []string
+		want  any
+	}{
+		{"image", []string{"a", "b"}, "b"},
+		{"replicas", []string{"4"}, int64(4)},
+		{"cpus", []string{"0.5"}, 0.5},
+		{"stopped", []string{""}, true},
+		{"stopped", []string{"false"}, false},
+		{"ports", []string{"80,443", "9090"}, []any{"80", "443", "9090"}},
+		{"ports", []string{""}, []any{}},
+		{"env", []string{"A=1", "DB=secret:db/password", "C=config:web/mode", "X=secret:bad"}, map[string]any{"A": "1", "DB": map[string]any{"secret": "db", "key": "password"}, "C": map[string]any{"config": "web", "key": "mode"}, "X": "secret:bad"}},
+		{"health", []string{`{"readiness":{"path":"/"}}`}, map[string]any{"readiness": map[string]any{"path": "/"}}},
+		{"strategy", []string{"recreate"}, "recreate"},
+	}
+	for _, c := range cases {
+		got, err := FieldValue(f(c.field), c.in)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %v: %#v %v", c.field, c.in, got, err)
+		}
+	}
+	if v, err := FieldValue(f("image"), nil); v != nil || err != nil {
+		t.Fatal("nothing typed")
+	}
+	for name, in := range map[string]string{"replicas": "x", "cpus": "x", "stopped": "maybe", "env": "nokey", "health": "{", "strategy": "blue"} {
+		if _, err := FieldValue(f(name), []string{in}); err == nil {
+			t.Errorf("%s %q: no error", name, in)
+		}
+	}
+	spec := map[string]any{"health": "x"}
+	if err := SetPath(spec, "health.readiness.port=8080"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPath(spec, "command=[\"a\",\"b\"]"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetPath(spec, "path=/up"); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"health": map[string]any{"readiness": map[string]any{"port": float64(8080)}}, "command": []any{"a", "b"}, "path": "/up"}
+	if !reflect.DeepEqual(spec, want) {
+		t.Fatalf("set: %v", spec)
+	}
+	if SetPath(spec, "novalue") == nil || SetPath(spec, "=1") == nil {
+		t.Fatal("bad set")
+	}
+}
+
+func TestNamesAndLabels(t *testing.T) {
+	if ValidName("api-v2") != nil || ValidName("Api") == nil || ValidName("-a") == nil {
+		t.Fatal("names")
+	}
+	if ValidLabels(map[string]string{"app": "api", "a.b/c": ""}) != nil {
+		t.Fatal("good labels")
+	}
+	if ValidLabels(map[string]string{"bad key": "x"}) == nil || ValidLabels(map[string]string{"k": "bad value"}) == nil {
+		t.Fatal("bad labels")
+	}
+	many := map[string]string{}
+	for i := range 33 {
+		many[string(rune('a'+i%26))+strings.Repeat("x", i)] = "v"
+	}
+	if ValidLabels(many) == nil {
+		t.Fatal("too many")
+	}
+	o := Object{Kind: "pod", Name: "x", Status: &Status{State: StateReady}, Meta: &Meta{}}
+	if c := o.Clean(); c.Status != nil || c.Meta != nil || o.Ref() != "pod/x" {
+		t.Fatal("clean/ref")
+	}
+	b, _ := json.Marshal(o)
+	var back Object
+	if err := json.Unmarshal(b, &back); err != nil || back.Name != "x" || back.Spec == nil {
+		t.Fatalf("round trip: %v", err)
+	}
+	if typeWord("map") != "key: value pairs" || typeWord("float64") != "a number" || typeWord("bool") != "true or false" || typeWord("string") != "text" || typeWord("slice") != "a list" || typeWord("chan") != "chan" {
+		t.Fatal("type words")
+	}
+}

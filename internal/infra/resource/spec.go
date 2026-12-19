@@ -1,0 +1,421 @@
+package resource
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"capivaraflow/internal/domain"
+)
+
+// The specs of the kinds. The JSON names are the field names in YAML files,
+// the REST API, MCP and the assistant; the CLI flags are the same names in
+// dashes (memoryMb is --memory-mb).
+
+// Container is what pods, deployments and jobs run.
+type Container struct {
+	Image string `json:"image"`
+	// Registry names the registry login (a secret with username and
+	// password) to pull the image with; empty uses none.
+	Registry string   `json:"registry,omitempty"`
+	Command  []string `json:"command,omitempty"`
+	// Env: a value, or a key of a secret or config.
+	Env   map[string]EnvVar `json:"env,omitempty"`
+	Files []File            `json:"files,omitempty"`
+	// Volumes: "data:/var/lib/data" or {volume, path, readOnly}.
+	Volumes []Mount `json:"volumes,omitempty"`
+	// Network is a network of the workspace: default (the default), the
+	// name of one made with kind: network, none (no network) or host (the
+	// server's; only in the system workspace).
+	Network  string  `json:"network,omitempty"`
+	MemoryMB int64   `json:"memoryMb,omitempty"`
+	CPUs     float64 `json:"cpus,omitempty"`
+	// StopSignal is sent first to stop (SIGTERM by default); after
+	// StopTimeoutSec the container is killed.
+	StopSignal     string `json:"stopSignal,omitempty"`
+	StopTimeoutSec int    `json:"stopTimeoutSec,omitempty"`
+	LogMaxSizeMB   int64  `json:"logMaxSizeMb,omitempty"`
+	LogMaxFiles    int    `json:"logMaxFiles,omitempty"`
+}
+
+// Serving is what a pod and a deployment add: ports to be reached on and
+// health checks.
+type Serving struct {
+	// Ports the container listens on: 8080 or {port: 8080, name: http}.
+	// The pod's or deployment's service reaches them by name.
+	Ports  []Port  `json:"ports,omitempty"`
+	Health *Health `json:"health,omitempty"`
+}
+
+// PodSpec: one container kept by capivaraflow.
+type PodSpec struct {
+	Container
+	Serving
+	// Restart: always (default), on-failure or never.
+	Restart string `json:"restart,omitempty"`
+	Stopped bool   `json:"stopped,omitempty"`
+}
+
+// DeploymentSpec: copies of a pod, replaced a few at a time.
+type DeploymentSpec struct {
+	Container
+	Serving
+	Replicas *int `json:"replicas,omitempty"`
+	Stopped  bool `json:"stopped,omitempty"`
+	// Strategy: rolling (default; new copies before old ones go) or
+	// recreate (old ones go first, for a volume only one may use).
+	Strategy string `json:"strategy,omitempty"`
+	// ProgressDeadlineSec: an update fails when no new copy becomes ready
+	// for this long; AutoRollback false keeps a failed update.
+	ProgressDeadlineSec int   `json:"progressDeadlineSec,omitempty"`
+	AutoRollback        *bool `json:"autoRollback,omitempty"`
+}
+
+// ServiceSpec: a stable name for the pods of a deployment or pod.
+type ServiceSpec struct {
+	// Selector: the deployment or pod it reaches ("deployment/api").
+	Selector string `json:"selector,omitempty"`
+	Ports    []Port `json:"ports,omitempty"`
+}
+
+// RouteSpec: an address outside reaches a service or app through.
+type RouteSpec struct {
+	// Host: domain or subdomain (shop.example.com, *.example.com,
+	// api.localhost); empty answers on any host.
+	Host string `json:"host,omitempty"`
+	// Path is a prefix (/shop matches /shop/cart); default /.
+	Path string      `json:"path,omitempty"`
+	To   RouteTarget `json:"to"`
+	// StripPath removes Path before the request goes on.
+	StripPath bool `json:"stripPath,omitempty"`
+	// TLS: auto (a certificate is fetched for the host), manual or off.
+	TLS string `json:"tls,omitempty"`
+}
+
+// RouteTarget is a service and port, an app, or capivaraflow's panel.
+type RouteTarget struct {
+	Service string `json:"service,omitempty"`
+	Port    int    `json:"port,omitempty"`
+	App     string `json:"app,omitempty"`
+	Panel   bool   `json:"panel,omitempty"`
+}
+
+// JobSpec: a container run to the end, by hand, on a schedule or from a
+// workflow.
+type JobSpec struct {
+	Container
+	// Schedule: a cron expression of 5 fields; empty runs only when asked.
+	Schedule string `json:"schedule,omitempty"`
+	Paused   bool   `json:"paused,omitempty"`
+	// TimeoutSec stops a run that takes longer (default 3600).
+	TimeoutSec int `json:"timeoutSec,omitempty"`
+	// Retries: how many more times a failed run is tried.
+	Retries int `json:"retries,omitempty"`
+	// Concurrency: what a scheduled run does while one is running: skip
+	// (default), queue or replace.
+	Concurrency  string `json:"concurrency,omitempty"`
+	HistoryLimit int    `json:"historyLimit,omitempty"`
+}
+
+// VolumeSpec: a folder that outlives the pods that use it.
+type VolumeSpec struct {
+	// SizeMB: the most it may hold (0: no limit).
+	SizeMB int64 `json:"sizeMb,omitempty"`
+}
+
+// SecretSpec: values kept encrypted. Data is only written: a secret is
+// shown with its keys, never its values.
+type SecretSpec struct {
+	Data map[string]string `json:"data,omitempty"`
+}
+
+// ConfigSpec: values and files that are not secret.
+type ConfigSpec struct {
+	Data map[string]string `json:"data,omitempty"`
+}
+
+// NetworkSpec: a private network of the workspace. Pods on it reach each
+// other by name; pods on other networks do not see them.
+type NetworkSpec struct{}
+
+// ImageSpec: an image kept on the server. Creating one pulls it.
+type ImageSpec struct {
+	// From: where to pull it (nginx:1.27-alpine, ghcr.io/me/app:2).
+	From string `json:"from,omitempty"`
+	// Registry: the registry login secret to pull with.
+	Registry string `json:"registry,omitempty"`
+}
+
+// BuildSpec: a recipe that makes an image.
+type BuildSpec struct {
+	// Tag: the image it makes (myapp:1).
+	Tag string `json:"tag"`
+	// Dockerfile, or Recipe (capivaraflow's YAML recipe).
+	Dockerfile string `json:"dockerfile,omitempty"`
+	Recipe     string `json:"recipe,omitempty"`
+	// Files: the build context, path to content.
+	Files map[string]string `json:"files,omitempty"`
+	// Args are build arguments.
+	Args map[string]string `json:"args,omitempty"`
+}
+
+// EnvVar is a value or a key of a secret or config. In YAML: "info", or
+// {secret: db, key: password}, or {config: web, key: mode}.
+type EnvVar struct {
+	Value  string `json:"value,omitempty"`
+	Secret string `json:"secret,omitempty"`
+	Config string `json:"config,omitempty"`
+	Key    string `json:"key,omitempty"`
+}
+
+// MarshalJSON writes a plain value as a string.
+func (e EnvVar) MarshalJSON() ([]byte, error) {
+	if e.Secret == "" && e.Config == "" {
+		return json.Marshal(e.Value)
+	}
+	type raw EnvVar
+	return json.Marshal(raw(e))
+}
+
+// UnmarshalJSON reads a string, a number, a bool or a reference.
+func (e *EnvVar) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) > 0 && b[0] == '{' {
+		type raw EnvVar
+		var r raw
+		d := json.NewDecoder(bytes.NewReader(b))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&r); err != nil {
+			return fmt.Errorf("a variable is a value or {secret|config, key}: %w", err)
+		}
+		*e = EnvVar(r)
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	switch t := v.(type) {
+	case string:
+		e.Value = t
+	case nil:
+	case bool:
+		e.Value = strconv.FormatBool(t)
+	case float64:
+		e.Value = strconv.FormatFloat(t, 'f', -1, 64)
+	default:
+		return fmt.Errorf("a variable is a value or {secret|config, key}")
+	}
+	return nil
+}
+
+// File is a file written into the container before it starts: Content, or
+// a key of a secret or config.
+type File struct {
+	Path    string `json:"path"`
+	Content string `json:"content,omitempty"`
+	Secret  string `json:"secret,omitempty"`
+	Config  string `json:"config,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+}
+
+// Mount puts a volume (or, in the system workspace, a server folder) at a
+// path.
+type Mount struct {
+	Volume   string `json:"volume,omitempty"`
+	HostPath string `json:"hostPath,omitempty"`
+	Path     string `json:"path"`
+	ReadOnly bool   `json:"readOnly,omitempty"`
+}
+
+// UnmarshalJSON also reads "volume:/path" and "volume:/path:ro".
+func (m *Mount) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) > 0 && b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		mm, err := ParseMount(s)
+		if err != nil {
+			return err
+		}
+		*m = mm
+		return nil
+	}
+	type raw Mount
+	var r raw
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&r); err != nil {
+		return fmt.Errorf("a volume is \"name:/path\" or {volume, path, readOnly}: %w", err)
+	}
+	*m = Mount(r)
+	return nil
+}
+
+// ParseMount reads "name:/path[:ro]" ("/server/folder:/path" for a server
+// folder).
+func ParseMount(s string) (Mount, error) {
+	parts := strings.Split(strings.TrimSpace(s), ":")
+	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || parts[1] == "" {
+		return Mount{}, domain.Invalid("volumes", fmt.Sprintf("%q: write name:/path or name:/path:ro", s))
+	}
+	m := Mount{Path: parts[1]}
+	if strings.HasPrefix(parts[0], "/") {
+		m.HostPath = parts[0]
+	} else {
+		m.Volume = parts[0]
+	}
+	if len(parts) == 3 {
+		if parts[2] != "ro" && parts[2] != "rw" {
+			return Mount{}, domain.Invalid("volumes", fmt.Sprintf("%q: the third part is ro or rw", s))
+		}
+		m.ReadOnly = parts[2] == "ro"
+	}
+	return m, nil
+}
+
+// String is the short form.
+func (m Mount) String() string {
+	src := m.Volume
+	if m.HostPath != "" {
+		src = m.HostPath
+	}
+	s := src + ":" + m.Path
+	if m.ReadOnly {
+		s += ":ro"
+	}
+	return s
+}
+
+// Port is a container port, with an optional name.
+type Port struct {
+	Port int    `json:"port"`
+	Name string `json:"name,omitempty"`
+}
+
+// MarshalJSON writes a port without a name as a number.
+func (p Port) MarshalJSON() ([]byte, error) {
+	if p.Name == "" {
+		return json.Marshal(p.Port)
+	}
+	type raw Port
+	return json.Marshal(raw(p))
+}
+
+// UnmarshalJSON reads 8080, "8080" or {port: 8080, name: http}.
+func (p *Port) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) > 0 && b[0] == '{' {
+		type raw Port
+		var r raw
+		d := json.NewDecoder(bytes.NewReader(b))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&r); err != nil {
+			return fmt.Errorf("a port is a number or {port, name}: %w", err)
+		}
+		*p = Port(r)
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	switch t := v.(type) {
+	case float64:
+		p.Port = int(t)
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(t))
+		if err != nil {
+			return fmt.Errorf("port %q is not a number", t)
+		}
+		p.Port = n
+	default:
+		return fmt.Errorf("a port is a number or {port, name}")
+	}
+	return nil
+}
+
+// Health holds the checks: startup gates the others until it passes once,
+// readiness decides which pods take traffic, liveness restarts a pod that
+// stopped working.
+type Health struct {
+	Startup   *Probe `json:"startup,omitempty"`
+	Readiness *Probe `json:"readiness,omitempty"`
+	Liveness  *Probe `json:"liveness,omitempty"`
+}
+
+// Probe is one check: http (path, port), tcp (port) or exec (command).
+type Probe struct {
+	Type             string   `json:"type,omitempty"`
+	Path             string   `json:"path,omitempty"`
+	Port             int      `json:"port,omitempty"`
+	Command          []string `json:"command,omitempty"`
+	InitialDelaySec  int      `json:"initialDelaySec,omitempty"`
+	PeriodSec        int      `json:"periodSec,omitempty"`
+	TimeoutSec       int      `json:"timeoutSec,omitempty"`
+	FailureThreshold int      `json:"failureThreshold,omitempty"`
+}
+
+// DecodeSpec reads an object's spec into the kind's type; an unknown field
+// is an error that names it, so a typo never passes silently.
+func DecodeSpec(o Object, into any) error {
+	b, err := json.Marshal(o.Spec)
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		msg := err.Error()
+		if f, ok := strings.CutPrefix(msg, "json: unknown field "); ok {
+			k := KindOf(o.Kind)
+			hint := ""
+			if k != nil {
+				hint = "; " + k.Name + " takes " + strings.Join(k.FieldNames(), ", ")
+			}
+			return domain.Invalid(strings.Trim(f, `"`), "unknown field"+hint)
+		}
+		var te *json.UnmarshalTypeError
+		if asType(err, &te) {
+			return domain.Invalid(te.Field, fmt.Sprintf("expected %s", typeWord(te.Type.Kind().String())))
+		}
+		return domain.Invalid("spec", msg)
+	}
+	return nil
+}
+
+// EncodeSpec turns a kind's spec into the map an Object holds.
+func EncodeSpec(spec any) map[string]any {
+	b, _ := json.Marshal(spec)
+	var m map[string]any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	_ = d.Decode(&m)
+	if m == nil {
+		m = map[string]any{}
+	}
+	return m
+}
+
+func typeWord(k string) string {
+	switch k {
+	case "int", "int64", "int32":
+		return "a whole number"
+	case "float64":
+		return "a number"
+	case "bool":
+		return "true or false"
+	case "string":
+		return "text"
+	case "slice":
+		return "a list"
+	case "map", "struct":
+		return "key: value pairs"
+	}
+	return k
+}

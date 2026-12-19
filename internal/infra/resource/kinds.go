@@ -1,0 +1,377 @@
+package resource
+
+import (
+	"reflect"
+	"sort"
+	"strings"
+)
+
+// Kind describes one kind of resource: its fields and what can be done to
+// it. Every interface is built from this list.
+type Kind struct {
+	Name  string `json:"name"`  // deployment
+	Title string `json:"title"` // Deployment
+	Help  string `json:"help"`
+	// Verbs are the common verbs the kind takes (list and show always).
+	Create bool `json:"create"`
+	Edit   bool `json:"edit"`
+	Delete bool `json:"delete"`
+	// Fields are the spec's fields, in the order forms and files show them.
+	Fields  []Field  `json:"fields"`
+	Actions []Action `json:"actions,omitempty"`
+	// spec is the Go type of the spec.
+	spec reflect.Type
+}
+
+// Field is one field of a spec.
+type Field struct {
+	Name string `json:"name"`
+	// Type: string, int, number, bool, strings (a list of text), map (text
+	// to text), or object (anything else: a file says it best).
+	Type string   `json:"type"`
+	Help string   `json:"help"`
+	Enum []string `json:"enum,omitempty"`
+	// Required fields must be set when the resource is created.
+	Required bool `json:"required,omitempty"`
+	// WriteOnly fields are never shown back (a secret's data).
+	WriteOnly bool `json:"writeOnly,omitempty"`
+}
+
+// Action is something done to a resource that is not a change of its
+// fields.
+type Action struct {
+	Name string `json:"name"`
+	Help string `json:"help"`
+	// Mode says how it is reached: call (POST, an answer in JSON), stream
+	// (GET, lines as they come), tunnel (a connection to a port) or
+	// terminal (an interactive shell).
+	Mode string  `json:"mode"`
+	Args []Field `json:"args,omitempty"`
+	// Write actions change something and need edit rights.
+	Write bool `json:"write,omitempty"`
+}
+
+// Action modes.
+const (
+	ModeCall     = "call"
+	ModeStream   = "stream"
+	ModeTunnel   = "tunnel"
+	ModeTerminal = "terminal"
+)
+
+// FieldNames lists the kind's spec fields.
+func (k Kind) FieldNames() []string {
+	out := make([]string, len(k.Fields))
+	for i, f := range k.Fields {
+		out[i] = f.Name
+	}
+	return out
+}
+
+// Field finds a field by name.
+func (k Kind) Field(name string) (Field, bool) {
+	for _, f := range k.Fields {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	return Field{}, false
+}
+
+// Action finds an action by name.
+func (k Kind) Action(name string) (Action, bool) {
+	for _, a := range k.Actions {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return Action{}, false
+}
+
+// NewSpec returns a pointer to an empty spec of the kind.
+func (k Kind) NewSpec() any { return reflect.New(k.spec).Interface() }
+
+// Common fields of a container.
+var containerFields = []Field{
+	{Name: "image", Type: "string", Help: "the image to run (nginx:1.27-alpine, or one built here)", Required: true},
+	{Name: "registry", Type: "string", Help: "a secret with username and password to pull the image with"},
+	{Name: "command", Type: "strings", Help: "the command, replacing the image's"},
+	{Name: "env", Type: "map", Help: "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})"},
+	{Name: "files", Type: "object", Help: "files written before it starts: {path, content} or {path, secret|config, key}"},
+	{Name: "volumes", Type: "strings", Help: "volumes to mount: name:/path or name:/path:ro"},
+	{Name: "network", Type: "string", Help: "the network: default, a network's name, or none"},
+	{Name: "memoryMb", Type: "int", Help: "memory limit in MB"},
+	{Name: "cpus", Type: "number", Help: "CPU limit (0.5 is half a core)"},
+	{Name: "stopSignal", Type: "string", Help: "signal sent first to stop it (SIGTERM)"},
+	{Name: "stopTimeoutSec", Type: "int", Help: "seconds it gets to stop before it is killed"},
+	{Name: "logMaxSizeMb", Type: "int", Help: "rotate its log at this size"},
+	{Name: "logMaxFiles", Type: "int", Help: "how many rotated logs to keep"},
+}
+
+var servingFields = []Field{
+	{Name: "ports", Type: "strings", Help: "ports it listens on (8080); its service reaches them by name"},
+	{Name: "health", Type: "object", Help: "checks: {readiness, liveness, startup}, each {path, port} or {command}"},
+}
+
+func pick(list []Action, names ...string) []Action {
+	var out []Action
+	for _, n := range names {
+		for _, a := range list {
+			if a.Name == n {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+func with(base []Field, extra ...Field) []Field {
+	out := append([]Field{}, base...)
+	return append(out, extra...)
+}
+
+var podActions = []Action{
+	{Name: "logs", Mode: ModeStream, Help: "show its output (follow to keep watching)", Args: []Field{
+		{Name: "follow", Type: "bool", Help: "keep printing new lines"},
+		{Name: "tail", Type: "int", Help: "how many of the last lines (default 200)"},
+		{Name: "pod", Type: "string", Help: "only this pod"},
+	}},
+	{Name: "exec", Mode: ModeCall, Write: true, Help: "run a command in it and show the output", Args: []Field{
+		{Name: "command", Type: "strings", Help: "the command", Required: true},
+		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+	}},
+	{Name: "shell", Mode: ModeTerminal, Write: true, Help: "open a terminal in it", Args: []Field{
+		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+	}},
+	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its pods with new ones"},
+	{Name: "stop", Mode: ModeCall, Write: true, Help: "stop it (sets stopped: true)"},
+	{Name: "start", Mode: ModeCall, Write: true, Help: "start it again (sets stopped: false)"},
+	{Name: "port-forward", Mode: ModeTunnel, Write: true, Help: "reach one of its ports from this machine", Args: []Field{
+		{Name: "port", Type: "int", Help: "the port (default: the first)"},
+	}},
+	{Name: "request", Mode: ModeCall, Write: true, Help: "send an HTTP request to it from inside and show the answer", Args: []Field{
+		{Name: "path", Type: "string", Help: "the path (default /)"},
+		{Name: "method", Type: "string", Help: "GET (default), POST..."},
+		{Name: "body", Type: "string", Help: "the request body"},
+		{Name: "port", Type: "int", Help: "the port (default: the first)"},
+	}},
+	{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
+}
+
+var kinds = []*Kind{
+	{
+		Name: "pod", Title: "Pod", Create: true, Edit: true, Delete: true,
+		Help: "one container kept running (or run until it ends); a deployment's pods are listed here too",
+		Fields: with(with(containerFields, servingFields...),
+			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "restart it when it ends: always (default), on-failure or never"},
+			Field{Name: "stopped", Type: "bool", Help: "keep it stopped"},
+		),
+		Actions: podActions,
+		spec:    reflect.TypeFor[PodSpec](),
+	},
+	{
+		Name: "deployment", Title: "Deployment", Create: true, Edit: true, Delete: true,
+		Help: "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name",
+		Fields: with(with(containerFields, servingFields...),
+			Field{Name: "replicas", Type: "int", Help: "how many copies (default 1)"},
+			Field{Name: "stopped", Type: "bool", Help: "keep every copy stopped"},
+			Field{Name: "strategy", Type: "string", Enum: []string{"rolling", "recreate"}, Help: "rolling (new copies first) or recreate (old ones go first)"},
+			Field{Name: "progressDeadlineSec", Type: "int", Help: "an update fails when no new copy is ready for this long (600)"},
+			Field{Name: "autoRollback", Type: "bool", Help: "go back to the last version that worked when an update fails (true)"},
+		),
+		Actions: append(append([]Action{}, podActions...),
+			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
+			Action{Name: "rollback", Mode: ModeCall, Write: true, Help: "go back to a version", Args: []Field{
+				{Name: "revision", Type: "int", Help: "the version (default: the one before)"},
+			}},
+		),
+		spec: reflect.TypeFor[DeploymentSpec](),
+	},
+	{
+		Name: "service", Title: "Service",
+		Help: "the stable name a deployment's or pod's pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one",
+		Fields: []Field{
+			{Name: "selector", Type: "string", Help: "the deployment or pod it reaches (deployment/api)"},
+			{Name: "ports", Type: "strings", Help: "its ports"},
+		},
+		Actions: pick(podActions, "port-forward", "request", "events"),
+		spec: reflect.TypeFor[ServiceSpec](),
+	},
+	{
+		Name: "route", Title: "Route", Create: true, Edit: true, Delete: true,
+		Help: "an address from outside (domain, subdomain or path) that reaches a service or an app",
+		Fields: []Field{
+			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
+			{Name: "path", Type: "string", Help: "path prefix (default /)"},
+			{Name: "to", Type: "object", Help: "where it goes: {service, port} or {app}", Required: true},
+			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
+			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
+		},
+		Actions: []Action{
+			{Name: "check", Mode: ModeCall, Help: "send a request through it and show the answer", Args: []Field{
+				{Name: "path", Type: "string", Help: "the path to try"},
+			}},
+			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
+		},
+		spec: reflect.TypeFor[RouteSpec](),
+	},
+	{
+		Name: "job", Title: "Job", Create: true, Edit: true, Delete: true,
+		Help: "a container run to the end: when asked, on a schedule or from a workflow",
+		Fields: with(containerFields,
+			Field{Name: "schedule", Type: "string", Help: "cron schedule (0 3 * * *); empty: only when asked"},
+			Field{Name: "paused", Type: "bool", Help: "keep the schedule from starting runs"},
+			Field{Name: "timeoutSec", Type: "int", Help: "stop a run after this long (3600)"},
+			Field{Name: "retries", Type: "int", Help: "how many more times a failed run is tried"},
+			Field{Name: "concurrency", Type: "string", Enum: []string{"skip", "queue", "replace"}, Help: "a scheduled run while another runs: skip, queue or replace"},
+			Field{Name: "historyLimit", Type: "int", Help: "how many runs to keep (50)"},
+		),
+		Actions: []Action{
+			{Name: "run", Mode: ModeCall, Write: true, Help: "start a run now"},
+			{Name: "runs", Mode: ModeCall, Help: "its runs"},
+			{Name: "stop", Mode: ModeCall, Write: true, Help: "stop a run", Args: []Field{
+				{Name: "run", Type: "string", Help: "the run (default: every running one)"},
+			}},
+			{Name: "logs", Mode: ModeStream, Help: "a run's output", Args: []Field{
+				{Name: "run", Type: "string", Help: "the run (default: the last)"},
+				{Name: "follow", Type: "bool", Help: "keep printing new lines"},
+				{Name: "tail", Type: "int", Help: "how many of the last lines"},
+			}},
+			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
+		},
+		spec: reflect.TypeFor[JobSpec](),
+	},
+	{
+		Name: "volume", Title: "Volume", Create: true, Edit: true, Delete: true,
+		Help: "a folder that outlives the pods that use it",
+		Fields: []Field{
+			{Name: "sizeMb", Type: "int", Help: "the most it may hold in MB (0: no limit)"},
+		},
+		Actions: []Action{
+			{Name: "files", Mode: ModeCall, Help: "list a folder", Args: []Field{{Name: "path", Type: "string", Help: "the folder (default /)"}}},
+			{Name: "read", Mode: ModeCall, Help: "show a file", Args: []Field{{Name: "path", Type: "string", Help: "the file", Required: true}}},
+			{Name: "write", Mode: ModeCall, Write: true, Help: "write a file", Args: []Field{
+				{Name: "path", Type: "string", Help: "the file", Required: true},
+				{Name: "content", Type: "string", Help: "what it holds", Required: true},
+			}},
+			{Name: "remove", Mode: ModeCall, Write: true, Help: "remove a file or folder", Args: []Field{
+				{Name: "path", Type: "string", Help: "the file or folder", Required: true},
+				{Name: "recursive", Type: "bool", Help: "a folder with what is in it"},
+			}},
+		},
+		spec: reflect.TypeFor[VolumeSpec](),
+	},
+	{
+		Name: "secret", Title: "Secret", Create: true, Edit: true, Delete: true,
+		Help: "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value",
+		Fields: []Field{
+			{Name: "data", Type: "map", Help: "KEY=value pairs", WriteOnly: true},
+		},
+		spec: reflect.TypeFor[SecretSpec](),
+	},
+	{
+		Name: "config", Title: "Config", Create: true, Edit: true, Delete: true,
+		Help: "values and files that are not secret, shared by pods as variables or files",
+		Fields: []Field{
+			{Name: "data", Type: "map", Help: "KEY=value pairs (a value can be a whole file)"},
+		},
+		spec: reflect.TypeFor[ConfigSpec](),
+	},
+	{
+		Name: "network", Title: "Network", Create: true, Delete: true,
+		Help: "a private network: pods on it reach each other by name and the internet; default always exists",
+		Fields: []Field{},
+		spec:   reflect.TypeFor[NetworkSpec](),
+	},
+	{
+		Name: "image", Title: "Image", Create: true, Delete: true,
+		Help: "an image kept on the server, pulled from a registry, built or imported",
+		Fields: []Field{
+			{Name: "from", Type: "string", Help: "where to pull it from (nginx:1.27-alpine)", Required: true},
+			{Name: "registry", Type: "string", Help: "a secret with username and password to pull with"},
+		},
+		Actions: []Action{
+			{Name: "tag", Mode: ModeCall, Write: true, Help: "give it another name", Args: []Field{{Name: "as", Type: "string", Help: "the new name (myapp:stable)", Required: true}}},
+			{Name: "prune", Mode: ModeCall, Write: true, Help: "remove images nothing uses", Args: []Field{{Name: "all", Type: "bool", Help: "also those kept for later"}}},
+		},
+		spec: reflect.TypeFor[ImageSpec](),
+	},
+	{
+		Name: "build", Title: "Build", Create: true, Edit: true, Delete: true,
+		Help: "a recipe (a Dockerfile or capivaraflow's YAML) that makes an image",
+		Fields: []Field{
+			{Name: "tag", Type: "string", Help: "the image it makes (myapp:1)", Required: true},
+			{Name: "dockerfile", Type: "string", Help: "a Dockerfile"},
+			{Name: "recipe", Type: "string", Help: "or capivaraflow's YAML recipe"},
+			{Name: "files", Type: "map", Help: "files of the build: path=content"},
+			{Name: "args", Type: "map", Help: "build arguments"},
+		},
+		Actions: []Action{
+			{Name: "run", Mode: ModeCall, Write: true, Help: "build the image now", Args: []Field{{Name: "noCache", Type: "bool", Help: "build every step again"}}},
+			{Name: "stop", Mode: ModeCall, Write: true, Help: "stop the build in progress"},
+			{Name: "logs", Mode: ModeCall, Help: "the last build's output"},
+		},
+		spec: reflect.TypeFor[BuildSpec](),
+	},
+}
+
+// Kinds lists every kind, in the order the interface shows them.
+func Kinds() []Kind {
+	out := make([]Kind, len(kinds))
+	for i, k := range kinds {
+		out[i] = *k
+	}
+	return out
+}
+
+// KindNames lists the kinds' names.
+func KindNames() []string {
+	out := make([]string, len(kinds))
+	for i, k := range kinds {
+		out[i] = k.Name
+	}
+	return out
+}
+
+// KindOf finds a kind by name (case and a plural "s" ignored); nil when
+// there is none.
+func KindOf(name string) *Kind {
+	name = strings.ToLower(strings.TrimSpace(name))
+	for _, k := range kinds {
+		if k.Name == name || k.Name+"s" == name {
+			c := *k
+			return &c
+		}
+	}
+	return nil
+}
+
+// fieldOrder ranks a kind's fields for files.
+func fieldOrder(kind string) map[string]int {
+	out := map[string]int{}
+	if k := KindOf(kind); k != nil {
+		for i, f := range k.Fields {
+			out[f.Name] = i
+		}
+	}
+	return out
+}
+
+// jsonFields lists the JSON names of a struct's fields, embedded ones
+// included, for the test that keeps Fields in step with the specs.
+func jsonFields(t reflect.Type) []string {
+	var out []string
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if f.Anonymous {
+			out = append(out, jsonFields(f.Type)...)
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
