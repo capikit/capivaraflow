@@ -384,6 +384,8 @@ func (s *Server) Handler() http.Handler {
 
 				r.Get("/audit", s.need(domain.ActManageMembers, s.listAudit))
 				r.Get("/infra", s.need(domain.ActView, s.infraStatus))
+				r.Get("/infra/events", s.need(domain.ActView, s.listInfraEvents))
+				r.Get("/infra/usage", s.need(domain.ActView, s.infraUsage))
 				r.Get("/infra/kinds", s.need(domain.ActView, s.listKinds))
 				r.Post("/infra/apply", s.need(domain.ActEdit, s.applyResources))
 				r.Post("/infra/diff", s.need(domain.ActView, s.diffResources))
