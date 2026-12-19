@@ -36,7 +36,7 @@ func TestRetiredStepTypeInSavedWorkflow(t *testing.T) {
 	}
 	has(t, ctlOK(t, "export", "Old video"), "type: media.video", "volume: media")
 
-	ctlFails(t, gone, "workflows", "publish", "Old video", "--no-activate")
+	ctlFails(t, gone, "workflow", "publish", "Old video", "--no-activate")
 
 	// The draft can still be changed: the step is removed and the workflow publishes.
 	if code := f.post(t, "/workflows/"+wf.ID+"/patch", map[string]any{"operations": []map[string]any{
@@ -44,7 +44,7 @@ func TestRetiredStepTypeInSavedWorkflow(t *testing.T) {
 	}}); code != http.StatusOK {
 		t.Fatalf("patch: %d", code)
 	}
-	has(t, ctlOK(t, "workflows", "publish", "Old video", "--no-activate"), "version 1")
+	has(t, ctlOK(t, "workflow", "publish", "Old video", "--no-activate"), "version 1")
 
 	yaml := filepath.Join(t.TempDir(), "wf.yaml")
 	if err := os.WriteFile(yaml, []byte("workflow: New video\nsteps:\n  - name: Start\n    type: trigger.manual\n  - name: Speak\n    type: media.speech\n"), 0o600); err != nil {
@@ -52,8 +52,8 @@ func TestRetiredStepTypeInSavedWorkflow(t *testing.T) {
 	}
 	ctlFails(t, "step type media.speech is no longer part of capivaraflow", "apply", "-f", yaml)
 
-	ctlOK(t, "workflows", "rm", "Old video", "--yes")
-	if out := ctlOK(t, "workflows"); strings.Contains(out, "Old video") {
+	ctlOK(t, "workflow", "rm", "Old video", "--yes")
+	if out := ctlOK(t, "workflow"); strings.Contains(out, "Old video") {
 		t.Fatalf("still listed:\n%s", out)
 	}
 }

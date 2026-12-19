@@ -31,21 +31,6 @@ Only `capi local ...` and `capi local install` read the server's config file and
 every other command is a thin client of `/api/v1`, with the same permissions as the panel
 (the API key acts as the user who created it).
 
-Older forms keep working, hidden from the help, so services and scripts written for them
-do not break; each prints once what replaced it (set `CAPIVARAFLOW_NO_NOTICE=1` to silence it):
-
-| Older form | Now |
-|---|---|
-| `capi workflows`, `capi executions`, `capi assistant` | `capi workflow`, `capi workflow execution`, `capi workflow assistant` |
-| `capi tables` | `capi data table` |
-| `capi apps`, `capi media` | `capi app`, `capi app media` |
-| `capi rooms` | `capi room` |
-| `capi connections`, `capi providers`, `capi modules` | `capi settings connection`, `capi settings provider`, `capi settings module` |
-| `capi pod`, `capi deployment`, … (every kind) | `capi infra pod`, `capi infra deployment`, … |
-| `capi update` | `capi admin update` (`--install` is the older `--yes`) |
-| `capi server …` (`server start`, `server update`, `server service install`) | `capi local …` (`local run`, `local recover`, `local install`) |
-| `capi install` | `capi local install` |
-| older still: `capi auth`, `capi serve`, `capi user`, `capi ctl`, and `capi update --install|--request` (the updater of this machine's binary, which `capivaraflow-update` units of 0.1.17 and before run) | the commands above |
 
 ## Contexts: which server a command acts on
 

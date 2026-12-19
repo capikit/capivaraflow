@@ -27,17 +27,6 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// resourceGroups are the noun groups added to `capi`.
-func resourceGroups() []*cobra.Command {
-	return []*cobra.Command{
-		workflowsCmd(), executionsCmd(), interactionsCmd(), waitsCmd(), assistantCmd(), roomsCmd(),
-		tablesCmd(), lowCodeAppsCmd(),
-		projectsCmd(), foldersCmd(),
-		connectionsCmd(), providersCmd(),
-		membersCmd(), keysCmd(), modulesCmd(), workspacesCmd(), usersCmd(), invitesCmd(), auditCmd(), whoamiCmd(), backupsCmd(), httpsCmd(), manifestsCmd(), mediaCmd(),
-	}
-}
-
 // --- shared helpers -------------------------------------------------------------
 
 // delegate runs one of the older verb commands (list, show, export) with the

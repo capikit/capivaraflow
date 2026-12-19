@@ -1617,43 +1617,6 @@ func auditCmd() *cobra.Command {
 	return cmd
 }
 
-func whoamiCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:     "whoami",
-		Short:   "Show the account, server and workspace this login uses",
-		Example: `  capi auth whoami    # the older form; capi status says the same`,
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var me struct {
-				User       domain.User `json:"user"`
-				Workspaces []workspace `json:"workspaces"`
-			}
-			if err := c.Do(cmd.Context(), "GET", "/auth/me", nil, &me); err != nil {
-				return err
-			}
-			return render(output, me, func(t *table) {
-				t.row("Server:", c.Server)
-				t.row("Account:", fmt.Sprintf("%s <%s>", me.User.Name, me.User.Email))
-				if me.User.IsAdmin {
-					t.row("Administrator:", "yes")
-				}
-				for _, w := range me.Workspaces {
-					if w.ID == c.Workspace {
-						t.row("Workspace:", fmt.Sprintf("%s (%s)", w.Name, w.Role))
-					}
-				}
-			})
-		},
-	}
-	outputFlag(cmd, &output)
-	return cmd
-}
-
 // connectionConnectCmd gives a connection access to an account: it prints the
 // address to open in a browser and waits until the service sends the person back.
 func connectionConnectCmd() *cobra.Command {

@@ -25,35 +25,6 @@ import (
 	"capivaraflow/internal/nodes"
 )
 
-// Command builds `capi`. annotations marks it (and so every
-// subcommand) as not needing the server's config file.
-func Command(annotations map[string]string) *cobra.Command {
-	root := &cobra.Command{
-		Use:   "ctl",
-		Short: "Control an capivaraflow server from the terminal (workflows, executions)",
-		Long: `Control an capivaraflow server through its REST API, from this machine or any other.
-
-Start by connecting with an API key (Settings > API keys in the panel):
-
-  capi login https://capivaraflow.example.com
-
-In CI and scripts, set CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN instead.`,
-		Example: `  capi workflow
-  capi workflow run "Daily report"
-  capi workflow execution logs <execution>
-  capi export "Daily report" > report.yaml
-  capi apply -f report.yaml
-  capi explain workflow`,
-		Annotations:   annotations,
-		SilenceUsage:  true,
-		SilenceErrors: false,
-	}
-	root.AddCommand(loginCmd(), logoutCmd(), listCmd(), showCmd(), runCmd(), logsCmd(),
-		exportCmd(), applyCmd(), deleteCmd(), explainCmd(), apiCmd(), serverUpdateCmd())
-	root.AddCommand(resourceGroups()...)
-	return root
-}
-
 func connect() (*Client, error) {
 	s, err := Load()
 	if err != nil {

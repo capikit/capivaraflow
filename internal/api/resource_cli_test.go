@@ -210,113 +210,113 @@ func TestResourceCLIStoreKinds(t *testing.T) {
 	dir := t.TempDir()
 
 	// Secrets and configs: map flags; a secret's values are never shown.
-	cliHas(t, capiOK(t, "secret", "create", "db", "--data", "password=s3cret", "--data", "user=app"), "secret/db created")
-	sec := capiOK(t, "secret", "show", "db")
+	cliHas(t, capiOK(t, "infra", "secret", "create", "db", "--data", "password=s3cret", "--data", "user=app"), "secret/db created")
+	sec := capiOK(t, "infra", "secret", "show", "db")
 	cliHas(t, sec, "secret/db", "password")
 	cliLacks(t, sec, "s3cret")
-	cliHas(t, capiOK(t, "secret", "list"), "NAME", "db")
-	cliHas(t, capiOK(t, "secret", "list", "-o", "json"), `"name": "db"`)
-	cliHas(t, capiOK(t, "secret", "list", "-o", "yaml"), "kind: secret", "name: db")
-	cliHas(t, capiOK(t, "secret", "edit", "db", "--data", "password=other"), "secret/db")
-	cliHas(t, capiOK(t, "config", "create", "site", "--data", "greeting=hi", "--label", "team=web", "--project", "General"), "config/site created")
-	cliHas(t, capiOK(t, "config", "show", "site", "-o", "yaml"), "greeting: hi", "team: web")
-	cliHas(t, capiOK(t, "config", "show", "site", "-o", "json"), `"greeting": "hi"`)
-	cliHas(t, capiOK(t, "config", "list", "--project", "General"), "site", "General")
+	cliHas(t, capiOK(t, "infra", "secret", "list"), "NAME", "db")
+	cliHas(t, capiOK(t, "infra", "secret", "list", "-o", "json"), `"name": "db"`)
+	cliHas(t, capiOK(t, "infra", "secret", "list", "-o", "yaml"), "kind: secret", "name: db")
+	cliHas(t, capiOK(t, "infra", "secret", "edit", "db", "--data", "password=other"), "secret/db")
+	cliHas(t, capiOK(t, "infra", "config", "create", "site", "--data", "greeting=hi", "--label", "team=web", "--project", "General"), "config/site created")
+	cliHas(t, capiOK(t, "infra", "config", "show", "site", "-o", "yaml"), "greeting: hi", "team: web")
+	cliHas(t, capiOK(t, "infra", "config", "show", "site", "-o", "json"), `"greeting": "hi"`)
+	cliHas(t, capiOK(t, "infra", "config", "list", "--project", "General"), "site", "General")
 	// --set, a dry run, labels added and removed, and what changed.
-	cliHas(t, capiOK(t, "config", "edit", "site", "--set", "data.greeting=hello", "--dry-run"), "config/site would be updated", "data.greeting")
-	cliHas(t, capiOK(t, "config", "show", "site", "-o", "yaml"), "greeting: hi")
-	cliHas(t, capiOK(t, "config", "edit", "site", "--set", "data.greeting=hello", "--label", "tier=front", "--label", "team-"), "config/site updated", "data.greeting")
-	got := capiOK(t, "config", "show", "site", "-o", "yaml")
+	cliHas(t, capiOK(t, "infra", "config", "edit", "site", "--set", "data.greeting=hello", "--dry-run"), "config/site would be updated", "data.greeting")
+	cliHas(t, capiOK(t, "infra", "config", "show", "site", "-o", "yaml"), "greeting: hi")
+	cliHas(t, capiOK(t, "infra", "config", "edit", "site", "--set", "data.greeting=hello", "--label", "tier=front", "--label", "team-"), "config/site updated", "data.greeting")
+	got := capiOK(t, "infra", "config", "show", "site", "-o", "yaml")
 	cliHas(t, got, "greeting: hello", "tier: front")
 	cliLacks(t, got, "team: web")
-	cliHas(t, capiOK(t, "config", "edit", "site", "--set", "data.greeting=hello", "-o", "json"), `"action": "unchanged"`)
-	capiFails(t, "write KEY=value", "config", "edit", "site", "--label", "nope")
-	capiFails(t, "KEY=value", "config", "create", "bad", "--data", "novalue")
-	capiFails(t, "", "config", "edit", "site", "--set", "nodots")
+	cliHas(t, capiOK(t, "infra", "config", "edit", "site", "--set", "data.greeting=hello", "-o", "json"), `"action": "unchanged"`)
+	capiFails(t, "write KEY=value", "infra", "config", "edit", "site", "--label", "nope")
+	capiFails(t, "KEY=value", "infra", "config", "create", "bad", "--data", "novalue")
+	capiFails(t, "", "infra", "config", "edit", "site", "--set", "nodots")
 
 	// Volumes: an int flag, and the actions with their flags.
-	cliHas(t, capiOK(t, "volume", "create", "assets", "--size-mb", "64"), "volume/assets created")
-	capiFails(t, "whole number", "volume", "create", "bad", "--size-mb", "lots")
-	cliHas(t, capiOK(t, "volume", "show", "assets"), "volume/assets", "sizeMb: 64")
-	cliHas(t, capiOK(t, "volume", "write", "assets", "--path", "notes.txt", "--content", "hello", "--dry-run"), "")
-	capiOK(t, "volume", "write", "assets", "--path", "notes.txt", "--content", "hello")
-	if out := capiOK(t, "volume", "read", "assets", "--path", "notes.txt"); out != "hello" {
+	cliHas(t, capiOK(t, "infra", "volume", "create", "assets", "--size-mb", "64"), "volume/assets created")
+	capiFails(t, "whole number", "infra", "volume", "create", "bad", "--size-mb", "lots")
+	cliHas(t, capiOK(t, "infra", "volume", "show", "assets"), "volume/assets", "sizeMb: 64")
+	cliHas(t, capiOK(t, "infra", "volume", "write", "assets", "--path", "notes.txt", "--content", "hello", "--dry-run"), "")
+	capiOK(t, "infra", "volume", "write", "assets", "--path", "notes.txt", "--content", "hello")
+	if out := capiOK(t, "infra", "volume", "read", "assets", "--path", "notes.txt"); out != "hello" {
 		t.Fatalf("read: %q", out)
 	}
-	cliHas(t, capiOK(t, "volume", "files", "assets"), "notes.txt")
-	cliHas(t, capiOK(t, "volume", "files", "assets", "-o", "json"), `"notes.txt"`)
-	capiOK(t, "volume", "remove", "assets", "--path", "notes.txt")
-	capiFails(t, "", "volume", "read", "assets", "--path", "notes.txt")
-	capiFails(t, "", "volume", "remove", "assets", "--path", "x", "--recursive=maybe")
+	cliHas(t, capiOK(t, "infra", "volume", "files", "assets"), "notes.txt")
+	cliHas(t, capiOK(t, "infra", "volume", "files", "assets", "-o", "json"), `"notes.txt"`)
+	capiOK(t, "infra", "volume", "remove", "assets", "--path", "notes.txt")
+	capiFails(t, "", "infra", "volume", "read", "assets", "--path", "notes.txt")
+	capiFails(t, "", "infra", "volume", "remove", "assets", "--path", "x", "--recursive=maybe")
 
 	// Routes: an object flag (JSON), a bool flag, an enum, and check.
 	capiOK(t, "apply", "-f", cliWrite(t, dir, "app.yaml", "app: Shop\nslug: shop\npages:\n  - title: Home\n    blocks: []\n"))
-	cliHas(t, capiOK(t, "route", "create", "shop", "--host", "shop.example.com", "--to", `{"app": "shop"}`, "--strip-path", "--tls", "off"), "route/shop created")
-	capiFails(t, "JSON", "route", "create", "bad", "--to", "{nope")
-	capiFails(t, "use one of", "route", "create", "bad", "--to", `{"app": "shop"}`, "--tls", "sometimes")
-	capiFails(t, "true or false", "route", "create", "bad", "--to", `{"app": "shop"}`, "--strip-path=perhaps")
-	cliHas(t, capiOK(t, "route", "check", "shop", "--path", "/x"), "GET http://shop.example.com/x", "serves the app shop", "HTTP 200")
-	cliHas(t, capiOK(t, "route", "check", "shop", "-o", "json"), `"status": 200`)
-	cliHas(t, capiOK(t, "route", "events", "shop"), "")
-	cliHas(t, capiOK(t, "route", "list"), "shop")
-	cliHas(t, capiOK(t, "route", "show", "shop"), "route/shop", "host: shop.example.com")
+	cliHas(t, capiOK(t, "infra", "route", "create", "shop", "--host", "shop.example.com", "--to", `{"app": "shop"}`, "--strip-path", "--tls", "off"), "route/shop created")
+	capiFails(t, "JSON", "infra", "route", "create", "bad", "--to", "{nope")
+	capiFails(t, "use one of", "infra", "route", "create", "bad", "--to", `{"app": "shop"}`, "--tls", "sometimes")
+	capiFails(t, "true or false", "infra", "route", "create", "bad", "--to", `{"app": "shop"}`, "--strip-path=perhaps")
+	cliHas(t, capiOK(t, "infra", "route", "check", "shop", "--path", "/x"), "GET http://shop.example.com/x", "serves the app shop", "HTTP 200")
+	cliHas(t, capiOK(t, "infra", "route", "check", "shop", "-o", "json"), `"status": 200`)
+	cliHas(t, capiOK(t, "infra", "route", "events", "shop"), "")
+	cliHas(t, capiOK(t, "infra", "route", "list"), "shop")
+	cliHas(t, capiOK(t, "infra", "route", "show", "shop"), "route/shop", "host: shop.example.com")
 
 	// -f merges a file with the flags; - reads standard input.
 	file := cliWrite(t, dir, "route.yaml", "kind: route\nname: ignored\nhost: a.example.com\npath: /a\nto:\n  app: shop\nlabels:\n  from: file\n")
-	cliHas(t, capiOK(t, "route", "create", "fromfile", "-f", file, "--path", "/b", "--project", "General", "--label", "from=flag"), "route/fromfile created")
-	got = capiOK(t, "route", "show", "fromfile", "-o", "yaml")
+	cliHas(t, capiOK(t, "infra", "route", "create", "fromfile", "-f", file, "--path", "/b", "--project", "General", "--label", "from=flag"), "route/fromfile created")
+	got = capiOK(t, "infra", "route", "show", "fromfile", "-o", "yaml")
 	cliHas(t, got, "host: a.example.com", "path: /b", "from: flag")
-	out, err := capiCLI(t, "kind: route\npath: /c\n", "route", "edit", "fromfile", "-f", "-")
+	out, err := capiCLI(t, "kind: route\npath: /c\n", "infra", "route", "edit", "fromfile", "-f", "-")
 	if err != nil {
 		t.Fatalf("edit -f -: %v\n%s", err, out)
 	}
 	cliHas(t, out, "route/fromfile updated", "path")
-	cliHas(t, capiOK(t, "route", "show", "fromfile", "-o", "yaml"), "path: /c", "host: a.example.com")
-	capiFails(t, "no such file", "route", "edit", "fromfile", "-f", filepath.Join(dir, "missing.yaml"))
-	capiFails(t, "one resource", "route", "edit", "fromfile", "-f", cliWrite(t, dir, "two.yaml", "kind: route\npath: /a\n---\nkind: route\npath: /b\n"))
-	capiFails(t, "", "route", "edit", "fromfile", "-f", cliWrite(t, dir, "bad.yaml", "[1, 2"))
+	cliHas(t, capiOK(t, "infra", "route", "show", "fromfile", "-o", "yaml"), "path: /c", "host: a.example.com")
+	capiFails(t, "no such file", "infra", "route", "edit", "fromfile", "-f", filepath.Join(dir, "missing.yaml"))
+	capiFails(t, "one resource", "infra", "route", "edit", "fromfile", "-f", cliWrite(t, dir, "two.yaml", "kind: route\npath: /a\n---\nkind: route\npath: /b\n"))
+	capiFails(t, "", "infra", "route", "edit", "fromfile", "-f", cliWrite(t, dir, "bad.yaml", "[1, 2"))
 	// An edit with nothing to change, and no terminal to open an editor in.
-	capiFails(t, "say what to change", "route", "edit", "fromfile")
+	capiFails(t, "say what to change", "infra", "route", "edit", "fromfile")
 
 	// Deleting asks first; -y, --dry-run and -o.
-	capiFails(t, "--yes", "route", "delete", "fromfile")
-	cliHas(t, capiOK(t, "route", "delete", "fromfile", "--dry-run"), "route/fromfile would be deleted")
-	cliHas(t, capiOK(t, "route", "delete", "fromfile", "-y", "-o", "yaml"), "action: deleted")
-	capiFails(t, "not found", "route", "show", "fromfile")
-	capiFails(t, "", "route", "delete", "fromfile", "-y")
-	capiFails(t, "", "route", "create", "x", "--to", `{"app": "nope"}`)
+	capiFails(t, "--yes", "infra", "route", "delete", "fromfile")
+	cliHas(t, capiOK(t, "infra", "route", "delete", "fromfile", "--dry-run"), "route/fromfile would be deleted")
+	cliHas(t, capiOK(t, "infra", "route", "delete", "fromfile", "-y", "-o", "yaml"), "action: deleted")
+	capiFails(t, "not found", "infra", "route", "show", "fromfile")
+	capiFails(t, "", "infra", "route", "delete", "fromfile", "-y")
+	capiFails(t, "", "infra", "route", "create", "x", "--to", `{"app": "nope"}`)
 
 	// Networks have no fields.
-	cliHas(t, capiOK(t, "network", "list"), "NAME")
-	capiFails(t, "", "network", "list", "--project", "no-such-project")
+	cliHas(t, capiOK(t, "infra", "network", "list"), "NAME")
+	capiFails(t, "", "infra", "network", "list", "--project", "no-such-project")
 
 	// Builds: strings, map and object flags.
-	cliHas(t, capiOK(t, "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--context", `{"volume": "assets"}`), "build/api created")
-	cliHas(t, capiOK(t, "build", "show", "api", "-o", "yaml"), "dockerfile:", "V: \"1\"")
-	cliHas(t, capiOK(t, "build", "logs", "api"), "")
+	cliHas(t, capiOK(t, "infra", "build", "create", "api", "--dockerfile", "FROM scratch\n", "--args", "V=1", "--context", `{"volume": "assets"}`), "build/api created")
+	cliHas(t, capiOK(t, "infra", "build", "show", "api", "-o", "yaml"), "dockerfile:", "V: \"1\"")
+	cliHas(t, capiOK(t, "infra", "build", "logs", "api"), "")
 }
 
 // Every kind lists in the three formats, and an unknown name is an error.
 func TestResourceCLIListShowEveryKind(t *testing.T) {
 	cliInfraServer(t, true)
-	capiOK(t, "volume", "create", "data")
-	capiOK(t, "network", "create", "backend")
-	capiOK(t, "secret", "create", "s", "--data", "k=v")
-	capiOK(t, "config", "create", "c", "--data", "k=v")
+	capiOK(t, "infra", "volume", "create", "data")
+	capiOK(t, "infra", "network", "create", "backend")
+	capiOK(t, "infra", "secret", "create", "s", "--data", "k=v")
+	capiOK(t, "infra", "config", "create", "c", "--data", "k=v")
 	for _, kind := range []string{"pod", "deployment", "service", "route", "job", "volume", "secret", "config", "network", "image", "build"} {
-		capiOK(t, kind, "list")
-		capiOK(t, kind, "list", "-o", "json")
-		capiOK(t, kind, "list", "-o", "yaml")
-		capiFails(t, "", kind, "show", "no-such-thing")
+		capiOK(t, "infra", kind, "list")
+		capiOK(t, "infra", kind, "list", "-o", "json")
+		capiOK(t, "infra", kind, "list", "-o", "yaml")
+		capiFails(t, "", "infra", kind, "show", "no-such-thing")
 	}
-	cliHas(t, capiOK(t, "network", "show", "backend"), "network/backend")
-	cliHas(t, capiOK(t, "image", "list"), "test/app:1")
-	cliHas(t, capiOK(t, "image", "show", "test/app:1"), "image/test/app:1")
-	cliHas(t, capiOK(t, "image", "tag", "test/app:1", "--as", "mine:stable"), "")
-	cliHas(t, capiOK(t, "image", "list"), "mine:stable")
-	capiFails(t, "", "image", "tag", "test/app:1")
-	cliHas(t, capiOK(t, "image", "prune", "--dry-run"), "")
-	capiOK(t, "network", "delete", "backend", "-y")
+	cliHas(t, capiOK(t, "infra", "network", "show", "backend"), "network/backend")
+	cliHas(t, capiOK(t, "infra", "image", "list"), "test/app:1")
+	cliHas(t, capiOK(t, "infra", "image", "show", "test/app:1"), "image/test/app:1")
+	cliHas(t, capiOK(t, "infra", "image", "tag", "test/app:1", "--as", "mine:stable"), "")
+	cliHas(t, capiOK(t, "infra", "image", "list"), "mine:stable")
+	capiFails(t, "", "infra", "image", "tag", "test/app:1")
+	cliHas(t, capiOK(t, "infra", "image", "prune", "--dry-run"), "")
+	capiOK(t, "infra", "network", "delete", "backend", "-y")
 }
 
 // Deployments, pods, services and jobs on the built-in engine: logs,
@@ -324,71 +324,71 @@ func TestResourceCLIListShowEveryKind(t *testing.T) {
 func TestResourceCLIWorkloads(t *testing.T) {
 	cliInfraServer(t, true)
 	dir := t.TempDir()
-	capiOK(t, "secret", "create", "db", "--data", "password=s3cret")
-	capiOK(t, "config", "create", "site", "--data", "greeting=hi")
+	capiOK(t, "infra", "secret", "create", "db", "--data", "password=s3cret")
+	capiOK(t, "infra", "config", "create", "site", "--data", "greeting=hi")
 
 	// Typed flags of every kind: strings, map with secret: and config:
 	// references, int, number, bool and object.
-	created := capiOK(t, "deployment", "create", "web", "--image", "test/app:1", "--command", "/bin/app,serve-all,8080",
+	created := capiOK(t, "infra", "deployment", "create", "web", "--image", "test/app:1", "--command", "/bin/app,serve-all,8080",
 		"--ports", "8080", "--env", "PASSWORD=secret:db/password", "--env", "GREETING=config:site/greeting", "--env", "PLAIN=x",
 		"--replicas", "1", "--cpus", "0.5", "--memory-mb", "128", "--auto-rollback", "--files", `[{"path": "/etc/hello", "content": "hi"}]`,
 		"--label", "app=web")
 	cliHas(t, created, "deployment/web created")
-	shown := capiOK(t, "deployment", "show", "web", "-o", "yaml")
+	shown := capiOK(t, "infra", "deployment", "show", "web", "-o", "yaml")
 	cliHas(t, shown, "secret: db", "config: site", "cpus: 0.5", "app: web", "replicas: 1")
 	cliLacks(t, shown, "s3cret")
-	capiFails(t, "not a number", "deployment", "edit", "web", "--cpus", "half")
+	capiFails(t, "not a number", "infra", "deployment", "edit", "web", "--cpus", "half")
 
 	cliWait(t, "a ready pod", 60*time.Second, func() bool {
-		out, _ := capiCLI(t, "", "deployment", "list")
+		out, _ := capiCLI(t, "", "infra", "deployment", "list")
 		return strings.Contains(out, "1/1")
 	})
-	cliHas(t, capiOK(t, "deployment", "list"), "web", "1/1 ready")
-	cliHas(t, capiOK(t, "deployment", "show", "web"), "deployment/web", "State:", "Changed:")
-	pods := capiOK(t, "pod", "list", "-o", "json")
+	cliHas(t, capiOK(t, "infra", "deployment", "list"), "web", "1/1 ready")
+	cliHas(t, capiOK(t, "infra", "deployment", "show", "web"), "deployment/web", "State:", "Changed:")
+	pods := capiOK(t, "infra", "pod", "list", "-o", "json")
 	cliHas(t, pods, "web-")
-	cliHas(t, capiOK(t, "pod", "list"), "web-")
+	cliHas(t, capiOK(t, "infra", "pod", "list"), "web-")
 	var pod string
-	for _, l := range strings.Split(capiOK(t, "pod", "list"), "\n") {
+	for _, l := range strings.Split(capiOK(t, "infra", "pod", "list"), "\n") {
 		if f := strings.Fields(l); len(f) > 0 && strings.HasPrefix(f[0], "web-") {
 			pod = f[0]
 		}
 	}
-	cliHas(t, capiOK(t, "pod", "show", pod), "Owner:    deployment/web")
-	cliHas(t, capiOK(t, "service", "show", "web"), "service/web")
+	cliHas(t, capiOK(t, "infra", "pod", "show", pod), "Owner:    deployment/web")
+	cliHas(t, capiOK(t, "infra", "service", "show", "web"), "service/web")
 
 	// Logs, once and followed until cancelled.
 	cliWait(t, "the log", 20*time.Second, func() bool {
-		out, _ := capiCLI(t, "", "deployment", "logs", "web", "--tail", "10", "--pod", pod)
+		out, _ := capiCLI(t, "", "infra", "deployment", "logs", "web", "--tail", "10", "--pod", pod)
 		return strings.Contains(out, "listening")
 	})
-	cliHas(t, capiOK(t, "pod", "logs", pod), "listening")
+	cliHas(t, capiOK(t, "infra", "pod", "logs", pod), "listening")
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(1500*time.Millisecond, cancel)
-	out, err := cliRunCtx(t, ctx, "deployment", "logs", "web", "-f")
+	out, err := cliRunCtx(t, ctx, "infra", "deployment", "logs", "web", "-f")
 	if err != nil || !strings.Contains(out, "listening") {
 		t.Fatalf("logs -f: %v\n%s", err, out)
 	}
-	capiFails(t, "", "deployment", "logs", "nope")
+	capiFails(t, "", "infra", "deployment", "logs", "nope")
 
 	// exec prints what the command writes; a zero exit code returns.
-	cliHas(t, capiOK(t, "deployment", "exec", "web", "--", "/bin/app", "echo", "a", "b"), "out: a b", "err line")
-	out, err = capiCLI(t, "piped", "deployment", "exec", "web", "--pod", pod, "-e", "A=1", "-w", "/", "--", "/bin/app", "echo", "x")
+	cliHas(t, capiOK(t, "infra", "deployment", "exec", "web", "--", "/bin/app", "echo", "a", "b"), "out: a b", "err line")
+	out, err = capiCLI(t, "piped", "infra", "deployment", "exec", "web", "--pod", pod, "-e", "A=1", "-w", "/", "--", "/bin/app", "echo", "x")
 	if err != nil || !strings.Contains(out, "out: x") {
 		t.Fatalf("exec with stdin: %v\n%s", err, out)
 	}
-	capiFails(t, "", "deployment", "exec", "nope", "--", "/bin/app", "echo")
-	capiFails(t, "", "deployment", "exec", "web", "--pod", "nope", "--", "/bin/app", "echo")
+	capiFails(t, "", "infra", "deployment", "exec", "nope", "--", "/bin/app", "echo")
+	capiFails(t, "", "infra", "deployment", "exec", "web", "--pod", "nope", "--", "/bin/app", "echo")
 	// With -t, and the shell: a terminal over a WebSocket.
-	out, err = capiCLI(t, "", "deployment", "exec", "-t", "web", "--", "/bin/app", "echo", "tty")
+	out, err = capiCLI(t, "", "infra", "deployment", "exec", "-t", "web", "--", "/bin/app", "echo", "tty")
 	if err != nil || !strings.Contains(out, "out: tty") {
 		t.Fatalf("exec -t: %v\n%s", err, out)
 	}
-	out, err = capiCLI(t, "", "deployment", "shell", "web", "--pod", pod, "--", "/bin/app", "echo", "shell")
+	out, err = capiCLI(t, "", "infra", "deployment", "shell", "web", "--pod", pod, "--", "/bin/app", "echo", "shell")
 	if err != nil || !strings.Contains(out, "out: shell") {
 		t.Fatalf("shell: %v\n%s", err, out)
 	}
-	capiFails(t, "", "deployment", "shell", "nope")
+	capiFails(t, "", "infra", "deployment", "shell", "nope")
 
 	// port-forward until cancelled; each connection reaches the pod.
 	port := cliFreePort(t)
@@ -397,7 +397,7 @@ func TestResourceCLIWorkloads(t *testing.T) {
 	var pfOut string
 	go func() {
 		var err error
-		pfOut, err = cliRunCtx(t, ctx, "deployment", "port-forward", "web", strconv.Itoa(port)+":8080")
+		pfOut, err = cliRunCtx(t, ctx, "infra", "deployment", "port-forward", "web", strconv.Itoa(port)+":8080")
 		done <- err
 	}()
 	var line string
@@ -416,15 +416,15 @@ func TestResourceCLIWorkloads(t *testing.T) {
 		t.Fatalf("port-forward: %v\n%s", err, pfOut)
 	}
 	cliHas(t, pfOut, "Forwarding 127.0.0.1:"+strconv.Itoa(port))
-	capiFails(t, "write PORT or LOCAL:PORT", "deployment", "port-forward", "web", "http")
-	capiFails(t, "write PORT or LOCAL:PORT", "deployment", "port-forward", "web", "70000")
-	capiFails(t, "", "deployment", "port-forward", "web", "1:8080", "--address", "256.0.0.1")
+	capiFails(t, "write PORT or LOCAL:PORT", "infra", "deployment", "port-forward", "web", "http")
+	capiFails(t, "write PORT or LOCAL:PORT", "infra", "deployment", "port-forward", "web", "70000")
+	capiFails(t, "", "infra", "deployment", "port-forward", "web", "1:8080", "--address", "256.0.0.1")
 	// A tunnel the server refuses is told on each connection.
 	port = cliFreePort(t)
 	ctx, cancel = context.WithCancel(context.Background())
 	go func() {
 		var err error
-		pfOut, err = cliRunCtx(t, ctx, "service", "port-forward", "nope", strconv.Itoa(port))
+		pfOut, err = cliRunCtx(t, ctx, "infra", "service", "port-forward", "nope", strconv.Itoa(port))
 		done <- err
 	}()
 	cliWait(t, "a refused tunnel", 20*time.Second, func() bool {
@@ -446,29 +446,29 @@ func TestResourceCLIWorkloads(t *testing.T) {
 
 	// cp needs sh, tar and base64 in the pod: this image has none.
 	local := cliWrite(t, dir, "in.txt", "hi")
-	capiFails(t, "", "deployment", "cp", local, "web:/tmp/in")
-	capiFails(t, "", "deployment", "cp", "web:/etc/hello", filepath.Join(dir, "out"), "--pod", pod)
-	capiFails(t, "", "pod", "cp", pod+":hello", dir)
-	capiFails(t, "one side is NAME:PATH", "deployment", "cp", local, dir)
-	capiFails(t, "", "deployment", "cp", filepath.Join(dir, "missing"), "web:/tmp")
+	capiFails(t, "", "infra", "deployment", "cp", local, "web:/tmp/in")
+	capiFails(t, "", "infra", "deployment", "cp", "web:/etc/hello", filepath.Join(dir, "out"), "--pod", pod)
+	capiFails(t, "", "infra", "pod", "cp", pod+":hello", dir)
+	capiFails(t, "one side is NAME:PATH", "infra", "deployment", "cp", local, dir)
+	capiFails(t, "", "infra", "deployment", "cp", filepath.Join(dir, "missing"), "web:/tmp")
 	big := filepath.Join(dir, "big")
 	if err := os.WriteFile(big, make([]byte, 17<<20), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	capiFails(t, "at most 16 MB", "deployment", "cp", big, "web:/tmp")
+	capiFails(t, "at most 16 MB", "infra", "deployment", "cp", big, "web:/tmp")
 
 	// Actions: call actions answer YAML, JSON or their message.
-	cliHas(t, capiOK(t, "deployment", "revisions", "web"), "")
-	cliHas(t, capiOK(t, "deployment", "events", "web", "-o", "json"), "")
-	capiFails(t, "", "deployment", "request", "web", "--port", "8080", "--path", "/") // the app does not speak HTTP
-	cliHas(t, capiOK(t, "deployment", "restart", "web", "--dry-run"), "")
-	capiFails(t, "whole number", "deployment", "rollback", "web", "--revision", "x")
+	cliHas(t, capiOK(t, "infra", "deployment", "revisions", "web"), "")
+	cliHas(t, capiOK(t, "infra", "deployment", "events", "web", "-o", "json"), "")
+	capiFails(t, "", "infra", "deployment", "request", "web", "--port", "8080", "--path", "/") // the app does not speak HTTP
+	cliHas(t, capiOK(t, "infra", "deployment", "restart", "web", "--dry-run"), "")
+	capiFails(t, "whole number", "infra", "deployment", "rollback", "web", "--revision", "x")
 
 	// Editing keeps the other fields; edit without a change and without a
 	// terminal is refused.
-	cliHas(t, capiOK(t, "deployment", "edit", "web", "--env", "PLAIN=y", "--stopped=false"), "deployment/web updated", "env")
-	cliHas(t, capiOK(t, "deployment", "show", "web", "-o", "yaml"), "PLAIN: \"y\"", "secret: db", "image: test/app:1")
-	capiFails(t, "say what to change", "deployment", "edit", "web")
+	cliHas(t, capiOK(t, "infra", "deployment", "edit", "web", "--env", "PLAIN=y", "--stopped=false"), "deployment/web updated", "env")
+	cliHas(t, capiOK(t, "infra", "deployment", "show", "web", "-o", "yaml"), "PLAIN: \"y\"", "secret: db", "image: test/app:1")
+	capiFails(t, "say what to change", "infra", "deployment", "edit", "web")
 
 	// Files: diff, apply twice (unchanged the second time) and export.
 	kinds := cliWrite(t, dir, "infra.yaml", `kind: volume
@@ -500,18 +500,18 @@ command: [/bin/app, echo, from-job]
 	cliHas(t, capiOK(t, "export", "--kind", "job"), "name: hello")
 
 	// Jobs: run, runs, logs with their flags, and stop.
-	cliHas(t, capiOK(t, "job", "run", "hello"), "")
+	cliHas(t, capiOK(t, "infra", "job", "run", "hello"), "")
 	cliWait(t, "the job's run", 30*time.Second, func() bool {
-		out, _ := capiCLI(t, "", "job", "logs", "hello")
+		out, _ := capiCLI(t, "", "infra", "job", "logs", "hello")
 		return strings.Contains(out, "out: from-job")
 	})
-	runs := capiOK(t, "job", "runs", "hello", "-o", "json")
+	runs := capiOK(t, "infra", "job", "runs", "hello", "-o", "json")
 	cliHas(t, runs, `"status"`)
-	cliHas(t, capiOK(t, "job", "runs", "hello"), "status")
-	cliHas(t, capiOK(t, "job", "logs", "hello", "--tail", "5"), "from-job")
-	capiFails(t, "not found", "job", "stop", "hello", "--run", "nope")
-	cliHas(t, capiOK(t, "job", "show", "hello"), "job/hello", "last")
-	capiFails(t, "", "job", "run", "nope")
+	cliHas(t, capiOK(t, "infra", "job", "runs", "hello"), "status")
+	cliHas(t, capiOK(t, "infra", "job", "logs", "hello", "--tail", "5"), "from-job")
+	capiFails(t, "not found", "infra", "job", "stop", "hello", "--run", "nope")
+	cliHas(t, capiOK(t, "infra", "job", "show", "hello"), "job/hello", "last")
+	capiFails(t, "", "infra", "job", "run", "nope")
 
 	// capi infra still has containers, events and top.
 	cliHas(t, capiOK(t, "infra", "containers"), "web-")
@@ -521,37 +521,37 @@ command: [/bin/app, echo, from-job]
 	}
 
 	// A pod by itself, then everything deleted.
-	cliHas(t, capiOK(t, "pod", "create", "solo", "--image", "test/app:1", "--restart", "never", "--command", "/bin/app", "--command", "echo,solo"), "pod/solo created")
-	capiOK(t, "pod", "stop", "solo")
-	capiOK(t, "deployment", "delete", "web", "-y")
-	capiOK(t, "pod", "delete", "solo", "-y")
-	capiOK(t, "job", "delete", "hello", "-y")
+	cliHas(t, capiOK(t, "infra", "pod", "create", "solo", "--image", "test/app:1", "--restart", "never", "--command", "/bin/app", "--command", "echo,solo"), "pod/solo created")
+	capiOK(t, "infra", "pod", "stop", "solo")
+	capiOK(t, "infra", "deployment", "delete", "web", "-y")
+	capiOK(t, "infra", "pod", "delete", "solo", "-y")
+	capiOK(t, "infra", "job", "delete", "hello", "-y")
 }
 
 // edit with no change opens $EDITOR in a terminal; delete asks for the name.
 func TestResourceCLIEditorAndConfirm(t *testing.T) {
 	cliInfraServer(t, false)
 	dir := t.TempDir()
-	capiOK(t, "config", "create", "site", "--data", "greeting=hi", "--label", "team=web")
+	capiOK(t, "infra", "config", "create", "site", "--data", "greeting=hi", "--label", "team=web")
 	t.Setenv("VISUAL", "")
 
 	// The editor changes a value: it is saved.
 	t.Setenv("EDITOR", cliEditor(t, dir, "ed1", `sed -i 's/greeting: hi/greeting: changed/' "$1"`))
-	out, err := cliTTY(t, "", "config", "edit", "site")
+	out, err := cliTTY(t, "", "infra", "config", "edit", "site")
 	if err != nil {
 		t.Fatalf("edit in the editor: %v\n%s", err, out)
 	}
 	cliHas(t, out, "config/site updated")
-	cliHas(t, capiOK(t, "config", "show", "site", "-o", "yaml"), "greeting: changed")
+	cliHas(t, capiOK(t, "infra", "config", "show", "site", "-o", "yaml"), "greeting: changed")
 
 	// $VISUAL comes first; a field taken out of the file is removed.
-	capiOK(t, "volume", "create", "v", "--size-mb", "5")
+	capiOK(t, "infra", "volume", "create", "v", "--size-mb", "5")
 	t.Setenv("VISUAL", cliEditor(t, dir, "vis", `sed -i '/sizeMb/d' "$1"`))
-	out, err = cliTTY(t, "", "volume", "edit", "v")
+	out, err = cliTTY(t, "", "infra", "volume", "edit", "v")
 	if err != nil {
 		t.Fatalf("edit with VISUAL: %v\n%s", err, out)
 	}
-	cliLacks(t, capiOK(t, "volume", "show", "v", "-o", "yaml"), "sizeMb: 5")
+	cliLacks(t, capiOK(t, "infra", "volume", "show", "v", "-o", "yaml"), "sizeMb: 5")
 	t.Setenv("VISUAL", "")
 
 	// Without either, vi (here a stand-in on the PATH).
@@ -559,10 +559,10 @@ func TestResourceCLIEditorAndConfirm(t *testing.T) {
 	cliEditor(t, bin, "vi", `sed -i 's/greeting: changed/greeting: from-vi/' "$1"`)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("EDITOR", "")
-	if out, err := cliTTY(t, "", "config", "edit", "site"); err != nil {
+	if out, err := cliTTY(t, "", "infra", "config", "edit", "site"); err != nil {
 		t.Fatalf("edit with vi: %v\n%s", err, out)
 	}
-	cliHas(t, capiOK(t, "config", "show", "site", "-o", "yaml"), "greeting: from-vi")
+	cliHas(t, capiOK(t, "infra", "config", "show", "site", "-o", "yaml"), "greeting: from-vi")
 
 	// What goes wrong in the editor is told.
 	for _, c := range []struct{ body, want string }{
@@ -572,24 +572,24 @@ func TestResourceCLIEditorAndConfirm(t *testing.T) {
 		{`rm "$1"`, "no such file"},
 	} {
 		t.Setenv("EDITOR", cliEditor(t, dir, "bad", c.body))
-		if out, err := cliTTY(t, "", "config", "edit", "site"); err == nil || !strings.Contains(err.Error(), c.want) {
+		if out, err := cliTTY(t, "", "infra", "config", "edit", "site"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("editor %q: want %q, got %v\n%s", c.body, c.want, err, out)
 		}
 	}
 	t.Setenv("TMPDIR", filepath.Join(dir, "no-such-dir"))
-	if _, err := cliTTY(t, "", "config", "edit", "site"); err == nil {
+	if _, err := cliTTY(t, "", "infra", "config", "edit", "site"); err == nil {
 		t.Fatal("an editor without a temporary folder")
 	}
 	t.Setenv("TMPDIR", "")
-	if _, err := cliTTY(t, "", "config", "edit", "nope"); err == nil {
+	if _, err := cliTTY(t, "", "infra", "config", "edit", "nope"); err == nil {
 		t.Fatal("editing a missing config opened an editor")
 	}
 
 	// delete in a terminal asks for the name.
-	if out, err := cliTTY(t, "wrong\n", "config", "delete", "site"); err == nil || !strings.Contains(err.Error(), "nothing was deleted") {
+	if out, err := cliTTY(t, "wrong\n", "infra", "config", "delete", "site"); err == nil || !strings.Contains(err.Error(), "nothing was deleted") {
 		t.Fatalf("wrong name: %v\n%s", err, out)
 	}
-	out, err = cliTTY(t, "site\n", "config", "delete", "site")
+	out, err = cliTTY(t, "site\n", "infra", "config", "delete", "site")
 	if err != nil {
 		t.Fatalf("confirmed delete: %v\n%s", err, out)
 	}

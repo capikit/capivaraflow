@@ -54,16 +54,13 @@ func TestMentionedCommandsExist(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(b), "\n") {
-			if strings.Contains(strings.ToLower(line), "older") {
-				continue // the older forms, named on purpose
-			}
 			for _, m := range capiRe.FindAllStringSubmatch(line, -1) {
 				words := strings.Fields(m[1])
 				if notCommands[words[0]] || regexp.MustCompile(`^v[0-9]`).MatchString(words[0]) {
 					continue
 				}
 				seen++
-				if problem := checkPath(root, words, line); problem != "" {
+				if problem := checkPath(root, words); problem != "" {
 					t.Errorf("%s:%d: capi %s: %s", f, i+1, strings.Join(words, " "), problem)
 				}
 			}
@@ -75,7 +72,7 @@ func TestMentionedCommandsExist(t *testing.T) {
 }
 
 // checkPath follows words down the command tree.
-func checkPath(root *cobra.Command, words []string, line string) string {
+func checkPath(root *cobra.Command, words []string) string {
 	c := root
 	for i, w := range words {
 		next := child(c, w)
@@ -86,10 +83,7 @@ func checkPath(root *cobra.Command, words []string, line string) string {
 			return ""
 		}
 		if next.Hidden {
-			if to := movedHint(next); !strings.Contains(line, to) {
-				return "an older form: say " + to
-			}
-			return "" // an older form next to what replaced it
+			return "a hidden command"
 		}
 		c = next
 	}
@@ -103,13 +97,4 @@ func child(c *cobra.Command, w string) *cobra.Command {
 		}
 	}
 	return nil
-}
-
-func movedHint(c *cobra.Command) string {
-	for p := c; p != nil; p = p.Parent() {
-		if to := p.Annotations["capivaraflow/moved"]; to != "" {
-			return to
-		}
-	}
-	return "the current command"
 }

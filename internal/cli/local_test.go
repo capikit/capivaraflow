@@ -21,13 +21,10 @@ func TestCommandSections(t *testing.T) {
 			t.Errorf("capi %s: found %q rest %v hidden %v err %v", path, c.CommandPath(), rest, c != nil && c.Hidden, err)
 		}
 	}
-	for path, to := range map[string]string{
-		"workflows": "capi workflow", "pod": "capi infra pod", "tables": "capi data table", "update": "capi admin update",
-		"server": "capi local", "server start": "capi local run", "server update": "capi local recover", "install": "capi local install",
-	} {
-		c, _, err := root.Find(strings.Fields(path))
-		if err != nil || movedHint(c) != to {
-			t.Errorf("capi %s: moved to %q, want %q (%v)", path, movedHint(c), to, err)
+	// The older top-level forms are gone.
+	for _, path := range []string{"server", "install", "workflows", "pod", "update", "ctl", "serve", "user"} {
+		if c, _, _ := root.Find(strings.Fields(path)); c != nil && c != root {
+			t.Errorf("capi %s still answers", path)
 		}
 	}
 	// The service commands under capi local never read the server's config.

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"github.com/spf13/cobra"
+
 	"context"
 	"io"
 	"log/slog"
@@ -127,7 +129,9 @@ func ctlCLI(t *testing.T, stdin string, args ...string) (string, error) {
 	done := make(chan string, 2)
 	go func() { b, _ := io.ReadAll(rd); done <- string(b) }()
 	go func() { b, _ := io.ReadAll(erd); done <- string(b) }()
-	cmd := ctl.Command(nil)
+	cmd := &cobra.Command{Use: "capi", SilenceUsage: true}
+	cmd.AddGroup(ctl.HelpGroups()...)
+	cmd.AddCommand(ctl.Commands(nil)...)
 	cmd.SetArgs(args)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -184,154 +188,153 @@ func TestCtlParity(t *testing.T) {
 		return p
 	}
 
-	has(t, ctlOK(t, "whoami"), "admin@example.com", "Workspace:", "Main (owner)")
-	has(t, ctlOK(t, "workspaces"), "*", "Main")
+	has(t, ctlOK(t, "workspace"), "*", "Main")
 
 	// Projects and folders.
-	ctlOK(t, "projects", "create", "Billing", "--description", "money")
-	ctlOK(t, "projects", "rename", "Billing", "Finance")
-	has(t, ctlOK(t, "projects"), "Finance", "General")
-	ctlOK(t, "folders", "create", "Reports", "--project", "Finance")
-	ctlOK(t, "folders", "create", "Daily", "--parent", "Reports", "--project", "Finance")
-	has(t, ctlOK(t, "folders", "--project", "Finance"), "Reports/Daily")
+	ctlOK(t, "workspace", "project", "create", "Billing", "--description", "money")
+	ctlOK(t, "workspace", "project", "rename", "Billing", "Finance")
+	has(t, ctlOK(t, "workspace", "project"), "Finance", "General")
+	ctlOK(t, "workspace", "folder", "create", "Reports", "--project", "Finance")
+	ctlOK(t, "workspace", "folder", "create", "Daily", "--parent", "Reports", "--project", "Finance")
+	has(t, ctlOK(t, "workspace", "folder", "--project", "Finance"), "Reports/Daily")
 
 	// Workflows: create in a folder, fill with apply, publish, activate.
-	ctlOK(t, "workflows", "create", "Report", "--project", "Finance", "--folder", "Reports/Daily")
-	has(t, ctlOK(t, "projects", "get", "Finance"), "Report", "Reports/Daily")
+	ctlOK(t, "workflow", "create", "Report", "--project", "Finance", "--folder", "Reports/Daily")
+	has(t, ctlOK(t, "workspace", "project", "get", "Finance"), "Report", "Reports/Daily")
 	ctlOK(t, "apply", "-f", write("wf.yaml", "workflow: Report\nproject: Finance\nsteps:\n  - name: Start\n    type: trigger.manual\n"))
-	has(t, ctlOK(t, "workflows", "publish", "Report", "-m", "first", "--no-activate"), "version 1", "(published)")
-	has(t, ctlOK(t, "workflows", "activate", "Report"), "is active")
-	has(t, ctlOK(t, "workflows"), "Report", "active")
-	has(t, ctlOK(t, "workflows", "deactivate", "Report"), "is inactive")
-	has(t, ctlOK(t, "workflows", "versions", "Report"), "first", "*")
-	has(t, ctlOK(t, "workflows", "restore", "Report", "1"), "version 1")
-	ctlFails(t, "no version", "workflows", "restore", "Report", "9")
-	ctlOK(t, "workflows", "edit", "Report", "--description", "the daily one")
-	ctlOK(t, "workflows", "rename", "Report", "Daily report")
-	ctlOK(t, "workflows", "move", "Daily report", "--root")
-	ctlFails(t, "not empty", "folders", "rm", "Reports", "--project", "Finance")
-	ctlOK(t, "folders", "rename", "Reports/Daily", "Everyday", "--project", "Finance")
-	ctlOK(t, "folders", "move", "Everyday", "--root", "--project", "Finance")
-	has(t, ctlOK(t, "folders", "--project", "Finance"), "Everyday", "Reports")
-	ctlOK(t, "folders", "rm", "Everyday", "--project", "Finance")
-	ctlOK(t, "workflows", "move", "Daily report", "--project", "General")
+	has(t, ctlOK(t, "workflow", "publish", "Report", "-m", "first", "--no-activate"), "version 1", "(published)")
+	has(t, ctlOK(t, "workflow", "activate", "Report"), "is active")
+	has(t, ctlOK(t, "workflow"), "Report", "active")
+	has(t, ctlOK(t, "workflow", "deactivate", "Report"), "is inactive")
+	has(t, ctlOK(t, "workflow", "versions", "Report"), "first", "*")
+	has(t, ctlOK(t, "workflow", "restore", "Report", "1"), "version 1")
+	ctlFails(t, "no version", "workflow", "restore", "Report", "9")
+	ctlOK(t, "workflow", "edit", "Report", "--description", "the daily one")
+	ctlOK(t, "workflow", "rename", "Report", "Daily report")
+	ctlOK(t, "workflow", "move", "Daily report", "--root")
+	ctlFails(t, "not empty", "workspace", "folder", "rm", "Reports", "--project", "Finance")
+	ctlOK(t, "workspace", "folder", "rename", "Reports/Daily", "Everyday", "--project", "Finance")
+	ctlOK(t, "workspace", "folder", "move", "Everyday", "--root", "--project", "Finance")
+	has(t, ctlOK(t, "workspace", "folder", "--project", "Finance"), "Everyday", "Reports")
+	ctlOK(t, "workspace", "folder", "rm", "Everyday", "--project", "Finance")
+	ctlOK(t, "workflow", "move", "Daily report", "--project", "General")
 
 	// Executions and the assistant's questions.
-	ctlFails(t, "not found", "executions", "stop", "nope")
-	has(t, ctlOK(t, "interactions", "Daily report"), "ID", "KIND")
-	ctlFails(t, "no request with this id", "interactions", "approve", "nope")
-	ctlFails(t, "at least one --answer", "interactions", "answer", "nope")
-	ctlOK(t, "assistant", "Daily report")
+	ctlFails(t, "not found", "workflow", "execution", "stop", "nope")
+	has(t, ctlOK(t, "workflow", "assistant", "interactions", "Daily report"), "ID", "KIND")
+	ctlFails(t, "no request with this id", "workflow", "assistant", "interactions", "approve", "nope")
+	ctlFails(t, "at least one --answer", "workflow", "assistant", "interactions", "answer", "nope")
+	ctlOK(t, "workflow", "assistant", "Daily report")
 	// "-" is the workspace assistant, the one opened from any other screen.
-	ctlOK(t, "assistant", "-")
-	has(t, ctlOK(t, "interactions", "-"), "ID", "KIND")
-	ctlOK(t, "assistant", "clear", "-")
-	ctlFails(t, "no workflow named", "assistant", "no such workflow")
-	ctlFails(t, "no workflow named", "assistant", "ask", "no such workflow", "hi")
-	ctlFails(t, "no workflow named", "assistant", "compact", "no such workflow")
-	ctlFails(t, "", "assistant", "ask", "-", "hi", "--provider", "no such provider")
-	ctlFails(t, "", "assistant", "compact", "-", "--provider", "no such provider")
-	ctlOK(t, "assistant", "compact", "-")
-	has(t, ctlOK(t, "assistant", "ask", "-", "hello", "--no-wait"), "Sent.")
+	ctlOK(t, "workflow", "assistant", "-")
+	has(t, ctlOK(t, "workflow", "assistant", "interactions", "-"), "ID", "KIND")
+	ctlOK(t, "workflow", "assistant", "clear", "-")
+	ctlFails(t, "no workflow named", "workflow", "assistant", "no such workflow")
+	ctlFails(t, "no workflow named", "workflow", "assistant", "ask", "no such workflow", "hi")
+	ctlFails(t, "no workflow named", "workflow", "assistant", "compact", "no such workflow")
+	ctlFails(t, "", "workflow", "assistant", "ask", "-", "hi", "--provider", "no such provider")
+	ctlFails(t, "", "workflow", "assistant", "compact", "-", "--provider", "no such provider")
+	ctlOK(t, "workflow", "assistant", "compact", "-")
+	has(t, ctlOK(t, "workflow", "assistant", "ask", "-", "hello", "--no-wait"), "Sent.")
 
 	// Data tables.
 	csv := write("quotes.csv", "coin,price\nUSD,5.4\nEUR,6.1\n")
-	has(t, ctlOK(t, "tables", "import", "quotes", csv, "--create"), "Imported 2")
-	has(t, ctlOK(t, "tables", "rows", "insert", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Inserted 1")
-	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "tables", "rows", "insert", "quotes", "-f", "-"), "Inserted 2")
-	has(t, ctlOK(t, "tables", "rows", "update", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
-	ctlOK(t, "tables", "rows", "rm", "quotes", "4", "5")
-	rows := ctlOK(t, "tables", "rows", "ls", "quotes", "--sort", "id")
+	has(t, ctlOK(t, "data", "table", "import", "quotes", csv, "--create"), "Imported 2")
+	has(t, ctlOK(t, "data", "table", "rows", "insert", "quotes", "--set", "coin=GBP", "--set", "price=7"), "Inserted 1")
+	has(t, ctlIn(t, `[{"coin":"JPY"},{"coin":"CHF"}]`, "data", "table", "rows", "insert", "quotes", "-f", "-"), "Inserted 2")
+	has(t, ctlOK(t, "data", "table", "rows", "update", "quotes", "1", "--set", "price=5.5"), "Updated row 1")
+	ctlOK(t, "data", "table", "rows", "rm", "quotes", "4", "5")
+	rows := ctlOK(t, "data", "table", "rows", "ls", "quotes", "--sort", "id")
 	has(t, rows, "USD", "5.5", "GBP")
 	if strings.Contains(rows, "JPY") {
 		t.Fatalf("deleted rows listed:\n%s", rows)
 	}
-	has(t, ctlOK(t, "tables", "rows", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
-	ctlOK(t, "tables", "alter", "quotes", "--rename", "price=bid", "--add", "note:text")
-	has(t, ctlOK(t, "tables", "get", "quotes"), "bid", "note")
-	has(t, ctlOK(t, "tables", "export", "quotes"), "id,coin", "USD")
+	has(t, ctlOK(t, "data", "table", "rows", "ls", "quotes", "--where", `[{"column":"coin","op":"eq","value":"EUR"}]`, "-o", "json"), `"coin": "EUR"`)
+	ctlOK(t, "data", "table", "alter", "quotes", "--rename", "price=bid", "--add", "note:text")
+	has(t, ctlOK(t, "data", "table", "get", "quotes"), "bid", "note")
+	has(t, ctlOK(t, "data", "table", "export", "quotes"), "id,coin", "USD")
 	out := filepath.Join(dir, "out.csv")
-	ctlOK(t, "tables", "export", "quotes", "-o", out)
+	ctlOK(t, "data", "table", "export", "quotes", "-o", out)
 	if b, _ := os.ReadFile(out); !strings.Contains(string(b), "GBP") {
 		t.Fatalf("export file: %s", b)
 	}
-	ctlFails(t, "--yes", "tables", "rm", "quotes")
-	ctlOK(t, "tables", "rm", "quotes", "--yes")
-	if strings.Contains(ctlOK(t, "tables"), "quotes") {
+	ctlFails(t, "--yes", "data", "table", "rm", "quotes")
+	ctlOK(t, "data", "table", "rm", "quotes", "--yes")
+	if strings.Contains(ctlOK(t, "data", "table"), "quotes") {
 		t.Fatal("dropped table still listed")
 	}
 
 	// Low-code apps.
 	ctlOK(t, "apply", "-f", write("app.yaml", "app: Prices\nslug: prices\npages:\n  - title: Home\n    blocks: []\n"))
-	has(t, ctlOK(t, "apps"), "Prices", "/apps/")
-	has(t, ctlOK(t, "apps", "get", "prices"), "app: Prices")
-	ctlOK(t, "apps", "rm", "prices", "--yes")
-	ctlFails(t, "not found", "apps", "get", "prices")
+	has(t, ctlOK(t, "app"), "Prices", "/apps/")
+	has(t, ctlOK(t, "app", "get", "prices"), "app: Prices")
+	ctlOK(t, "app", "rm", "prices", "--yes")
+	ctlFails(t, "not found", "app", "get", "prices")
 
 	// Connections: secrets come from a file, standard input or a flag (with a
 	// warning), and are never printed back.
-	has(t, ctlOK(t, "connections", "types", "httpBasic"), "password", "yes")
+	has(t, ctlOK(t, "settings", "connection", "types", "httpBasic"), "password", "yes")
 	secret := write("jira.yaml", "password: s3cr3t-from-file\n")
-	created := ctlOK(t, "connections", "create", "httpBasic", "--name", "Jira", "--set", "user=bot", "--from-file", secret)
+	created := ctlOK(t, "settings", "connection", "create", "httpBasic", "--name", "Jira", "--set", "user=bot", "--from-file", secret)
 	has(t, created, `Created connection "Jira"`)
-	ctlFails(t, "no terminal", "connections", "create", "httpBasic", "--name", "Half", "--set", "user=x")
-	got := ctlOK(t, "connections", "get", "Jira")
+	ctlFails(t, "no terminal", "settings", "connection", "create", "httpBasic", "--name", "Half", "--set", "user=x")
+	got := ctlOK(t, "settings", "connection", "get", "Jira")
 	has(t, got, "user:", "bot", "password:")
 	if strings.Contains(got, "s3cr3t") {
 		t.Fatalf("get printed a secret:\n%s", got)
 	}
-	edited := ctlIn(t, "s3cr3t-from-stdin\n", "connections", "edit", "Jira", "--stdin-field", "password", "--set", "user=bot2")
+	edited := ctlIn(t, "s3cr3t-from-stdin\n", "settings", "connection", "edit", "Jira", "--stdin-field", "password", "--set", "user=bot2")
 	if strings.Contains(edited, "s3cr3t") {
 		t.Fatalf("edit printed a secret:\n%s", edited)
 	}
-	if warn := ctlOK(t, "connections", "edit", "Jira", "--set", "password=flag-secret"); !strings.Contains(warn, "shell history") || strings.Contains(warn, "flag-secret") {
+	if warn := ctlOK(t, "settings", "connection", "edit", "Jira", "--set", "password=flag-secret"); !strings.Contains(warn, "shell history") || strings.Contains(warn, "flag-secret") {
 		t.Fatalf("a secret flag should warn and not echo:\n%s", warn)
 	}
-	has(t, ctlOK(t, "connections", "get", "Jira", "-o", "json"), `"user": "bot2"`)
-	ctlFails(t, "has no field", "connections", "edit", "Jira", "--set", "nope=1")
-	has(t, ctlOK(t, "connections"), "Jira", "httpBasic")
-	ctlOK(t, "connections", "rm", "Jira", "--yes")
+	has(t, ctlOK(t, "settings", "connection", "get", "Jira", "-o", "json"), `"user": "bot2"`)
+	ctlFails(t, "has no field", "settings", "connection", "edit", "Jira", "--set", "nope=1")
+	has(t, ctlOK(t, "settings", "connection"), "Jira", "httpBasic")
+	ctlOK(t, "settings", "connection", "rm", "Jira", "--yes")
 
 	// AI providers: the key comes from a file or standard input.
-	has(t, ctlOK(t, "providers", "kinds"), "ollama", "openai_compat")
-	ctlOK(t, "providers", "create", "ollama", "--name", "Local", "--base-url", "http://127.0.0.1:9")
-	ctlIn(t, "sk-test-key\n", "providers", "create", "openai_compat", "--name", "Compat", "--base-url", "http://127.0.0.1:9/v1", "--api-key-file", "-")
-	ctlOK(t, "providers", "edit", "Local", "--model", "llama3.3")
-	list := ctlOK(t, "providers")
+	has(t, ctlOK(t, "settings", "provider", "kinds"), "ollama", "openai_compat")
+	ctlOK(t, "settings", "provider", "create", "ollama", "--name", "Local", "--base-url", "http://127.0.0.1:9")
+	ctlIn(t, "sk-test-key\n", "settings", "provider", "create", "openai_compat", "--name", "Compat", "--base-url", "http://127.0.0.1:9/v1", "--api-key-file", "-")
+	ctlOK(t, "settings", "provider", "edit", "Local", "--model", "llama3.3")
+	list := ctlOK(t, "settings", "provider")
 	has(t, list, "Local", "llama3.3", "http://127.0.0.1:9", "Compat")
 	if strings.Contains(list, "sk-test") {
 		t.Fatalf("providers printed a key:\n%s", list)
 	}
-	ctlOK(t, "providers", "rm", "Compat", "--yes")
-	ctlOK(t, "providers", "rm", "Local", "--yes")
+	ctlOK(t, "settings", "provider", "rm", "Compat", "--yes")
+	ctlOK(t, "settings", "provider", "rm", "Local", "--yes")
 
 	// Members, and roles enforced by the API for every key.
 	viewer := &domain.User{Email: "ana@example.com", Name: "Ana"}
 	if err := f.st.CreateUser(context.Background(), viewer); err != nil {
 		t.Fatal(err)
 	}
-	ctlOK(t, "members", "add", "ana@example.com", "--role", "viewer")
-	has(t, ctlOK(t, "members"), "ana@example.com", "viewer")
+	ctlOK(t, "workspace", "member", "add", "ana@example.com", "--role", "viewer")
+	has(t, ctlOK(t, "workspace", "member"), "ana@example.com", "viewer")
 	admin := os.Getenv("CAPIVARAFLOW_TOKEN")
 	t.Setenv("CAPIVARAFLOW_TOKEN", f.key(t, viewer.ID, "ana"))
-	ctlFails(t, "not allowed", "projects", "create", "Nope")
-	has(t, ctlOK(t, "projects"), "Finance")
+	ctlFails(t, "not allowed", "workspace", "project", "create", "Nope")
+	has(t, ctlOK(t, "workspace", "project"), "Finance")
 	t.Setenv("CAPIVARAFLOW_TOKEN", admin)
-	ctlOK(t, "members", "set-role", "ana@example.com", "editor")
-	has(t, ctlOK(t, "members"), "editor")
-	ctlOK(t, "members", "rm", "Ana", "--yes")
+	ctlOK(t, "workspace", "member", "set-role", "ana@example.com", "editor")
+	has(t, ctlOK(t, "workspace", "member"), "editor")
+	ctlOK(t, "workspace", "member", "rm", "Ana", "--yes")
 
 	// Keys, modules, users, audit; minting keys and installing modules stay
 	// with a person signed in to the panel.
-	has(t, ctlOK(t, "keys"), "laptop", "lf_")
-	ctlOK(t, "modules")
-	has(t, ctlOK(t, "users"), "admin@example.com", "ana@example.com")
-	audit := ctlOK(t, "audit", "--limit", "200")
+	has(t, ctlOK(t, "workspace", "key"), "laptop", "lf_")
+	ctlOK(t, "settings", "module")
+	has(t, ctlOK(t, "admin", "user"), "admin@example.com", "ana@example.com")
+	audit := ctlOK(t, "workspace", "audit", "--limit", "200")
 	has(t, audit, "project.create", "folder.delete", "workflow.publish", "workflow.activate", "table.import", "credential.create", "member.add", "api-key")
-	has(t, ctlOK(t, "audit", "--action", "credential.", "-o", "csv"), "credential.delete")
+	has(t, ctlOK(t, "workspace", "audit", "--action", "credential.", "-o", "csv"), "credential.delete")
 
 	// Projects can be deleted, but not the last one.
-	ctlOK(t, "workflows", "rm", "Daily report", "--yes")
-	ctlOK(t, "projects", "rm", "Finance", "--yes")
-	ctlFails(t, "at least one project", "projects", "rm", "General", "--yes")
+	ctlOK(t, "workflow", "rm", "Daily report", "--yes")
+	ctlOK(t, "workspace", "project", "rm", "Finance", "--yes")
+	ctlFails(t, "at least one project", "workspace", "project", "rm", "General", "--yes")
 }

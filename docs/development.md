@@ -271,7 +271,7 @@ sudo capi local install --public-ports                                          
 ```
 
 The binary owns the service so the units always match it, an offline machine needs only
-the binary (`scp` it, then `sudo ./capivaraflow server service install`), and the setup is Go with
+the binary (`scp` it, then `sudo ./capi local install`), and the setup is Go with
 tests instead of bash. The service commands are `install`, `uninstall [--purge]`,
 `start`, `stop`, `restart`, `enable`, `disable`, `status` (systemd's view plus whether
 `/api/v1/health` answers) and `logs [-f] [-n N]` (journalctl).

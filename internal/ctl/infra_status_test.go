@@ -51,21 +51,21 @@ func TestInfraStatusAndPlan(t *testing.T) {
 		t.Fatal("capi infra takes no argument")
 	}
 
-	out, _, err = run(t, "workflows", "plan", "Shop")
+	out, _, err = run(t, "workflow", "plan", "Shop")
 	if err != nil || !strings.Contains(out, "cfg-shop") {
 		t.Fatalf("plan: %q %v", out, err)
 	}
-	out, _, err = run(t, "workflows", "plan", "Empty")
+	out, _, err = run(t, "workflow", "plan", "Empty")
 	if err != nil || !strings.Contains(out, "Publishing changes no infrastructure.") {
 		t.Fatalf("empty plan: %q %v", out, err)
 	}
-	if _, _, err := run(t, "workflows", "plan", "Broken"); err == nil {
+	if _, _, err := run(t, "workflow", "plan", "Broken"); err == nil {
 		t.Fatal("a plan error is returned")
 	}
-	if _, _, err := run(t, "workflows", "plan", "Nope"); err == nil {
+	if _, _, err := run(t, "workflow", "plan", "Nope"); err == nil {
 		t.Fatal("plan of a missing workflow")
 	}
-	out, _, err = run(t, "workflows", "plan", "Shop", "-o", "json")
+	out, _, err = run(t, "workflow", "plan", "Shop", "-o", "json")
 	if err != nil || !strings.Contains(out, `"cfg-shop"`) {
 		t.Fatalf("plan json: %q %v", out, err)
 	}

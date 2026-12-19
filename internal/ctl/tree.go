@@ -1,8 +1,6 @@
 package ctl
 
 import (
-	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -30,17 +28,11 @@ func HelpGroups() []*cobra.Group {
 	}
 }
 
-// Moved marks a command kept, hidden, under an older name: its value is the
-// command that replaced it, said once on standard error when it runs.
-const Moved = "capivaraflow/moved"
-
 // Commands builds the client commands of capi, grouped like the panel:
 // workflow, data, app, infra and room, then settings, workspace and admin,
 // each with the same verbs (list, show, create, edit, delete), and a few
-// that take files of any section (apply, diff, export, explain). The older
-// top-level forms (capi workflows, capi pod, capi update...) stay, hidden, and
-// say where they went. annotations marks them as not needing the server's
-// config file.
+// that take files of any section (apply, diff, export, explain).
+// annotations marks them as not needing the server's config file.
 func Commands(annotations map[string]string) []*cobra.Command {
 	cur := topLevel()
 	group := func(name, short string, subs ...*cobra.Command) *cobra.Command {
@@ -85,17 +77,7 @@ concern all of them.`
 	admin := cur["admin"]
 	singular(admin, "users", "invites", "backups", "manifests")
 	admin.Short = "Administer the server through its API: update it, accounts, invites, backups, HTTPS, manifests"
-	for _, sub := range admin.Commands() {
-		if sub.Name() == "update" {
-			admin.RemoveCommand(sub) // the older form, replaced by the one below
-		}
-	}
-	// The older "capi admin update --install" installed without asking.
-	update := cur["update"]
-	install := *update.Flags().Lookup("yes")
-	install.Name, install.Shorthand, install.Hidden, install.Usage = "install", "", true, "the older form of --yes"
-	update.Flags().AddFlag(&install)
-	admin.AddCommand(update)
+	admin.AddCommand(cur["update"])
 
 	out := []*cobra.Command{}
 	add := func(id string, cmds ...*cobra.Command) {
@@ -108,42 +90,17 @@ concern all of them.`
 	add(GroupWork, workflow, data, app, infra, room)
 	add(GroupAccount, settings, ws, admin)
 	add(GroupFiles, cur["apply"], cur["diff"], cur["export"], cur["explain"], cur["api"])
-	out = append(out, cur["auth"])
 
-	// The older forms, built again: hidden, each saying where it went.
-	old := topLevel()
-	moved := map[string]string{
-		"workflows": "workflow", "executions": "workflow execution", "assistant": "workflow assistant",
-		"rooms": "room", "tables": "data table", "apps": "app", "media": "app media",
-		"connections": "settings connection", "providers": "settings provider", "modules": "settings module",
-		"update": "admin update",
-	}
-	for _, k := range resource.Kinds() {
-		moved[k.Name] = "infra " + k.Name
-	}
-	for name, to := range moved {
-		c := old[name]
-		c.Hidden = true
-		c.GroupID = ""
-		c.Aliases = nil // the new commands answer to these now
-		c.Annotations = map[string]string{Moved: "capi " + to}
-		for k, v := range annotations {
-			c.Annotations[k] = v
-		}
-		out = append(out, c)
-	}
 	for _, c := range out {
 		normalize(c)
-		if c.Annotations[Moved] == "" {
-			c.Annotations = annotations
-		}
+		c.Annotations = annotations
 		c.SilenceUsage = true
 	}
 	return out
 }
 
-// topLevel builds, afresh, every client command as it stood before the
-// sections (capi workflows, capi tables, capi pod...), by name.
+// topLevel builds every client command before it is put in its section, by
+// name.
 func topLevel() map[string]*cobra.Command {
 	workflows := workflowsCmd()
 	workflows.AddCommand(
@@ -160,10 +117,6 @@ func topLevel() map[string]*cobra.Command {
 	assistant := assistantCmd()
 	assistant.AddCommand(interactionsCmd())
 
-	// The older "capi auth login/logout/whoami", kept hidden for scripts.
-	auth := &cobra.Command{Use: "auth", Short: "Sign in to a server, sign out, and see which account is in use (also capi login, logout, status)", Hidden: true}
-	auth.AddCommand(loginCmd(), logoutCmd(), named(whoamiCmd(), "whoami", "status"))
-
 	ws := workspacesCmd()
 	ws.Use = "workspace"
 	ws.Aliases = []string{"workspaces", "ws"}
@@ -171,13 +124,11 @@ func topLevel() map[string]*cobra.Command {
 	ws.AddCommand(membersCmd(), keysCmd(), projectsCmd(), foldersCmd(), auditCmd())
 
 	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
-	oldUpdate := serverUpdateCmd()
-	oldUpdate.Hidden = true // the older form of capi admin update
-	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), oldUpdate, httpsCmd(), manifestsCmd())
+	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), httpsCmd(), manifestsCmd())
 
 	all := []*cobra.Command{loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd(),
 		workflows, executions, assistant, roomsCmd(), tablesCmd(), lowCodeAppsCmd(), mediaCmd(),
-		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), auth, ws, admin,
+		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), ws, admin,
 		applyCmd(), diffCmd(), named(exportCmd(), "export"), explainCmd(), apiCmd()}
 	all = append(all, KindCommands()...)
 	out := map[string]*cobra.Command{}
@@ -201,20 +152,6 @@ func singular(c *cobra.Command, plurals ...string) {
 			if sub.Name() == p {
 				rename(sub, strings.TrimSuffix(p, "s"), p)
 			}
-		}
-	}
-}
-
-// Notice says, on standard error, the new name of a moved command it runs
-// under (see Moved).
-func Notice(cmd *cobra.Command) {
-	if os.Getenv("CAPIVARAFLOW_NO_NOTICE") != "" {
-		return
-	}
-	for p := cmd; p != nil; p = p.Parent() {
-		if to := p.Annotations[Moved]; to != "" {
-			fmt.Fprintf(stderr, "note: %q is now %q (capi --help)\n", p.CommandPath(), to)
-			return
 		}
 	}
 }
@@ -294,22 +231,4 @@ func dedupe(c *cobra.Command) {
 		}
 	}
 	c.Aliases = keep
-}
-
-// Legacy is the old "capi ctl", kept hidden so scripts that use it go on
-// working; it says once where its commands went.
-func Legacy(annotations map[string]string) *cobra.Command {
-	c := Command(annotations)
-	c.Hidden = true
-	c.Short = "The older form of the client commands (see capi --help)"
-	c.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
-		Begin(cmd)
-		if os.Getenv("CAPIVARAFLOW_NO_NOTICE") == "" {
-			fmt.Fprintln(os.Stderr, `note: "capi ctl ..." is the older form; the same commands are now "capi workflow", "capi workflow execution", "capi login"... (capi --help)`)
-		}
-	}
-	for _, s := range c.Commands() {
-		normalize(s)
-	}
-	return c
 }

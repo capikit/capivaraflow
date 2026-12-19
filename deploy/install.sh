@@ -207,12 +207,7 @@ main() {
 		return
 	fi
 	# shellcheck disable=SC2086 # the options are words on purpose
-	# Releases before 0.1.52 have "capi server service install" instead.
-	if "$PREFIX/bin/capi" local --help >/dev/null 2>&1; then
-		"$PREFIX/bin/capi" local install $SERVICE_ARGS
-	else
-		"$PREFIX/bin/capi" server service install $SERVICE_ARGS
-	fi
+	"$PREFIX/bin/capi" local install $SERVICE_ARGS
 }
 
 main "$@"
