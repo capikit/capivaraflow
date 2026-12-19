@@ -58,7 +58,7 @@ func TestStepAndAppLinks(t *testing.T) {
 	for _, it := range l.order {
 		got[it.Kind] = it.Name + " " + strings.Join(it.Steps, ",")
 	}
-	if got["table"] != "orders Save" || got["job"] != "nightly Run" || got["application"] != "web Keep up" || len(l.order) != 3 {
+	if got["table"] != "orders Save" || got["job"] != "nightly Run" || got["deployment"] != "web Keep up" || len(l.order) != 3 {
 		t.Fatalf("%v", got)
 	}
 
@@ -88,7 +88,7 @@ func TestAssistantLinks(t *testing.T) {
 		{Role: "assistant", Parts: parts(t,
 			call("c1", "create_table", map[string]any{"name": "quotes"}),
 			call("c2", "save_app", map[string]any{"app": map[string]any{"name": "Quotes board"}}),
-			call("c3", "apply_infra", map[string]any{"yaml": "application: fetcher\nimage: alpine:3\n"}),
+			call("c3", "apply_infra", map[string]any{"yaml": "kind: deployment\nname: fetcher\nimage: alpine:3\n---\nkind: route\nname: fetcher\nhost: f.example.com\n"}),
 			call("c4", "create_table", map[string]any{"name": "failed_one"}),
 			call("c5", "apply_infra", map[string]any{"yaml": "not: [valid"}),
 			call("c6", "apply_infra", map[string]any{"yaml": "workflow: x\n"}),
@@ -104,11 +104,14 @@ func TestAssistantLinks(t *testing.T) {
 	for _, it := range l.order {
 		got = append(got, it.Kind+":"+it.Name+":"+strings.Join(it.Via, ","))
 	}
-	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant application:fetcher:assistant" {
+	if strings.Join(got, " ") != "table:quotes:assistant app:Quotes board:assistant deployment:fetcher:assistant route:fetcher:assistant" {
 		t.Fatalf("%v", got)
 	}
-	if k, n := infraKindName("job: nightly\n"); k != "job" || n != "nightly" {
-		t.Fatal(k, n)
+	if kn := infraKindNames("kind: job\nname: nightly\n"); len(kn) != 1 || kn[0] != [2]string{"job", "nightly"} {
+		t.Fatal(kn)
+	}
+	if kn := infraKindNames("kind: nothing\nname: x\n"); len(kn) != 0 {
+		t.Fatal(kn)
 	}
 }
 
