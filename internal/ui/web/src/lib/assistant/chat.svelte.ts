@@ -72,6 +72,44 @@ export class Chat {
 		this.pending = res.pending ?? [];
 	}
 
+	/** Catches up with the server after this page may have missed events
+	 *  (the connection dropped, the phone slept): the steps saved meanwhile
+	 *  appear, and a turn that ended is no longer shown as working, with
+	 *  its error when it failed. */
+	async resync() {
+		const res = await api
+			.get<{ messages: ChatMessage[]; busy: boolean; pending: Interaction[]; lastError?: string }>(this.path('/conversation'))
+			.catch(() => null);
+		if (!res) return;
+		if (res.messages.length !== this.messages.length) this.messages = res.messages.map(normalize);
+		this.pending = res.pending ?? [];
+		if (this.busy && !res.busy) {
+			this.busy = false;
+			this.retry = null;
+			this.compacting = false;
+			this.streamText = '';
+			this.thinking = '';
+			this.tools = [];
+			this.agentWhy = '';
+			if (res.lastError) this.agentError = res.lastError;
+		} else if (!this.busy && res.busy) this.busy = true;
+	}
+
+	/** While a turn runs, checks with the server now and then, and when the
+	 *  page comes back into view, so a missed "finished" never leaves the
+	 *  panel working forever. Returns the function that stops it. */
+	follow(every = 20000) {
+		const check = () => {
+			if (this.busy && document.visibilityState === 'visible') void this.resync();
+		};
+		const timer = setInterval(check, every);
+		document.addEventListener('visibilitychange', check);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', check);
+		};
+	}
+
 	/** Sends a message. With replaceFrom (the id of an earlier message of
 	 *  the person) that message and what followed leave the conversation
 	 *  first: an edited message, or an answer asked for again. */

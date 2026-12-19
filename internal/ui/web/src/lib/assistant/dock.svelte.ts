@@ -89,10 +89,19 @@ class Dock {
 		this.unsub?.();
 		const chat = new Chat('/assistant', { page: pageContext });
 		this.workspace = { ws, chat };
-		this.unsub = subscribe(wsPath('/assistant/events'), (ev) => {
-			chat.onEvent(ev);
-			if (ev.type === 'agent.tool' && ev.data?.status === 'done' && SAVES.has(ev.data?.name)) this.changes++;
-		});
+		const stop = subscribe(
+			wsPath('/assistant/events'),
+			(ev) => {
+				chat.onEvent(ev);
+				if (ev.type === 'agent.tool' && ev.data?.status === 'done' && SAVES.has(ev.data?.name)) this.changes++;
+			},
+			() => void chat.resync()
+		);
+		const unfollow = chat.follow();
+		this.unsub = () => {
+			stop();
+			unfollow();
+		};
 		chat.load().catch(() => {});
 	}
 
