@@ -26,6 +26,22 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 		"legal": map[string]string{"operator": s.LegalOperator, "contact": s.LegalContact}})
 }
 
+// setupPage serves the setup screen only while no account exists; after
+// that it redirects to sign-in, so the form is never sent.
+func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Store.CountUsers(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if n > 0 {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	s.SPA.ServeHTTP(w, r)
+}
+
 type credentialsInput struct {
 	Name      string `json:"name"`
 	Email     string `json:"email"`

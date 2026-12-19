@@ -446,6 +446,11 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	if s.SPA != nil {
+		// Once the first account exists the setup page is not served at
+		// all: the server redirects before any form reaches the browser.
+		// POST /api/v1/setup refuses on its own too (409).
+		r.Get("/setup", s.setupPage)
+		r.Get("/setup/", s.setupPage)
 		r.NotFound(s.SPA.ServeHTTP)
 	}
 	s.router = r
