@@ -891,7 +891,7 @@ func (k serviceKind) act(ctx context.Context, ws string, obj *resource.Object, a
 	case "events":
 		return k.m.ObjectEvents(ctx, ws, domain.EventKindApplication, obj.Name, domain.InfraEventQuery{Limit: 50})
 	}
-	return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi service "+action+")")
+	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
 func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.Object {

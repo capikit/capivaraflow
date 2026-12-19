@@ -174,7 +174,7 @@ func (o *Object) fromMap(m map[string]any) error {
 		}
 		o.Labels = map[string]string{}
 		for k, lv := range lm {
-			o.Labels[k] = fmt.Sprint(lv)
+			o.Labels[k] = labelValue(lv)
 		}
 	}
 	for k, v := range m {
@@ -189,11 +189,29 @@ func (o *Object) fromMap(m map[string]any) error {
 		if n, ok := md["name"].(string); ok && o.Name == "" {
 			o.Name = n
 		}
+		if lm, ok := md["labels"].(map[string]any); ok {
+			if o.Labels == nil {
+				o.Labels = map[string]string{}
+			}
+			for k, lv := range lm {
+				if _, set := o.Labels[k]; !set {
+					o.Labels[k] = labelValue(lv)
+				}
+			}
+		}
 	}
 	if inner, ok := o.Spec["spec"].(map[string]any); ok && len(o.Spec) == 1 {
 		o.Spec = inner
 	}
 	return nil
+}
+
+// labelValue is a label's value as text (an empty value for none).
+func labelValue(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
 }
 
 // Ref is "kind/name".
@@ -215,6 +233,11 @@ func Decode(data []byte) ([]Object, error) {
 		var list []Object
 		if err := json.Unmarshal(data, &list); err != nil {
 			return nil, err
+		}
+		for i, o := range list {
+			if o.Kind == "" {
+				return nil, fmt.Errorf("item %d: say what it is with kind: (one of %s)", i+1, strings.Join(KindNames(), ", "))
+			}
 		}
 		return list, nil
 	}
@@ -320,8 +343,14 @@ func (o Object) yamlNode() (*yaml.Node, error) {
 		keys = append(keys, k)
 	}
 	order := fieldOrder(o.Kind)
+	rank := func(k string) int {
+		if r, ok := order[k]; ok {
+			return r
+		}
+		return len(order) // fields the kind does not know go last
+	}
 	sort.SliceStable(keys, func(i, j int) bool {
-		a, b := order[keys[i]], order[keys[j]]
+		a, b := rank(keys[i]), rank(keys[j])
 		if a != b {
 			return a < b
 		}
@@ -332,13 +361,29 @@ func (o Object) yamlNode() (*yaml.Node, error) {
 			return nil, err
 		}
 	}
+	// Status and meta with the names the API uses (through their JSON).
 	if o.Status != nil {
-		_ = add("status", o.Status)
+		_ = add("status", asJSON(o.Status))
 	}
 	if o.Meta != nil {
-		_ = add("meta", o.Meta)
+		_ = add("meta", asJSON(o.Meta))
 	}
 	return n, nil
+}
+
+// asJSON is v as its JSON form (maps, lists and plain values).
+func asJSON(v any) any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var out any
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if dec.Decode(&out) != nil {
+		return v
+	}
+	return plain(out)
 }
 
 // plain turns json.Number into an int or float, for YAML.

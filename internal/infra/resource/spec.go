@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -346,6 +348,9 @@ func (p *Port) UnmarshalJSON(b []byte) error {
 	}
 	switch t := v.(type) {
 	case float64:
+		if t != float64(int(t)) {
+			return fmt.Errorf("port %v is not a whole number", t)
+		}
 		p.Port = int(t)
 	case string:
 		n, err := strconv.Atoi(strings.TrimSpace(t))
@@ -392,20 +397,42 @@ func DecodeSpec(o Object, into any) error {
 	if err := d.Decode(into); err != nil {
 		msg := err.Error()
 		if f, ok := strings.CutPrefix(msg, "json: unknown field "); ok {
+			f = strings.Trim(f, `"`)
 			k := KindOf(o.Kind)
 			hint := ""
-			if k != nil {
+			if _, top := o.Spec[f]; top && k != nil {
 				hint = "; " + k.Name + " takes " + strings.Join(k.FieldNames(), ", ")
 			}
-			return domain.Invalid(strings.Trim(f, `"`), "unknown field"+hint)
+			return domain.Invalid(f, "unknown field"+hint)
 		}
 		var te *json.UnmarshalTypeError
 		if asType(err, &te) {
 			return domain.Invalid(te.Field, fmt.Sprintf("expected %s", typeWord(te.Type.Kind().String())))
 		}
-		return domain.Invalid("spec", msg)
+		return domain.Invalid(faultyField(o.Spec, into), msg)
 	}
 	return nil
+}
+
+// faultyField finds the field of spec whose value a spec type refuses (its
+// own reader's error does not say), or "spec" when no single one does.
+func faultyField(spec map[string]any, into any) string {
+	keys := make([]string, 0, len(spec))
+	for k := range spec {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	t := reflect.TypeOf(into).Elem()
+	for _, k := range keys {
+		b, err := json.Marshal(map[string]any{k: spec[k]})
+		if err != nil {
+			return k
+		}
+		if json.Unmarshal(b, reflect.New(t).Interface()) != nil {
+			return k
+		}
+	}
+	return "spec"
 }
 
 // EncodeSpec turns a kind's spec into the map an Object holds.

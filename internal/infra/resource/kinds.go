@@ -203,7 +203,7 @@ var kinds = []*Kind{
 			{Name: "ports", Type: "strings", Help: "its ports"},
 		},
 		Actions: pick(podActions, "port-forward", "request", "events"),
-		spec: reflect.TypeFor[ServiceSpec](),
+		spec:    reflect.TypeFor[ServiceSpec](),
 	},
 	{
 		Name: "route", Title: "Route", Create: true, Edit: true, Delete: true,
@@ -287,7 +287,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "network", Title: "Network", Create: true, Delete: true,
-		Help: "a private network: pods on it reach each other by name and the internet; default always exists",
+		Help:   "a private network: pods on it reach each other by name and the internet; default always exists",
 		Fields: []Field{},
 		spec:   reflect.TypeFor[NetworkSpec](),
 	},
