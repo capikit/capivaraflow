@@ -22,9 +22,9 @@
 	const RequestIcon = actionIcon('request');
 	import ResourceDialog from '#lib/infra/ResourceDialog.svelte';
 	import ActionDialog from '#lib/infra/ActionDialog.svelte';
-	import LogsSheet from '#lib/infra/LogsSheet.svelte';
-	import TerminalSheet from '#lib/infra/TerminalSheet.svelte';
-	import VolumeFilesSheet from '#lib/infra/VolumeFilesSheet.svelte';
+	import LogsDialog from '#lib/infra/LogsDialog.svelte';
+	import TerminalDialog from '#lib/infra/TerminalDialog.svelte';
+	import VolumeFilesDialog from '#lib/infra/VolumeFilesDialog.svelte';
 	import AccessLog from '#lib/infra/AccessLog.svelte';
 	import { fail } from '#lib/infra/actions.js';
 	import { buildChain, chained, type Chain, type Lists } from '#lib/infra/chain.js';
@@ -426,6 +426,6 @@
 		<ActionDialog bind:open={action.open} {kind} resource={res} action={action.action} done={load} />
 	{/if}
 {/if}
-<LogsSheet bind:open={logs.open} title={logs.title} path={logs.path} plain />
-<TerminalSheet bind:open={shell.open} title={shell.title} path={shell.path} />
-<VolumeFilesSheet bind:open={files.open} volume={files.volume} />
+<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain />
+<TerminalDialog bind:open={shell.open} title={shell.title} path={shell.path} />
+<VolumeFilesDialog bind:open={files.open} volume={files.volume} />

@@ -37,7 +37,7 @@
 	import { personHandles } from './mentions.js';
 	import RoomMessageItem from './RoomMessageItem.svelte';
 	import RoomComposer from './RoomComposer.svelte';
-	import ParticipantsSheet from './ParticipantsSheet.svelte';
+	import ParticipantsDialog from './ParticipantsDialog.svelte';
 	import TaskDialog from './TaskDialog.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 
@@ -409,6 +409,6 @@
 		{/if}
 	</div>
 
-	<ParticipantsSheet bind:open={agentsOpen} {rs} />
+	<ParticipantsDialog bind:open={agentsOpen} {rs} />
 	<TaskDialog bind:open={taskOpen} {rs} from={taskFrom} scope={taskScope} />
 {/if}

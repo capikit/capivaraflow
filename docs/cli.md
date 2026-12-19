@@ -474,7 +474,7 @@ historyLimit: 100     # runs kept (default 50)
 
 - `retries`: a run that fails (non-zero exit, time limit, image or start error) is
   tried again after 10s, 20s, 40s… (doubling, at most 5 minutes). A run stopped by hand
-  is not. Each attempt is its own run (`capi job runs NAME`, the runs sheet). Stopping a
+  is not. Each attempt is its own run (`capi job runs NAME`, the Runs window). Stopping a
   run that waits for its next attempt cancels the retry.
 - `concurrency` applies to scheduled runs only: `skip` drops the new run, `queue`
   starts it when the current one ends (at most one waits), `replace` stops the runs in

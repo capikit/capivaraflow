@@ -5,7 +5,7 @@
 	import { can, wsPath } from '#lib/session.svelte.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import type { VolumeEntry } from '#lib/types.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
@@ -103,12 +103,12 @@
 		new Date(iso).toLocaleString(i18n.locale, { dateStyle: 'short', timeStyle: 'short' });
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex data-[side=right]:w-full flex-col gap-0 sm:max-w-2xl">
-		<Sheet.Header class="border-b">
-			<Sheet.Title>{t('Files')}: {volume}</Sheet.Title>
-			<Sheet.Description>{t(can('edit') ? 'infra.files.body.edit' : 'infra.files.body')}</Sheet.Description>
-		</Sheet.Header>
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+		<Dialog.Header class="border-b p-4 pr-12">
+			<Dialog.Title>{t('Files')}: {volume}</Dialog.Title>
+			<Dialog.Description>{t(can('edit') ? 'infra.files.body.edit' : 'infra.files.body')}</Dialog.Description>
+		</Dialog.Header>
 		<div class="flex items-center gap-2 border-b px-4 py-2">
 			<Breadcrumb.Root class="min-w-0 flex-1">
 				<Breadcrumb.List class="flex-nowrap overflow-hidden">
@@ -223,5 +223,5 @@
 				</Item.Group>
 			{/if}
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>

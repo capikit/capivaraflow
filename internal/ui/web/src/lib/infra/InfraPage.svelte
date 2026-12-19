@@ -13,9 +13,9 @@
 	import KindPanel from '#lib/infra/KindPanel.svelte';
 	import ResourceDialog from '#lib/infra/ResourceDialog.svelte';
 	import ActionDialog from '#lib/infra/ActionDialog.svelte';
-	import LogsSheet from '#lib/infra/LogsSheet.svelte';
-	import TerminalSheet from '#lib/infra/TerminalSheet.svelte';
-	import VolumeFilesSheet from '#lib/infra/VolumeFilesSheet.svelte';
+	import LogsDialog from '#lib/infra/LogsDialog.svelte';
+	import TerminalDialog from '#lib/infra/TerminalDialog.svelte';
+	import VolumeFilesDialog from '#lib/infra/VolumeFilesDialog.svelte';
 	import QuotaBar from '#lib/infra/QuotaBar.svelte';
 	import { fail } from '#lib/infra/actions.js';
 	import InfraNav from '#lib/infra/InfraNav.svelte';
@@ -162,6 +162,6 @@
 		<ActionDialog bind:open={action.open} kind={current} action={action.action} resource={action.resource} done={load} />
 	{/if}
 {/if}
-<LogsSheet bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} />
-<TerminalSheet bind:open={shell.open} title={shell.title} path={shell.path} />
-<VolumeFilesSheet bind:open={files.open} volume={files.volume} changed={load} />
+<LogsDialog bind:open={logs.open} title={logs.title} path={logs.path} plain={logs.plain} />
+<TerminalDialog bind:open={shell.open} title={shell.title} path={shell.path} />
+<VolumeFilesDialog bind:open={files.open} volume={files.volume} changed={load} />

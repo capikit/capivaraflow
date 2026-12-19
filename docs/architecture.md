@@ -709,7 +709,7 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
   `domain.JobBackoff`: 10s, 20s, 40s… doubling, capped at 5 minutes. A run stopped by
   hand (or replaced) is not. Each attempt is its own `job_runs` row with `attempt`,
   `attempts` (retries + 1 when the run began) and `retryOf` (the first attempt's id),
-  shown as "attempt 2/4" in the runs sheet and `capi job runs`; a failed attempt that
+  shown as "attempt 2/4" in the Runs window and `capi job runs`; a failed attempt that
   will be tried again carries `retryAt`. The runner keeps one *chain* per run (its
   attempts) in memory: `Runner.Run`, and so the *Run job* step, returns the last
   attempt; `Running` counts chains, a chain waiting for its next attempt included.
@@ -842,7 +842,7 @@ lists who mounts it, and it can be deleted only when nothing does.
 
 Files go in and out of a volume without a workflow (character drawings, pictures, music
 for media steps in; their results out) through the volume's actions (`files`, `read`,
-`write`, `remove`), `capi volume cp` and the page's *Files* sheet, over
+`write`, `remove`), `capi volume cp` and the page's *Files* window, over
 `/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete). The handlers
 validate and audit (`infra.volume.file.write`, `infra.volume.file.delete`);
 `infra.Manager` (`volume_files.go`) does the work on an `os.Root` that the engine opens on

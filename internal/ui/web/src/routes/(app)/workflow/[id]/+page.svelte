@@ -46,7 +46,7 @@
 	import NodeInspector from '#lib/editor/NodeInspector.svelte';
 	import StepList from '#lib/editor/StepList.svelte';
 	import ExecutionsMenu from '#lib/editor/ExecutionsMenu.svelte';
-	import ResourcesSheet from '#lib/editor/ResourcesSheet.svelte';
+	import ResourcesDialog from '#lib/editor/ResourcesDialog.svelte';
 	import PlanPanel from '#lib/editor/PlanPanel.svelte';
 	import WorkflowSettings from '#lib/editor/WorkflowSettings.svelte';
 	import SaveControl from '#lib/components/SaveControl.svelte';
@@ -598,7 +598,7 @@
 
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
 	{#if ed.wf}<WorkflowSettings bind:open={settingsOpen} wf={ed.wf} readonly={!editable} />{/if}
-	{#if ed.wf}<ResourcesSheet bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
+	{#if ed.wf}<ResourcesDialog bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
 	{#if ed.infraPlan}
 		<InfraPlanDialog
 			open={true}

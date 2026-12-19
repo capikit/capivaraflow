@@ -6,7 +6,7 @@
 	import { untrack } from 'svelte';
 	import { Plus, Trash2, ChevronsUpDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -121,14 +121,14 @@
 	}
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content class="data-[side=right]:w-full gap-0 overflow-y-auto sm:max-w-md">
-		<Sheet.Header>
-			<Sheet.Title>{t('Agents and settings')}</Sheet.Title>
-			<Sheet.Description>
+<Dialog.Root bind:open>
+	<Dialog.Content class="block max-h-[85dvh] gap-0 overflow-y-auto p-0 sm:max-w-lg max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+		<Dialog.Header class="p-4 pr-12">
+			<Dialog.Title>{t('Agents and settings')}</Dialog.Title>
+			<Dialog.Description>
 				{readonly ? t('room.agents.readonly') : t('room.agents.d')}
-			</Sheet.Description>
-		</Sheet.Header>
+			</Dialog.Description>
+		</Dialog.Header>
 		<div class="flex flex-col gap-5 px-4 pb-6">
 			<Field.Group>
 				<Field.Field>
@@ -244,8 +244,8 @@
 				</Button>
 			{/if}
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>
 
 <ModelPicker
 	bind:open={pickerOpen}

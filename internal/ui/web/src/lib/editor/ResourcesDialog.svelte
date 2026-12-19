@@ -3,7 +3,7 @@
 	import { api } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -61,12 +61,12 @@
 	);
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex flex-col gap-0 data-[side=right]:w-full sm:max-w-md">
-		<Sheet.Header class="border-b">
-			<Sheet.Title>{t('Resources')}</Sheet.Title>
-			<Sheet.Description>{t('res.body')}</Sheet.Description>
-		</Sheet.Header>
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+		<Dialog.Header class="border-b p-4 pr-12">
+			<Dialog.Title>{t('Resources')}</Dialog.Title>
+			<Dialog.Description>{t('res.body')}</Dialog.Description>
+		</Dialog.Header>
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
 			{#if failed}
 				<p class="text-sm text-destructive">{t('error.generic')}</p>
@@ -123,5 +123,5 @@
 				</div>
 			{/if}
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>

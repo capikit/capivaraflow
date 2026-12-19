@@ -5,7 +5,7 @@
 	import { RotateCw } from '@lucide/svelte';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	// A terminal in a running container: keys go as they are typed, over a
@@ -68,12 +68,12 @@
 	});
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex data-[side=right]:w-full flex-col gap-0 sm:max-w-3xl">
-		<Sheet.Header class="border-b">
-			<Sheet.Title>{t('Terminal')}: {title}</Sheet.Title>
-			<Sheet.Description>{t('infra.shell.body')}</Sheet.Description>
-		</Sheet.Header>
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+		<Dialog.Header class="border-b p-4 pr-12">
+			<Dialog.Title>{t('Terminal')}: {title}</Dialog.Title>
+			<Dialog.Description>{t('infra.shell.body')}</Dialog.Description>
+		</Dialog.Header>
 		<div class="min-h-0 flex-1 bg-[#0b1626] p-2">
 			<div bind:this={host} class="h-full w-full"></div>
 		</div>
@@ -85,5 +85,5 @@
 				</Button>
 			</div>
 		{/if}
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>

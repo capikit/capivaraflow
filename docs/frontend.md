@@ -109,7 +109,7 @@ streamed text by message, tasks, approvals). `RoomMessageItem` shows the author 
 person, or `@Agent` with model and state), the quoted message and the actions (Reply
 to, Mark as decision, Assign task, Retry, also on right-click); `RoomComposer` suggests
 agents, people and `@all` after `@` (Popover + Command driven from the textarea's
-keys); `ParticipantsSheet` edits the agents with the shared `ModelPicker` (also used by
+keys); `ParticipantsDialog` edits the agents with the shared `ModelPicker` (also used by
 the assistant panel); `TaskDialog` assigns a task. On phones the decisions and tasks
 strips start closed.
 
@@ -125,9 +125,11 @@ The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
   or add the first step) in the Steps view too; a step's settings cover the whole screen,
   with Parameters, Settings, Input and Output as tabs in one row, each with the whole
   height (`NodeInspector`; the split between settings and data is for wider screens);
-- side sheets (`Sheet.Content`, side right) take the whole width on phones: write
-  `data-[side=right]:w-full`, since the component's own `data-[side=right]:w-3/4` wins
-  over a plain `w-full`;
+- nothing slides in from the right as a `Sheet`: logs, terminals, files, the editor's
+  resources, a room's participants and an app's settings open in a centered `Dialog`
+  (full screen on phones: `max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none
+  max-sm:rounded-none`). A `Sheet` from the left is kept only for menus (the phone's
+  sidebar, an app editor's layers);
 - the editor's top bar says what each control does in words (Saved, Step, Test,
   Active/Inactive, Publish) and never overflows: the name shrinks, labels drop to icons
   on narrow screens, and what is used less (undo/redo below `xl`, check run, settings)
@@ -206,7 +208,7 @@ patches to the API; moves are batched.
 
 | Region | Component |
 |---|---|
-| Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, Resources (`ResourcesSheet.svelte`, in the More menu on a phone: the tables and infrastructure the steps use, the apps that call the workflow and what its assistant created, each a link to where it lives, missing ones marked; from `GET /workflows/{id}/resources`), executions menu |
+| Header | name, status badge, saving (`SaveControl.svelte`: auto-save switch and save button), undo/redo, add step, test run, active switch, publish, Resources (`ResourcesDialog.svelte`, in the More menu on a phone: the tables and infrastructure the steps use, the apps that call the workflow and what its assistant created, each a link to where it lives, missing ones marked; from `GET /workflows/{id}/resources`), executions menu |
 | Assistant | `AgentPanel.svelte`, shown by the assistant dock (below) at the right of the editor with this workflow's conversation (`Editor.chat`); the Room view is the workflow's room. Chat with the assistant, subagent blocks, interaction cards. Under the box: the model (one `Command.Dialog` with every provider's models and a search across them; names wrap, so it fits a phone), the reasoning level (a menu that says what each level does) and the mode. A question the assistant asked stays in the history with what the person answered, and a requested connection with its name. Every message has actions under it (copy; edit for the person's; try again for an answer) and the same in a context menu (right click, or touch and hold). Editing or trying again sends `replaceFrom`: the conversation goes back to that message, the canvas keeps what was built. Text is Markdown (`markdown.ts`: marked, then DOMPurify; raw HTML is shown as typed; code blocks have a copy button through the `mdActions` action). Submenus (`dropdown-menu-sub-content.svelte`) open under their item on a phone, inside the screen |
 | Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour (its mark is `StepIcon`: the product's logo for integrations, else the step's icon, both in that colour, which is tuned for light and dark mode, rather than the brands' own colours, some of which are black or pale), a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" sends the `arrange` patch op, so the server lays the graph out with the same layered layout it uses for steps added without a position (`ed.tidy()`; see `domain/layout.go` in [architecture.md](architecture.md): layers by longest path, fewer crossings, branches stacked, long flows wrapped into rows, notes fitted around their steps; grid `LAYOUT` shared with the server for "add a step after"). One fit button, the animated one in the toolbar (the canvas controls keep only zoom in and out). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps it frames and those lying wholly on it (Alt moves it alone) |
 | Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. Phones show it full screen, stacked |
@@ -453,7 +455,7 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   most used actions as icon buttons (logs and terminal, run, check the address, files),
   and the menu starts with "Open its page"; on the resource's page the menu leaves out
   what is already a button or a tab (events, versions). Logs and terminal open a side
-  sheet, the others a dialog. A row's name opens the resource's page. Containers have logs, terminal, copy name, stop or start, delete.
+  window, the others a dialog. A row's name opens the resource's page. Containers have logs, terminal, copy name, stop or start, delete.
   Creating and editing open `ResourceDialog`: a large centered window (full screen on a
   phone) with the kind's sections as tabs (General, Run, Storage, Network, Health, Limits,
   Updates, Runs: the catalog's `section` of each field), a YAML tab kept in step with the
@@ -507,7 +509,7 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
   (`Layers`), the canvas in the middle and the inspector on the right: Content
   (`BlockSettings`) and Style (`StylePanel`) for a block, name and style for a
   section, title, refresh and filters (`PageSettings`) for the page. The theme
-  (`ThemePanel`, with presets) is in the app settings sheet. `history.svelte.ts`
+  (`ThemePanel`, with presets) is in the app settings window. `history.svelte.ts`
   keeps undo and redo as snapshots, `clipboard.svelte.ts` the copied block and
   style, `templates.ts` the ready-made sections. Keys: Ctrl+Z, Ctrl+Shift+Z, Ctrl+C,
   Ctrl+V, Ctrl+D, Delete.
@@ -530,11 +532,11 @@ menu with *Edit*, the kind's actions, *Copy name* and *Delete*, and actions of t
 kind (image prune) are buttons above the list. `ResourceDialog` creates and edits: a
 centered dialog with a YAML editor, where *Review changes* sends a dry run and shows a
 table of field, now and after before *Save* (or *Create*). `ActionDialog` asks for an
-action's arguments and shows its answer; `LogsSheet` follows a stream action (logs);
-`VolumeFilesSheet` browses a volume's folders, downloads files and, for editors, uploads
-(button or drop) and deletes them. `TerminalSheet` is a terminal in a pod
+action's arguments and shows its answer; `LogsDialog` follows a stream action (logs);
+`VolumeFilesDialog` browses a volume's folders, downloads files and, for editors, uploads
+(button or drop) and deletes them. `TerminalDialog` is a terminal in a pod
 (`GET /infra/{kind}/{name}/shell`) or a container (`GET /containers/{id}/shell`): an
-xterm.js screen joined by a WebSocket that lives only while the sheet is open, for people
+xterm.js screen joined by a WebSocket that lives only while the window is open, for people
 who may edit. `ContainersPanel` lists every container, workflow steps' included. Shared
 toasts and confirmations are in `lib/infra/actions.ts`.
 

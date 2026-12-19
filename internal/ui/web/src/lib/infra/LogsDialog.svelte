@@ -3,7 +3,7 @@
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import type { ContainerLog } from '#lib/types.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { fail } from './actions.js';
 
@@ -49,12 +49,12 @@
 		});
 </script>
 
-<Sheet.Root bind:open>
-	<Sheet.Content side="right" class="flex data-[side=right]:w-full flex-col gap-0 sm:max-w-2xl">
-		<Sheet.Header class="border-b">
-			<Sheet.Title>{t('Logs')}: {title}</Sheet.Title>
-			<Sheet.Description>{t('infra.logs.body')}</Sheet.Description>
-		</Sheet.Header>
+<Dialog.Root bind:open>
+	<Dialog.Content class="flex h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none">
+		<Dialog.Header class="border-b p-4 pr-12">
+			<Dialog.Title>{t('Logs')}: {title}</Dialog.Title>
+			<Dialog.Description>{t('infra.logs.body')}</Dialog.Description>
+		</Dialog.Header>
 		<div class="min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
 			{#if lines === null}
 				<Skeleton class="h-24" />
@@ -78,5 +78,5 @@
 				</ol>
 			{/if}
 		</div>
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>
