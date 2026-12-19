@@ -2119,4 +2119,5 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.kind.empty": ["No {kind} yet", "Nenhum {kind} ainda", "Aún no hay {kind}"],
 	"infra.kind.empty.body": ["Create one here, with capi, a YAML file or the assistant.", "Crie aqui, com o capi, um arquivo YAML ou o assistente.", "Créalo aquí, con capi, un archivo YAML o el asistente."],
 	"infra.managedBy": ["managed by the workflow {name}", "gerenciado pelo fluxo {name}", "gestionado por el flujo {name}"],
+	"Actions for {name}": ["Actions for {name}", "Ações de {name}", "Acciones de {name}"],
 };

@@ -273,7 +273,7 @@ func TestSourceKinds(t *testing.T) {
 		t.Fatalf("a volume is no source: %v", err)
 	}
 	got, _ := m.Get(ctx, "ws", "config", "web")
-	if got.Status.Summary != "1 keys" || got.Meta.Version != 1 {
+	if got.Status.Summary != "1 key" || got.Meta.Version != 1 {
 		t.Fatalf("config status: %+v", got.Status)
 	}
 }
@@ -642,5 +642,11 @@ func TestStoreKindsUsedByWorkloads(t *testing.T) {
 	}
 	if _, err := m.Edit(ctx, "ws", "config", "web", resource.Object{Spec: map[string]any{"data": map[string]any{"M": "y"}}}, Opts{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestKeyCount(t *testing.T) {
+	if keyCount(1) != "1 key" || keyCount(0) != "0 keys" || keyCount(3) != "3 keys" {
+		t.Fatal(keyCount(1), keyCount(0), keyCount(3))
 	}
 }

@@ -391,7 +391,7 @@ func (k secretKind) object(ctx context.Context, r store.InfraResource) resource.
 	if keys == nil {
 		keys = []string{}
 	}
-	o.Status = &resource.Status{State: resource.StateIdle, Summary: fmt.Sprintf("%d keys", len(keys)),
+	o.Status = &resource.Status{State: resource.StateIdle, Summary: keyCount(len(keys)),
 		Details: map[string]any{"keys": keys, "usedBy": users, "version": r.Version}}
 	if len(users) > 0 {
 		o.Status.State = resource.StateReady
@@ -508,7 +508,7 @@ func (k configKind) object(ctx context.Context, r store.InfraResource) resource.
 	if users == nil {
 		users = []string{}
 	}
-	o.Status = &resource.Status{State: resource.StateIdle, Summary: fmt.Sprintf("%d keys", len(spec.Data)),
+	o.Status = &resource.Status{State: resource.StateIdle, Summary: keyCount(len(spec.Data)),
 		Details: map[string]any{"usedBy": users, "version": r.Version}}
 	if len(users) > 0 {
 		o.Status.State = resource.StateReady
@@ -643,4 +643,12 @@ func (k networkKind) remove(ctx context.Context, ws string, obj resource.Object,
 		return inUse("network", name, by)
 	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "network", name)
+}
+
+// keyCount is the summary of a secret or config: "1 key", "3 keys".
+func keyCount(n int) string {
+	if n == 1 {
+		return "1 key"
+	}
+	return fmt.Sprintf("%d keys", n)
 }

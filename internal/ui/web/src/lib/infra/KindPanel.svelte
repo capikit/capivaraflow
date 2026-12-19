@@ -80,7 +80,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size="icon-sm" aria-label={t('More')}><MoreHorizontal /></Button>
+				<Button {...props} variant="ghost" size="icon-sm" aria-label={t('Actions for {name}', { name: r.name })}><MoreHorizontal /></Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end" class="w-52">
