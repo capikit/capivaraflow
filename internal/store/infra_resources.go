@@ -1,0 +1,187 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/uptrace/bun"
+
+	"capivaraflow/internal/domain"
+)
+
+// InfraResource is an infrastructure resource kept in the generic table:
+// the kinds that have no table of their own (volume, secret, config,
+// network), and, for every kind, its labels and owner.
+type InfraResource struct {
+	ID          string
+	WorkspaceID string
+	ProjectID   string
+	Kind        string
+	Name        string
+	// Spec is the resource's fields as JSON; Data its sealed values (a
+	// secret's), never readable without the vault; Ref what the resource is
+	// called elsewhere (a volume's folder).
+	Spec    json.RawMessage
+	Data    []byte
+	Ref     string
+	Labels  map[string]string
+	Version int
+	// Owner is the resource it belongs to ("deployment/api").
+	Owner           string
+	ManagedWorkflow string
+	ManagedNode     string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type infraResourceRow struct {
+	bun.BaseModel   `bun:"table:infra_resources"`
+	ID              string    `bun:",pk,type:varchar(64)"`
+	WorkspaceID     string    `bun:",notnull,type:varchar(64)"`
+	ProjectID       string    `bun:",notnull,type:varchar(64),default:''"`
+	Kind            string    `bun:",notnull,type:varchar(32)"`
+	Name            string    `bun:",notnull,type:varchar(128)"`
+	Spec            string    `bun:",notnull,type:text"`
+	Data            []byte    `bun:",nullzero"`
+	Ref             string    `bun:",notnull,type:varchar(255),default:''"`
+	Labels          string    `bun:",notnull,type:text"`
+	Version         int       `bun:",notnull,default:1"`
+	Owner           string    `bun:",notnull,type:varchar(200),default:''"`
+	ManagedWorkflow string    `bun:",notnull,type:varchar(64),default:''"`
+	ManagedNode     string    `bun:",notnull,type:varchar(128),default:''"`
+	CreatedBy       string    `bun:",notnull,type:varchar(64),default:''"`
+	CreatedAt       time.Time `bun:",notnull"`
+	UpdatedAt       time.Time `bun:",notnull"`
+}
+
+func (r infraResourceRow) toDomain() InfraResource {
+	out := InfraResource{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Kind: r.Kind, Name: r.Name,
+		Spec: json.RawMessage(r.Spec), Data: r.Data, Ref: r.Ref, Version: r.Version, Owner: r.Owner,
+		ManagedWorkflow: r.ManagedWorkflow, ManagedNode: r.ManagedNode, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	_ = json.Unmarshal([]byte(r.Labels), &out.Labels)
+	if len(out.Spec) == 0 {
+		out.Spec = json.RawMessage("{}")
+	}
+	return out
+}
+
+// InfraResources lists a workspace's resources of a kind (every kind when
+// kind is empty), by name.
+func (s *Store) InfraResources(ctx context.Context, workspaceID, kind string) ([]InfraResource, error) {
+	var rows []infraResourceRow
+	q := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("kind ASC", "name ASC")
+	if kind != "" {
+		q = q.Where("kind = ?", kind)
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]InfraResource, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+// InfraResource reads one resource; domain.ErrNotFound when there is none.
+func (s *Store) InfraResource(ctx context.Context, workspaceID, kind, name string) (InfraResource, error) {
+	var r infraResourceRow
+	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND kind = ? AND name = ?", workspaceID, kind, name).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return InfraResource{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, name)
+	}
+	if err != nil {
+		return InfraResource{}, err
+	}
+	return r.toDomain(), nil
+}
+
+// SaveInfraResource creates a resource or replaces it (by workspace, kind
+// and name). Version goes up when the spec or data change. It returns the
+// stored resource and whether anything changed.
+func (s *Store) SaveInfraResource(ctx context.Context, res InfraResource) (InfraResource, bool, error) {
+	if res.Labels == nil {
+		res.Labels = map[string]string{}
+	}
+	labels, err := json.Marshal(res.Labels)
+	if err != nil {
+		return InfraResource{}, false, err
+	}
+	if len(res.Spec) == 0 {
+		res.Spec = json.RawMessage("{}")
+	}
+	var out InfraResource
+	changed := true
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var cur infraResourceRow
+		err := tx.NewSelect().Model(&cur).Where("workspace_id = ? AND kind = ? AND name = ?", res.WorkspaceID, res.Kind, res.Name).Scan(ctx)
+		t := now()
+		row := infraResourceRow{WorkspaceID: res.WorkspaceID, ProjectID: res.ProjectID, Kind: res.Kind, Name: res.Name,
+			Spec: string(res.Spec), Data: res.Data, Ref: res.Ref, Labels: string(labels), Owner: res.Owner,
+			ManagedWorkflow: res.ManagedWorkflow, ManagedNode: res.ManagedNode, CreatedBy: res.CreatedBy, UpdatedAt: t}
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			row.ID, row.CreatedAt, row.Version = domain.NewID(), t, 1
+			if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
+				if isUnique(err) {
+					return fmt.Errorf("%w: %s %q exists", domain.ErrConflict, res.Kind, res.Name)
+				}
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			row.ID, row.CreatedAt, row.CreatedBy, row.Version = cur.ID, cur.CreatedAt, cur.CreatedBy, cur.Version
+			if row.Ref == "" {
+				row.Ref = cur.Ref
+			}
+			sameData := string(row.Data) == string(cur.Data)
+			if row.Spec == cur.Spec && sameData && row.Labels == cur.Labels && row.ProjectID == cur.ProjectID && row.Ref == cur.Ref &&
+				row.Owner == cur.Owner && row.ManagedWorkflow == cur.ManagedWorkflow && row.ManagedNode == cur.ManagedNode {
+				out, changed = cur.toDomain(), false
+				return nil
+			}
+			if row.Spec != cur.Spec || !sameData {
+				row.Version++
+			}
+			if _, err := tx.NewUpdate().Model(&row).WherePK().Exec(ctx); err != nil {
+				return err
+			}
+		}
+		out = row.toDomain()
+		return nil
+	})
+	return out, changed, err
+}
+
+// DeleteInfraResource removes a resource; domain.ErrNotFound when there is
+// none.
+func (s *Store) DeleteInfraResource(ctx context.Context, workspaceID, kind, name string) error {
+	res, err := s.db.NewDelete().Model((*infraResourceRow)(nil)).Where("workspace_id = ? AND kind = ? AND name = ?", workspaceID, kind, name).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, name)
+	}
+	return nil
+}
+
+// InfraResourceByRef finds a resource of a kind by what it is called
+// elsewhere (a volume by its folder), in any workspace.
+func (s *Store) InfraResourceByRef(ctx context.Context, kind, ref string) (InfraResource, error) {
+	var r infraResourceRow
+	err := s.db.NewSelect().Model(&r).Where("kind = ? AND ref = ?", kind, ref).Limit(1).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return InfraResource{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, ref)
+	}
+	if err != nil {
+		return InfraResource{}, err
+	}
+	return r.toDomain(), nil
+}

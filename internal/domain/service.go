@@ -15,7 +15,9 @@ import (
 // restarted when they fail, replaced one by one when the spec changes, and
 // reachable on stable ports that capivaraflow balances across the replicas.
 type Service struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// Kind is KindPod for a single pod; empty is a deployment.
+	Kind        string `json:"kind,omitempty"`
 	WorkspaceID string `json:"workspaceId"`
 	ProjectID   string `json:"projectId"`
 	WorkflowID  string `json:"workflowId,omitempty"` // the workflow that last applied it
@@ -28,14 +30,18 @@ type Service struct {
 	Env      map[string]string `json:"env,omitempty"`
 	Ports    []ServicePort     `json:"ports,omitempty"`
 	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: "private" is the workspace's network (internet, other
-	// applications and jobs by name); "isolated" none; "host" the server's.
+	// Network: "default" is the workspace's network (internet, other pods
+	// by name), another name one of its networks, "none" no network and
+	// "host" the server's (system workspace only).
 	Network  string  `json:"network"`
 	Replicas int     `json:"replicas"`
 	MemoryMB int64   `json:"memoryMb,omitempty"`
 	CPUs     float64 `json:"cpus,omitempty"`
 	Restart  string  `json:"restart"` // always | on-failure | never
 	Stopped  bool    `json:"stopped"`
+	// Strategy: rolling (new replicas before old ones go) or recreate (the
+	// old ones go first).
+	Strategy string `json:"strategy,omitempty"`
 	// Health says how to tell that a replica works; nil checks that its first
 	// port accepts connections (or only that it keeps running, without ports).
 	Health *ServiceHealth `json:"health,omitempty"`
@@ -135,11 +141,9 @@ func (s *Service) Normalize() error {
 		return Invalid("image", "set the image, e.g. nginx:1.27-alpine")
 	}
 	s.Registry = strings.TrimSpace(s.Registry)
-	if s.Network == "" {
-		s.Network = "private"
-	}
-	if s.Network != "private" && s.Network != "isolated" && s.Network != "host" {
-		return Invalid("network", "use private, isolated or host")
+	var err error
+	if s.Network, err = NormalizeNetwork(s.Network); err != nil {
+		return err
 	}
 	if s.Restart == "" {
 		s.Restart = "always"
@@ -147,10 +151,31 @@ func (s *Service) Normalize() error {
 	if s.Restart != "always" && s.Restart != "on-failure" && s.Restart != "never" {
 		return Invalid("restart", "use always, on-failure or never")
 	}
+	switch s.Kind {
+	case KindPod:
+		if s.Replicas != 1 {
+			return Invalid("replicas", "a pod is one copy; use a deployment for more")
+		}
+		if s.Strategy != "" {
+			return Invalid("strategy", "a pod has no update strategy; use a deployment")
+		}
+	case "":
+		if s.Restart != "always" {
+			return Invalid("restart", "a deployment's pods always restart; use a pod or a job for one that ends")
+		}
+		if s.Strategy != "" && s.Strategy != StrategyRolling && s.Strategy != StrategyRecreate {
+			return Invalid("strategy", "use rolling or recreate")
+		}
+		if s.Strategy == StrategyRolling {
+			s.Strategy = ""
+		}
+	default:
+		return Invalid("kind", "pod or deployment")
+	}
 	if s.Replicas < 0 || s.Replicas > 50 {
 		return Invalid("replicas", "between 0 and 50")
 	}
-	if s.Network == "host" && s.Replicas > 1 && len(s.Ports) > 0 {
+	if s.Network == NetworkHost && s.Replicas > 1 && len(s.Ports) > 0 {
 		return Invalid("replicas", "with the server network every replica would listen on the same port; use the private network to run several")
 	}
 	seen := map[int]bool{}
@@ -161,7 +186,7 @@ func (s *Service) Normalize() error {
 		if seen[p.Port] {
 			return Invalid("ports", fmt.Sprintf("port %d is listed twice", p.Port))
 		}
-		if s.Network == "host" && p.Port == p.Target {
+		if s.Network == NetworkHost && p.Port == p.Target {
 			return Invalid("ports", fmt.Sprintf("with the server network the container already listens on %d; publish a different server port or use the private network", p.Port))
 		}
 		seen[p.Port] = true
@@ -264,8 +289,8 @@ func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 	if workspaceID == "" || workspaceID == SystemWorkspaceID {
 		return nil
 	}
-	if network == "host" {
-		return Invalid("network", "the server's own network is only for the system workspace; use private")
+	if network == NetworkHost {
+		return Invalid("network", "the server's own network is only for the system workspace; use default")
 	}
 	for _, v := range vols {
 		if strings.HasPrefix(v.Source, "/") {
@@ -273,4 +298,39 @@ func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 		}
 	}
 	return nil
+}
+
+// Kinds of workload kept in the services table.
+const KindPod = "pod"
+
+// Update strategies of a deployment.
+const (
+	StrategyRolling  = "rolling"
+	StrategyRecreate = "recreate"
+)
+
+// Network settings of a pod, deployment or job.
+const (
+	NetworkDefault = "default"
+	NetworkNone    = "none"
+	NetworkHost    = "host"
+)
+
+var networkNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+
+// NormalizeNetwork checks a network setting: default (also empty or
+// "private"), none (also "isolated"), host, or a network's name.
+func NormalizeNetwork(n string) (string, error) {
+	switch n = strings.ToLower(strings.TrimSpace(n)); n {
+	case "", NetworkDefault, "private":
+		return NetworkDefault, nil
+	case NetworkNone, "isolated":
+		return NetworkNone, nil
+	case NetworkHost:
+		return n, nil
+	}
+	if !networkNameRe.MatchString(n) {
+		return "", Invalid("network", "default, none, or the name of a network of the workspace")
+	}
+	return n, nil
 }

@@ -99,8 +99,10 @@ func NetworkFor(setting, workspaceID string) string {
 		return NetworkHost
 	case "isolated", "none":
 		return NetworkNone
+	case "", "default", "private":
+		return WorkspaceNetwork(workspaceID)
 	}
-	return WorkspaceNetwork(workspaceID)
+	return WorkspaceNetwork(workspaceID) + "-" + setting
 }
 
 // SystemWorkspace is the workspace of the instance's administrators
