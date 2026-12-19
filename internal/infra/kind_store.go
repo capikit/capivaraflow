@@ -182,20 +182,20 @@ func (m *Manager) volumeUsers(ctx context.Context, ws string) (map[string][]stri
 	out := map[string][]string{}
 	add := func(who string, vols []domain.ServiceVolume) {
 		for _, v := range vols {
-			if !filepath.IsAbs(v.Source) {
-				out[v.Source] = append(out[v.Source], who)
+			if l := out[v.Source]; !filepath.IsAbs(v.Source) && (len(l) == 0 || l[len(l)-1] != who) {
+				out[v.Source] = append(l, who)
 			}
 		}
 	}
 	if m.Orch != nil {
 		svcs, _ := m.Orch.List(ctx, ws, "")
 		for _, s := range svcs {
-			add(workloadKind(s)+"/"+s.Name, s.Volumes)
+			add(workloadKind(s)+"/"+s.Name, withHelperVolumes(s.Volumes, s.Helpers))
 		}
 	}
 	jobs, err := m.Store.Jobs(ctx, ws)
 	for _, j := range jobs {
-		add("job/"+j.Name, j.Volumes)
+		add("job/"+j.Name, withHelperVolumes(j.Volumes, j.Helpers))
 	}
 	return out, err
 }

@@ -66,6 +66,17 @@ helpers:
 	if _, err := m.Delete(ctx, ws, "volume", "shared", Opts{DryRun: true}); err == nil {
 		t.Fatal("a volume in use was deleted")
 	}
+	// One only a helper mounts is in use too, named once per pod.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "volume", Name: "side-only"}, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: "lone", Spec: map[string]any{"image": containertest.Image, "stopped": true,
+		"helpers": []any{map[string]any{"name": "h", "image": containertest.Image, "volumes": []any{"side-only:/a", "side-only:/b"}}}}}, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Delete(ctx, ws, "volume", "side-only", Opts{DryRun: true}); err == nil || !strings.Contains(err.Error(), "pod/lone") || strings.Count(err.Error(), "pod/lone") != 1 {
+		t.Fatalf("a volume only a helper mounts: %v", err)
+	}
 
 	for name, spec := range map[string]string{
 		"no volume":  "helpers: [{name: a, image: x:1, volumes: [\"nope:/x\"]}]",

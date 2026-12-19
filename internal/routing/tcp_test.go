@@ -67,7 +67,18 @@ func TestParseTCPPorts(t *testing.T) {
 // connection; a port outside the range, taken, or a service that does not
 // answer is said so.
 func TestTCPRoute(t *testing.T) {
-	port, taken := freeTCP(t), freeTCP(t)
+	// Two ports in a row for db and down, and another for busy.
+	var port, taken int
+	for {
+		port, taken = freeTCP(t), freeTCP(t)
+		if taken == port+1 || taken == port {
+			continue
+		}
+		if l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(port+1)); err == nil {
+			l.Close()
+			break
+		}
+	}
 	busy, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(taken))
 	if err != nil {
 		t.Fatal(err)
@@ -116,12 +127,20 @@ func TestTCPRoute(t *testing.T) {
 		t.Fatalf("state: %v %d", open, n)
 	}
 	c.Close()
+	// A reload with the same routes keeps their listeners.
+	if err := r.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if open, _, problem := r.TCPState("ws", "db"); !open {
+		t.Fatalf("after a reload: %q", problem)
+	}
 
 	d, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port+1))
-	if err == nil {
-		io.ReadAll(d) // the route closes it: the service is not there
-		d.Close()
+	if err != nil {
+		t.Fatal(err)
 	}
+	io.ReadAll(d) // the route closes it: the service is not there
+	d.Close()
 	if _, _, problem := r.TCPState("ws", "far"); !strings.Contains(problem, "outside") {
 		t.Fatalf("far: %q", problem)
 	}

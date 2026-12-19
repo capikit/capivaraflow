@@ -1,7 +1,7 @@
 package api
 
 import (
-	"errors"
+	"fmt"
 	"net/http"
 
 	"capivaraflow/internal/domain"
@@ -24,7 +24,7 @@ func (s *Server) declareInfra(r *http.Request, wf domain.Workflow, dry bool) ([]
 	}
 	if s.Infra == nil {
 		if len(decl) > 0 {
-			return nil, errors.New("infrastructure is unavailable on this server")
+			return nil, fmt.Errorf("%w: infrastructure is unavailable on this server", domain.ErrConflict)
 		}
 		return nil, nil
 	}
