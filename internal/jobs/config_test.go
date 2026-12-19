@@ -10,17 +10,24 @@ import (
 	"capivaraflow/internal/runconfig"
 )
 
-// A job gets a variable from a connection and a config file; a missing
-// field fails the run with a message that names no value.
+// sources holds secrets and configs for a test.
+type sources map[string]runconfig.Source
+
+func (s sources) Source(_ context.Context, _, kind, name string) (runconfig.Source, error) {
+	if src, ok := s[kind+"/"+name]; ok {
+		return src, nil
+	}
+	return runconfig.Source{}, domain.ErrNotFound
+}
+
+// A job gets a variable from a secret and a config file; a missing key
+// fails the run with a message that names no value.
 func TestJobConfigAndSecrets(t *testing.T) {
 	r, st := setup(t)
 	ctx := context.Background()
-	vault := crypto.TestVault()
-	r.UseConfig(runconfig.New(st, vault))
-	enc, _ := vault.EncryptJSON(ctx, "ws", map[string]any{"greeting": "hello-from-vault"})
-	if err := st.CreateCredential(ctx, &domain.Credential{WorkspaceID: "ws", Name: "greet", Type: "x", Data: enc}); err != nil {
-		t.Fatal(err)
-	}
+	rc := runconfig.New(st, crypto.TestVault())
+	rc.UseSources(sources{"secret/greet": {Data: map[string]string{"greeting": "hello-from-vault"}, Version: 1}})
+	r.UseConfig(rc)
 	j, err := st.SaveJob(ctx, domain.Job{WorkspaceID: "ws", Name: "facts", Image: "test/app:1", Command: []string{"/bin/app", "facts"},
 		SecretEnv: map[string]domain.SecretRef{"GREETING": {Secret: "greet", Key: "greeting"}},
 		Files:     []domain.ConfigFile{{Path: "/data/in.txt", Content: "from-config"}}})
@@ -37,7 +44,7 @@ func TestJobConfigAndSecrets(t *testing.T) {
 
 	j.SecretEnv["GREETING"] = domain.SecretRef{Secret: "greet", Key: "missing"}
 	run, _ = r.Run(ctx, j, "manual", nil)
-	if run.Status != "error" || !strings.Contains(run.Error, `no field "missing"`) || strings.Contains(run.Error, "hello-from-vault") {
+	if run.Status != "error" || !strings.Contains(run.Error, `no key "missing"`) || strings.Contains(run.Error, "hello-from-vault") {
 		t.Fatalf("bad reference: %+v", run)
 	}
 }

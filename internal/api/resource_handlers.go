@@ -18,6 +18,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/llm"
 	"capivaraflow/internal/store"
 )
 
@@ -113,10 +114,13 @@ func (s *Server) listResources(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	project, _, err := s.projectFilter(r)
+	project, all, err := s.projectFilter(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if !all && project == "" {
+		project = infra.NoProject
 	}
 	list, err := s.Infra.List(r.Context(), wsID(r), k.Name, project)
 	if err != nil {
@@ -270,7 +274,7 @@ func (s *Server) resourceAction(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if a.Write && !body.DryRun {
+	if a.Write && !body.DryRun && !dryRunParam(r) {
 		target := name
 		if target == "" {
 			target = k.Name
@@ -531,8 +535,14 @@ func statusOf(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, domain.ErrConflict):
 		return http.StatusConflict
+	case errors.Is(err, llm.ErrNoProvider):
+		return http.StatusConflict
+	case errors.Is(err, domain.ErrUnavailable):
+		return http.StatusServiceUnavailable
 	case errors.Is(err, domain.ErrForbidden):
 		return http.StatusForbidden
+	case errors.Is(err, domain.ErrUnauthorized):
+		return http.StatusUnauthorized
 	}
 	return http.StatusInternalServerError
 }
@@ -548,6 +558,12 @@ func errorBody(err error) map[string]any {
 		return map[string]any{"code": "not_found", "message": err.Error()}
 	case statusOf(err) == http.StatusInternalServerError:
 		return map[string]any{"code": "internal", "message": "something went wrong; check the server logs"}
+	case errors.Is(err, llm.ErrNoProvider):
+		return map[string]any{"code": "no_provider", "message": err.Error()}
+	case statusOf(err) == http.StatusForbidden:
+		return map[string]any{"code": "forbidden", "message": "not allowed"}
+	case statusOf(err) == http.StatusUnauthorized:
+		return map[string]any{"code": "unauthorized", "message": "sign in to continue"}
 	}
-	return map[string]any{"code": map[int]string{400: "invalid", 409: "conflict", 403: "forbidden"}[statusOf(err)], "message": err.Error()}
+	return map[string]any{"code": map[int]string{400: "invalid", 409: "conflict", 503: "restarting"}[statusOf(err)], "message": err.Error()}
 }

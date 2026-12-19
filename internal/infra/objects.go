@@ -107,8 +107,11 @@ func (m *Manager) ops(kind string) (kindOps, *resource.Kind, error) {
 	return nil, nil, fmt.Errorf("kind %q has no implementation", k.Name)
 }
 
+// NoProject, as List's project, keeps what is in no project.
+const NoProject = "none"
+
 // List lists a workspace's objects of a kind; project filters by project
-// id ("" lists them all).
+// id ("" lists them all, NoProject what is in none).
 func (m *Manager) List(ctx context.Context, ws, kind, project string) ([]resource.Object, error) {
 	ops, k, err := m.ops(kind)
 	if err != nil {
@@ -119,14 +122,14 @@ func (m *Manager) List(ctx context.Context, ws, kind, project string) ([]resourc
 		return nil, err
 	}
 	pname := ""
-	if project != "" {
+	if project != "" && project != NoProject {
 		if pname = m.ProjectName(ctx, ws, project); pname == "" {
 			return nil, domain.Invalid("project", "unknown project")
 		}
 	}
 	out := list[:0]
 	for _, o := range list {
-		if pname != "" && o.Project != pname {
+		if (pname != "" && o.Project != pname) || (project == NoProject && o.Project != "") {
 			continue
 		}
 		out = append(out, m.withMeta(ctx, ws, *k, o))

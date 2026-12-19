@@ -223,8 +223,26 @@ func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env ma
 // Stop ends a run in progress, with its job's grace period, or one waiting
 // to be tried again: no other attempt starts after a stop. Any attempt's
 // id stops the run it belongs to. The run must belong to jobID: a run of
-// another job (perhaps of another workspace) is domain.ErrNotFound.
+// another job (perhaps of another workspace) is domain.ErrNotFound. An
+// empty runID stops every run of the job in progress (none: ErrNotFound).
 func (r *Runner) Stop(ctx context.Context, jobID, runID string) error {
+	if runID == "" {
+		r.mu.Lock()
+		var all []*chain
+		for ch := range r.chains[jobID] {
+			all = append(all, ch)
+		}
+		r.mu.Unlock()
+		if len(all) == 0 {
+			return domain.Invalid("run", "no run of this job is in progress")
+		}
+		for _, ch := range all {
+			if err := r.stopChain(ctx, ch, stopByHand); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	r.mu.Lock()
 	ch, ok := r.byRun[runID]
 	r.mu.Unlock()

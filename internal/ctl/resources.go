@@ -475,6 +475,15 @@ func editInEditor(ctx context.Context, c *Client, k resource.Kind, name string) 
 			o.Spec[key] = nil
 		}
 	}
+	// So is a label (an empty value removes it).
+	for key := range cur.Labels {
+		if _, ok := o.Labels[key]; !ok {
+			if o.Labels == nil {
+				o.Labels = map[string]string{}
+			}
+			o.Labels[key] = ""
+		}
+	}
 	return o, nil
 }
 

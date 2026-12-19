@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -705,18 +706,33 @@ func (m *Manager) execIn(ctx context.Context, s domain.Service, pod string, cmd 
 	return ExecResult{Pod: pod, ExitCode: code, Output: buf.String()}, nil
 }
 
-// limitedBuffer keeps the first 256 KiB written.
-type limitedBuffer struct{ bytes.Buffer }
+// limitedBuffer keeps the first 256 KiB written. Standard output and
+// error are copied into it at the same time, so writes are locked; it
+// has no ReadFrom, so io.Copy goes through Write and its limit.
+type limitedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := 256<<10 - b.Len(); room > 0 {
-		if len(p) > room {
-			b.Buffer.Write(p[:room])
-		} else {
-			b.Buffer.Write(p)
-		}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if room := 256<<10 - b.buf.Len(); room > 0 {
+		b.buf.Write(p[:min(len(p), room)])
 	}
 	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *limitedBuffer) Len() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Len()
 }
 
 // Dial connects to a port of a pod's or deployment's pods, the way its
