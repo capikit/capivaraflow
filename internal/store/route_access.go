@@ -32,8 +32,11 @@ type routeAccessRow struct {
 	Service       string    `bun:",notnull,type:varchar(64)"`
 }
 
-// cut keeps s within n bytes, without splitting a character.
+// cut keeps s within n bytes, without splitting a character. Bytes that are
+// not UTF-8 (a path or User-Agent can carry anything) are replaced first:
+// Postgres and MySQL reject such text, and with it the whole batch.
 func cut(s string, n int) string {
+	s = strings.ToValidUTF8(s, "\uFFFD")
 	if len(s) <= n {
 		return s
 	}

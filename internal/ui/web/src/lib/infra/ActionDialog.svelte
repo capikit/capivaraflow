@@ -55,6 +55,7 @@
 	});
 
 	async function run() {
+		if (busy) return;
 		busy = true;
 		error = '';
 		const base = resource ? kindPath(kind.name, resource.name) : kindPath(kind.name);
@@ -127,7 +128,9 @@
 		{/if}
 		<Dialog.Footer class="gap-2">
 			<Button variant="outline" onclick={() => (open = false)}>{t('Close')}</Button>
-			{#if args.length || action.write}
+			<!-- A change runs once: after it is done the button goes, so a second
+			     click does not run it again (two job runs). -->
+			{#if (args.length || action.write) && !(action.write && answer !== undefined)}
 				<Button disabled={busy} onclick={run}>{t(`infra.action.${action.name}`)}</Button>
 			{/if}
 		</Dialog.Footer>

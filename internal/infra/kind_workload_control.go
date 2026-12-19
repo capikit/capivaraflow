@@ -34,17 +34,26 @@ func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service
 		sig = signals.Name(n)
 	}
 	var picked []domain.ServiceReplica
+	found := false
 	for _, r := range m.Orch.Status(s).Replicas {
 		if pod != "" && r.Name != pod {
 			continue
 		}
-		if r.State == "running" || r.State == container.StatePaused {
+		found = true
+		// A paused pod gets no signal: it would wait until resumed.
+		if r.State == "running" || (r.State == container.StatePaused && action != "signal") {
 			picked = append(picked, r)
 		}
 	}
 	if len(picked) == 0 {
+		if pod != "" && !found {
+			return nil, fmt.Errorf("%w: no pod %q in %s %q", domain.ErrNotFound, pod, kind, s.Name)
+		}
 		if pod != "" {
-			return nil, fmt.Errorf("%w: no running pod %q in %s %q", domain.ErrNotFound, pod, kind, s.Name)
+			return nil, fmt.Errorf("%w: pod %q is not running", domain.ErrConflict, pod)
+		}
+		if action == "signal" {
+			return nil, fmt.Errorf("%w: %s %q has no running pod that is not paused", domain.ErrConflict, kind, s.Name)
 		}
 		return nil, fmt.Errorf("%w: %s %q has no running pod", domain.ErrConflict, kind, s.Name)
 	}
@@ -77,7 +86,11 @@ func (m *Manager) controlPods(ctx context.Context, kind string, s domain.Service
 	}
 	m.Orch.Kick()
 	if err := errors.Join(errs...); err != nil {
-		// Said as it is: no cgroups here, a pod that just ended.
+		// Said as it is: no cgroups here, a pod that just ended. The pods
+		// it did reach are named too.
+		if len(names) > 0 {
+			return nil, fmt.Errorf("%w: done for %s; failed: %v", domain.ErrConflict, strings.Join(names, ", "), err)
+		}
 		return nil, fmt.Errorf("%w: %v", domain.ErrConflict, err)
 	}
 	verb := map[string]string{"pause": "paused", "resume": "resumed", "signal": "got " + sig}[action]

@@ -171,7 +171,8 @@ are edited as YAML files: capi export NAME, then capi apply -f FILE.`,
   capi workflows publish "Daily report" -m "first version"
   capi workflows deactivate "Daily report"
   capi workflows versions "Daily report"
-  capi workflows resources "Daily report"`,
+  capi workflows resources "Daily report"
+  capi workflows plan "Daily report"`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"workflows"}, map[string]string{"output": output, "project": projectName})
@@ -180,7 +181,7 @@ are edited as YAML files: capi export NAME, then capi apply -f FILE.`,
 	outputFlag(cmd, &output)
 	cmd.Flags().StringVar(&projectName, "project", "", "only workflows of this project")
 	cmd.AddCommand(workflowCreateCmd(), workflowEditCmd(), workflowRenameCmd(), workflowMoveCmd(), workflowPublishCmd(),
-		workflowActivateCmd(true), workflowActivateCmd(false), workflowVersionsCmd(), workflowResourcesCmd(), workflowRestoreCmd(), workflowRemoveCmd())
+		workflowActivateCmd(true), workflowActivateCmd(false), workflowVersionsCmd(), workflowResourcesCmd(), workflowPlanCmd(), workflowRestoreCmd(), workflowRemoveCmd())
 	return cmd
 }
 
@@ -1100,4 +1101,44 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// workflowPlanCmd builds `capi workflows plan`: what publishing the draft
+// would change in the infrastructure its steps declare, changing nothing.
+func workflowPlanCmd() *cobra.Command {
+	var output string
+	cmd := &cobra.Command{
+		Use:   "plan NAME",
+		Short: "Show what publishing a workflow would change in the infrastructure",
+		Long: `The infrastructure steps of a workflow declare resources: publishing creates,
+updates or deletes them. plan shows those changes for the current draft, and
+what would be left with no owner, without changing anything (the editor's
+"what will change" before Publish).`,
+		Example: `  capi workflows plan "Shop"
+  capi workflows plan "Shop" -o json`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := connect()
+			if err != nil {
+				return err
+			}
+			wf, err := c.findWorkflow(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			var res struct {
+				Results []outcome `json:"results"`
+			}
+			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+"/infra/plan"), nil, &res); err != nil {
+				return err
+			}
+			if len(res.Results) == 0 && output != "json" && output != "yaml" {
+				fmt.Println("Publishing changes no infrastructure.")
+				return nil
+			}
+			return printOutcomes(res.Results, output)
+		},
+	}
+	outputFlag(cmd, &output)
+	return cmd
 }

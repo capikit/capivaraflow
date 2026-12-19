@@ -18,7 +18,7 @@
 	import CodeField from '#lib/editor/CodeField.svelte';
 	import StateDot from '#lib/infra/StateDot.svelte';
 	import ResourceMenu from '#lib/infra/ResourceMenu.svelte';
-	import { actionIcon } from '#lib/infra/menu.js';
+	import { actionIcon, fits } from '#lib/infra/menu.js';
 	const RequestIcon = actionIcon('request');
 	import ResourceDialog from '#lib/infra/ResourceDialog.svelte';
 	import ActionDialog from '#lib/infra/ActionDialog.svelte';
@@ -84,27 +84,69 @@
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
 
+	// A status reason in words; a code the interface does not know shows as it is.
+	const reasonLabel = (r: string) => {
+		const key = `infra.reason.${r}`;
+		const said = t(key);
+		return said === key ? r : said;
+	};
 	const has = (a: string) => !!kind?.actions?.some((x) => x.name === a);
 	const request = $derived(kind?.actions?.find((a) => a.name === 'request' || a.name === 'check') ?? null);
+	// Jobs and builds show their output through the logs action (a route's
+	// logs are its Access tab).
+	const logsAction = $derived(
+		kindName === 'job' || kindName === 'build' ? (kind?.actions?.find((a) => a.name === 'logs') ?? null) : null
+	);
 
-	async function load() {
+	// Each load is numbered: an answer for a resource the page has left (a
+	// link of the chain was clicked) is dropped, one load runs at a time,
+	// the chain (four lists) is refreshed every third time, and an error is
+	// said once rather than at every refresh.
+	let loading = 0;
+	let busy = false;
+	let ticks = 0;
+	let failing = false;
+	async function load(force = false) {
+		if (busy && !force) return;
+		const seq = ++loading;
+		const at = `${kindName}/${name}`;
+		const stale = () => seq !== loading || at !== `${kindName}/${name}`;
+		busy = true;
 		try {
 			if (!kind) {
 				const kinds = await api.get<Kind[]>(wsPath('/infra/kinds'));
+				if (stale()) return;
 				kind = kinds.find((k) => k.name === kindName) ?? null;
 				if (!kind) {
 					missing = true;
 					return;
 				}
 			}
-			res = await api.get<Resource>(wsPath(kindPath(kindName, name)));
+			const got = await api.get<Resource>(wsPath(kindPath(kindName, name)));
+			if (stale()) return;
+			res = got;
 			missing = false;
-			chain = await chainOf(kindName, res);
-			if (tab === 'events' && has('events')) events = await call<InfraEvent[]>('events');
-			if (tab === 'versions' && has('revisions')) versions = await call<Version[]>('revisions');
+			if (force || chain === null || ticks++ % 3 === 0) {
+				const c = await chainOf(kindName, got);
+				if (stale()) return;
+				chain = c;
+			}
+			if (tab === 'events' && has('events')) {
+				const ev = await call<InfraEvent[]>('events');
+				if (!stale()) events = ev;
+			}
+			if (tab === 'versions' && has('revisions')) {
+				const v = await call<Version[]>('revisions');
+				if (!stale()) versions = v;
+			}
+			failing = false;
 		} catch (e) {
+			if (stale()) return;
 			if (e instanceof ApiError && e.status === 404) missing = true;
-			else fail(e);
+			else if (!failing) fail(e);
+			failing = true;
+		} finally {
+			if (seq === loading) busy = false;
 		}
 	}
 
@@ -123,7 +165,7 @@
 	}
 
 	onMount(() => {
-		const timer = setInterval(load, 4000);
+		const timer = setInterval(() => load(), 4000);
 		return () => clearInterval(timer);
 	});
 	// Another resource: start over. Another tab: load what it shows.
@@ -137,13 +179,14 @@
 			events = null;
 			versions = null;
 			tab = 'overview';
-			load();
+			failing = false;
+			load(true);
 		});
 	});
 	$effect(() => {
 		void tab;
 		untrack(() => {
-			if (res) load();
+			if (res) load(true);
 		});
 	});
 
@@ -222,13 +265,18 @@
 						<Button variant="outline" size="sm" onclick={() => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' })}>
 							<ScrollText />{t('infra.action.logs')}
 						</Button>
+					{:else if logsAction}
+						<!-- A job's or build's output: the logs action's answer. -->
+						<Button variant="outline" size="sm" onclick={() => (action = { open: true, action: logsAction })}>
+							<ScrollText />{t('infra.action.logs')}
+						</Button>
 					{/if}
-					{#if has('shell')}
+					{#if has('shell') && fits(kindName, { name: 'shell' }, res)}
 						<Button variant="outline" size="sm" onclick={() => (shell = { open: true, title, path: kindPath(kindName, name) + '/shell' })}>
 							<SquareTerminal />{t('infra.action.shell')}
 						</Button>
 					{/if}
-					{#if request}
+					{#if request && fits(kindName, request, res)}
 						<Button variant="outline" size="sm" onclick={() => (action = { open: true, action: request })}>
 							<RequestIcon />{t(`infra.action.${request.name}`)}
 						</Button>
@@ -237,7 +285,7 @@
 						{kind}
 						resource={res}
 						label
-						shown={['edit', 'logs', 'shell', ...(request ? [request.name] : [])]}
+						shown={['edit', 'shell', ...(has('logs') && (kindName === 'pod' || kindName === 'deployment' || logsAction) ? ['logs'] : []), ...(request ? [request.name] : [])]}
 						deleted={() => goto(`/infra/${kindName}`)}
 						onedit={() => (dialog = true)}
 						onaction={(_, a) => (action = { open: true, action: a })}
@@ -261,7 +309,7 @@
 		{:else}
 			{#if res.status?.state === 'failed' || res.status?.message}
 				<Alert.Root class="mt-6" variant={res.status?.state === 'failed' ? 'destructive' : 'default'}>
-					<Alert.Title>{res.status?.reason || t(stateLabel[res.status?.state ?? 'unknown'])}</Alert.Title>
+					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel[res.status?.state ?? 'unknown'])}</Alert.Title>
 					<Alert.Description>{res.status?.message}</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -377,6 +425,8 @@
 				<Tabs.Content value="versions" class="mt-5">
 					{#if versions === null}
 						<Skeleton class="h-24 rounded-xl" />
+					{:else if !versions.length}
+						<p class="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">{t('infra.versions.empty')}</p>
 					{:else}
 						<ul class="divide-y rounded-xl border bg-card text-sm">
 							{#each versions as v (v.number)}

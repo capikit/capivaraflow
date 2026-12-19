@@ -26,21 +26,26 @@ import (
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
-		Short: "Infrastructure as a whole: events, CPU and memory, resources with no owner, and the containers workflows start",
+		Short: "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
 		Long: `Each kind of infrastructure has its own commands with the same verbs:
 capi pod, deployment, service, route, domain, job, volume, secret, config, network,
 image, build (list, show, create, edit, delete, and their actions).
 Files: capi apply -f, capi diff -f, capi export --kind KIND.
 
 capi infra has what concerns all of them.`,
-		Example: `  capi infra events
+		Example: `  capi infra
+  capi infra status -o json
+  capi infra events --kind deployment --warnings
   capi infra top
   capi infra containers
   capi infra orphans`,
 		Annotations:  annotations,
 		SilenceUsage: true,
+		Args:         cobra.NoArgs,
+		// Alone, it shows the overview.
+		RunE: func(cmd *cobra.Command, _ []string) error { return showStatus(cmd, "table") },
 	}
-	root.AddCommand(containersCmd(), eventsCmd(), topCmd(false), orphansCmd())
+	root.AddCommand(infraStatusCmd(), containersCmd(), eventsCmd(), topCmd(), orphansCmd())
 	return root
 }
 
@@ -139,7 +144,7 @@ func containersCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&all, "all", "a", false, "also stopped containers")
 	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(containerLogsCmd(), containerExecCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd(), topCmd(false))
+	cmd.AddCommand(containerLogsCmd(), containerExecCmd(), containerActionCmd("stop"), containerActionCmd("start"), containerRemoveCmd(), topCmd())
 	return cmd
 }
 

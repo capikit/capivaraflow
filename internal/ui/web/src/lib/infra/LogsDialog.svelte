@@ -5,7 +5,6 @@
 	import type { ContainerLog } from '#lib/types.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import { fail } from './actions.js';
 
 	// The recent output of a container or an application, refreshed while open.
 	let {
@@ -15,31 +14,48 @@
 		plain = false
 	}: { open?: boolean; title: string; path: string; plain?: boolean } = $props();
 	let lines = $state<ContainerLog[] | null>(null);
+	// An error shows in the window, once, and stops the refreshing: a job
+	// that never ran or a pod that is gone does not toast every 4 seconds.
+	let error = $state('');
+	let box = $state<HTMLElement | null>(null);
 
-	async function load() {
+	async function load(at: string) {
 		try {
+			let next: ContainerLog[];
 			if (!plain) {
-				lines = await api.get<ContainerLog[]>(wsPath(path + '?tail=500'));
-				return;
+				next = await api.get<ContainerLog[]>(wsPath(at + '?tail=500'));
+			} else {
+				// A resource's logs are text, one line each, marked with its pod.
+				const res = await fetch('/api/v1' + wsPath(at + '?tail=500'), { credentials: 'same-origin' });
+				if (!res.ok) throw new ApiError(res.status, 'error', (await res.json().catch(() => ({})))?.error?.message ?? res.statusText);
+				next = (await res.text())
+					.split('\n')
+					.filter((l) => l !== '')
+					.map((l) => ({ text: l }) as ContainerLog);
 			}
-			// A resource's logs are text, one line each, marked with its pod.
-			const res = await fetch('/api/v1' + wsPath(path + '?tail=500'), { credentials: 'same-origin' });
-			if (!res.ok) throw new ApiError(res.status, 'error', (await res.json().catch(() => ({})))?.error?.message ?? res.statusText);
-			const text = await res.text();
-			lines = text
-				.split('\n')
-				.filter((l) => l !== '')
-				.map((l) => ({ text: l }) as ContainerLog);
+			// An answer for another path (the window moved on) is dropped.
+			if (at !== path || !open) return;
+			// Follow the end, unless the reader scrolled up.
+			const atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+			lines = next;
+			if (atEnd) requestAnimationFrame(() => box?.scrollTo({ top: box.scrollHeight }));
 		} catch (e) {
-			fail(e);
+			if (at !== path) return;
+			error = e instanceof ApiError ? e.message : t('error.generic');
+			if (!lines) lines = [];
+			stop();
 		}
 	}
+	let timer: ReturnType<typeof setInterval> | undefined;
+	const stop = () => clearInterval(timer);
 	$effect(() => {
 		if (!open || !path) return;
+		const at = path;
 		lines = null;
-		load();
-		const timer = setInterval(load, 4000);
-		return () => clearInterval(timer);
+		error = '';
+		load(at);
+		timer = setInterval(() => load(at), 4000);
+		return stop;
 	});
 	const time = (iso: string) =>
 		new Date(iso).toLocaleTimeString(i18n.locale, {
@@ -55,10 +71,13 @@
 			<Dialog.Title>{t('Logs')}: {title}</Dialog.Title>
 			<Dialog.Description>{t('infra.logs.body')}</Dialog.Description>
 		</Dialog.Header>
-		<div class="min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
+		<div class="min-h-0 flex-1 overflow-auto bg-muted/30 p-3" bind:this={box}>
+			{#if error}
+				<p class="mb-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" role="alert">{error}</p>
+			{/if}
 			{#if lines === null}
 				<Skeleton class="h-24" />
-			{:else if !lines.length}
+			{:else if !lines.length && !error}
 				<p class="text-sm text-muted-foreground">{t('infra.logs.empty')}</p>
 			{:else}
 				<ol class="font-mono text-xs leading-relaxed">

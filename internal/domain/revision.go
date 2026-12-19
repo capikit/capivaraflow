@@ -41,6 +41,7 @@ const (
 	RolloutComplete    = "complete"    // every replica it wants is ready
 	RolloutFailed      = "failed"      // it did not get ready in time or its replicas kept crashing
 	RolloutRolledBack  = "rolled-back" // status only: the current revision undid a failed one
+	RolloutReplaced    = "replaced"    // a newer revision came before it finished
 )
 
 // DefaultProgressDeadline is how long a rollout may go without a new ready

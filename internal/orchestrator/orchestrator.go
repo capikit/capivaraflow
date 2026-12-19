@@ -416,7 +416,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 	for _, c := range outdated {
-		if readyCurrent < desired && c.Running() && desired > 0 {
+		if readyCurrent < desired && (c.Running() || c.State == container.StatePaused) && desired > 0 {
 			break // keep serving with the old version until the new one runs
 		}
 		if err := o.retire(ctx, c.ID); err != nil {

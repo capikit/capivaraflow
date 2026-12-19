@@ -240,6 +240,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workflows edit NAME`, `workflows rename NAME NEW` | name, description, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
 | `workflows move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
 | `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
+| `workflows plan NAME` | what publishing would create, update or delete in the infrastructure its steps declare, changing nothing | `POST /workflows/{id}/infra/plan` |
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
 | `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
 | `workflows resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
@@ -561,6 +562,7 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
 | `capi build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
 | `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
+| `capi infra`, `capi infra status` | the overview: each kind counted by state, the containers, and what does not work and why (`GET /infra/summary`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |
 | `capi infra containers` | every container, workflow steps' included; `logs`, `exec`, `stop`, `start`, `delete`, `top` |
 

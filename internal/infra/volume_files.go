@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -188,7 +189,15 @@ func (m *Manager) OpenVolumeFile(ctx context.Context, ws, volume, p string) (*os
 		return nil, nil, err
 	}
 	defer root.Close() // an open file outlives its root
-	f, err := root.Open(rel)
+	// Look before opening: opening a FIFO (or a device) blocks until someone
+	// writes to it. O_NONBLOCK covers a swap between the look and the open;
+	// the Stat below refuses what is not a regular file anyway.
+	if fi, err := root.Stat(rel); err != nil {
+		return nil, nil, notFound(err)
+	} else if !fi.Mode().IsRegular() {
+		return nil, nil, domain.Invalid("path", rel+" is not a file")
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, nil, notFound(err)
 	}

@@ -112,12 +112,19 @@ export const onThePage = new Set(['events', 'revisions']);
 export function fits(kind: string, a: Pick<KindAction, 'name'>, r: Resource): boolean {
 	const p = phase(r);
 	const workload = kind === 'pod' || kind === 'deployment';
+	// A deployment's pod is started, stopped, restarted and rolled back
+	// through its deployment.
+	if (r.meta?.owner && ['start', 'stop', 'restart', 'rollback', 'attach', 'detach'].includes(a.name)) return false;
 	if (workload) {
-		if (a.name === 'start') return p === 'stopped';
+		// Start is for what was stopped; a deployment with 0 replicas is
+		// changed with Edit.
+		if (a.name === 'start') return p === 'stopped' && r.stopped === true;
 		if (a.name === 'stop') return p !== 'stopped';
 		if (a.name === 'resume') return p === 'paused';
 		if (a.name === 'pause') return p !== 'paused' && p !== 'stopped';
-		if (a.name === 'restart') return p !== 'stopped' && p !== 'paused';
+		// A pod that ended by itself (not stopped) is run again with restart,
+		// as the server does; 0 replicas is changed with Edit.
+		if (a.name === 'restart') return r.stopped !== true && p !== 'paused' && !(kind === 'deployment' && r.replicas === 0);
 		if (needsRunning.has(a.name)) return p === 'running' || p === 'busy';
 	}
 	// A job or a build is stopped while one of its runs goes on.

@@ -205,6 +205,17 @@ Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
 | image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
 | build | `run`, `stop`, `logs` |
 
+Actions say no instead of doing nothing: `stop` of a stopped pod or deployment,
+`start` of a running one, `restart` of a stopped one ("start it instead") or of a
+deployment with 0 replicas ("edit replicas") are conflicts. A pod that is not restarted
+(`restart: never` or `on-failure`) shows how it ended: stopped, `Completed`, after exit
+0, or failed, `Ended`, with its exit code; `restart` runs it again. `signal` skips paused
+pods. A deployment's pods are started, stopped and rolled back through the deployment;
+deleting one makes the deployment start another. Pausing a deployment during an update
+holds the update's deadline (no rollback while paused, old pods are kept), and a revision
+replaced by a newer one before it finished is marked `replaced`. Stopping a job by hand
+also drops the scheduled run waiting behind it.
+
 `pause` freezes every process of the pods where it is (their checks wait meanwhile) until
 `resume`; `signal` sends a signal to the program, such as `SIGHUP` for a reload. Neither
 changes a field: a paused pod stays paused until it is resumed or replaced. Changing
@@ -255,6 +266,7 @@ or `GET /api/v1/reference`):
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`) |
 | `GET .../logs`, `POST .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (WebSockets for shell and port-forward) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
+| `GET /infra/summary` | the overview: every kind counted by state (ok, busy, failed, off), the containers, and what failed with its reason (a deployment's pods left out) |
 
 Writes take `?dryRun=1`. Creating or changing a secret needs the right to manage the
 workspace's connections and secrets.
@@ -263,8 +275,13 @@ workspace's connections and secrets.
 
 Both offer the same tools: `infra_kinds`, `list_infra`, `get_infra`, `create_infra`,
 `edit_infra`, `delete_infra`, `apply_infra`, `diff_infra` and `infra_action` (logs, exec,
-restart, request, run, check, files…; not shell or port-forward, which need a terminal
-or a local port). The assistant checks every change with a dry run, shows the field
+restart, request, run, check, files…; `dry_run` checks a change without making it; not
+shell or port-forward, which need a terminal or a local port), plus `infra_overview` (the
+same overview as `capi infra status` and the web's first screen), `infra_events`,
+`list_containers`, `container_logs`, `container_action` (stop, start, remove; approved
+like any change) and `get_quota`. MCP also has `plan_workflow` (what publishing a
+workflow would change, like `capi workflows plan`). A volume's `read` and `write` take
+`encoding: base64` for files that are not text. The assistant checks every change with a dry run, shows the field
 changes and asks before making it (unless the conversation is in auto mode); a change
 that gives containers a secret or writes one is always asked about and only an owner or
 admin can approve it. See [mcp.md](mcp.md) and [agent.md](agent.md).

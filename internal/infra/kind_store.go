@@ -1,15 +1,19 @@
 package infra
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
@@ -281,15 +285,42 @@ func (k volumeKind) act(ctx context.Context, ws string, obj *resource.Object, ac
 			return nil, err
 		}
 		defer f.Close()
+		enc := argString(args, "encoding")
+		if enc != "" && enc != "text" && enc != "base64" {
+			return nil, domain.Invalid("encoding", "encoding is text or base64")
+		}
 		const max = 256 << 10
 		buf := make([]byte, max)
-		n, _ := f.Read(buf)
-		return map[string]any{"path": p, "size": info.Size(), "content": string(buf[:n]), "truncated": info.Size() > int64(n)}, nil
+		n, err := io.ReadFull(f, buf)
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		data := buf[:n]
+		out := map[string]any{"path": p, "size": info.Size(), "truncated": info.Size() > int64(n)}
+		// A file that is not text comes as base64 (asked, or found).
+		if enc == "base64" || (enc == "" && !utf8.Valid(data)) {
+			out["content"], out["encoding"] = base64.StdEncoding.EncodeToString(data), "base64"
+		} else {
+			out["content"], out["encoding"] = string(data), "text"
+		}
+		return out, nil
 	case "write":
 		if opt.DryRun {
 			return map[string]any{"message": "would write " + p}, nil
 		}
-		n, err := k.m.WriteVolumeFile(ctx, ws, obj.Name, p, strings.NewReader(argString(args, "content")))
+		content := []byte(argString(args, "content"))
+		switch argString(args, "encoding") {
+		case "", "text":
+		case "base64":
+			raw, err := base64.StdEncoding.DecodeString(string(content))
+			if err != nil {
+				return nil, domain.Invalid("content", "content is not base64: "+err.Error())
+			}
+			content = raw
+		default:
+			return nil, domain.Invalid("encoding", "encoding is text or base64")
+		}
+		n, err := k.m.WriteVolumeFile(ctx, ws, obj.Name, p, bytes.NewReader(content))
 		if err != nil {
 			return nil, err
 		}

@@ -388,7 +388,16 @@ func TestBuildsWithBuilder(t *testing.T) {
 	if _, err := m.Act(ctx, "ws", "build", "tools", "run", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "already being built") {
 		t.Fatalf("run while building: %v", err)
 	}
-	res, err := m.Act(ctx, "ws", "build", "tools", "logs", nil, Opts{})
+	// The first line may not be written yet when the build starts.
+	var res any
+	var err error
+	for i := 0; i < 50; i++ {
+		res, err = m.Act(ctx, "ws", "build", "tools", "logs", nil, Opts{})
+		if r, _ := res.(map[string]any); err != nil || strings.Contains(fmt.Sprint(r["output"]), "step 1") {
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
 	if r, _ := res.(map[string]any); err != nil || r["status"] != "building" || !strings.Contains(fmt.Sprint(r["output"]), "step 1") {
 		t.Fatalf("live logs: %v %v", res, err)
 	}

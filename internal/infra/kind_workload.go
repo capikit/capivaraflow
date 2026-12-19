@@ -290,16 +290,40 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 			out.Reason = "Updating"
 		}
 	}
-	paused := 0
-	for _, r := range st.Replicas {
-		if r.State == container.StatePaused {
-			paused++
+	// A pod that will not be started again (restart never, or on-failure
+	// after a clean end) has ended: stopped when it ended well, failed
+	// otherwise. It is not "starting" forever.
+	if s.Kind == domain.KindPod && !s.Stopped && s.Restart != "" && s.Restart != "always" && len(st.Replicas) > 0 && st.Ready == 0 {
+		r := st.Replicas[0]
+		if r.State == "exited" && (s.Restart == "never" || r.ExitCode == 0) {
+			out.Summary = fmt.Sprintf("ended (exit %d)", r.ExitCode)
+			out.Reason, out.Message = "Completed", ""
+			out.State = resource.StateStopped
+			if r.ExitCode != 0 {
+				out.State, out.Reason = resource.StateFailed, "Ended"
+				out.Message = fmt.Sprintf("it ended with exit code %d and is not started again (restart: %s)", r.ExitCode, s.Restart)
+			}
+			return out
 		}
 	}
-	if paused > 0 && out.State != resource.StateStopped {
-		out.State, out.Reason = resource.StateProgressing, "Paused"
-		out.Message = fmt.Sprintf("%d of its pods are paused: resume them to go on", paused)
+	paused, live := 0, 0
+	for _, r := range st.Replicas {
+		switch r.State {
+		case container.StatePaused:
+			paused++
+			live++
+		case "running":
+			live++
+		}
+	}
+	if paused > 0 && out.State != resource.StateStopped && out.State != resource.StateFailed {
 		out.Summary = fmt.Sprintf("%d/%d ready, %d paused", st.Ready, st.Desired, paused)
+		// Paused is the state only when every running pod is: the others
+		// can still be entered, signalled or paused.
+		if paused == live {
+			out.State, out.Reason = resource.StateProgressing, "Paused"
+			out.Message = "its pods are paused: resume them to go on"
+		}
 	}
 	if s.Kind == domain.KindPod && out.State == resource.StateStopped && len(st.Replicas) > 0 {
 		r := st.Replicas[0]
@@ -596,6 +620,12 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 	}
 	switch action {
 	case "restart":
+		if s.Stopped {
+			return nil, fmt.Errorf("%w: %s %q is stopped: start it instead", domain.ErrConflict, kind, s.Name)
+		}
+		if s.Replicas == 0 && kind == "deployment" {
+			return nil, fmt.Errorf("%w: %s %q has 0 replicas: edit replicas to run it", domain.ErrConflict, kind, s.Name)
+		}
 		if opt.DryRun {
 			return done(*resource.KindOf(kind), *obj, ActUpdated, nil, opt), nil
 		}
@@ -605,6 +635,15 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 		}
 		return map[string]any{"message": fmt.Sprintf("%s %q is restarting: its pods are replaced", kind, s.Name)}, nil
 	case "stop", "start":
+		if action == "start" && !s.Stopped {
+			if s.Replicas == 0 && kind == "deployment" {
+				return nil, fmt.Errorf("%w: %s %q has 0 replicas: edit replicas to run it", domain.ErrConflict, kind, s.Name)
+			}
+			return nil, fmt.Errorf("%w: %s %q is already running", domain.ErrConflict, kind, s.Name)
+		}
+		if action == "stop" && s.Stopped {
+			return nil, fmt.Errorf("%w: %s %q is already stopped", domain.ErrConflict, kind, s.Name)
+		}
 		return m.Edit(ctx, ws, kind, s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
 	case "logs":
 		lines, err := m.WorkloadLogs(ctx, s, argString(args, "pod"), argInt(args, "tail"))

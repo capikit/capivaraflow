@@ -21,7 +21,7 @@
 	import InfraNav from '#lib/infra/InfraNav.svelte';
 	import { OVERVIEW } from '#lib/infra/sections.js';
 	import InfraOverview from '#lib/infra/InfraOverview.svelte';
-	import { kindPath, type Kind, type KindAction, type Resource } from '#lib/infra/kinds.js';
+	import { kindPath, type Kind, type KindAction, type Resource, type Summary } from '#lib/infra/kinds.js';
 
 	// The infrastructure of this workspace, apart from workflows: one list
 	// per kind the server has (pods, deployments, services, routes, jobs,
@@ -37,6 +37,8 @@
 
 	let status = $state<{ engine: string; limitsNote: string } | null>(null);
 	let items = $state<Record<string, Resource[] | null>>({});
+	let summary = $state<Summary | null>(null);
+	let failed = false;
 	let containers = $state<ContainerInfo[] | null>(null);
 	let usage = $state<UsageReport | null>(null);
 	let loads = $state(0);
@@ -47,30 +49,37 @@
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
 
-	async function load() {
+	// Each load has a number: an answer that arrives after another tab
+	// started loading is dropped, and one load at a time runs.
+	let loading = 0;
+	let busy = false;
+	async function load(force = false) {
+		if (busy && !force) return;
+		const seq = ++loading;
+		busy = true;
 		try {
 			status = await api.get<{ engine: string; limitsNote: string }>(wsPath('/infra'));
 			if (tab === OVERVIEW) {
-				// Every kind's list (one failing leaves that card waiting).
-				const lists = await Promise.all(
-					kinds.map((k) => api.get<Resource[]>(wsPath(kindPath(k.name))).catch(() => items[k.name] ?? null))
-				);
-				const next: Record<string, Resource[] | null> = {};
-				kinds.forEach((k, i) => (next[k.name] = lists[i]));
-				items = next;
-				containers = await api.get<ContainerInfo[]>(wsPath('/containers')).catch(() => containers);
+				const next = await api.get<Summary>(wsPath('/infra/summary'));
+				if (seq === loading) summary = next;
 			} else if (tab === 'containers') {
-				containers = await api.get<ContainerInfo[]>(wsPath('/containers'));
+				const next = await api.get<ContainerInfo[]>(wsPath('/containers'));
+				if (seq === loading) containers = next;
 			} else if (current) {
 				const name = current.name;
 				const list = await api.get<Resource[]>(wsPath(kindPath(name)));
-				items = { ...items, [name]: list };
+				if (seq === loading) items = { ...items, [name]: list };
 			}
 			// Usage is extra: without it the page still works.
-			usage = await api.get<UsageReport>(wsPath('/infra/usage')).catch(() => null);
+			if (tab === 'containers') usage = await api.get<UsageReport>(wsPath('/infra/usage')).catch(() => null);
 			loads++;
+			failed = false;
 		} catch (e) {
-			fail(e);
+			// Said once, not at every refresh.
+			if (!failed) fail(e);
+			failed = true;
+		} finally {
+			if (seq === loading) busy = false;
 		}
 	}
 	onAssistantChange(load);
@@ -78,18 +87,15 @@
 		api.get<Kind[]>(wsPath('/infra/kinds'))
 			.then((k) => (kinds = k))
 			.catch(fail);
-		// The overview asks for every list, so it refreshes less often.
-		let ticks = 0;
 		const timer = setInterval(() => {
-			ticks++;
-			if (kinds.length && (tab !== OVERVIEW || ticks % 3 === 0)) load();
+			if (kinds.length) load();
 		}, 4000);
 		return () => clearInterval(timer);
 	});
 	// A new tab loads at once.
 	$effect(() => {
 		void tab;
-		if (kinds.length) load();
+		if (kinds.length) load(true);
 	});
 
 	const open = (r: Resource) => `${current?.name}/${r.name}`;
@@ -127,7 +133,7 @@
 			{/if}
 			<section class="min-w-0" aria-live="polite">
 				{#if tab === OVERVIEW}
-					<InfraOverview {kinds} {items} {containers} />
+					<InfraOverview {kinds} {summary} />
 				{:else if tab === 'containers'}
 					<ContainersPanel
 						{containers}

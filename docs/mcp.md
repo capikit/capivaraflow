@@ -60,7 +60,12 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary, the workflow that owns it (`managedBy`) or let it go (`noOwner`) and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
 | `create_infra`, `edit_infra`, `delete_infra` | no | create one resource from YAML; change only the given fields (the others keep their value, `null` removes one); delete one (refused while in use). Each takes `dry_run` |
 | `apply_infra`, `diff_infra` | no / yes | create or update resources by name from YAML (several documents separated by `---`; fields left out keep their value; `dry_run`); what applying would change, field by field |
-| `infra_action` | no | an action of a resource or of a whole kind: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside), run and runs (a job), check, logs (the requests that came in) and usage (a route; usage covers every route), files/read/write/remove (a volume), tag and prune (images) |
+| `infra_action` | no | an action of a resource or of a whole kind: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside), run and runs (a job), check, logs (the requests that came in) and usage (a route; usage covers every route), files/read/write/remove (a volume; `encoding: base64` for files that are not text), tag and prune (images). Takes `dry_run` |
+| `infra_overview`, `infra_events` | yes | every kind counted by state, the containers, and what failed with its reason; the workspace's latest events (`kind`, `warnings`, `limit`) |
+| `list_containers`, `container_logs` | yes | every container of the workspace (pods, job runs, workflow steps' containers) with its state and, when measured, CPU and memory; a container's last lines |
+| `container_action` | no | stops, starts or removes one container (a stop of a stopped one is refused) |
+| `get_quota` | yes | the workspace's quota and what is in use |
+| `plan_workflow` | yes | what publishing a workflow's draft would change in the infrastructure, without changing it |
 | `explain` | yes | the workflow, app, table and infrastructure (`infrastructure`) formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
 | `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |

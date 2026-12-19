@@ -79,7 +79,7 @@ var labels = map[string]string{
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
 	"context": "Build folder", "args": "Build arguments",
 	// arguments of actions
-	"all": "All", "as": "New name", "body": "Body", "content": "Content", "follow": "Follow",
+	"all": "All", "as": "New name", "body": "Body", "content": "Content", "encoding": "Encoding", "follow": "Follow",
 	"method": "Method", "noCache": "Without cache", "pod": "Pod", "port": "Port", "recursive": "With what is inside",
 	"revision": "Version", "run": "Run", "tail": "Last lines",
 }
@@ -383,10 +383,14 @@ var kinds = []*Kind{
 		},
 		Actions: []Action{
 			{Name: "files", Mode: ModeCall, Help: "list a folder", Args: []Field{{Name: "path", Type: "string", Help: "the folder (default /)"}}},
-			{Name: "read", Mode: ModeCall, Help: "show a file", Args: []Field{{Name: "path", Type: "string", Help: "the file", Required: true}}},
+			{Name: "read", Mode: ModeCall, Help: "show a file (up to 256 KiB; a file that is not text comes as base64)", Args: []Field{
+				{Name: "path", Type: "string", Help: "the file", Required: true},
+				{Name: "encoding", Type: "string", Help: "text or base64 (default: text when it is text)"},
+			}},
 			{Name: "write", Mode: ModeCall, Write: true, Help: "write a file", Args: []Field{
 				{Name: "path", Type: "string", Help: "the file", Required: true},
 				{Name: "content", Type: "string", Help: "what it holds", Required: true},
+				{Name: "encoding", Type: "string", Help: "text (default) or base64, for a file that is not text"},
 			}},
 			{Name: "remove", Mode: ModeCall, Write: true, Help: "remove a file or folder", Args: []Field{
 				{Name: "path", Type: "string", Help: "the file or folder", Required: true},

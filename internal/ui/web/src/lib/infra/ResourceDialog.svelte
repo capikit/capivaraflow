@@ -50,12 +50,16 @@
 	const sections = $derived(sectionsOf(kind));
 	const labelsField: KindField = { name: 'labels', type: 'map', help: '' };
 
+	let base: Resource | null = null;
 	// Opening starts from the resource as it is then; a list or page that
 	// reloads it meanwhile does not touch what is being typed.
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
 			const o = resource ? strip(resource) : parseOne(template(kind));
+			// The changes are counted from this copy: a stop or an edit made
+			// elsewhere while the window is open is not undone by Save.
+			base = resource ? $state.snapshot(resource) : null;
 			if (!o.name) o.name = '';
 			obj = o;
 			text = '';
@@ -110,7 +114,7 @@
 
 	function body(): { path: string; method: 'POST' | 'PATCH'; data: unknown } {
 		const o = current();
-		if (resource) return { path: kindPath(kind.name, resource.name), method: 'PATCH', data: patchOf(resource, o) };
+		if (resource) return { path: kindPath(kind.name, resource.name), method: 'PATCH', data: patchOf(base ?? resource, o) };
 		return { path: kindPath(kind.name), method: 'POST', data: { ...o, kind: kind.name } };
 	}
 

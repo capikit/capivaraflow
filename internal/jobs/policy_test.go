@@ -379,6 +379,24 @@ func TestConcurrencyQueue(t *testing.T) {
 	}
 }
 
+// Stopping the job by hand (no run named) also drops the scheduled run
+// queued behind it.
+func TestStopJobDropsQueued(t *testing.T) {
+	g := fakeSetup(t, false)
+	j := g.job(t, domain.Job{Name: "tick", Schedule: "* * * * *", Concurrency: domain.ConcurrencyQueue})
+	g.r.scheduledRun("ws", j.ID)
+	eventually(t, "the first run starts", func() bool { return g.eng.started() == 1 })
+	g.r.scheduledRun("ws", j.ID)
+	if err := g.r.Stop(context.Background(), j.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the run ends", func() bool { return g.r.Running(j.ID) == 0 })
+	time.Sleep(80 * time.Millisecond)
+	if n := g.eng.started(); n != 1 {
+		t.Fatalf("a queued run started after the stop: %d started", n)
+	}
+}
+
 // replace: the run in progress is stopped and the scheduled one starts.
 func TestConcurrencyReplace(t *testing.T) {
 	g := fakeSetup(t, false)

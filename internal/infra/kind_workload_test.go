@@ -366,6 +366,12 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if stopped.Spec["stopped"] != true || stopped.Status.Summary != "stopped" {
 		t.Fatalf("stopped pod: %+v", stopped)
 	}
+	// A stopped pod is not stopped again nor restarted: it is started.
+	for _, c := range []struct{ action, want string }{{"stop", "already stopped"}, {"restart", "start it instead"}} {
+		if _, err := m.Act(ctx, ws, "pod", "solo", c.action, nil, opt); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s a stopped pod: %v", c.action, err)
+		}
+	}
 	waitFor(t, "the stopped pod's service", 30*time.Second, func() bool {
 		sv, _ := m.Get(ctx, ws, "service", "solo")
 		return sv.Status.State == resource.StateStopped && sv.Status.Reason == "NoReadyPods"
@@ -377,6 +383,9 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitState(t, m, ws, "pod", "solo", resource.StateReady)
+	if _, err := m.Act(ctx, ws, "pod", "solo", "start", nil, opt); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "already running") {
+		t.Fatalf("start a running pod: %v", err)
+	}
 
 	// A deleted replica is replaced.
 	if out, err := m.Delete(ctx, ws, "pod", reps[0], opt); err != nil || out.Action != ActDeleted {

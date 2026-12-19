@@ -182,6 +182,11 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err
 	}
+	// Even the dry run of a secret tells whether a guessed value matches
+	// ("unchanged"): only a role that manages secrets gets that far.
+	if touchesSecret && !r.managesSecrets() {
+		return nil, errSecretRole
+	}
 	ctx := r.infraCtx()
 	dry := infra.Opts{DryRun: true, UserID: r.user.ID}
 	check, err := do(ctx, dry)
@@ -276,12 +281,38 @@ func (r *run) diffInfra(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	objs, _, err := objectsOf(in)
+	objs, secret, err := objectsOf(in)
 	if err != nil {
 		return nil, err
 	}
-	out, err := i.Diff(infra.AllowSecrets(r.infraCtx()), r.wsID, objs)
+	// As on the API: secrets are diffed only for a role that manages them
+	// (a diff tells whether a guessed value matches).
+	ctx := r.infraCtx()
+	if r.managesSecrets() {
+		ctx = infra.AllowSecrets(ctx)
+	} else if secret {
+		return nil, errSecretRole
+	}
+	out, err := i.Diff(ctx, r.wsID, objs)
 	return map[string]any{"results": out}, err
+}
+
+// errSecretRole refuses a secret to a user whose role cannot change secrets.
+var errSecretRole = errors.New("The user's role cannot change secrets, so secret documents cannot be diffed or applied for them. " +
+	"Tell the user an owner or admin of the workspace has to do this, and stop here.")
+
+// managesSecrets tells whether the user of this run has a role in the
+// workspace that may manage its secrets (domain.ActManageCreds). A store
+// that cannot tell the role is treated as "no".
+func (r *run) managesSecrets() bool {
+	st, ok := r.a.store.(interface {
+		MemberRole(ctx context.Context, workspaceID, userID string) (domain.Role, error)
+	})
+	if !ok {
+		return false
+	}
+	role, err := st.MemberRole(r.ctx, r.wsID, r.user.ID)
+	return err == nil && role.Can(domain.ActManageCreds)
 }
 
 func (r *run) createInfra(in map[string]any) (any, error) {
@@ -358,6 +389,10 @@ func (r *run) infraAction(in map[string]any) (any, error) {
 	args, _ := in["args"].(map[string]any)
 	if !a.Write {
 		return i.Act(r.ctx, r.wsID, kind, name, action, args, infra.Opts{UserID: r.user.ID})
+	}
+	// A dry run changes nothing, so it needs no approval.
+	if dry, _ := in["dry_run"].(bool); dry {
+		return i.Act(r.ctx, r.wsID, kind, name, action, args, infra.Opts{UserID: r.user.ID, DryRun: true})
 	}
 	if err := r.blockedInPlan(); err != nil {
 		return nil, err

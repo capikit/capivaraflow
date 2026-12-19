@@ -1,4 +1,4 @@
-import { test, expect, noSidewaysScroll, theme, createWorkflow } from './fixtures';
+import { test, expect, noSidewaysScroll, theme, createWorkflow, workspace } from './fixtures';
 
 // The Infrastructure page: a resource is created with the form, edited as
 // YAML in the same centered dialog (which shows what changes before
@@ -162,4 +162,32 @@ test("the overview, the lists' addresses and the grouped menu", async ({ page, i
 	await page.goto('/infra/nothing');
 	await expect(page).toHaveURL(/\/infra$/);
 	await noSidewaysScroll(page);
+});
+
+// Save sends only what was changed in the window: a change made elsewhere
+// while it was open (another person, capi) is kept.
+test('editing keeps a change made elsewhere meanwhile', async ({ page }) => {
+	const H = { 'X-Requested-With': 'capivaraflow' };
+	const ws = await workspace(page);
+	const name = `cfg-race-${Date.now() % 100000}`;
+	const base = `/api/v1/workspaces/${ws}/infra/config`;
+	expect((await page.request.post(base, { headers: H, data: { kind: 'config', name, data: { A: '1' } } })).ok()).toBeTruthy();
+	await page.goto(`/infra/config/${name}`);
+	await page.getByRole('button', { name: 'Edit' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Keys and values: Value 1')).toHaveValue('1');
+
+	// Someone else adds a key while the window is open.
+	expect((await page.request.patch(`${base}/${name}`, { headers: H, data: { data: { A: '1', B: '2' } } })).ok()).toBeTruthy();
+
+	await dialog.getByLabel('Keys and values: Value 1').fill('9');
+	await dialog.getByRole('button', { name: 'Review changes' }).click();
+	await expect(dialog.getByRole('cell', { name: 'Keys and values › A' })).toBeVisible();
+	await expect(dialog.getByRole('cell', { name: 'Keys and values › B' })).toBeHidden();
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toBeHidden();
+
+	const got = await (await page.request.get(`${base}/${name}`, { headers: H })).json();
+	expect(got.data).toEqual({ A: '9', B: '2' });
+	await page.request.delete(`${base}/${name}`, { headers: H });
 });

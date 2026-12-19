@@ -180,6 +180,31 @@ func mcpTools() []mcpTool {
 			Description: "Runs an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside a pod or service: the way to test it), run and runs (a job), check (a route), files/read/write/remove (a volume), tag and prune (images)… infra_kinds lists each kind's actions and arguments.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": map[string]any{"type": "string", "enum": resource.KindNames()}, "name": str("The resource; empty for an action of the whole kind"), "action": str("The action"),
 				"args": map[string]any{"type": "object", "description": "The action's arguments"}, "dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "kind", "action")},
+		{Name: "infra_overview", Title: "Overview of the infrastructure", Annotations: read,
+			Description: "Every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed with their reason: the first look before digging into one kind.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "infra_events", Title: "Recent infrastructure events", Annotations: read,
+			Description: "The workspace's latest infrastructure events (newest first): what started, failed, restarted or was rolled back, anywhere. Narrow with kind (deployment, pod, job, route, image) and warnings.",
+			InputSchema: obj(withWorkspace(map[string]any{
+				"kind":     str("Only this kind: deployment, pod, job, route or image"),
+				"warnings": map[string]any{"type": "boolean", "description": "Only warnings"},
+				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "How many; default 50"},
+			}))},
+		{Name: "list_containers", Title: "List containers", Annotations: read,
+			Description: "Every container of the workspace (pods, job runs and the containers workflow steps start) with its state and, when the server measures it, CPU and memory.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "container_logs", Title: "Read a container's logs", Annotations: read,
+			Description: "The last lines a container wrote. For a pod or deployment, infra_action logs joins all its containers.",
+			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "tail": map[string]any{"type": "integer", "minimum": 1, "maximum": 5000, "description": "How many lines; default 300"}}), "container")},
+		{Name: "container_action", Title: "Stop, start or remove a container", Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true}, write: true,
+			Description: "Stops, starts or removes one container. A pod's container is put back by its pod or deployment: change those with infra_action instead.",
+			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}), "container", "action")},
+		{Name: "get_quota", Title: "Read the workspace's quota", Annotations: read,
+			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an instance administrator changes it.",
+			InputSchema: obj(withWorkspace(map[string]any{}))},
+		{Name: "plan_workflow", Title: "Show what publishing a workflow changes in the infrastructure", Annotations: read,
+			Description: "What publishing the workflow's draft would create, update or delete in the infrastructure its steps declare (and what would be left with no owner), without changing anything.",
+			InputSchema: obj(withWorkspace(map[string]any{"workflow": str("Workflow name or id")}), "workflow")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
 			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "infrastructure" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
 			InputSchema: obj(map[string]any{"topic": str(`"workflow", "app", "table", "infrastructure", "types" or a step type`)}, "topic")},
@@ -703,6 +728,81 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 			return "", err
 		}
 		return jsonText(out), nil
+	case "infra_overview":
+		var out map[string]any
+		err := c.call("GET", c.wsPath("/infra/summary"), nil, &out)
+		return jsonText(out), err
+	case "infra_events":
+		q := url.Values{}
+		q.Set("kind", argString(a, "kind"))
+		if w, _ := a["warnings"].(bool); w {
+			q.Set("type", "warning")
+		}
+		limit := 50
+		if n, ok := a["limit"].(float64); ok && n > 0 {
+			limit = int(n)
+		}
+		q.Set("limit", fmt.Sprint(limit))
+		var out []map[string]any
+		err := c.call("GET", c.wsPath("/infra/events?"+q.Encode()), nil, &out)
+		return jsonText(map[string]any{"events": out}), err
+	case "list_containers":
+		var list []map[string]any
+		if err := c.call("GET", c.wsPath("/containers"), nil, &list); err != nil {
+			return "", err
+		}
+		var usage struct {
+			Available  bool             `json:"available"`
+			Containers []map[string]any `json:"containers"`
+		}
+		if c.call("GET", c.wsPath("/infra/usage"), nil, &usage) == nil && usage.Available {
+			byID := map[string]map[string]any{}
+			for _, u := range usage.Containers {
+				if id, _ := u["id"].(string); id != "" {
+					byID[id] = u
+				}
+			}
+			for _, ct := range list {
+				if u, ok := byID[fmt.Sprint(ct["id"])]; ok {
+					ct["cpuPercent"], ct["memoryBytes"] = u["cpuPercent"], u["memoryBytes"]
+				}
+			}
+		}
+		return jsonText(map[string]any{"containers": list}), nil
+	case "container_logs":
+		tail := 300
+		if n, ok := a["tail"].(float64); ok && n > 0 {
+			tail = int(n)
+		}
+		var out any
+		err := c.call("GET", c.wsPath("/containers/"+url.PathEscape(argString(a, "container"))+"/logs?tail="+fmt.Sprint(tail)), nil, &out)
+		return jsonText(out), err
+	case "container_action":
+		cid, action := url.PathEscape(argString(a, "container")), argString(a, "action")
+		var out any
+		var err error
+		switch action {
+		case "stop", "start":
+			err = c.call("POST", c.wsPath("/containers/"+cid+"/"+action), nil, &out)
+		case "remove":
+			err = c.call("DELETE", c.wsPath("/containers/"+cid), nil, nil)
+			out = map[string]any{"removed": argString(a, "container")}
+		default:
+			err = fmt.Errorf("action is stop, start or remove")
+		}
+		return jsonText(out), err
+	case "get_quota":
+		var out any
+		err := c.call("GET", c.wsPath("/quota"), nil, &out)
+		return jsonText(out), err
+	case "plan_workflow":
+		wf, err := c.findWorkflow(argString(a, "workflow"))
+		if err != nil {
+			return "", err
+		}
+		var out any
+		err = c.call("POST", c.wsPath("/workflows/"+wf.ID+"/infra/plan"), nil, &out)
+		return jsonText(out), err
 	case "list_apps":
 		var list []map[string]any
 		if err := c.call("GET", c.wsPath("/apps"), nil, &list); err != nil {

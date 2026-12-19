@@ -519,10 +519,6 @@
     "Porta do servidor",
     "Puerto del servidor"
   ],
-  "show a file": [
-    "mostrar um arquivo",
-    "mostrar un archivo"
-  ],
   "show its output (follow to keep watching)": [
     "mostrar a saída dele (acompanhar para continuar vendo)",
     "mostrar su salida (seguir para continuar viendo)"
@@ -778,5 +774,21 @@
   "write a file": [
     "escrever um arquivo",
     "escribir un archivo"
+  ],
+  "show a file (up to 256 KiB; a file that is not text comes as base64)": [
+    "mostrar um arquivo (até 256 KiB; um arquivo que não é texto vem em base64)",
+    "mostrar un archivo (hasta 256 KiB; un archivo que no es texto llega en base64)"
+  ],
+  "text or base64 (default: text when it is text)": [
+    "texto ou base64 (padrão: texto quando for texto)",
+    "texto o base64 (por defecto: texto cuando es texto)"
+  ],
+  "text (default) or base64, for a file that is not text": [
+    "texto (padrão) ou base64, para um arquivo que não é texto",
+    "texto (por defecto) o base64, para un archivo que no es texto"
+  ],
+  "Encoding": [
+    "Codificação",
+    "Codificación"
   ]
 }

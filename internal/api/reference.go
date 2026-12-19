@@ -222,6 +222,7 @@ var reference = []endpoint{
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}/{name}/port-forward", "edit", "a TCP tunnel to a port of a pod, deployment or service over a WebSocket (?port=N; binary messages carry the bytes). Not for read-only keys"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/events", "view", "event history (filter by kind and name)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/usage", "view", "CPU and memory of running containers, summed per application (top)"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/summary", "view", "Overview: every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed"},
 	{"Infrastructure", "GET", "/routes", "instance administrator", "routes of every workspace, the system one included"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files", "view", "list a folder of a volume (?path=, relative; empty for the root): [{name, dir, size, modTime}], folders first. Built-in engine only (501 for Docker volumes)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/volumes/{vol}/files/content", "view", "download a file of a volume (?path=), streamed as an attachment"},

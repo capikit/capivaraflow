@@ -37,80 +37,104 @@ type serviceView struct {
 	Status domain.ServiceStatus `json:"status"`
 }
 
-// listContainers shows this workspace's containers (services' replicas,
-// containers made by workflows, short-lived code runs).
-func (s *Server) listContainers(w http.ResponseWriter, r *http.Request) {
-	if s.Containers == nil {
-		writeJSON(w, http.StatusOK, []container.Info{})
+// infraSummary is the overview of the workspace's infrastructure: every
+// kind counted by state, its containers and what failed.
+func (s *Server) infraSummary(w http.ResponseWriter, r *http.Request) {
+	if s.Infra == nil {
+		writeJSON(w, http.StatusOK, infra.Summary{Kinds: map[string]infra.Tally{}, Failed: []infra.Problem{}})
 		return
 	}
-	list, err := s.Containers.List(r.Context(), map[string]string{container.LabelManaged: "true", container.LabelWorkspace: wsID(r)}, true)
+	sum, err := s.Infra.Summary(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nonNil(list))
+	writeJSON(w, http.StatusOK, sum)
+}
+
+// ctrs is the service the container routes use: the infrastructure's, or
+// one over the server's engine alone (a server without infrastructure
+// still lists the containers workflow steps start).
+func (s *Server) ctrs() *infra.Manager {
+	if s.Infra != nil && s.Infra.Engine != nil {
+		return s.Infra
+	}
+	if s.Containers == nil {
+		return nil
+	}
+	return &infra.Manager{Engine: s.Containers}
+}
+
+// listContainers shows this workspace's containers (pods, job runs,
+// containers made by workflows, short-lived code runs).
+func (s *Server) listContainers(w http.ResponseWriter, r *http.Request) {
+	m := s.ctrs()
+	if m == nil {
+		writeJSON(w, http.StatusOK, []container.Info{})
+		return
+	}
+	list, err := m.Containers(r.Context(), wsID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (s *Server) loadContainer(w http.ResponseWriter, r *http.Request) (container.Info, bool) {
-	if s.Containers == nil {
+	m := s.ctrs()
+	if m == nil {
 		s.fail(w, r, domain.ErrNotFound)
 		return container.Info{}, false
 	}
-	info, err := s.Containers.Inspect(r.Context(), chi.URLParam(r, "cid"))
-	if err != nil || info.Labels[container.LabelWorkspace] != wsID(r) {
-		s.fail(w, r, domain.ErrNotFound)
+	info, err := m.Container(r.Context(), wsID(r), chi.URLParam(r, "cid"))
+	if err != nil {
+		s.fail(w, r, err)
 		return container.Info{}, false
 	}
 	return info, true
 }
 
 func (s *Server) containerLogs(w http.ResponseWriter, r *http.Request) {
-	info, ok := s.loadContainer(w, r)
-	if !ok {
+	m := s.ctrs()
+	if m == nil {
+		s.fail(w, r, domain.ErrNotFound)
 		return
 	}
-	lines, err := s.Containers.Logs(r.Context(), info.ID, tailParam(r))
+	lines, err := m.ContainerLogs(r.Context(), wsID(r), chi.URLParam(r, "cid"), tailParam(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, nonNil(lines))
+	writeJSON(w, http.StatusOK, lines)
 }
 
 func (s *Server) containerAction(w http.ResponseWriter, r *http.Request) {
-	info, ok := s.loadContainer(w, r)
-	if !ok {
+	s.actOnContainer(w, r, chi.URLParam(r, "action"))
+}
+
+func (s *Server) deleteContainer(w http.ResponseWriter, r *http.Request) {
+	s.actOnContainer(w, r, "remove")
+}
+
+func (s *Server) actOnContainer(w http.ResponseWriter, r *http.Request, action string) {
+	m := s.ctrs()
+	if m == nil {
+		s.fail(w, r, domain.ErrNotFound)
 		return
 	}
-	var err error
-	action := chi.URLParam(r, "action")
-	if action == "stop" {
-		err = s.Containers.Stop(r.Context(), info.ID, -1) // the container's own stop timeout
-	} else {
-		err = s.Containers.Start(r.Context(), info.ID)
-	}
+	info, err := m.ContainerAct(r.Context(), wsID(r), chi.URLParam(r, "cid"), action)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.auditEvent(r, domain.AuditEvent{Action: "infra.container." + map[string]string{"stop": "stopped", "start": "started"}[action],
+	s.auditEvent(r, domain.AuditEvent{Action: "infra.container." + map[string]string{"stop": "stopped", "start": "started", "remove": "removed"}[action],
 		Target: info.Name, TargetName: info.Name, WorkflowID: info.Labels[container.LabelWorkflow]})
-	info, _ = s.Containers.Inspect(r.Context(), info.ID)
+	if action == "remove" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeJSON(w, http.StatusOK, info)
-}
-
-func (s *Server) deleteContainer(w http.ResponseWriter, r *http.Request) {
-	info, ok := s.loadContainer(w, r)
-	if !ok {
-		return
-	}
-	if err := s.Containers.Remove(r.Context(), info.ID, true); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.auditEvent(r, domain.AuditEvent{Action: "infra.container.removed", Target: info.Name, TargetName: info.Name, WorkflowID: info.Labels[container.LabelWorkflow]})
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func tailParam(r *http.Request) int {

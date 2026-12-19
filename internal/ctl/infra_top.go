@@ -18,23 +18,13 @@ type usageReport struct {
 		MemoryLimitBytes int64   `json:"memoryLimitBytes"`
 		CPULimit         float64 `json:"cpuLimit"`
 	} `json:"containers"`
-	Applications []struct {
-		Name             string  `json:"name"`
-		Replicas         int     `json:"replicas"`
-		CPUPercent       float64 `json:"cpuPercent"`
-		MemoryBytes      int64   `json:"memoryBytes"`
-		MemoryLimitBytes int64   `json:"memoryLimitBytes"`
-	} `json:"applications"`
 }
 
-// topCmd builds "apps top" and "containers top": what the running
+// topCmd builds "infra top" and "infra containers top": what the running
 // containers use now, like "kubectl top". CPU is in percent of one core.
-func topCmd(apps bool) *cobra.Command {
+func topCmd() *cobra.Command {
 	var output string
-	what, example := "container", "  capi infra containers top"
-	if apps {
-		what, example = "application (its copies summed)", "  capi infra apps top\n  capi infra apps top -o json"
-	}
+	what, example := "container", "  capi infra top\n  capi infra containers top -o json"
 	cmd := &cobra.Command{
 		Use:     "top",
 		Short:   "Show the CPU and memory each running " + what + " uses",
@@ -52,14 +42,6 @@ func topCmd(apps bool) *cobra.Command {
 			}
 			if !rep.Available && output == "table" {
 				return fmt.Errorf("resource usage is not available: %s", rep.Note)
-			}
-			if apps {
-				return render(output, rep.Applications, func(t *table) {
-					t.head("NAME", "COPIES", "CPU", "MEMORY")
-					for _, a := range rep.Applications {
-						t.row(a.Name, fmt.Sprint(a.Replicas), fmt.Sprintf("%.1f%%", a.CPUPercent), memory(a.MemoryBytes, a.MemoryLimitBytes))
-					}
-				})
 			}
 			return render(output, rep.Containers, func(t *table) {
 				t.head("NAME", "CPU", "MEMORY")

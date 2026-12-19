@@ -447,6 +447,29 @@ func TestVolumeFileActions(t *testing.T) {
 	if r := res.(map[string]any); err != nil || r["content"] != "hello" || r["truncated"] != false || r["size"] != int64(5) {
 		t.Fatalf("read: %v %v", res, err)
 	}
+	// A file that is not text goes and comes as base64.
+	if _, err := act("write", map[string]any{"path": "a/bin", "content": "AP8B", "encoding": "base64"}, Opts{}); err != nil {
+		t.Fatalf("write base64: %v", err)
+	}
+	res, err = act("read", map[string]any{"path": "a/bin"}, Opts{})
+	if r := res.(map[string]any); err != nil || r["content"] != "AP8B" || r["encoding"] != "base64" {
+		t.Fatalf("read binary: %v %v", res, err)
+	}
+	res, err = act("read", map[string]any{"path": "a/b.txt", "encoding": "base64"}, Opts{})
+	if r := res.(map[string]any); err != nil || r["content"] != "aGVsbG8=" {
+		t.Fatalf("read as base64: %v %v", res, err)
+	}
+	for _, args := range []map[string]any{
+		{"path": "a/x", "content": "!!", "encoding": "base64"},
+		{"path": "a/x", "content": "x", "encoding": "hex"},
+	} {
+		if _, err := act("write", args, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("write %v: %v", args, err)
+		}
+	}
+	if _, err := act("read", map[string]any{"path": "a/b.txt", "encoding": "hex"}, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("read hex: %v", err)
+	}
 	res, err = act("files", map[string]any{"path": "a"}, Opts{})
 	if err != nil || !strings.Contains(fmt.Sprint(res), "b.txt") {
 		t.Fatalf("files: %v %v", res, err)

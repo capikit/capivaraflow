@@ -239,3 +239,13 @@ export const ownedElsewhere = (r: Resource) => !!r.meta?.owner || !!r.meta?.mana
 
 /** The address of a resource's own page. */
 export const resourceHref = (kind: string, name: string) => `/infra/${kind}/${encodeURIComponent(name)}`;
+
+/** A kind counted by state (GET /infra/summary). */
+export type Tally = { total: number; ok: number; busy: number; bad: number; off: number };
+/** The overview of the workspace's infrastructure (GET /infra/summary). */
+export type Summary = {
+	kinds: Record<string, Tally>;
+	containers: Tally;
+	failed: { kind: string; name: string; reason?: string; message?: string }[];
+	unavailable?: string[];
+};

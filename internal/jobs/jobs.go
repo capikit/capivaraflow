@@ -224,7 +224,8 @@ func (r *Runner) begin(ctx context.Context, j domain.Job, trigger string, env ma
 // to be tried again: no other attempt starts after a stop. Any attempt's
 // id stops the run it belongs to. The run must belong to jobID: a run of
 // another job (perhaps of another workspace) is domain.ErrNotFound. An
-// empty runID stops every run of the job in progress (none: ErrNotFound).
+// empty runID stops every run of the job in progress and the scheduled run
+// queued behind them (none in progress: an invalid-input error).
 func (r *Runner) Stop(ctx context.Context, jobID, runID string) error {
 	if runID == "" {
 		r.mu.Lock()
@@ -236,6 +237,11 @@ func (r *Runner) Stop(ctx context.Context, jobID, runID string) error {
 		if len(all) == 0 {
 			return domain.Invalid("run", "no run of this job is in progress")
 		}
+		// Stopping the job by hand also drops a scheduled run waiting
+		// behind it: it would start the moment this one ends.
+		r.mu.Lock()
+		delete(r.queued, jobID)
+		r.mu.Unlock()
 		for _, ch := range all {
 			if err := r.stopChain(ctx, ch, stopByHand); err != nil {
 				return err

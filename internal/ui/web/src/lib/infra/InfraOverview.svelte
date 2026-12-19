@@ -4,39 +4,26 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
 	import { grouped, iconOf } from './sections.js';
-	import { kindPath, tone, type Kind, type Resource } from './kinds.js';
-	import type { ContainerInfo } from '#lib/types.js';
+	import { kindPath, type Kind, type Summary, type Tally } from './kinds.js';
 
 	// The first view of the Infrastructure page: every kind, grouped as in
 	// the menu, with how many there are and how they are doing; each opens
 	// its list. What failed is listed first, each item opening its page.
-	let {
-		kinds,
-		items,
-		containers
-	}: { kinds: Kind[]; items: Record<string, Resource[] | null>; containers: ContainerInfo[] | null } = $props();
+	// The counts come from the server's summary (GET /infra/summary), the
+	// same answer capi infra status, MCP and the assistant read.
+	let { kinds, summary }: { kinds: Kind[]; summary: Summary | null } = $props();
 
 	const groups = $derived(grouped(kinds.map((k) => k.name)));
 	const label = (k: string) => (k === 'containers' ? t('Containers') : t(`kind.${k}.plural`));
 	const help = (k: string) => (k === 'containers' ? t('infra.containers.help') : t(`kind.${k}.help`));
 
-	type Tally = { total: number; ok: number; busy: number; bad: number; off: number } | null;
-	function tally(k: string): Tally {
-		if (k === 'containers') {
-			if (!containers) return null;
-			const running = containers.filter((c) => c.state === 'running').length;
-			return { total: containers.length, ok: running, busy: 0, bad: 0, off: containers.length - running };
-		}
-		const list = items[k];
-		if (!list) return null;
-		const out = { total: list.length, ok: 0, busy: 0, bad: 0, off: 0 };
-		for (const r of list) out[tone(r.status)]++;
-		return out;
+	function tally(k: string): Tally | null {
+		if (!summary) return null;
+		if (k === 'containers') return summary.containers;
+		return summary.kinds[k] ?? { total: 0, ok: 0, busy: 0, bad: 0, off: 0 };
 	}
 
-	const failed = $derived(
-		kinds.flatMap((k) => (items[k.name] ?? []).filter((r) => r.status?.state === 'failed'))
-	);
+	const failed = $derived(summary?.failed ?? []);
 	const tones = ['ok', 'busy', 'bad', 'off'] as const;
 	// What runs shows every state; what only exists (a volume, a secret)
 	// shows only what is wrong with it.
@@ -59,7 +46,7 @@
 					>
 						<span class="font-medium">{r.name}</span>
 						<span class="text-xs text-muted-foreground">{t(`kind.${r.kind}.plural`)}</span>
-						{#if r.status?.message}<span class="min-w-0 truncate text-xs text-muted-foreground">{r.status.message}</span>{/if}
+						{#if r.message || r.reason}<span class="min-w-0 truncate text-xs text-muted-foreground">{r.message || r.reason}</span>{/if}
 					</a>
 				</li>
 			{/each}

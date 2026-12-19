@@ -8,7 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { remove } from './actions.js';
-	import { writable } from './access.js';
+	import { deletable, writable } from './access.js';
 	import { kindPath, type Kind, type KindAction, type Resource } from './kinds.js';
 
 	// The verbs and actions of one resource, the same in a list's row and
@@ -174,7 +174,7 @@
 			<DropdownMenu.Item onclick={() => navigator.clipboard.writeText(r.name)}>
 				<Copy />{t('Copy name')}
 			</DropdownMenu.Item>
-			{#if kind.delete && writable(r)}
+			{#if kind.delete && deletable(r)}
 				<DropdownMenu.Item
 					variant="destructive"
 					onclick={() => remove(kindPath(kind.name, r.name), r.name, deleted)}
