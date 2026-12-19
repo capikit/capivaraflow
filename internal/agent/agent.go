@@ -691,7 +691,6 @@ func repeated(seen map[string]int, c llm.Part, out string) string {
 	return out
 }
 
-
 // wrapUp leaves the person a message when the step limit ends a turn: what
 // was done, what works, what is left. Without it the turn ends on a tool
 // result and the conversation looks abandoned (the error itself lives only
