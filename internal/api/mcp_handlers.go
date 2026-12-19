@@ -981,7 +981,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 	case "table", "tables":
 		return manifest.TableReference, nil
 	case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
-		return manifest.InfraReference, nil
+		return resource.Reference(), nil
 	}
 	var ds []nodes.Descriptor
 	if err := c.call("GET", "/node-types", nil, &ds); err != nil {

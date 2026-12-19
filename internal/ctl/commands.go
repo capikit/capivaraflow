@@ -1421,7 +1421,7 @@ func explainCmd() *cobra.Command {
 				fmt.Print(manifest.TableReference)
 				return nil
 			case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
-				fmt.Print(manifest.InfraReference)
+				fmt.Print(resource.Reference())
 				return nil
 			}
 			c, err := connect()
