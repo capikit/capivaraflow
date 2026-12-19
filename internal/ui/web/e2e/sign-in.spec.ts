@@ -24,3 +24,17 @@ test('a wrong password is refused', async ({ page, isMobile }) => {
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page).toHaveURL(/\/login/);
 });
+
+// Once an account exists, /setup is closed: the server redirects to sign-in
+// before any form is sent, and a crafted setup request is refused.
+test('setup is closed after the first account', async ({ page }) => {
+	const res = await page.goto('/setup');
+	expect(res?.request().redirectedFrom()?.url()).toMatch(/\/setup$/);
+	await expect(page).toHaveURL(/\/login$/);
+	await expect(page.getByLabel('Repeat the password')).toHaveCount(0);
+	const forged = await page.request.post('/api/v1/setup', {
+		headers: { 'X-Requested-With': 'capivaraflow' },
+		data: { name: 'Eve', email: 'eve@example.com', password: 'long enough password' }
+	});
+	expect(forged.status()).toBe(409);
+});

@@ -182,7 +182,11 @@ Authentication is in [`internal/auth`](../internal/auth):
   and sign them in to the attacker's account (login CSRF). Webhooks, hosted forms, file
   uploads and CSV imports read their own body types and are not affected.
 - The first account is created by `/setup` while the database is empty; later ones by
-  admins or with `capi local user create`.
+  admins or with `capi local user create`. Once an account exists the server answers the
+  `/setup` page with a redirect to `/login` (the form is never sent), and
+  `POST /api/v1/setup` answers 409 however the request is made (a crafted or replayed
+  request included). The check and the insert run in one transaction, so two setups at
+  once create one account.
 
 ## Hardening of the HTTP surface
 
