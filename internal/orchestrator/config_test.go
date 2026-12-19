@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,22 +14,41 @@ import (
 	"capivaraflow/internal/runconfig"
 )
 
-// An application reads a connection field as a secret file; editing the
-// connection rolls it, and the new replicas see the new value. The value
+// secretSource is one secret whose value and version a test changes.
+type secretSource struct {
+	mu  sync.Mutex
+	src runconfig.Source
+}
+
+func (s *secretSource) Source(_ context.Context, ws, kind, name string) (runconfig.Source, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ws != "ws" || kind != "secret" || name != "api" {
+		return runconfig.Source{}, domain.ErrNotFound
+	}
+	return s.src, nil
+}
+
+func (s *secretSource) set(v string, version int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.src = runconfig.Source{Data: map[string]string{"token": v}, Version: version}
+}
+
+// An application reads a secret's key as a file; editing the secret
+// rolls it, and the new replicas see the new value. The value
 // never reaches the stored definition or the replicas' labels.
 func TestSecretChangeRollsApplication(t *testing.T) {
 	MinReady = 500 * time.Millisecond
 	t.Cleanup(func() { MinReady = 5 * time.Second })
 	o, eng, st := setup(t)
 	ctx := context.Background()
-	vault := crypto.TestVault()
-	o.UseConfig(runconfig.New(st, vault))
+	resolver := runconfig.New(st, crypto.TestVault())
+	secrets := &secretSource{}
+	secrets.set("first-value", 1)
+	resolver.UseSources(secrets)
+	o.UseConfig(resolver)
 
-	enc, _ := vault.EncryptJSON(ctx, "ws", map[string]any{"token": "first-value"})
-	cred := &domain.Credential{WorkspaceID: "ws", Name: "api", Type: "x", Data: enc}
-	if err := st.CreateCredential(ctx, cred); err != nil {
-		t.Fatal(err)
-	}
 	svc := domain.Service{WorkspaceID: "ws", ProjectID: "p", Name: "web", Image: "test/app:1", Replicas: 1,
 		Command:   []string{"/bin/app", "serve", "8080"},
 		SecretEnv: map[string]domain.SecretRef{"TOKEN": {Secret: "api", Key: "token"}},
@@ -37,9 +57,6 @@ func TestSecretChangeRollsApplication(t *testing.T) {
 	applied, _, err := o.Apply(ctx, svc)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if uses, _ := st.CredentialUses(ctx, "ws", "api"); len(uses) != 1 || uses[0].Name != "web" {
-		t.Fatalf("references: %+v", uses)
 	}
 	first := waitOneReady(t, o, applied)
 	if got := run(t, eng, first, "cat", "/run/secrets/token", "/etc/web.conf"); !strings.Contains(got, "/run/secrets/token: first-value") || !strings.Contains(got, "mode=test") {
@@ -50,14 +67,10 @@ func TestSecretChangeRollsApplication(t *testing.T) {
 	}
 
 	time.Sleep(10 * time.Millisecond) // a later change time
-	enc, _ = vault.EncryptJSON(ctx, "ws", map[string]any{"token": "second-value"})
-	cred.Data = enc
-	if err := st.UpdateCredential(ctx, *cred); err != nil {
-		t.Fatal(err)
-	}
+	secrets.set("second-value", 2)
 	o.Kick()
 	var second string
-	waitFor(t, "the rolling update after the connection changed", func() bool {
+	waitFor(t, "the rolling update after the secret changed", func() bool {
 		s := o.Status(applied)
 		if len(s.Replicas) != 1 || s.Replicas[0].ID == first || !s.Replicas[0].Ready || !s.Replicas[0].Current {
 			return false

@@ -208,7 +208,7 @@ var reference = []endpoint{
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/export", "view", "resources as a kind: file (?kind=KIND&name=NAME; no name: every resource of the kind; no kind: everything that can be created); secrets without values"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}", "view", "resources of a kind with their status {state, reason}; ?project=ID|NAME|none filters"},
 	{"Infrastructure", "POST", "/workspaces/{ws}/infra/{kind}", "edit", "create a resource (the body is the object; ?dryRun=1 only checks); secrets need manageConnections"},
-	{"Infrastructure", "POST", "/workspaces/{ws}/infra/{kind}/actions/{action}", "edit", "an action of the whole kind {args, dryRun} (image prune, for instance)"},
+	{"Infrastructure", "POST", "/workspaces/{ws}/infra/{kind}/actions/{action}", "view", "an action of the whole kind {args, dryRun} (image prune, for instance; actions that change something need edit)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/{kind}/{name}", "view", "a resource and its status; ?format=yaml for its file (names are URL-escaped: images hold / and :)"},
 	{"Infrastructure", "PATCH", "/workspaces/{ws}/infra/{kind}/{name}", "edit", "change fields of a resource (JSON merge: null removes a field; ?dryRun=1 only checks); answers the changes"},
 	{"Infrastructure", "DELETE", "/workspaces/{ws}/infra/{kind}/{name}", "edit", "delete a resource; refused while it is in use (a volume, secret, config or network a pod uses)"},

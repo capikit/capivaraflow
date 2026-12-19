@@ -114,7 +114,7 @@ func TestEventsFailures(t *testing.T) {
 	o, rec := setupEvents(t)
 	ctx := context.Background()
 	crash, _, err := o.Apply(ctx, domain.Service{WorkspaceID: "ws", ProjectID: "p", Name: "crash", Image: containertest.Image,
-		Replicas: 1, Restart: "on-failure", Command: []string{"/bin/app", "exit"}})
+		Replicas: 1, Command: []string{"/bin/app", "exit"}})
 	if err != nil {
 		t.Fatal(err)
 	}
