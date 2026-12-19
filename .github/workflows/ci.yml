@@ -58,6 +58,10 @@ jobs:
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Vet
         run: go vet ./...
+      # The built-in engine's tests run real containers; the runner's AppArmor
+      # blocks the unprivileged user namespaces they need unless this is off.
+      - name: Allow user namespaces for the engine's tests
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Test (with coverage)
         run: go test -coverpkg=./... -coverprofile=cover.out ./...
       # The rule in AGENTS.md: a change covers at least 95% of the statements it
