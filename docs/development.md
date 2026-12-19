@@ -499,11 +499,16 @@ GitHub Actions:
   tests, the race detector on the concurrent packages, `svelte-check`, `bash -n` and
   shellcheck on the installer, and `make release` (Linux amd64 and arm64).
 - `main` is protected on GitHub (a ruleset): changes only through pull requests, whose
-  `test`, `web` (CI) and `leaks` (Security) checks must pass; no force pushes, no deleting
-  it. CI therefore runs on every pull request, documentation-only ones included.
+  `test`, `web`, `e2e` (CI) and `leaks` (Security) checks must pass; no force pushes, no
+  deleting it. A pull request runs only the jobs its files need (the `changes` job sorts
+  them), and a job skipped that way counts as passed: only documentation, `LICENSE` or
+  `VERSION` (a release) skips them all; only `internal/ui/web` runs `web` and `e2e`;
+  anything else runs `test` and `e2e`, plus `web` when the interface changed. `leaks`
+  always runs.
 - `.github/workflows/release.yml` runs on every push to `main` and reads the `VERSION`
   file (`1.2.3`, or `1.2.3-rc.1` for a pre-release). When that version has no release
-  yet: tests, `make release`, a check that the binary reports the version, then
+  yet: tests (skipped when the commit changes only `VERSION` and CI passed on `main`
+  for the commit before it: the same code), `make release`, a check that the binary reports the version, then
   `gh release create` (which also creates the `v1.2.3` tag on that commit) with generated
   notes and the binaries. Otherwise it does nothing. The installer and the updater
   download from these releases.
