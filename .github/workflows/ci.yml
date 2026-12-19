@@ -1,6 +1,10 @@
-# Tests every push to main and every pull request. Pull requests always run it,
-# documentation-only ones too: main is protected and needs these checks to pass.
-# Pushes to main that touch only documentation skip it.
+# Tests every push to main and every pull request. A pull request runs only the
+# jobs its files need (the "changes" job decides): main is protected and needs
+# test, web and e2e to pass, and a job skipped by its condition counts as passed.
+#   - only docs, *.md, LICENSE or VERSION (a release): every job is skipped;
+#   - only the web interface (internal/ui/web): web and e2e run, test is skipped;
+#   - anything else: test and e2e run, and web when the interface changed.
+# Pushes to main that touch only documentation or VERSION skip it.
 #
 # Kept fast by three caches: Go's build and test cache (saved on main after
 # every run, trimmed to what that run used, so only what changed is compiled
@@ -11,7 +15,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**.md", "LICENSE"]
+    paths-ignore: ["docs/**", "**.md", "LICENSE", "VERSION"]
   pull_request:
 
 permissions:
@@ -22,7 +26,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which jobs this change needs. A push to main runs them all.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.files.outputs.go }}
+      web: ${{ steps.files.outputs.web }}
+      app: ${{ steps.files.outputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Sort the changed files
+        id: files
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
+          printf '%s\n' "$files"
+          # app: anything but documentation and VERSION; web: the interface;
+          # go: anything of the app outside the interface.
+          app="$(printf '%s\n' "$files" | grep -Ev '^(docs/|LICENSE$|VERSION$)|\.md$' | grep . || true)"
+          web="$(printf '%s\n' "$app" | grep '^internal/ui/web/' || true)"
+          go="$(printf '%s\n' "$app" | grep -v '^internal/ui/web/' | grep . || true)"
+          echo "app=$([ -n "$app" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "web=$([ -n "$web" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "go=$([ -n "$go" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -101,6 +136,8 @@ jobs:
   # Browser tests (Playwright): a throwaway server from this commit, used on a
   # desktop and on a phone screen. Runs beside the Go job.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -124,6 +161,8 @@ jobs:
 
   # Runs beside the Go job, so it adds no time to the run.
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

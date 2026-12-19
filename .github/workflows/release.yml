@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # to see whether CI passed on main
 
 concurrency:
   group: release
@@ -69,8 +70,24 @@ jobs:
       - name: Build the web interface
         if: steps.version.outputs.new == 'true' && steps.web-cache.outputs.cache-hit != 'true'
         run: make web
-      - name: Test
+      # A release commit changes only VERSION: when CI already passed on main
+      # for the commit before it, the same code is not tested a second time.
+      - name: Was this code tested on main?
+        id: tested
         if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          changed="$(git diff --name-only HEAD^ HEAD)"
+          ok="$(gh run list --workflow ci.yml --branch main --commit "$(git rev-parse HEAD^)" --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')"
+          if [ "$changed" = VERSION ] && [ "${ok:-0}" -gt 0 ]; then
+            echo "Only VERSION changed and CI passed on $(git rev-parse --short HEAD^): not testing again."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test
+        if: steps.version.outputs.new == 'true' && steps.tested.outputs.skip != 'true'
         run: |
           go vet ./...
           go test ./...
