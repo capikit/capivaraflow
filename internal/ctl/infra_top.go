@@ -2,7 +2,6 @@ package ctl
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -96,49 +95,4 @@ func bytesHuman(n int64) string {
 	default:
 		return fmt.Sprintf("%.0f KiB", float64(n)/(1<<10))
 	}
-}
-
-func imagePruneCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:   "prune",
-		Short: "Remove every unused image (instance administrators)",
-		Long: `Removes every image no container uses and no application, job or image
-definition of any workspace names. The server also does this on its own when
-the disk fills up (containers.image_gc_high), least recently used first.`,
-		Example: `  capi infra images prune`,
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var res struct {
-				Removed []struct {
-					ID     string   `json:"id"`
-					Tags   []string `json:"tags"`
-					SizeMB float64  `json:"sizeMb"`
-				} `json:"removed"`
-				FreedMB   float64 `json:"freedMb"`
-				DiskAfter float64 `json:"diskAfter"`
-			}
-			if err := c.Do(cmd.Context(), "POST", c.ws("/images/prune"), nil, &res); err != nil {
-				return err
-			}
-			if output != "table" {
-				return render(output, res, nil)
-			}
-			for _, im := range res.Removed {
-				name := shortID(im.ID)
-				if len(im.Tags) > 0 {
-					name = strings.Join(im.Tags, ", ")
-				}
-				fmt.Printf("removed %s (%.0f MB)\n", name, im.SizeMB)
-			}
-			fmt.Printf("%d images removed, %.0f MB freed; the disk is %.0f%% full\n", len(res.Removed), res.FreedMB, res.DiskAfter)
-			return nil
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	return cmd
 }

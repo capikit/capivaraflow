@@ -20,6 +20,7 @@ import (
 	"golang.org/x/term"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 	"capivaraflow/internal/nodes"
 )
@@ -1121,7 +1122,7 @@ func exportCmd() *cobra.Command {
 	var out, kind string
 	var asApp bool
 	cmd := &cobra.Command{
-		Use:   "export WORKFLOW | export --kind app|table|application|route|job NAME",
+		Use:   "export WORKFLOW | export --kind app|table|KIND [NAME]",
 		Short: "Print a workflow, an app, a table or an infrastructure resource as a YAML file",
 		Long: `Prints the workflow's draft as a simple YAML file, to keep in git, review and
 apply elsewhere. Secrets are never included: connections appear by name.
@@ -1129,8 +1130,14 @@ See the format with: capi explain workflow`,
 		Example: `  capi export "Daily report" > daily-report.yaml
   capi export "Daily report" -o daily-report.yaml
   capi export --kind table quotes -o quotes.yaml
-  capi export --kind application web -o web.yaml`,
-		Args: cobra.ExactArgs(1),
+  capi export --kind deployment api -o api.yaml
+  capi export --kind infra -o infra.yaml      # every infrastructure resource`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if k, _ := cmd.Flags().GetString("kind"); (k == "infra" || resource.KindOf(k) != nil) && len(args) == 0 {
+				return nil
+			}
+			return cobra.ExactArgs(1)(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
 			if err != nil {
@@ -1145,7 +1152,14 @@ See the format with: capi explain workflow`,
 					return err
 				}
 			} else if kind != "" && kind != "app" && kind != "workflow" {
-				if data, err = exportInfra(cmd.Context(), c, kind, args[0]); err != nil {
+				name := ""
+				if len(args) == 1 {
+					name = args[0]
+				}
+				if kind == "infra" {
+					kind = ""
+				}
+				if data, err = exportInfra(cmd.Context(), c, kind, name); err != nil {
 					return err
 				}
 			} else if kind == "app" {
@@ -1187,11 +1201,11 @@ See the format with: capi explain workflow`,
 	}
 	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default: standard output)")
 	cmd.Flags().BoolVar(&asApp, "app", false, "export the app with this slug instead of a workflow (same as --kind app)")
-	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, application, route or job")
+	cmd.Flags().StringVar(&kind, "kind", "", "what to export: workflow (default), app, table, an infrastructure kind (deployment, route…) or infra (all of it)")
 	return cmd
 }
 
-// exportInfra prints an application, route or job as a file.
+// exportInfra prints infrastructure resources (of a kind, or one) as a file.
 func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, error) {
 	var data []byte
 	q := url.Values{"kind": {kind}, "name": {name}}
@@ -1241,14 +1255,20 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 		return fmt.Sprintf("app %q created, at /apps/%s", out.Name, out.ID), nil
 	case "table":
 		return applyTable(ctx, c, data, dryRun)
-	case "application", "route", "job", "image":
+	case "infra":
 		var res struct {
-			Message string `json:"message"`
+			Results []outcome `json:"results"`
 		}
-		if err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res); err != nil {
-			return "", err
+		err := c.Do(ctx, "POST", c.ws("/infra/apply"), map[string]any{"yaml": string(data), "dryRun": dryRun}, &res)
+		var ae *APIError
+		if errors.As(err, &ae) && len(ae.Body) > 0 {
+			_ = json.Unmarshal(ae.Body, &res)
 		}
-		return res.Message, nil
+		var lines []string
+		for _, o := range res.Results {
+			lines = append(lines, o.line())
+		}
+		return strings.Join(lines, "; "), err
 	}
 	return "", fmt.Errorf("unknown kind %q", kind)
 }

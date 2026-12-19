@@ -20,38 +20,60 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// InfraCommand builds `capi infra`: the containers, images and volumes
-// of the server, from the terminal. It uses the login of `capi`.
+// InfraCommand builds `capi infra`: what concerns the infrastructure as a
+// whole (events, use of CPU and memory) and the containers workflows start.
+// Each kind has its own group (capi deployment, capi route…).
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "infra",
-		Short: "Manage the server's applications, routes, jobs, containers, images, volumes and networks",
-		Long: `Manage the infrastructure of an capivaraflow workspace (applications, routes,
-jobs) and the server's containers, images and volumes, like a container tool
-would, through the server's API. It uses the login of "capi login"
-(or CAPIVARAFLOW_SERVER and CAPIVARAFLOW_TOKEN).
+		Short: "Infrastructure as a whole: events, CPU and memory, and the containers workflows start",
+		Long: `Each kind of infrastructure has its own commands with the same verbs:
+capi pod, deployment, service, route, job, volume, secret, config, network,
+image, build (list, show, create, edit, delete, and their actions).
+Files: capi apply -f, capi diff -f, capi export --kind KIND.
 
-Applications, routes, jobs and images can also be kept as YAML files:
-"capi infra apply -f FILE", "capi infra export" and
-"capi explain application".`,
-		Example: `  capi infra apps
-  capi infra apps status web --wait
-  capi infra apps top
-  capi infra jobs run backup --wait
-  capi infra apply -f web.yaml
-  capi infra containers
-  capi infra containers logs web-1a2b
-  capi infra images build -t video-tools ./video
-  capi infra images pull python:3.12-slim
-  capi infra images prune
-  capi infra volumes
-  capi infra networks`,
+capi infra has what concerns all of them.`,
+		Example: `  capi infra events
+  capi infra top
+  capi infra containers`,
 		Annotations:  annotations,
 		SilenceUsage: true,
 	}
-	root.AddCommand(containersCmd(), imagesCmd(), volumesCmd(), networksCmd())
-	root.AddCommand(resourceCommands()...)
+	root.AddCommand(containersCmd(), eventsCmd(), topCmd(false))
 	return root
+}
+
+// exec runs a command through an exec endpoint (path, below the
+// workspace) and copies its output; it returns the command's exit code.
+func (c *Client) exec(ctx context.Context, path string, body map[string]any, stdout, stderr io.Writer) (int, error) {
+	raw, _ := json.Marshal(body)
+	resp, err := c.Stream(ctx, "POST", c.ws(path), strings.NewReader(string(raw)), "application/json")
+	if err != nil {
+		return -1, err
+	}
+	defer resp.Body.Close()
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var ev struct {
+			Stream   string `json:"stream"`
+			Text     string `json:"text"`
+			ExitCode *int   `json:"exitCode"`
+			Error    string `json:"error"`
+		}
+		if err := dec.Decode(&ev); err != nil {
+			return -1, errors.New("the connection ended before the command did")
+		}
+		switch {
+		case ev.Error != "":
+			return -1, errors.New(ev.Error)
+		case ev.ExitCode != nil:
+			return *ev.ExitCode, nil
+		case ev.Stream == "stderr":
+			fmt.Fprint(stderr, ev.Text)
+		default:
+			fmt.Fprint(stdout, ev.Text)
+		}
+	}
 }
 
 // --- containers ---------------------------------------------------------------
@@ -129,8 +151,8 @@ func ownerOf(ct containerInfo) string {
 	}
 	switch {
 	case ct.Labels["io.capivaraflow.service"] != "":
-		return "application " + owner
-	case ct.Labels[labelJob] != "":
+		return "pod " + owner
+	case ct.Labels["io.capivaraflow.job"] != "":
 		return "job " + owner
 	case ct.Labels["io.capivaraflow.workflow"] != "":
 		return "workflow"
@@ -197,7 +219,7 @@ are typed; closed after 30 minutes with nothing typed).`,
 				if workDir != "" || len(env) > 0 {
 					return errors.New("-t does not take --workdir or --env; set them in the shell")
 				}
-				code, err := c.terminal(cmd.Context(), args[0], args[1:], user)
+				code, err := c.terminal(cmd.Context(), "/containers/"+url.PathEscape(args[0])+"/shell", args[1:], user)
 				if err != nil {
 					return err
 				}
@@ -222,37 +244,14 @@ are typed; closed after 30 minutes with nothing typed).`,
 				}
 				body["stdin"] = string(data)
 			}
-			raw, _ := json.Marshal(body)
-			resp, err := c.Stream(cmd.Context(), "POST", c.ws("/containers/"+url.PathEscape(args[0])+"/exec"), strings.NewReader(string(raw)), "application/json")
+			code, err := c.exec(cmd.Context(), "/containers/"+url.PathEscape(args[0])+"/exec", body, os.Stdout, os.Stderr)
 			if err != nil {
 				return err
 			}
-			defer resp.Body.Close()
-			dec := json.NewDecoder(resp.Body)
-			for {
-				var ev struct {
-					Stream   string `json:"stream"`
-					Text     string `json:"text"`
-					ExitCode *int   `json:"exitCode"`
-					Error    string `json:"error"`
-				}
-				if err := dec.Decode(&ev); err != nil {
-					return errors.New("the connection ended before the command did")
-				}
-				switch {
-				case ev.Error != "":
-					return errors.New(ev.Error)
-				case ev.ExitCode != nil:
-					if *ev.ExitCode != 0 {
-						os.Exit(*ev.ExitCode)
-					}
-					return nil
-				case ev.Stream == "stderr":
-					fmt.Fprint(os.Stderr, ev.Text)
-				default:
-					fmt.Fprint(os.Stdout, ev.Text)
-				}
+			if code != 0 {
+				os.Exit(code)
 			}
+			return nil
 		},
 	}
 	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "environment variable, KEY=VALUE (repeatable)")
@@ -304,115 +303,12 @@ func containerRemoveCmd() *cobra.Command {
 
 // --- images ---------------------------------------------------------------
 
-type imageInfo struct {
-	ID      string    `json:"id"`
-	Tags    []string  `json:"tags"`
-	SizeMB  float64   `json:"sizeMb"`
-	Created time.Time `json:"created"`
-}
-
-type imageBuild struct {
-	Name    string     `json:"name"`
-	Status  string     `json:"status"`
-	ImageID string     `json:"imageId"`
-	BuiltAt *time.Time `json:"builtAt"`
-	Error   string     `json:"error"`
-	Log     string     `json:"log"`
-	Steps   int        `json:"steps"`
-	Cached  int        `json:"cached"`
-}
-
-func imagesCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:     "images",
-		Aliases: []string{"image"},
-		Short:   "List the server's images; pull, build and remove them",
-		Long: `List the images this workspace may use. The server keeps one store, but an
-image pulled with a registry login or built by another workspace is theirs
-(instance administrators see every image).
-
-Images capivaraflow builds are named local/NAME and can be kept as definitions
-(see "capi explain image"); "images builds" lists those.`,
-		Example: `  capi infra images
-  capi infra images build -t video-tools ./video
-  capi infra images builds`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var list []imageInfo
-			if err := c.Do(cmd.Context(), "GET", c.ws("/images"), nil, &list); err != nil {
-				return err
-			}
-			return render(output, list, func(t *table) {
-				t.head("IMAGE", "ID", "SIZE", "CREATED")
-				for _, im := range list {
-					tag := "<none>"
-					if len(im.Tags) > 0 {
-						tag = strings.Join(im.Tags, ", ")
-					}
-					t.row(tag, shortID(im.ID), fmt.Sprintf("%.0f MB", im.SizeMB), ago(im.Created))
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	cmd.AddCommand(imagePullCmd(), imageRemoveCmd(), imagePruneCmd(), imageBuildCmd(), imageBuildsCmd(), imageRebuildCmd(),
-		imageStopBuildCmd(), imageRemoveBuildCmd())
-	return cmd
-}
-
 func shortID(id string) string {
 	id = strings.TrimPrefix(id, "sha256:")
 	if len(id) > 12 {
 		return id[:12]
 	}
 	return id
-}
-
-func imagePullCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:     "pull IMAGE",
-		Short:   "Download an image from its registry",
-		Example: `  capi infra images pull python:3.12-slim`,
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			resp, err := c.Stream(cmd.Context(), "POST", c.ws("/images/pull"), strings.NewReader(fmt.Sprintf(`{"image":%q}`, args[0])), "application/json")
-			if err != nil {
-				return err
-			}
-			resp.Body.Close()
-			fmt.Println(args[0], "pulled")
-			return nil
-		},
-	}
-}
-
-func imageRemoveCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:     "rm IMAGE",
-		Aliases: []string{"remove"},
-		Short:   "Remove an image from the server (instance administrators)",
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/images?image="+url.QueryEscape(args[0])), nil, nil); err != nil {
-				return err
-			}
-			fmt.Println(args[0], "removed")
-			return nil
-		},
-	}
 }
 
 func imageBuildCmd() *cobra.Command {
@@ -631,198 +527,6 @@ func ignored(patterns []string, rel string) bool {
 	return false
 }
 
-func imageBuildsCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:   "builds [NAME]",
-		Short: "Show the image definitions of this workspace, or one with its last build log",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			if len(args) == 1 {
-				var b imageBuild
-				if err := c.Do(cmd.Context(), "GET", c.ws("/image-builds/"+url.PathEscape(args[0])), nil, &b); err != nil {
-					return err
-				}
-				if output != "table" {
-					return render(output, b, nil)
-				}
-				fmt.Printf("local/%s: %s", b.Name, b.Status)
-				if b.Steps > 0 {
-					fmt.Printf(" (%d steps, %d from cache)", b.Steps, b.Cached)
-				}
-				fmt.Println()
-				if b.Error != "" {
-					fmt.Println("error:", b.Error)
-				}
-				if b.Log != "" {
-					fmt.Println()
-					fmt.Print(b.Log)
-				}
-				return nil
-			}
-			var list []imageBuild
-			if err := c.Do(cmd.Context(), "GET", c.ws("/image-builds"), nil, &list); err != nil {
-				return err
-			}
-			return render(output, list, func(t *table) {
-				t.head("IMAGE", "STATUS", "BUILT", "ID")
-				for _, b := range list {
-					built := time.Time{}
-					if b.BuiltAt != nil {
-						built = *b.BuiltAt
-					}
-					t.row("local/"+b.Name, b.Status, ago(built), shortID(b.ImageID))
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	return cmd
-}
-
-func imageRebuildCmd() *cobra.Command {
-	var noCache bool
-	cmd := &cobra.Command{
-		Use:   "rebuild NAME",
-		Short: "Build an image definition again, in the background",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			q := ""
-			if noCache {
-				q = "?nocache=1"
-			}
-			if err := c.Do(cmd.Context(), "POST", c.ws("/image-builds/"+url.PathEscape(args[0])+"/build"+q), nil, nil); err != nil {
-				return err
-			}
-			fmt.Printf("building local/%s; follow it with: capi infra images builds %s\n", args[0], args[0])
-			return nil
-		},
-	}
-	cmd.Flags().BoolVar(&noCache, "no-cache", false, "run every step again")
-	return cmd
-}
-
 // --- volumes ---------------------------------------------------------------
 
-func volumesCmd() *cobra.Command {
-	var output, projectName string
-	cmd := &cobra.Command{
-		Use:     "volumes",
-		Aliases: []string{"volume"},
-		Short:   "List this workspace's volumes and what uses them; copy files in and out",
-		Long: `List this workspace's volumes, their size and the applications and jobs that
-mount them. With the built-in container engine, files go in and out of a
-volume from here too: "files" lists them, "cp" copies them either way (folders
-included) and "rm" deletes them. A path in a volume is written VOLUME:PATH.`,
-		Example: `  capi infra volumes
-  capi infra volumes --project "Web shop"
-  capi infra volumes move assets --project "Web shop"
-  capi infra volumes files assets chars
-  capi infra volumes cp ./hero.yaml assets:chars/hero.yaml
-  capi infra volumes cp ./backgrounds assets:
-  capi infra volumes cp renders:out ./out
-  capi infra volumes rm assets:chars/old.yaml
-  capi infra volumes rm renders:tmp -r
-  capi infra volumes rm renders`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var list []struct {
-				Name      string   `json:"name"`
-				SizeMB    float64  `json:"sizeMb"`
-				UsedBy    []string `json:"usedBy"`
-				ProjectID string   `json:"projectId"`
-			}
-			if err := c.Do(cmd.Context(), "GET", c.ws("/volumes"+projectQuery(projectName)), nil, &list); err != nil {
-				return err
-			}
-			projectOf, err := c.projectNamer(cmd.Context())
-			if err != nil {
-				return err
-			}
-			return render(output, list, func(t *table) {
-				t.head("VOLUME", "PROJECT", "SIZE", "USED BY")
-				for _, v := range list {
-					size := "-"
-					if v.SizeMB >= 0 {
-						size = fmt.Sprintf("%.1f MB", v.SizeMB)
-					}
-					used := strings.Join(v.UsedBy, ", ")
-					if used == "" {
-						used = "-"
-					}
-					t.row(v.Name, projectOf(v.ProjectID), size, used)
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	projectFlag(cmd, &projectName, "volumes")
-	cmd.AddCommand(volumeFilesCmd(), volumeCpCmd(), volumeRmCmd(), infraMoveCmd("volume", "/volumes"))
-	return cmd
-}
-
 // --- networks ---------------------------------------------------------------
-
-func networksCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:     "networks",
-		Aliases: []string{"network"},
-		Short:   "Show this workspace's networks and the addresses of its containers",
-		Long: `Show the networks of this workspace. Applications and jobs on the
-"private" network share the workspace's network: they reach the internet, and
-each other by name (an application by its name, any copy of it).`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			var list []struct {
-				Name       string `json:"name"`
-				Subnet     string `json:"subnet"`
-				Containers []struct {
-					Name  string `json:"name"`
-					IP    string `json:"ip"`
-					State string `json:"state"`
-				} `json:"containers"`
-			}
-			if err := c.Do(cmd.Context(), "GET", c.ws("/networks"), nil, &list); err != nil {
-				return err
-			}
-			return render(output, list, func(t *table) {
-				t.head("NETWORK", "SUBNET", "CONTAINER", "ADDRESS", "STATE")
-				for _, nw := range list {
-					sub := nw.Subnet
-					if sub == "" {
-						sub = "-"
-					}
-					if len(nw.Containers) == 0 {
-						t.row(nw.Name, sub, "-", "-", "-")
-					}
-					for _, ct := range nw.Containers {
-						ip := ct.IP
-						if ip == "" || ct.State != "running" {
-							ip = "-"
-						}
-						t.row(nw.Name, sub, ct.Name, ip, ct.State)
-					}
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	return cmd
-}

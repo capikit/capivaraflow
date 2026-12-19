@@ -84,9 +84,9 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	out = append(out, in(GroupAutomation, workflows, executions, assistant, roomsCmd())...)
 	out = append(out, in(GroupData, tablesCmd(), lowCodeAppsCmd(), mediaCmd())...)
 	out = append(out, in(GroupIntegrate, connectionsCmd(), providersCmd(), modulesCmd())...)
-	out = append(out, in(GroupInfra, infra)...)
+	out = append(out, in(GroupInfra, append(KindCommands(), infra)...)...)
 	out = append(out, in(GroupWorkspace, auth, ws, admin)...)
-	out = append(out, in(GroupFiles, applyCmd(), named(exportCmd(), "export"), explainCmd(), apiCmd())...)
+	out = append(out, in(GroupFiles, applyCmd(), diffCmd(), named(exportCmd(), "export"), explainCmd(), apiCmd())...)
 	for _, c := range out {
 		normalize(c)
 		c.Annotations = annotations

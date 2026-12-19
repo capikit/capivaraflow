@@ -40,12 +40,6 @@ func projectFlag(cmd *cobra.Command, to *string, what string) {
 	cmd.Flags().StringVar(to, "project", "", `only the `+what+` of this project ("none": those in no project)`)
 }
 
-// infraMoveCmd moves an application, route, job or volume to another
-// project (POST <path>/NAME/move).
-func infraMoveCmd(kind, path string) *cobra.Command {
-	return moveToProjectCmd(kind, path, "capi infra "+nounOf(kind))
-}
-
 // appMoveCmd moves a low-code app to another project.
 func appMoveCmd() *cobra.Command {
 	return moveToProjectCmd("app", "/apps", "capi apps")

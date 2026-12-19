@@ -90,46 +90,6 @@ func isVolumeDir(ctx context.Context, c *Client, ref volumeRef) (bool, error) {
 	return false, err
 }
 
-func volumeFilesCmd() *cobra.Command {
-	var output string
-	cmd := &cobra.Command{
-		Use:   "files VOLUME [DIR]",
-		Short: "List the files in a folder of a volume",
-		Long: `List the files and folders in a folder of a volume (its root when DIR is not
-given): folders first, with size and when they last changed. Needs the
-built-in container engine.`,
-		Example: `  capi infra volumes files assets
-  capi infra volumes files renders out/2026 -o json`,
-		Args: cobra.RangeArgs(1, 2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			dir := ""
-			if len(args) == 2 {
-				dir = strings.Trim(args[1], "/")
-			}
-			list, err := listVolumeDir(cmd.Context(), c, args[0], dir)
-			if err != nil {
-				return err
-			}
-			return render(output, list, func(t *table) {
-				t.head("NAME", "SIZE", "MODIFIED")
-				for _, e := range list {
-					name, size := e.Name, sizeHuman(e.Size)
-					if e.Dir {
-						name, size = name+"/", "-"
-					}
-					t.row(name, size, e.ModTime.Local().Format("2006-01-02 15:04"))
-				}
-			})
-		},
-	}
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "table, json or yaml")
-	return cmd
-}
-
 func volumeCpCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "cp SRC DST",
@@ -309,51 +269,4 @@ func downloadVolumeFile(ctx context.Context, c *Client, src volumeRef, target st
 	}
 	fmt.Println(src, "->", target)
 	return nil
-}
-
-func volumeRmCmd() *cobra.Command {
-	var recursive bool
-	cmd := &cobra.Command{
-		Use:     "rm VOLUME | VOLUME:PATH",
-		Aliases: []string{"remove"},
-		Short:   "Delete a volume (nothing may use it), or a file or folder in it",
-		Long: `With VOLUME alone, delete the volume and all its files; no application or job
-of the workspace may mount it. With VOLUME:PATH, delete one file of the
-volume, or a folder and everything in it with -r.`,
-		Example: `  capi infra volumes rm renders
-  capi infra volumes rm assets:chars/old.yaml
-  capi infra volumes rm renders:tmp -r`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			ref, inside := parseVolumeRef(args[0])
-			if !inside {
-				if recursive {
-					return errors.New("-r deletes a folder in a volume: write VOLUME:PATH")
-				}
-				if err := c.Do(cmd.Context(), "DELETE", c.ws("/volumes/"+url.PathEscape(args[0])), nil, nil); err != nil {
-					return err
-				}
-				fmt.Println(args[0], "removed")
-				return nil
-			}
-			if ref.Path == "" {
-				return fmt.Errorf("to delete the whole volume run: capi infra volumes rm %s", ref.Volume)
-			}
-			var extra url.Values
-			if recursive {
-				extra = url.Values{"recursive": {"true"}}
-			}
-			if err := c.Do(cmd.Context(), "DELETE", volumeFilesPath(c, ref.Volume, "", ref.Path, extra), nil, nil); err != nil {
-				return err
-			}
-			fmt.Println(ref, "removed")
-			return nil
-		},
-	}
-	cmd.Flags().BoolVarP(&recursive, "recursive", "r", false, "delete a folder and everything in it")
-	return cmd
 }
