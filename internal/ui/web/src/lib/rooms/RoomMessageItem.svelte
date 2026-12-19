@@ -18,7 +18,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import StreamingText from '#lib/editor/StreamingText.svelte';
-	import { t, relTime } from '#lib/i18n/index.svelte.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import MessageTime from '#lib/components/MessageTime.svelte';
 	import { cn } from '#lib/utils.js';
 	import type { RoomMessage, RoomTask } from '#lib/types.js';
 	import { mentionParts } from './mentions.js';
@@ -124,7 +125,7 @@
 				{#if task && m.kind !== 'task'}<Badge variant="secondary">
 						<ClipboardList />{t('task.' + task.state)}
 					</Badge>{/if}
-				<span class="text-muted-foreground">{relTime(m.createdAt)}</span>
+				<MessageTime at={m.createdAt} class="text-muted-foreground" />
 			</div>
 			{#if quoted}
 				<div

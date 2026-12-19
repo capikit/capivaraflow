@@ -1,5 +1,7 @@
 // [en, pt-BR, es]
 export const dict: Record<string, [string, string, string]> = {
+	Today: ['Today', 'Hoje', 'Hoy'],
+	Yesterday: ['Yesterday', 'Ontem', 'Ayer'],
 	'Workflows': ['Workflows', 'Fluxos', 'Flujos'],
 	'Executions': ['Executions', 'Execuções', 'Ejecuciones'],
 	'Credentials': ['Connections', 'Conexões', 'Conexiones'],

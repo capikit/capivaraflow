@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -48,6 +49,11 @@ func firstAnswer(kind string) time.Duration {
 	}
 	return 2 * time.Minute
 }
+
+// stallAfter is how long an answer that started may send nothing before
+// the call is dropped (a hosted queue that opened the answer and stalled).
+// Reasoning and long tool calls still send something every few seconds.
+var stallAfter = 90 * time.Second
 
 // pickedModel is the model used when none was chosen or set as the default:
 // one of the provider's own list (PickModel for a hosted catalogue, the
@@ -246,7 +252,14 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		body["temperature"] = *req.Temperature
 	}
 	o.reasoning(body, req.Reasoning)
-	httpReq, err := o.newReq(ctx, http.MethodPost, "/chat/completions", body)
+	// Cancelled when the answer stalls: nothing for stallAfter.
+	callCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var stalled atomic.Bool
+	watch := time.AfterFunc(time.Hour, func() { stalled.Store(true); cancel() })
+	watch.Stop()
+	defer watch.Stop()
+	httpReq, err := o.newReq(callCtx, http.MethodPost, "/chat/completions", body)
 	if err != nil {
 		return nil, err
 	}
@@ -267,11 +280,13 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	usage := Usage{}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	watch.Reset(stallAfter)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if !strings.HasPrefix(line, "data:") {
-			continue
+			continue // keep-alive comments do not count as an answer
 		}
+		watch.Reset(stallAfter)
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if data == "[DONE]" {
 			break
@@ -339,6 +354,9 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 				finish = *ch.FinishReason
 			}
 		}
+	}
+	if watch.Stop(); stalled.Load() && ctx.Err() == nil {
+		return nil, &StallError{Provider: o.kind, After: stallAfter}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("%s: %w", o.kind, err)

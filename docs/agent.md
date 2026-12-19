@@ -216,6 +216,11 @@ local server restarting).
   (`ResponseHeaderTimeout`); after that the call fails as `silent` and is not sent again,
   since it would wait in the same queue. Local servers (Ollama, OpenAI-compatible) get
   the whole call's time, because they may have to load the model first.
+- **A provider that stops halfway**: once the answer starts, each piece must come within
+  90 seconds (`stallAfter` in `internal/llm/openai.go`; keep-alive comments do not count).
+  Otherwise the call fails with `llm.StallError`, shown as `silent`. It is sent again
+  only when nothing had reached the user yet. Before this, a stream that stopped sending
+  kept the panel on "Working…" for up to 15 minutes per try.
 - **No model chosen**: a call without a model, to a provider with no default, uses one
   of the provider's own list (`llm.PickModel`): NVIDIA and OpenAI list embeddings, speech
   and filter models next to the chat models, so those are skipped and known chat
@@ -406,6 +411,13 @@ agents at once, each with its own name, model and instruction ("@Ux: look at the
 experience of the people who use the editor"). It lives at the workspace level (the
 Rooms page, optionally in a project) and is apart from the assistant of a workflow,
 which stays as it is ("Individual").
+
+**Dates, like a messaging app.** The assistant and the rooms show each message's time
+(the full date in a hint) and a label where the day changes: Today, Yesterday, the
+weekday within the last week, else the date (`lib/i18n/chatTime.ts`,
+`DaySeparator`, `MessageTime`). In the terminal, `capi workflow assistant` and
+`capi room log` print the time before each message and a `── Today ──` line per day
+(`internal/ctl/chat_time.go`).
 
 **Who does what.** Every member reads a room. A role that can edit posts, replies,
 marks decisions, proposes tasks, stops a round and retries an answer. Only the room's

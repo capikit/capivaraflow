@@ -37,6 +37,9 @@
 	import { session, can } from '#lib/session.svelte.js';
 	import { groupProviders } from '#lib/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { newDay } from '#lib/i18n/chatTime.js';
+	import DaySeparator from '#lib/components/DaySeparator.svelte';
+	import MessageTime from '#lib/components/MessageTime.svelte';
 	import { StickToBottom } from '#lib/chat/stick-to-bottom.svelte.js';
 	import ScrollToBottom from '#lib/chat/ScrollToBottom.svelte';
 	import type {
@@ -519,7 +522,7 @@
 					<ContextMenu.Trigger
 						class="ml-10 max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[13.5px] whitespace-pre-wrap text-primary-foreground"
 					>
-						{txt}
+						{txt}<MessageTime at={m.createdAt} class="float-right mt-1.5 ml-3 text-primary-foreground/75" />
 					</ContextMenu.Trigger>
 					<ContextMenu.Content class="w-52">
 						<ContextMenu.Item onclick={() => copy(txt)}><Copy />{t('Copy')}</ContextMenu.Item>
@@ -568,12 +571,15 @@
 					{/if}
 				{/each}
 				{#if answerEnd.has(m.id) && !(conv.busy && m === visible.at(-1))}
-					<div class="msg-actions flex items-center gap-0.5 text-muted-foreground">
+					<div class="flex items-center gap-0.5 text-muted-foreground">
+						<MessageTime at={m.createdAt} class="mr-1" />
+						<div class="msg-actions flex min-w-0 items-center gap-0.5">
 						{@render act(t('Copy'), Copy, () => copy(answer))}
 						{#if editable}{@render act(t('chat.retry'), RotateCw, () => retry(m), !canAct)}{/if}
 						{#if m.model}<span class="ml-1 min-w-0 truncate text-[11px]">
 								{shortModel(m.model)}
 							</span>{/if}
+						</div>
 					</div>
 				{/if}
 			</ContextMenu.Trigger>
@@ -762,7 +768,8 @@
 							</p>
 						</div>
 					{/if}
-					{#each visible as m (m.id)}
+					{#each visible as m, i (m.id)}
+						{#if newDay(visible, i)}<DaySeparator at={m.createdAt} />{/if}
 						{@render message(m)}
 					{/each}
 

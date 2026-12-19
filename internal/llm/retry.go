@@ -76,6 +76,10 @@ func Retryable(err error) (bool, time.Duration) {
 	if errors.As(err, &se) {
 		return false, 0
 	}
+	var st *StallError
+	if errors.As(err, &st) {
+		return true, 0
+	}
 	var he *HTTPError
 	if errors.As(err, &he) {
 		return retryStatus(he.Status), he.RetryAfter
