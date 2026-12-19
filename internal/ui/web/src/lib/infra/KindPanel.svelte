@@ -129,8 +129,10 @@
 						<Table.Cell>
 							<StateDot tone={tone(r.status)} label={t(stateLabel[r.status?.state ?? 'unknown'])} />
 						</Table.Cell>
-						<Table.Cell class="max-w-md text-muted-foreground">
-							<span class="line-clamp-2">{reason(r)}</span>
+						<!-- The reason wraps (two lines at most) and takes the room left, so a long
+						message never makes the table wider than the page. -->
+						<Table.Cell class="w-full min-w-40 whitespace-normal text-muted-foreground">
+							<span class="line-clamp-2 [overflow-wrap:anywhere]">{reason(r)}</span>
 						</Table.Cell>
 						<Table.Cell class="hidden text-muted-foreground md:table-cell">{r.project || '—'}</Table.Cell>
 						<Table.Cell class="hidden text-muted-foreground lg:table-cell">
