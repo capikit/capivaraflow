@@ -5,6 +5,7 @@
 package nodes
 
 import (
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/userdata"
 	"context"
 	"fmt"
@@ -268,6 +269,8 @@ type Context interface {
 	Images() (Images, error)
 	// Jobs returns the runner of the workspace's jobs.
 	Jobs() (Jobs, error)
+	// Infra reads the workspace's infrastructure resources.
+	Infra() (Infra, error)
 	// ProjectID is the project of the running workflow.
 	ProjectID() string
 	WorkflowID() string
@@ -577,6 +580,15 @@ type Images interface {
 	Image(ctx context.Context, workspaceID, name string) (domain.ImageBuild, error)
 	StartBuild(ctx context.Context, workspaceID, name string, noCache bool) (domain.ImageBuild, error)
 	StopBuild(ctx context.Context, workspaceID, name string) error
+}
+
+// Infra reads infrastructure resources (the steps that declare them show
+// their state when they run).
+type Infra interface {
+	Get(ctx context.Context, workspaceID, kind, name string) (resource.Object, error)
+	// Act does an action of a resource (restart, rollback, run...) for a
+	// running workflow.
+	Act(ctx context.Context, workspaceID, workflowID, kind, name, action string, args map[string]any) (any, error)
 }
 
 // Services keeps long-running services in their desired state.

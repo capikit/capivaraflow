@@ -300,6 +300,9 @@ fails the whole step (`item N: …`), and the engine retries the whole step. A f
 before the items start (a missing connection, a bad setting) is still the whole step's,
 so every item carries it.
 
-`service.manage` runs its operation once per input item, like every per-item step; its
-"Once for the whole step" setting (`once: true`) runs it once, with the first item's
-values, and outputs one item.
+The infrastructure steps are different. `infra.<kind>` (one per kind a workflow can own:
+pod, deployment, service, route, job, volume, secret, config, network) does nothing when
+the workflow runs except read the resource's state: what it declares is applied when the
+workflow is **published** (`internal/infra/managed.go`). `infra.action` does an action of
+a resource during a run (restart, rollback, run a job…), once per item; attach and detach
+are refused there (they change the workflow itself).

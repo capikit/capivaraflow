@@ -259,5 +259,8 @@ func (k domainKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	if len(by) > 0 {
 		return inUse("domain", obj.Name, by)
 	}
+	if opt.DryRun {
+		return nil
+	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "domain", obj.Name)
 }

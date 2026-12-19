@@ -70,39 +70,6 @@ func (e *runEngine) Run(_ context.Context, s container.Spec) (container.Info, er
 // noVolumes is an engine without volume folders (Docker).
 type noVolumes struct{ container.Engine }
 
-func TestServiceVolumesByName(t *testing.T) {
-	c := newVolCtx(map[string]any{"image": "nginx:1", "volumes": []any{
-		map[string]any{"source": "data", "target": "/var/data"},
-		map[string]any{"source": "media", "target": "/shared", "readOnly": true},
-		map[string]any{"source": "data", "target": "/again"},
-	}})
-	s, err := serviceFromParams(c, 0, "api")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.asked) != 1 || strings.Join(c.asked[0], ",") != "data,media,data" {
-		t.Fatalf("asked %v", c.asked)
-	}
-	if s.Volumes[0].Source != "ws-1_data" || s.Volumes[1].Source != "ws-1_media" || !s.Volumes[1].ReadOnly || s.Volumes[2].Source != "ws-1_data" {
-		t.Fatalf("volumes %+v", s.Volumes)
-	}
-	// A folder of the server is not a volume: no ref is asked for (and
-	// outside the system workspace it is refused).
-	c = newVolCtx(map[string]any{"image": "nginx:1", "volumes": []any{map[string]any{"source": "/srv/x", "target": "/x"}}})
-	if _, err := serviceFromParams(c, 0, "api"); err == nil || !strings.Contains(err.Error(), "server folder") || len(c.asked) != 0 {
-		t.Fatalf("err %v, asked %v", err, c.asked)
-	}
-	c = newVolCtx(map[string]any{"image": "nginx:1", "volumes": []any{map[string]any{"source": "data", "target": "/d"}}})
-	c.volErr = errors.New("volume quota reached")
-	if _, err := serviceFromParams(c, 0, "api"); err == nil || err.Error() != "volume quota reached" {
-		t.Fatalf("volume error: %v", err)
-	}
-	c = newVolCtx(map[string]any{"image": "nginx:1", "volumes": "data:/d"})
-	if _, err := serviceFromParams(c, 0, "api"); err == nil {
-		t.Fatal("volumes that are not a list accepted")
-	}
-}
-
 func TestOwnContainerMountsVolumeRefs(t *testing.T) {
 	eng := &runEngine{volumeEngine: volumeEngine{dir: t.TempDir()}}
 	c := newVolCtx(map[string]any{"image": "nginx:1", "volumes": []any{

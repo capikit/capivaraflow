@@ -35,9 +35,12 @@ type InfraResource struct {
 	Owner           string
 	ManagedWorkflow string
 	ManagedNode     string
-	CreatedBy       string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// ReleasedFrom is the workflow that declared it and let it go (it has
+	// no owner since).
+	ReleasedFrom string
+	CreatedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type infraResourceRow struct {
@@ -55,6 +58,7 @@ type infraResourceRow struct {
 	Owner           string    `bun:",notnull,type:varchar(200),default:''"`
 	ManagedWorkflow string    `bun:",notnull,type:varchar(64),default:''"`
 	ManagedNode     string    `bun:",notnull,type:varchar(128),default:''"`
+	ReleasedFrom    string    `bun:",notnull,type:varchar(200)"`
 	CreatedBy       string    `bun:",notnull,type:varchar(64),default:''"`
 	CreatedAt       time.Time `bun:",notnull"`
 	UpdatedAt       time.Time `bun:",notnull"`
@@ -63,7 +67,7 @@ type infraResourceRow struct {
 func (r infraResourceRow) toDomain() InfraResource {
 	out := InfraResource{ID: r.ID, WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Kind: r.Kind, Name: r.Name,
 		Spec: json.RawMessage(r.Spec), Data: r.Data, Ref: r.Ref, Version: r.Version, Owner: r.Owner,
-		ManagedWorkflow: r.ManagedWorkflow, ManagedNode: r.ManagedNode, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		ManagedWorkflow: r.ManagedWorkflow, ManagedNode: r.ManagedNode, ReleasedFrom: r.ReleasedFrom, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	_ = json.Unmarshal([]byte(r.Labels), &out.Labels)
 	if len(out.Spec) == 0 {
 		out.Spec = json.RawMessage("{}")
@@ -137,7 +141,7 @@ func (s *Store) SaveInfraResource(ctx context.Context, res InfraResource) (Infra
 		t := now()
 		row := infraResourceRow{WorkspaceID: res.WorkspaceID, ProjectID: res.ProjectID, Kind: res.Kind, Name: res.Name,
 			Spec: string(res.Spec), Data: res.Data, Ref: res.Ref, Labels: string(labels), Owner: res.Owner,
-			ManagedWorkflow: res.ManagedWorkflow, ManagedNode: res.ManagedNode, CreatedBy: res.CreatedBy, UpdatedAt: t}
+			ManagedWorkflow: res.ManagedWorkflow, ManagedNode: res.ManagedNode, ReleasedFrom: res.ReleasedFrom, CreatedBy: res.CreatedBy, UpdatedAt: t}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			row.ID, row.CreatedAt, row.Version = domain.NewID(), t, 1
@@ -156,7 +160,7 @@ func (s *Store) SaveInfraResource(ctx context.Context, res InfraResource) (Infra
 			}
 			sameData := string(row.Data) == string(cur.Data)
 			if row.Spec == cur.Spec && sameData && row.Labels == cur.Labels && row.ProjectID == cur.ProjectID && row.Ref == cur.Ref &&
-				row.Owner == cur.Owner && row.ManagedWorkflow == cur.ManagedWorkflow && row.ManagedNode == cur.ManagedNode {
+				row.Owner == cur.Owner && row.ManagedWorkflow == cur.ManagedWorkflow && row.ManagedNode == cur.ManagedNode && row.ReleasedFrom == cur.ReleasedFrom {
 				out, changed = cur.toDomain(), false
 				return nil
 			}
@@ -171,6 +175,51 @@ func (s *Store) SaveInfraResource(ctx context.Context, res InfraResource) (Infra
 		return nil
 	})
 	return out, changed, err
+}
+
+// SetInfraOwner records which workflow node declares a resource (empty:
+// none) and which workflow let it go (empty: none), making the row of a
+// kind with a table of its own when there is none yet.
+func (s *Store) SetInfraOwner(ctx context.Context, workspaceID, kind, name, workflow, node, releasedFrom string) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		res, err := tx.NewUpdate().TableExpr("infra_resources").
+			Set("managed_workflow = ?, managed_node = ?, released_from = ?, updated_at = ?", workflow, node, releasedFrom, now()).
+			Where("workspace_id = ? AND kind = ? AND name = ?", workspaceID, kind, name).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 || (workflow == "" && releasedFrom == "") {
+			return nil
+		}
+		t := now()
+		row := infraResourceRow{ID: domain.NewID(), WorkspaceID: workspaceID, Kind: kind, Name: name, Spec: "{}", Labels: "{}", Version: 1,
+			ManagedWorkflow: workflow, ManagedNode: node, ReleasedFrom: releasedFrom, CreatedAt: t, UpdatedAt: t}
+		_, err = tx.NewInsert().Model(&row).Exec(ctx)
+		return err
+	})
+}
+
+// ManagedInfra lists the resources a workflow declares.
+func (s *Store) ManagedInfra(ctx context.Context, workspaceID, workflowID string) ([]InfraResource, error) {
+	return s.infraWhere(ctx, "workspace_id = ? AND managed_workflow = ?", workspaceID, workflowID)
+}
+
+// ReleasedInfra lists the resources that were let go by a workflow and
+// have had no owner since.
+func (s *Store) ReleasedInfra(ctx context.Context, workspaceID string) ([]InfraResource, error) {
+	return s.infraWhere(ctx, "workspace_id = ? AND released_from <> ''", workspaceID)
+}
+
+func (s *Store) infraWhere(ctx context.Context, where string, args ...any) ([]InfraResource, error) {
+	var rows []infraResourceRow
+	if err := s.db.NewSelect().Model(&rows).Where(where, args...).Order("kind ASC", "name ASC").Scan(ctx); err != nil {
+		return nil, err
+	}
+	out := make([]InfraResource, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
 }
 
 // DeleteInfraResource removes a resource; domain.ErrNotFound when there is

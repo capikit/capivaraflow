@@ -57,7 +57,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `list_apps`, `get_app` | yes | the workspace's apps with their project; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
 | `infra_kinds` | yes | the kinds of infrastructure (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build), each with its fields and actions ([infrastructure.md](infrastructure.md)) |
-| `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
+| `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary, the workflow that owns it (`managedBy`) or let it go (`noOwner`) and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
 | `create_infra`, `edit_infra`, `delete_infra` | no | create one resource from YAML; change only the given fields (the others keep their value, `null` removes one); delete one (refused while in use). Each takes `dry_run` |
 | `apply_infra`, `diff_infra` | no / yes | create or update resources by name from YAML (several documents separated by `---`; fields left out keep their value; `dry_run`); what applying would change, field by field |
 | `infra_action` | no | an action of a resource or of a whole kind: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside), run and runs (a job), check, logs (the requests that came in) and usage (a route; usage covers every route), files/read/write/remove (a volume), tag and prune (images) |
@@ -68,7 +68,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `stop_execution` | no | stops a run |
 | `list_rooms`, `read_room` | yes | the workspace's agent rooms; one room's agents, decisions and latest messages |
 | `post_room_message` | no | writes in a room as the key's user (calls the agents the way a person's message does); it never agrees to send the content to providers: a person does that first in the panel |
-| `delete_workflow` | no | needs `confirm_name` equal to the workflow's name; marked destructive |
+| `delete_workflow` | no | needs `confirm_name` equal to the workflow's name, and `resources` (keep or delete) when it owns infrastructure; marked destructive |
 
 The infrastructure tools call the same `/infra` routes as `capi`, with the key's role: writing a
 secret, or making a workload read a secret it did not read, needs an owner's or admin's key.

@@ -53,6 +53,7 @@
 	import { guardUnsaved } from '#lib/autosave.svelte.js';
 	import { reveal, show } from '#lib/motion.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import InfraPlanDialog from '#lib/infra/InfraPlanDialog.svelte';
 
 	// Phones get one pane at a time, switched from a bottom bar: the steps as a
 	// readable list (the default) or the canvas; a step's settings open over
@@ -598,4 +599,13 @@
 	<NodePalette bind:open={paletteOpen} onpick={pick} />
 	{#if ed.wf}<WorkflowSettings bind:open={settingsOpen} wf={ed.wf} readonly={!editable} />{/if}
 	{#if ed.wf}<ResourcesSheet bind:open={resourcesOpen} workflowId={ed.wf.id} />{/if}
+	{#if ed.infraPlan}
+		<InfraPlanDialog
+			open={true}
+			outcomes={ed.infraPlan}
+			busy={ed.publishing}
+			onconfirm={() => ed.publishNow()}
+			onclose={() => (ed.infraPlan = null)}
+		/>
+	{/if}
 {/if}

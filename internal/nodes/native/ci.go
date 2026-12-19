@@ -289,7 +289,7 @@ func imageBuild() nodes.Node {
 		},
 		AgentHints: `Builds an image definition (create it with the infra tools or ctl apply, kind: image; its context is a volume folder, e.g. where git.fetch put the code; context: {volume, path, dockerfile: Dockerfile} builds from the repository's own Dockerfile). ` +
 			`Output: {"image","tag" (use it as an application's or job's image),"status":"ready|failed","imageId","cached","steps","output" (end of the build log),"error"}. ` +
-			`To deploy what was built, follow with service.manage (restart or apply the application that runs the tag).`,
+			`To deploy what was built, follow with infra.action (restart the deployment that runs the tag, or roll it back).`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		images, err := c.Images()
 		if err != nil {

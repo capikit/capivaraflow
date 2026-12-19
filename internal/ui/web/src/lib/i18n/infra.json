@@ -171,6 +171,10 @@
     "Leva a",
     "Lleva a"
   ],
+  "hand it to a workflow: the workflow's draft gets a step that declares it, and from then on it changes only through that workflow": [
+    "entregar a um fluxo: o rascunho do fluxo ganha um passo que o declara, e daí em diante ele só muda pelo fluxo",
+    "entregarlo a un flujo: el borrador del flujo recibe un paso que lo declara, y desde entonces solo cambia a través de ese flujo"
+  ],
   "Health checks": [
     "Verificações de saúde",
     "Comprobaciones de salud"
@@ -499,6 +503,10 @@
     "Parado",
     "Detenido"
   ],
+  "take it back from its workflow: it keeps running, changed by hand from now on, and its step leaves the workflow's draft": [
+    "tomar de volta do fluxo: ele continua rodando, alterado à mão daqui em diante, e o passo sai do rascunho do fluxo",
+    "recuperarlo de su flujo: sigue funcionando, cambiado a mano desde ahora, y su paso sale del borrador del flujo"
+  ],
   "the command": [
     "o comando",
     "el comando"
@@ -595,6 +603,10 @@
     "a versão (padrão: a anterior)",
     "la versión (predeterminado: la anterior)"
   ],
+  "the workflow's name or id": [
+    "o nome ou o id do fluxo",
+    "el nombre o el id del flujo"
+  ],
   "Time limit (s)": [
     "Tempo máximo (s)",
     "Tiempo máximo (s)"
@@ -658,6 +670,10 @@
   "Without cache": [
     "Sem cache",
     "Sin caché"
+  ],
+  "Workflow": [
+    "Fluxo",
+    "Flujo"
   ],
   "write a file": [
     "escrever um arquivo",

@@ -91,8 +91,8 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 			return nil, err
 		}
 		for _, s := range svcs {
-			if test(s.Network, s.Volumes, s.Secrets()) {
-				out = append(out, workloadKind(s)+"/"+s.Name)
+			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, s.Volumes, s.Secrets()) && !dropped(ctx, ref) {
+				out = append(out, ref)
 			}
 		}
 	}
@@ -101,7 +101,7 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 		return nil, err
 	}
 	for _, j := range jobs {
-		if test(j.Network, j.Volumes, j.Secrets()) {
+		if test(j.Network, j.Volumes, j.Secrets()) && !dropped(ctx, "job/"+j.Name) {
 			out = append(out, "job/"+j.Name)
 		}
 	}
@@ -241,6 +241,9 @@ func (k volumeKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	}
 	if by := used[r.Ref]; len(by) > 0 {
 		return inUse("volume", obj.Name, by)
+	}
+	if opt.DryRun {
+		return nil
 	}
 	if vs, ok := k.m.Engine.(container.VolumeStore); ok {
 		err := vs.RemoveVolume(ctx, r.Ref)
@@ -487,6 +490,9 @@ func (k secretKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	if len(by) > 0 {
 		return inUse("secret", obj.Name, by)
 	}
+	if opt.DryRun {
+		return nil
+	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "secret", obj.Name)
 }
 
@@ -553,6 +559,9 @@ func (k configKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	}
 	if len(by) > 0 {
 		return inUse("config", obj.Name, by)
+	}
+	if opt.DryRun {
+		return nil
 	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "config", obj.Name)
 }
@@ -644,6 +653,9 @@ func (k networkKind) remove(ctx context.Context, ws string, obj resource.Object,
 	}
 	if len(by) > 0 {
 		return inUse("network", name, by)
+	}
+	if opt.DryRun {
+		return nil
 	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "network", name)
 }

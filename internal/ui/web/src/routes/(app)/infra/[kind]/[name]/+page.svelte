@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tip from '#lib/components/Tip.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -201,6 +202,11 @@
 						<Badge variant="outline" class="font-normal">
 							{t('infra.managedBy', { name: res.meta.managedBy.workflowName ?? res.meta.managedBy.workflow })}
 						</Badge>
+					{/if}
+					{#if res.meta?.releasedFrom}
+						<Tip text={t('infra.orphan.help', { name: res.meta.releasedFrom })}>
+							{#snippet trigger(tip)}<Badge {...tip} variant="secondary" class="font-normal">{t('infra.orphan.badge')}</Badge>{/snippet}
+						</Tip>
 					{/if}
 				{/if}
 			{/snippet}

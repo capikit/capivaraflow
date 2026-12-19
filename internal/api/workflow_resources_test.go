@@ -47,8 +47,8 @@ func TestStepAndAppLinks(t *testing.T) {
 	wf := domain.Workflow{ID: "wf1", Name: "Daily report", Graph: domain.Graph{Nodes: []domain.Node{
 		{Name: "Save", Type: "table.insert", Params: map[string]any{"table": "orders"}},
 		{Name: "Run", Type: "job.run", Params: map[string]any{"job": "nightly"}},
-		{Name: "Keep up", Type: "service.manage", Params: map[string]any{"name": "web"}},
-		{Name: "Dynamic", Type: "service.manage", Params: map[string]any{"name": "{{ $json.svc }}"}},
+		{Name: "Keep up", Type: "infra.deployment", Params: map[string]any{"resource": "name: web\nimage: nginx:1"}},
+		{Name: "Dynamic", Type: "infra.action", Params: map[string]any{"kind": "deployment", "name": "{{ $json.svc }}", "action": "restart"}},
 		{Name: "Unknown", Type: "no.such.type", Params: map[string]any{"table": "x"}},
 	}}}
 	var l linkSet

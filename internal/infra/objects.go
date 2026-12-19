@@ -170,6 +170,9 @@ func (m *Manager) withMeta(ctx context.Context, ws string, k resource.Kind, o re
 			delete(o.Spec, f.Name)
 		}
 	}
+	if mb := o.Meta.ManagedBy; mb != nil && mb.WorkflowName == "" {
+		mb.WorkflowName = m.workflowName(ctx, ws, mb.Workflow)
+	}
 	return o
 }
 
@@ -183,6 +186,7 @@ func applyRow(o *resource.Object, r store.InfraResource) {
 	if r.ManagedWorkflow != "" {
 		o.Meta.ManagedBy = &resource.Managed{Workflow: r.ManagedWorkflow, Node: r.ManagedNode}
 	}
+	o.Meta.ReleasedFrom = r.ReleasedFrom
 }
 
 // ownTable reports whether the kind is kept in the generic table itself
@@ -377,11 +381,6 @@ func checkObject(k resource.Kind, o *resource.Object) error {
 
 // write stores next (cur is the object before, nil for a new one).
 func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.Kind, next resource.Object, cur *resource.Object, opt Opts) (Outcome, error) {
-	if cur != nil {
-		if err := managedCheck(*cur, opt); err != nil {
-			return Outcome{}, err
-		}
-	}
 	var changes []resource.Change
 	if cur != nil {
 		before, err := m.compareSpec(ctx, ws, *cur)
@@ -402,9 +401,22 @@ func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.
 		if len(changes) == 0 {
 			return done(k, next, ActUnchanged, nil, opt), nil
 		}
+		// A managed secret's values are set by hand: they never sit in
+		// the workflow (whose steps are not encrypted).
+		if !(k.Name == "secret" && onlyData(changes)) {
+			if err := managedCheck(*cur, opt); err != nil {
+				return Outcome{}, err
+			}
+		}
 	}
 	if err := ops.save(ctx, ws, next, cur, opt); err != nil {
 		return Outcome{}, err
+	}
+	if !opt.DryRun && opt.Workflow == "" && cur != nil && cur.Meta != nil && cur.Meta.ReleasedFrom != "" {
+		// Changed by hand: someone has taken it.
+		if err := m.Store.SetInfraOwner(ctx, ws, k.Name, next.Name, "", "", ""); err != nil {
+			return Outcome{}, err
+		}
 	}
 	if !opt.DryRun && !ownTable(k.Name) {
 		if err := m.saveMeta(ctx, ws, k.Name, next, opt); err != nil {
@@ -475,14 +487,28 @@ func hideWriteOnly(k resource.Kind, changes []resource.Change) []resource.Change
 	return changes
 }
 
+// onlyData reports whether every change is to a value of data.
+func onlyData(changes []resource.Change) bool {
+	for _, c := range changes {
+		if top, _, _ := strings.Cut(c.Field, "."); top != "data" {
+			return false
+		}
+	}
+	return true
+}
+
 // managedCheck refuses to change a resource a workflow declares from
 // anywhere but that workflow.
 func managedCheck(o resource.Object, opt Opts) error {
 	if o.Meta == nil || o.Meta.ManagedBy == nil || o.Meta.ManagedBy.Workflow == opt.Workflow {
 		return nil
 	}
-	return fmt.Errorf("%w: %s %q is managed by a workflow (%s); change it there, or detach it first",
-		domain.ErrConflict, o.Kind, o.Name, o.Meta.ManagedBy.Workflow)
+	name := o.Meta.ManagedBy.WorkflowName
+	if name == "" {
+		name = o.Meta.ManagedBy.Workflow
+	}
+	return fmt.Errorf("%w: %s %q is managed by the workflow %q: change it there, or detach it first (capi %s detach %s)",
+		domain.ErrConflict, o.Kind, o.Name, name, o.Kind, o.Name)
 }
 
 // saveMeta keeps the labels of a kind with a table of its own.
@@ -522,7 +548,14 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	if err := managedCheck(cur, opt); err != nil {
 		return Outcome{}, err
 	}
-	if !opt.DryRun {
+	if opt.DryRun {
+		// Kinds that refuse while in use say so in a dry run too.
+		if c, ok := ops.(checksRemove); ok {
+			if err := c.remove(ctx, ws, cur, opt); err != nil {
+				return Outcome{}, err
+			}
+		}
+	} else {
 		if err := ops.remove(ctx, ws, cur, opt); err != nil {
 			return Outcome{}, err
 		}
@@ -553,6 +586,29 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	if err := checkArgs(a, args); err != nil {
 		return nil, err
 	}
+	switch action {
+	case "attach":
+		wf, err := m.findWorkflow(ctx, ws, argString(args, "workflow"))
+		if err != nil {
+			return nil, err
+		}
+		step, err := m.Attach(ctx, ws, k.Name, name, wf, opt)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"message": fmt.Sprintf("%s %q is managed by the workflow %q now: its step %q is in the draft; publish the workflow to keep it there",
+			k.Name, name, m.workflowName(ctx, ws, wf), step)}, nil
+	case "detach":
+		from, err := m.Detach(ctx, ws, k.Name, name, opt)
+		if err != nil {
+			return nil, err
+		}
+		msg := fmt.Sprintf("%s %q is yours to change by hand now", k.Name, name)
+		if from != "" {
+			msg += fmt.Sprintf("; its step left the workflow %q (publish it to keep it so)", from)
+		}
+		return map[string]any{"message": msg}, nil
+	}
 	ac, ok := ops.(actor)
 	if !ok {
 		return nil, fmt.Errorf("kind %s has no actions", k.Name)
@@ -566,6 +622,34 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	}
 	cur = m.withMeta(ctx, ws, *k, cur)
 	return ac.act(ctx, ws, &cur, action, args, opt)
+}
+
+// findWorkflow finds a workflow of the workspace by id or name.
+func (m *Manager) findWorkflow(ctx context.Context, ws, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return "", domain.Invalid("workflow", "say which workflow (its name or id)")
+	}
+	if wf, err := m.Store.Workflow(ctx, ws, ref); err == nil {
+		return wf.ID, nil
+	}
+	list, err := m.Store.ListWorkflows(ctx, ws, "")
+	if err != nil {
+		return "", err
+	}
+	var found []string
+	for _, w := range list {
+		if strings.EqualFold(w.Name, ref) {
+			found = append(found, w.ID)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("%w: no workflow %q", domain.ErrNotFound, ref)
+	case 1:
+		return found[0], nil
+	}
+	return "", domain.Invalid("workflow", fmt.Sprintf("%d workflows are called %q: give its id", len(found), ref))
 }
 
 // checkArgs refuses arguments the action does not take and missing ones.
@@ -687,3 +771,17 @@ func argBool(args map[string]any, k string) bool {
 	}
 	return false
 }
+
+// checksRemove is a kind whose remove, in a dry run, only checks that
+// nothing uses the resource (and changes nothing).
+type checksRemove interface {
+	kindOps
+	dryRemove()
+}
+
+func (volumeKind) dryRemove()  {}
+func (secretKind) dryRemove()  {}
+func (configKind) dryRemove()  {}
+func (networkKind) dryRemove() {}
+func (serviceKind) dryRemove() {}
+func (domainKind) dryRemove()  {}

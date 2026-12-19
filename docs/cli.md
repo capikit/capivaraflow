@@ -243,7 +243,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
 | `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
 | `workflows resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
-| `workflows delete NAME` | asks to type the name, or `--yes` | `DELETE /workflows/{id}` |
+| `workflows delete NAME` | asks to type the name, or `--yes`; a workflow that owns infrastructure also asks keep or delete (`--resources keep\|delete`; volumes and secrets are always kept) | `DELETE /workflows/{id}?resources=` |
 | `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
 | `executions show ID` | what each step did | `GET /executions/{id}` |
 | `executions logs ID` | each step; `--step NAME` for its full input and output, `-f` to follow | `GET /executions/{id}` |
@@ -548,6 +548,8 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi route check NAME` | a request through the route as a visitor would (`--path`) |
 | `capi route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
 | `capi route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
+| `capi KIND attach NAME --workflow WF`, `capi KIND detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |
+| `capi infra orphans` | what workflows let go (kept with no owner) |
 | `capi domain create\|list\|delete NAME` | claim a domain for the workspace; its routes; give it up when no route uses it |
 | `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
 | `capi volume files\|read\|write\|remove NAME` | list a folder, show, write or remove a file (`--path`) |

@@ -8,6 +8,8 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { Toggle } from '#lib/components/ui/toggle/index.js';
+	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
 	import ResourceMenu from './ResourceMenu.svelte';
 	import { resourceHref, stateLabel, tone, type Kind, type KindAction, type Resource } from './kinds.js';
@@ -40,6 +42,10 @@
 	const allowed = (a: KindAction) => !a.write || can('edit');
 	const label = (name: string) => t(`infra.action.${name}`);
 	const reason = (r: Resource) => r.status?.message || r.status?.summary || '';
+	// What workflows let go: a badge, and a filter when there is any.
+	let orphansOnly = $state(false);
+	const orphans = $derived((items ?? []).filter((r) => r.meta?.releasedFrom).length);
+	const shown = $derived(items && orphansOnly && orphans ? items.filter((r) => r.meta?.releasedFrom) : items);
 </script>
 
 {#snippet menu(r: Resource)}
@@ -53,11 +59,19 @@
 			{t('infra.managedBy', { name: r.meta.managedBy.workflowName ?? r.meta.managedBy.workflow })}
 		</Badge>
 	{/if}
+	{#if r.meta?.releasedFrom}
+		<Tip text={t('infra.orphan.help', { name: r.meta.releasedFrom })}>
+			{#snippet trigger(tip)}<Badge {...tip} variant="secondary" class="font-normal" data-testid="orphan-badge">{t('infra.orphan.badge')}</Badge>{/snippet}
+		</Tip>
+	{/if}
 {/snippet}
 
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 	<p class="max-w-prose text-sm text-muted-foreground">{t(`kind.${kind.name}.help`)}</p>
-	<div class="flex gap-2">
+	<div class="flex flex-wrap gap-2">
+		{#if orphans}
+			<Toggle size="sm" variant="outline" bind:pressed={orphansOnly}>{t('infra.orphan.filter')} ({orphans})</Toggle>
+		{/if}
 		{#each kindActions.filter(allowed) as a (a.name)}
 			<Button variant="outline" size="sm" onclick={() => onaction(null, a)}><Zap />{label(a.name)}</Button>
 		{/each}
@@ -78,7 +92,7 @@
 	</Empty.Root>
 {:else}
 	<Item.Group class="rounded-xl border bg-card sm:hidden">
-		{#each items as r, i (r.name)}
+		{#each shown ?? [] as r, i (r.name)}
 			{#if i > 0}<Item.Separator />{/if}
 			<Item.Root size="sm">
 				<Item.Content class="min-w-0">
@@ -106,7 +120,7 @@
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each items as r (r.name)}
+				{#each shown ?? [] as r (r.name)}
 					<Table.Row>
 						<Table.Cell class="px-4 font-medium">
 							<a class="block max-w-72 truncate hover:underline" href={resourceHref(kind.name, r.name)}>{r.name}</a>

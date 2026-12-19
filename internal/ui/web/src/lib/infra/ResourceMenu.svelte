@@ -41,7 +41,10 @@
 				a.scope !== 'kind' &&
 				a.mode !== 'tunnel' &&
 				!['files', 'read', 'write', 'remove'].includes(a.name) &&
-				(!a.write || can('edit'))
+				(!a.write || can('edit')) &&
+				// attach what nobody owns; detach what a workflow owns
+				(a.name !== 'attach' || (!r.meta?.managedBy && !r.meta?.owner)) &&
+				(a.name !== 'detach' || !!r.meta?.managedBy)
 		)
 	);
 

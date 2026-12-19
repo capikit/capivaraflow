@@ -484,9 +484,10 @@ pod and one replica) is a long-running workload declared by its desired state: i
 command, environment, volumes, network, replicas, ports, health checks, restart policy,
 limits, stop and log settings. Each one with ports has a **service** of the same name,
 the stable name its ready pods are reached by. It is created with `kind: deployment` or
-`kind: pod` (`POST /infra/{kind}`, `capi apply`, the page), or with the *Service* step
-(`service.manage`, idempotent `apply`, once per input item unless `once` is set); from
-then on the orchestrator keeps it running:
+`kind: pod` (`POST /infra/{kind}`, `capi apply`, the page), or by an `infra.deployment`
+step of a workflow, applied when the workflow is published (see "Infrastructure a workflow
+owns" in [infrastructure.md](infrastructure.md)); from then on the orchestrator keeps it
+running:
 
 - a control loop (every 5 s, or at once after a change) compares each deployment and pod with
   its containers (label `io.capivaraflow.service`, spec hash in `io.capivaraflow.spec`);
@@ -686,7 +687,8 @@ and branches, and anything else is answered 200 without a run. *Get the code*
 (`git.fetch`) downloads the repository at that commit as an archive over the host's API
 (no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
-container that mounts the volume; `service.manage` deploys. The GitHub module's *Mark a
+container that mounts the volume; `infra.action` restarts the deployment that runs the
+new tag. The GitHub module's *Mark a
 commit* reports the result on the commit.
 
 A **job** (`domain.Job`, tables `jobs` and `job_runs`) is a container that runs until

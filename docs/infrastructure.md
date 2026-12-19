@@ -309,6 +309,39 @@ The same are the route actions `logs` and `usage` in the REST API
 (`POST /infra/route/shop/actions/logs`, `POST /infra/route/actions/usage`), in MCP (`infra_action`), and
 the **Access** tab of the route's page.
 
+## Infrastructure a workflow owns
+
+A resource is **unmanaged** when it is created directly (the page, `capi`, a YAML file,
+MCP): you change it however you like. It is **managed** when a workflow owns it: a step
+of the workflow declares it, and from then on it changes only through that workflow.
+
+- **Steps.** `infra.<kind>` (pod, deployment, service, route, job, volume, secret,
+  config, network) holds the resource's YAML without its `kind`. Publishing the workflow
+  checks every declaration first, then creates or updates them; the publish dialog shows
+  the plan before (`POST /workflows/{id}/infra/plan`). Removing the step and publishing
+  deletes the resource, except volumes and secrets: their data is never deleted with a
+  workflow, so they are kept with **no owner**. A disabled step declares nothing.
+- **Refused by hand.** Editing or deleting a managed resource anywhere else is refused,
+  naming the workflow; operating it is not (logs, terminal, restart, port-forward). A
+  managed secret's values can still be set by hand: they are never in a workflow.
+- **attach / detach.** `capi config attach cfg --workflow Shop` hands an existing resource
+  to a workflow: its draft gets a step with the current configuration (publish to make it
+  the workflow's). `capi config detach cfg` takes it back: it keeps running, unmanaged, and
+  its step leaves the draft. Both are actions of every kind above, in the page's menu,
+  REST, MCP (`infra_action`) and the assistant.
+- **Deleting the workflow** asks what to do with what it manages: keep it (no owner) or
+  delete it (volumes and secrets are kept all the same). `DELETE /workflows/{id}` answers
+  409 with the list until `?resources=keep|delete` is given; `capi workflows delete NAME
+  --resources keep|delete`; MCP `delete_workflow` with `resources`.
+- **No owner.** `capi infra orphans`, `GET /infra/orphans` and the Infrastructure page
+  list what workflows let go; changing one by hand or attaching it ends that.
+- `infra.action` does an action during a run: after `image.build`, restart the deployment
+  that runs the tag.
+
+A workflow can declare only what it may own: a resource made by hand must be attached
+first, another workflow's is refused, and a deployment's own service comes with it.
+Images, builds and domains are not declared by workflows.
+
 ## Autodeploy
 
 In the manifests folder, files whose documents start with `kind:` are applied in one go,
@@ -316,9 +349,6 @@ after tables and before workflows and apps (`internal/autodeploy`).
 
 ## What is next
 
-- **Managed and unmanaged resources**: a workflow will declare the resources it needs
-  and own them (`meta.managedBy`); a managed resource is changed only through its
-  workflow, or detached first. Today every resource is unmanaged.
 - **TCP routes**: a port of the server that leads to a service, with a log per connection.
 - **Pods with helper containers**: init and sidecar containers next to the main one.
 

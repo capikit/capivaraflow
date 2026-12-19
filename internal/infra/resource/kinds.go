@@ -2,6 +2,7 @@ package resource
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -21,6 +22,8 @@ type Kind struct {
 	ImageNames bool `json:"imageNames,omitempty"`
 	// DomainNames: the name is a domain (example.com).
 	DomainNames bool `json:"domainNames,omitempty"`
+	// Declarable: a workflow step can declare it (infra.<kind>).
+	Declarable bool `json:"declarable,omitempty"`
 	// Fields are the spec's fields, in the order forms and files show them.
 	Fields  []Field  `json:"fields"`
 	Actions []Action `json:"actions,omitempty"`
@@ -68,7 +71,7 @@ var labels = map[string]string{
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
 	"stopped": "Stopped", "replicas": "Copies", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "autoRollback": "Go back when an update fails",
-	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "to": "Goes to", "stripPath": "Remove the path",
+	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "to": "Goes to", "stripPath": "Remove the path",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
@@ -90,8 +93,23 @@ func labelled(fs []Field) []Field {
 	return out
 }
 
+// declarable are the kinds a workflow step can declare (see infra's
+// managed.go): they all take attach and detach.
+var declarable = []string{"deployment", "pod", "service", "route", "job", "volume", "secret", "config", "network"}
+
+// ownerActions hand a resource to a workflow and take it back.
+var ownerActions = []Action{
+	{Name: "attach", Mode: ModeCall, Write: true, Help: "hand it to a workflow: the workflow's draft gets a step that declares it, and from then on it changes only through that workflow",
+		Args: []Field{{Name: "workflow", Type: "string", Required: true, Help: "the workflow's name or id"}}},
+	{Name: "detach", Mode: ModeCall, Write: true, Help: "take it back from its workflow: it keeps running, changed by hand from now on, and its step leaves the workflow's draft"},
+}
+
 func init() {
 	for _, k := range kinds {
+		if slices.Contains(declarable, k.Name) {
+			k.Declarable = true
+			k.Actions = append(k.Actions, ownerActions...)
+		}
 		for i := range k.Actions {
 			k.Actions[i].Args = labelled(k.Actions[i].Args)
 		}

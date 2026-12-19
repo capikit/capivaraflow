@@ -566,6 +566,7 @@ func workflowRestoreCmd() *cobra.Command {
 
 func workflowRemoveCmd() *cobra.Command {
 	var yes bool
+	var resources string
 	cmd := &cobra.Command{
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
@@ -577,11 +578,15 @@ func workflowRemoveCmd() *cobra.Command {
 			if yes {
 				_ = d.Flags().Set("yes", "true")
 			}
+			if resources != "" {
+				_ = d.Flags().Set("resources", resources)
+			}
 			d.SetContext(cmd.Context())
 			return d.RunE(d, []string{"workflow", args[0]})
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	cmd.Flags().StringVar(&resources, "resources", "", "what to do with the infrastructure it manages: keep or delete (volumes and secrets are always kept)")
 	return cmd
 }
 

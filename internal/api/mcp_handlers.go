@@ -152,7 +152,7 @@ func mcpTools() []mcpTool {
 			Description: "The kinds (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build), each with its fields and actions.",
 			InputSchema: obj(map[string]any{"kind": str("One kind; empty for all")})},
 		{Name: "list_infra", Title: "List infrastructure", Annotations: read,
-			Description: "Lists the workspace's infrastructure (all kinds or one): each resource's project, state, summary and, when it is not ready, the reason.",
+			Description: "Lists the workspace's infrastructure (all kinds or one): each resource's project, state, summary and, when it is not ready, the reason; managedBy names the workflow whose step declares it (change it there), noOwner marks what a workflow let go.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": str("Only this kind"), "project": str("Only this project (name); \"none\" for what is in no project")}))},
 		{Name: "get_infra", Title: "Get a resource", Annotations: read,
 			Description: "Returns a resource as YAML (ready to change and apply again) with its status.",
@@ -204,10 +204,11 @@ func mcpTools() []mcpTool {
 			InputSchema: obj(withWorkspace(map[string]any{"execution": str("Execution id")}), "execution")},
 		{Name: "delete_workflow", Title: "Delete a workflow", write: true,
 			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false},
-			Description: "Deletes a workflow and its history for good. confirm_name must repeat the workflow's exact name. Ask the user first.",
+			Description: "Deletes a workflow and its history for good. confirm_name must repeat the workflow's exact name. A workflow whose steps declare infrastructure also needs resources: keep (they stay, with no owner) or delete (volumes and secrets are kept either way). Ask the user first, both things.",
 			InputSchema: obj(withWorkspace(map[string]any{
 				"workflow":     str("Workflow name or id"),
 				"confirm_name": str("The workflow's exact name, to confirm"),
+				"resources":    map[string]any{"type": "string", "enum": []string{"keep", "delete"}, "description": "What happens to the infrastructure it manages"},
 			}), "workflow", "confirm_name")},
 	}
 }
@@ -846,7 +847,11 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if argString(a, "confirm_name") != wf.Name {
 			return "", fmt.Errorf("confirm_name must be exactly %q; nothing was deleted", wf.Name)
 		}
-		if err := c.call("DELETE", c.wsPath("/workflows/"+wf.ID), nil, nil); err != nil {
+		path := c.wsPath("/workflows/" + wf.ID)
+		if r := argString(a, "resources"); r != "" {
+			path += "?resources=" + url.QueryEscape(r)
+		}
+		if err := c.call("DELETE", path, nil, nil); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("deleted workflow %q", wf.Name), nil

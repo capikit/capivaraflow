@@ -1,4 +1,4 @@
-import { test, expect, noSidewaysScroll, theme } from './fixtures';
+import { test, expect, noSidewaysScroll, theme, createWorkflow } from './fixtures';
 
 // The Infrastructure page: a resource is created with the form, edited as
 // YAML in the same centered dialog (which shows what changes before
@@ -91,4 +91,44 @@ test('a domain is claimed for the workspace and given up', async ({ page }) => {
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
 	await expect(page).toHaveURL(/\/infra\?tab=domain$/);
+});
+
+// A workflow's step declares a config: publishing shows what will change,
+// then the config is the workflow's; deleting the workflow asks what to do
+// with it.
+test('a workflow owns the infrastructure its steps declare', async ({ page }) => {
+	const n = Date.now() % 100000;
+	const wfName = `Owns infra ${n}`;
+	const cfg = `owned-${n}`;
+	const id = await createWorkflow(page, wfName, [
+		{ id: 't', type: 'trigger.manual', name: 'Start', position: { x: 0, y: 0 }, params: {} },
+		{ id: 'c', type: 'infra.config', name: 'Settings', position: { x: 0, y: 160 }, params: { resource: `name: ${cfg}\ndata:\n  LOG: info\n` } }
+	]);
+	await page.goto(`/workflow/${id}`);
+	await page.getByRole('button', { name: 'Publish', exact: true }).click();
+	const plan = page.getByRole('dialog');
+	await expect(plan).toContainText('Publishing changes the infrastructure');
+	await expect(plan.getByTestId('infra-plan')).toContainText(cfg);
+	await expect(plan.getByTestId('infra-plan')).toContainText('Created');
+	await noSidewaysScroll(page);
+	await plan.getByRole('button', { name: 'Publish' }).click();
+	await expect(plan).toBeHidden();
+
+	await page.goto('/infra?tab=config');
+	await expect(page.getByText(`managed by the workflow ${wfName}`).locator('visible=true')).toBeVisible();
+
+	await page.goto('/');
+	await page.getByPlaceholder('Search all workflows').fill(wfName);
+	await expect(page.getByRole('link', { name: `Open ${wfName}` })).toHaveCount(1);
+	await page.getByRole('button', { name: 'More' }).locator('visible=true').first().click();
+	await page.getByRole('menuitem', { name: 'Delete' }).click();
+	const ask = page.getByRole('alertdialog');
+	await expect(ask).toContainText(cfg);
+	await ask.getByRole('button', { name: 'Keep, with no owner' }).click();
+	await expect(ask).toBeHidden();
+
+	await page.goto('/infra?tab=config');
+	await page.getByRole('button', { name: /No owner only/ }).click();
+	await expect(page.getByRole('link', { name: cfg, exact: true }).locator('visible=true')).toBeVisible();
+	await expect(page.getByTestId('orphan-badge').locator('visible=true').first()).toBeVisible();
 });

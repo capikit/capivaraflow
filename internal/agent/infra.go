@@ -69,6 +69,9 @@ func InfraRow(o resource.Object) map[string]any {
 		if m.ManagedBy != nil {
 			row["managedBy"] = m.ManagedBy.WorkflowName
 		}
+		if m.ReleasedFrom != "" {
+			row["noOwner"] = "let go by the workflow " + m.ReleasedFrom
+		}
 	}
 	return row
 }
@@ -453,4 +456,5 @@ kind: route
 name: api
 host: api.example.com
 to: {service: api, port: 8080}
-A deployment or pod with ports gets a service of the same name; a route reaches it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing replicas or the image is changing that field.`
+A deployment or pod with ports gets a service of the same name; a route reaches it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing replicas or the image is changing that field.
+Infrastructure a workflow owns is a step: infra.<kind> (infra.deployment, infra.route, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a deployment after image.build). attach hands an existing resource to a workflow, detach takes it back.`

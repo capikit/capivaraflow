@@ -326,7 +326,7 @@ func (k serviceKind) remove(ctx context.Context, ws string, obj resource.Object,
 	var by []string
 	for _, rt := range routes {
 		for _, b := range rt.Backends() {
-			if b.Service == obj.Name {
+			if b.Service == obj.Name && !dropped(ctx, "route/"+rt.Name) {
 				by = append(by, "route/"+rt.Name)
 				break
 			}
@@ -334,6 +334,9 @@ func (k serviceKind) remove(ctx context.Context, ws string, obj resource.Object,
 	}
 	if len(by) > 0 {
 		return inUse("service", obj.Name, by)
+	}
+	if opt.DryRun {
+		return nil
 	}
 	return k.m.Store.DeleteInfraResource(ctx, ws, "service", obj.Name)
 }

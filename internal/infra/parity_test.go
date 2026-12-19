@@ -23,14 +23,15 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 		if err != nil || kind.Name != k.Name {
 			t.Fatalf("%s: %v", k.Name, err)
 		}
-		if len(k.Actions) == 0 {
+		own := kindActions(k)
+		if len(own) == 0 {
 			continue
 		}
 		ac, ok := ops.(actor)
 		if !ok {
 			t.Fatalf("%s lists actions but has none", k.Name)
 		}
-		for _, a := range k.Actions {
+		for _, a := range own {
 			if a.Mode == resource.ModeTerminal || a.Mode == resource.ModeTunnel {
 				continue // connections, served by the API's own routes
 			}
@@ -55,7 +56,7 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 		}
 	}
 	for _, k := range resource.Kinds() {
-		for _, a := range k.Actions {
+		for _, a := range kindActions(k) {
 			if a.Mode == resource.ModeTerminal || a.Mode == resource.ModeTunnel {
 				continue
 			}
@@ -76,4 +77,16 @@ func tryAct(ac actor, obj *resource.Object, action string) (err error) {
 	}()
 	_, err = ac.act(context.Background(), "ws", obj, action, map[string]any{}, Opts{DryRun: true})
 	return err
+}
+
+// kindActions are a kind's own actions: attach and detach are the
+// Manager's, the same for every kind a workflow can declare.
+func kindActions(k resource.Kind) []resource.Action {
+	var out []resource.Action
+	for _, a := range k.Actions {
+		if a.Name != "attach" && a.Name != "detach" {
+			out = append(out, a)
+		}
+	}
+	return out
 }

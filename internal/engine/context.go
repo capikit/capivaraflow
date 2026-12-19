@@ -287,6 +287,13 @@ func (c *nodeContext) Images() (nodes.Images, error) {
 	return c.eng.opts.Images, nil
 }
 
+func (c *nodeContext) Infra() (nodes.Infra, error) {
+	if c.eng.opts.Infra == nil {
+		return nil, errors.New("infrastructure is unavailable on this server")
+	}
+	return c.eng.opts.Infra, nil
+}
+
 func (c *nodeContext) Services() (nodes.Services, error) {
 	if c.eng.opts.Services == nil {
 		return nil, errors.New("services need containers, which are unavailable on this server (see the server log)")

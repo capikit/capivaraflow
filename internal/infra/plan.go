@@ -24,6 +24,21 @@ func withPlan(ctx context.Context) (context.Context, plan) {
 
 func (p plan) add(o resource.Object) { p[strings.ToLower(o.Kind)+"/"+o.Name] = o }
 
+// drop notes a resource this dry run would have deleted, so what it used
+// is free in the rest of the run.
+func drop(ctx context.Context, kind, name string) {
+	if p, ok := ctx.Value(planKey{}).(plan); ok {
+		p["gone:"+kind+"/"+name] = resource.Object{}
+	}
+}
+
+// dropped is a resource ("deployment/web") this dry run would have deleted.
+func dropped(ctx context.Context, ref string) bool {
+	p, _ := ctx.Value(planKey{}).(plan)
+	_, ok := p["gone:"+ref]
+	return ok
+}
+
 // planned is a resource of kind and name this dry run would have made.
 func planned(ctx context.Context, kind, name string) (resource.Object, bool) {
 	p, _ := ctx.Value(planKey{}).(plan)

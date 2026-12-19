@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/nodes"
@@ -85,11 +86,16 @@ func stepLinks(l *linkSet, wf domain.Workflow, reg *nodes.Registry) {
 				}
 			}
 		}
-		switch n.Type {
-		case "job.run":
+		switch {
+		case n.Type == "job.run":
 			l.add("job", str("job"), "steps", n.Name)
-		case "service.manage":
-			l.add("deployment", str("name"), "steps", n.Name)
+		case n.Type == "infra.action":
+			l.add(str("kind"), str("name"), "steps", n.Name)
+		case strings.HasPrefix(n.Type, infra.NodePrefix):
+			kind := strings.TrimPrefix(n.Type, infra.NodePrefix)
+			if objs, err := resource.DecodeAs([]byte(str(infra.NodeParam)), kind); err == nil && len(objs) == 1 {
+				l.add(kind, objs[0].Name, "steps", n.Name)
+			}
 		}
 	}
 }

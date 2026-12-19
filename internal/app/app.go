@@ -264,6 +264,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if im.Builder != nil {
 		eng.SetImages(im)
 	}
+	eng.SetInfra(stepInfra{im})
 	if n, ok := ctrs.(*container.Native); ok && n != nil {
 		n.BeforePull = im.BeforePull(log)
 	}
@@ -648,4 +649,13 @@ func ownNames(reg *nodes.Registry) map[string]bool {
 		own[strings.SplitN(c.Name, ".", 2)[0]] = true
 	}
 	return own
+}
+
+// stepInfra is the infrastructure manager as workflow steps see it.
+type stepInfra struct{ *infra.Manager }
+
+// Act does an action for a running workflow (an action never changes a
+// resource's fields, so the workflow need not manage it).
+func (s stepInfra) Act(ctx context.Context, ws, workflowID, kind, name, action string, args map[string]any) (any, error) {
+	return s.Manager.Act(ctx, ws, kind, name, action, args, infra.Opts{Workflow: workflowID})
 }

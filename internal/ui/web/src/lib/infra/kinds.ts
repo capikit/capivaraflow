@@ -48,6 +48,8 @@ export interface ResourceMeta {
 	updatedAt?: string;
 	owner?: string;
 	managedBy?: { workflow: string; workflowName?: string; node?: string };
+	/** The workflow that let it go (no owner since). */
+	releasedFrom?: string;
 	version?: number;
 }
 
@@ -71,7 +73,7 @@ export interface Change {
 export interface Outcome {
 	kind: string;
 	name: string;
-	action: 'created' | 'updated' | 'unchanged' | 'deleted';
+	action: 'created' | 'updated' | 'unchanged' | 'deleted' | 'released';
 	dryRun?: boolean;
 	changes?: Change[];
 	message: string;

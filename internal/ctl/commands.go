@@ -1297,12 +1297,15 @@ app|table|infrastructure`,
 
 func deleteCmd() *cobra.Command {
 	var yes bool
+	var resources string
 	cmd := &cobra.Command{
 		Use:   "delete workflow NAME",
 		Short: "Delete a workflow",
-		Long:  "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given.",
+		Long: "Deletes a workflow and its history. It asks you to type the name first, unless --yes is given. " +
+			"A workflow that manages infrastructure asks what to do with it: keep it (with no owner) or delete it (--resources keep|delete); volumes and secrets are always kept.",
 		Example: `  capi workflows delete "Old import"
-  capi workflows delete 0193a7c2-... --yes`,
+  capi workflows delete 0193a7c2-... --yes
+  capi workflows delete "Shop" --yes --resources keep`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSuffix(args[0], "s") != "workflow" {
@@ -1326,7 +1329,15 @@ func deleteCmd() *cobra.Command {
 					return errors.New("nothing was deleted")
 				}
 			}
-			if err := c.Do(cmd.Context(), "DELETE", c.ws("/workflows/"+wf.ID), nil, nil); err != nil {
+			choice, err := c.resourcesChoice(cmd.Context(), wf, resources)
+			if err != nil {
+				return err
+			}
+			path := c.ws("/workflows/" + wf.ID)
+			if choice != "" {
+				path += "?resources=" + choice
+			}
+			if err := c.Do(cmd.Context(), "DELETE", path, nil, nil); err != nil {
 				return err
 			}
 			fmt.Printf("Deleted workflow %q.\n", wf.Name)
@@ -1334,7 +1345,39 @@ func deleteCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+	cmd.Flags().StringVar(&resources, "resources", "", "what to do with the infrastructure it manages: keep or delete (volumes and secrets are always kept)")
 	return cmd
+}
+
+// resourcesChoice asks what to do with the infrastructure a workflow that
+// is being deleted manages ("" when it manages none).
+func (c *Client) resourcesChoice(ctx context.Context, wf workflowSummary, given string) (string, error) {
+	if given != "" && given != "keep" && given != "delete" {
+		return "", errors.New("--resources is keep or delete")
+	}
+	var held []resource.Object
+	if err := c.Do(ctx, "GET", c.ws("/workflows/"+wf.ID+"/infra"), nil, &held); err != nil || len(held) == 0 {
+		return given, nil
+	}
+	if given != "" {
+		return given, nil
+	}
+	var names []string
+	for _, o := range held {
+		names = append(names, o.Kind+"/"+o.Name)
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return "", fmt.Errorf("%q manages %s: add --resources keep or --resources delete", wf.Name, strings.Join(names, ", "))
+	}
+	fmt.Fprintf(os.Stderr, "%q manages %s.\nKeep them (with no owner) or delete them? Volumes and secrets are kept either way. [keep/delete]: ", wf.Name, strings.Join(names, ", "))
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	switch strings.TrimSpace(strings.ToLower(line)) {
+	case "keep":
+		return "keep", nil
+	case "delete":
+		return "delete", nil
+	}
+	return "", errors.New("nothing was deleted")
 }
 
 // --- explain ----------------------------------------------------------------

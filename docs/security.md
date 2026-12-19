@@ -484,6 +484,16 @@ connection comes from one of `trusted_proxies`; fields are cut to fixed sizes, t
 string is never stored (it may hold tokens), and a full queue drops entries instead of
 holding requests.
 
+**Infrastructure a workflow owns** is changed only through that workflow: publishing
+needs `edit` on the workspace (the same role that edits the resources by hand), checks
+every declaration in a dry run before the first change, and audits each change with
+`via: workflow`. A workflow cannot take what is not its own: a resource made by hand
+must be attached first (an audited, explicit action), another workflow's is refused, and
+images, builds and domains are never declared. Deleting a workflow deletes its
+resources only when asked, all or nothing, and never deletes volumes or secrets. A
+secret step holds only the secret's name and keys: its values are set apart (they are
+never in a workflow's graph, its versions or its export).
+
 ### Accounts and invites
 
 **Managing accounts.** Instance administrators see every account in Settings > Users

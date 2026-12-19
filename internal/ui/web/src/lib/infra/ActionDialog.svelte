@@ -28,6 +28,19 @@
 	let error = $state('');
 	let busy = $state(false);
 	const args = $derived(action.args ?? []);
+	// attach chooses among the workspace's workflows.
+	let workflows = $state<{ value: string; label: string }[]>([]);
+	$effect(() => {
+		if (!open || !args.some((a) => a.name === 'workflow')) return;
+		untrack(async () => {
+			try {
+				const list = await api.get<{ id: string; name: string }[]>(wsPath('/workflows'));
+				workflows = list.map((w) => ({ value: w.id, label: w.name }));
+			} catch {
+				workflows = [];
+			}
+		});
+	});
 
 	// Opening starts afresh; the resource reloading meanwhile changes nothing.
 	$effect(() => {
@@ -81,6 +94,13 @@
 						</Field.FieldContent>
 						{#if a.type === 'bool'}
 							<Switch {id} checked={!!form[a.name]} onCheckedChange={(v) => (form[a.name] = v)} />
+						{:else if a.name === 'workflow' && workflows.length}
+							<OptionSelect
+								{id}
+								value={String(form[a.name] ?? '')}
+								options={workflows}
+								onValueChange={(v) => (form[a.name] = v)}
+							/>
 						{:else if a.enum?.length}
 							<OptionSelect
 								{id}

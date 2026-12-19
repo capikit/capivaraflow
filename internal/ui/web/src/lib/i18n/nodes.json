@@ -27,25 +27,65 @@
     "0: nunca expira.",
     "0: nunca caduca."
   ],
+  "1 is normal.": [
+    "1 é o normal.",
+    "1 es lo normal."
+  ],
   "200 by default; a redirect uses 302 unless you choose another 3xx code.": [
     "200 por padrão; um redirecionamento usa 302, a menos que você escolha outro código 3xx.",
     "200 por defecto; una redirección usa 302 salvo que elijas otro código 3xx."
   ],
-  "A JavaScript expression evaluated for each item.": [
-    "Uma expressão JavaScript avaliada para cada item.",
-    "Una expresión JavaScript evaluada para cada elemento."
+  "^#?PasswordAuthentication ": [
+    "^#?PasswordAuthentication ",
+    "^#?PasswordAuthentication "
   ],
   "A and B side by side": [
     "A e B lado a lado",
     "A y B lado a lado"
   ],
+  "A chat ID; empty accepts every chat that writes to the bot.": [
+    "Um ID de chat; vazio aceita qualquer chat que escreva para o bot.",
+    "Un ID de chat; vacío acepta cualquier chat que escriba al bot."
+  ],
+  "a container run to the end: when asked, on a schedule or from a workflow": [
+    "um contêiner executado até o fim: quando pedido, em uma agenda ou por um fluxo",
+    "un contenedor ejecutado hasta el final: cuando se pide, en un horario o desde un flujo"
+  ],
+  "a folder that outlives the pods that use it": [
+    "uma pasta que dura mais que os pods que a usam",
+    "una carpeta que dura más que los pods que la usan"
+  ],
   "A form or query value (space as +)": [
     "Um valor de formulário ou de query (espaço como +)",
     "Un valor de formulario o de query (espacio como +)"
   ],
+  "A JavaScript expression evaluated for each item.": [
+    "Uma expressão JavaScript avaliada para cada item.",
+    "Una expresión JavaScript evaluada para cada elemento."
+  ],
   "A leading \"Bearer \" is removed.": [
     "Um \"Bearer \" no início é removido.",
     "Se quita un \"Bearer \" al principio."
+  ],
+  "A list of scenes per item (a video per item)": [
+    "Uma lista de cenas por item (um vídeo por item)",
+    "Una lista de escenas por elemento (un vídeo por elemento)"
+  ],
+  "A list of {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; times are seconds or {\"word\": n}.": [
+    "Uma lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; os tempos são segundos ou {\"word\": n}.",
+    "Una lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; los tiempos son segundos o {\"word\": n}."
+  ],
+  "A list of {\"at\",\"file\",\"volume\"}: short audio files in the volume played at a time.": [
+    "Uma lista de {\"at\",\"file\",\"volume\"}: áudios curtos do volume tocados num momento.",
+    "Una lista de {\"at\",\"file\",\"volume\"}: audios cortos del volumen que suenan en un momento."
+  ],
+  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" are the word timings from Time the speech.": [
+    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" são os tempos das palavras de Marcar o tempo da fala.",
+    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" son los tiempos de las palabras de Medir el tiempo del habla."
+  ],
+  "A list of {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.": [
+    "Uma lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.",
+    "Una lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}."
   ],
   "A new tag": [
     "Uma tag nova",
@@ -54,6 +94,14 @@
   "A path segment": [
     "Um trecho de caminho",
     "Un segmento de ruta"
+  ],
+  "A picture from Create a picture, a path in the volume, or empty for a plain background.": [
+    "Uma imagem de Criar imagem, um caminho no volume, ou vazio para um fundo liso.",
+    "Una imagen de Crear imagen, una ruta en el volumen, o vacío para un fondo liso."
+  ],
+  "a private network: pods on it reach each other by name and the internet; default always exists": [
+    "uma rede privada: os pods nela se acham pelo nome e chegam à internet; a default sempre existe",
+    "una red privada: los pods en ella se encuentran por nombre y llegan a internet; default siempre existe"
   ],
   "A pull request opened or updated": [
     "Um pull request aberto ou atualizado",
@@ -71,6 +119,14 @@
     "Uma expressão regular. Vazio: a linha é acrescentada no fim quando não existe.",
     "Una expresión regular. Vacío: la línea se añade al final cuando no existe."
   ],
+  "A short audio file in the volume.": [
+    "Um arquivo de áudio curto no volume.",
+    "Un archivo de audio corto en el volumen."
+  ],
+  "A simple lock: the step tells whether it saved.": [
+    "Uma trava simples: a etapa informa se gravou.",
+    "Un bloqueo simple: el paso indica si guardó."
+  ],
   "A table of this workspace's data (the Data page).": [
     "Uma tabela dos dados deste workspace (a página Dados).",
     "Una tabla de los datos de este espacio (la página Datos)."
@@ -79,9 +135,113 @@
     "Um valor dentro de uma URL (espaço como %20)",
     "Un valor dentro de una URL (espacio como %20)"
   ],
+  "A WAV file from Text to speech or a path in the volume.": [
+    "Um arquivo WAV de Texto para voz ou um caminho no volume.",
+    "Un archivo WAV de Texto a voz o una ruta en el volumen."
+  ],
   "A web request": [
     "Uma requisição web",
     "Una solicitud web"
+  ],
+  "Absent": [
+    "Ausente",
+    "Ausente"
+  ],
+  "Accept loose quotes": [
+    "Aceitar aspas soltas",
+    "Aceptar comillas sueltas"
+  ],
+  "Action": [
+    "Ação",
+    "Acción"
+  ],
+  "Add": [
+    "Somar",
+    "Sumar"
+  ],
+  "Add <?xml?> declaration": [
+    "Adicionar declaração <?xml?>",
+    "Añadir declaración <?xml?>"
+  ],
+  "Add confidence": [
+    "Adicionar confiança",
+    "Añadir confianza"
+  ],
+  "Add documents": [
+    "Adicionar documentos",
+    "Añadir documentos"
+  ],
+  "Add it when nothing matches": [
+    "Adicionar quando nada combinar",
+    "Añadirlo cuando nada coincida"
+  ],
+  "Add missing columns": [
+    "Adicionar colunas que faltam",
+    "Añadir columnas que faltan"
+  ],
+  "Add or update rows": [
+    "Adicionar ou atualizar linhas",
+    "Añadir o actualizar filas"
+  ],
+  "Add rows": [
+    "Adicionar linhas",
+    "Añadir filas"
+  ],
+  "Add strength": [
+    "Adicionar intensidade",
+    "Añadir intensidad"
+  ],
+  "Add time": [
+    "Somar tempo",
+    "Sumar tiempo"
+  ],
+  "Add to a counter": [
+    "Somar a um contador",
+    "Sumar a un contador"
+  ],
+  "Add to a list": [
+    "Adicionar a uma lista",
+    "Añadir a una lista"
+  ],
+  "Added before every description, so a series of pictures keeps one look.": [
+    "Vai antes de toda descrição, para uma série de imagens manter o mesmo visual.",
+    "Se añade antes de cada descripción, para que una serie de imágenes mantenga el mismo estilo."
+  ],
+  "Added to the job's own variables for this run, e.g. the id of the item to process.": [
+    "Somadas às variáveis do próprio job nesta execução, por exemplo o id do item a processar.",
+    "Se añaden a las variables propias del job en esta ejecución, por ejemplo el id del elemento a procesar."
+  ],
+  "Address": [
+    "Endereço",
+    "Dirección"
+  ],
+  "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses the hosted service (api.openai.com or api.elevenlabs.io).": [
+    "Endereço até /v1. O nome de uma aplicação do workspace serve como host. Vazio usa o serviço hospedado (api.openai.com ou api.elevenlabs.io).",
+    "Dirección hasta /v1. El nombre de una aplicación del espacio de trabajo sirve como host. Vacío usa el servicio alojado (api.openai.com o api.elevenlabs.io)."
+  ],
+  "Adds <field>Score, from 0 to 1.": [
+    "Adiciona <field>Score, de 0 a 1.",
+    "Añade <field>Score, de 0 a 1."
+  ],
+  "Adds <field>Score: how strong the feeling is, from 0 to 1.": [
+    "Adiciona <field>Score: a intensidade do sentimento, de 0 a 1.",
+    "Añade <field>Score: la intensidad del sentimiento, de 0 a 1."
+  ],
+  "Adds <field>Steps with each call, its arguments and a short result.": [
+    "Adiciona <field>Steps com cada chamada, seus argumentos e um resultado curto.",
+    "Añade <field>Steps con cada llamada, sus argumentos y un resultado breve."
+  ],
+  "Adds each item as a row of a table.": [
+    "Adiciona cada item como uma linha de uma tabela.",
+    "Añade cada elemento como una fila de una tabla."
+  ],
+  "Adds or changes fields on each item.": [
+    "Adiciona ou altera campos em cada item.",
+    "Añade o cambia campos en cada elemento."
+  ],
+  "After sending": [
+    "Depois de enviar",
+    "Después de enviar"
   ],
   "AI: agent with tools": [
     "IA: agente com ferramentas",
@@ -110,78 +270,6 @@
   "AI: translate": [
     "IA: traduzir",
     "IA: traducir"
-  ],
-  "AWX: launch job template": [
-    "AWX: iniciar job template",
-    "AWX: lanzar job template"
-  ],
-  "Absent": [
-    "Ausente",
-    "Ausente"
-  ],
-  "Accept loose quotes": [
-    "Aceitar aspas soltas",
-    "Aceptar comillas sueltas"
-  ],
-  "Add <?xml?> declaration": [
-    "Adicionar declaração <?xml?>",
-    "Añadir declaración <?xml?>"
-  ],
-  "Add confidence": [
-    "Adicionar confiança",
-    "Añadir confianza"
-  ],
-  "Add missing columns": [
-    "Adicionar colunas que faltam",
-    "Añadir columnas que faltan"
-  ],
-  "Add or update rows": [
-    "Adicionar ou atualizar linhas",
-    "Añadir o actualizar filas"
-  ],
-  "Add rows": [
-    "Adicionar linhas",
-    "Añadir filas"
-  ],
-  "Add strength": [
-    "Adicionar intensidade",
-    "Añadir intensidad"
-  ],
-  "Add time": [
-    "Somar tempo",
-    "Sumar tiempo"
-  ],
-  "Added to the job's own variables for this run, e.g. the id of the item to process.": [
-    "Somadas às variáveis do próprio job nesta execução, por exemplo o id do item a processar.",
-    "Se añaden a las variables propias del job en esta ejecución, por ejemplo el id del elemento a procesar."
-  ],
-  "Address": [
-    "Endereço",
-    "Dirección"
-  ],
-  "Adds <field>Score, from 0 to 1.": [
-    "Adiciona <field>Score, de 0 a 1.",
-    "Añade <field>Score, de 0 a 1."
-  ],
-  "Adds <field>Score: how strong the feeling is, from 0 to 1.": [
-    "Adiciona <field>Score: a intensidade do sentimento, de 0 a 1.",
-    "Añade <field>Score: la intensidad del sentimiento, de 0 a 1."
-  ],
-  "Adds <field>Steps with each call, its arguments and a short result.": [
-    "Adiciona <field>Steps com cada chamada, seus argumentos e um resultado curto.",
-    "Añade <field>Steps con cada llamada, sus argumentos y un resultado breve."
-  ],
-  "Adds each item as a row of a table.": [
-    "Adiciona cada item como uma linha de uma tabela.",
-    "Añade cada elemento como una fila de una tabla."
-  ],
-  "Adds or changes fields on each item.": [
-    "Adiciona ou altera campos em cada item.",
-    "Añade o cambia campos en cada elemento."
-  ],
-  "After sending": [
-    "Depois de enviar",
-    "Después de enviar"
   ],
   "Algorithm": [
     "Algoritmo",
@@ -255,6 +343,10 @@
     "Quantidade",
     "Cantidad"
   ],
+  "an address from outside (domain, subdomain or path) that reaches a service or an app": [
+    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou a um app",
+    "una dirección de fuera (dominio, subdominio o ruta) que lleva a un service o a una app"
+  ],
   "An address or network. Empty: from anywhere.": [
     "Um endereço ou rede. Vazio: de qualquer lugar.",
     "Una dirección o red. Vacío: desde cualquier lugar."
@@ -263,9 +355,33 @@
     "Um atributo",
     "Un atributo"
   ],
+  "An audio file in the volume, looped under the voice.": [
+    "Um arquivo de áudio no volume, repetido por baixo da voz.",
+    "Un archivo de audio en el volumen, repetido bajo la voz."
+  ],
+  "An expression": [
+    "Uma expressão",
+    "Una expresión"
+  ],
   "An item whose list is empty or missing passes through once (without the list) instead of disappearing.": [
     "Um item com a lista vazia ou ausente passa uma vez (sem a lista) em vez de sumir.",
     "Un elemento con la lista vacía o ausente pasa una vez (sin la lista) en lugar de desaparecer."
+  ],
+  "An object of field and value.": [
+    "Um objeto de campo e valor.",
+    "Un objeto de campo y valor."
+  ],
+  "An object of fields to set, or MongoDB update operators.": [
+    "Um objeto com os campos a definir, ou operadores de atualização do MongoDB.",
+    "Un objeto con los campos a definir, u operadores de actualización de MongoDB."
+  ],
+  "Animate characters": [
+    "Animar personagens",
+    "Animar personajes"
+  ],
+  "Another command": [
+    "Outro comando",
+    "Otro comando"
   ],
   "Another workflow": [
     "Outro fluxo",
@@ -282,6 +398,10 @@
   "Any": [
     "Qualquer",
     "Cualquiera"
+  ],
+  "any chat": [
+    "qualquer chat",
+    "cualquier chat"
   ],
   "Any of them": [
     "Qualquer um deles",
@@ -315,13 +435,25 @@
     "Pedir aprovação",
     "Pedir aprobación"
   ],
+  "At": [
+    "Em",
+    "En"
+  ],
   "At boot": [
     "Na inicialização",
     "Al arrancar"
   ],
+  "at least": [
+    "pelo menos",
+    "al menos"
+  ],
   "At most": [
     "No máximo",
     "Como máximo"
+  ],
+  "at most": [
+    "no máximo",
+    "como máximo"
   ],
   "Attribute": [
     "Atributo",
@@ -335,13 +467,33 @@
     "Os atributos viram campos que começam com este texto.",
     "Los atributos se convierten en campos que empiezan con este texto."
   ],
+  "Audio": [
+    "Áudio",
+    "Audio"
+  ],
+  "Audio from Text to speech or a path in the volume; the scene lasts as long as it.": [
+    "Áudio de Texto para voz ou um caminho no volume; a cena dura o mesmo que ele.",
+    "Audio de Texto a voz o una ruta en el volumen; la escena dura lo mismo que él."
+  ],
+  "automatic (sum_total)": [
+    "automático (sum_total)",
+    "automático (sum_total)"
+  ],
   "Average": [
     "Média",
     "Promedio"
   ],
-  "Base64 URL-safe": [
-    "Base64 seguro para URL",
-    "Base64 seguro para URL"
+  "AWX: launch job template": [
+    "AWX: iniciar job template",
+    "AWX: lanzar job template"
+  ],
+  "Background colour": [
+    "Cor de fundo",
+    "Color de fondo"
+  ],
+  "Background music": [
+    "Música de fundo",
+    "Música de fondo"
   ],
   "Base64 decode": [
     "Decodificar Base64",
@@ -350,6 +502,10 @@
   "Base64 encode": [
     "Codificar em Base64",
     "Codificar en Base64"
+  ],
+  "Base64 URL-safe": [
+    "Base64 seguro para URL",
+    "Base64 seguro para URL"
   ],
   "Best started with the trigger \"When called by another workflow\".": [
     "Melhor começar com o gatilho \"Ao ser chamado por outro fluxo\".",
@@ -362,6 +518,10 @@
   "Body": [
     "Corpo",
     "Cuerpo"
+  ],
+  "Build": [
+    "Build",
+    "Build"
   ],
   "Build every step again": [
     "Refazer todas as etapas",
@@ -387,30 +547,6 @@
     "Texto do botão",
     "Texto del botón"
   ],
-  "CPU limit": [
-    "Limite de CPU",
-    "Límite de CPU"
-  ],
-  "CPU limit per copy": [
-    "Limite de CPU por cópia",
-    "Límite de CPU por copia"
-  ],
-  "CSS selector": [
-    "Seletor CSS",
-    "Selector CSS"
-  ],
-  "CSV (spreadsheet)": [
-    "CSV (planilha)",
-    "CSV (hoja de cálculo)"
-  ],
-  "CSV rows (one item per row)": [
-    "Linhas CSV (um item por linha)",
-    "Filas CSV (un elemento por fila)"
-  ],
-  "CSV text to items": [
-    "Texto CSV para itens",
-    "Texto CSV a elementos"
-  ],
   "Calculation": [
     "Cálculo",
     "Cálculo"
@@ -431,13 +567,45 @@
     "Chama qualquer API REST ou página web.",
     "Llama a cualquier API REST o página web."
   ],
+  "Caption size": [
+    "Tamanho das legendas",
+    "Tamaño de los subtítulos"
+  ],
+  "Captions in capitals": [
+    "Legendas em maiúsculas",
+    "Subtítulos en mayúsculas"
+  ],
+  "Captions text": [
+    "Texto da legenda",
+    "Texto de los subtítulos"
+  ],
+  "Case sensitive": [
+    "Diferenciar maiúsculas",
+    "Distinguir mayúsculas"
+  ],
   "Categories": [
     "Categorias",
     "Categorías"
   ],
+  "Change": [
+    "Alteração",
+    "Cambio"
+  ],
+  "Change documents": [
+    "Alterar documentos",
+    "Cambiar documentos"
+  ],
+  "Change every row when there is no condition": [
+    "Alterar todas as linhas quando não houver condição",
+    "Cambiar todas las filas cuando no haya condición"
+  ],
   "Change rows": [
     "Alterar linhas",
     "Cambiar filas"
+  ],
+  "Change text": [
+    "Alterar texto",
+    "Cambiar texto"
   ],
   "Change time zone": [
     "Mudar fuso horário",
@@ -447,6 +615,10 @@
     "Altera dados",
     "Cambia datos"
   ],
+  "Channel": [
+    "Canal",
+    "Canal"
+  ],
   "Characters": [
     "Caracteres",
     "Caracteres"
@@ -454,6 +626,10 @@
   "Chat ID": [
     "ID do chat",
     "ID del chat"
+  ],
+  "Check": [
+    "Verificar",
+    "Verificar"
   ],
   "Check a token": [
     "Verificar um token",
@@ -463,9 +639,17 @@
     "Verificar a cada (minutos)",
     "Comprobar cada (minutos)"
   ],
+  "Check that a key exists": [
+    "Conferir se uma chave existe",
+    "Comprobar si una clave existe"
+  ],
   "Checkbox": [
     "Caixa de seleção",
     "Casilla"
+  ],
+  "Checks a mailbox every few minutes and starts the workflow with the messages that arrived since the last check.": [
+    "Confere uma caixa de e-mail a cada poucos minutos e inicia o fluxo com as mensagens que chegaram desde a última conferência.",
+    "Revisa un buzón cada pocos minutos e inicia el flujo con los mensajes que llegaron desde la última revisión."
   ],
   "Checks an RSS or Atom feed every few minutes and starts the workflow with the entries it has not seen before.": [
     "Verifica um feed RSS ou Atom a cada poucos minutos e inicia o fluxo com as entradas que ainda não viu.",
@@ -494,6 +678,10 @@
   "Code": [
     "Código",
     "Código"
+  ],
+  "Collection": [
+    "Coleção",
+    "Colección"
   ],
   "Column": [
     "Coluna",
@@ -543,17 +731,33 @@
     "Comparar",
     "Comparar"
   ],
+  "Compare a value": [
+    "Comparar um valor",
+    "Comparar un valor"
+  ],
   "Compare lists": [
     "Comparar listas",
     "Comparar listas"
+  ],
+  "Compare to": [
+    "Comparar com",
+    "Comparar con"
   ],
   "Condition": [
     "Condição",
     "Condición"
   ],
+  "Config": [
+    "Config",
+    "Config"
+  ],
   "Connect a container": [
     "Conectar um contêiner",
     "Conectar un contenedor"
+  ],
+  "Connection address": [
+    "Endereço de conexão",
+    "Dirección de conexión"
   ],
   "Contact us": [
     "Fale conosco",
@@ -583,6 +787,14 @@
     "Contêineres na mesma rede se acessam pelo nome do contêiner.",
     "Los contenedores de la misma red se alcanzan por el nombre del contenedor."
   ],
+  "contains": [
+    "contém",
+    "contiene"
+  ],
+  "Contains": [
+    "Contém",
+    "Contiene"
+  ],
   "Content": [
     "Conteúdo",
     "Contenido"
@@ -611,6 +823,10 @@
     "Cópias (réplicas)",
     "Copias (réplicas)"
   ],
+  "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name": [
+    "cópias de um pod mantidas no ar e trocadas aos poucos a cada mudança; vem com um service de mesmo nome",
+    "copias de un pod mantenidas en marcha y reemplazadas de a poco en cada cambio; viene con un service del mismo nombre"
+  ],
   "Count": [
     "Contagem",
     "Conteo"
@@ -618,6 +834,22 @@
   "Count distinct values": [
     "Contar valores distintos",
     "Contar valores distintos"
+  ],
+  "Count documents": [
+    "Contar documentos",
+    "Contar documentos"
+  ],
+  "CPU limit": [
+    "Limite de CPU",
+    "Límite de CPU"
+  ],
+  "CPU limit per copy": [
+    "Limite de CPU por cópia",
+    "Límite de CPU por copia"
+  ],
+  "Create a picture": [
+    "Criar imagem",
+    "Crear imagen"
   ],
   "Create a token": [
     "Criar um token",
@@ -634,6 +866,10 @@
   "Created when it does not exist.": [
     "É criado quando não existe.",
     "Se crea cuando no existe."
+  ],
+  "Creates a picture from a description with one of the workspace's AI providers and keeps it in a volume.": [
+    "Cria uma imagem a partir de uma descrição com um dos provedores de IA do workspace e a guarda num volume.",
+    "Crea una imagen a partir de una descripción con uno de los proveedores de IA del espacio de trabajo y la guarda en un volumen."
   ],
   "Creates, checks or reads JSON Web Tokens signed with a shared secret (HS256, HS384, HS512).": [
     "Cria, verifica ou lê JSON Web Tokens assinados com um segredo compartilhado (HS256, HS384, HS512).",
@@ -655,6 +891,22 @@
     "Crontab de",
     "Crontab de"
   ],
+  "CSS selector": [
+    "Seletor CSS",
+    "Selector CSS"
+  ],
+  "CSV (spreadsheet)": [
+    "CSV (planilha)",
+    "CSV (hoja de cálculo)"
+  ],
+  "CSV rows (one item per row)": [
+    "Linhas CSV (um item por linha)",
+    "Filas CSV (un elemento por fila)"
+  ],
+  "CSV text to items": [
+    "Texto CSV para itens",
+    "Texto CSV a elementos"
+  ],
   "Current date and time": [
     "Data e hora atuais",
     "Fecha y hora actuales"
@@ -674,6 +926,14 @@
   "Custom pattern": [
     "Padrão personalizado",
     "Patrón personalizado"
+  ],
+  "Database": [
+    "Banco de dados",
+    "Base de datos"
+  ],
+  "Database number": [
+    "Número do banco",
+    "Número de la base"
   ],
   "Date": [
     "Data",
@@ -711,6 +971,26 @@
     "Dias",
     "Días"
   ],
+  "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it.": [
+    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso, e remover este passo o apaga.",
+    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza, y quitar este paso lo borra."
+  ],
+  "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow).": [
+    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso; remover este passo o mantém, sem dono (dados nunca são apagados junto com um fluxo).",
+    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza; quitar este paso lo conserva, sin dueño (los datos nunca se borran junto con un flujo)."
+  ],
+  "Delete documents": [
+    "Apagar documentos",
+    "Borrar documentos"
+  ],
+  "Delete keys": [
+    "Apagar chaves",
+    "Borrar claves"
+  ],
+  "Deployment": [
+    "Deployment",
+    "Deployment"
+  ],
   "Descending": [
     "Decrescente",
     "Descendente"
@@ -734,6 +1014,10 @@
   "Discord: post message": [
     "Discord: enviar mensagem",
     "Discord: publicar mensaje"
+  ],
+  "Do": [
+    "Fazer",
+    "Hacer"
   ],
   "Do not fail on 4xx/5xx": [
     "Não falhar em 4xx/5xx",
@@ -759,9 +1043,25 @@
     "Volume Docker",
     "Volumen Docker"
   ],
+  "Documents": [
+    "Documentos",
+    "Documentos"
+  ],
+  "Does an action of a resource during a run: restart a deployment after a new image is built, roll it back, run a job, read its events.": [
+    "Faz uma ação de um recurso durante uma execução: reiniciar um deployment depois que uma imagem nova é construída, voltar a versão, rodar um job, ler os eventos.",
+    "Hace una acción de un recurso durante una ejecución: reiniciar un deployment después de construir una imagen nueva, volver a una versión, ejecutar un job, leer sus eventos."
+  ],
+  "Does not contain": [
+    "Não contém",
+    "No contiene"
+  ],
   "Does not start with the host": [
     "Não inicia com o servidor",
     "No se inicia con el servidor"
+  ],
+  "Domain": [
+    "Domínio",
+    "Dominio"
   ],
   "Dot path of the content. Empty: the whole item (JSON and CSV) or nothing.": [
     "Caminho com pontos até o conteúdo. Vazio: o item inteiro (JSON e CSV) ou nada.",
@@ -795,6 +1095,14 @@
     "Baixa, lista ou remove imagens de contêiner neste servidor.",
     "Descarga, lista o elimina imágenes de contenedor en este servidor."
   ],
+  "Drawing threads": [
+    "Linhas de desenho",
+    "Hilos de dibujo"
+  ],
+  "Draws flat 2D characters that talk, move and change poses over backgrounds, timed by the speech, into an MP4 video kept in a volume.": [
+    "Desenha personagens 2D que falam, se movem e mudam de pose sobre cenários, no tempo da fala, num vídeo MP4 guardado num volume.",
+    "Dibuja personajes 2D que hablan, se mueven y cambian de pose sobre fondos, al ritmo del habla, en un vídeo MP4 guardado en un volumen."
+  ],
   "E-mail": [
     "E-mail",
     "Correo"
@@ -802,6 +1110,10 @@
   "Each category gets its own output. A short description helps small models a lot.": [
     "Cada categoria tem sua própria saída. Uma descrição curta ajuda muito os modelos pequenos.",
     "Cada categoría tiene su propia salida. Una descripción breve ayuda mucho a los modelos pequeños."
+  ],
+  "Each input item is a scene (one video)": [
+    "Cada item de entrada é uma cena (um vídeo)",
+    "Cada elemento de entrada es una escena (un vídeo)"
   ],
   "Each item": [
     "Cada item",
@@ -815,6 +1127,10 @@
     "Nome do campo do elemento",
     "Nombre del campo del elemento"
   ],
+  "ElevenLabs": [
+    "ElevenLabs",
+    "ElevenLabs"
+  ],
   "Emptied before the files are written, so it holds exactly that commit.": [
     "É esvaziada antes de os arquivos serem gravados, então fica exatamente com aquele commit.",
     "Se vacía antes de escribir los archivos, así queda exactamente con ese commit."
@@ -827,9 +1143,37 @@
     "Vazio deixa o modelo detectar.",
     "Vacío deja que el modelo lo detecte."
   ],
+  "Empty names it after the execution and the item.": [
+    "Vazio dá o nome da execução e do item.",
+    "Vacío lo nombra según la ejecución y el elemento."
+  ],
+  "Empty names it after the execution.": [
+    "Vazio dá o nome da execução.",
+    "Vacío lo nombra según la ejecución."
+  ],
+  "Empty or 0 keeps the value until it is deleted.": [
+    "Vazio ou 0 mantém o valor até ser apagado.",
+    "Vacío o 0 mantiene el valor hasta que se borre."
+  ],
+  "Empty uses black-forest-labs/flux.2-klein-4b on NVIDIA and gpt-image-1 on OpenAI.": [
+    "Vazio usa black-forest-labs/flux.2-klein-4b na NVIDIA e gpt-image-1 na OpenAI.",
+    "Vacío usa black-forest-labs/flux.2-klein-4b en NVIDIA y gpt-image-1 en OpenAI."
+  ],
+  "Empty uses the model's default.": [
+    "Vazio usa o padrão do modelo.",
+    "Vacío usa el valor por defecto del modelo."
+  ],
   "Empty uses the provider default.": [
     "Vazio usa o padrão do provedor.",
     "Vacío usa el valor por defecto del proveedor."
+  ],
+  "Empty uses the provider default. Several, separated by commas, are tried in order while one is busy.": [
+    "Vazio usa o padrão do provedor. Vários, separados por vírgula, são tentados em ordem enquanto um estiver ocupado.",
+    "Vacío usa el predeterminado del proveedor. Varios, separados por comas, se prueban en orden mientras uno esté ocupado."
+  ],
+  "Empty uses the service's default.": [
+    "Vazio usa o padrão do serviço.",
+    "Vacío usa el valor por defecto del servicio."
   ],
   "Empty uses the workspace default.": [
     "Vazio usa o padrão do workspace.",
@@ -887,9 +1231,21 @@
     "Fim de um período",
     "Fin de un período"
   ],
+  "Ends after (seconds)": [
+    "Expira depois de (segundos)",
+    "Caduca después de (segundos)"
+  ],
   "Ends the run as failed, with your own message and code. The error workflow, if set, receives both.": [
     "Encerra a execução como falha, com sua própria mensagem e código. O fluxo de erro, se houver, recebe os dois.",
     "Termina la ejecución como fallida, con tu propio mensaje y código. El flujo de error, si existe, recibe ambos."
+  ],
+  "Ends with": [
+    "Termina com",
+    "Termina con"
+  ],
+  "English": [
+    "Inglês",
+    "Inglés"
   ],
   "Environment variables": [
     "Variáveis de ambiente",
@@ -907,6 +1263,10 @@
     "A cada (minutos)",
     "Cada (minutos)"
   ],
+  "Every document that matches": [
+    "Todos os documentos que combinam",
+    "Todos los documentos que coinciden"
+  ],
   "Every X minutes": [
     "A cada X minutos",
     "Cada X minutos"
@@ -915,17 +1275,21 @@
     "Expandir lista",
     "Expandir lista"
   ],
-  "Extra JSON fields": [
-    "Campos JSON extras",
-    "Campos JSON adicionales"
-  ],
   "Extra environment variables": [
     "Variáveis de ambiente extras",
     "Variables de entorno adicionales"
   ],
+  "Extra fields the service accepts, sent as they are (numbers and true/false are converted).": [
+    "Campos extras que o serviço aceita, enviados como estão (números e true/false são convertidos).",
+    "Campos extra que acepta el servicio, enviados tal cual (números y true/false se convierten)."
+  ],
   "Extra instructions": [
     "Instruções extras",
     "Instrucciones adicionales"
+  ],
+  "Extra JSON fields": [
+    "Campos JSON extras",
+    "Campos JSON adicionales"
   ],
   "Extra vars (JSON)": [
     "Variáveis extras (JSON)",
@@ -983,6 +1347,10 @@
     "Nome do arquivo",
     "Nombre del archivo"
   ],
+  "File path in the volume": [
+    "Caminho do arquivo no volume",
+    "Ruta del archivo en el volumen"
+  ],
   "File type": [
     "Tipo de arquivo",
     "Tipo de archivo"
@@ -999,6 +1367,22 @@
     "Filtrar",
     "Filtrar"
   ],
+  "Find documents": [
+    "Buscar documentos",
+    "Buscar documentos"
+  ],
+  "Find keys": [
+    "Buscar chaves",
+    "Buscar claves"
+  ],
+  "Finds when each word of a text is spoken in its audio, for captions and lip sync.": [
+    "Descobre quando cada palavra de um texto é dita no áudio, para legendas e sincronia labial.",
+    "Encuentra cuándo se dice cada palabra de un texto en su audio, para subtítulos y sincronía labial."
+  ],
+  "Finds, adds, changes or deletes documents of a collection on your MongoDB server.": [
+    "Busca, adiciona, altera ou apaga documentos de uma coleção no seu servidor MongoDB.",
+    "Busca, añade, cambia o borra documentos de una colección en tu servidor MongoDB."
+  ],
   "First items": [
     "Primeiros itens",
     "Primeros elementos"
@@ -1010,6 +1394,10 @@
   "First value": [
     "Primeiro valor",
     "Primer valor"
+  ],
+  "Fixed text at the top": [
+    "Texto fixo no topo",
+    "Texto fijo arriba"
   ],
   "Focus on decisions and deadlines.": [
     "Foque em decisões e prazos.",
@@ -1023,6 +1411,10 @@
     "Pasta no volume",
     "Carpeta en el volumen"
   ],
+  "For a scene without audio.": [
+    "Para uma cena sem áudio.",
+    "Para una escena sin audio."
+  ],
   "For an amount of time": [
     "Por um tempo",
     "Durante un tiempo"
@@ -1030,6 +1422,10 @@
   "For dates without an offset; empty uses the server's.": [
     "Para datas sem fuso; vazio usa o do servidor.",
     "Para fechas sin desfase; vacío usa el del servidor."
+  ],
+  "For Delete keys, several may be given separated by spaces.": [
+    "Em Apagar chaves, várias podem ser informadas separadas por espaços.",
+    "En Borrar claves, se pueden indicar varias separadas por espacios."
   ],
   "For different items output": [
     "Para itens diferentes, gerar",
@@ -1039,13 +1435,13 @@
     "Para downloads (PDF, imagens, planilhas): o corpo vai para um campo de arquivo em vez de ser lido como JSON ou texto.",
     "Para descargas (PDF, imágenes, hojas de cálculo): el cuerpo va a un campo de archivo en lugar de leerse como JSON o texto."
   ],
-  "Form URL-encoded": [
-    "Formulário URL-encoded",
-    "Formulario URL-encoded"
-  ],
   "Form fields": [
     "Campos do formulário",
     "Campos del formulario"
+  ],
+  "Form URL-encoded": [
+    "Formulário URL-encoded",
+    "Formulario URL-encoded"
   ],
   "Format": [
     "Formato",
@@ -1055,9 +1451,25 @@
     "Formatar uma data",
     "Formatear una fecha"
   ],
+  "Frames per second": [
+    "Quadros por segundo",
+    "Fotogramas por segundo"
+  ],
   "From": [
     "De",
     "De"
+  ],
+  "From 0 to 1.": [
+    "De 0 a 1.",
+    "De 0 a 1."
+  ],
+  "From Time the speech: times the captions to the voice. Empty estimates them from the words' lengths.": [
+    "De Marcar o tempo da fala: sincroniza as legendas com a voz. Vazio as estima pelo tamanho das palavras.",
+    "De Medir el tiempo del habla: sincroniza los subtítulos con la voz. Vacío los estima por la longitud de las palabras."
+  ],
+  "From Time the speech: {\"words\":[...],\"duration\"} or the list of {\"text\",\"start\",\"end\"}. They time captions, lip sync and {\"word\": n}.": [
+    "De Marcar o tempo da fala: {\"words\":[...],\"duration\"} ou a lista de {\"text\",\"start\",\"end\"}. Marcam o tempo das legendas, da boca e de {\"word\": n}.",
+    "De Medir el tiempo del habla: {\"words\":[...],\"duration\"} o la lista de {\"text\",\"start\",\"end\"}. Marcan el tiempo de los subtítulos, la boca y {\"word\": n}."
   ],
   "Get": [
     "Obter",
@@ -1083,6 +1495,10 @@
     "Servidor git",
     "Servidor git"
   ],
+  "Gitea or Forgejo": [
+    "Gitea ou Forgejo",
+    "Gitea o Forgejo"
+  ],
   "GitHub": [
     "GitHub",
     "GitHub"
@@ -1091,9 +1507,9 @@
     "GitLab",
     "GitLab"
   ],
-  "Gitea or Forgejo": [
-    "Gitea ou Forgejo",
-    "Gitea o Forgejo"
+  "Give the rows as": [
+    "Entregar as linhas como",
+    "Entregar las filas como"
   ],
   "Give up after": [
     "Desistir depois de",
@@ -1106,6 +1522,10 @@
   "Go to an address": [
     "Ir para um endereço",
     "Ir a una dirección"
+  ],
+  "greater than": [
+    "maior que",
+    "mayor que"
   ],
   "Group": [
     "Grupo",
@@ -1130,26 +1550,6 @@
   "Groups items by fields and computes totals, averages, counts and lists per group: one item out per group.": [
     "Agrupa itens por campos e calcula totais, médias, contagens e listas por grupo: um item de saída por grupo.",
     "Agrupa elementos por campos y calcula totales, promedios, conteos y listas por grupo: un elemento de salida por grupo."
-  ],
-  "HTML body": [
-    "Corpo HTML",
-    "Cuerpo HTML"
-  ],
-  "HTML page": [
-    "Página HTML",
-    "Página HTML"
-  ],
-  "HTML to Markdown": [
-    "HTML para Markdown",
-    "HTML a Markdown"
-  ],
-  "HTTP call": [
-    "Chamada HTTP",
-    "Llamada HTTP"
-  ],
-  "HTTP method": [
-    "Método HTTP",
-    "Método HTTP"
   ],
   "Has a model put each item's text into one of your categories and sends it out of that category's output.": [
     "Pede a um modelo para colocar o texto de cada item em uma das suas categorias e envia o item pela saída dessa categoria.",
@@ -1183,6 +1583,10 @@
     "Cabeçalhos",
     "Cabeceras"
   ],
+  "Height": [
+    "Altura",
+    "Alto"
+  ],
   "Hex (0-9, a-f)": [
     "Hex (0-9, a-f)",
     "Hex (0-9, a-f)"
@@ -1195,9 +1599,17 @@
     "Codificar em hex",
     "Codificar en hex"
   ],
+  "Highlight colour": [
+    "Cor de destaque",
+    "Color de resaltado"
+  ],
   "Holds an element's text when it also has attributes or children.": [
     "Guarda o texto de um elemento quando ele também tem atributos ou filhos.",
     "Guarda el texto de un elemento cuando también tiene atributos o hijos."
+  ],
+  "Host": [
+    "Servidor",
+    "Servidor"
   ],
   "Host override": [
     "Substituir host",
@@ -1219,6 +1631,10 @@
     "Quantas cópias rodam ao mesmo tempo. As conexões às portas do serviço são distribuídas entre elas.",
     "Cuántas copias se ejecutan a la vez. Las conexiones a los puertos del servicio se reparten entre ellas."
   ],
+  "How many frames are drawn at once; empty uses every processor (at most 8).": [
+    "Quantos quadros são desenhados ao mesmo tempo; vazio usa todos os processadores (no máximo 8).",
+    "Cuántos cuadros se dibujan a la vez; vacío usa todos los procesadores (como máximo 8)."
+  ],
   "How many items are processed at the same time.": [
     "Quantos itens são processados ao mesmo tempo.",
     "Cuántos elementos se procesan a la vez."
@@ -1227,13 +1643,41 @@
     "Quantos itens passam pelas etapas do lote de cada vez (1 = um por um).",
     "Cuántos elementos pasan por los pasos del lote cada vez (1 = uno por uno)."
   ],
+  "How syllables and numbers are read.": [
+    "Como as sílabas e os números são lidos.",
+    "Cómo se leen las sílabas y los números."
+  ],
   "How this entry is found again.": [
     "É como esta entrada é encontrada de novo.",
     "Así se vuelve a encontrar esta entrada."
   ],
-  "ISO 8601 (2026-03-01T14:30:00Z)": [
-    "ISO 8601 (2026-03-01T14:30:00Z)",
-    "ISO 8601 (2026-03-01T14:30:00Z)"
+  "How words turn into mouth shapes.": [
+    "Como as palavras viram formas da boca.",
+    "Cómo las palabras se vuelven formas de la boca."
+  ],
+  "HTML body": [
+    "Corpo HTML",
+    "Cuerpo HTML"
+  ],
+  "html or markdown": [
+    "html ou markdown",
+    "html o markdown"
+  ],
+  "HTML page": [
+    "Página HTML",
+    "Página HTML"
+  ],
+  "HTML to Markdown": [
+    "HTML para Markdown",
+    "HTML a Markdown"
+  ],
+  "HTTP call": [
+    "Chamada HTTP",
+    "Llamada HTTP"
+  ],
+  "HTTP method": [
+    "Método HTTP",
+    "Método HTTP"
   ],
   "Ignore empty values": [
     "Ignorar valores vazios",
@@ -1275,6 +1719,10 @@
     "Indentar",
     "Indentar"
   ],
+  "Infrastructure action": [
+    "Ação de infraestrutura",
+    "Acción de infraestructura"
+  ],
   "Inner HTML": [
     "HTML interno",
     "HTML interno"
@@ -1307,6 +1755,50 @@
     "Para",
     "A"
   ],
+  "is": [
+    "é",
+    "es"
+  ],
+  "is empty": [
+    "está vazio",
+    "está vacío"
+  ],
+  "Is empty": [
+    "Está vazio",
+    "Está vacío"
+  ],
+  "Is equal to": [
+    "É igual a",
+    "Es igual a"
+  ],
+  "Is greater than": [
+    "É maior que",
+    "Es mayor que"
+  ],
+  "Is less than": [
+    "É menor que",
+    "Es menor que"
+  ],
+  "is not": [
+    "não é",
+    "no es"
+  ],
+  "is not empty": [
+    "não está vazio",
+    "no está vacío"
+  ],
+  "Is not empty": [
+    "Não está vazio",
+    "No está vacío"
+  ],
+  "Is not equal to": [
+    "Não é igual a",
+    "No es igual a"
+  ],
+  "ISO 8601 (2026-03-01T14:30:00Z)": [
+    "ISO 8601 (2026-03-01T14:30:00Z)",
+    "ISO 8601 (2026-03-01T14:30:00Z)"
+  ],
   "Isolated (no network)": [
     "Isolado (sem rede)",
     "Aislado (sin red)"
@@ -1322,26 +1814,6 @@
   "Items to CSV text": [
     "Itens para texto CSV",
     "Elementos a texto CSV"
-  ],
-  "JSON body": [
-    "Corpo JSON",
-    "Cuerpo JSON"
-  ],
-  "JSON object": [
-    "Objeto JSON",
-    "Objeto JSON"
-  ],
-  "JSON schema of the arguments, e.g. {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Empty: one text argument \"input\".": [
-    "Schema JSON dos argumentos, por exemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vazio: um argumento de texto \"input\".",
-    "Esquema JSON de los argumentos, por ejemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vacío: un argumento de texto \"input\"."
-  ],
-  "JSON text": [
-    "Texto JSON",
-    "Texto JSON"
-  ],
-  "JSON text to object": [
-    "Texto JSON para objeto",
-    "Texto JSON a objeto"
   ],
   "Jenkins: start build": [
     "Jenkins: iniciar build",
@@ -1366,6 +1838,26 @@
   "Join branches": [
     "Juntar ramos",
     "Unir ramas"
+  ],
+  "JSON body": [
+    "Corpo JSON",
+    "Cuerpo JSON"
+  ],
+  "JSON object": [
+    "Objeto JSON",
+    "Objeto JSON"
+  ],
+  "JSON schema of the arguments, e.g. {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Empty: one text argument \"input\".": [
+    "Schema JSON dos argumentos, por exemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vazio: um argumento de texto \"input\".",
+    "Esquema JSON de los argumentos, por ejemplo {\"type\":\"object\",\"properties\":{\"product\":{\"type\":\"string\"}},\"required\":[\"product\"]}. Vacío: un argumento de texto \"input\"."
+  ],
+  "JSON text": [
+    "Texto JSON",
+    "Texto JSON"
+  ],
+  "JSON text to object": [
+    "Texto JSON para objeto",
+    "Texto JSON a objeto"
   ],
   "Keep": [
     "Manter",
@@ -1439,6 +1931,10 @@
     "Mantém o formato igual quer um elemento apareça uma ou várias vezes.",
     "Mantiene la forma estable aparezca un elemento una o varias veces."
   ],
+  "Key": [
+    "Chave",
+    "Clave"
+  ],
   "Key columns": [
     "Colunas-chave",
     "Columnas clave"
@@ -1455,6 +1951,14 @@
     "Chave no item de saída; vazio: derivada do rótulo.",
     "Clave en el elemento de salida; vacío: derivada de la etiqueta."
   ],
+  "Keys like": [
+    "Chaves parecidas com",
+    "Claves parecidas a"
+  ],
+  "Kind": [
+    "Tipo",
+    "Tipo"
+  ],
   "Label": [
     "Rótulo",
     "Etiqueta"
@@ -1463,9 +1967,17 @@
     "Rótulos",
     "Etiquetas"
   ],
+  "Landscape 1920×1080": [
+    "Horizontal 1920×1080",
+    "Horizontal 1920×1080"
+  ],
   "Language": [
     "Linguagem",
     "Lenguaje"
+  ],
+  "Large": [
+    "Grande",
+    "Grande"
   ],
   "Largest": [
     "Maior",
@@ -1507,6 +2019,14 @@
     "Tamanho",
     "Longitud"
   ],
+  "Length (seconds)": [
+    "Duração (segundos)",
+    "Duración (segundos)"
+  ],
+  "less than": [
+    "menor que",
+    "menor que"
+  ],
   "Letters": [
     "Letras",
     "Letras"
@@ -1539,6 +2059,10 @@
     "Lista de valores distintos",
     "Lista de valores distintos"
   ],
+  "List of objects": [
+    "Lista de objetos",
+    "Lista de objetos"
+  ],
   "List of texts": [
     "Lista de textos",
     "Lista de textos"
@@ -1546,6 +2070,10 @@
   "List of values": [
     "Lista de valores",
     "Lista de valores"
+  ],
+  "List what each character can do": [
+    "Listar o que cada personagem sabe fazer",
+    "Listar lo que cada personaje puede hacer"
   ],
   "Listen on": [
     "Escutar em",
@@ -1575,17 +2103,29 @@
     "Repetir em lotes",
     "Repetir en lotes"
   ],
+  "Lowercase": [
+    "Minúsculas",
+    "Minúsculas"
+  ],
   "Lowercase letters, digits and dashes. Applying the same name again updates the service.": [
     "Letras minúsculas, dígitos e hifens. Aplicar o mesmo nome de novo atualiza o serviço.",
     "Letras minúsculas, dígitos y guiones. Aplicar el mismo nombre de nuevo actualiza el servicio."
   ],
-  "MD5 (legacy)": [
-    "MD5 (legado)",
-    "MD5 (heredado)"
+  "Mailbox (IMAP)": [
+    "Caixa de e-mail (IMAP)",
+    "Buzón (IMAP)"
   ],
   "Make a file": [
     "Criar um arquivo",
     "Crear un archivo"
+  ],
+  "Make a video": [
+    "Montar vídeo",
+    "Montar vídeo"
+  ],
+  "Make the video": [
+    "Fazer o vídeo",
+    "Hacer el vídeo"
   ],
   "Makes sure a file has (or does not have) one line, without touching the rest of it.": [
     "Garante que um arquivo tem (ou não tem) uma linha, sem mexer no resto.",
@@ -1594,6 +2134,10 @@
   "Makes this workflow a reusable step: other workflows run it with the Call workflow block.": [
     "Torna este fluxo uma etapa reutilizável: outros fluxos o executam com o bloco Chamar fluxo.",
     "Convierte este flujo en un paso reutilizable: otros flujos lo ejecutan con el bloque Llamar flujo."
+  ],
+  "Mark as read": [
+    "Marcar como lida",
+    "Marcar como leído"
   ],
   "Markdown to HTML": [
     "Markdown para HTML",
@@ -1615,9 +2159,17 @@
     "Pode usar expressões, por exemplo {\"id\": \"{{ $json.id }}\"}.",
     "Puede usar expresiones, por ejemplo {\"id\": \"{{ $json.id }}\"}."
   ],
+  "MD5 (legacy)": [
+    "MD5 (legado)",
+    "MD5 (heredado)"
+  ],
   "Medium": [
     "Médio",
     "Medio"
+  ],
+  "Memory (MB)": [
+    "Memória (MB)",
+    "Memoria (MB)"
   ],
   "Memory limit (MB)": [
     "Limite de memória (MB)",
@@ -1634,6 +2186,10 @@
   "Message": [
     "Mensagem",
     "Mensaje"
+  ],
+  "Messages read by this step stop counting as unread in the mailbox.": [
+    "As mensagens lidas por esta etapa deixam de contar como não lidas na caixa.",
+    "Los mensajes leídos por este paso dejan de contar como no leídos en el buzón."
   ],
   "Method": [
     "Método",
@@ -1663,6 +2219,10 @@
     "Segunda-feira",
     "Lunes"
   ],
+  "MongoDB: read or write": [
+    "MongoDB: ler ou gravar",
+    "MongoDB: leer o escribir"
+  ],
   "Month": [
     "Mês",
     "Mes"
@@ -1679,6 +2239,10 @@
     "Meses",
     "Meses"
   ],
+  "More options": [
+    "Mais opções",
+    "Más opciones"
+  ],
   "Most entries": [
     "Máximo de entradas",
     "Máximo de entradas"
@@ -1687,9 +2251,17 @@
     "Máximo de entradas por execução",
     "Máximo de entradas por ejecución"
   ],
+  "Most messages per run": [
+    "Máximo de mensagens por execução",
+    "Máximo de mensajes por ejecución"
+  ],
   "Most tool rounds": [
     "Máximo de rodadas de ferramentas",
     "Máximo de rondas de herramientas"
+  ],
+  "Music volume": [
+    "Volume da música",
+    "Volumen de la música"
   ],
   "MySQL: run SQL": [
     "MySQL: executar SQL",
@@ -1706,6 +2278,10 @@
   "Name or id. For Run it identifies the container, so running again updates it instead of creating another.": [
     "Nome ou id. Em Executar ele identifica o contêiner, então executar de novo o atualiza em vez de criar outro.",
     "Nombre o id. En Ejecutar identifica el contenedor, así que ejecutar de nuevo lo actualiza en lugar de crear otro."
+  ],
+  "Names to drawing files in the volume, e.g. {\"host\":\"characters/host.yaml\"}. The drawing format is in docs/animation.md.": [
+    "Nomes para arquivos de desenho no volume, por exemplo {\"host\":\"characters/host.yaml\"}. O formato do desenho está em docs/animation.md.",
+    "Nombres a archivos de dibujo en el volumen, por ejemplo {\"host\":\"characters/host.yaml\"}. El formato del dibujo está en docs/animation.md."
   ],
   "Needs sudo without a password for the connection's user.": [
     "Precisa de sudo sem senha para o usuário da conexão.",
@@ -1751,6 +2327,10 @@
     "Número",
     "Número"
   ],
+  "Object": [
+    "Objeto",
+    "Objeto"
+  ],
   "Object to JSON text": [
     "Objeto para texto JSON",
     "Objeto a texto JSON"
@@ -1767,6 +2347,10 @@
     "Da coluna",
     "De la columna"
   ],
+  "Off changes or deletes only the first one.": [
+    "Desligado altera ou apaga só o primeiro.",
+    "Apagado cambia o borra solo el primero."
+  ],
   "Off: a failing batch is recorded in \"done\" as {\"error\": ...} and the loop goes on.": [
     "Desligado: um lote que falha é registrado em \"done\" como {\"error\": ...} e a repetição continua.",
     "Desactivado: un lote que falla se registra en \"done\" como {\"error\": ...} y el bucle sigue."
@@ -1778,6 +2362,10 @@
   "Off: raw HTML is left out, safer for text from outside.": [
     "Desligado: o HTML bruto fica de fora, mais seguro para texto de fora.",
     "Desactivado: el HTML en bruto se omite, más seguro para texto externo."
+  ],
+  "Off: the operation runs once per input item (8 items, 8 starts). On: it runs once, with the first item's values, and gives one item.": [
+    "Desligado: a operação roda uma vez por item de entrada (8 itens, 8 inícios). Ligado: roda uma vez, com os valores do primeiro item, e gera um item.",
+    "Apagado: la operación se ejecuta una vez por elemento de entrada (8 elementos, 8 inicios). Encendido: se ejecuta una vez, con los valores del primer elemento, y da un elemento."
   ],
   "On a schedule": [
     "Por agendamento",
@@ -1803,6 +2391,10 @@
     "Uma vez para cada item",
     "Una vez por cada elemento"
   ],
+  "Once for the whole step": [
+    "Uma vez para o passo inteiro",
+    "Una vez para todo el paso"
+  ],
   "Once per input item": [
     "Uma vez por item de entrada",
     "Una vez por elemento de entrada"
@@ -1814,6 +2406,10 @@
   "One character; \"\\t\" or \"tab\" for tab.": [
     "Um caractere; \"\\t\" ou \"tab\" para tabulação.",
     "Un carácter; \"\\t\" o \"tab\" para tabulación."
+  ],
+  "one container kept running (or run until it ends); a deployment's pods are listed here too": [
+    "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
+    "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
   ],
   "One file per item": [
     "Um arquivo por item",
@@ -1827,6 +2423,18 @@
     "Um item para cada elemento de uma lista",
     "Un elemento por cada elemento de una lista"
   ],
+  "One item per row": [
+    "Um item por linha",
+    "Un elemento por fila"
+  ],
+  "One item with the list": [
+    "Um item com a lista",
+    "Un elemento con la lista"
+  ],
+  "One object or a list of objects.": [
+    "Um objeto ou uma lista de objetos.",
+    "Un objeto o una lista de objetos."
+  ],
   "Only entries published after": [
     "Só entradas publicadas depois de",
     "Solo entradas publicadas después de"
@@ -1834,6 +2442,14 @@
   "Only from": [
     "Somente de",
     "Solo desde"
+  ],
+  "Only from this chat": [
+    "Só deste chat",
+    "Solo de este chat"
+  ],
+  "Only if the key does not exist": [
+    "Só se a chave não existir",
+    "Solo si la clave no existe"
   ],
   "Only inside": [
     "Só dentro de",
@@ -1867,6 +2483,10 @@
     "Só este campo",
     "Solo este campo"
   ],
+  "Only unread": [
+    "Só não lidas",
+    "Solo no leídos"
+  ],
   "Only when it fails": [
     "Só quando falhar",
     "Solo cuando falle"
@@ -1878,6 +2498,10 @@
   "Operation": [
     "Operação",
     "Operación"
+  ],
+  "Operator": [
+    "Operador",
+    "Operador"
   ],
   "Optional": [
     "Opcional",
@@ -1979,6 +2603,10 @@
     "Repassa os itens sem alteração. Útil para reservar um lugar ou marcar um fim.",
     "Deja pasar los elementos sin cambios. Útil para reservar un lugar o marcar un final."
   ],
+  "Password": [
+    "Senha",
+    "Contraseña"
+  ],
   "PasswordAuthentication no": [
     "PasswordAuthentication no",
     "PasswordAuthentication no"
@@ -1994,6 +2622,10 @@
   "Pattern (regular expression)": [
     "Padrão (expressão regular)",
     "Patrón (expresión regular)"
+  ],
+  "Pause after each scene (seconds)": [
+    "Pausa depois de cada cena (segundos)",
+    "Pausa después de cada escena (segundos)"
   ],
   "Pause between batches (seconds)": [
     "Pausa entre lotes (segundos)",
@@ -2019,6 +2651,14 @@
     "Permissões",
     "Permisos"
   ],
+  "Picture": [
+    "Imagem",
+    "Imagen"
+  ],
+  "Pipeline": [
+    "Pipeline",
+    "Pipeline"
+  ],
   "Placeholder": [
     "Texto de exemplo",
     "Texto de ejemplo"
@@ -2027,13 +2667,25 @@
     "Texto simples",
     "Texto plano"
   ],
+  "Pod": [
+    "Pod",
+    "Pod"
+  ],
   "Port": [
     "Porta",
     "Puerto"
   ],
+  "Portrait 1080×1920": [
+    "Vertical 1080×1920",
+    "Vertical 1080×1920"
+  ],
   "Ports": [
     "Portas",
     "Puertos"
+  ],
+  "Portuguese": [
+    "Português",
+    "Portugués"
   ],
   "Position field": [
     "Campo da posição",
@@ -2091,6 +2743,10 @@
     "Colocar os campos do objeto no item",
     "Poner los campos del objeto en el elemento"
   ],
+  "Puts pictures, spoken audio, captions and texts together into an MP4 video kept in a volume.": [
+    "Junta imagens, áudio falado, legendas e textos num vídeo MP4 guardado num volume.",
+    "Une imágenes, audio hablado, subtítulos y textos en un vídeo MP4 guardado en un volumen."
+  ],
   "Quarter": [
     "Trimestre",
     "Trimestre"
@@ -2115,10 +2771,6 @@
     "Acessível de outras máquinas",
     "Accesible desde otras máquinas"
   ],
-  "Read HTML": [
-    "Ler HTML",
-    "Leer HTML"
-  ],
   "Read a date from text": [
     "Ler uma data de um texto",
     "Leer una fecha de un texto"
@@ -2127,13 +2779,33 @@
     "Ler um arquivo",
     "Leer un archivo"
   ],
+  "Read a hash": [
+    "Ler um hash",
+    "Leer un hash"
+  ],
+  "Read a list": [
+    "Ler uma lista",
+    "Leer una lista"
+  ],
   "Read a news feed": [
     "Ler um feed de notícias",
     "Leer un feed de noticias"
   ],
+  "Read a value": [
+    "Ler um valor",
+    "Leer un valor"
+  ],
   "Read as": [
     "Ler como",
     "Leer como"
+  ],
+  "Read e-mails": [
+    "Ler e-mails",
+    "Leer correos"
+  ],
+  "Read HTML": [
+    "Ler HTML",
+    "Leer HTML"
   ],
   "Read logs": [
     "Ler logs",
@@ -2155,14 +2827,6 @@
     "Legível (Mar 1, 2026 2:30 PM)",
     "Legible (Mar 1, 2026 2:30 PM)"
   ],
-  "Reads CSV text into one item per row, or writes items as CSV text.": [
-    "Lê texto CSV gerando um item por linha, ou escreve itens como texto CSV.",
-    "Lee texto CSV generando un elemento por fila, o escribe elementos como texto CSV."
-  ],
-  "Reads JSON text into an object, or writes a field or the whole item as JSON text.": [
-    "Lê texto JSON em um objeto, ou escreve um campo ou o item inteiro como texto JSON.",
-    "Lee texto JSON en un objeto, o escribe un campo o el elemento entero como texto JSON."
-  ],
   "Reads a file carried by an item as text, as JSON, or as CSV rows (one item per row).": [
     "Lê um arquivo trazido por um item como texto, como JSON ou como linhas CSV (um item por linha).",
     "Lee un archivo que trae un elemento como texto, como JSON o como filas CSV (un elemento por fila)."
@@ -2171,13 +2835,29 @@
     "Lê um feed RSS ou Atom e gera um item por entrada.",
     "Lee un feed RSS o Atom y genera un elemento por entrada."
   ],
+  "Reads CSV text into one item per row, or writes items as CSV text.": [
+    "Lê texto CSV gerando um item por linha, ou escreve itens como texto CSV.",
+    "Lee texto CSV generando un elemento por fila, o escribe elementos como texto CSV."
+  ],
   "Reads files with stray quote marks instead of failing.": [
     "Lê arquivos com aspas soltas em vez de falhar.",
     "Lee archivos con comillas sueltas en lugar de fallar."
   ],
+  "Reads JSON text into an object, or writes a field or the whole item as JSON text.": [
+    "Lê texto JSON em um objeto, ou escreve um campo ou o item inteiro como texto JSON.",
+    "Lee texto JSON en un objeto, o escribe un campo o el elemento entero como texto JSON."
+  ],
+  "Reads or changes a value on your Redis server: keys, counters, lists, hashes and messages to channels.": [
+    "Lê ou altera um valor no seu servidor Redis: chaves, contadores, listas, hashes e mensagens para canais.",
+    "Lee o cambia un valor en tu servidor Redis: claves, contadores, listas, hashes y mensajes a canales."
+  ],
   "Reads rows of a table, or counts and sums them.": [
     "Lê linhas de uma tabela, ou conta e soma.",
     "Lee filas de una tabla, o las cuenta y suma."
+  ],
+  "Reads the latest messages of a mailbox, one item per message.": [
+    "Lê as últimas mensagens de uma caixa de e-mail, um item por mensagem.",
+    "Lee los últimos mensajes de un buzón, un elemento por mensaje."
   ],
   "Reads, formats and calculates dates: now, add or subtract time, differences, start or end of a period, time zones and parts like weekday.": [
     "Lê, formata e calcula datas: agora, somar ou subtrair tempo, diferenças, início ou fim de um período, fusos horários e partes como o dia da semana.",
@@ -2194,6 +2874,10 @@
   "Redirect to an address": [
     "Redirecionar para um endereço",
     "Redirigir a una dirección"
+  ],
+  "Redis: read or write": [
+    "Redis: ler ou gravar",
+    "Redis: leer o escribir"
   ],
   "Refresh the package list first": [
     "Atualizar a lista de pacotes antes",
@@ -2227,9 +2911,21 @@
     "Remover linhas",
     "Eliminar filas"
   ],
+  "Remove text at the end": [
+    "Remover texto do fim",
+    "Quitar texto del final"
+  ],
+  "Remove text at the start": [
+    "Remover texto do início",
+    "Quitar texto del inicio"
+  ],
   "Removed": [
     "Removidos",
     "Quitados"
+  ],
+  "Removes a prefix or a suffix, replaces, trims or changes the case of a text, and puts the result in a field.": [
+    "Remove um prefixo ou sufixo, substitui, apara ou muda maiúsculas e minúsculas de um texto e coloca o resultado num campo.",
+    "Quita un prefijo o un sufijo, reemplaza, recorta o cambia mayúsculas y minúsculas de un texto y pone el resultado en un campo."
   ],
   "Removes the rows that match.": [
     "Remove as linhas que atendem às condições.",
@@ -2250,6 +2946,10 @@
   "Renames or moves fields of each item, by name or by a pattern.": [
     "Renomeia ou move campos de cada item, pelo nome ou por um padrão.",
     "Renombra o mueve campos de cada elemento, por nombre o por un patrón."
+  ],
+  "Replace text": [
+    "Substituir texto",
+    "Reemplazar texto"
   ],
   "Replace with": [
     "Substituir por",
@@ -2283,6 +2983,10 @@
     "Política de reinício",
     "Política de reinicio"
   ],
+  "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)": [
+    "restart, rollback, stop, start, run (um job), revisions, events… (capi explain infrastructure lista as ações de cada tipo)",
+    "restart, rollback, stop, start, run (un job), revisions, events… (capi explain infrastructure lista las acciones de cada tipo)"
+  ],
   "Restarted": [
     "Reiniciado",
     "Reiniciado"
@@ -2298,6 +3002,10 @@
   "Root element": [
     "Elemento raiz",
     "Elemento raíz"
+  ],
+  "Route": [
+    "Rota",
+    "Ruta"
   ],
   "Route by rules": [
     "Direcionar por regras",
@@ -2331,6 +3039,10 @@
     "Executar (criar ou atualizar)",
     "Ejecutar (crear o actualizar)"
   ],
+  "Run a pipeline": [
+    "Rodar um pipeline",
+    "Ejecutar un pipeline"
+  ],
   "Run as administrator (sudo)": [
     "Rodar como administrador (sudo)",
     "Ejecutar como administrador (sudo)"
@@ -2363,14 +3075,6 @@
     "Executa",
     "Ejecuta"
   ],
-  "Runs SQL on your MySQL database and returns the rows.": [
-    "Executa SQL no seu banco MySQL e devolve as linhas.",
-    "Ejecuta SQL en tu base de datos MySQL y devuelve las filas."
-  ],
-  "Runs SQL on your PostgreSQL database and returns the rows.": [
-    "Executa SQL no seu banco PostgreSQL e devolve as linhas.",
-    "Ejecuta SQL en tu base de datos PostgreSQL y devuelve las filas."
-  ],
   "Runs a command inside a running container and returns its output.": [
     "Executa um comando dentro de um contêiner em execução e devolve a saída.",
     "Ejecuta un comando dentro de un contenedor en marcha y devuelve su salida."
@@ -2399,6 +3103,14 @@
     "Executa um dos jobs deste workspace (um contêiner que trabalha até terminar) e repassa o resultado.",
     "Ejecuta uno de los jobs de este espacio (un contenedor que trabaja hasta terminar) y pasa su resultado."
   ],
+  "Runs SQL on your MySQL database and returns the rows.": [
+    "Executa SQL no seu banco MySQL e devolve as linhas.",
+    "Ejecuta SQL en tu base de datos MySQL y devuelve las filas."
+  ],
+  "Runs SQL on your PostgreSQL database and returns the rows.": [
+    "Executa SQL no seu banco PostgreSQL e devolve as linhas.",
+    "Ejecuta SQL en tu base de datos PostgreSQL y devuelve las filas."
+  ],
   "Runs the published workflow on a schedule (cron expression or fixed interval).": [
     "Executa o fluxo publicado em um horário (expressão cron ou intervalo fixo).",
     "Ejecuta el flujo publicado según un horario (expresión cron o intervalo fijo)."
@@ -2407,49 +3119,49 @@
     "Executa as etapas ligadas a \"batch\" uma vez por grupo de N itens e depois continua por \"done\" com tudo o que elas devolveram.",
     "Ejecuta los pasos conectados a \"batch\" una vez por grupo de N elementos y luego continúa por \"done\" con todo lo que devolvieron."
   ],
-  "SHA-1 (legacy)": [
-    "SHA-1 (legado)",
-    "SHA-1 (heredado)"
+  "same as A": [
+    "igual a A",
+    "igual que A"
   ],
-  "SSH keys allowed to sign in": [
-    "Chaves SSH que podem entrar",
-    "Claves SSH que pueden entrar"
+  "same as the field (JSON text: json)": [
+    "igual ao campo (texto JSON: json)",
+    "igual que el campo (texto JSON: json)"
   ],
-  "SSH: file": [
-    "SSH: arquivo",
-    "SSH: archivo"
+  "same as the field (XML text: xml)": [
+    "igual ao campo (texto XML: xml)",
+    "igual que el campo (texto XML: xml)"
   ],
-  "SSH: firewall rule": [
-    "SSH: regra de firewall",
-    "SSH: regla de firewall"
+  "same as the list field": [
+    "igual ao campo da lista",
+    "igual que el campo de la lista"
   ],
-  "SSH: line in a file": [
-    "SSH: linha em um arquivo",
-    "SSH: línea en un archivo"
+  "Save a value": [
+    "Gravar um valor",
+    "Guardar un valor"
   ],
-  "SSH: packages": [
-    "SSH: pacotes",
-    "SSH: paquetes"
-  ],
-  "SSH: run command": [
-    "SSH: executar comando",
-    "SSH: ejecutar comando"
-  ],
-  "SSH: scheduled command": [
-    "SSH: comando agendado",
-    "SSH: comando programado"
-  ],
-  "SSH: system service": [
-    "SSH: serviço do sistema",
-    "SSH: servicio del sistema"
-  ],
-  "SSH: user account": [
-    "SSH: conta de usuário",
-    "SSH: cuenta de usuario"
+  "Save fields of a hash": [
+    "Gravar campos de um hash",
+    "Guardar campos de un hash"
   ],
   "Save the response as a file": [
     "Salvar a resposta como arquivo",
     "Guardar la respuesta como archivo"
+  ],
+  "Says on purpose that a step without conditions changes the whole table.": [
+    "Diz de propósito que um passo sem condições altera a tabela inteira.",
+    "Indica a propósito que un paso sin condiciones cambia toda la tabla."
+  ],
+  "Scene length (seconds)": [
+    "Duração da cena (segundos)",
+    "Duración de la escena (segundos)"
+  ],
+  "Scenes": [
+    "Cenas",
+    "Escenas"
+  ],
+  "Scenes from": [
+    "Cenas a partir de",
+    "Escenas a partir de"
   ],
   "Schedule": [
     "Agenda",
@@ -2475,9 +3187,21 @@
     "Valor do cabeçalho secreto",
     "Valor de la cabecera secreta"
   ],
+  "Security": [
+    "Segurança",
+    "Seguridad"
+  ],
+  "Seed": [
+    "Semente",
+    "Semilla"
+  ],
   "Send e-mail": [
     "Enviar e-mail",
     "Enviar correo"
+  ],
+  "Send to a channel": [
+    "Enviar para um canal",
+    "Enviar a un canal"
   ],
   "Send to every matching rule": [
     "Enviar para todas as regras que baterem",
@@ -2531,6 +3255,10 @@
     "Serviço",
     "Servicio"
   ],
+  "Service address": [
+    "Endereço do serviço",
+    "Dirección del servicio"
+  ],
   "Service name": [
     "Nome do serviço",
     "Nombre del servicio"
@@ -2543,9 +3271,21 @@
     "Definir campos",
     "Establecer campos"
   ],
+  "Set when a key ends": [
+    "Definir quando uma chave expira",
+    "Definir cuándo caduca una clave"
+  ],
   "Sets columns on the rows that match.": [
     "Define colunas nas linhas que atendem às condições.",
     "Establece columnas en las filas que coinciden."
+  ],
+  "SHA-1 (legacy)": [
+    "SHA-1 (legado)",
+    "SHA-1 (heredado)"
+  ],
+  "Shape (JSON Schema)": [
+    "Formato (JSON Schema)",
+    "Forma (JSON Schema)"
   ],
   "Short": [
     "Curto",
@@ -2563,6 +3303,10 @@
     "Mostrar uma mensagem",
     "Mostrar un mensaje"
   ],
+  "Show captions": [
+    "Mostrar legendas",
+    "Mostrar subtítulos"
+  ],
   "Show the item's data": [
     "Mostrar os dados do item",
     "Mostrar los datos del elemento"
@@ -2579,9 +3323,17 @@
     "Token assinado (JWT)",
     "Token firmado (JWT)"
   ],
+  "Skip TLS verification": [
+    "Não verificar o certificado TLS",
+    "No verificar el certificado TLS"
+  ],
   "Slack: post message": [
     "Slack: enviar mensagem",
     "Slack: publicar mensaje"
+  ],
+  "Slow zoom on pictures": [
+    "Zoom lento nas imagens",
+    "Zoom lento en las imágenes"
   ],
   "Smallest": [
     "Menor",
@@ -2599,9 +3351,85 @@
     "Ordena os itens por um campo.",
     "Ordena los elementos por un campo."
   ],
+  "Sound between scenes": [
+    "Som entre as cenas",
+    "Sonido entre escenas"
+  ],
+  "Sound effects": [
+    "Efeitos sonoros",
+    "Efectos de sonido"
+  ],
+  "Spanish": [
+    "Espanhol",
+    "Español"
+  ],
+  "Speech API (/audio/speech)": [
+    "API de voz (/audio/speech)",
+    "API de voz (/audio/speech)"
+  ],
+  "Speech service": [
+    "Serviço de voz",
+    "Servicio de voz"
+  ],
+  "Speed": [
+    "Velocidade",
+    "Velocidad"
+  ],
   "Split JSON arrays into items": [
     "Separar arrays JSON em itens",
     "Separar arrays JSON en elementos"
+  ],
+  "Spoken language": [
+    "Idioma falado",
+    "Idioma hablado"
+  ],
+  "Spoken text": [
+    "Texto falado",
+    "Texto hablado"
+  ],
+  "Square 1080×1080": [
+    "Quadrado 1080×1080",
+    "Cuadrado 1080×1080"
+  ],
+  "SSH keys allowed to sign in": [
+    "Chaves SSH que podem entrar",
+    "Claves SSH que pueden entrar"
+  ],
+  "ssh-ed25519 AAAA... name": [
+    "ssh-ed25519 AAAA... nome",
+    "ssh-ed25519 AAAA... nombre"
+  ],
+  "SSH: file": [
+    "SSH: arquivo",
+    "SSH: archivo"
+  ],
+  "SSH: firewall rule": [
+    "SSH: regra de firewall",
+    "SSH: regla de firewall"
+  ],
+  "SSH: line in a file": [
+    "SSH: linha em um arquivo",
+    "SSH: línea en un archivo"
+  ],
+  "SSH: packages": [
+    "SSH: pacotes",
+    "SSH: paquetes"
+  ],
+  "SSH: run command": [
+    "SSH: executar comando",
+    "SSH: ejecutar comando"
+  ],
+  "SSH: scheduled command": [
+    "SSH: comando agendado",
+    "SSH: comando programado"
+  ],
+  "SSH: system service": [
+    "SSH: serviço do sistema",
+    "SSH: servicio del sistema"
+  ],
+  "SSH: user account": [
+    "SSH: conta de usuário",
+    "SSH: cuenta de usuario"
   ],
   "Standard": [
     "Padrão",
@@ -2631,6 +3459,10 @@
     "Começar com todas as entradas existentes",
     "Empezar con todas las entradas existentes"
   ],
+  "Starts the workflow each time someone writes to your Telegram bot.": [
+    "Inicia o fluxo cada vez que alguém escreve para o seu bot do Telegram.",
+    "Inicia el flujo cada vez que alguien escribe a tu bot de Telegram."
+  ],
   "Starts the workflow when a git host (GitHub, GitLab, Gitea or Forgejo) reports a push, a tag or a pull request.": [
     "Inicia o fluxo quando um servidor git (GitHub, GitLab, Gitea ou Forgejo) avisa de um push, uma tag ou um pull request.",
     "Inicia el flujo cuando un servidor git (GitHub, GitLab, Gitea o Forgejo) avisa de un push, una etiqueta o un pull request."
@@ -2647,6 +3479,14 @@
     "Inicia este fluxo quando uma execução de outro fluxo falha, se aquele fluxo indicar este como fluxo de erro nas configurações.",
     "Inicia este flujo cuando falla una ejecución de otro flujo, si ese flujo indica este como su flujo de error en su configuración."
   ],
+  "starts with": [
+    "começa com",
+    "empieza con"
+  ],
+  "Starts with": [
+    "Começa com",
+    "Empieza con"
+  ],
   "Starts with the host": [
     "Inicia com o servidor",
     "Se inicia con el servidor"
@@ -2658,6 +3498,10 @@
   "Status code": [
     "Código de status",
     "Código de estado"
+  ],
+  "Steps": [
+    "Passos",
+    "Pasos"
   ],
   "Stop": [
     "Parar",
@@ -2727,6 +3571,10 @@
     "Pegar",
     "Tomar"
   ],
+  "Take from a list": [
+    "Tirar de uma lista",
+    "Sacar de una lista"
+  ],
   "Task": [
     "Tarefa",
     "Tarea"
@@ -2759,29 +3607,53 @@
     "Nome do campo de texto",
     "Nombre del campo de texto"
   ],
+  "text or data": [
+    "text ou data",
+    "text o data"
+  ],
+  "Text to remove or replace": [
+    "Texto a remover ou substituir",
+    "Texto a quitar o reemplazar"
+  ],
+  "Text to speech": [
+    "Texto para voz",
+    "Texto a voz"
+  ],
   "Text, Unix seconds or milliseconds.": [
     "Texto, segundos Unix ou milissegundos.",
     "Texto, segundos Unix o milisegundos."
+  ],
+  "Text; an object or list is saved as JSON.": [
+    "Texto; um objeto ou lista é gravado como JSON.",
+    "Texto; un objeto o lista se guarda como JSON."
   ],
   "Texts longer than this are summarized in parts, then the parts together. Keep it under a third of the model's context (about 4 characters per token).": [
     "Textos maiores que isso são resumidos em partes, e depois as partes juntas. Mantenha abaixo de um terço do contexto do modelo (cerca de 4 caracteres por token).",
     "Los textos más largos se resumen por partes y luego las partes juntas. Mantenlo por debajo de un tercio del contexto del modelo (unos 4 caracteres por token)."
   ],
-  "The JSON text, or the value to write. For object to JSON, empty means the whole item.": [
-    "O texto JSON, ou o valor a escrever. De objeto para JSON, vazio significa o item inteiro.",
-    "El texto JSON, o el valor a escribir. De objeto a JSON, vacío significa el elemento entero."
+  "Texts on screen": [
+    "Textos na tela",
+    "Textos en pantalla"
   ],
-  "The SQL": [
-    "O SQL",
-    "El SQL"
+  "The /audio/speech form is spoken by many services, including ones you run yourself as an application.": [
+    "O formato /audio/speech é aceito por muitos serviços, inclusive os que você roda como aplicação.",
+    "El formato /audio/speech lo aceptan muchos servicios, incluidos los que ejecutas tú mismo como aplicación."
   ],
-  "The XML text, or the object to convert. For object to XML, empty means the whole item.": [
-    "O texto XML, ou o objeto a converter. De objeto para XML, vazio significa o item inteiro.",
-    "El texto XML, o el objeto a convertir. De objeto a XML, vacío significa el elemento entero."
+  "The address the database gives for applications, with the user and password in it.": [
+    "O endereço que o banco fornece para aplicações, com usuário e senha nele.",
+    "La dirección que la base da para aplicaciones, con el usuario y la contraseña."
+  ],
+  "The command and its arguments as a list.": [
+    "O comando e seus argumentos em uma lista.",
+    "El comando y sus argumentos en una lista."
   ],
   "The element's own fields": [
     "Os campos do próprio elemento",
     "Los campos propios del elemento"
+  ],
+  "The end": [
+    "O fim",
+    "El final"
   ],
   "The first incoming item": [
     "O primeiro item recebido",
@@ -2819,6 +3691,14 @@
     "O nome do job, como na página Infraestrutura.",
     "El nombre del job, como en la página Infraestructura."
   ],
+  "The JSON text, or the value to write. For object to JSON, empty means the whole item.": [
+    "O texto JSON, ou o valor a escrever. De objeto para JSON, vazio significa o item inteiro.",
+    "El texto JSON, o el valor a escribir. De objeto a JSON, vacío significa el elemento entero."
+  ],
+  "The keys of the object, e.g. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. For a list of objects, the shape of each one.": [
+    "As chaves do objeto, ex.: {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. Numa lista de objetos, o formato de cada um.",
+    "Las claves del objeto, p. ej. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. En una lista de objetos, la forma de cada uno."
+  ],
   "The language to translate into, such as English, Brazilian Portuguese or es.": [
     "O idioma de destino, como English, Brazilian Portuguese ou es.",
     "El idioma de destino, como English, Brazilian Portuguese o es."
@@ -2843,6 +3723,26 @@
     "O resultado é a segunda data menos a primeira. Vazio: agora.",
     "El resultado es la segunda fecha menos la primera. Vacío: ahora."
   ],
+  "The same seed and description give a similar picture. 0 picks one at random; some models (such as NVIDIA's hosted FLUX.2 klein) take none, so leave it at 0 for them.": [
+    "A mesma semente e descrição dão uma imagem parecida. 0 sorteia uma; alguns modelos (como o FLUX.2 klein hospedado pela NVIDIA) não aceitam semente, então deixe 0 neles.",
+    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar; algunos modelos (como el FLUX.2 klein alojado por NVIDIA) no aceptan semilla, así que déjala en 0 para ellos."
+  ],
+  "The spoken audio (a WAV from Text to speech or a path in the volume); the video lasts as long as it plus the tail.": [
+    "O áudio falado (um WAV de Texto para voz ou um caminho no volume); o vídeo dura o mesmo que ele mais o final.",
+    "El audio hablado (un WAV de Texto a voz o una ruta en el volumen); el vídeo dura lo mismo que él más el final."
+  ],
+  "The SQL": [
+    "O SQL",
+    "El SQL"
+  ],
+  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
+    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
+    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
+  ],
+  "The start": [
+    "O início",
+    "El inicio"
+  ],
   "The token's content, as a JSON object.": [
     "O conteúdo do token, como um objeto JSON.",
     "El contenido del token, como un objeto JSON."
@@ -2855,13 +3755,33 @@
     "O arquivo inteiro. As expressões são preenchidas, então funciona como modelo.",
     "El archivo entero. Las expresiones se rellenan, así que funciona como plantilla."
   ],
+  "The word being spoken and highlighted lines.": [
+    "A palavra sendo falada e as linhas destacadas.",
+    "La palabra que se dice y las líneas resaltadas."
+  ],
+  "The XML text, or the object to convert. For object to XML, empty means the whole item.": [
+    "O texto XML, ou o objeto a converter. De objeto para XML, vazio significa o item inteiro.",
+    "El texto XML, o el objeto a convertir. De objeto a XML, vacío significa el elemento entero."
+  ],
   "Time (14:30:00)": [
     "Hora (14:30:00)",
     "Hora (14:30:00)"
   ],
+  "Time after the speech (seconds)": [
+    "Tempo depois da fala (segundos)",
+    "Tiempo después del habla (segundos)"
+  ],
   "Time between two dates": [
     "Tempo entre duas datas",
     "Tiempo entre dos fechas"
+  ],
+  "Time limit (minutes)": [
+    "Tempo máximo (minutos)",
+    "Tiempo máximo (minutos)"
+  ],
+  "Time the speech": [
+    "Marcar o tempo da fala",
+    "Medir el tiempo del habla"
   ],
   "Time zone": [
     "Fuso horário",
@@ -2903,6 +3823,14 @@
     "Dispara um job do Jenkins, com parâmetros se quiser, e pode esperar o resultado.",
     "Lanza un job de Jenkins, con parámetros si quieres, y puede esperar el resultado."
   ],
+  "Trim spaces": [
+    "Aparar espaços",
+    "Recortar espacios"
+  ],
+  "Trim spaces from the result": [
+    "Aparar espaços do resultado",
+    "Recortar espacios del resultado"
+  ],
   "Turn into plain text": [
     "Transformar em texto simples",
     "Convertir en texto plano"
@@ -2915,6 +3843,10 @@
     "Transforma uma lista dentro de um item em itens separados, um por elemento.",
     "Convierte una lista dentro de un elemento en elementos separados, uno por cada entrada."
   ],
+  "Turns a text into spoken audio with a speech service and keeps the WAV file in a volume.": [
+    "Transforma um texto em áudio falado com um serviço de voz e guarda o arquivo WAV num volume.",
+    "Convierte un texto en audio hablado con un servicio de voz y guarda el archivo WAV en un volumen."
+  ],
   "Turns text, JSON or rows into a file that steps like e-mail can attach.": [
     "Transforma texto, JSON ou linhas em um arquivo que etapas como e-mail podem anexar.",
     "Convierte texto, JSON o filas en un archivo que pasos como el correo pueden adjuntar."
@@ -2926,22 +3858,6 @@
   "Type the same value in the webhook's secret field at the git host. Requests that do not prove it are refused.": [
     "Digite o mesmo valor no campo de segredo do webhook no servidor git. Pedidos que não o comprovam são recusados.",
     "Escribe el mismo valor en el campo de secreto del webhook en el servidor git. Las solicitudes que no lo prueban se rechazan."
-  ],
-  "URL decode": [
-    "Decodificar URL",
-    "Decodificar URL"
-  ],
-  "URL encode": [
-    "Codificar URL",
-    "Codificar URL"
-  ],
-  "URL-safe (letters, digits, - and _)": [
-    "Seguro para URL (letras, dígitos, - e _)",
-    "Seguro para URL (letras, dígitos, - y _)"
-  ],
-  "URL-safe without padding": [
-    "Seguro para URL sem preenchimento",
-    "Seguro para URL sin relleno"
   ],
   "Unit": [
     "Unidade",
@@ -2967,9 +3883,33 @@
     "Atualiza a linha com a mesma chave, ou adiciona quando não existir.",
     "Actualiza la fila con la misma clave, o la añade cuando no existe."
   ],
+  "Uppercase": [
+    "Maiúsculas",
+    "Mayúsculas"
+  ],
+  "URL decode": [
+    "Decodificar URL",
+    "Decodificar URL"
+  ],
+  "URL encode": [
+    "Codificar URL",
+    "Codificar URL"
+  ],
+  "URL-safe (letters, digits, - and _)": [
+    "Seguro para URL (letras, dígitos, - e _)",
+    "Seguro para URL (letras, dígitos, - y _)"
+  ],
+  "URL-safe without padding": [
+    "Seguro para URL sem preenchimento",
+    "Seguro para URL sin relleno"
+  ],
   "Use an informal tone. Do not translate product names.": [
     "Use um tom informal. Não traduza nomes de produtos.",
     "Usa un tono informal. No traduzcas nombres de productos."
+  ],
+  "Use TLS": [
+    "Usar TLS",
+    "Usar TLS"
   ],
   "Used for dates written without an offset, for periods (where a day starts) and for the output. Empty: UTC.": [
     "Usado para datas escritas sem fuso, para períodos (onde um dia começa) e para a saída. Vazio: UTC.",
@@ -2983,6 +3923,14 @@
     "Usuário",
     "Usuario"
   ],
+  "Username": [
+    "Usuário",
+    "Usuario"
+  ],
+  "Usually a field of the item.": [
+    "Geralmente um campo do item.",
+    "Normalmente un campo del elemento."
+  ],
   "Valid for (seconds)": [
     "Válido por (segundos)",
     "Válido durante (segundos)"
@@ -2995,6 +3943,10 @@
     "Valores",
     "Valores"
   ],
+  "values and files that are not secret, shared by pods as variables or files": [
+    "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
+    "valores y archivos que no son secretos, usados por los pods como variables o archivos"
+  ],
   "Values go in parameters ($1, $2…), never pasted into the SQL.": [
     "Os valores vão em parâmetros ($1, $2…), nunca colados no SQL.",
     "Los valores van en parámetros ($1, $2…), nunca pegados en el SQL."
@@ -3003,9 +3955,21 @@
     "Os valores vão em parâmetros (?, ?…), nunca colados no SQL.",
     "Los valores van en parámetros (?, ?…), nunca pegados en el SQL."
   ],
+  "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value": [
+    "valores guardados criptografados (senhas, chaves), entregues aos pods como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
+    "valores guardados cifrados (contraseñas, claves), entregados a los pods como variables o archivos; se muestran por clave, nunca por valor"
+  ],
   "Variant": [
     "Variante",
     "Variante"
+  ],
+  "Video path in the volume": [
+    "Caminho do vídeo no volume",
+    "Ruta del vídeo en el volumen"
+  ],
+  "Voice": [
+    "Voz",
+    "Voz"
   ],
   "Volume": [
     "Volume",
@@ -3079,6 +4043,14 @@
     "Semanas começam em",
     "Las semanas empiezan el"
   ],
+  "What is said in the audio, as written.": [
+    "O que é dito no áudio, como está escrito.",
+    "Lo que se dice en el audio, tal como está escrito."
+  ],
+  "What is said in the scene, shown as captions.": [
+    "O que é dito na cena, mostrado como legenda.",
+    "Lo que se dice en la escena, mostrado como subtítulos."
+  ],
   "What it does": [
     "O que faz",
     "Qué hace"
@@ -3090,6 +4062,14 @@
   "What the batch steps returned": [
     "O que as etapas do lote devolveram",
     "Lo que devolvieron los pasos del lote"
+  ],
+  "What the picture shows. Most picture models follow English best.": [
+    "O que a imagem mostra. A maioria dos modelos de imagem entende melhor em inglês.",
+    "Lo que muestra la imagen. La mayoría de los modelos de imagen siguen mejor el inglés."
+  ],
+  "What to do": [
+    "O que fazer",
+    "Qué hacer"
   ],
   "What to do for each item.": [
     "O que fazer com cada item.",
@@ -3103,9 +4083,17 @@
     "Quando uma cópia parar",
     "Cuando una copia se detiene"
   ],
+  "When a Telegram message arrives": [
+    "Ao chegar uma mensagem no Telegram",
+    "Al llegar un mensaje en Telegram"
+  ],
   "When a workflow fails": [
     "Quando um fluxo falhar",
     "Cuando un flujo falla"
+  ],
+  "When an e-mail arrives": [
+    "Quando chegar um e-mail",
+    "Cuando llega un correo"
   ],
   "When called by another workflow": [
     "Ao ser chamado por outro fluxo",
@@ -3139,17 +4127,41 @@
     "Quando o texto tem uma lista, cada elemento vira um item.",
     "Cuando el texto contiene una lista, cada entrada se convierte en un elemento."
   ],
+  "Where an audio given as a path is read from.": [
+    "De onde é lido um áudio dado como caminho.",
+    "De dónde se lee un audio dado como ruta."
+  ],
   "Where the chosen category is written on the item. Empty leaves the item unchanged.": [
     "Onde a categoria escolhida é escrita no item. Vazio deixa o item sem alteração.",
     "Dónde se escribe la categoría elegida en el elemento. Vacío deja el elemento sin cambios."
+  ],
+  "Where the drawings, pictures and sounds are read from and the video is saved.": [
+    "De onde vêm os desenhos, imagens e sons, e onde o vídeo é salvo.",
+    "De dónde se leen los dibujos, imágenes y sonidos, y dónde se guarda el vídeo."
   ],
   "Where the element goes. Empty: the list field's own name, so the list is replaced by one element.": [
     "Para onde vai o elemento. Vazio: o próprio nome do campo da lista, então a lista é trocada por um elemento.",
     "Dónde va la entrada. Vacío: el nombre del propio campo de la lista, así que la lista se reemplaza por una entrada."
   ],
+  "Where the mailbox has two-step sign-in, an app password created for capivaraflow.": [
+    "Onde a caixa tem verificação em duas etapas, uma senha de app criada para o capivaraflow.",
+    "Donde el buzón tiene verificación en dos pasos, una contraseña de aplicación creada para capivaraflow."
+  ],
+  "Where the result goes on the item (dot paths allowed). The other fields stay.": [
+    "Onde o resultado fica no item (caminhos com ponto valem). Os outros campos continuam.",
+    "Dónde va el resultado en el elemento (se admiten rutas con punto). Los demás campos se mantienen."
+  ],
   "Where the values are written. Empty writes them at the top of the item.": [
     "Onde os valores são escritos. Vazio escreve no nível de cima do item.",
     "Dónde se escriben los valores. Vacío los escribe en el nivel superior del elemento."
+  ],
+  "Where the video is saved; pictures and audio given as paths are read from it too.": [
+    "Onde o vídeo é salvo; imagens e áudios dados como caminho também são lidos dele.",
+    "Donde se guarda el vídeo; las imágenes y audios dados como ruta también se leen de él."
+  ],
+  "Which documents; empty means all of them.": [
+    "Quais documentos; vazio significa todos.",
+    "Qué documentos; vacío significa todos."
   ],
   "Whole element HTML": [
     "HTML do elemento inteiro",
@@ -3159,6 +4171,10 @@
     "Só unidades inteiras",
     "Solo unidades enteras"
   ],
+  "Width": [
+    "Largura",
+    "Ancho"
+  ],
   "With all items together, this is read from every item and joined.": [
     "Com todos os itens juntos, isto é lido de cada item e juntado.",
     "Con todos los elementos juntos, esto se lee de cada elemento y se une."
@@ -3166,6 +4182,26 @@
   "With an \"Answer the request\" step": [
     "Com uma etapa \"Responder à requisição\"",
     "Con un paso \"Responder a la solicitud\""
+  ],
+  "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
+    "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
+    "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
+  ],
+  "Without audio, or to make the video longer than the audio.": [
+    "Sem áudio, ou para deixar o vídeo mais longo que o áudio.",
+    "Sin audio, o para que el vídeo dure más que el audio."
+  ],
+  "Without word timings, this text is timed against the audio here.": [
+    "Sem os tempos das palavras, este texto é sincronizado com o áudio aqui.",
+    "Sin los tiempos de las palabras, este texto se sincroniza con el audio aquí."
+  ],
+  "Word timings": [
+    "Tempos das palavras",
+    "Tiempos de las palabras"
+  ],
+  "Words per caption": [
+    "Palavras por legenda",
+    "Palabras por subtítulo"
   ],
   "Workflow": [
     "Fluxo",
@@ -3199,956 +4235,8 @@
     "Você atende clientes de uma padaria. Confira o estoque antes de prometer qualquer coisa.",
     "Atiendes a clientes de una panadería. Revisa el stock antes de prometer nada."
   ],
-  "^#?PasswordAuthentication ": [
-    "^#?PasswordAuthentication ",
-    "^#?PasswordAuthentication "
-  ],
-  "at least": [
-    "pelo menos",
-    "al menos"
-  ],
-  "at most": [
-    "no máximo",
-    "como máximo"
-  ],
-  "automatic (sum_total)": [
-    "automático (sum_total)",
-    "automático (sum_total)"
-  ],
-  "contains": [
-    "contém",
-    "contiene"
-  ],
-  "greater than": [
-    "maior que",
-    "mayor que"
-  ],
-  "html or markdown": [
-    "html ou markdown",
-    "html o markdown"
-  ],
-  "is": [
-    "é",
-    "es"
-  ],
-  "is empty": [
-    "está vazio",
-    "está vacío"
-  ],
-  "is not": [
-    "não é",
-    "no es"
-  ],
-  "is not empty": [
-    "não está vazio",
-    "no está vacío"
-  ],
-  "less than": [
-    "menor que",
-    "menor que"
-  ],
-  "same as A": [
-    "igual a A",
-    "igual que A"
-  ],
-  "same as the field (JSON text: json)": [
-    "igual ao campo (texto JSON: json)",
-    "igual que el campo (texto JSON: json)"
-  ],
-  "same as the field (XML text: xml)": [
-    "igual ao campo (texto XML: xml)",
-    "igual que el campo (texto XML: xml)"
-  ],
-  "same as the list field": [
-    "igual ao campo da lista",
-    "igual que el campo de la lista"
-  ],
-  "ssh-ed25519 AAAA... name": [
-    "ssh-ed25519 AAAA... nome",
-    "ssh-ed25519 AAAA... nombre"
-  ],
-  "starts with": [
-    "começa com",
-    "empieza con"
-  ],
-  "text or data": [
-    "text ou data",
-    "text o data"
-  ],
   "{name} is replaced by that argument. Other arguments go in the query (GET, DELETE) or the JSON body.": [
     "{name} é trocado por esse argumento. Os outros argumentos vão na query (GET, DELETE) ou no corpo JSON.",
     "{name} se reemplaza por ese argumento. Los demás argumentos van en la query (GET, DELETE) o en el cuerpo JSON."
-  ],
-  "When a Telegram message arrives": [
-    "Ao chegar uma mensagem no Telegram",
-    "Al llegar un mensaje en Telegram"
-  ],
-  "Starts the workflow each time someone writes to your Telegram bot.": [
-    "Inicia o fluxo cada vez que alguém escreve para o seu bot do Telegram.",
-    "Inicia el flujo cada vez que alguien escribe a tu bot de Telegram."
-  ],
-  "Only from this chat": [
-    "Só deste chat",
-    "Solo de este chat"
-  ],
-  "any chat": [
-    "qualquer chat",
-    "cualquier chat"
-  ],
-  "A chat ID; empty accepts every chat that writes to the bot.": [
-    "Um ID de chat; vazio aceita qualquer chat que escreva para o bot.",
-    "Un ID de chat; vacío acepta cualquier chat que escriba al bot."
-  ],
-  "Give the rows as": [
-    "Entregar as linhas como",
-    "Entregar las filas como"
-  ],
-  "One item per row": [
-    "Um item por linha",
-    "Un elemento por fila"
-  ],
-  "One item with the list": [
-    "Um item com a lista",
-    "Un elemento con la lista"
-  ],
-  "With one item per row, the steps after this one do not run when no row is found. The list always gives one item, also when it is empty.": [
-    "Com um item por linha, as etapas seguintes não rodam quando nenhuma linha é encontrada. A lista sempre entrega um item, mesmo vazia.",
-    "Con un elemento por fila, los pasos siguientes no se ejecutan cuando no se encuentra ninguna fila. La lista siempre entrega un elemento, aunque esté vacía."
-  ],
-  "Reads the latest messages of a mailbox, one item per message.": [
-    "Lê as últimas mensagens de uma caixa de e-mail, um item por mensagem.",
-    "Lee los últimos mensajes de un buzón, un elemento por mensaje."
-  ],
-  "Read e-mails": [
-    "Ler e-mails",
-    "Leer correos"
-  ],
-  "Messages read by this step stop counting as unread in the mailbox.": [
-    "As mensagens lidas por esta etapa deixam de contar como não lidas na caixa.",
-    "Los mensajes leídos por este paso dejan de contar como no leídos en el buzón."
-  ],
-  "Mark as read": [
-    "Marcar como lida",
-    "Marcar como leído"
-  ],
-  "Only unread": [
-    "Só não lidas",
-    "Solo no leídos"
-  ],
-  "Checks a mailbox every few minutes and starts the workflow with the messages that arrived since the last check.": [
-    "Confere uma caixa de e-mail a cada poucos minutos e inicia o fluxo com as mensagens que chegaram desde a última conferência.",
-    "Revisa un buzón cada pocos minutos e inicia el flujo con los mensajes que llegaron desde la última revisión."
-  ],
-  "When an e-mail arrives": [
-    "Quando chegar um e-mail",
-    "Cuando llega un correo"
-  ],
-  "Most messages per run": [
-    "Máximo de mensagens por execução",
-    "Máximo de mensajes por ejecución"
-  ],
-  "Mailbox (IMAP)": [
-    "Caixa de e-mail (IMAP)",
-    "Buzón (IMAP)"
-  ],
-  "Where the mailbox has two-step sign-in, an app password created for capivaraflow.": [
-    "Onde a caixa tem verificação em duas etapas, uma senha de app criada para o capivaraflow.",
-    "Donde el buzón tiene verificación en dos pasos, una contraseña de aplicación creada para capivaraflow."
-  ],
-  "Host": [
-    "Servidor",
-    "Servidor"
-  ],
-  "Username": [
-    "Usuário",
-    "Usuario"
-  ],
-  "Password": [
-    "Senha",
-    "Contraseña"
-  ],
-  "Security": [
-    "Segurança",
-    "Seguridad"
-  ],
-  "Skip TLS verification": [
-    "Não verificar o certificado TLS",
-    "No verificar el certificado TLS"
-  ],
-  "Reads or changes a value on your Redis server: keys, counters, lists, hashes and messages to channels.": [
-    "Lê ou altera um valor no seu servidor Redis: chaves, contadores, listas, hashes e mensagens para canais.",
-    "Lee o cambia un valor en tu servidor Redis: claves, contadores, listas, hashes y mensajes a canales."
-  ],
-  "Redis: read or write": [
-    "Redis: ler ou gravar",
-    "Redis: leer o escribir"
-  ],
-  "Add": [
-    "Somar",
-    "Sumar"
-  ],
-  "The command and its arguments as a list.": [
-    "O comando e seus argumentos em uma lista.",
-    "El comando y sus argumentos en una lista."
-  ],
-  "Channel": [
-    "Canal",
-    "Canal"
-  ],
-  "An object of field and value.": [
-    "Um objeto de campo e valor.",
-    "Un objeto de campo y valor."
-  ],
-  "For Delete keys, several may be given separated by spaces.": [
-    "Em Apagar chaves, várias podem ser informadas separadas por espaços.",
-    "En Borrar claves, se pueden indicar varias separadas por espacios."
-  ],
-  "Key": [
-    "Chave",
-    "Clave"
-  ],
-  "A simple lock: the step tells whether it saved.": [
-    "Uma trava simples: a etapa informa se gravou.",
-    "Un bloqueo simple: el paso indica si guardó."
-  ],
-  "Only if the key does not exist": [
-    "Só se a chave não existir",
-    "Solo si la clave no existe"
-  ],
-  "Do": [
-    "Fazer",
-    "Hacer"
-  ],
-  "Another command": [
-    "Outro comando",
-    "Otro comando"
-  ],
-  "Delete keys": [
-    "Apagar chaves",
-    "Borrar claves"
-  ],
-  "Check that a key exists": [
-    "Conferir se uma chave existe",
-    "Comprobar si una clave existe"
-  ],
-  "Set when a key ends": [
-    "Definir quando uma chave expira",
-    "Definir cuándo caduca una clave"
-  ],
-  "Read a value": [
-    "Ler um valor",
-    "Leer un valor"
-  ],
-  "Read a hash": [
-    "Ler um hash",
-    "Leer un hash"
-  ],
-  "Save fields of a hash": [
-    "Gravar campos de um hash",
-    "Guardar campos de un hash"
-  ],
-  "Add to a counter": [
-    "Somar a um contador",
-    "Sumar a un contador"
-  ],
-  "Find keys": [
-    "Buscar chaves",
-    "Buscar claves"
-  ],
-  "Read a list": [
-    "Ler uma lista",
-    "Leer una lista"
-  ],
-  "Take from a list": [
-    "Tirar de uma lista",
-    "Sacar de una lista"
-  ],
-  "Send to a channel": [
-    "Enviar para um canal",
-    "Enviar a un canal"
-  ],
-  "Add to a list": [
-    "Adicionar a uma lista",
-    "Añadir a una lista"
-  ],
-  "Save a value": [
-    "Gravar um valor",
-    "Guardar un valor"
-  ],
-  "Keys like": [
-    "Chaves parecidas com",
-    "Claves parecidas a"
-  ],
-  "Empty or 0 keeps the value until it is deleted.": [
-    "Vazio ou 0 mantém o valor até ser apagado.",
-    "Vacío o 0 mantiene el valor hasta que se borre."
-  ],
-  "Ends after (seconds)": [
-    "Expira depois de (segundos)",
-    "Caduca después de (segundos)"
-  ],
-  "At": [
-    "Em",
-    "En"
-  ],
-  "The end": [
-    "O fim",
-    "El final"
-  ],
-  "The start": [
-    "O início",
-    "El inicio"
-  ],
-  "Text; an object or list is saved as JSON.": [
-    "Texto; um objeto ou lista é gravado como JSON.",
-    "Texto; un objeto o lista se guarda como JSON."
-  ],
-  "Database number": [
-    "Número do banco",
-    "Número de la base"
-  ],
-  "Use TLS": [
-    "Usar TLS",
-    "Usar TLS"
-  ],
-  "Finds, adds, changes or deletes documents of a collection on your MongoDB server.": [
-    "Busca, adiciona, altera ou apaga documentos de uma coleção no seu servidor MongoDB.",
-    "Busca, añade, cambia o borra documentos de una colección en tu servidor MongoDB."
-  ],
-  "MongoDB: read or write": [
-    "MongoDB: ler ou gravar",
-    "MongoDB: leer o escribir"
-  ],
-  "Collection": [
-    "Coleção",
-    "Colección"
-  ],
-  "One object or a list of objects.": [
-    "Um objeto ou uma lista de objetos.",
-    "Un objeto o una lista de objetos."
-  ],
-  "Documents": [
-    "Documentos",
-    "Documentos"
-  ],
-  "Which documents; empty means all of them.": [
-    "Quais documentos; vazio significa todos.",
-    "Qué documentos; vacío significa todos."
-  ],
-  "Off changes or deletes only the first one.": [
-    "Desligado altera ou apaga só o primeiro.",
-    "Apagado cambia o borra solo el primero."
-  ],
-  "Every document that matches": [
-    "Todos os documentos que combinam",
-    "Todos los documentos que coinciden"
-  ],
-  "Run a pipeline": [
-    "Rodar um pipeline",
-    "Ejecutar un pipeline"
-  ],
-  "Count documents": [
-    "Contar documentos",
-    "Contar documentos"
-  ],
-  "Delete documents": [
-    "Apagar documentos",
-    "Borrar documentos"
-  ],
-  "Find documents": [
-    "Buscar documentos",
-    "Buscar documentos"
-  ],
-  "Add documents": [
-    "Adicionar documentos",
-    "Añadir documentos"
-  ],
-  "Change documents": [
-    "Alterar documentos",
-    "Cambiar documentos"
-  ],
-  "Pipeline": [
-    "Pipeline",
-    "Pipeline"
-  ],
-  "An object of fields to set, or MongoDB update operators.": [
-    "Um objeto com os campos a definir, ou operadores de atualização do MongoDB.",
-    "Un objeto con los campos a definir, u operadores de actualización de MongoDB."
-  ],
-  "Change": [
-    "Alteração",
-    "Cambio"
-  ],
-  "Add it when nothing matches": [
-    "Adicionar quando nada combinar",
-    "Añadirlo cuando nada coincida"
-  ],
-  "Connection address": [
-    "Endereço de conexão",
-    "Dirección de conexión"
-  ],
-  "The address the database gives for applications, with the user and password in it.": [
-    "O endereço que o banco fornece para aplicações, com usuário e senha nele.",
-    "La dirección que la base da para aplicaciones, con el usuario y la contraseña."
-  ],
-  "Database": [
-    "Banco de dados",
-    "Base de datos"
-  ],
-  "1 is normal.": [
-    "1 é o normal.",
-    "1 es lo normal."
-  ],
-  "A list of scenes per item (a video per item)": [
-    "Uma lista de cenas por item (um vídeo por item)",
-    "Una lista de escenas por elemento (un vídeo por elemento)"
-  ],
-  "A list of {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" are the word timings from Time the speech.": [
-    "Uma lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" são os tempos das palavras de Marcar o tempo da fala.",
-    "Una lista de {\"image\",\"audio\",\"caption\",\"duration\",\"overlays\",\"words\"}; \"words\" son los tiempos de las palabras de Medir el tiempo del habla."
-  ],
-  "A list of {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.": [
-    "Uma lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}.",
-    "Una lista de {\"lines\":[...],\"position\":\"top|center|bottom\",\"style\":\"box|plain\",\"size\":\"small|medium|large\",\"reveal\":true,\"highlightLast\":true}."
-  ],
-  "A picture from Create a picture, a path in the volume, or empty for a plain background.": [
-    "Uma imagem de Criar imagem, um caminho no volume, ou vazio para um fundo liso.",
-    "Una imagen de Crear imagen, una ruta en el volumen, o vacío para un fondo liso."
-  ],
-  "A short audio file in the volume.": [
-    "Um arquivo de áudio curto no volume.",
-    "Un archivo de audio corto en el volumen."
-  ],
-  "Added before every description, so a series of pictures keeps one look.": [
-    "Vai antes de toda descrição, para uma série de imagens manter o mesmo visual.",
-    "Se añade antes de cada descripción, para que una serie de imágenes mantenga el mismo estilo."
-  ],
-  "An audio file in the volume, looped under the voice.": [
-    "Um arquivo de áudio no volume, repetido por baixo da voz.",
-    "Un archivo de audio en el volumen, repetido bajo la voz."
-  ],
-  "Audio": [
-    "Áudio",
-    "Audio"
-  ],
-  "Audio from Text to speech or a path in the volume; the scene lasts as long as it.": [
-    "Áudio de Texto para voz ou um caminho no volume; a cena dura o mesmo que ele.",
-    "Audio de Texto a voz o una ruta en el volumen; la escena dura lo mismo que él."
-  ],
-  "Background colour": [
-    "Cor de fundo",
-    "Color de fondo"
-  ],
-  "Background music": [
-    "Música de fundo",
-    "Música de fondo"
-  ],
-  "Captions text": [
-    "Texto da legenda",
-    "Texto de los subtítulos"
-  ],
-  "Create a picture": [
-    "Criar imagem",
-    "Crear imagen"
-  ],
-  "Creates a picture from a description with one of the workspace's AI providers and keeps it in a volume.": [
-    "Cria uma imagem a partir de uma descrição com um dos provedores de IA do workspace e a guarda num volume.",
-    "Crea una imagen a partir de una descripción con uno de los proveedores de IA del espacio de trabajo y la guarda en un volumen."
-  ],
-  "Each input item is a scene (one video)": [
-    "Cada item de entrada é uma cena (um vídeo)",
-    "Cada elemento de entrada es una escena (un vídeo)"
-  ],
-  "ElevenLabs": [
-    "ElevenLabs",
-    "ElevenLabs"
-  ],
-  "Empty names it after the execution and the item.": [
-    "Vazio dá o nome da execução e do item.",
-    "Vacío lo nombra según la ejecución y el elemento."
-  ],
-  "Empty names it after the execution.": [
-    "Vazio dá o nome da execução.",
-    "Vacío lo nombra según la ejecución."
-  ],
-  "Empty uses black-forest-labs/flux.2-klein-4b on NVIDIA and gpt-image-1 on OpenAI.": [
-    "Vazio usa black-forest-labs/flux.2-klein-4b na NVIDIA e gpt-image-1 na OpenAI.",
-    "Vacío usa black-forest-labs/flux.2-klein-4b en NVIDIA y gpt-image-1 en OpenAI."
-  ],
-  "Empty uses the model's default.": [
-    "Vazio usa o padrão do modelo.",
-    "Vacío usa el valor por defecto del modelo."
-  ],
-  "Empty uses the service's default.": [
-    "Vazio usa o padrão do serviço.",
-    "Vacío usa el valor por defecto del servicio."
-  ],
-  "Extra fields the service accepts, sent as they are (numbers and true/false are converted).": [
-    "Campos extras que o serviço aceita, enviados como estão (números e true/false são convertidos).",
-    "Campos extra que acepta el servicio, enviados tal cual (números y true/false se convierten)."
-  ],
-  "File path in the volume": [
-    "Caminho do arquivo no volume",
-    "Ruta del archivo en el volumen"
-  ],
-  "Fixed text at the top": [
-    "Texto fixo no topo",
-    "Texto fijo arriba"
-  ],
-  "For a scene without audio.": [
-    "Para uma cena sem áudio.",
-    "Para una escena sin audio."
-  ],
-  "Frames per second": [
-    "Quadros por segundo",
-    "Fotogramas por segundo"
-  ],
-  "From 0 to 1.": [
-    "De 0 a 1.",
-    "De 0 a 1."
-  ],
-  "Height": [
-    "Altura",
-    "Alto"
-  ],
-  "Highlight colour": [
-    "Cor de destaque",
-    "Color de resaltado"
-  ],
-  "Landscape 1920×1080": [
-    "Horizontal 1920×1080",
-    "Horizontal 1920×1080"
-  ],
-  "Make a video": [
-    "Montar vídeo",
-    "Montar vídeo"
-  ],
-  "Memory (MB)": [
-    "Memória (MB)",
-    "Memoria (MB)"
-  ],
-  "More options": [
-    "Mais opções",
-    "Más opciones"
-  ],
-  "Music volume": [
-    "Volume da música",
-    "Volumen de la música"
-  ],
-  "Pause after each scene (seconds)": [
-    "Pausa depois de cada cena (segundos)",
-    "Pausa después de cada escena (segundos)"
-  ],
-  "Picture": [
-    "Imagem",
-    "Imagen"
-  ],
-  "Portrait 1080×1920": [
-    "Vertical 1080×1920",
-    "Vertical 1080×1920"
-  ],
-  "Puts pictures, spoken audio, captions and texts together into an MP4 video kept in a volume.": [
-    "Junta imagens, áudio falado, legendas e textos num vídeo MP4 guardado num volume.",
-    "Une imágenes, audio hablado, subtítulos y textos en un vídeo MP4 guardado en un volumen."
-  ],
-  "Scene length (seconds)": [
-    "Duração da cena (segundos)",
-    "Duración de la escena (segundos)"
-  ],
-  "Scenes": [
-    "Cenas",
-    "Escenas"
-  ],
-  "Scenes from": [
-    "Cenas a partir de",
-    "Escenas a partir de"
-  ],
-  "Seed": [
-    "Semente",
-    "Semilla"
-  ],
-  "Service address": [
-    "Endereço do serviço",
-    "Dirección del servicio"
-  ],
-  "Show captions": [
-    "Mostrar legendas",
-    "Mostrar subtítulos"
-  ],
-  "Slow zoom on pictures": [
-    "Zoom lento nas imagens",
-    "Zoom lento en las imágenes"
-  ],
-  "Sound between scenes": [
-    "Som entre as cenas",
-    "Sonido entre escenas"
-  ],
-  "Speech API (/audio/speech)": [
-    "API de voz (/audio/speech)",
-    "API de voz (/audio/speech)"
-  ],
-  "Speech service": [
-    "Serviço de voz",
-    "Servicio de voz"
-  ],
-  "Speed": [
-    "Velocidade",
-    "Velocidad"
-  ],
-  "Square 1080×1080": [
-    "Quadrado 1080×1080",
-    "Cuadrado 1080×1080"
-  ],
-  "Steps": [
-    "Passos",
-    "Pasos"
-  ],
-  "Text to speech": [
-    "Texto para voz",
-    "Texto a voz"
-  ],
-  "Texts on screen": [
-    "Textos na tela",
-    "Textos en pantalla"
-  ],
-  "The /audio/speech form is spoken by many services, including ones you run yourself as an application.": [
-    "O formato /audio/speech é aceito por muitos serviços, inclusive os que você roda como aplicação.",
-    "El formato /audio/speech lo aceptan muchos servicios, incluidos los que ejecutas tú mismo como aplicación."
-  ],
-  "The same seed and description give a similar picture. 0 picks one at random; some models (such as NVIDIA's hosted FLUX.2 klein) take none, so leave it at 0 for them.": [
-    "A mesma semente e descrição dão uma imagem parecida. 0 sorteia uma; alguns modelos (como o FLUX.2 klein hospedado pela NVIDIA) não aceitam semente, então deixe 0 neles.",
-    "La misma semilla y descripción dan una imagen parecida. 0 elige una al azar; algunos modelos (como el FLUX.2 klein alojado por NVIDIA) no aceptan semilla, así que déjala en 0 para ellos."
-  ],
-  "The word being spoken and highlighted lines.": [
-    "A palavra sendo falada e as linhas destacadas.",
-    "La palabra que se dice y las líneas resaltadas."
-  ],
-  "Time limit (minutes)": [
-    "Tempo máximo (minutos)",
-    "Tiempo máximo (minutos)"
-  ],
-  "Turns a text into spoken audio with a speech service and keeps the WAV file in a volume.": [
-    "Transforma um texto em áudio falado com um serviço de voz e guarda o arquivo WAV num volume.",
-    "Convierte un texto en audio hablado con un servicio de voz y guarda el archivo WAV en un volumen."
-  ],
-  "Video path in the volume": [
-    "Caminho do vídeo no volume",
-    "Ruta del vídeo en el volumen"
-  ],
-  "Voice": [
-    "Voz",
-    "Voz"
-  ],
-  "What is said in the scene, shown as captions.": [
-    "O que é dito na cena, mostrado como legenda.",
-    "Lo que se dice en la escena, mostrado como subtítulos."
-  ],
-  "What the picture shows. Most picture models follow English best.": [
-    "O que a imagem mostra. A maioria dos modelos de imagem entende melhor em inglês.",
-    "Lo que muestra la imagen. La mayoría de los modelos de imagen siguen mejor el inglés."
-  ],
-  "Where the video is saved; pictures and audio given as paths are read from it too.": [
-    "Onde o vídeo é salvo; imagens e áudios dados como caminho também são lidos dele.",
-    "Donde se guarda el vídeo; las imágenes y audios dados como ruta también se leen de él."
-  ],
-  "Width": [
-    "Largura",
-    "Ancho"
-  ],
-  "Words per caption": [
-    "Palavras por legenda",
-    "Palabras por subtítulo"
-  ],
-  "Address up to /v1. The name of one of the workspace's applications works as the host. Empty uses the hosted service (api.openai.com or api.elevenlabs.io).": [
-    "Endereço até /v1. O nome de uma aplicação do workspace serve como host. Vazio usa o serviço hospedado (api.openai.com ou api.elevenlabs.io).",
-    "Dirección hasta /v1. El nombre de una aplicación del espacio de trabajo sirve como host. Vacío usa el servicio alojado (api.openai.com o api.elevenlabs.io)."
-  ],
-  "The keys of the object, e.g. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. For a list of objects, the shape of each one.": [
-    "As chaves do objeto, ex.: {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. Numa lista de objetos, o formato de cada um.",
-    "Las claves del objeto, p. ej. {\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}. En una lista de objetos, la forma de cada uno."
-  ],
-  "Shape (JSON Schema)": [
-    "Formato (JSON Schema)",
-    "Forma (JSON Schema)"
-  ],
-  "Object": [
-    "Objeto",
-    "Objeto"
-  ],
-  "List of objects": [
-    "Lista de objetos",
-    "Lista de objetos"
-  ],
-  "Change every row when there is no condition": [
-    "Alterar todas as linhas quando não houver condição",
-    "Cambiar todas las filas cuando no haya condición"
-  ],
-  "Says on purpose that a step without conditions changes the whole table.": [
-    "Diz de propósito que um passo sem condições altera a tabela inteira.",
-    "Indica a propósito que un paso sin condiciones cambia toda la tabla."
-  ],
-  "Empty uses the provider default. Several, separated by commas, are tried in order while one is busy.": [
-    "Vazio usa o padrão do provedor. Vários, separados por vírgula, são tentados em ordem enquanto um estiver ocupado.",
-    "Vacío usa el predeterminado del proveedor. Varios, separados por comas, se prueban en orden mientras uno esté ocupado."
-  ],
-  "Finds when each word of a text is spoken in its audio, for captions and lip sync.": [
-    "Descobre quando cada palavra de um texto é dita no áudio, para legendas e sincronia labial.",
-    "Encuentra cuándo se dice cada palabra de un texto en su audio, para subtítulos y sincronía labial."
-  ],
-  "Time the speech": [
-    "Marcar o tempo da fala",
-    "Medir el tiempo del habla"
-  ],
-  "A WAV file from Text to speech or a path in the volume.": [
-    "Um arquivo WAV de Texto para voz ou um caminho no volume.",
-    "Un archivo WAV de Texto a voz o una ruta en el volumen."
-  ],
-  "How syllables and numbers are read.": [
-    "Como as sílabas e os números são lidos.",
-    "Cómo se leen las sílabas y los números."
-  ],
-  "English": [
-    "Inglês",
-    "Inglés"
-  ],
-  "Spanish": [
-    "Espanhol",
-    "Español"
-  ],
-  "Portuguese": [
-    "Português",
-    "Portugués"
-  ],
-  "What is said in the audio, as written.": [
-    "O que é dito no áudio, como está escrito.",
-    "Lo que se dice en el audio, tal como está escrito."
-  ],
-  "Where an audio given as a path is read from.": [
-    "De onde é lido um áudio dado como caminho.",
-    "De dónde se lee un audio dado como ruta."
-  ],
-  "From Time the speech: times the captions to the voice. Empty estimates them from the words' lengths.": [
-    "De Marcar o tempo da fala: sincroniza as legendas com a voz. Vazio as estima pelo tamanho das palavras.",
-    "De Medir el tiempo del habla: sincroniza los subtítulos con la voz. Vacío los estima por la longitud de las palabras."
-  ],
-  "Word timings": [
-    "Tempos das palavras",
-    "Tiempos de las palabras"
-  ],
-  "Spoken language": [
-    "Idioma falado",
-    "Idioma hablado"
-  ],
-  "Draws flat 2D characters that talk, move and change poses over backgrounds, timed by the speech, into an MP4 video kept in a volume.": [
-    "Desenha personagens 2D que falam, se movem e mudam de pose sobre cenários, no tempo da fala, num vídeo MP4 guardado num volume.",
-    "Dibuja personajes 2D que hablan, se mueven y cambian de pose sobre fondos, al ritmo del habla, en un vídeo MP4 guardado en un volumen."
-  ],
-  "Animate characters": [
-    "Animar personagens",
-    "Animar personajes"
-  ],
-  "The spoken audio (a WAV from Text to speech or a path in the volume); the video lasts as long as it plus the tail.": [
-    "O áudio falado (um WAV de Texto para voz ou um caminho no volume); o vídeo dura o mesmo que ele mais o final.",
-    "El audio hablado (un WAV de Texto a voz o una ruta en el volumen); el vídeo dura lo mismo que él más el final."
-  ],
-  "Captions in capitals": [
-    "Legendas em maiúsculas",
-    "Subtítulos en mayúsculas"
-  ],
-  "Names to drawing files in the volume, e.g. {\"host\":\"characters/host.yaml\"}. The drawing format is in docs/animation.md.": [
-    "Nomes para arquivos de desenho no volume, por exemplo {\"host\":\"characters/host.yaml\"}. O formato do desenho está em docs/animation.md.",
-    "Nombres a archivos de dibujo en el volumen, por ejemplo {\"host\":\"characters/host.yaml\"}. El formato del dibujo está en docs/animation.md."
-  ],
-  "Without audio, or to make the video longer than the audio.": [
-    "Sem áudio, ou para deixar o vídeo mais longo que o áudio.",
-    "Sin audio, o para que el vídeo dure más que el audio."
-  ],
-  "Length (seconds)": [
-    "Duração (segundos)",
-    "Duración (segundos)"
-  ],
-  "How words turn into mouth shapes.": [
-    "Como as palavras viram formas da boca.",
-    "Cómo las palabras se vuelven formas de la boca."
-  ],
-  "What to do": [
-    "O que fazer",
-    "Qué hacer"
-  ],
-  "List what each character can do": [
-    "Listar o que cada personagem sabe fazer",
-    "Listar lo que cada personaje puede hacer"
-  ],
-  "Make the video": [
-    "Fazer o vídeo",
-    "Hacer el vídeo"
-  ],
-  "A list of {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; times are seconds or {\"word\": n}.": [
-    "Uma lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; os tempos são segundos ou {\"word\": n}.",
-    "Una lista de {\"at\",\"background\",\"actors\",\"shots\",\"beats\",\"props\",\"texts\"}; los tiempos son segundos o {\"word\": n}."
-  ],
-  "A list of {\"at\",\"file\",\"volume\"}: short audio files in the volume played at a time.": [
-    "Uma lista de {\"at\",\"file\",\"volume\"}: áudios curtos do volume tocados num momento.",
-    "Una lista de {\"at\",\"file\",\"volume\"}: audios cortos del volumen que suenan en un momento."
-  ],
-  "Sound effects": [
-    "Efeitos sonoros",
-    "Efectos de sonido"
-  ],
-  "Time after the speech (seconds)": [
-    "Tempo depois da fala (segundos)",
-    "Tiempo después del habla (segundos)"
-  ],
-  "Without word timings, this text is timed against the audio here.": [
-    "Sem os tempos das palavras, este texto é sincronizado com o áudio aqui.",
-    "Sin los tiempos de las palabras, este texto se sincroniza con el audio aquí."
-  ],
-  "Spoken text": [
-    "Texto falado",
-    "Texto hablado"
-  ],
-  "Where the drawings, pictures and sounds are read from and the video is saved.": [
-    "De onde vêm os desenhos, imagens e sons, e onde o vídeo é salvo.",
-    "De dónde se leen los dibujos, imágenes y sonidos, y dónde se guarda el vídeo."
-  ],
-  "From Time the speech: {\"words\":[...],\"duration\"} or the list of {\"text\",\"start\",\"end\"}. They time captions, lip sync and {\"word\": n}.": [
-    "De Marcar o tempo da fala: {\"words\":[...],\"duration\"} ou a lista de {\"text\",\"start\",\"end\"}. Marcam o tempo das legendas, da boca e de {\"word\": n}.",
-    "De Medir el tiempo del habla: {\"words\":[...],\"duration\"} o la lista de {\"text\",\"start\",\"end\"}. Marcan el tiempo de los subtítulos, la boca y {\"word\": n}."
-  ],
-  "How many frames are drawn at once; empty uses every processor (at most 8).": [
-    "Quantos quadros são desenhados ao mesmo tempo; vazio usa todos os processadores (no máximo 8).",
-    "Cuántos cuadros se dibujan a la vez; vacío usa todos los procesadores (como máximo 8)."
-  ],
-  "Drawing threads": [
-    "Linhas de desenho",
-    "Hilos de dibujo"
-  ],
-  "Caption size": [
-    "Tamanho das legendas",
-    "Tamaño de los subtítulos"
-  ],
-  "Large": [
-    "Grande",
-    "Grande"
-  ],
-  "An expression": [
-    "Uma expressão",
-    "Una expresión"
-  ],
-  "Case sensitive": [
-    "Diferenciar maiúsculas",
-    "Distinguir mayúsculas"
-  ],
-  "Change text": [
-    "Alterar texto",
-    "Cambiar texto"
-  ],
-  "Check": [
-    "Verificar",
-    "Verificar"
-  ],
-  "Compare a value": [
-    "Comparar um valor",
-    "Comparar un valor"
-  ],
-  "Compare to": [
-    "Comparar com",
-    "Comparar con"
-  ],
-  "Contains": [
-    "Contém",
-    "Contiene"
-  ],
-  "Does not contain": [
-    "Não contém",
-    "No contiene"
-  ],
-  "Ends with": [
-    "Termina com",
-    "Termina con"
-  ],
-  "Is empty": [
-    "Está vazio",
-    "Está vacío"
-  ],
-  "Is equal to": [
-    "É igual a",
-    "Es igual a"
-  ],
-  "Is greater than": [
-    "É maior que",
-    "Es mayor que"
-  ],
-  "Is less than": [
-    "É menor que",
-    "Es menor que"
-  ],
-  "Is not empty": [
-    "Não está vazio",
-    "No está vacío"
-  ],
-  "Is not equal to": [
-    "Não é igual a",
-    "No es igual a"
-  ],
-  "Lowercase": [
-    "Minúsculas",
-    "Minúsculas"
-  ],
-  "Operator": [
-    "Operador",
-    "Operador"
-  ],
-  "Remove text at the end": [
-    "Remover texto do fim",
-    "Quitar texto del final"
-  ],
-  "Remove text at the start": [
-    "Remover texto do início",
-    "Quitar texto del inicio"
-  ],
-  "Removes a prefix or a suffix, replaces, trims or changes the case of a text, and puts the result in a field.": [
-    "Remove um prefixo ou sufixo, substitui, apara ou muda maiúsculas e minúsculas de um texto e coloca o resultado num campo.",
-    "Quita un prefijo o un sufijo, reemplaza, recorta o cambia mayúsculas y minúsculas de un texto y pone el resultado en un campo."
-  ],
-  "Replace text": [
-    "Substituir texto",
-    "Reemplazar texto"
-  ],
-  "Starts with": [
-    "Começa com",
-    "Empieza con"
-  ],
-  "Text to remove or replace": [
-    "Texto a remover ou substituir",
-    "Texto a quitar o reemplazar"
-  ],
-  "Trim spaces": [
-    "Aparar espaços",
-    "Recortar espacios"
-  ],
-  "Trim spaces from the result": [
-    "Aparar espaços do resultado",
-    "Recortar espacios del resultado"
-  ],
-  "Uppercase": [
-    "Maiúsculas",
-    "Mayúsculas"
-  ],
-  "Usually a field of the item.": [
-    "Geralmente um campo do item.",
-    "Normalmente un campo del elemento."
-  ],
-  "Where the result goes on the item (dot paths allowed). The other fields stay.": [
-    "Onde o resultado fica no item (caminhos com ponto valem). Os outros campos continuam.",
-    "Dónde va el resultado en el elemento (se admiten rutas con punto). Los demás campos se mantienen."
-  ],
-  "Once for the whole step": [
-    "Uma vez para o passo inteiro",
-    "Una vez para todo el paso"
-  ],
-  "Off: the operation runs once per input item (8 items, 8 starts). On: it runs once, with the first item's values, and gives one item.": [
-    "Desligado: a operação roda uma vez por item de entrada (8 itens, 8 inícios). Ligado: roda uma vez, com os valores do primeiro item, e gera um item.",
-    "Apagado: la operación se ejecuta una vez por elemento de entrada (8 elementos, 8 inicios). Encendido: se ejecuta una vez, con los valores del primer elemento, y da un elemento."
   ]
 }

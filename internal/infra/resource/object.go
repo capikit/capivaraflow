@@ -56,6 +56,9 @@ type Meta struct {
 	// ManagedBy is the workflow node that declares the object; changing it
 	// anywhere else is refused (see Managed).
 	ManagedBy *Managed `json:"managedBy,omitempty"`
+	// ReleasedFrom is the workflow that declared it and let it go: it has
+	// had no owner since (see infra's Orphans).
+	ReleasedFrom string `json:"releasedFrom,omitempty"`
 	// Version counts the changes of a secret's or config's data.
 	Version int `json:"version,omitempty"`
 }
