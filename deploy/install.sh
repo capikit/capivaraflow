@@ -6,12 +6,12 @@
 #   curl -fsSL .../install.sh | sudo sh                    # for every user of the machine
 #   curl -fsSL .../install.sh | sudo sh -s -- --server     # a server: binary + systemd service
 #   curl -fsSL .../install.sh | sudo sh -s -- --server --address 0.0.0.0 --port 8000
-#   ./install.sh --binary dist/capivaraflow                     # a local build
+#   ./install.sh --binary dist/capi                     # a local build
 #   curl -fsSL .../install.sh | sh -s -- --uninstall
 #
 # Where it goes, always in one folder:
-#   as root:     /opt/capivaraflow/bin/capivaraflow, linked from /usr/local/bin/capi
-#   as a user:   ~/.capivaraflow/bin/capivaraflow, linked from ~/.local/bin/capi
+#   as root:     /opt/capivaraflow/bin/capi, linked from /usr/local/bin/capi
+#   as a user:   ~/.capivaraflow/bin/capi, linked from ~/.local/bin/capi
 #
 # Only the binary: capi are enough to manage servers.
 # --server then runs "capi server service install", which keeps everything else in
@@ -84,7 +84,7 @@ download_release() {
 	aarch64 | arm64) arch=arm64 ;;
 	*) die "there is no capivaraflow release for $(uname -m); build it from source and pass --binary." ;;
 	esac
-	asset="capivaraflow_linux_$arch"
+	asset="capi_linux_$arch"
 	if [ "$VERSION" = latest ]; then
 		base="$DOWNLOAD_URL/$REPO/releases/latest/download"
 	else
@@ -113,7 +113,7 @@ place() {
 install_binary() {
 	"$BINARY" version >/dev/null 2>&1 || die "$BINARY does not run on this machine (wrong architecture?)."
 	new="$("$BINARY" version 2>/dev/null | head -n1)"
-	dst="$PREFIX/bin/capivaraflow"
+	dst="$PREFIX/bin/capi"
 	mkdir -p "$PREFIX/bin"
 	if [ -f "$dst" ] && cmp -s "$BINARY" "$dst"; then
 		say "capivaraflow $new is already installed at $dst"
@@ -131,6 +131,8 @@ install_binary() {
 	else
 		warn "$LINK is another file; left it alone (capivaraflow is at $dst)"
 	fi
+	# The binary was called capivaraflow before 0.1.50.
+	rm -f "$PREFIX/bin/capivaraflow"
 	# Earlier installers put /opt/capivaraflow/bin on the PATH this way.
 	if [ "$(id -u)" -eq 0 ] && [ -f /etc/profile.d/capivaraflow.sh ]; then rm -f /etc/profile.d/capivaraflow.sh; fi
 	case ":$PATH:" in
@@ -183,7 +185,7 @@ main() {
 	# unless a version is asked for. Under "curl | sh" there is no script file.
 	if [ -z "$BINARY" ] && [ "$VERSION" = latest ] && [ -f "$0" ]; then
 		here="$(cd "$(dirname "$0")" && pwd)"
-		for c in "$here/capivaraflow" "$here/../dist/capivaraflow"; do
+		for c in "$here/capi" "$here/../dist/capi"; do
 			if [ -f "$c" ]; then BINARY="$c"; break; fi
 		done
 	fi
@@ -205,7 +207,7 @@ main() {
 		return
 	fi
 	# shellcheck disable=SC2086 # the options are words on purpose
-	"$PREFIX/bin/capivaraflow" server service install $SERVICE_ARGS
+	"$PREFIX/bin/capi" server service install $SERVICE_ARGS
 }
 
 main "$@"

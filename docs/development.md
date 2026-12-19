@@ -14,9 +14,9 @@
 ## First run
 
 ```bash
-make build                                   # frontend + dist/capivaraflow
-./dist/capivaraflow server keygen > /tmp/dev.key         # a development master key
-./dist/capivaraflow server start --data-dir data --master-key-file /tmp/dev.key
+make build                                   # frontend + dist/capi
+./dist/capi server keygen > /tmp/dev.key         # a development master key
+./dist/capi server start --data-dir data --master-key-file /tmp/dev.key
 ```
 
 Then:
@@ -34,14 +34,14 @@ Precedence: flags, then environment variables (`CAPIVARAFLOW_*`), then the YAML 
 then defaults. No file is required. The file is looked up as `--config`,
 `$CAPIVARAFLOW_CONFIG`, `./capivaraflow.yaml`, the user config dir, `/etc/capivaraflow/capivaraflow.yaml`,
 then `config.yaml` in the install folder of the binary (`/opt/capivaraflow/config.yaml`
-for `/opt/capivaraflow/bin/capivaraflow`, so admin commands on a server need no flag).
+for `/opt/capivaraflow/bin/capi`, so admin commands on a server need no flag).
 
 **Where a server keeps its files.** One folder holds everything:
 
 | Who runs it | Folder | Inside |
 |---|---|---|
-| root (and `capi install`, the service) | `/opt/capivaraflow` | `bin/capivaraflow`, `config.yaml`, `data/` |
-| anyone else | `~/.capivaraflow` | `bin/capivaraflow` (from install.sh), `config.yaml` (optional), `data/` |
+| root (and `capi install`, the service) | `/opt/capivaraflow` | `bin/capi`, `config.yaml`, `data/` |
+| anyone else | `~/.capivaraflow` | `bin/capi` (from install.sh), `config.yaml` (optional), `data/` |
 
 `data_dir` (`--data-dir`, `CAPIVARAFLOW_DATA_DIR`, or the file) picks another folder. Releases
 before 0.1.32 used `./data` in the folder the server was started from: when that folder holds
@@ -256,7 +256,7 @@ behaviour, commands or architecture change.
 Installing is two separate things:
 
 1. `deploy/install.sh` puts the **binary** on the machine, and nothing else. As root it
-   goes to `/opt/capivaraflow/bin/capivaraflow` with a link at `/usr/local/bin/capi` (on the
+   goes to `/opt/capivaraflow/bin/capi` with a link at `/usr/local/bin/capi` (on the
    `PATH` at once, `sudo` included); as a user, to `~/.capivaraflow/bin` with a link in
    `~/.local/bin`. That is all a laptop needs for `capi`.
 2. `capi server service install` (in `internal/service`) sets the binary up as a **systemd
@@ -281,15 +281,20 @@ exist) `service install` refuses with a hint and `install.sh --server` installs 
 binary and prints the same hint: run `capi server start` in the foreground and let the
 container runtime restart it.
 
-Without `--binary` the script downloads `capivaraflow_linux_<amd64|arm64>` from the latest
+Until 0.1.49 the binary was called `capivaraflow` (`capivaraflow_linux_<arch>` in releases);
+from 0.1.50 it is `capi`. The installer and `capi server service install` remove the old
+file. A server on 0.1.49 or earlier cannot update itself to 0.1.50 (it looks for the old
+file name): run the install script again.
+
+Without `--binary` the script downloads `capi_linux_<amd64|arm64>` from the latest
 release (or `--version vX.Y.Z`) and checks it against the release's `SHA256SUMS`; from a
-checkout it uses the build next to it (`dist/capivaraflow`). It is POSIX `sh`, and runs from a
+checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs from a
 `main` function called on its last line, so a download cut short never runs half of it.
 `CAPIVARAFLOW_REPO` and `CAPIVARAFLOW_DOWNLOAD_URL` point it at a fork or a mirror.
 
 | Path | What |
 |---|---|
-| `/opt/capivaraflow/bin/capivaraflow` | the binary, root-owned, replaced atomically on upgrade |
+| `/opt/capivaraflow/bin/capi` | the binary, root-owned, replaced atomically on upgrade |
 | `/usr/local/bin/capi` | a link to it, the only file on the `PATH` outside `/opt/capivaraflow` (replaces the old `/etc/profile.d/capivaraflow.sh`, removed on upgrade) |
 | `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi server config init` with every key commented (`--address`, `--port`, `--docker` of `service install` set its first values) |
 | `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` |
@@ -326,7 +331,7 @@ checkout it uses the build next to it (`dist/capivaraflow`). It is POSIX `sh`, a
   `_apt` work); without them they still run, with root as their only user.
 - On Ubuntu 23.10+ (`kernel.apparmor_restrict_unprivileged_userns`) it installs an
   AppArmor profile that allows user namespaces for the binary.
-- The service runs `/opt/capivaraflow/bin/capivaraflow server start --config /opt/capivaraflow/config.yaml`.
+- The service runs `/opt/capivaraflow/bin/capi server start --config /opt/capivaraflow/config.yaml`.
   To change a setting, edit `config.yaml` (or put secrets in `capivaraflow.env`), check it
   with `sudo capi server config validate` and `sudo capi server service restart`.
   On the server the binary finds `config.yaml` by itself (it sits next to `bin/`), so
@@ -483,9 +488,9 @@ Nobody commits to `main`. The path of a change:
    chosen there, or `capi update`).
 
 
-`make build` produces `dist/capivaraflow`; the version comes from `git describe`
+`make build` produces `dist/capi`; the version comes from `git describe`
 (`-X capivaraflow/internal/app.Version`). `make release` (after `make web`) cross-compiles
-`dist/release/capivaraflow_linux_amd64` and `capivaraflow_linux_arm64`, plus `SHA256SUMS`: releases
+`dist/release/capi_linux_amd64` and `capi_linux_arm64`, plus `SHA256SUMS`: releases
 are Linux only, where capivaraflow runs as a service. No C toolchain is needed; other targets
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 

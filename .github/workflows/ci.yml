@@ -109,11 +109,11 @@ jobs:
           go-version-file: go.mod
       - uses: oven-sh/setup-bun@v2
       - name: Build the server
-        run: make web && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/capivaraflow" .
+        run: make web && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/capi" .
       - name: Install the test browser
         run: cd internal/ui/web && bunx playwright install --with-deps chromium
       - name: Browser tests
-        run: cd internal/ui/web && CAPI_BIN="$RUNNER_TEMP/capivaraflow" bunx playwright test
+        run: cd internal/ui/web && CAPI_BIN="$RUNNER_TEMP/capi" bunx playwright test
       - name: Keep the report of a failure
         if: failure()
         uses: actions/upload-artifact@v4

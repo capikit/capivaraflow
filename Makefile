@@ -4,24 +4,24 @@ LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
 .PHONY: build web backend release dev dev-web test cover e2e check clean
 
-build: web backend ## frontend + single binary in dist/capivaraflow
+build: web backend ## frontend + single binary in dist/capi
 
 web:
 	cd $(WEB) && bun install --frozen-lockfile && bun run build
 
 backend:
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/capivaraflow .
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/capi .
 
 # Release binaries for Linux (amd64, arm64), named as the installer and the
-# updater expect (capivaraflow_linux_<arch>), plus SHA256SUMS. Run `make web` first.
+# updater expect (capi_linux_<arch>), plus SHA256SUMS. Run `make web` first.
 # Other targets build too: make release PLATFORMS="darwin/arm64 windows/amd64".
 PLATFORMS ?= linux/amd64 linux/arm64
 release:
 	mkdir -p dist/release
-	cd dist/release && rm -f capivaraflow_* && : > SHA256SUMS
+	cd dist/release && rm -f capi_* && : > SHA256SUMS
 	for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
-		name=capivaraflow_$${os}_$${arch}$$ext; echo "building $$name"; \
+		name=capi_$${os}_$${arch}$$ext; echo "building $$name"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/release/$$name . || exit 1; \
 		(cd dist/release && sha256sum $$name >> SHA256SUMS); \
 	done
@@ -44,7 +44,7 @@ cover:
 
 # Browser tests on a throwaway server built from this tree.
 e2e: build
-	cd $(WEB) && CAPI_BIN=$(CURDIR)/dist/capivaraflow bunx playwright test
+	cd $(WEB) && CAPI_BIN=$(CURDIR)/dist/capi bunx playwright test
 
 check: test
 	go vet ./...

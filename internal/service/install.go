@@ -159,7 +159,7 @@ func (in *Installer) ensureUser(ctx context.Context) error {
 	return nil
 }
 
-// copyBinary puts this binary at Prefix/bin/capivaraflow, atomically.
+// copyBinary puts this binary at Prefix/bin/capi, atomically.
 func (in *Installer) copyBinary(self string) error {
 	dst := in.Bin()
 	if same(self, dst) {
@@ -176,6 +176,8 @@ func (in *Installer) copyBinary(self string) error {
 	if _, err := WriteIfChanged(dst, data, 0o755); err != nil {
 		return err
 	}
+	// The binary was called capivaraflow before 0.1.50.
+	_ = os.Remove(filepath.Join(filepath.Dir(dst), "capivaraflow"))
 	in.changed = true
 	return nil
 }

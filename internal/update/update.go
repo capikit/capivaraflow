@@ -1,6 +1,6 @@
 // Package update finds new capivaraflow releases on GitHub and installs them.
 //
-// Releases carry one binary per platform, named capivaraflow_<os>_<arch> (with
+// Releases carry one binary per platform, named capi_<os>_<arch> (with
 // ".exe" on Windows), and a SHA256SUMS file. Installing a release downloads
 // the binary for this platform, checks its sum, checks that it runs, and
 // replaces the current binary atomically. The binary it replaces is kept: when
@@ -123,7 +123,7 @@ type Release struct {
 
 // AssetName is the binary of a release for a platform.
 func AssetName(goos, goarch string) string {
-	n := "capivaraflow_" + goos + "_" + goarch
+	n := "capi_" + goos + "_" + goarch
 	if goos == "windows" {
 		n += ".exe"
 	}

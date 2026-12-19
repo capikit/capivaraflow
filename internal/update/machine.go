@@ -13,7 +13,7 @@ import (
 type Machine struct {
 	// Executable is the running binary, symlinks resolved.
 	Executable string
-	// ServiceBinary is the binary the service runs (/opt/capivaraflow/bin/capivaraflow).
+	// ServiceBinary is the binary the service runs (/opt/capivaraflow/bin/capi).
 	ServiceBinary string
 	// Units are the systemd unit files of a capivaraflow service.
 	Units []string
@@ -23,10 +23,10 @@ type Machine struct {
 
 // ThisMachine is the layout capi server service install creates, plus the
 // data_dir named by CAPIVARAFLOW_DATA_DIR and, for a binary under /opt, the
-// one beside it (PREFIX/bin/capivaraflow and PREFIX/data).
+// one beside it (PREFIX/bin/capi and PREFIX/data).
 func ThisMachine() Machine {
 	m := Machine{
-		ServiceBinary: "/opt/capivaraflow/bin/capivaraflow",
+		ServiceBinary: "/opt/capivaraflow/bin/capi",
 		Units:         []string{"/etc/systemd/system/capivaraflow.service", "/lib/systemd/system/capivaraflow.service", "/usr/lib/systemd/system/capivaraflow.service"},
 		DataDirs:      []string{"/opt/capivaraflow/data"},
 	}
