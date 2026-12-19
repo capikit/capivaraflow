@@ -19,19 +19,20 @@
 	import QuotaBar from '#lib/infra/QuotaBar.svelte';
 	import { fail } from '#lib/infra/actions.js';
 	import InfraNav from '#lib/infra/InfraNav.svelte';
-	import { DEFAULT_KIND } from '#lib/infra/sections.js';
+	import { OVERVIEW } from '#lib/infra/sections.js';
+	import InfraOverview from '#lib/infra/InfraOverview.svelte';
 	import { kindPath, type Kind, type KindAction, type Resource } from '#lib/infra/kinds.js';
 
 	// The infrastructure of this workspace, apart from workflows: one list
 	// per kind the server has (pods, deployments, services, routes, jobs,
 	// volumes, secrets, configs, networks, images, builds), and the
-	// containers underneath, at /infra/<kind>.
+	// containers underneath, at /infra/<kind>; /infra sums them all up.
 	let { tab }: { tab: string } = $props();
 	let kinds = $state<Kind[]>([]);
 	const current = $derived(kinds.find((k) => k.name === tab));
-	// An address of a kind this server does not have goes to the first list.
+	// An address of a kind this server does not have goes to the overview.
 	$effect(() => {
-		if (kinds.length && tab !== 'containers' && !current) goto(`/infra/${DEFAULT_KIND}`, { replaceState: true });
+		if (kinds.length && tab !== 'containers' && tab !== OVERVIEW && !current) goto('/infra', { replaceState: true });
 	});
 
 	let status = $state<{ engine: string; limitsNote: string } | null>(null);
@@ -49,7 +50,16 @@
 	async function load() {
 		try {
 			status = await api.get<{ engine: string; limitsNote: string }>(wsPath('/infra'));
-			if (tab === 'containers') {
+			if (tab === OVERVIEW) {
+				// Every kind's list (one failing leaves that card waiting).
+				const lists = await Promise.all(
+					kinds.map((k) => api.get<Resource[]>(wsPath(kindPath(k.name))).catch(() => items[k.name] ?? null))
+				);
+				const next: Record<string, Resource[] | null> = {};
+				kinds.forEach((k, i) => (next[k.name] = lists[i]));
+				items = next;
+				containers = await api.get<ContainerInfo[]>(wsPath('/containers')).catch(() => containers);
+			} else if (tab === 'containers') {
 				containers = await api.get<ContainerInfo[]>(wsPath('/containers'));
 			} else if (current) {
 				const name = current.name;
@@ -68,7 +78,12 @@
 		api.get<Kind[]>(wsPath('/infra/kinds'))
 			.then((k) => (kinds = k))
 			.catch(fail);
-		const timer = setInterval(() => kinds.length && load(), 4000);
+		// The overview asks for every list, so it refreshes less often.
+		let ticks = 0;
+		const timer = setInterval(() => {
+			ticks++;
+			if (kinds.length && (tab !== OVERVIEW || ticks % 3 === 0)) load();
+		}, 4000);
 		return () => clearInterval(timer);
 	});
 	// A new tab loads at once.
@@ -111,7 +126,9 @@
 				<InfraNav kinds={kinds.map((k) => k.name)} current={tab} />
 			{/if}
 			<section class="min-w-0" aria-live="polite">
-				{#if tab === 'containers'}
+				{#if tab === OVERVIEW}
+					<InfraOverview {kinds} {items} {containers} />
+				{:else if tab === 'containers'}
 					<ContainersPanel
 						{containers}
 						{usage}

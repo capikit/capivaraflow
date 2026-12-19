@@ -59,4 +59,5 @@ export function grouped(kinds: string[]): Section[] {
 	return out;
 }
 
-export const DEFAULT_KIND = 'deployment';
+// The page's first view (at /infra): a summary of every kind.
+export const OVERVIEW = 'overview';

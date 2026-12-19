@@ -40,7 +40,8 @@ src/
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
-    (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus Containers (/infra and an old ?tab= go there)
+    (app)/infra/           Infrastructure overview: a card per kind (counts and states), what failed first (an old ?tab= goes to /infra/<kind>)
+    (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus Containers
     (app)/infra/[kind]/[name]/  one resource: state and reason, the way in (route → service → deployment or pod → pods), its fields by section, events, versions (with going back) and its YAML; the same actions as its row
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
@@ -510,8 +511,9 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 ## Infrastructure page
 
 `routes/(app)/infra/[kind]/+page.svelte` shows `lib/infra/InfraPage.svelte` for the kind
-in the address; `/infra` (and an old `?tab=` link) goes to `/infra/deployment`, and an
-unknown kind goes there too. The page loads the catalog (`GET /infra/kinds`) and shows
+in the address; `/infra` shows it as the overview (`InfraOverview`: every kind's list
+fetched, refreshed every 12 seconds, summed up per kind), an old `?tab=` link goes to
+`/infra/<kind>`, and an unknown kind goes to `/infra`. The page loads the catalog (`GET /infra/kinds`) and shows
 one list per kind plus *Containers*; nothing in it is written per kind (see
 [infrastructure.md](infrastructure.md)). `InfraNav` is its menu: the kinds grouped by
 what they are for, each with an icon (`lib/infra/sections.ts`; a kind it does not know

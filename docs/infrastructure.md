@@ -272,11 +272,14 @@ admin can approve it. See [mcp.md](mcp.md) and [agent.md](agent.md).
 ## The Infrastructure page
 
 One list per kind (from `/infra/kinds`) plus *Containers*, each at its own address
-(`/infra/deployment`, `/infra/route`…; `/infra` opens deployments) and with its *New*
-button. A menu groups them by what they are for: *Workloads* (deployments, pods, jobs,
+(`/infra/deployment`, `/infra/route`…) and with its *New* button. `/infra` itself is the
+overview: a card per kind, grouped as in the menu, with how many there are and how they
+are doing (for what runs, ready, starting, failed and stopped; for volumes, secrets,
+configs and the like, only what is wrong), each opening its list; anything that failed is
+listed first, each opening its own page. A menu groups them by what they are for: *Workloads* (deployments, pods, jobs,
 containers), *Networking* (services, routes, domains, networks), *Storage and settings*
 (volumes, secrets, configs) and *Images* (images, builds), each with its icon; it is a
-column beside the list on a wide screen and one list to pick from on a phone.
+column beside the list on a wide screen, with *Overview* at the top, and one list to pick from on a phone.
 Each row has a menu: *Edit*, the kind's actions, *Copy name*, *Delete*.
 
 Creating and editing open a large centered window (the whole screen on a phone). Its

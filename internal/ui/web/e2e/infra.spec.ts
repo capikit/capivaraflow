@@ -133,24 +133,29 @@ test('a workflow owns the infrastructure its steps declare', async ({ page }) =>
 	await expect(page.getByTestId('orphan-badge').locator('visible=true').first()).toBeVisible();
 });
 
-// Each list has its own address, picked from a grouped menu (a list to
-// choose from on a phone); /infra and the older ?tab= links go there.
-test('the lists have their own addresses and a grouped menu', async ({ page, isMobile }) => {
+// /infra sums up every kind, grouped as in the menu, and each card opens
+// its list; each list has its own address, picked from the grouped menu
+// (a list to choose from on a phone); older ?tab= links go to the list.
+test("the overview, the lists' addresses and the grouped menu", async ({ page, isMobile }) => {
 	await page.goto('/infra?tab=secret');
 	await expect(page).toHaveURL(/\/infra\/secret$/);
 	await page.goto('/infra');
-	await expect(page).toHaveURL(/\/infra\/deployment$/);
+	await expect(page).toHaveURL(/\/infra$/);
+	await expect(page.getByRole('heading', { name: 'Networking' })).toBeVisible();
+	await page.getByRole('link', { name: 'Open Configs' }).click();
+	await expect(page).toHaveURL(/\/infra\/config$/);
+	await expect(page.getByRole('button', { name: 'New config' })).toBeVisible();
 	if (isMobile) {
 		await page.getByRole('combobox', { name: 'Choose what to see' }).click();
 		await page.getByRole('option', { name: 'Volumes' }).click();
 	} else {
 		const nav = page.getByRole('navigation', { name: 'Infrastructure' });
-		await expect(nav.getByText('Networking')).toBeVisible();
+		await expect(nav.getByText('Storage and settings')).toBeVisible();
 		await nav.getByRole('link', { name: 'Volumes' }).click();
 	}
 	await expect(page).toHaveURL(/\/infra\/volume$/);
 	await expect(page.getByRole('button', { name: 'New volume' })).toBeVisible();
 	await page.goto('/infra/nothing');
-	await expect(page).toHaveURL(/\/infra\/deployment$/);
+	await expect(page).toHaveURL(/\/infra$/);
 	await noSidewaysScroll(page);
 });
