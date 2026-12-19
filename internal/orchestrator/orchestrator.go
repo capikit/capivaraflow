@@ -55,6 +55,9 @@ type Orchestrator struct {
 	kick chan struct{}
 	mu   sync.Mutex
 	svcs map[string]*state // by service id
+	// limits are the memory and CPU limits set on running containers since
+	// they were made (their label says what they were made with).
+	limits map[string]string
 
 	// config reads the connections applications take values from.
 	config *runconfig.Resolver
@@ -145,11 +148,20 @@ func (o *Orchestrator) reconcile(ctx context.Context) {
 		return
 	}
 	bySvc := map[string][]container.Info{}
+	exists := map[string]bool{}
 	for _, c := range ctrs {
+		exists[c.ID] = true
 		if id := c.Labels[LabelService]; id != "" {
 			bySvc[id] = append(bySvc[id], c)
 		}
 	}
+	o.mu.Lock()
+	for id := range o.limits {
+		if !exists[id] {
+			delete(o.limits, id)
+		}
+	}
+	o.mu.Unlock()
 	wanted := map[string]bool{}
 	for _, svc := range svcs {
 		wanted[svc.ID] = true
@@ -261,6 +273,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 	}
 	o.noteDesired(st, desired)
+	o.syncLimits(ctx, st, current)
 	o.syncPorts(st)
 	o.syncProbes(ctx, st, ctrs)
 	o.killUnhealthy(st, ctrs)
@@ -269,7 +282,8 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	// stopped by a failed check counts as failed, whatever its exit code.
 	running := 0
 	for _, c := range current {
-		if c.Running() {
+		if c.Running() || c.State == container.StatePaused {
+			// A paused copy is left as it is until it is resumed.
 			running++
 			continue
 		}
@@ -341,6 +355,16 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		}
 		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image, login); err != nil {
 			return err
+		}
+		// Helpers' images are the workspace's to use, like the main one's.
+		for _, h := range svc.Helpers {
+			hl, err := o.config.RegistryLogin(ctx, svc.WorkspaceID, h.Image, "")
+			if err != nil {
+				return fmt.Errorf("helper %s: registry login: %w", h.Name, err)
+			}
+			if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), h.Image, hl); err != nil {
+				return fmt.Errorf("helper %s: %w", h.Name, err)
+			}
 		}
 		for i := len(current); i < desired; i++ {
 			spec := o.spec(svc, hash)
@@ -460,8 +484,13 @@ func (o *Orchestrator) spec(svc domain.Service, hash string) container.Spec {
 	s := container.Spec{Name: svc.Name + "-" + suffix, Image: svc.Image, Cmd: svc.Command, Env: svc.Env, Hostname: svc.Name,
 		MemoryMB: svc.MemoryMB, CPUs: svc.CPUs, Network: container.NetworkFor(svc.Network, svc.WorkspaceID), Aliases: []string{svc.Name},
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: svc.WorkspaceID,
-			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service"},
-		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles}
+			container.LabelSpec: hash, LabelService: svc.ID, container.LabelRole: "service", container.LabelLimits: svc.LimitsKey()},
+		StopSignal: svc.StopSignal, StopTimeout: svc.StopTimeoutSec, LogMaxSizeMB: svc.LogMaxSizeMB, LogMaxFiles: svc.LogMaxFiles,
+		Entrypoint: svc.Entrypoint, User: svc.User, WorkDir: svc.WorkDir, ReadOnly: svc.ReadOnly, DNS: svc.DNS, Hosts: svc.Hosts}
+	for _, t := range svc.Tmpfs {
+		s.Tmpfs = append(s.Tmpfs, container.Tmpfs{Target: t.Target, SizeMB: t.SizeMB})
+	}
+	s.Helpers = container.HelpersOf(svc.Helpers)
 	if o.aliases != nil {
 		for _, a := range o.aliases(svc) {
 			if a != svc.Name {

@@ -91,7 +91,7 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 			return nil, err
 		}
 		for _, s := range svcs {
-			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, s.Volumes, s.Secrets()) && !dropped(ctx, ref) {
+			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !dropped(ctx, ref) {
 				out = append(out, ref)
 			}
 		}
@@ -101,12 +101,24 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 		return nil, err
 	}
 	for _, j := range jobs {
-		if test(j.Network, j.Volumes, j.Secrets()) && !dropped(ctx, "job/"+j.Name) {
+		if test(j.Network, withHelperVolumes(j.Volumes, j.Helpers), j.Secrets()) && !dropped(ctx, "job/"+j.Name) {
 			out = append(out, "job/"+j.Name)
 		}
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// withHelperVolumes is every volume a pod mounts, its helpers' too.
+func withHelperVolumes(vols []domain.ServiceVolume, hs []domain.Helper) []domain.ServiceVolume {
+	if len(hs) == 0 {
+		return vols
+	}
+	out := append([]domain.ServiceVolume(nil), vols...)
+	for _, h := range hs {
+		out = append(out, h.Volumes...)
+	}
+	return out
 }
 
 func inUse(kind, name string, by []string) error {

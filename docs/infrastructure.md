@@ -104,6 +104,51 @@ Apply it with `capi apply -f api.yaml`. The server orders the documents itself
 (networks, volumes, secrets and configs before what uses them, routes last), so the
 order in the file does not matter.
 
+**How the container runs.** Pods, deployments and jobs take these optional fields too;
+empty keeps what the image says:
+
+```yaml
+entrypoint: [/bin/sh, -c]        # replaces the image's; command then gives its arguments
+command: ["exec nginx -g 'daemon off;'"]
+user: "101"                      # an id, id:group, or a user name of the image
+workDir: /srv
+readOnly: true                   # its own files cannot be written: only volumes and tmpfs can
+tmpfs:                           # folders in memory, empty at every start (counted in memoryMb)
+  - {target: /tmp, sizeMb: 32}   # 64 MB when sizeMb is left out
+dns: [1.1.1.1]                   # other name servers: the workspace's names are then not answered
+hosts: {db.local: 10.0.0.5}      # more lines of /etc/hosts
+```
+
+Every pod has an init of its own as its first process: it passes signals to the program,
+collects the processes that end, and ends the pod when the program ends, so no option
+is needed for it.
+
+**Helpers.** A pod (or a job's run) can have up to four more containers, each with its
+own image, in the same network (they reach each other on `localhost`), with the
+volumes each one names:
+
+```yaml
+kind: deployment
+name: shop
+image: ghcr.io/me/shop:2
+volumes: ["shop-data:/data"]
+helpers:
+  - name: migrate                # runs to the end before shop starts, in the order written
+    image: ghcr.io/me/shop-migrate:2
+    volumes: ["shop-data:/data"]
+    once: true
+  - name: metrics                # runs beside shop the whole time
+    image: ghcr.io/me/exporter:1
+    command: [exporter, --target, "127.0.0.1:8080"]
+    env: {INTERVAL: 15s}
+```
+
+A helper with `once: true` must end well (exit code 0), or the main container does not
+start and the pod ends with the helper's code. A helper beside the main container that
+ends ends the pod too, and the pod is then replaced like any pod that ends. Their
+output is in the pod's logs, each line marked with the helper's name (`[metrics] ...`).
+Helpers need the built-in container engine.
+
 Volumes, secrets, configs and networks must exist before a pod uses them: naming one
 that does not exist is an error, and nothing is created by mistake. (Workflow steps that
 name a volume are the exception: the step makes the workspace's volume when it is
@@ -152,13 +197,20 @@ Actions are only for what is not a field (`capi <kind> --help` lists a kind's):
 
 | Kinds | Actions |
 |---|---|
-| pod, deployment | `logs` (`-f`, `--tail`, `--pod`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `events`; deployments also `revisions`, `rollback` |
+| pod, deployment | `logs` (`-f`, `--tail`, `--pod`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `pause`, `resume`, `signal` (`--signal HUP`), `events`; deployments also `revisions`, `rollback` |
 | service | `port-forward`, `request`, `events` |
 | route | `check`, `events` |
 | job | `run`, `runs`, `stop`, `logs`, `events` |
 | volume | `files`, `read`, `write`, `remove`, `cp` |
 | image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
 | build | `run`, `stop`, `logs` |
+
+`pause` freezes every process of the pods where it is (their checks wait meanwhile) until
+`resume`; `signal` sends a signal to the program, such as `SIGHUP` for a reload. Neither
+changes a field: a paused pod stays paused until it is resumed or replaced. Changing
+`memoryMb` or `cpus` gives the running pods their new limits without replacing them.
+Pausing and changing limits on a running pod need the server's own cgroups (capivaraflow
+installed as a service); without them the action says so.
 
 `capi infra` keeps what concerns all of them: `events`, `top` (CPU and memory) and
 `containers` (every container, workflow steps' included).
@@ -309,6 +361,25 @@ The same are the route actions `logs` and `usage` in the REST API
 (`POST /infra/route/shop/actions/logs`, `POST /infra/route/actions/usage`), in MCP (`infra_action`), and
 the **Access** tab of the route's page.
 
+**TCP routes.** A database or another program that does not speak HTTP is reached
+through a route with `protocol: tcp`: a port of the server whose connections go whole to
+a service's port.
+
+```yaml
+kind: route
+name: db
+protocol: tcp
+listenPort: 30432               # the port of the server people connect to
+to: {service: postgres, port: 5432}
+```
+
+The port must be in `routes.tcp_ports` (`30000-30999` by default; empty turns tcp routes
+off) and no other route's; a firewall may still need to let it in. `routes.tcp_host`
+chooses the address the ports listen on (every address by default). Each connection is
+in the access log as method `TCP`, with the bytes both ways and how long it lasted
+(status 502 when the service could not be reached). `check` connects to the service the
+way the route does, and the route's status says when its port could not be opened.
+
 ## Infrastructure a workflow owns
 
 A resource is **unmanaged** when it is created directly (the page, `capi`, a YAML file,
@@ -347,9 +418,13 @@ Images, builds and domains are not declared by workflows.
 In the manifests folder, files whose documents start with `kind:` are applied in one go,
 after tables and before workflows and apps (`internal/autodeploy`).
 
-## What is next
+## Docker on other machines
 
-- **TCP routes**: a port of the server that leads to a service, with a log per connection.
-- **Pods with helper containers**: init and sidecar containers next to the main one.
+The `docker.*` workflow steps (Docker host: container, command, image, network, volume)
+talk to the Docker of another machine through a Docker host connection. They are apart
+from this model: what they make is not a pod, a volume or a network of the workspace,
+and it is not shown on the Infrastructure page.
+
+## What is next
 
 See [roadmap.md](roadmap.md) for the rest of the plan.

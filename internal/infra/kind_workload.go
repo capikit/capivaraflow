@@ -150,7 +150,7 @@ func (k podKind) act(ctx context.Context, ws string, obj *resource.Object, actio
 		// A deployment's pod: actions on its one container.
 		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
 		switch action {
-		case "restart", "stop", "start":
+		case "restart", "stop", "start", "rollback":
 			return nil, domain.Invalid("action", fmt.Sprintf("pod %s belongs to %s: %s the deployment, or delete this pod to have it replaced", obj.Name, obj.Meta.Owner, action))
 		}
 		if args == nil {
@@ -239,6 +239,7 @@ func (m *Manager) workloadObject(ctx context.Context, s domain.Service, vols map
 func workloadSpec(s domain.Service, vols map[string]string) any {
 	var spec any
 	c := containerOut(s.Image, s.Registry, s.Command, s.Env, s.SecretEnv, s.Files, s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.Lifecycle, vols)
+	c.Runtime, c.Helpers = s.Runtime, helpersOut(s.Helpers, vols)
 	sv := resource.Serving{Health: healthOut(s.Health)}
 	for _, p := range s.Ports {
 		sv.Ports = append(sv.Ports, resource.Port{Port: p.Target, Name: p.Name})
@@ -289,6 +290,17 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 			out.Reason = "Updating"
 		}
 	}
+	paused := 0
+	for _, r := range st.Replicas {
+		if r.State == container.StatePaused {
+			paused++
+		}
+	}
+	if paused > 0 && out.State != resource.StateStopped {
+		out.State, out.Reason = resource.StateProgressing, "Paused"
+		out.Message = fmt.Sprintf("%d of its pods are paused: resume them to go on", paused)
+		out.Summary = fmt.Sprintf("%d/%d ready, %d paused", st.Ready, st.Desired, paused)
+	}
 	if s.Kind == domain.KindPod && out.State == resource.StateStopped && len(st.Replicas) > 0 {
 		r := st.Replicas[0]
 		if r.State == "exited" {
@@ -334,17 +346,7 @@ func containerOut(image, registry string, cmd []string, env map[string]string, s
 	for _, f := range files {
 		c.Files = append(c.Files, resource.File{Path: f.Path, Content: f.Content, Secret: f.Secret, Config: f.Config, Key: f.Key, Mode: f.Mode})
 	}
-	for _, v := range vols {
-		mt := resource.Mount{Path: v.Target, ReadOnly: v.ReadOnly}
-		if filepath.IsAbs(v.Source) {
-			mt.HostPath = v.Source
-		} else if n, ok := volNames[v.Source]; ok {
-			mt.Volume = n
-		} else {
-			mt.Volume = v.Source
-		}
-		c.Volumes = append(c.Volumes, mt)
-	}
+	c.Volumes = mountsOut(vols, volNames)
 	return c
 }
 
@@ -380,6 +382,63 @@ type containerParts struct {
 	vols      []domain.ServiceVolume
 	network   string
 	lifecycle domain.Lifecycle
+	helpers   []domain.Helper
+}
+
+// mountsIn checks the volumes a container mounts and turns their names into
+// the engine's.
+func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount) ([]domain.ServiceVolume, error) {
+	var out []domain.ServiceVolume
+	for _, v := range list {
+		if v.Path == "" || !strings.HasPrefix(v.Path, "/") {
+			return nil, domain.Invalid("volumes", fmt.Sprintf("%s: mount it at an absolute path, like data:/var/lib/data", v.String()))
+		}
+		if v.HostPath != "" {
+			if v.Volume != "" {
+				return nil, domain.Invalid("volumes", "a mount is a volume or a server folder, not both")
+			}
+			out = append(out, domain.ServiceVolume{Source: v.HostPath, Target: v.Path, ReadOnly: v.ReadOnly})
+			continue
+		}
+		r, err := m.Store.InfraResource(ctx, ws, "volume", v.Volume)
+		if _, ok := planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
+			r, err = store.InfraResource{Ref: v.Volume}, nil // the dry run would have made it
+		}
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi volume create %s)", v.Volume, v.Volume))
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, domain.ServiceVolume{Source: r.Ref, Target: v.Path, ReadOnly: v.ReadOnly})
+	}
+	return out, nil
+}
+
+// mountsOut names the volumes a container mounts the way people wrote them.
+func mountsOut(vols []domain.ServiceVolume, volNames map[string]string) []resource.Mount {
+	var out []resource.Mount
+	for _, v := range vols {
+		mt := resource.Mount{Path: v.Target, ReadOnly: v.ReadOnly}
+		if filepath.IsAbs(v.Source) {
+			mt.HostPath = v.Source
+		} else if n, ok := volNames[v.Source]; ok {
+			mt.Volume = n
+		} else {
+			mt.Volume = v.Source
+		}
+		out = append(out, mt)
+	}
+	return out
+}
+
+// helpersOut is a pod's helpers as the catalog shows them.
+func helpersOut(hs []domain.Helper, volNames map[string]string) []resource.Helper {
+	var out []resource.Helper
+	for _, h := range hs {
+		out = append(out, resource.Helper{Name: h.Name, Image: h.Image, Command: h.Command, Env: h.Env, Volumes: mountsOut(h.Volumes, volNames), Once: h.Once})
+	}
+	return out
 }
 
 func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Container) (containerParts, error) {
@@ -404,28 +463,16 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 	for _, f := range c.Files {
 		p.files = append(p.files, domain.ConfigFile{Path: f.Path, Content: f.Content, Secret: f.Secret, Config: f.Config, Key: f.Key, Mode: f.Mode})
 	}
-	for _, v := range c.Volumes {
-		if v.Path == "" || !strings.HasPrefix(v.Path, "/") {
-			return p, domain.Invalid("volumes", fmt.Sprintf("%s: mount it at an absolute path, like data:/var/lib/data", v.String()))
-		}
-		if v.HostPath != "" {
-			if v.Volume != "" {
-				return p, domain.Invalid("volumes", "a mount is a volume or a server folder, not both")
-			}
-			p.vols = append(p.vols, domain.ServiceVolume{Source: v.HostPath, Target: v.Path, ReadOnly: v.ReadOnly})
-			continue
-		}
-		r, err := m.Store.InfraResource(ctx, ws, "volume", v.Volume)
-		if _, ok := planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
-			r, err = store.InfraResource{Ref: v.Volume}, nil // the dry run would have made it
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return p, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi volume create %s)", v.Volume, v.Volume))
-		}
+	var err error
+	if p.vols, err = m.mountsIn(ctx, ws, c.Volumes); err != nil {
+		return p, err
+	}
+	for _, h := range c.Helpers {
+		vols, err := m.mountsIn(ctx, ws, h.Volumes)
 		if err != nil {
 			return p, err
 		}
-		p.vols = append(p.vols, domain.ServiceVolume{Source: r.Ref, Target: v.Path, ReadOnly: v.ReadOnly})
+		p.helpers = append(p.helpers, domain.Helper{Name: h.Name, Image: h.Image, Command: h.Command, Env: h.Env, Volumes: vols, Once: h.Once})
 	}
 	n, err := domain.NormalizeNetwork(c.Network)
 	if err != nil {
@@ -498,6 +545,7 @@ func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resourc
 	}
 	svc.Image, svc.Registry, svc.Command, svc.MemoryMB, svc.CPUs = c.Image, c.Registry, c.Command, c.MemoryMB, c.CPUs
 	svc.Env, svc.SecretEnv, svc.Files, svc.Volumes, svc.Network, svc.Lifecycle = parts.env, parts.secretEnv, parts.files, parts.vols, parts.network, parts.lifecycle
+	svc.Runtime, svc.Helpers = c.Runtime, parts.helpers
 	for _, p := range sv.Ports {
 		svc.Ports = append(svc.Ports, domain.ServicePort{Target: p.Port, Name: p.Name})
 	}
@@ -582,6 +630,8 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 			return nil, err
 		}
 		return map[string]any{"message": fmt.Sprintf("deployment %q goes back to version %d (now version %d)", out.Name, rev.Number, out.Revision)}, nil
+	case "pause", "resume", "signal":
+		return m.controlPods(ctx, kind, s, action, argString(args, "pod"), argString(args, "signal"), opt)
 	case "shell", "port-forward":
 		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi "+kind+" "+action+") or the web interface")
 	}

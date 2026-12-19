@@ -141,6 +141,9 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println(strings.Join(ips, " "))
+	case "pwd": // the folder it started in
+		wd, _ := os.Getwd()
+		fmt.Println(wd)
 	case "write": // write <file> <text>
 		if err := os.WriteFile(os.Args[2], []byte(os.Args[3]), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)

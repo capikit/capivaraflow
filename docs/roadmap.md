@@ -40,14 +40,10 @@ networks, images and builds; one grammar for every kind (`capi <kind> <verb>`, g
 REST routes, MCP and assistant tools, one page tab per kind), `apply`/`diff` that merge
 instead of replacing, port-forward and requests from inside; events, quotas, backups,
 the manifests folder, check runs of workflows with a plan (what each infrastructure step
-would change), service install through `capi server service`.
-
-- **Managed and unmanaged resources**: a workflow declares the resources it needs and
-  owns them (`meta.managedBy`, already refused elsewhere when set); changing one is done
-  in its workflow, or after detaching it. The workflow steps that declare them are next.
-- **One entry door**: every route of the server behind a single listener, with access
-  logs per route (who asked for what, the answer, how long it took).
-- **Pods with helper containers**: init and sidecar containers next to the main one.
+would change), service install through `capi server service`; workflows that own the
+resources their steps declare (attach, detach, resources with no owner); routes by
+domain, wildcard and path with an access log, and TCP routes; pods with helper
+containers (once and beside), pause, resume, signals and limits changed on running pods.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
 - **Resources under pressure** (designed 2026-12-16, not started; *Scale to zero* comes

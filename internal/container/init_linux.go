@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,13 @@ type initConfig struct {
 	// defaults.
 	LogMaxSize  int64 `json:"logMaxSize,omitempty"`
 	LogMaxFiles int   `json:"logMaxFiles,omitempty"`
+	// ReadOnly, Tmpfs, DNS and Hosts: see Spec.
+	ReadOnly bool              `json:"readOnly,omitempty"`
+	Tmpfs    []Tmpfs           `json:"tmpfs,omitempty"`
+	DNS      []string          `json:"dns,omitempty"`
+	Hosts    map[string]string `json:"hosts,omitempty"`
+	// Helpers are the pod's other containers (pod_linux.go).
+	Helpers []helperConfig `json:"helpers,omitempty"`
 }
 
 // logRecord is one line of log.jsonl.
@@ -64,6 +72,12 @@ type logRecord struct {
 // container directory, dir may name a helper mode (helperProbe...), which
 // waits for the engine to map users, does one thing and exits.
 func InitMain(dir string) {
+	if strings.HasPrefix(dir, podHelperArg) {
+		// Started by a pod's init, already in its namespaces as their root.
+		err := runPodHelper(strings.TrimPrefix(dir, podHelperArg))
+		fmt.Fprintln(os.Stderr, "capivaraflow helper:", err)
+		os.Exit(127)
+	}
 	if !filepath.IsAbs(dir) {
 		if !remapped() {
 			waitGate()
@@ -159,7 +173,14 @@ func runInit(dir string) (int, error) {
 			return 125, fmt.Errorf("network: %w", err)
 		}
 	}
+	// Helpers start before the pod's own root hides their files.
+	helpers, err := startHelpers(dir, cfg, logf)
+	if err != nil {
+		giveUp(helpers)
+		return 125, err
+	}
 	if err := setupRoot(cfg); err != nil {
+		giveUp(helpers)
 		return 125, err
 	}
 	if cfg.Hostname != "" {
@@ -175,12 +196,19 @@ func runInit(dir string) (int, error) {
 	}
 	scErr, err := harden()
 	if err != nil {
+		giveUp(helpers)
 		return 125, fmt.Errorf("harden: %w", err)
 	}
 	if scErr != nil {
 		logf.write("stderr", "capivaraflow: running without a system call filter: "+scErr.Error())
 	}
-	return supervise(cfg, logf, exitf)
+	if code, name := runOnce(helpers); code != 0 {
+		giveUp(helpers)
+		logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s ended with exit code %d; the main container does not start", name, code))
+		fmt.Fprintf(exitf, "%d", code)
+		return code, nil
+	}
+	return supervise(cfg, logf, exitf, helpers)
 }
 
 // probeMounts does what setupRoot needs first: make the mount tree private
@@ -269,7 +297,30 @@ func setupRoot(cfg initConfig) error {
 			return fmt.Errorf("mount %s: %w", mt.Source, err)
 		}
 	}
+	for _, t := range cfg.Tmpfs {
+		target, err := rootDir(m, t.Target)
+		if err != nil {
+			return fmt.Errorf("tmpfs %s: %w", t.Target, err)
+		}
+		size := t.SizeMB
+		if size <= 0 {
+			size = TmpfsDefaultMB
+		}
+		err = mountInRoot(m, target, func(at string) error {
+			return syscall.Mount("tmpfs", at, "tmpfs", syscall.MS_NOSUID|syscall.MS_NODEV, fmt.Sprintf("mode=1777,size=%dm", size))
+		})
+		if err != nil {
+			return fmt.Errorf("tmpfs %s: %w", t.Target, err)
+		}
+	}
 	writeEtc(m, cfg)
+	if cfg.ReadOnly {
+		// The container's own files: what is mounted on them (volumes,
+		// tmpfs, /proc, /dev, /etc's files) keeps its own flags.
+		if err := remountReadonly(m); err != nil {
+			return fmt.Errorf("read-only root: %w", err)
+		}
+	}
 	if err := os.Chdir(m); err != nil {
 		return err
 	}
@@ -347,6 +398,23 @@ func writeEtc(root string, cfg initConfig) {
 		if p, err := netip.ParsePrefix(cfg.Net.Address); err == nil {
 			files["hosts"] = append(files["hosts"], []byte(p.Addr().String()+"\t"+host+"\n")...)
 		}
+	}
+	if len(cfg.Hosts) > 0 {
+		names := make([]string, 0, len(cfg.Hosts))
+		for n := range cfg.Hosts {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			files["hosts"] = append(files["hosts"], []byte(cfg.Hosts[n]+"\t"+n+"\n")...)
+		}
+	}
+	if len(cfg.DNS) > 0 {
+		var b strings.Builder
+		for _, ns := range cfg.DNS {
+			b.WriteString("nameserver " + ns + "\n")
+		}
+		files["resolv.conf"] = []byte(b.String())
 	}
 	src := filepath.Join(filepath.Dir(cfg.Merged), "etc")
 	_ = os.MkdirAll(src, 0o755)
@@ -496,7 +564,7 @@ func drain(sig syscall.Signal, deadline time.Time, reap func() bool) {
 
 // supervise starts the workload as PID 2, forwards signals, reaps orphans,
 // copies output to the log and exits with the workload's status.
-func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
+func supervise(cfg initConfig, logf *logWriter, exitf *os.File, helpers []*podHelper) (int, error) {
 	if len(cfg.Args) == 0 {
 		return 125, fmt.Errorf("no command to run (the image has no CMD; give one)")
 	}
@@ -543,6 +611,15 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 		fmt.Fprintf(exitf, "126")
 		return 126, nil
 	}
+	beside := map[int]string{} // helpers running beside the workload, by pid
+	for _, h := range helpers {
+		if !h.cfg.Once {
+			h.release()
+			beside[h.pid] = h.cfg.Name
+		}
+	}
+	helperCode := -1     // set when a helper beside the workload ended
+	var stopBy time.Time // then the workload is killed after this
 	var wg sync.WaitGroup
 	for stream, r := range map[string]*os.File{"stdout": outR, "stderr": errR} {
 		wg.Add(1)
@@ -567,6 +644,15 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 			if ch := execWaiters[pid]; ch != nil {
 				delete(execWaiters, pid)
 				ch <- ws
+				continue
+			}
+			if name, ok := beside[pid]; ok {
+				delete(beside, pid)
+				if helperCode < 0 && code < 0 {
+					helperCode = helperEnded(name, waitCode(ws), logf)
+					_ = syscall.Kill(proc.Pid, syscall.SIGTERM)
+					stopBy = time.Now().Add(helperStopWait)
+				}
 				continue
 			}
 			if pid == proc.Pid {
@@ -599,8 +685,18 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 				continue
 			}
 		case <-tick.C:
+			if !stopBy.IsZero() && time.Now().After(stopBy) {
+				_ = syscall.Kill(proc.Pid, syscall.SIGKILL)
+			}
 		}
 		reap()
+	}
+	if helperCode >= 0 {
+		code = helperCode
+	}
+	// Helpers still running get the stop signal and a moment to end.
+	if len(beside) > 0 {
+		drain(syscall.SIGTERM, time.Now().Add(drainWait), reap)
 	}
 	// A workload that a forwarded signal ended may leave processes behind
 	// (a shell script's command, which never saw the signal). They get the
@@ -621,7 +717,10 @@ func supervise(cfg initConfig, logf *logWriter, exitf *os.File) (int, error) {
 	return code, nil
 }
 
-func copyLines(w *logWriter, stream string, r io.Reader) {
+// lineWriter takes the lines of a stream (the log, or a helper's prefix).
+type lineWriter interface{ write(stream, text string) }
+
+func copyLines(w lineWriter, stream string, r io.Reader) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
 		line, err := br.ReadSlice('\n')

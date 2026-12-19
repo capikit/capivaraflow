@@ -253,6 +253,9 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if vault != nil {
 		im.Vault = vault
 	}
+	if ports, err := routing.ParseTCPPorts(cfg.TCPPorts); err == nil {
+		im.TCPPorts = ports
+	}
 	// Pods and jobs read secrets and configs through the manager.
 	runCfg.UseSources(im)
 	if orch != nil {
@@ -321,6 +324,11 @@ func (a *App) Run(sig context.Context) error {
 	acmeCerts := a.setupRouteTLS(ctx, certs)
 	if err := a.Routes.Reload(ctx); err != nil {
 		a.Log.Warn("routes: load", "error", err)
+	}
+	if ports, err := routing.ParseTCPPorts(a.Cfg.TCPPorts); err != nil {
+		a.Log.Warn("tcp routes are off", "error", err)
+	} else if ports.Min > 0 {
+		a.Routes.ServeTCP(ctx, a.Cfg.TCPHost, ports)
 	}
 	if err := a.Scheduler.Start(ctx); err != nil {
 		stopEngine()

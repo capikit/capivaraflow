@@ -544,8 +544,11 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi pod\|deployment\|service port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server |
 | `capi pod\|deployment\|service request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`) |
 | `capi pod\|deployment restart\|stop\|start NAME` | replace its pods; stop and start set `stopped` |
+| `capi pod\|deployment pause\|resume NAME` | freeze its pods where they are, and let them go on (`--pod`) |
+| `capi pod\|deployment signal NAME --signal HUP` | send a signal to its program (`--pod`) |
 | `capi deployment revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
-| `capi route check NAME` | a request through the route as a visitor would (`--path`) |
+| `capi route check NAME` | a request through the route as a visitor would (`--path`); for a tcp route, a connection to its service |
+| `capi route create db --protocol tcp --listen-port 30432 --set to.service=postgres --set to.port=5432` | a port of the server that leads to a service (within `routes.tcp_ports`) |
 | `capi route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
 | `capi route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
 | `capi KIND attach NAME --workflow WF`, `capi KIND detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |

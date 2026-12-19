@@ -70,6 +70,8 @@ var Keys = []Key{
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
 
 	{Name: "routes.access_log_days", Default: 14, Help: "days the access log of routes (every request that came in through one) is kept"},
+	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports tcp routes may take (a range like 30000-30999; empty: no tcp routes). A firewall may still need to let them in"},
+	{Name: "routes.tcp_host", Default: "", Help: "address the ports of tcp routes listen on (empty: every address; 127.0.0.1: this machine only)"},
 
 	{Name: "acme.enabled", Default: false, Help: "request certificates automatically; turning it on accepts the CA's subscriber agreement"},
 	{Name: "acme.email", Default: "", Help: "contact for the CA account (expiry and policy notices), optional"},

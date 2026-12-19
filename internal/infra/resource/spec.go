@@ -40,6 +40,22 @@ type Container struct {
 	StopTimeoutSec int    `json:"stopTimeoutSec,omitempty"`
 	LogMaxSizeMB   int64  `json:"logMaxSizeMb,omitempty"`
 	LogMaxFiles    int    `json:"logMaxFiles,omitempty"`
+	// How it runs: entrypoint, user, workDir, readOnly, tmpfs, dns, hosts.
+	domain.Runtime
+	// Helpers are more containers of the pod (or run).
+	Helpers []Helper `json:"helpers,omitempty"`
+}
+
+// Helper is one more container of a pod: the same network (localhost),
+// the volumes it names. once: it runs to the end before the main
+// container; otherwise beside it, and its end ends the pod.
+type Helper struct {
+	Name    string            `json:"name"`
+	Image   string            `json:"image"`
+	Command []string          `json:"command,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Volumes []Mount           `json:"volumes,omitempty"`
+	Once    bool              `json:"once,omitempty"`
 }
 
 // Serving is what a pod and a deployment add: ports to be reached on and
@@ -98,6 +114,10 @@ type RouteSpec struct {
 	StripPath bool `json:"stripPath,omitempty"`
 	// TLS: auto (a certificate is fetched for the host), manual or off.
 	TLS string `json:"tls,omitempty"`
+	// Protocol: http (default) or tcp, which passes ListenPort, a port of
+	// the server, to the service's port.
+	Protocol   string `json:"protocol,omitempty"`
+	ListenPort int    `json:"listenPort,omitempty"`
 }
 
 // DomainSpec: a domain has no fields; its name is the domain.

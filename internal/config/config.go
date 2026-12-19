@@ -42,6 +42,10 @@ type Config struct {
 	ExecRetentionDays int
 	// AccessLogDays is how long the access log of routes is kept.
 	AccessLogDays int
+	// TCPPorts is the range of server ports tcp routes may take
+	// ("30000-30999"; empty: none) and TCPHost the address they listen on.
+	TCPPorts string
+	TCPHost  string
 	// DrainTimeout is how long a stop waits for running work to finish.
 	DrainTimeout time.Duration
 	DockerHost   string // unix:///var/run/docker.sock or tcp://host:2375
@@ -246,6 +250,8 @@ func Load(v *viper.Viper) *Config {
 		ExecTimeout:          v.GetDuration("exec.timeout"),
 		ExecRetentionDays:    v.GetInt("exec.retention_days"),
 		AccessLogDays:        v.GetInt("routes.access_log_days"),
+		TCPPorts:             v.GetString("routes.tcp_ports"),
+		TCPHost:              v.GetString("routes.tcp_host"),
 		DrainTimeout:         v.GetDuration("exec.drain_timeout"),
 		DockerHost:           v.GetString("docker_host"),
 		ContainerEngine:      v.GetString("container_engine"),

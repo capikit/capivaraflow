@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -57,6 +58,10 @@ type Service struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of the replicas.
 	Lifecycle
+	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
+	Runtime
+	// Helpers are more containers of each pod (helpers.go).
+	Helpers []Helper `json:"helpers,omitempty"`
 	// RolloutPolicy: when a rolling update has failed and whether it goes
 	// back (see revision.go).
 	RolloutPolicy
@@ -211,6 +216,12 @@ func (s *Service) Normalize() error {
 			s.Health = nil
 		}
 	}
+	if err := s.Runtime.normalize(); err != nil {
+		return err
+	}
+	if s.Helpers, err = normalizeHelpers(s.WorkspaceID, s.Network, s.Helpers); err != nil {
+		return err
+	}
 	if err := s.Lifecycle.normalize(); err != nil {
 		return err
 	}
@@ -240,11 +251,10 @@ func (s Service) SpecHash() string {
 		Targets     []int
 		Volumes     []ServiceVolume
 		Network     string
-		MemoryMB    int64
-		CPUs        float64
 		RestartedAt *time.Time
 		// NetGen 2: private became the workspace's network (internet,
-		// names), so containers made before move to it.
+		// names), so containers made before move to it. 3: memory and CPU
+		// limits left the hash (they change on running copies).
 		NetGen int
 		// The stop and log settings are fixed when a container is made;
 		// omitted when empty so older replicas keep their hash.
@@ -252,8 +262,11 @@ func (s Service) SpecHash() string {
 		StopTimeout  int    `json:",omitempty"`
 		LogMaxSizeMB int64  `json:",omitempty"`
 		LogMaxFiles  int    `json:",omitempty"`
-	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.RestartedAt, 2,
-		s.StopSignal, s.StopTimeoutSec, s.LogMaxSizeMB, s.LogMaxFiles})
+		// How it runs: omitted when nothing is set.
+		Runtime *Runtime `json:",omitempty"`
+		Helpers []Helper `json:",omitempty"`
+	}{s.Image, s.Command, s.Env, targets(s.Ports), s.Volumes, s.Network, s.RestartedAt, 3,
+		s.StopSignal, s.StopTimeoutSec, s.LogMaxSizeMB, s.LogMaxFiles, runtimeOrNil(s.Runtime), s.Helpers})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
@@ -285,7 +298,8 @@ func desiredView(s Service) any {
 		Health   *ServiceHealth
 		Rollout  RolloutPolicy
 		Registry string `json:",omitempty"`
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry}
+		Limits   string
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey()}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server
@@ -352,4 +366,10 @@ func VolumeDisk(workspaceID, name string) string {
 		id = id[len(id)-20:]
 	}
 	return "ws-" + id + "_" + name
+}
+
+// LimitsKey is the memory and CPU limits as a container's label keeps them
+// ("256/0.5"; "0/0" without limits).
+func (s Service) LimitsKey() string {
+	return strconv.FormatInt(s.MemoryMB, 10) + "/" + strconv.FormatFloat(s.CPUs, 'f', -1, 64)
 }

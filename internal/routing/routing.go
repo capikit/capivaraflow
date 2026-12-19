@@ -52,6 +52,13 @@ type Router struct {
 	proxies map[string]*httputil.ReverseProxy // by routeKey: kept while the route is unchanged
 	tls     TLSOptions                        // public listeners and certificates
 
+	// tcp routes and their open ports (tcp.go).
+	tcpRoutes []domain.Route
+	tcp       map[string]*tcpListener // by workspace/name
+	tcpHost   string
+	tcpPorts  TCPPorts
+	tcpCtx    context.Context
+
 	events *events.Recorder // certificate events (nil records nothing)
 	access *AccessLog       // every request of a route (nil records nothing)
 
@@ -79,6 +86,16 @@ func (r *Router) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var tcp []domain.Route
+	web := list[:0:0]
+	for _, rt := range list {
+		if rt.TCP() {
+			tcp = append(tcp, rt)
+		} else {
+			web = append(web, rt)
+		}
+	}
+	list = web
 	// Longer paths first.
 	sort.SliceStable(list, func(i, j int) bool { return len(list[i].Path) > len(list[j].Path) })
 	r.mu.Lock()
@@ -93,9 +110,10 @@ func (r *Router) Reload(ctx context.Context) error {
 			p.Transport.(*http.Transport).CloseIdleConnections()
 		}
 	}
-	r.routes, r.proxies = list, keep
+	r.routes, r.proxies, r.tcpRoutes = list, keep, tcp
 	certs, hosts := r.tls.ACME, r.autoHosts()
 	r.mu.Unlock()
+	r.syncTCP()
 	if certs != nil {
 		certs.SetHosts(hosts)
 	}

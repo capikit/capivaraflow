@@ -43,9 +43,9 @@
     "também as guardadas para depois",
     "también las guardadas para después"
   ],
-  "an address from outside (domain, subdomain or path) that reaches a service or an app": [
-    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou a um app",
-    "una dirección de fuera (dominio, subdominio o ruta) que lleva a un service o a una app"
+  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
+    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
+    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
   ],
   "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)": [
     "uma imagem guardada no servidor; criar uma a baixa (o nome é o que baixar: nginx:1.27-alpine)",
@@ -131,6 +131,10 @@
     "domínio ou subdomínio (loja.exemplo.com, *.exemplo.com, api.localhost); vazio: qualquer um",
     "dominio o subdominio (tienda.ejemplo.com, *.ejemplo.com, api.localhost); vacío: cualquiera"
   ],
+  "Entrypoint": [
+    "Entrypoint",
+    "Entrypoint"
+  ],
   "Environment variables": [
     "Variáveis de ambiente",
     "Variables de entorno"
@@ -143,9 +147,21 @@
     "arquivos escritos antes de iniciar: {path, content} ou {path, secret|config, key}",
     "archivos escritos antes de iniciar: {path, content} o {path, secret|config, key}"
   ],
+  "Folders in memory": [
+    "Pastas em memória",
+    "Carpetas en memoria"
+  ],
+  "folders in memory, empty at every start: [{target: /tmp, sizeMb: 64}]": [
+    "pastas em memória, vazias a cada início: [{target: /tmp, sizeMb: 64}]",
+    "carpetas en memoria, vacías en cada inicio: [{target: /tmp, sizeMb: 64}]"
+  ],
   "Follow": [
     "Acompanhar",
     "Seguir"
+  ],
+  "freeze its pods: every process stops where it is until resume (checks wait meanwhile)": [
+    "congelar os pods: cada processo para onde está até retomar (as verificações esperam)",
+    "congelar sus pods: cada proceso se detiene donde está hasta reanudar (las comprobaciones esperan)"
   ],
   "GET (default), POST...": [
     "GET (padrão), POST...",
@@ -178,6 +194,10 @@
   "Health checks": [
     "Verificações de saúde",
     "Comprobaciones de salud"
+  ],
+  "Helpers": [
+    "Ajudantes",
+    "Ayudantes"
   ],
   "how far back: 15m, 1h, 7d (default: all that is kept)": [
     "até quando para trás: 15m, 1h, 7d (padrão: tudo o que está guardado)",
@@ -219,6 +239,10 @@
     "quantas execuções guardar (50)",
     "cuántas ejecuciones guardar (50)"
   ],
+  "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)": [
+    "http (um domínio e um caminho, o padrão) ou tcp (uma porta do servidor, para bancos de dados e outros programas)",
+    "http (un dominio y una ruta, por defecto) o tcp (un puerto del servidor, para bases de datos y otros programas)"
+  ],
   "HTTPS": [
     "HTTPS",
     "HTTPS"
@@ -234,6 +258,10 @@
   "in this pod (default: the first ready one)": [
     "neste pod (padrão: o primeiro pronto)",
     "en este pod (predeterminado: el primero listo)"
+  ],
+  "its own files cannot be written; volumes and tmpfs can": [
+    "os próprios arquivos não podem ser alterados; volumes e tmpfs podem",
+    "sus propios archivos no se pueden escribir; los volúmenes y tmpfs sí"
   ],
   "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods": [
     "as portas dele: 80, ou {port: 80, targetPort: 8080} para chegar a outra porta dos pods",
@@ -279,6 +307,10 @@
     "Últimas linhas",
     "Últimas líneas"
   ],
+  "let paused pods go on from where they stopped": [
+    "deixar os pods pausados seguirem de onde pararam",
+    "dejar que los pods pausados sigan desde donde se detuvieron"
+  ],
   "list a folder": [
     "listar uma pasta",
     "listar una carpeta"
@@ -302,6 +334,26 @@
   "Method": [
     "Método",
     "Método"
+  ],
+  "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)": [
+    "mais contêineres no mesmo pod, alcançados por localhost: [{name, image, command, env, volumes, once}]; once: roda até o fim antes do contêiner principal (prepara dados), senão roda ao lado dele (se terminar, o pod termina)",
+    "más contenedores en el mismo pod, alcanzados por localhost: [{name, image, command, env, volumes, once}]; once: corre hasta el final antes del contenedor principal (prepara datos), si no corre a su lado (si termina, el pod termina)"
+  ],
+  "More hosts": [
+    "Mais hosts",
+    "Más hosts"
+  ],
+  "more names and their addresses: db.local=10.0.0.5": [
+    "mais nomes e seus endereços: db.local=10.0.0.5",
+    "más nombres y sus direcciones: db.local=10.0.0.5"
+  ],
+  "Name servers": [
+    "Servidores de nomes",
+    "Servidores de nombres"
+  ],
+  "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered": [
+    "servidores de nomes a consultar no lugar dos do workspace (1.1.1.1); os nomes dos outros pods deixam de ser respondidos",
+    "servidores de nombres a consultar en lugar de los del workspace (1.1.1.1); los nombres de otros pods dejan de responderse"
   ],
   "Network": [
     "Rede",
@@ -363,6 +415,10 @@
     "portas em que escuta (8080); o service dele as alcança pelo nome",
     "puertos en los que escucha (8080); su service los alcanza por nombre"
   ],
+  "Protocol": [
+    "Protocolo",
+    "Protocolo"
+  ],
   "reach one of its ports from this machine": [
     "alcançar uma das portas dele a partir desta máquina",
     "alcanzar uno de sus puertos desde esta máquina"
@@ -370,6 +426,10 @@
   "Reaches labels": [
     "Alcança os rótulos",
     "Alcanza las etiquetas"
+  ],
+  "Read-only files": [
+    "Arquivos só leitura",
+    "Archivos de solo lectura"
   ],
   "Recipe": [
     "Receita",
@@ -447,9 +507,17 @@
     "enviar uma requisição por ela e mostrar a resposta",
     "enviar una solicitud a través de ella y mostrar la respuesta"
   ],
+  "send a signal to its program (SIGHUP to reload, SIGUSR1…)": [
+    "enviar um sinal ao programa (SIGHUP para recarregar, SIGUSR1…)",
+    "enviar una señal a su programa (SIGHUP para recargar, SIGUSR1…)"
+  ],
   "send an HTTP request to it from inside and show the answer": [
     "enviar uma requisição HTTP a ele por dentro e mostrar a resposta",
     "enviarle una solicitud HTTP desde dentro y mostrar la respuesta"
+  ],
+  "Server port": [
+    "Porta do servidor",
+    "Puerto del servidor"
   ],
   "show a file": [
     "mostrar um arquivo",
@@ -458,6 +526,10 @@
   "show its output (follow to keep watching)": [
     "mostrar a saída dele (acompanhar para continuar vendo)",
     "mostrar su salida (seguir para continuar viendo)"
+  ],
+  "Signal": [
+    "Sinal",
+    "Señal"
   ],
   "signal sent first to stop it (SIGTERM)": [
     "sinal enviado primeiro para pará-lo (SIGTERM)",
@@ -507,6 +579,10 @@
     "tomar de volta do fluxo: ele continua rodando, alterado à mão daqui em diante, e o passo sai do rascunho do fluxo",
     "recuperarlo de su flujo: sigue funcionando, cambiado a mano desde ahora, y su paso sale del borrador del flujo"
   ],
+  "tcp: the port of the server people connect to": [
+    "tcp: a porta do servidor à qual as pessoas se conectam",
+    "tcp: el puerto del servidor al que la gente se conecta"
+  ],
   "the command": [
     "o comando",
     "el comando"
@@ -534,6 +610,10 @@
   "the folder COPY reads: {volume, path}, and {dockerfile} to use one kept there": [
     "a pasta que o COPY lê: {volume, path}, e {dockerfile} para usar um guardado lá",
     "la carpeta que lee COPY: {volume, path}, y {dockerfile} para usar uno guardado allí"
+  ],
+  "the folder it starts in (/app)": [
+    "a pasta em que começa (/app)",
+    "la carpeta en la que empieza (/app)"
   ],
   "the image to run (nginx:1.27-alpine, or one built here)": [
     "a imagem a executar (nginx:1.27-alpine, ou uma gerada aqui)",
@@ -571,6 +651,10 @@
     "a porta (padrão: a primeira)",
     "el puerto (predeterminado: el primero)"
   ],
+  "the program, replacing the image's; command then gives its arguments": [
+    "o programa, no lugar do da imagem; o comando passa a dar os argumentos",
+    "el programa, en lugar del de la imagen; el comando da entonces sus argumentos"
+  ],
   "the registry connection to pull the image with (default: the workspace's for that registry)": [
     "a conexão de registry para baixar a imagem (padrão: a do workspace para aquele registry)",
     "la conexión de registry para descargar la imagen (predeterminado: la del workspace para ese registry)"
@@ -595,9 +679,17 @@
     "a execução (padrão: a última)",
     "la ejecución (predeterminado: la última)"
   ],
+  "the signal: SIGHUP, HUP or 1": [
+    "o sinal: SIGHUP, HUP ou 1",
+    "la señal: SIGHUP, HUP o 1"
+  ],
   "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
     "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
     "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
+  ],
+  "the user it runs as (1000, 1000:1000 or a name of the image)": [
+    "o usuário com que roda (1000, 1000:1000 ou um nome da imagem)",
+    "el usuario con que se ejecuta (1000, 1000:1000 o un nombre de la imagen)"
   ],
   "the version (default: the one before)": [
     "a versão (padrão: a anterior)",
@@ -622,6 +714,10 @@
   "Update strategy": [
     "Estratégia de atualização",
     "Estrategia de actualización"
+  ],
+  "User": [
+    "Usuário",
+    "Usuario"
   ],
   "values and files that are not secret, shared by pods as variables or files": [
     "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
@@ -674,6 +770,10 @@
   "Workflow": [
     "Fluxo",
     "Flujo"
+  ],
+  "Working folder": [
+    "Pasta de trabalho",
+    "Carpeta de trabajo"
   ],
   "write a file": [
     "escrever um arquivo",

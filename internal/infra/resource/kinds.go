@@ -53,7 +53,8 @@ type Field struct {
 // sections places the fields of pods, deployments and jobs in a form;
 // every other field is in general.
 var sections = map[string]string{
-	"command": "run", "env": "run", "files": "run",
+	"command": "run", "env": "run", "files": "run", "entrypoint": "run", "user": "run", "workDir": "run",
+	"readOnly": "storage", "tmpfs": "storage", "dns": "network", "hosts": "network", "helpers": "helpers",
 	"volumes": "storage",
 	"network": "network", "ports": "network",
 	"health":   "health",
@@ -69,9 +70,10 @@ var labels = map[string]string{
 	"files": "Files", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
 	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
-	"stopped": "Stopped", "replicas": "Copies", "strategy": "Update strategy",
+	"stopped": "Stopped", "replicas": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
+	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "autoRollback": "Go back when an update fails",
-	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "to": "Goes to", "stripPath": "Remove the path",
+	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
 	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
@@ -200,6 +202,14 @@ var containerFields = []Field{
 	{Name: "stopTimeoutSec", Type: "int", Help: "seconds it gets to stop before it is killed"},
 	{Name: "logMaxSizeMb", Type: "int", Help: "rotate its log at this size"},
 	{Name: "logMaxFiles", Type: "int", Help: "how many rotated logs to keep"},
+	{Name: "entrypoint", Type: "strings", Help: "the program, replacing the image's; command then gives its arguments"},
+	{Name: "user", Type: "string", Help: "the user it runs as (1000, 1000:1000 or a name of the image)"},
+	{Name: "workDir", Type: "string", Help: "the folder it starts in (/app)"},
+	{Name: "readOnly", Type: "bool", Help: "its own files cannot be written; volumes and tmpfs can"},
+	{Name: "tmpfs", Type: "object", Help: "folders in memory, empty at every start: [{target: /tmp, sizeMb: 64}]"},
+	{Name: "dns", Type: "strings", Help: "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered"},
+	{Name: "hosts", Type: "map", Help: "more names and their addresses: db.local=10.0.0.5"},
+	{Name: "helpers", Type: "object", Help: "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)"},
 }
 
 var servingFields = []Field{
@@ -248,6 +258,16 @@ var podActions = []Action{
 	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its pods with new ones"},
 	{Name: "stop", Mode: ModeCall, Write: true, Help: "stop it (sets stopped: true)"},
 	{Name: "start", Mode: ModeCall, Write: true, Help: "start it again (sets stopped: false)"},
+	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its pods: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
+		{Name: "pod", Type: "string", Help: "only this pod"},
+	}},
+	{Name: "resume", Mode: ModeCall, Write: true, Help: "let paused pods go on from where they stopped", Args: []Field{
+		{Name: "pod", Type: "string", Help: "only this pod"},
+	}},
+	{Name: "signal", Mode: ModeCall, Write: true, Help: "send a signal to its program (SIGHUP to reload, SIGUSR1…)", Args: []Field{
+		{Name: "signal", Type: "string", Help: "the signal: SIGHUP, HUP or 1", Required: true},
+		{Name: "pod", Type: "string", Help: "only this pod"},
+	}},
 	{Name: "port-forward", Mode: ModeTunnel, Write: true, Help: "reach one of its ports from this machine", Args: []Field{
 		{Name: "port", Type: "int", Help: "the port (default: the first)"},
 	}},
@@ -302,13 +322,15 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "route", Title: "Route", Create: true, Edit: true, Delete: true,
-		Help: "an address from outside (domain, subdomain or path) that reaches a service or an app",
+		Help: "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)",
 		Fields: []Field{
 			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
 			{Name: "path", Type: "string", Help: "path prefix (default /)"},
 			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
 			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
+			{Name: "protocol", Type: "string", Enum: []string{"http", "tcp"}, Help: "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)"},
+			{Name: "listenPort", Type: "int", Help: "tcp: the port of the server people connect to"},
 		},
 		Actions: []Action{
 			{Name: "check", Mode: ModeCall, Help: "send a request through it and show the answer", Args: []Field{

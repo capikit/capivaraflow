@@ -16,13 +16,16 @@ type routeKind struct{ m *Manager }
 type jobKind struct{ m *Manager }
 
 func (m *Manager) routeObject(ctx context.Context, rt domain.Route) resource.Object {
-	spec := resource.RouteSpec{Host: rt.Host, StripPath: rt.StripPath, TLS: rt.TLS,
+	spec := resource.RouteSpec{Host: rt.Host, StripPath: rt.StripPath, TLS: rt.TLS, Protocol: rt.Protocol, ListenPort: rt.ListenPort,
 		To: resource.RouteTarget{Service: rt.Service, Port: rt.Port, App: rt.App, Panel: rt.Panel}}
 	for _, b := range rt.Split {
 		spec.To.Split = append(spec.To.Split, resource.SplitTarget{Service: b.Service, Port: b.Port, Weight: b.Weight})
 	}
-	if rt.Path != "/" {
+	if rt.Path != "/" && !rt.TCP() {
 		spec.Path = rt.Path
+	}
+	if rt.TCP() {
+		return m.tcpRouteObject(ctx, rt, spec)
 	}
 	addr := rt.Host
 	if addr == "" {
@@ -124,7 +127,8 @@ func (k routeKind) save(ctx context.Context, ws string, obj resource.Object, cur
 		return err
 	}
 	rt := domain.Route{WorkspaceID: ws, Name: obj.Name, Host: spec.Host, Path: spec.Path, Service: spec.To.Service, Port: spec.To.Port,
-		App: spec.To.App, Panel: spec.To.Panel, StripPath: spec.StripPath, TLS: spec.TLS, CreatedBy: opt.UserID}
+		App: spec.To.App, Panel: spec.To.Panel, StripPath: spec.StripPath, TLS: spec.TLS, CreatedBy: opt.UserID,
+		Protocol: spec.Protocol, ListenPort: spec.ListenPort}
 	for _, b := range spec.To.Split {
 		rt.Split = append(rt.Split, domain.RouteBackend{Service: b.Service, Port: b.Port, Weight: b.Weight})
 	}
@@ -222,6 +226,7 @@ func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]s
 	}
 	spec := resource.JobSpec{Container: containerOut(j.Image, j.Registry, j.Command, j.Env, j.SecretEnv, j.Files, j.Volumes, j.Network, j.MemoryMB, j.CPUs, j.Lifecycle, vols),
 		Schedule: j.Schedule, Paused: j.Paused, Retries: j.Retries}
+	spec.Runtime, spec.Helpers = j.Runtime, helpersOut(j.Helpers, vols)
 	if j.TimeoutSec != 3600 {
 		spec.TimeoutSec = j.TimeoutSec
 	}
@@ -298,7 +303,7 @@ func (k jobKind) save(ctx context.Context, ws string, obj resource.Object, cur *
 	j := domain.Job{WorkspaceID: ws, Name: obj.Name, Image: spec.Image, Registry: spec.Registry, Command: spec.Command,
 		Env: parts.env, SecretEnv: parts.secretEnv, Files: parts.files, Volumes: parts.vols, Network: parts.network, Lifecycle: parts.lifecycle,
 		MemoryMB: spec.MemoryMB, CPUs: spec.CPUs, Schedule: spec.Schedule, Paused: spec.Paused, TimeoutSec: spec.TimeoutSec,
-		Retries: spec.Retries, Concurrency: spec.Concurrency, HistoryLimit: spec.HistoryLimit, CreatedBy: opt.UserID}
+		Retries: spec.Retries, Concurrency: spec.Concurrency, HistoryLimit: spec.HistoryLimit, CreatedBy: opt.UserID, Runtime: spec.Runtime, Helpers: parts.helpers}
 	if j.ProjectID, err = k.m.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
 	}

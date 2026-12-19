@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,10 +39,15 @@ type Route struct {
 	// https_addr): auto (a certificate from the ACME CA, the default for a
 	// route with a host), manual (capivaraflow's own certificate, tls.cert_file) or
 	// off (plain HTTP, no redirect).
-	TLS       string    `json:"tls,omitempty"`
-	CreatedBy string    `json:"createdBy,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	TLS string `json:"tls,omitempty"`
+	// Protocol is http (the default: a domain and a path) or tcp: a port of
+	// the server (ListenPort) passed whole to the service's port, for
+	// databases and other programs that do not speak HTTP.
+	Protocol   string    `json:"protocol,omitempty"`
+	ListenPort int       `json:"listenPort,omitempty"`
+	CreatedBy  string    `json:"createdBy,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // RouteBackend is one service of a route that splits its traffic: it gets
@@ -130,6 +136,18 @@ func (r *Route) Normalize() error {
 	r.Name = strings.ToLower(strings.TrimSpace(r.Name))
 	if !serviceNameRe.MatchString(r.Name) {
 		return Invalid("name", "use lowercase letters, digits and dashes (like shop or api-v2)")
+	}
+	r.Protocol = strings.ToLower(strings.TrimSpace(r.Protocol))
+	switch r.Protocol {
+	case "", ProtocolHTTP:
+		r.Protocol = ""
+		if r.ListenPort != 0 {
+			return Invalid("listenPort", "a port of the server is for tcp routes (protocol: tcp); an http route answers a domain")
+		}
+	case ProtocolTCP:
+		return r.normalizeTCP()
+	default:
+		return Invalid("protocol", "use http (a domain and a path, the default) or tcp (a port of the server)")
 	}
 	r.Host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(r.Host)), ".")
 	// Every route has a domain of its own. A path on capivaraflow's own address
@@ -237,3 +255,42 @@ func (r *Route) normalizeSplit() error {
 func (r Route) Matches(path string) bool {
 	return r.Path == "/" || path == r.Path || strings.HasPrefix(path, r.Path+"/")
 }
+
+// Route protocols.
+const (
+	ProtocolHTTP = "http"
+	ProtocolTCP  = "tcp"
+)
+
+// TCP says the route passes a server port to a service (no HTTP).
+func (r Route) TCP() bool { return r.Protocol == ProtocolTCP }
+
+// normalizeTCP checks a tcp route: a port of the server and one service's
+// port, nothing about domains.
+func (r *Route) normalizeTCP() error {
+	r.Host, r.Path = strings.TrimSpace(r.Host), strings.TrimSpace(r.Path)
+	if r.Host != "" || (r.Path != "" && r.Path != "/") {
+		return Invalid("host", "a tcp route has a port of the server, not a domain or a path")
+	}
+	r.Host, r.Path = "", ""
+	if r.ListenPort < 1 || r.ListenPort > 65535 {
+		return Invalid("listenPort", "the port of the server people connect to, from 1 to 65535")
+	}
+	r.Service = strings.TrimSpace(r.Service)
+	switch {
+	case r.Panel || r.App != "" || len(r.Split) > 0:
+		return Invalid("service", "a tcp route goes to one service")
+	case r.Service == "":
+		return Invalid("service", "choose the service this route goes to")
+	case r.Port < 1 || r.Port > 65535:
+		return Invalid("port", "the service's port, from 1 to 65535")
+	case r.StripPath:
+		return Invalid("stripPath", "a tcp route has no path")
+	}
+	r.TLS = ""
+	return nil
+}
+
+// TCPPath is what a tcp route keeps in place of a path, so no two routes
+// take the same port of the server.
+func TCPPath(port int) string { return "tcp:" + strconv.Itoa(port) }

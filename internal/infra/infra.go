@@ -33,6 +33,9 @@ type Manager struct {
 	Orch   *orchestrator.Orchestrator
 	Jobs   *jobs.Runner
 	Routes *routing.Router
+	// TCPPorts are the server ports tcp routes may take (none: no tcp
+	// routes).
+	TCPPorts routing.TCPPorts
 	// Builder builds images; nil when the server cannot build them.
 	Builder ImageBuilder
 	// Config checks the secrets and configs pods and jobs read, and the
@@ -135,7 +138,7 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 	}
 	rt.ID, rt.ProjectID = "", pid
 	out, err := m.Store.SaveRoute(ctx, rt)
-	if err == nil {
+	if err == nil && !out.TCP() {
 		// Its first route claims the domain for the workspace.
 		err = m.routeDomain(ctx, out, false)
 	}
@@ -151,6 +154,9 @@ func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route,
 func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
 	if err := rt.Normalize(); err != nil {
 		return err
+	}
+	if rt.TCP() {
+		return m.tcpPortFree(ctx, rt)
 	}
 	if rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
 		msg := rt.Host + " is an address of capivaraflow itself; use a domain of your own"
@@ -288,6 +294,9 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	rt, err := m.Store.Route(ctx, ws, name)
 	if err != nil {
 		return Check{}, fmt.Errorf("no route named %q", name)
+	}
+	if rt.TCP() {
+		return m.checkTCP(ctx, rt)
 	}
 	host := rt.Host
 	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")

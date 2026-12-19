@@ -343,9 +343,9 @@
     "Quantidade",
     "Cantidad"
   ],
-  "an address from outside (domain, subdomain or path) that reaches a service or an app": [
-    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou a um app",
-    "una dirección de fuera (dominio, subdominio o ruta) que lleva a un service o a una app"
+  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
+    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
+    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
   ],
   "An address or network. Empty: from anywhere.": [
     "Um endereço ou rede. Vazio: de qualquer lugar.",
@@ -875,13 +875,13 @@
     "Cria, verifica ou lê JSON Web Tokens assinados com um segredo compartilhado (HS256, HS384, HS512).",
     "Crea, verifica o lee JSON Web Tokens firmados con un secreto compartido (HS256, HS384, HS512)."
   ],
-  "Creates, lists or removes networks that connect containers, and attaches containers to them.": [
-    "Cria, lista ou remove redes que conectam contêineres, e liga contêineres a elas.",
-    "Crea, lista o elimina redes que conectan contenedores, y une contenedores a ellas."
+  "Creates, lists or removes networks of a Docker host, and attaches its containers to them.": [
+    "Cria, lista ou remove redes de um Docker host e conecta os contêineres dele a elas.",
+    "Crea, lista o elimina redes de un Docker host y conecta sus contenedores a ellas."
   ],
-  "Creates, lists or removes volumes: storage that survives when containers are recreated.": [
-    "Cria, lista ou remove volumes: armazenamento que continua quando os contêineres são recriados.",
-    "Crea, lista o elimina volúmenes: almacenamiento que se conserva cuando se recrean los contenedores."
+  "Creates, lists or removes volumes of a Docker host: storage that survives when its containers are recreated.": [
+    "Cria, lista ou remove volumes de um Docker host: armazenamento que sobrevive quando os contêineres dele são recriados.",
+    "Crea, lista o elimina volúmenes de un Docker host: almacenamiento que sobrevive cuando sus contenedores se recrean."
   ],
   "Cron expression": [
     "Expressão cron",
@@ -1023,25 +1023,29 @@
     "Não falhar em 4xx/5xx",
     "No fallar con 4xx/5xx"
   ],
-  "Docker command": [
-    "Comando Docker",
-    "Comando Docker"
+  "Docker host": [
+    "Docker host",
+    "Docker host"
   ],
-  "Docker container": [
-    "Contêiner Docker",
-    "Contenedor Docker"
+  "Docker host: command": [
+    "Docker host: comando",
+    "Docker host: comando"
   ],
-  "Docker image": [
-    "Imagem Docker",
-    "Imagen Docker"
+  "Docker host: container": [
+    "Docker host: contêiner",
+    "Docker host: contenedor"
   ],
-  "Docker network": [
-    "Rede Docker",
-    "Red Docker"
+  "Docker host: image": [
+    "Docker host: imagem",
+    "Docker host: imagen"
   ],
-  "Docker volume": [
-    "Volume Docker",
-    "Volumen Docker"
+  "Docker host: network": [
+    "Docker host: rede",
+    "Docker host: red"
+  ],
+  "Docker host: volume": [
+    "Docker host: volume",
+    "Docker host: volumen"
   ],
   "Documents": [
     "Documentos",
@@ -1091,9 +1095,9 @@
     "Baixa, lista e remove as imagens usadas pelos contêineres do capivaraflow.",
     "Descarga, lista y elimina las imágenes que usan los contenedores de capivaraflow."
   ],
-  "Downloads, lists or removes container images on this server.": [
-    "Baixa, lista ou remove imagens de contêiner neste servidor.",
-    "Descarga, lista o elimina imágenes de contenedor en este servidor."
+  "Downloads, lists or removes images on a Docker host.": [
+    "Baixa, lista ou remove imagens de um Docker host.",
+    "Descarga, lista o elimina imágenes de un Docker host."
   ],
   "Drawing threads": [
     "Linhas de desenho",
@@ -3075,9 +3079,9 @@
     "Executa",
     "Ejecuta"
   ],
-  "Runs a command inside a running container and returns its output.": [
-    "Executa um comando dentro de um contêiner em execução e devolve a saída.",
-    "Ejecuta un comando dentro de un contenedor en marcha y devuelve su salida."
+  "Runs a command inside a running container of a Docker host and returns its output.": [
+    "Roda um comando dentro de um contêiner em execução de um Docker host e devolve a saída.",
+    "Ejecuta un comando dentro de un contenedor en ejecución de un Docker host y devuelve su salida."
   ],
   "Runs a shell command on a remote host over SSH.": [
     "Executa um comando de shell em um host remoto via SSH.",
@@ -3087,9 +3091,9 @@
     "Executa e gerencia os contêineres do próprio capivaraflow neste servidor, sem precisar de Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
     "Ejecuta y gestiona los contenedores propios de capivaraflow en este servidor, sin necesitar Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
   ],
-  "Runs and manages containers on a Docker daemon: run (create or update), start, stop, restart, remove, logs, list.": [
-    "Executa e gerencia contêineres em um daemon Docker: executar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
-    "Ejecuta y gestiona contenedores en un daemon Docker: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
+  "Runs and manages containers on another machine's Docker (a Docker host connection), apart from capivaraflow's own infrastructure: run (create or update), start, stop, restart, remove, logs, list.": [
+    "Roda e administra contêineres no Docker de outra máquina (uma conexão de Docker host), fora da infraestrutura do próprio capivaraflow: rodar (criar ou atualizar), iniciar, parar, reiniciar, remover, logs, listar.",
+    "Ejecuta y administra contenedores en el Docker de otra máquina (una conexión de Docker host), fuera de la infraestructura del propio capivaraflow: ejecutar (crear o actualizar), iniciar, detener, reiniciar, eliminar, logs, listar."
   ],
   "Runs another workflow of this workspace and continues with the items it returns.": [
     "Executa outro fluxo deste workspace e continua com os itens que ele devolver.",

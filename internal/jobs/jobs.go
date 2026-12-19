@@ -307,6 +307,16 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image, login); err != nil {
 		return finish("error", -1, err.Error(), "")
 	}
+	// Helpers' images are the workspace's to use, like the main one's.
+	for _, h := range j.Helpers {
+		hl, err := r.config.RegistryLogin(ctx, j.WorkspaceID, h.Image, "")
+		if err == nil {
+			err = r.events.EnsureImage(ctx, r.eng, events.ForJob(j), h.Image, hl)
+		}
+		if err != nil {
+			return finish("error", -1, "helper "+h.Name+": "+err.Error(), "")
+		}
+	}
 	spec := r.spec(j, run, extra)
 	if err := runconfig.Apply(ctx, r.config, j.WorkspaceID, runconfig.OfJob(j), &spec); err != nil {
 		return finish("error", -1, "configuration: "+err.Error(), "")
@@ -363,7 +373,12 @@ func (r *Runner) spec(j domain.Job, run domain.JobRun, extra map[string]string) 
 		Hostname: j.Name, MemoryMB: j.MemoryMB, CPUs: j.CPUs, Network: container.NetworkFor(j.Network, j.WorkspaceID),
 		Labels: map[string]string{container.LabelManaged: "true", container.LabelWorkspace: j.WorkspaceID,
 			container.LabelRole: "job", LabelJob: j.ID},
-		StopSignal: j.StopSignal, StopTimeout: j.StopTimeoutSec, LogMaxSizeMB: j.LogMaxSizeMB, LogMaxFiles: j.LogMaxFiles}
+		StopSignal: j.StopSignal, StopTimeout: j.StopTimeoutSec, LogMaxSizeMB: j.LogMaxSizeMB, LogMaxFiles: j.LogMaxFiles,
+		Entrypoint: j.Entrypoint, User: j.User, WorkDir: j.WorkDir, ReadOnly: j.ReadOnly, DNS: j.DNS, Hosts: j.Hosts}
+	for _, t := range j.Tmpfs {
+		s.Tmpfs = append(s.Tmpfs, container.Tmpfs{Target: t.Target, SizeMB: t.SizeMB})
+	}
+	s.Helpers = container.HelpersOf(j.Helpers)
 	for _, v := range j.Volumes {
 		s.Mounts = append(s.Mounts, container.Mount{Source: v.Source, Target: v.Target, ReadOnly: v.ReadOnly})
 	}

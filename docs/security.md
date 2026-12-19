@@ -484,6 +484,19 @@ connection comes from one of `trusted_proxies`; fields are cut to fixed sizes, t
 string is never stored (it may hold tokens), and a full queue drops entries instead of
 holding requests.
 
+**TCP routes** open ports of the server, so they are kept to a range the administrator
+chooses (`routes.tcp_ports`, `30000-30999` by default; empty turns them off) and a port
+belongs to one route of the whole server. A tcp route reaches only a service of its own
+workspace, through the same path as every other call (`DialService`), and each
+connection is in the access log with the visitor's address.
+
+**Helper containers** run inside their pod's namespaces and cgroup, with the same
+hardening as the main container (capabilities, system call filter, no new privileges)
+applied before their program starts; they mount only the volumes of their own
+workspace (a server folder only in the system workspace), and their images are pulled
+and checked like the pod's. **Pause, signal and live limits** act only on pods of the
+caller's workspace and are audited like every action.
+
 **Infrastructure a workflow owns** is changed only through that workflow: publishing
 needs `edit` on the workspace (the same role that edits the resources by hand), checks
 every declaration in a dry run before the first change, and audits each change with

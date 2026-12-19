@@ -41,6 +41,10 @@ type Job struct {
 	Files     []ConfigFile         `json:"files,omitempty"`
 	// Lifecycle: stop signal, grace period and log rotation of its runs.
 	Lifecycle
+	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
+	Runtime
+	// Helpers are more containers of each run (helpers.go).
+	Helpers []Helper `json:"helpers,omitempty"`
 	// Retries is how many more times a failed run (non-zero exit, time
 	// limit, start error; not a stop by hand) is tried, with an
 	// exponential back-off between attempts. 0 never retries.
@@ -162,6 +166,13 @@ func (j *Job) Normalize() error {
 	}
 	if err := normalizeConfig(j.Env, j.SecretEnv, j.Files); err != nil {
 		return err
+	}
+	if err := j.Runtime.normalize(); err != nil {
+		return err
+	}
+	var herr error
+	if j.Helpers, herr = normalizeHelpers(j.WorkspaceID, j.Network, j.Helpers); herr != nil {
+		return herr
 	}
 	return j.Lifecycle.normalize()
 }

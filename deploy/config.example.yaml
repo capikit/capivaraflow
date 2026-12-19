@@ -52,6 +52,10 @@ tls:
 routes:
   # days the access log of routes (every request that came in through one) is kept
   access_log_days: 14
+  # server ports tcp routes may take (a range like 30000-30999; empty: no tcp routes). A firewall may still need to let them in
+  tcp_ports: 30000-30999
+  # address the ports of tcp routes listen on (empty: every address; 127.0.0.1: this machine only)
+  tcp_host: ""
 
 # Automatic HTTPS for routes: certificates from an ACME CA (Let's Encrypt by default) for the domains of routes with tls auto, served on https_addr
 acme:
