@@ -550,6 +550,10 @@ func (r *run) loop() error {
 	ctxWindow := r.contextWindow(provider, info.Kind, model)
 	overflowed := false
 	empty := 0
+	// The same call with the same result, counted in this message: a model
+	// that repeats one is told so instead of going round to the step limit.
+	repeats := map[string]int{}
+	var mu sync.Mutex
 	for it := 0; it < maxIts; it++ {
 		// Summarise older turns when the conversation nears the window.
 		if r.sub == nil {
@@ -638,6 +642,9 @@ func (r *run) loop() error {
 			} else {
 				r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
 				out, isErr = r.call(c)
+				mu.Lock()
+				out = repeated(repeats, c, out)
+				mu.Unlock()
 				status := "done"
 				if isErr {
 					status = "error"
@@ -669,7 +676,63 @@ func (r *run) loop() error {
 			return err
 		}
 	}
+	r.wrapUp(provider, model, system, tools, maxOut)
 	return errors.New("the agent reached its step limit for this message; send another message to continue")
+}
+
+// repeated notes on a tool result that the same call already gave it in this
+// message: doing it again changes nothing.
+func repeated(seen map[string]int, c llm.Part, out string) string {
+	key := c.Name + "\x00" + string(c.Input) + "\x00" + out
+	seen[key]++
+	if n := seen[key]; n > 1 {
+		return out + fmt.Sprintf("\n\n(Note: this is the %s time you made exactly this call and got exactly this result in this message. Doing it again changes nothing: try something else, or stop and tell the user what blocks you.)", ordinal(n))
+	}
+	return out
+}
+
+func ordinal(n int) string {
+	switch n {
+	case 2:
+		return "second"
+	case 3:
+		return "third"
+	}
+	return fmt.Sprintf("%dth", n)
+}
+
+// wrapUp leaves the person a message when the step limit ends a turn: what
+// was done, what works, what is left. Without it the turn ends on a tool
+// result and the conversation looks abandoned (the error itself lives only
+// in memory until the next restart).
+func (r *run) wrapUp(provider llm.Provider, model, system string, tools []llm.Tool, maxOut int) {
+	if r.sub != nil || r.ctx.Err() != nil {
+		return
+	}
+	note := "You reached the step limit for this message: no more tool calls. Write the user a short summary in their language: what you built or changed, what works, what failed and why, and what is left (what they can do, or what to ask you next)."
+	text := ""
+	if hist, err := r.history(); err == nil {
+		// The last turn holds the tool results: the note goes with them
+		// (some providers refuse two user turns in a row).
+		ask := llm.Part{Type: "text", Text: note, Hidden: true}
+		if n := len(hist); n > 0 && hist[n-1].Role == "user" {
+			hist[n-1].Parts = append(append([]llm.Part{}, hist[n-1].Parts...), ask)
+		} else {
+			hist = append(hist, llm.Message{Role: "user", Parts: []llm.Part{ask}})
+		}
+		req := llm.Request{Model: model, System: system, Messages: hist, Tools: tools, MaxTokens: min(maxOut, 4000), Effort: r.effort(), Reasoning: r.opts.Effort}
+		if resp, err := r.stream(provider, req, func(llm.Event) {}); err == nil {
+			for _, p := range resp.Message.Parts {
+				if p.Type == "text" {
+					text += p.Text
+				}
+			}
+		}
+	}
+	if strings.TrimSpace(text) == "" {
+		text = "I stopped here: I reached the step limit for one message before finishing. What I built so far stays as it is. Send another message to go on, or tell me what to change."
+	}
+	r.save("assistant", []llm.Part{{Type: "text", Text: strings.TrimSpace(text)}}, "", model, llm.Usage{})
 }
 
 // call validates a tool call's input and dispatches it.
