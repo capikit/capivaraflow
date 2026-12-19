@@ -231,3 +231,24 @@ func TestSaveInfraResourceWriteErrors(t *testing.T) {
 		t.Fatal("update error hidden")
 	}
 }
+
+// A volume a workflow step used before volumes were resources keeps its
+// folder (named by the plain name); a new one gets its workspace's name.
+func TestVolumesKeepTheirOldFolder(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	if err := st.ClaimVolumes(ctx, "ws", []string{"media"}); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := st.EnsureVolumes(ctx, "ws", []string{"media", "fresh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs["media"] != "media" || refs["fresh"] != domain.VolumeDisk("ws", "fresh") {
+		t.Fatalf("refs: %v", refs)
+	}
+	// Another workspace's old volume is not adopted.
+	if ref, _ := st.VolumeRef(ctx, "other", "media"); ref != domain.VolumeDisk("other", "media") {
+		t.Fatalf("other workspace: %s", ref)
+	}
+}

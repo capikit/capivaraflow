@@ -89,3 +89,18 @@ func (s *Store) VolumeEntries(ctx context.Context, workspaceID string) ([]Volume
 func (s *Store) ForgetVolume(ctx context.Context, workspaceID, name string) error {
 	return deleteOne(ctx, s.db.NewDelete().Model((*volumeRow)(nil)).Where("workspace_id = ? AND name = ?", workspaceID, name))
 }
+
+// VolumeRef is the engine's name for a new volume resource of the
+// workspace. A volume a workflow step already used before volumes became
+// resources keeps its folder (it was named by the plain name), so its
+// files stay; any other gets a name of its own workspace.
+func (s *Store) VolumeRef(ctx context.Context, workspaceID, name string) (string, error) {
+	n, err := s.db.NewSelect().Model((*volumeRow)(nil)).Where("name = ? AND workspace_id = ?", name, workspaceID).Count(ctx)
+	if err != nil {
+		return "", err
+	}
+	if n > 0 {
+		return name, nil
+	}
+	return domain.VolumeDisk(workspaceID, name), nil
+}

@@ -213,17 +213,20 @@ func (k volumeKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	if spec.SizeMB < 0 {
 		return domain.Invalid("sizeMb", "0 (no limit) or more")
 	}
-	ref := volumeDisk(ws, obj.Name)
+	ref, err := k.m.Store.VolumeRef(ctx, ws, obj.Name)
+	if err != nil {
+		return err
+	}
 	if cur != nil {
 		ref = ""
 	} else if _, err := k.m.Store.InfraResourceByRef(ctx, "volume", ref); err == nil {
 		return fmt.Errorf("%w: volume %q exists", domain.ErrConflict, obj.Name)
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err = k.m.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	_, err := k.m.saveRow(ctx, ws, obj, spec, nil, ref, opt)
+	_, err = k.m.saveRow(ctx, ws, obj, spec, nil, ref, opt)
 	return err
 }
 

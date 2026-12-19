@@ -201,8 +201,12 @@ func (s *Store) EnsureVolumes(ctx context.Context, workspaceID string, names []s
 			if !volumeNameRe.MatchString(n) {
 				return nil, domain.Invalid("volume", fmt.Sprintf("%q is not a volume name (lowercase letters, digits and dashes)", n))
 			}
+			ref, rerr := s.VolumeRef(ctx, workspaceID, n)
+			if rerr != nil {
+				return nil, rerr
+			}
 			r, _, err = s.SaveInfraResource(ctx, InfraResource{WorkspaceID: workspaceID, Kind: "volume", Name: n,
-				Spec: []byte("{}"), Ref: domain.VolumeDisk(workspaceID, n)})
+				Spec: []byte("{}"), Ref: ref})
 		}
 		if err != nil {
 			return nil, err
