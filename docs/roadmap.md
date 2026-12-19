@@ -68,6 +68,26 @@ containers (once and beside), pause, resume, signals and limits changed on runni
     capivaraflow itself and the routes are never chosen.
   - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
     clock and fake cgroup files.
+- **The server's firewall, kept by capivaraflow** (idea 2026-12-19, not started). Today
+  the host firewall is set by hand (on the reference server: ports 80/443 open only to
+  Cloudflare's ranges, the same ranges typed again in `trusted_proxies`), and nothing
+  updates it when the ranges change or a tcp route takes a port. Plan:
+  - *Who may reach the public ports*: a server setting (`firewall.sources`: `any`,
+    a list of ranges, or `cloudflare`, whose published ranges are fetched and refreshed
+    daily) that sets both the firewall and `trusted_proxies`, so they never differ.
+  - *Ports follow the resources*: a tcp route opens its port while it exists; port 7731
+    stays closed unless the panel is published on it.
+  - *Proof that a request came through the proxy*: optional mTLS from the proxy
+    (Cloudflare's Authenticated Origin Pulls), so another Cloudflare account pointed at
+    the server's address is refused too.
+  - *How, without giving the service root*: like `capivaraflow-update.path`, the
+    service writes a request file and a root-owned unit applies it. That unit manages
+    only its own nftables table (never the administrator's ufw or firewalld rules),
+    accepts a fixed set of rules checked again on its side, always keeps the SSH port
+    open, and logs every change (events and the audit log).
+  - Visible and editable in every interface (Settings page, `capi server firewall`,
+    REST, MCP), with a dry run showing the rules before they are applied; installed by
+    `capi server service install` (`install.sh --server --behind-cloudflare`).
 - **Later from Kubernetes, when a real need shows**: network policies between the
   pods of a workspace (on our own network stack), a pre-stop hook.
 - **Local models** (idea 2026-12-16; **on hold**, decided 2026-12-16: not built as
