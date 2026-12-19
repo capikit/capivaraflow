@@ -115,8 +115,8 @@ func (n *Native) prepareHelpers(ctx context.Context, c *native, s Spec, host str
 			if !nameRe.MatchString(m.Source) {
 				return nil, fmt.Errorf("helper %s: volume name %q is invalid", h.Name, m.Source)
 			}
-			vol := filepath.Join(n.root, "volumes", m.Source)
-			if err := os.MkdirAll(vol, 0o700); err != nil {
+			vol, err := n.volumeDir(m.Source)
+			if err != nil {
 				return nil, err
 			}
 			mounts[i].Source = vol

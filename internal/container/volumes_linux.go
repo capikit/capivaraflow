@@ -104,6 +104,17 @@ func (n *Native) OpenVolumeRoot(name string, create bool) (*os.Root, error) {
 
 // EnsureVolume returns the directory of a named volume, creating the volume
 // when it does not exist yet (as mounting it in a container would).
+// volumeDir is a volume's folder for a container to mount: one made now
+// is open to every user of the container (EnsureVolume); one that exists
+// keeps the mode its containers gave it.
+func (n *Native) volumeDir(name string) (string, error) {
+	dir := filepath.Join(n.root, "volumes", name)
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+		return dir, nil
+	}
+	return n.EnsureVolume(name)
+}
+
 func (n *Native) EnsureVolume(name string) (string, error) {
 	if !nameRe.MatchString(name) {
 		return "", fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -)", name)

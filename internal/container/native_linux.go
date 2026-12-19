@@ -358,8 +358,8 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		if !nameRe.MatchString(m.Source) {
 			return fail(fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -) or give an absolute host path", m.Source))
 		}
-		vol := filepath.Join(n.root, "volumes", m.Source)
-		if err := os.MkdirAll(vol, 0o700); err != nil {
+		vol, err := n.volumeDir(m.Source)
+		if err != nil {
 			return fail(err)
 		}
 		s.Mounts[i].Source = vol

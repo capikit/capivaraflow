@@ -2,6 +2,8 @@ package container
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +27,11 @@ func TestPodHelpers(t *testing.T) {
 	}
 	if res.ExitCode != 0 || !strings.Contains(res.Stdout, "hello from pod1") || !strings.Contains(res.Stdout, "[side] listening") {
 		t.Fatalf("beside helper: %+v", res)
+	}
+	// A volume made for a pod is open to every user of its containers (a
+	// web server's worker is not root).
+	if fi, err := os.Stat(filepath.Join(n.root, "volumes", "shared")); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Fatalf("new volume folder: %v %v", fi.Mode(), err)
 	}
 	res, err = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "cat", "/data/x"}, Mounts: vol})
 	if err != nil || !strings.Contains(res.Stdout, "from the helper") {
