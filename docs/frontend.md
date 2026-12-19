@@ -445,9 +445,15 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
 - Apps list: open, edit, move to another project, who can open it (members, personal
   links, anyone), delete; the same in the row's "⋯" menu.
 - Infrastructure: every kind's rows have one "⋯" menu (`lib/infra/ResourceMenu.svelte`,
-  also on the resource's own page): edit, the kind's actions (logs and terminal open a side
-  sheet, the others a dialog), volume files, copy name, delete. A row's name opens the
-  resource's page. Containers have logs, terminal, copy name, stop or start, delete.
+  also on the resource's own page). Its actions come in groups (`lib/infra/menu.ts`):
+  See, Operate, Change (edit, go back to a version), Workflow (attach, detach), and an
+  Advanced submenu (run a command, send a signal, test from inside); then copy name and
+  delete. Only what fits the resource's state is offered (Start only when stopped,
+  Resume only when paused, no terminal on a failed one). A row also shows its kind's
+  most used actions as icon buttons (logs and terminal, run, check the address, files),
+  and the menu starts with "Open its page"; on the resource's page the menu leaves out
+  what is already a button or a tab (events, versions). Logs and terminal open a side
+  sheet, the others a dialog. A row's name opens the resource's page. Containers have logs, terminal, copy name, stop or start, delete.
   Creating and editing open `ResourceDialog`: a large centered window (full screen on a
   phone) with the kind's sections as tabs (General, Run, Storage, Network, Health, Limits,
   Updates, Runs: the catalog's `section` of each field), a YAML tab kept in step with the

@@ -3,7 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { ArrowRight, Globe, Pencil, RotateCcw, ScrollText, Server, SquareTerminal, Zap } from '@lucide/svelte';
+	import { ArrowRight, Globe, Pencil, RotateCcw, ScrollText, Server, SquareTerminal } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, tn, relTime } from '#lib/i18n/index.svelte.js';
@@ -18,6 +18,8 @@
 	import CodeField from '#lib/editor/CodeField.svelte';
 	import StateDot from '#lib/infra/StateDot.svelte';
 	import ResourceMenu from '#lib/infra/ResourceMenu.svelte';
+	import { actionIcon } from '#lib/infra/menu.js';
+	const RequestIcon = actionIcon('request');
 	import ResourceDialog from '#lib/infra/ResourceDialog.svelte';
 	import ActionDialog from '#lib/infra/ActionDialog.svelte';
 	import LogsSheet from '#lib/infra/LogsSheet.svelte';
@@ -228,13 +230,14 @@
 					{/if}
 					{#if request}
 						<Button variant="outline" size="sm" onclick={() => (action = { open: true, action: request })}>
-							<Zap />{t(`infra.action.${request.name}`)}
+							<RequestIcon />{t(`infra.action.${request.name}`)}
 						</Button>
 					{/if}
 					<ResourceMenu
 						{kind}
 						resource={res}
 						label
+						shown={['edit', 'logs', 'shell', ...(request ? [request.name] : [])]}
 						deleted={() => goto(`/infra/${kindName}`)}
 						onedit={() => (dialog = true)}
 						onaction={(_, a) => (action = { open: true, action: a })}

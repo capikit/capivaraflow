@@ -34,7 +34,11 @@ for (const mode of ['light', 'dark'] as const) {
 		await expect(menu).toBeVisible();
 
 		// Edit as YAML: the review lists the field that changes, by its label.
+		// The menu groups what it offers: a config is changed, or given to a workflow.
 		await menu.click();
+		await expect(page.getByRole('menuitem', { name: 'Open its page' })).toBeVisible();
+		await expect(page.getByRole('group', { name: 'Change' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'Attach to a workflow' })).toBeVisible();
 		await page.getByRole('menuitem', { name: 'Edit' }).click();
 		await dialog.getByRole('tab', { name: 'YAML' }).click();
 		await expect(editor).toContainText(`name: ${name}`);

@@ -49,7 +49,7 @@
 </script>
 
 {#snippet menu(r: Resource)}
-	<ResourceMenu {kind} resource={r} deleted={reload} {onedit} onaction={(x, a) => onaction(x, a)} {onlogs} {onshell} {onfiles} />
+	<ResourceMenu {kind} resource={r} quick deleted={reload} {onedit} onaction={(x, a) => onaction(x, a)} {onlogs} {onshell} {onfiles} />
 {/snippet}
 
 {#snippet badges(r: Resource)}
