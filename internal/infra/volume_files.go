@@ -89,9 +89,9 @@ func CleanVolumePath(p string, root bool) (string, error) {
 	return c, nil
 }
 
-// volumeRoot opens a volume of the workspace. create claims the name for
-// the workspace (refused when another workspace owns it) and makes the
-// volume; otherwise a volume the workspace does not own is not found.
+// volumeRoot opens a volume of the workspace (by name); a volume the
+// workspace has not got is not found. create makes its folder when no
+// container made it yet.
 func (m *Manager) volumeRoot(ctx context.Context, ws, name string, create bool) (*os.Root, error) {
 	if m.Engine == nil {
 		return nil, fmt.Errorf("%w: containers are not available on this server", domain.ErrInvalid)
@@ -100,20 +100,11 @@ func (m *Manager) volumeRoot(ctx context.Context, ws, name string, create bool) 
 	if !ok {
 		return nil, ErrVolumeFilesUnsupported
 	}
-	if create {
-		if err := m.Store.ClaimVolumes(ctx, ws, []string{name}); err != nil {
-			return nil, err
-		}
-	} else {
-		owned, err := m.Store.Volumes(ctx, ws)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.Contains(owned, name) {
-			return nil, domain.ErrNotFound
-		}
+	res, err := m.Store.InfraResource(ctx, ws, "volume", name)
+	if err != nil {
+		return nil, err
 	}
-	r, err := vr.OpenVolumeRoot(name, create)
+	r, err := vr.OpenVolumeRoot(res.Ref, create)
 	if errors.Is(err, container.ErrNotFound) {
 		return nil, domain.ErrNotFound
 	}

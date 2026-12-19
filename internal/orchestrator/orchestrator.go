@@ -305,6 +305,23 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		running++
 	}
 
+	// Recreate: the old replicas go before new ones start (a volume only
+	// one may write to, a port only one may hold).
+	if svc.Strategy == domain.StrategyRecreate && len(outdated) > 0 {
+		ids := make([]string, len(outdated))
+		for i, c := range outdated {
+			ids[i] = c.ID
+		}
+		err := o.retire(ctx, ids...)
+		for _, c := range outdated {
+			o.audit(svc, "infra.service.replica.replaced", c.Name, nil)
+		}
+		if err != nil {
+			return err
+		}
+		outdated = nil
+	}
+
 	// Scale up (also how an update starts: new replicas first).
 	if len(current) < desired {
 		if time.Now().Before(st.nextTry) {
@@ -449,7 +466,9 @@ func (o *Orchestrator) syncPorts(st *state) {
 	defer o.mu.Unlock()
 	want := map[int]domain.ServicePort{}
 	for _, p := range st.svc.Ports {
-		want[p.Port] = p
+		if p.Port > 0 { // 0: reached through routes and the service name only
+			want[p.Port] = p
+		}
 	}
 	for port, l := range st.ports {
 		p, ok := want[port]
@@ -651,6 +670,27 @@ func (o *Orchestrator) Restart(ctx context.Context, workspaceID, idOrName string
 	svc.RestartedAt = &now
 	out, _, err := o.Apply(ctx, svc)
 	return out, err
+}
+
+// RemoveReplica stops one replica of a service (by container name); the
+// next pass starts another in its place.
+func (o *Orchestrator) RemoveReplica(ctx context.Context, workspaceID, service, replica string) error {
+	svc, err := o.store.Service(ctx, workspaceID, service)
+	if err != nil {
+		return err
+	}
+	list, err := o.eng.List(ctx, map[string]string{LabelService: svc.ID}, true)
+	if err != nil {
+		return err
+	}
+	for _, c := range list {
+		if c.Name == replica {
+			err := o.retire(ctx, c.ID)
+			o.Kick()
+			return err
+		}
+	}
+	return fmt.Errorf("%w: %s has no replica %q", domain.ErrNotFound, service, replica)
 }
 
 // Status reports the observed state of a service.

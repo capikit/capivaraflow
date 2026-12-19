@@ -364,6 +364,16 @@ func ValidName(name string) error {
 	return nil
 }
 
+var imageRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,254}$`)
+
+// ValidImageName checks an image reference used as a name.
+func ValidImageName(name string) error {
+	if !imageRe.MatchString(name) {
+		return domain.Invalid("name", "an image reference, like nginx:1.27-alpine or ghcr.io/me/app:2")
+	}
+	return nil
+}
+
 // ValidLabels checks label keys and values.
 func ValidLabels(l map[string]string) error {
 	if len(l) > 32 {

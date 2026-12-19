@@ -941,3 +941,6 @@ func lastUsed(img oci.Image) *time.Time {
 	t := img.LastUsed
 	return &t
 }
+
+// TagImage gives an image another name for a workspace (scope).
+func (n *Native) TagImage(src, dst, scope string) error { return n.images.Tag(src, dst, scope) }

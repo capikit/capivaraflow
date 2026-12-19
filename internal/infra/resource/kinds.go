@@ -16,6 +16,9 @@ type Kind struct {
 	Create bool `json:"create"`
 	Edit   bool `json:"edit"`
 	Delete bool `json:"delete"`
+	// ImageNames: the name is an image reference (nginx:1.27-alpine,
+	// ghcr.io/me/app:2), not a plain name.
+	ImageNames bool `json:"imageNames,omitempty"`
 	// Fields are the spec's fields, in the order forms and files show them.
 	Fields  []Field  `json:"fields"`
 	Actions []Action `json:"actions,omitempty"`
@@ -49,7 +52,12 @@ type Action struct {
 	Args []Field `json:"args,omitempty"`
 	// Write actions change something and need edit rights.
 	Write bool `json:"write,omitempty"`
+	// Scope is ScopeKind for an action on the kind as a whole (no name).
+	Scope string `json:"scope,omitempty"`
 }
+
+// ScopeKind marks an action done to a kind, not to one resource.
+const ScopeKind = "kind"
 
 // Action modes.
 const (
@@ -94,7 +102,7 @@ func (k Kind) NewSpec() any { return reflect.New(k.spec).Interface() }
 // Common fields of a container.
 var containerFields = []Field{
 	{Name: "image", Type: "string", Help: "the image to run (nginx:1.27-alpine, or one built here)", Required: true},
-	{Name: "registry", Type: "string", Help: "a secret with username and password to pull the image with"},
+	{Name: "registry", Type: "string", Help: "the registry connection to pull the image with (default: the workspace's for that registry)"},
 	{Name: "command", Type: "strings", Help: "the command, replacing the image's"},
 	{Name: "env", Type: "map", Help: "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})"},
 	{Name: "files", Type: "object", Help: "files written before it starts: {path, content} or {path, secret|config, key}"},
@@ -284,26 +292,24 @@ var kinds = []*Kind{
 		spec:   reflect.TypeFor[NetworkSpec](),
 	},
 	{
-		Name: "image", Title: "Image", Create: true, Delete: true,
-		Help: "an image kept on the server, pulled from a registry, built or imported",
+		Name: "image", Title: "Image", Create: true, Delete: true, ImageNames: true,
+		Help: "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)",
 		Fields: []Field{
-			{Name: "from", Type: "string", Help: "where to pull it from (nginx:1.27-alpine)", Required: true},
-			{Name: "registry", Type: "string", Help: "a secret with username and password to pull with"},
+			{Name: "registry", Type: "string", Help: "the registry connection to pull with"},
 		},
 		Actions: []Action{
 			{Name: "tag", Mode: ModeCall, Write: true, Help: "give it another name", Args: []Field{{Name: "as", Type: "string", Help: "the new name (myapp:stable)", Required: true}}},
-			{Name: "prune", Mode: ModeCall, Write: true, Help: "remove images nothing uses", Args: []Field{{Name: "all", Type: "bool", Help: "also those kept for later"}}},
+			{Name: "prune", Mode: ModeCall, Write: true, Scope: ScopeKind, Help: "remove images nothing uses", Args: []Field{{Name: "all", Type: "bool", Help: "also those kept for later"}}},
 		},
 		spec: reflect.TypeFor[ImageSpec](),
 	},
 	{
 		Name: "build", Title: "Build", Create: true, Edit: true, Delete: true,
-		Help: "a recipe (a Dockerfile or capivaraflow's YAML) that makes an image",
+		Help: "a recipe (a Dockerfile or capivaraflow's YAML) that makes the image local/NAME:latest",
 		Fields: []Field{
-			{Name: "tag", Type: "string", Help: "the image it makes (myapp:1)", Required: true},
 			{Name: "dockerfile", Type: "string", Help: "a Dockerfile"},
 			{Name: "recipe", Type: "string", Help: "or capivaraflow's YAML recipe"},
-			{Name: "files", Type: "map", Help: "files of the build: path=content"},
+			{Name: "context", Type: "object", Help: "the folder COPY reads: {volume, path}, and {dockerfile} to use one kept there"},
 			{Name: "args", Type: "map", Help: "build arguments"},
 		},
 		Actions: []Action{

@@ -66,9 +66,10 @@ type Service struct {
 
 // ServicePort publishes a container port on a stable server port.
 type ServicePort struct {
-	Port   int  `json:"port"`   // on the server
-	Target int  `json:"target"` // in the containers
-	Public bool `json:"public"` // listen on all interfaces, not only 127.0.0.1
+	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through routes)
+	Target int    `json:"target"`           // in the containers
+	Public bool   `json:"public,omitempty"` // listen on all interfaces, not only 127.0.0.1
+	Name   string `json:"name,omitempty"`
 }
 
 // ServiceHealth holds an application's checks, like a Kubernetes pod's
@@ -178,10 +179,17 @@ func (s *Service) Normalize() error {
 	if s.Network == NetworkHost && s.Replicas > 1 && len(s.Ports) > 0 {
 		return Invalid("replicas", "with the server network every replica would listen on the same port; use the private network to run several")
 	}
-	seen := map[int]bool{}
+	seen, seenTarget := map[int]bool{}, map[int]bool{}
 	for _, p := range s.Ports {
-		if p.Port < 1 || p.Port > 65535 || p.Target < 1 || p.Target > 65535 {
+		if p.Port < 0 || p.Port > 65535 || p.Target < 1 || p.Target > 65535 {
 			return Invalid("ports", "ports go from 1 to 65535")
+		}
+		if p.Port == 0 {
+			if seenTarget[p.Target] {
+				return Invalid("ports", fmt.Sprintf("port %d is listed twice", p.Target))
+			}
+			seenTarget[p.Target] = true
+			continue
 		}
 		if seen[p.Port] {
 			return Invalid("ports", fmt.Sprintf("port %d is listed twice", p.Port))

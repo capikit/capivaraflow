@@ -192,3 +192,27 @@ func (s *Store) allowed(name, scope string) (ok, local bool) {
 	}
 	return a.allows(scope), a != nil && a.Local
 }
+
+// Tag gives the image src another name, dst, for scope: only an image
+// scope may use, and never a name another workspace built. The new name is
+// scope's, like an image it built.
+func (s *Store) Tag(src, dst, scope string) error {
+	if !s.Allowed(src, scope) {
+		return fmt.Errorf("image %s: %w", src, ErrNotYours)
+	}
+	img, err := s.Get(src)
+	if err != nil {
+		return err
+	}
+	ref, err := ParseReference(dst)
+	if err != nil {
+		return err
+	}
+	if err := s.CanTag(dst, scope); err != nil {
+		return err
+	}
+	if err := s.tag(ref, img.ID); err != nil {
+		return err
+	}
+	return s.built(ref.String(), scope)
+}

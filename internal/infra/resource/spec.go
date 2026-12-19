@@ -17,8 +17,8 @@ import (
 // Container is what pods, deployments and jobs run.
 type Container struct {
 	Image string `json:"image"`
-	// Registry names the registry login (a secret with username and
-	// password) to pull the image with; empty uses none.
+	// Registry names the registry connection to pull the image with;
+	// empty uses the workspace's connection for the image's registry.
 	Registry string   `json:"registry,omitempty"`
 	Command  []string `json:"command,omitempty"`
 	// Env: a value, or a key of a secret or config.
@@ -140,25 +140,30 @@ type ConfigSpec struct {
 // other by name; pods on other networks do not see them.
 type NetworkSpec struct{}
 
-// ImageSpec: an image kept on the server. Creating one pulls it.
+// ImageSpec: an image kept on the server, named by its reference
+// (nginx:1.27-alpine, ghcr.io/me/app:2). Creating one pulls it.
 type ImageSpec struct {
-	// From: where to pull it (nginx:1.27-alpine, ghcr.io/me/app:2).
-	From string `json:"from,omitempty"`
-	// Registry: the registry login secret to pull with.
+	// Registry: the registry connection to pull with.
 	Registry string `json:"registry,omitempty"`
 }
 
-// BuildSpec: a recipe that makes an image.
+// BuildSpec: a recipe that makes an image, local/NAME:latest.
 type BuildSpec struct {
-	// Tag: the image it makes (myapp:1).
-	Tag string `json:"tag"`
-	// Dockerfile, or Recipe (capivaraflow's YAML recipe).
+	// One of: Dockerfile, Recipe (capivaraflow's YAML recipe), or a
+	// Dockerfile kept in the context's folder (context.dockerfile).
 	Dockerfile string `json:"dockerfile,omitempty"`
 	Recipe     string `json:"recipe,omitempty"`
-	// Files: the build context, path to content.
-	Files map[string]string `json:"files,omitempty"`
+	// Context: the folder of a volume COPY reads from.
+	Context *BuildContext `json:"context,omitempty"`
 	// Args are build arguments.
 	Args map[string]string `json:"args,omitempty"`
+}
+
+// BuildContext is a folder of a volume.
+type BuildContext struct {
+	Volume     string `json:"volume"`
+	Path       string `json:"path,omitempty"`
+	Dockerfile string `json:"dockerfile,omitempty"`
 }
 
 // EnvVar is a value or a key of a secret or config. In YAML: "info", or
