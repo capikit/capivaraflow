@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api } from '#lib/api.js';
+	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
 	import type { ContainerLog } from '#lib/types.js';
@@ -11,13 +11,25 @@
 	let {
 		open = $bindable(false),
 		title,
-		path
-	}: { open?: boolean; title: string; path: string } = $props();
+		path,
+		plain = false
+	}: { open?: boolean; title: string; path: string; plain?: boolean } = $props();
 	let lines = $state<ContainerLog[] | null>(null);
 
 	async function load() {
 		try {
-			lines = await api.get<ContainerLog[]>(wsPath(path + '?tail=500'));
+			if (!plain) {
+				lines = await api.get<ContainerLog[]>(wsPath(path + '?tail=500'));
+				return;
+			}
+			// A resource's logs are text, one line each, marked with its pod.
+			const res = await fetch('/api/v1' + wsPath(path + '?tail=500'), { credentials: 'same-origin' });
+			if (!res.ok) throw new ApiError(res.status, 'error', (await res.json().catch(() => ({})))?.error?.message ?? res.statusText);
+			const text = await res.text();
+			lines = text
+				.split('\n')
+				.filter((l) => l !== '')
+				.map((l) => ({ text: l }) as ContainerLog);
 		} catch (e) {
 			fail(e);
 		}

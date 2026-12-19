@@ -13,15 +13,15 @@
 	let {
 		open = $bindable(false),
 		title,
-		container
-	}: { open?: boolean; title: string; container: string } = $props();
+		path
+	}: { open?: boolean; title: string; path: string } = $props();
 	let host = $state<HTMLDivElement>();
 	let ended = $state('');
 	let round = $state(0);
 
 	$effect(() => {
 		void round;
-		if (!open || !container || !host) return;
+		if (!open || !path || !host) return;
 		ended = '';
 		const term = new Terminal({
 			cursorBlink: true,
@@ -36,7 +36,7 @@
 		const socket = new WebSocket(
 			location.origin.replace(/^http/, 'ws') +
 				'/api/v1' +
-				wsPath(`/containers/${encodeURIComponent(container)}/shell`)
+				wsPath(path)
 		);
 		socket.binaryType = 'arraybuffer';
 		const enc = new TextEncoder();

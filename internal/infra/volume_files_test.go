@@ -38,9 +38,12 @@ func (e volumeEngine) OpenVolumeRoot(name string, create bool) (*os.Root, error)
 type dockerLike struct{ container.Engine }
 
 func volumeSetup(t *testing.T) (*Manager, string) {
-	m, _ := setup(t)
+	m, st := setup(t)
 	dir := t.TempDir()
 	m.Engine = volumeEngine{dir: filepath.Join(dir, "volumes")}
+	if _, err := st.EnsureVolumes(context.Background(), "ws", []string{"assets", "v"}); err != nil {
+		t.Fatal(err)
+	}
 	return m, dir
 }
 
@@ -96,8 +99,8 @@ func TestVolumeFilesStayInside(t *testing.T) {
 	}
 	secret := filepath.Join(dir, "secret")
 	os.WriteFile(secret, []byte("nope"), 0o600)
-	os.Symlink(secret, filepath.Join(dir, "volumes", "v", "link"))
-	os.Symlink(dir, filepath.Join(dir, "volumes", "v", "up"))
+	os.Symlink(secret, filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "link"))
+	os.Symlink(dir, filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "up"))
 
 	for _, p := range []string{"../secret", "/etc/passwd", "a/../../secret", "..", "../../", "a/.."} {
 		if _, err := m.WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); !errors.Is(err, domain.ErrInvalid) {
@@ -150,7 +153,7 @@ func TestVolumeUploadLimit(t *testing.T) {
 		t.Fatalf("over the limit: %v", err)
 	}
 	// The old file is intact and nothing was left aside.
-	if b, _ := os.ReadFile(filepath.Join(dir, "volumes", "v", "a.bin")); string(b) != "0123456789" {
+	if b, _ := os.ReadFile(filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "a.bin")); string(b) != "0123456789" {
 		t.Fatalf("file now %q", b)
 	}
 	if list, _ := m.ListVolumeFiles(ctx, "ws", "v", ""); len(list) != 1 {
@@ -192,7 +195,7 @@ func TestVolumeRemove(t *testing.T) {
 func TestVolumeFilesNeedBuiltInEngine(t *testing.T) {
 	m, st := setup(t)
 	ctx := context.Background()
-	st.ClaimVolumes(ctx, "ws", []string{"v"})
+	st.EnsureVolumes(ctx, "ws", []string{"v"})
 	m.Engine = dockerLike{}
 	if _, err := m.ListVolumeFiles(ctx, "ws", "v", ""); !errors.Is(err, ErrVolumeFilesUnsupported) {
 		t.Fatalf("docker: %v", err)

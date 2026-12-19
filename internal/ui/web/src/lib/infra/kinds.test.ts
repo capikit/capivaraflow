@@ -1,0 +1,49 @@
+// @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
+import { describe, expect, it } from 'bun:test';
+import { argValues, kindPath, parseOne, patchOf, show, template, tone, toYAML } from './kinds.js';
+
+describe('kinds', () => {
+	it('escapes names in paths', () => {
+		expect(kindPath('image', 'ghcr.io/me/app:2')).toBe('/infra/image/ghcr.io%2Fme%2Fapp%3A2');
+		expect(kindPath('volume')).toBe('/infra/volume');
+	});
+	it('draws states', () => {
+		expect(tone({ state: 'ready' })).toBe('ok');
+		expect(tone({ state: 'progressing' })).toBe('busy');
+		expect(tone({ state: 'failed' })).toBe('bad');
+		expect(tone({ state: 'idle' })).toBe('off');
+		expect(tone(undefined)).toBe('off');
+	});
+	it('edits a resource as its file', () => {
+		const r = { kind: 'deployment', name: 'api', image: 'a:1', replicas: 2, status: { state: 'ready' }, meta: {} };
+		const y = toYAML(r);
+		expect(y).toContain('replicas: 2');
+		expect(y).not.toContain('status');
+		expect(parseOne(y)).toEqual({ kind: 'deployment', name: 'api', image: 'a:1', replicas: 2 });
+		expect(() => parseOne('- a\n- b')).toThrow();
+		expect(() => parseOne('')).toThrow();
+	});
+	it('removes what the file no longer has', () => {
+		const before = { kind: 'deployment', name: 'api', project: 'Web', labels: { a: 'b' }, image: 'a:1', ports: [80] };
+		const p = patchOf(before, { kind: 'deployment', name: 'api', image: 'a:2', status: {} });
+		expect(p).toEqual({ kind: 'deployment', name: 'api', image: 'a:2', ports: null, labels: { a: '' }, project: 'none' });
+		expect(patchOf(before, { ...before, labels: { c: 'd' } }).labels).toEqual({ c: 'd', a: '' });
+	});
+	it('starts new files', () => {
+		expect(template({ name: 'deployment', fields: [] })).toContain('replicas: 2');
+		expect(template({ name: 'thing', fields: [{ name: 'size', required: true }, { name: 'x' }] })).toBe('kind: thing\nname: \nsize: \n');
+	});
+	it('shows values and reads action forms', () => {
+		expect(show(null)).toBe('—');
+		expect(show('hi')).toBe('hi');
+		expect(show({ a: 1 })).toBe('a: 1');
+		const args = [
+			{ name: 'tail', type: 'int' },
+			{ name: 'cmd', type: 'strings' },
+			{ name: 'noCache', type: 'bool' },
+			{ name: 'path', type: 'string' }
+		];
+		expect(argValues(args, { tail: '20', cmd: 'ls  -l', noCache: false, path: '' })).toEqual({ tail: 20, cmd: ['ls', '-l'] });
+		expect(argValues(args, { noCache: true, path: 'a' })).toEqual({ noCache: true, path: 'a' });
+	});
+});

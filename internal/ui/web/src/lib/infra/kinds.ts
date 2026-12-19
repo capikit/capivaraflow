@@ -1,0 +1,170 @@
+import { parse, stringify } from 'yaml';
+
+// The infrastructure kinds as the server describes them (GET /infra/kinds),
+// the objects it lists, and the small conversions the panels need.
+
+export interface KindField {
+	name: string;
+	type: string; // string, int, number, bool, strings, map, object
+	help: string;
+	enum?: string[];
+	required?: boolean;
+	writeOnly?: boolean;
+}
+
+export interface KindAction {
+	name: string;
+	help: string;
+	mode: 'call' | 'stream' | 'tunnel' | 'terminal';
+	args?: KindField[];
+	write?: boolean;
+	scope?: 'kind';
+}
+
+export interface Kind {
+	name: string;
+	title: string;
+	help: string;
+	create: boolean;
+	edit: boolean;
+	delete: boolean;
+	imageNames?: boolean;
+	fields: KindField[];
+	actions?: KindAction[];
+}
+
+export interface ResourceStatus {
+	state: 'ready' | 'progressing' | 'failed' | 'stopped' | 'idle' | 'unknown';
+	reason?: string;
+	message?: string;
+	summary?: string;
+	details?: unknown;
+}
+
+export interface ResourceMeta {
+	createdAt?: string;
+	updatedAt?: string;
+	owner?: string;
+	managedBy?: { workflow: string; workflowName?: string; node?: string };
+	version?: number;
+}
+
+/** An object as the API sends it: flat, its spec fields next to kind and name. */
+export type Resource = {
+	kind: string;
+	name: string;
+	project?: string;
+	labels?: Record<string, string>;
+	status?: ResourceStatus;
+	meta?: ResourceMeta;
+	[field: string]: unknown;
+};
+
+export interface Change {
+	field: string;
+	before?: unknown;
+	after?: unknown;
+}
+
+export interface Outcome {
+	kind: string;
+	name: string;
+	action: 'created' | 'updated' | 'unchanged' | 'deleted';
+	dryRun?: boolean;
+	changes?: Change[];
+	message: string;
+}
+
+const reserved = new Set(['kind', 'name', 'project', 'labels', 'status', 'meta']);
+
+/** The path of a kind, or of one resource of it (names may hold / and :). */
+export const kindPath = (kind: string, name?: string) =>
+	`/infra/${kind}` + (name === undefined ? '' : `/${encodeURIComponent(name)}`);
+
+/** tone is how a state is drawn by StateDot. */
+export function tone(s?: ResourceStatus): 'ok' | 'busy' | 'bad' | 'off' {
+	switch (s?.state) {
+		case 'ready':
+			return 'ok';
+		case 'progressing':
+			return 'busy';
+		case 'failed':
+			return 'bad';
+		default:
+			return 'off';
+	}
+}
+
+/** The YAML a resource is edited as: no status or meta. */
+export function toYAML(r: Resource): string {
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(r)) if (k !== 'status' && k !== 'meta') out[k] = v;
+	return stringify(out, { lineWidth: 0 });
+}
+
+/** A starting file for a new resource of a kind. */
+export function template(k: Kind): string {
+	const example = examples[k.name];
+	if (example) return example;
+	let s = `kind: ${k.name}\nname: \n`;
+	for (const f of k.fields) if (f.required) s += `${f.name}: \n`;
+	return s;
+}
+
+const examples: Record<string, string> = {
+	pod: 'kind: pod\nname: \nimage: nginx:1.27-alpine\nports: [80]\n',
+	deployment: 'kind: deployment\nname: \nimage: nginx:1.27-alpine\nreplicas: 2\nports: [80]\n',
+	route: 'kind: route\nname: \nhost: app.example.com\nto: {service: , port: 80}\n',
+	job: 'kind: job\nname: \nimage: alpine:3\ncommand: [echo, hello]\n',
+	volume: 'kind: volume\nname: \n',
+	secret: 'kind: secret\nname: \ndata:\n  password: \n',
+	config: 'kind: config\nname: \ndata:\n  LOG_LEVEL: info\n',
+	network: 'kind: network\nname: \n',
+	image: 'kind: image\nname: alpine:3\n',
+	build: 'kind: build\nname: \ndockerfile: |\n  FROM alpine:3\n'
+};
+
+/** parseOne reads the one resource a YAML text holds. */
+export function parseOne(text: string): Resource {
+	const v = parse(text);
+	if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('yaml');
+	return v as Resource;
+}
+
+/**
+ * patchOf is what an edited file changes, as a JSON merge patch: the fields
+ * it holds, and null for the fields it no longer has (they are removed).
+ */
+export function patchOf(before: Resource, after: Resource): Record<string, unknown> {
+	const patch: Record<string, unknown> = { ...after };
+	delete patch.status;
+	delete patch.meta;
+	for (const k of Object.keys(before)) {
+		if (!reserved.has(k) && !(k in after)) patch[k] = null;
+	}
+	// A label taken out is sent empty, which removes it.
+	const removed = Object.keys(before.labels ?? {}).filter((k) => !(k in (after.labels ?? {})));
+	if (removed.length) patch.labels = { ...(after.labels ?? {}), ...Object.fromEntries(removed.map((k) => [k, ''])) };
+	if (before.project && !after.project) patch.project = 'none';
+	return patch;
+}
+
+/** show writes a value of a change or an action's answer for people. */
+export function show(v: unknown): string {
+	if (v === undefined || v === null) return '—';
+	if (typeof v === 'string') return v;
+	return stringify(v, { lineWidth: 0 }).trimEnd();
+}
+
+/** argValues turns an action form's text into its arguments. */
+export function argValues(args: KindField[], form: Record<string, unknown>): Record<string, unknown> {
+	const out: Record<string, unknown> = {};
+	for (const a of args) {
+		const v = form[a.name];
+		if (v === undefined || v === '' || v === false) continue;
+		if (a.type === 'int' || a.type === 'number') out[a.name] = Number(v);
+		else if (a.type === 'strings') out[a.name] = String(v).split(/\s+/).filter(Boolean);
+		else out[a.name] = v;
+	}
+	return out;
+}

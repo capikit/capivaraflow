@@ -127,7 +127,9 @@ func (k imageKind) act(ctx context.Context, ws string, obj *resource.Object, act
 		if err := resource.ValidImageName(as); err != nil {
 			return nil, domain.Invalid("as", "the new name is an image reference, like myapp:stable")
 		}
-		t, ok := k.m.Engine.(interface{ TagImage(src, dst, scope string) error })
+		t, ok := k.m.Engine.(interface {
+			TagImage(src, dst, scope string) error
+		})
 		if !ok {
 			return nil, domain.Invalid("action", "this server's engine cannot tag images")
 		}

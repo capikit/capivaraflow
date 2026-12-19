@@ -30,7 +30,7 @@
 		onshell: (title: string, container: string) => void;
 	} = $props();
 
-	const roles: Record<string, string> = { service: 'Application', job: 'Job', code: 'Code run' };
+	const roles: Record<string, string> = { service: 'Pod', job: 'Job', code: 'Code run' };
 	const role = (c: ContainerInfo) => t(roles[c.labels?.['io.capivaraflow.role'] ?? ''] ?? 'Workflow');
 	const state = (c: ContainerInfo) =>
 		c.state === 'running'

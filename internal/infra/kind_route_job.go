@@ -287,17 +287,30 @@ func (k jobKind) act(ctx context.Context, ws string, obj *resource.Object, actio
 			return nil, err
 		}
 		want := argString(args, "run")
+		// A run by its id, or by the start of it when only one run has it.
+		var picked []domain.JobRun
 		for _, r := range runs {
-			if want == "" || r.ID == want || strings.HasPrefix(r.ID, want) {
-				out := r.Output
-				if n := argInt(args, "tail"); n > 0 {
-					lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-					if len(lines) > n {
-						out = strings.Join(lines[len(lines)-n:], "\n") + "\n"
-					}
-				}
-				return map[string]any{"run": r.ID, "status": r.Status, "output": out}, nil
+			if want == "" || r.ID == want {
+				picked = []domain.JobRun{r}
+				break
 			}
+			if strings.HasPrefix(r.ID, want) {
+				picked = append(picked, r)
+			}
+		}
+		if len(picked) > 1 {
+			return nil, domain.Invalid("run", fmt.Sprintf("%d runs start with %q: give more of the id", len(picked), want))
+		}
+		if len(picked) == 1 {
+			r := picked[0]
+			out := r.Output
+			if n := argInt(args, "tail"); n > 0 {
+				lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+				if len(lines) > n {
+					out = strings.Join(lines[len(lines)-n:], "\n") + "\n"
+				}
+			}
+			return map[string]any{"run": r.ID, "status": r.Status, "output": out}, nil
 		}
 		if want != "" {
 			return nil, fmt.Errorf("%w: job %s has no run %q", domain.ErrNotFound, j.Name, want)

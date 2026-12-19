@@ -243,8 +243,33 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 func merged(cur, change resource.Object) resource.Object {
 	next := cur.Clean()
 	next.Spec = resource.Merge(cur.Spec, change.Spec)
+	// Write-only fields (a secret's data) are never shown, so the current
+	// spec lacks them: the change goes as it is (its nulls remove keys)
+	// and the kind merges it with what it keeps.
+	if k := resource.KindOf(cur.Kind); k != nil {
+		for _, f := range k.Fields {
+			if v, ok := change.Spec[f.Name]; ok && f.WriteOnly {
+				next.Spec[f.Name] = v
+			}
+		}
+	}
+	// Labels merge like fields: an empty value removes one.
 	if change.Labels != nil {
-		next.Labels = change.Labels
+		labels := map[string]string{}
+		for k, v := range cur.Labels {
+			labels[k] = v
+		}
+		for k, v := range change.Labels {
+			if v == "" {
+				delete(labels, k)
+			} else {
+				labels[k] = v
+			}
+		}
+		next.Labels = labels
+		if len(labels) == 0 {
+			next.Labels = nil
+		}
 	}
 	if change.Project != "" {
 		next.Project = change.Project
