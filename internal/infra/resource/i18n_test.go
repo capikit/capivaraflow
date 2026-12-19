@@ -1,0 +1,82 @@
+package resource
+
+import (
+	"encoding/json"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// infraI18nFile holds the pt-BR and es translations of the catalog's texts
+// (kind, field, action and argument help, field labels), keyed by the
+// English text; the interface reads it to show forms and actions.
+const infraI18nFile = "../../ui/web/src/lib/i18n/infra.json"
+
+// catalogTexts returns every text of the catalog the interface shows.
+func catalogTexts() map[string]string {
+	out := map[string]string{}
+	add := func(s, where string) {
+		if strings.TrimSpace(s) != "" {
+			if _, ok := out[s]; !ok {
+				out[s] = where
+			}
+		}
+	}
+	for _, k := range Kinds() {
+		add(k.Help, k.Name)
+		for _, f := range k.Fields {
+			add(f.Label, k.Name+"."+f.Name+" label")
+			add(f.Help, k.Name+"."+f.Name)
+		}
+		for _, a := range k.Actions {
+			add(a.Help, k.Name+" "+a.Name)
+			for _, f := range a.Args {
+				add(f.Label, k.Name+" "+a.Name+"."+f.Name+" label")
+				add(f.Help, k.Name+" "+a.Name+"."+f.Name)
+			}
+		}
+	}
+	return out
+}
+
+func TestCatalogTextsAreTranslated(t *testing.T) {
+	raw, err := os.ReadFile(infraI18nFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tr map[string][2]string
+	if err := json.Unmarshal(raw, &tr); err != nil {
+		t.Fatal(err)
+	}
+	texts := catalogTexts()
+	var missing []string
+	for s, where := range texts {
+		if v, ok := tr[s]; !ok || v[0] == "" || v[1] == "" {
+			missing = append(missing, where+": "+s)
+		}
+	}
+	sort.Strings(missing)
+	for _, m := range missing {
+		t.Errorf("no pt-BR/es text in infra.json for %s", m)
+	}
+	for s := range tr {
+		if _, ok := texts[s]; !ok {
+			t.Errorf("infra.json has a text the catalog no longer has: %q", s)
+		}
+	}
+	for _, k := range Kinds() {
+		for _, f := range k.Fields {
+			if f.Label == "" {
+				t.Errorf("%s.%s has no label", k.Name, f.Name)
+			}
+		}
+		for _, a := range k.Actions {
+			for _, f := range a.Args {
+				if f.Label == "" {
+					t.Errorf("%s %s.%s has no label", k.Name, a.Name, f.Name)
+				}
+			}
+		}
+	}
+}

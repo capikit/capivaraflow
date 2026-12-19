@@ -29,6 +29,8 @@ type Kind struct {
 // Field is one field of a spec.
 type Field struct {
 	Name string `json:"name"`
+	// Label is the field's name in forms (set from labels).
+	Label string `json:"label,omitempty"`
 	// Type: string, int, number, bool, strings (a list of text), map (text
 	// to text), or object (anything else: a file says it best).
 	Type string   `json:"type"`
@@ -38,6 +40,70 @@ type Field struct {
 	Required bool `json:"required,omitempty"`
 	// WriteOnly fields are never shown back (a secret's data).
 	WriteOnly bool `json:"writeOnly,omitempty"`
+	// Section groups a form's fields: general, run, storage, network,
+	// health, limits, rollout or runs.
+	Section string `json:"section,omitempty"`
+}
+
+// sections places the fields of pods, deployments and jobs in a form;
+// every other field is in general.
+var sections = map[string]string{
+	"command": "run", "env": "run", "files": "run",
+	"volumes": "storage",
+	"network": "network", "ports": "network",
+	"health":   "health",
+	"memoryMb": "limits", "cpus": "limits", "stopSignal": "limits", "stopTimeoutSec": "limits",
+	"logMaxSizeMb": "limits", "logMaxFiles": "limits",
+	"strategy": "rollout", "progressDeadlineSec": "rollout", "autoRollback": "rollout",
+	"timeoutSec": "runs", "retries": "runs", "concurrency": "runs", "historyLimit": "runs",
+}
+
+// labels name fields and arguments in forms.
+var labels = map[string]string{
+	"image": "Image", "registry": "Registry login", "command": "Command", "env": "Environment variables",
+	"files": "Files", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
+	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
+	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
+	"stopped": "Stopped", "replicas": "Copies", "strategy": "Update strategy",
+	"progressDeadlineSec": "Update deadline (s)", "autoRollback": "Go back when an update fails",
+	"selector": "Reaches", "host": "Domain", "path": "Path", "to": "Goes to", "stripPath": "Remove the path",
+	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
+	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
+	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
+	"context": "Build folder", "args": "Build arguments",
+	// arguments of actions
+	"all": "All", "as": "New name", "body": "Body", "content": "Content", "follow": "Follow",
+	"method": "Method", "noCache": "Without cache", "pod": "Pod", "port": "Port", "recursive": "With what is inside",
+	"revision": "Version", "run": "Run", "tail": "Last lines",
+}
+
+func labelled(fs []Field) []Field {
+	out := make([]Field, len(fs))
+	for i, f := range fs {
+		if f.Label == "" {
+			f.Label = labels[f.Name]
+		}
+		out[i] = f
+	}
+	return out
+}
+
+func init() {
+	for _, k := range kinds {
+		for i := range k.Actions {
+			k.Actions[i].Args = labelled(k.Actions[i].Args)
+		}
+		fields := make([]Field, len(k.Fields))
+		for i, f := range labelled(k.Fields) {
+			f.Section = "general"
+			// Only kinds that run containers have more than one section.
+			if s, ok := sections[f.Name]; ok && (k.Name == "pod" || k.Name == "deployment" || k.Name == "job") {
+				f.Section = s
+			}
+			fields[i] = f
+		}
+		k.Fields = fields
+	}
 }
 
 // Action is something done to a resource that is not a change of its

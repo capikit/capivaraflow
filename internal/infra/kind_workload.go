@@ -226,6 +226,16 @@ func (m *Manager) workloadObject(ctx context.Context, s domain.Service, vols map
 	if vols == nil {
 		vols = m.volumeNames(ctx, s.WorkspaceID)
 	}
+	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
+		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
+		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
+	st := m.Orch.Status(s)
+	o.Status = workloadStatus(s, st)
+	return o
+}
+
+// workloadSpec is the spec of a pod or deployment as its file shows it.
+func workloadSpec(s domain.Service, vols map[string]string) any {
 	var spec any
 	c := containerOut(s.Image, s.Registry, s.Command, s.Env, s.SecretEnv, s.Files, s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.Lifecycle, vols)
 	sv := resource.Serving{Health: healthOut(s.Health)}
@@ -244,12 +254,7 @@ func (m *Manager) workloadObject(ctx context.Context, s domain.Service, vols map
 			ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback}
 		spec = ds
 	}
-	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
-		Spec: resource.EncodeSpec(spec),
-		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
-	st := m.Orch.Status(s)
-	o.Status = workloadStatus(s, st)
-	return o
+	return spec
 }
 
 // workloadStatus says what a pod or deployment is doing.
@@ -548,7 +553,7 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 	case "events":
 		return m.ObjectEvents(ctx, ws, domain.EventKindApplication, s.Name, domain.InfraEventQuery{Limit: 50})
 	case "revisions":
-		return m.Revisions(ctx, ws, s.Name)
+		return m.revisionList(ctx, ws, s)
 	case "rollback":
 		if opt.DryRun {
 			return done(*resource.KindOf(kind), *obj, ActUpdated, nil, opt), nil
@@ -930,4 +935,52 @@ func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.
 	}
 	return resource.Object{Kind: "service", Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: status, Meta: &resource.Meta{Owner: owner, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}}
+}
+
+// Version is one version of a deployment as people see it: when, by whom
+// and from where, what changed, how its rollout went, and its fields as
+// the file shows them.
+type Version struct {
+	Number       int            `json:"number"`
+	Current      bool           `json:"current,omitempty"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	Source       string         `json:"source"`
+	By           string         `json:"by,omitempty"`
+	Changes      []string       `json:"changes"`
+	RestoredFrom int            `json:"restoredFrom,omitempty"`
+	State        string         `json:"state"`
+	Reason       string         `json:"reason,omitempty"`
+	Spec         map[string]any `json:"spec"`
+}
+
+// revisionList lists a deployment's versions, newest first.
+func (m *Manager) revisionList(ctx context.Context, ws string, s domain.Service) ([]Version, error) {
+	revs, err := m.Revisions(ctx, ws, s.Name)
+	if err != nil {
+		return nil, err
+	}
+	vols := m.volumeNames(ctx, ws)
+	names := map[string]string{}
+	out := make([]Version, 0, len(revs))
+	for _, r := range revs {
+		v := Version{Number: r.Number, Current: r.Number == s.Revision, CreatedAt: r.CreatedAt, Source: r.Source,
+			Changes: r.Changes, RestoredFrom: r.RestoredFrom, State: r.State, Reason: r.Reason,
+			Spec: resource.EncodeSpec(workloadSpec(r.Spec, vols))}
+		if v.Changes == nil {
+			v.Changes = []string{}
+		}
+		if r.Actor != "" && r.Actor != "system" {
+			if _, ok := names[r.Actor]; !ok {
+				if u, err := m.Store.UserByID(ctx, r.Actor); err == nil {
+					names[r.Actor] = u.Name
+				}
+			}
+			v.By = names[r.Actor]
+		} else {
+			v.By = r.Actor
+		}
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number > out[j].Number })
+	return out, nil
 }

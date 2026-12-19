@@ -2,6 +2,7 @@
 // missing translation still makes sense.
 import { dict } from './dict';
 import nodeTexts from './nodes.json';
+import infraTexts from './infra.json';
 
 export type Locale = 'en' | 'pt-BR' | 'es';
 export const locales: { id: Locale; label: string }[] = [
@@ -45,7 +46,11 @@ const moduleTexts = Object.assign(
 	{},
 	...Object.values(import.meta.glob<Record<string, [string, string]>>('./modules/*.json', { eager: true, import: 'default' }))
 ) as Record<string, [string, string]>;
-const nodeDict = { ...moduleTexts, ...(nodeTexts as unknown as Record<string, [string, string]>) };
+const nodeDict = {
+	...moduleTexts,
+	...(nodeTexts as unknown as Record<string, [string, string]>),
+	...(infraTexts as unknown as Record<string, [string, string]>)
+};
 export function tn<T extends string | undefined>(s: T): T {
 	const i = idx[i18n.locale];
 	if (!s || !i) return s;

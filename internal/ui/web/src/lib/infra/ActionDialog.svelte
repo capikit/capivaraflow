@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -28,13 +29,16 @@
 	let busy = $state(false);
 	const args = $derived(action.args ?? []);
 
+	// Opening starts afresh; the resource reloading meanwhile changes nothing.
 	$effect(() => {
 		if (!open) return;
-		form = {};
-		answer = undefined;
-		error = '';
-		// An action without arguments that only reads runs at once.
-		if (!args.length && !action.write) run();
+		untrack(() => {
+			form = {};
+			answer = undefined;
+			error = '';
+			// An action without arguments that only reads runs at once.
+			if (!args.length && !action.write) run();
+		});
 	});
 
 	async function run() {
@@ -64,14 +68,17 @@
 	<Dialog.Content class="flex max-h-[92dvh] flex-col gap-4 sm:max-w-2xl">
 		<Dialog.Header>
 			<Dialog.Title>{t(`infra.action.${action.name}`)}{resource ? `: ${resource.name}` : ''}</Dialog.Title>
-			<Dialog.Description>{t(`kind.${kind.name}`)}</Dialog.Description>
+			<Dialog.Description>{tn(action.help)}</Dialog.Description>
 		</Dialog.Header>
 		{#if args.length}
 			<Field.FieldGroup>
 				{#each args as a (a.name)}
 					{@const id = `arg-${a.name}`}
 					<Field.Field orientation={a.type === 'bool' ? 'horizontal' : 'vertical'}>
-						<Field.FieldLabel for={id} class="font-mono">{a.name}</Field.FieldLabel>
+						<Field.FieldContent>
+							<Field.FieldLabel for={id}>{tn(a.label ?? a.name)}</Field.FieldLabel>
+							<Field.FieldDescription class="text-xs">{tn(a.help)}</Field.FieldDescription>
+						</Field.FieldContent>
 						{#if a.type === 'bool'}
 							<Switch {id} checked={!!form[a.name]} onCheckedChange={(v) => (form[a.name] = v)} />
 						{:else if a.enum?.length}

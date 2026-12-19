@@ -1,27 +1,16 @@
 <script lang="ts">
-	import {
-		Copy,
-		FolderOpen,
-		MoreHorizontal,
-		Pencil,
-		Plus,
-		ScrollText,
-		SquareTerminal,
-		Trash2,
-		Zap
-	} from '@lucide/svelte';
+	import { Plus, Zap } from '@lucide/svelte';
 	import { can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Item from '#lib/components/ui/item/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
-	import { remove } from './actions.js';
-	import { kindPath, tone, type Kind, type KindAction, type Resource } from './kinds.js';
+	import ResourceMenu from './ResourceMenu.svelte';
+	import { resourceHref, stateLabel, tone, type Kind, type KindAction, type Resource } from './kinds.js';
 
 	// One kind's resources as a list: state and why, and every verb and
 	// action the kind has (the server's catalog says which).
@@ -47,67 +36,14 @@
 		onfiles: (r: Resource) => void;
 	} = $props();
 
-	const stateLabel: Record<string, string> = {
-		ready: 'Ready',
-		progressing: 'Starting',
-		failed: 'Failed',
-		stopped: 'Stopped',
-		idle: 'Idle',
-		unknown: 'Unknown'
-	};
-	// A deployment's pods and services are made by it: changed through it.
-	const owned = (r: Resource) => !!r.meta?.owner;
-	const managed = (r: Resource) => !!r.meta?.managedBy;
-	const writable = (r: Resource) => can('edit') && !owned(r) && !managed(r);
-	// Actions in the menu: connections the web cannot hold (port-forward)
-	// stay in capi; files of a volume open their own sheet.
-	const rowActions = $derived(
-		(kind.actions ?? []).filter((a) => a.scope !== 'kind' && a.mode !== 'tunnel' && !['files', 'read', 'write', 'remove'].includes(a.name))
-	);
 	const kindActions = $derived((kind.actions ?? []).filter((a) => a.scope === 'kind'));
 	const allowed = (a: KindAction) => !a.write || can('edit');
-
-	function run(r: Resource, a: KindAction) {
-		if (a.mode === 'stream' && (kind.name === 'pod' || kind.name === 'deployment')) onlogs(r);
-		else if (a.mode === 'terminal') onshell(r);
-		else onaction(r, a);
-	}
 	const label = (name: string) => t(`infra.action.${name}`);
 	const reason = (r: Resource) => r.status?.message || r.status?.summary || '';
 </script>
 
 {#snippet menu(r: Resource)}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size="icon-sm" aria-label={t('Actions for {name}', { name: r.name })}><MoreHorizontal /></Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end" class="w-52">
-			{#if kind.edit && writable(r)}
-				<DropdownMenu.Item onclick={() => onedit(r)}><Pencil />{t('Edit')}</DropdownMenu.Item>
-			{/if}
-			{#if kind.name === 'volume'}
-				<DropdownMenu.Item onclick={() => onfiles(r)}><FolderOpen />{t('infra.files.open')}</DropdownMenu.Item>
-			{/if}
-			{#each rowActions.filter(allowed) as a (a.name)}
-				<DropdownMenu.Item onclick={() => run(r, a)}>
-					{#if a.mode === 'stream'}<ScrollText />{:else if a.mode === 'terminal'}<SquareTerminal />{:else}<Zap />{/if}
-					{label(a.name)}
-				</DropdownMenu.Item>
-			{/each}
-			<DropdownMenu.Item onclick={() => navigator.clipboard.writeText(r.name)}><Copy />{t('Copy name')}</DropdownMenu.Item>
-			{#if kind.delete && writable(r)}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item
-					variant="destructive"
-					onclick={() => remove(kindPath(kind.name, r.name), r.name, reload)}
-				>
-					<Trash2 />{t('Delete')}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+	<ResourceMenu {kind} resource={r} deleted={reload} {onedit} onaction={(x, a) => onaction(x, a)} {onlogs} {onshell} {onfiles} />
 {/snippet}
 
 {#snippet badges(r: Resource)}
@@ -147,7 +83,7 @@
 			<Item.Root size="sm">
 				<Item.Content class="min-w-0">
 					<Item.Title class="flex-wrap">
-						<span class="truncate">{r.name}</span>
+						<a class="truncate hover:underline" href={resourceHref(kind.name, r.name)}>{r.name}</a>
 						<StateDot tone={tone(r.status)} label={t(stateLabel[r.status?.state ?? 'unknown'])} />
 					</Item.Title>
 					<Item.Description class="text-xs">{reason(r)}</Item.Description>
@@ -173,7 +109,7 @@
 				{#each items as r (r.name)}
 					<Table.Row>
 						<Table.Cell class="px-4 font-medium">
-							<span class="block max-w-72 truncate" title={r.name}>{r.name}</span>
+							<a class="block max-w-72 truncate hover:underline" href={resourceHref(kind.name, r.name)}>{r.name}</a>
 							<span class="flex flex-wrap gap-1">{@render badges(r)}</span>
 						</Table.Cell>
 						<Table.Cell>

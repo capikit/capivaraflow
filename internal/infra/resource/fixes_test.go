@@ -83,3 +83,31 @@ func TestDecodeAs(t *testing.T) {
 		t.Fatal("no kind")
 	}
 }
+
+// Every field has a form section; only kinds that run containers use more
+// than general.
+func TestFieldSections(t *testing.T) {
+	for _, k := range Kinds() {
+		seen := map[string]bool{}
+		for _, f := range k.Fields {
+			if f.Section == "" {
+				t.Fatalf("%s.%s has no section", k.Name, f.Name)
+			}
+			seen[f.Section] = true
+		}
+		runs := k.Name == "pod" || k.Name == "deployment" || k.Name == "job"
+		if !runs && len(seen) > 1 {
+			t.Errorf("%s: sections %v", k.Name, seen)
+		}
+		if runs && !seen["run"] {
+			t.Errorf("%s has no run section: %v", k.Name, seen)
+		}
+	}
+	d := KindOf("deployment")
+	if f, _ := d.Field("replicas"); f.Section != "general" {
+		t.Fatal(f)
+	}
+	if f, _ := d.Field("strategy"); f.Section != "rollout" {
+		t.Fatal(f)
+	}
+}

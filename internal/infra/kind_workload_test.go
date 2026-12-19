@@ -328,9 +328,13 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 		t.Fatalf("restart: %+v %v", res, err)
 	}
 	res, err = m.Act(ctx, ws, "deployment", "web", "revisions", nil, opt)
-	revs, ok := res.([]domain.ServiceRevision)
-	if err != nil || !ok || len(revs) != 2 || revs[0].Number != 2 {
+	revs, ok := res.([]Version)
+	if err != nil || !ok || len(revs) != 2 || revs[0].Number != 2 || !revs[0].Current || revs[1].Current {
 		t.Fatalf("revisions: %+v %v", res, err)
+	}
+	// A version shows its fields as the file has them, newest first.
+	if revs[1].Spec["image"] != "test/app:1" || fmt.Sprint(revs[1].Spec["replicas"]) != "2" {
+		t.Fatalf("version spec: %+v", revs[1].Spec)
 	}
 	if !reflect.DeepEqual(revs[0].Changes, []string{"restart"}) {
 		t.Fatalf("restart revision: %+v", revs[0])
@@ -833,5 +837,23 @@ func TestWorkloadStoreErrors(t *testing.T) {
 	}
 	if _, err := m.containerIn(ctx, "ws", resource.Container{Network: "backnet"}); err == nil {
 		t.Error("network on a closed store")
+	}
+}
+
+// A version names who made it.
+func TestVersionsNameTheirAuthor(t *testing.T) {
+	m := workloadManager(t)
+	ctx := context.Background()
+	u := &domain.User{Email: "ana@example.test", Name: "Ana"}
+	if err := m.Store.CreateUser(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Create(ctx, "ws", resource.Object{Kind: "deployment", Name: "web", Spec: serveSpec(nil)}, Opts{UserID: u.ID}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := m.Act(ctx, "ws", "deployment", "web", "revisions", nil, Opts{})
+	revs, _ := res.([]Version)
+	if err != nil || len(revs) != 1 || revs[0].By != "Ana" || !revs[0].Current {
+		t.Fatalf("versions: %+v %v", res, err)
 	}
 }

@@ -5,6 +5,8 @@ import { parse, stringify } from 'yaml';
 
 export interface KindField {
 	name: string;
+	label?: string;
+	section?: string;
 	type: string; // string, int, number, bool, strings, map, object
 	help: string;
 	enum?: string[];
@@ -179,3 +181,59 @@ export function argValues(args: KindField[], form: Record<string, unknown>): Rec
 	}
 	return out;
 }
+
+/** The sections of a kind's form, in the order its fields come. */
+export function sectionsOf(k: Kind): string[] {
+	const out: string[] = ['general'];
+	for (const f of k.fields) {
+		const s = f.section || 'general';
+		if (!out.includes(s)) out.push(s);
+	}
+	return out;
+}
+
+/** mapRows turns a map field into rows; a nested value is written as YAML. */
+export function mapRows(v: unknown): { key: string; value: string }[] {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return [];
+	return Object.entries(v as Record<string, unknown>).map(([key, val]) => ({
+		key,
+		value: val !== null && typeof val === 'object' ? stringify(val, { lineWidth: 0, collectionStyle: 'flow' }).trim() : String(val ?? '')
+	}));
+}
+
+/** rowsToMap is the map the rows make: rows without a key are left out, a
+ * value in braces is read as YAML ({secret: db, key: password}). */
+export function rowsToMap(rows: { key: string; value: string }[]): Record<string, unknown> | undefined {
+	const out: Record<string, unknown> = {};
+	for (const r of rows) {
+		const key = r.key.trim();
+		if (!key) continue;
+		let val: unknown = r.value;
+		if (/^\s*\{.*\}\s*$/.test(r.value)) {
+			try {
+				val = parse(r.value);
+			} catch {
+				/* kept as text */
+			}
+		}
+		out[key] = val;
+	}
+	return Object.keys(out).length ? out : undefined;
+}
+
+/** The i18n key of a resource's state. */
+export const stateLabel: Record<string, string> = {
+	ready: 'Ready',
+	progressing: 'Starting',
+	failed: 'Failed',
+	stopped: 'Stopped',
+	idle: 'Idle',
+	unknown: 'Unknown'
+};
+
+/** A deployment's pods and services are made by it, and a workflow's
+ * resources by the workflow: they change through their owner. */
+export const ownedElsewhere = (r: Resource) => !!r.meta?.owner || !!r.meta?.managedBy;
+
+/** The address of a resource's own page. */
+export const resourceHref = (kind: string, name: string) => `/infra/${kind}/${encodeURIComponent(name)}`;

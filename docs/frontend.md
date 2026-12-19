@@ -41,6 +41,7 @@ src/
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
     (app)/infra/           Infrastructure: one tab per kind from GET /infra/kinds, plus Containers (?tab=)
+    (app)/infra/[kind]/[name]/  one resource: state and reason, the way in (route → service → deployment or pod → pods), its fields by section, events, versions (with going back) and its YAML; the same actions as its row
     (app)/executions/, credentials/ (shown as "Connections"), settings/
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
@@ -442,9 +443,14 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   the browser) and the pages.
 - Apps list: open, edit, move to another project, who can open it (members, personal
   links, anyone), delete; the same in the row's "⋯" menu.
-- Infrastructure: applications, routes and jobs (what their "⋯" menu has, "Move to…"
-  included), volumes (browse files, copy name, move, delete), containers (logs, terminal, copy name, stop or start, delete)
-  and images (copy name).
+- Infrastructure: every kind's rows have one "⋯" menu (`lib/infra/ResourceMenu.svelte`,
+  also on the resource's own page): edit, the kind's actions (logs and terminal open a side
+  sheet, the others a dialog), volume files, copy name, delete. A row's name opens the
+  resource's page. Containers have logs, terminal, copy name, stop or start, delete.
+  Creating and editing open `ResourceDialog`: a large centered window (full screen on a
+  phone) with the kind's sections as tabs (General, Run, Storage, Network, Health, Limits,
+  Updates, Runs: the catalog's `section` of each field), a YAML tab kept in step with the
+  form, and the changes the server reports for a dry run before saving.
 - Connections (edit, delete), executions (open the run, open the workflow, copy the
   error) and accounts in Settings (see below).
 

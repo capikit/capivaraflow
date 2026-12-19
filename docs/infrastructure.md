@@ -218,10 +218,31 @@ admin can approve it. See [mcp.md](mcp.md) and [agent.md](agent.md).
 
 ## The Infrastructure page
 
-One tab per kind (from `/infra/kinds`) plus *Containers*. Each row has a menu: *Edit*, the
-kind's actions, *Copy name*, *Delete*. Creating and editing open a dialog with a YAML
-editor; *Review changes* runs a dry run and shows each field with its value now and
-after, before anything is saved.
+One tab per kind (from `/infra/kinds`) plus *Containers*, each with its *New* button.
+Each row has a menu: *Edit*, the kind's actions, *Copy name*, *Delete*.
+
+Creating and editing open a large centered window (the whole screen on a phone). Its
+tabs are the kind's sections, which the catalog gives each field (`section`: general,
+run, storage, network, health, limits, rollout, runs), with the fields side by side and
+an editor fit for each type (switches, choices, lists, key and value rows, YAML for
+nested fields). The *YAML* tab is the same resource as a file; switching tabs carries
+the changes across. *Review changes* runs a dry run and shows each field with its value
+now and after, before anything is saved.
+
+A resource's name opens its own page (`/infra/<kind>/<name>`):
+
+- its state and the reason, with *Edit*, *Logs*, *Terminal*, *Test from inside* and the
+  same menu as its row;
+- the way in from outside: the routes to its service, the service, the deployment (or
+  lone pod) and its pods, each a link, the current one marked;
+- *Details* (the fields by section), *Events*, *Versions* (a deployment's versions, who
+  made each and from where, what changed, its fields, and *Go back to this one*) and
+  *YAML*.
+
+The `revisions` action returns the versions in this form, so `capi deployment revisions`
+shows the same thing: `number`, `current`, `createdAt`, `source`, `by` (the person's
+name), `changes`, `restoredFrom`, `state`, `reason` and `spec` (the fields as in the
+file).
 
 ## Autodeploy
 

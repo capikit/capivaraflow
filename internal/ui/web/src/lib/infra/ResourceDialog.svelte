@@ -1,27 +1,37 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import OptionSelect from '#lib/components/OptionSelect.svelte';
 	import CodeField from '#lib/editor/CodeField.svelte';
+	import { scope } from '#lib/workspace/scope.svelte.js';
+	import FieldInput from './FieldInput.svelte';
 	import {
 		kindPath,
 		parseOne,
 		patchOf,
+		sectionsOf,
 		show,
 		template,
 		toYAML,
 		type Change,
 		type Kind,
+		type KindField,
 		type Outcome,
 		type Resource
 	} from './kinds.js';
 
-	// Create or edit a resource as its file: write, see what would change,
-	// then save. The same file capi apply and export use.
+	// Create or edit a resource in a large centered window (the whole screen
+	// on a phone): its fields in tabs by section, or the same resource as
+	// YAML. Saving first shows what would change.
 	let {
 		open = $bindable(false),
 		kind,
@@ -29,25 +39,79 @@
 		saved
 	}: { open?: boolean; kind: Kind; resource?: Resource | null; saved: () => unknown } = $props();
 
+	let obj = $state<Resource>({ kind: '', name: '' });
 	let text = $state('');
+	let tab = $state('general');
 	let changes = $state<Change[] | null>(null);
 	let note = $state('');
 	let error = $state('');
 	let busy = $state(false);
 
+	const sections = $derived(sectionsOf(kind));
+	const labelsField: KindField = { name: 'labels', type: 'map', help: '' };
+
+	// Opening starts from the resource as it is then; a list or page that
+	// reloads it meanwhile does not touch what is being typed.
 	$effect(() => {
 		if (!open) return;
-		text = resource ? toYAML(resource, kind) : template(kind);
-		changes = null;
-		error = '';
+		untrack(() => {
+			const o = resource ? strip(resource) : parseOne(template(kind));
+			if (!o.name) o.name = '';
+			obj = o;
+			text = '';
+			tab = 'general';
+			changes = null;
+			error = '';
+		});
 	});
 
-	function body(): { path: string; method: 'POST' | 'PATCH'; data: unknown } {
-		const obj = parseOne(text);
-		if (resource) {
-			return { path: kindPath(kind.name, resource.name), method: 'PATCH', data: patchOf(resource, obj) };
+	// A change's field by its label: "env" shows as "Environment variables",
+	// and "data.LOG_LEVEL" as "Keys and values › LOG_LEVEL".
+	const fieldLabel = (path: string) => {
+		const [top, ...rest] = path.split('.');
+		const f = kind.fields.find((x) => x.name === top);
+		const name = f?.label ? tn(f.label) : top === 'labels' ? t('Labels') : top === 'project' ? t('Project') : top;
+		return [name, ...rest].join(' › ');
+	};
+
+	function strip(r: Resource): Resource {
+		const copy = structuredClone($state.snapshot(r)) as Resource;
+		delete copy.status;
+		delete copy.meta;
+		return copy;
+	}
+
+	function set(name: string, v: unknown) {
+		const next = { ...obj };
+		if (v === undefined) delete next[name];
+		else next[name] = v;
+		obj = next;
+	}
+
+	/** Moving between the form and YAML carries the resource over; YAML that
+	 * does not parse keeps the YAML tab open. */
+	function switchTab(next: string) {
+		if (tab === 'yaml' && next !== 'yaml') {
+			try {
+				obj = parseOne(text);
+				error = '';
+			} catch {
+				error = t('infra.yaml.invalid');
+				return;
+			}
 		}
-		return { path: kindPath(kind.name), method: 'POST', data: { ...obj, kind: kind.name } };
+		if (next === 'yaml') text = toYAML(obj, kind);
+		tab = next;
+	}
+
+	function current(): Resource {
+		return tab === 'yaml' ? parseOne(text) : obj;
+	}
+
+	function body(): { path: string; method: 'POST' | 'PATCH'; data: unknown } {
+		const o = current();
+		if (resource) return { path: kindPath(kind.name, resource.name), method: 'PATCH', data: patchOf(resource, o) };
+		return { path: kindPath(kind.name), method: 'POST', data: { ...o, kind: kind.name } };
 	}
 
 	async function send(dry: boolean): Promise<Outcome | null> {
@@ -86,27 +150,102 @@
 		open = false;
 		await saved();
 	}
+
+	const wide = (f: KindField) => ['map', 'strings', 'object'].includes(f.type) || f.name === 'dockerfile' || f.name === 'recipe';
+
+	const projectOptions = $derived([
+		{ value: '', label: t('infra.project.none') },
+		...scope.projects.map((p) => ({ value: p.name, label: p.name }))
+	]);
 </script>
 
+{#snippet fieldRow(f: KindField)}
+	{@const id = `rf-${f.name}`}
+	<Field.Field orientation={f.type === 'bool' ? 'horizontal' : 'vertical'}>
+		<Field.FieldContent>
+			<Field.FieldLabel for={id}>{tn(f.label ?? f.name)}</Field.FieldLabel>
+			<Field.FieldDescription class="text-xs">
+				{tn(f.help)}{#if f.writeOnly && resource}{' '}{t('infra.writeOnly.note')}{/if}
+			</Field.FieldDescription>
+		</Field.FieldContent>
+		<FieldInput field={f} value={obj[f.name]} {id} onchange={(v) => set(f.name, v)} />
+	</Field.Field>
+{/snippet}
+
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex max-h-[92dvh] flex-col gap-4 sm:max-w-3xl">
+	<Dialog.Content
+		class={[
+			'flex max-h-[92dvh] flex-col gap-4 sm:max-w-4xl max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none',
+			// The form keeps one height across its tabs; the review fits its table.
+			!changes && 'sm:h-[min(44rem,92dvh)]'
+		]}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{resource
 					? t('infra.edit.title', { kind: t(`kind.${kind.name}`), name: resource.name })
 					: t('infra.new', { kind: t(`kind.${kind.name}`) })}
 			</Dialog.Title>
-			<Dialog.Description>{t('infra.yaml.body')}</Dialog.Description>
+			<Dialog.Description>{tn(kind.help)}</Dialog.Description>
 		</Dialog.Header>
 
 		{#if changes === null}
-			<CodeField
-				class="min-h-72 flex-1"
-				value={text}
-				language="yaml"
-				title={kind.name + '.yaml'}
-				onchange={(v) => (text = v)}
-			/>
+			<Tabs.Root value={tab} onValueChange={switchTab} class="flex min-h-0 flex-1 flex-col gap-3">
+				<div class="-mx-1 shrink-0 overflow-x-auto overflow-y-hidden px-1 pb-1">
+				<Tabs.List class="w-max justify-start">
+					{#each sections as s (s)}
+						<Tabs.Trigger value={s}>{t(`infra.section.${s}`)}</Tabs.Trigger>
+					{/each}
+					<Tabs.Trigger value="yaml">YAML</Tabs.Trigger>
+				</Tabs.List>
+				</div>
+				<div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1">
+					{#if tab === 'yaml'}
+						<CodeField class="min-h-80" value={text} language="yaml" title={kind.name + '.yaml'} onchange={(v) => (text = v)} />
+						<p class="mt-2 text-xs text-muted-foreground">{t('infra.yaml.body')}</p>
+					{:else}
+						<Field.FieldGroup class="grid gap-5 md:grid-cols-2">
+							{#if tab === 'general'}
+								<Field.Field>
+									<Field.FieldLabel for="rf-name">{t('Name')}</Field.FieldLabel>
+									<Input
+										id="rf-name"
+										value={obj.name}
+										disabled={!!resource}
+										autocomplete="off"
+										oninput={(e) => set('name', (e.currentTarget as HTMLInputElement).value)}
+									/>
+								</Field.Field>
+								<Field.Field>
+									<Field.FieldLabel for="rf-project">{t('Project')}</Field.FieldLabel>
+									<OptionSelect
+										id="rf-project"
+										value={obj.project ?? ''}
+										options={projectOptions}
+										onValueChange={(v) => set('project', v || undefined)}
+									/>
+								</Field.Field>
+							{/if}
+							{#each kind.fields.filter((f) => (f.section || 'general') === tab) as f (f.name)}
+								<div class={wide(f) ? 'md:col-span-2' : ''}>
+									{@render fieldRow(f)}
+								</div>
+							{/each}
+							{#if tab === 'general'}
+								<div class="md:col-span-2">
+									<Field.Field>
+										<Field.FieldContent>
+											<Field.FieldLabel for="rf-labels">{t('Labels')}</Field.FieldLabel>
+											<Field.FieldDescription class="text-xs">{t('infra.labels.help')}</Field.FieldDescription>
+										</Field.FieldContent>
+										<FieldInput field={labelsField} value={obj.labels} id="rf-labels" onchange={(v) => set('labels', v)} />
+									</Field.Field>
+								</div>
+							{/if}
+						</Field.FieldGroup>
+					{/if}
+				</div>
+			</Tabs.Root>
 		{:else if !changes.length}
 			<p class="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">{note || t('infra.changes.none')}</p>
 		{:else}
@@ -118,7 +257,7 @@
 					<tbody>
 						{#each changes as c (c.field)}
 							<tr class="border-t align-top">
-								<td class="px-3 py-2 font-mono text-xs">{c.field}</td>
+								<td class="px-3 py-2 text-xs">{fieldLabel(c.field)}</td>
 								<td class="px-3 py-2"><pre class="text-xs whitespace-pre-wrap text-muted-foreground">{show(c.before)}</pre></td>
 								<td class="px-3 py-2"><pre class="text-xs whitespace-pre-wrap">{show(c.after)}</pre></td>
 							</tr>

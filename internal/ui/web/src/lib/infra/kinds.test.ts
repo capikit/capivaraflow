@@ -1,6 +1,7 @@
 // @ts-nocheck: run with `bun test`, whose types svelte-check does not load.
 import { describe, expect, it } from 'bun:test';
-import { argValues, kindPath, parseOne, patchOf, show, template, tone, toYAML } from './kinds.js';
+import { argValues, kindPath, mapRows, parseOne, patchOf, rowsToMap, sectionsOf, show, template, tone, toYAML } from './kinds.js';
+import { test } from 'bun:test';
 
 describe('kinds', () => {
 	it('escapes names in paths', () => {
@@ -46,5 +47,24 @@ describe('kinds', () => {
 		];
 		expect(argValues(args, { tail: '20', cmd: 'ls  -l', noCache: false, path: '' })).toEqual({ tail: 20, cmd: ['ls', '-l'] });
 		expect(argValues(args, { noCache: true, path: 'a' })).toEqual({ noCache: true, path: 'a' });
+	});
+});
+
+describe('form helpers', () => {
+	test('sections in the order the fields come, general first', () => {
+		const k = {
+			name: 'job', title: 'Job', help: '', create: true, edit: true, delete: true,
+			fields: [{ name: 'image', type: 'string', help: '', section: 'general' }, { name: 'env', type: 'map', help: '', section: 'run' }, { name: 'retries', type: 'int', help: '', section: 'runs' }, { name: 'command', type: 'strings', help: '', section: 'run' }]
+		};
+		expect(sectionsOf(k)).toEqual(['general', 'run', 'runs']);
+	});
+	test('a map goes to rows and back; braces are YAML', () => {
+		const rows = mapRows({ MODE: 'prod', DB: { secret: 'db', key: 'password' } });
+		expect(rows[0]).toEqual({ key: 'MODE', value: 'prod' });
+		expect(rows[1].value).toBe('{ secret: db, key: password }');
+		expect(rowsToMap([...rows, { key: '', value: 'x' }])).toEqual({ MODE: 'prod', DB: { secret: 'db', key: 'password' } });
+		expect(rowsToMap([{ key: ' ', value: '' }])).toBeUndefined();
+		expect(rowsToMap([{ key: 'A', value: '{ not yaml' }])).toEqual({ A: '{ not yaml' });
+		expect(mapRows(null)).toEqual([]);
 	});
 });
