@@ -28,6 +28,18 @@ func (e *SilentError) Error() string {
 	return fmt.Sprintf("%s: no answer after %s", e.Provider, e.After.Round(time.Second))
 }
 
+// StallError is an answer that started and then sent nothing for After: the
+// call is dropped instead of waiting for the whole call's time limit. It may
+// be sent again when nothing of it reached the person yet.
+type StallError struct {
+	Provider string
+	After    time.Duration
+}
+
+func (e *StallError) Error() string {
+	return fmt.Sprintf("%s: the answer stopped coming for %s", e.Provider, e.After.Round(time.Second))
+}
+
 // CLIError is a failure of a provider that drives a CLI on the server (not
 // installed, not signed in, out of plan), with the Problem it maps to ("" when
 // none fits: the message says it all).
@@ -61,7 +73,8 @@ func Problem(err error) string {
 		return ""
 	}
 	var se *SilentError
-	if errors.As(err, &se) {
+	var st *StallError
+	if errors.As(err, &se) || errors.As(err, &st) {
 		return ProblemSilent
 	}
 	if errors.Is(err, ErrNoModel) {

@@ -811,13 +811,15 @@ func messageText(m domain.Message) string {
 }
 
 func printMessages(ms []domain.Message) {
+	var day dayLine
 	for _, m := range ms {
 		if t := messageText(m); t != "" {
 			role := m.Role
 			if role == "user" && strings.HasPrefix(t, "  ✗ ") {
 				role = "tools" // a message of tool results only
 			}
-			fmt.Printf("%s:\n%s\n\n", role, t)
+			day.print(m.CreatedAt)
+			fmt.Printf("%s %s:\n%s\n\n", stamp(m.CreatedAt), role, t)
 		}
 	}
 }

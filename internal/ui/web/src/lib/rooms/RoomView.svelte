@@ -29,6 +29,8 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { session, wsPath } from '#lib/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { newDay } from '#lib/i18n/chatTime.js';
+	import DaySeparator from '#lib/components/DaySeparator.svelte';
 	import { StickToBottom } from '#lib/chat/stick-to-bottom.svelte.js';
 	import ScrollToBottom from '#lib/chat/ScrollToBottom.svelte';
 	import { cn } from '#lib/utils.js';
@@ -298,8 +300,9 @@
 					</Empty.Root>
 				{/if}
 				<div class="flex flex-col">
-					{#each rs.messages as m (m.id)}
+					{#each rs.messages as m, i (m.id)}
 						{@const q = m.replyTo ? byId.get(m.replyTo) : undefined}
+						{#if newDay(rs.messages, i)}<DaySeparator at={m.createdAt} />{/if}
 						<RoomMessageItem
 							{m}
 							live={rs.live[m.id]}

@@ -330,7 +330,9 @@ func roomLogCmd() *cobra.Command {
 			if output != "" && output != "table" {
 				return render(output, page.Messages, nil)
 			}
+			var day dayLine
 			for _, m := range page.Messages {
+				day.print(m.CreatedAt)
 				printRoomMessage(m)
 			}
 			return nil
@@ -355,7 +357,7 @@ func printRoomMessage(m domain.RoomMessage) {
 	if m.Decision {
 		who += " [decision]"
 	}
-	fmt.Printf("%s  %s  %s\n", m.CreatedAt.Local().Format("15:04"), who, m.ID)
+	fmt.Printf("%s  %s  %s\n", stamp(m.CreatedAt), who, m.ID)
 	text := m.Text
 	if m.Error != "" {
 		text = strings.TrimSpace(text + "\n(" + m.Error + ")")
