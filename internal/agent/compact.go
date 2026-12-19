@@ -19,12 +19,13 @@ const compactBelow = 24576
 var compactTools = map[string]bool{
 	"search_node_types": true, "get_node_type": true, "get_workflow": true, "apply_patch": true,
 	"set_workflow_info": true, "run_workflow": true, "get_execution": true, "ask_user": true,
-	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true,
+	"list_credentials": true, "list_tables": true, "list_media": true, "create_table": true, "list_workflows": true,
 }
 
 const compactPrompt = `You build automations in capivaraflow. A workflow is a graph of nodes the user watches on a canvas; data flows as a list of JSON items.
 
 Steps:
+0. First look at what exists (list_workflows, list_tables with a few words of the request) and change it instead of building another. Fetching an API on a schedule and keeping the result is a workflow (trigger.schedule, http.request, table.upsert), never a job.
 1. If something essential is missing (which service, when it runs), ask with ask_user: one short sentence per question, with options. Otherwise decide yourself.
 2. Find node types with search_node_types; read get_node_type before using a type.
 3. Build with ONE apply_patch call: add the trigger first, then the other nodes, then connect them ({"op":"connect","source":"a","target":"b"} with the ids you gave in add_node).

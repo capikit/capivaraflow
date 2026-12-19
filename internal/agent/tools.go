@@ -20,6 +20,7 @@ import (
 	"capivaraflow/internal/manifest"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/script"
+	"capivaraflow/internal/store"
 )
 
 func obj(props map[string]any, required ...string) map[string]any {
@@ -734,12 +735,11 @@ func (r *run) listWorkflows(in map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := strings.ToLower(s(in, "query"))
+	// Any of the query's words, accents aside: "cotação dólar euro" finds
+	// "Painel do dólar e euro".
+	ws = rankByWords(ws, s(in, "query"), func(w store.WorkflowSummary) string { return w.Name + " " + w.Description })
 	out := []map[string]any{}
 	for _, w := range ws {
-		if q != "" && !strings.Contains(strings.ToLower(w.Name+" "+w.Description), q) {
-			continue
-		}
 		reusable := false
 		for _, t := range w.NodeTypes {
 			reusable = reusable || t == "trigger.called"

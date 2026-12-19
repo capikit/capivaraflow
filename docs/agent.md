@@ -51,7 +51,7 @@ The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn fa
 | `set_workflow_info` | rename, describe |
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
 | `run_workflow`, `get_execution` | test and inspect |
-| `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call` |
+| `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call`; the query matches any of its words, accents aside, best match first |
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); `table.insert`/`table.upsert` can also create it |
@@ -86,6 +86,14 @@ again. `query_table` ignores an order or a filter without a column (`sort: "-"`)
 While a question waits, the panel says "Waiting for your answer to go on", the round
 button carries a question mark instead of the working dot, and `capi assistant` prints
 "(the assistant waits for your answer to go on …)".
+
+A message gets at most 40 steps (25 for a subagent). A tool call repeated with the same
+input and the same result gets a note telling the model that doing it again changes
+nothing. At the limit the model is asked, without more tool calls, for a short summary of
+what it did, what failed and what is left; that summary (or a plain message when it has
+none) closes the turn, so the conversation never ends on a tool result. The prompt asks
+the assistant to look at the existing workflows, tables and apps first, and says that
+fetching an API on a schedule into a table is a workflow, not a job.
 
 ## Modes (chosen by the user per message)
 
