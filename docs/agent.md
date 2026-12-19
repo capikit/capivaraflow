@@ -412,6 +412,8 @@ experience of the people who use the editor"). It lives at the workspace level (
 Rooms page, optionally in a project) and is apart from the assistant of a workflow,
 which stays as it is ("Individual").
 
+**Missed events.** A page that lost its event stream (a phone that slept, a network change) asks the server again when the stream comes back, when the page is back in view, and every 20 s while a turn runs (`Chat.resync`, `Chat.follow`): a turn that ended stops showing "Working…" and shows `lastError`.
+
 **Dates, like a messaging app.** The assistant and the rooms show each message's time
 (the full date in a hint) and a label where the day changes: Today, Yesterday, the
 weekday within the last week, else the date (`lib/i18n/chatTime.ts`,

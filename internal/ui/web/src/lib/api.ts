@@ -42,8 +42,17 @@ export const api = {
 };
 
 /** Subscribe to a workflow's live events; reconnects automatically. */
-export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void) {
+/** Listens to a stream of server events. The browser reconnects by itself
+ *  after a drop (a phone screen going off, a network change), but what was
+ *  published meanwhile is lost: onReopen runs after each reconnection, so
+ *  the caller can ask the server for the current state. */
+export function subscribe(path: string, onEvent: (ev: { type: string; data: any }) => void, onReopen?: () => void) {
 	const es = new EventSource('/api/v1' + path);
+	let opened = false;
+	es.onopen = () => {
+		if (opened) onReopen?.();
+		opened = true;
+	};
 	es.onmessage = (m) => {
 		try {
 			onEvent(JSON.parse(m.data));

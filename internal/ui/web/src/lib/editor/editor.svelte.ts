@@ -77,7 +77,16 @@ export class Editor {
 		const wf = await api.get<Workflow>(this.path());
 		this.setWorkflow(wf);
 		this.restoreHistory();
-		this.unsub = subscribe(this.path('/events'), (ev) => this.onEvent(ev));
+		const stop = subscribe(
+			this.path('/events'),
+			(ev) => this.onEvent(ev),
+			() => void this.chat.resync()
+		);
+		const unfollow = this.chat.follow();
+		this.unsub = () => {
+			stop();
+			unfollow();
+		};
 		await this.chat.load();
 		// Show the latest run on the canvas so results survive a reload.
 		const last = await api.get<{ id: string; status: string }[]>(wsPath(`/executions?workflowId=${this.id}&limit=1`)).catch(() => []);
