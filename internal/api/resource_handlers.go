@@ -187,7 +187,7 @@ func (s *Server) createResource(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if o.Kind != "" && resource.KindOf(o.Kind) != k {
+	if ok := resource.KindOf(o.Kind); o.Kind != "" && (ok == nil || ok.Name != k.Name) {
 		s.fail(w, r, domain.Invalid("kind", fmt.Sprintf("the body is a %s, the address a %s", o.Kind, k.Name)))
 		return
 	}

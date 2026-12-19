@@ -128,7 +128,19 @@ func (o *Object) UnmarshalJSON(b []byte) error {
 	if err := d.Decode(&m); err != nil {
 		return err
 	}
-	return o.fromMap(m)
+	if err := o.fromMap(m); err != nil {
+		return err
+	}
+	// What the server reports comes back too (a client reads it); the
+	// server ignores both when an object is written.
+	var rep struct {
+		Status *Status `json:"status"`
+		Meta   *Meta   `json:"meta"`
+	}
+	if json.Unmarshal(b, &rep) == nil {
+		o.Status, o.Meta = rep.Status, rep.Meta
+	}
+	return nil
 }
 
 func (o *Object) fromMap(m map[string]any) error {

@@ -69,8 +69,10 @@ func newRoot() *cobra.Command {
 
 	// The older forms stay, hidden, so services and scripts that use them
 	// keep working: capi server start, capi server users, capi ctl ...
-	for _, old := range []*cobra.Command{c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), c.configCmd(), keygenCmd(),
-		c.rotateKeyCmd(), c.backupCmd(), serviceCmd()} {
+	// (not "config" and "service": those are kinds of infrastructure now;
+	// capi server config and capi server service are their place).
+	for _, old := range []*cobra.Command{c.serveCmd(serveFlags), c.migrateCmd(), c.userCmd(), keygenCmd(),
+		c.rotateKeyCmd(), c.backupCmd()} {
 		old.Hidden = true
 		old.PersistentFlags().AddFlagSet(serverFlags)
 		root.AddCommand(old)

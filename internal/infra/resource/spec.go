@@ -236,6 +236,20 @@ type Mount struct {
 	ReadOnly bool   `json:"readOnly,omitempty"`
 }
 
+// MarshalJSON writes the short form, "volume:/path" (":ro" when read-only;
+// a host folder starts with /).
+func (m Mount) MarshalJSON() ([]byte, error) {
+	src := m.Volume
+	if m.HostPath != "" {
+		src = m.HostPath
+	}
+	s := src + ":" + m.Path
+	if m.ReadOnly {
+		s += ":ro"
+	}
+	return json.Marshal(s)
+}
+
 // UnmarshalJSON also reads "volume:/path" and "volume:/path:ro".
 func (m *Mount) UnmarshalJSON(b []byte) error {
 	b = bytes.TrimSpace(b)

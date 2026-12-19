@@ -205,7 +205,7 @@ main() {
 		return
 	fi
 	# shellcheck disable=SC2086 # the options are words on purpose
-	"$PREFIX/bin/capivaraflow" service install $SERVICE_ARGS
+	"$PREFIX/bin/capivaraflow" server service install $SERVICE_ARGS
 }
 
 main "$@"

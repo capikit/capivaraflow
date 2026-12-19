@@ -201,6 +201,7 @@ func (m *Manager) Create(ctx context.Context, ws string, obj resource.Object, op
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s is not created by hand: %s", k.Name, k.Help))
 	}
 	obj.Kind = k.Name
+	obj.Status, obj.Meta = nil, nil // the server's to say
 	if err := checkObject(*k, &obj); err != nil {
 		return Outcome{}, err
 	}

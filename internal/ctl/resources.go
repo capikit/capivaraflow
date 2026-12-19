@@ -55,11 +55,7 @@ func (o outcome) line() string {
 	if o.DryRun && o.Action != "unchanged" {
 		verb = "would be " + o.Action
 	}
-	s := fmt.Sprintf("%s/%s %s", o.Kind, o.Name, verb)
-	if o.Message != "" {
-		s += " (" + o.Message + ")"
-	}
-	return s
+	return fmt.Sprintf("%s/%s %s", o.Kind, o.Name, verb)
 }
 
 func printOutcomes(list []outcome, output string) error {
@@ -595,8 +591,14 @@ func printAction(action string, out any, output string) error {
 				fmt.Println(msg)
 				return nil
 			}
-			if body, ok := m["body"].(string); ok && action == "request" {
-				fmt.Printf("%v %v\n", m["status"], m["url"])
+			if body, ok := m["body"].(string); ok && (action == "request" || action == "check") {
+				if u, ok := m["url"].(string); ok {
+					fmt.Printf("GET %s\n", u)
+				}
+				if n, ok := m["note"].(string); ok && n != "" {
+					fmt.Println(n)
+				}
+				fmt.Printf("HTTP %v\n", m["status"])
 				fmt.Println(body)
 				return nil
 			}

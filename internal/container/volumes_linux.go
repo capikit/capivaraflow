@@ -109,9 +109,13 @@ func (n *Native) EnsureVolume(name string) (string, error) {
 		return "", fmt.Errorf("volume name %q is invalid (use letters, digits, . _ -)", name)
 	}
 	dir := filepath.Join(n.root, "volumes", name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// Open to every user of the container (a web server's worker is not
+	// root), as a container tool makes them: the engine's own folder
+	// (0700) keeps other users of the server out.
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	_ = os.Chmod(dir, 0o755)
 	return dir, nil
 }
 
