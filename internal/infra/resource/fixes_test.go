@@ -68,3 +68,18 @@ func TestSpecErrorsNameTheField(t *testing.T) {
 		t.Fatal("a fractional port")
 	}
 }
+
+// The changes of an edit need not say their kind.
+func TestDecodeAs(t *testing.T) {
+	objs, err := DecodeAs([]byte("replicas: 3\n"), "deployment")
+	if err != nil || objs[0].Kind != "deployment" || objs[0].Spec["replicas"] != 3 {
+		t.Fatalf("%+v %v", objs, err)
+	}
+	objs, err = DecodeAs([]byte(`[{"replicas": 3}]`), "deployment")
+	if err != nil || objs[0].Kind != "deployment" {
+		t.Fatalf("%+v %v", objs, err)
+	}
+	if _, err := Decode([]byte("replicas: 3\n")); err == nil {
+		t.Fatal("no kind")
+	}
+}

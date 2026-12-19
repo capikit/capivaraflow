@@ -151,7 +151,7 @@ func (s *Server) getResource(w http.ResponseWriter, r *http.Request) {
 
 // readObject reads an object from the body: JSON, or YAML text in
 // {"yaml": "..."}.
-func readObject(w http.ResponseWriter, r *http.Request) (resource.Object, bool) {
+func readObject(w http.ResponseWriter, r *http.Request, kind string) (resource.Object, bool) {
 	var raw json.RawMessage
 	if !decode(w, r, &raw) {
 		return resource.Object{}, false
@@ -160,7 +160,7 @@ func readObject(w http.ResponseWriter, r *http.Request) (resource.Object, bool) 
 		YAML *string `json:"yaml"`
 	}
 	if json.Unmarshal(raw, &wrapped) == nil && wrapped.YAML != nil {
-		objs, err := resource.Decode([]byte(*wrapped.YAML))
+		objs, err := resource.DecodeAs([]byte(*wrapped.YAML), kind)
 		if err != nil || len(objs) != 1 {
 			if err == nil {
 				err = domain.Invalid("yaml", "write one resource")
@@ -183,7 +183,7 @@ func (s *Server) createResource(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	o, ok := readObject(w, r)
+	o, ok := readObject(w, r, k.Name)
 	if !ok {
 		return
 	}
@@ -206,7 +206,7 @@ func (s *Server) editResource(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	o, ok := readObject(w, r)
+	o, ok := readObject(w, r, k.Name)
 	if !ok {
 		return
 	}

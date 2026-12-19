@@ -224,7 +224,11 @@ func (o Object) Clean() Object {
 }
 
 // Decode reads one or more objects from YAML or JSON, separated by ---.
-func Decode(data []byte) ([]Object, error) {
+func Decode(data []byte) ([]Object, error) { return DecodeAs(data, "") }
+
+// DecodeAs is Decode for a text about one kind (the changes of an edit):
+// documents that do not say their kind are of that one.
+func DecodeAs(data []byte, kind string) ([]Object, error) {
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return nil, errors.New("the file is empty")
@@ -235,6 +239,9 @@ func Decode(data []byte) ([]Object, error) {
 			return nil, err
 		}
 		for i, o := range list {
+			if o.Kind == "" && kind != "" {
+				list[i].Kind, o.Kind = kind, kind
+			}
 			if o.Kind == "" {
 				return nil, fmt.Errorf("item %d: say what it is with kind: (one of %s)", i+1, strings.Join(KindNames(), ", "))
 			}
@@ -262,6 +269,9 @@ func Decode(data []byte) ([]Object, error) {
 		var o Object
 		if err := o.fromMap(m); err != nil {
 			return nil, fmt.Errorf("document %d: %w", i, err)
+		}
+		if o.Kind == "" {
+			o.Kind = kind
 		}
 		if o.Kind == "" {
 			return nil, fmt.Errorf("document %d: say what it is with kind: (one of %s)", i, strings.Join(KindNames(), ", "))

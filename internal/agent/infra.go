@@ -304,7 +304,7 @@ func (r *run) editInfra(in map[string]any) (any, error) {
 		return nil, err
 	}
 	kind, name := s(in, "kind"), s(in, "name")
-	change, err := resource.Decode([]byte(s(in, "changes")))
+	change, err := resource.DecodeAs([]byte(s(in, "changes")), kind)
 	if err != nil {
 		return nil, err
 	}
