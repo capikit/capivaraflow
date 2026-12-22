@@ -1,0 +1,380 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/rolelink"
+	"capivaraflow/internal/script"
+)
+
+// The worker role: steps that only compute (shape data, evaluate code,
+// call an HTTP address) run in a process of their own, so a script that
+// eats memory or a huge payload takes down that process and not the
+// server. The server keeps everything else of a run: the order of the
+// steps, what is stored, the events, pauses, and every step that needs
+// something only the server has (containers, tables, infrastructure,
+// other workflows, a person's answer).
+//
+// For each such step the server sends "run" with the step, its input and
+// what the expressions may read; the worker executes it and answers "done"
+// with the output and the log. The one thing it asks the server for is the
+// step's connection ("credential"). One JSON object per line.
+
+// portable are the step types a worker process may run: they use nothing
+// of nodes.Context but parameters, expressions, items, the connection and
+// the log. A type is added here only after checking that.
+var portable = map[string]bool{
+	"core.set": true, "core.code": true, "core.limit": true, "core.sort": true, "core.aggregate": true,
+	"core.if": true, "core.switch": true, "core.filter": true, "core.merge": true, "core.text": true,
+	"core.crypto": true, "core.jwt": true, "core.datetime": true, "core.html": true, "core.xml": true,
+	"core.markdown": true, "core.csv": true, "core.json": true, "core.summarize": true, "core.dedupe": true,
+	"core.rename": true, "core.compare": true, "http.request": true,
+}
+
+// Portable reports whether a worker process may run the step.
+func Portable(n domain.Node) bool {
+	if !portable[n.Type] {
+		return false
+	}
+	if n.Type == "core.code" {
+		// Other languages run in containers, which the server holds.
+		lang, _ := n.Params["language"].(string)
+		return lang == "" || lang == "javascript"
+	}
+	if n.Type == "http.request" {
+		raw, _ := n.Params["url"].(string)
+		return outsideHost(raw)
+	}
+	return true
+}
+
+// outsideHost reports whether an HTTP step's address surely names a host
+// outside the workspace. An application of the workspace is reached by its
+// name through the server (nodeContext.Dial), so a single-label host, or
+// one an expression decides, stays in the server.
+func outsideHost(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if i := strings.Index(raw, "{{"); i >= 0 {
+		// The host must be written out, and end, before the expression.
+		raw = raw[:i]
+		rest := strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
+		if !strings.ContainsAny(rest, "/?") {
+			return false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return false
+	}
+	return !appName(u.Hostname())
+}
+
+// maxStepFrame: a step whose input is larger than this runs in the server
+// instead of being copied to the worker.
+var maxStepFrame = 16 << 20
+
+// What crosses in each message.
+type (
+	wireStep struct {
+		Execution domain.Execution         `json:"execution"`
+		Node      domain.Node              `json:"node"`
+		In        map[string][]domain.Item `json:"in"`
+		Outputs   map[string][]domain.Item `json:"outputs"`
+		Links     nodes.RunLinks           `json:"links"`
+		EnvVars   map[string]any           `json:"envVars"`
+	}
+	wireStepDone struct {
+		Out   nodes.Result     `json:"out,omitempty"`
+		Logs  []domain.LogLine `json:"logs,omitempty"`
+		Error string           `json:"error,omitempty"`
+	}
+	wireCredential struct {
+		Type string         `json:"type"`
+		Data map[string]any `json:"data"`
+	}
+)
+
+// errWorkerGone ends a step whose worker process went away.
+var errWorkerGone = errors.New("the worker process stopped while running this step")
+
+// --- the server's side -------------------------------------------------------
+
+// Workers is the server's end of the link to the worker process.
+type Workers struct {
+	log   *slog.Logger
+	mu    sync.Mutex
+	link  *rolelink.Wire
+	steps map[string]*remoteStep
+	seq   atomic.Uint64
+}
+
+type remoteStep struct {
+	nc   *nodeContext
+	done chan wireStepDone
+}
+
+func NewWorkers(log *slog.Logger) *Workers {
+	return &Workers{log: log, steps: map[string]*remoteStep{}}
+}
+
+// SetWorkers makes the engine hand portable steps to the worker process
+// when one is connected.
+func (e *Engine) SetWorkers(w *Workers) { e.workers = w }
+
+// Connected reports whether a worker process is on the link.
+func (s *Workers) Connected() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.link != nil
+}
+
+// Close ends the link to the worker process, if there is one.
+func (s *Workers) Close() {
+	s.mu.Lock()
+	w := s.link
+	s.mu.Unlock()
+	if w != nil {
+		w.Close()
+	}
+}
+
+// Serve accepts worker processes on l until it is closed.
+func (s *Workers) Serve(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go s.attach(c)
+	}
+}
+
+// attach reads one worker's messages until it goes away. A new process
+// takes the place of an older one.
+func (s *Workers) attach(c net.Conn) {
+	w := rolelink.NewWire(c)
+	s.mu.Lock()
+	old := s.link
+	s.link = w
+	s.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	s.log.Info("the worker process is connected")
+	for {
+		f, err := w.Read()
+		if err != nil {
+			break
+		}
+		s.mu.Lock()
+		st := s.steps[f.Turn]
+		s.mu.Unlock()
+		if st == nil {
+			continue
+		}
+		switch f.Op {
+		case "credential":
+			go func() {
+				reply := rolelink.Frame{Op: "reply", Turn: f.Turn, ID: f.ID}
+				typ, data, err := st.nc.Credential()
+				if err != nil {
+					reply.Err = err.Error()
+				} else {
+					reply.Body = rolelink.Body(wireCredential{Type: typ, Data: data})
+				}
+				w.Send(reply)
+			}()
+		case "done":
+			var d wireStepDone
+			if err := json.Unmarshal(f.Body, &d); err != nil {
+				d = wireStepDone{Error: "the worker's answer could not be read: " + err.Error()}
+			}
+			select {
+			case st.done <- d:
+			default:
+			}
+		}
+	}
+	w.Leave()
+	c.Close()
+	s.mu.Lock()
+	if s.link == w {
+		s.link = nil
+	}
+	s.mu.Unlock()
+	s.log.Warn("the worker process went away")
+}
+
+// run has the worker process execute one attempt of a step. started is
+// false when the step did not go (nobody connected, or it is too large to
+// copy): the caller runs it in the server.
+func (s *Workers) run(nc *nodeContext) (out nodes.Result, started bool, err error) {
+	s.mu.Lock()
+	w := s.link
+	s.mu.Unlock()
+	if w == nil {
+		return nil, false, nil
+	}
+	ex := *nc.ex
+	ex.Graph = domain.Graph{} // the step is enough; the whole workflow stays here
+	req := rolelink.Body(wireStep{Execution: ex, Node: nc.node, In: nc.in, Outputs: nc.outputs,
+		Links: nc.Links(), EnvVars: nc.eng.opts.EnvVars})
+	if len(req) > maxStepFrame {
+		return nil, false, nil
+	}
+	id := fmt.Sprintf("%s/%s/%d", nc.ex.ID, nc.node.ID, s.seq.Add(1))
+	st := &remoteStep{nc: nc, done: make(chan wireStepDone, 1)}
+	s.mu.Lock()
+	s.steps[id] = st
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.steps, id)
+		s.mu.Unlock()
+	}()
+	if err := w.Send(rolelink.Frame{Op: "run", Turn: id, Body: req}); err != nil {
+		return nil, false, nil
+	}
+	select {
+	case d := <-st.done:
+		for _, l := range d.Logs {
+			nc.logs.add(l.Message)
+		}
+		if d.Error != "" {
+			return nil, true, errors.New(d.Error)
+		}
+		return d.Out, true, nil
+	case <-nc.ctx.Done():
+		w.Send(rolelink.Frame{Op: "stop", Turn: id})
+		return nil, true, nc.ctx.Err()
+	case <-w.Gone:
+		return nil, true, errWorkerGone
+	}
+}
+
+// --- the worker process's side -----------------------------------------------
+
+// RunWorker is the worker process: it serves the steps the server sends on
+// conn until the connection or ctx ends. reg holds the step types it knows.
+func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *script.Engine, log *slog.Logger) error {
+	defer conn.Close()
+	w := rolelink.NewWire(conn)
+	go func() { <-ctx.Done(); conn.Close() }()
+
+	var mu sync.Mutex
+	replies := map[uint64]chan rolelink.Frame{}
+	stops := map[string]context.CancelFunc{}
+	var seq atomic.Uint64
+	ask := func(turn, op string, out any) error {
+		id := seq.Add(1)
+		ch := make(chan rolelink.Frame, 1)
+		mu.Lock()
+		replies[id] = ch
+		mu.Unlock()
+		defer func() { mu.Lock(); delete(replies, id); mu.Unlock() }()
+		if err := w.Send(rolelink.Frame{Op: op, Turn: turn, ID: id}); err != nil {
+			return err
+		}
+		select {
+		case f := <-ch:
+			if f.Err != "" {
+				return errors.New(f.Err)
+			}
+			return json.Unmarshal(f.Body, out)
+		case <-w.Gone:
+			return errors.New("the server went away")
+		}
+	}
+	for {
+		f, err := w.Read()
+		if err != nil {
+			w.Leave()
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		switch f.Op {
+		case "reply":
+			mu.Lock()
+			ch := replies[f.ID]
+			mu.Unlock()
+			if ch != nil {
+				ch <- f
+			}
+		case "stop":
+			mu.Lock()
+			stop := stops[f.Turn]
+			mu.Unlock()
+			if stop != nil {
+				stop()
+			}
+		case "run":
+			var step wireStep
+			if err := json.Unmarshal(f.Body, &step); err != nil {
+				w.Send(rolelink.Frame{Op: "done", Turn: f.Turn, Body: rolelink.Body(wireStepDone{Error: "worker: " + err.Error()})})
+				continue
+			}
+			stepCtx, stop := context.WithCancel(ctx)
+			mu.Lock()
+			stops[f.Turn] = stop
+			mu.Unlock()
+			go func(turn string) {
+				defer func() {
+					stop()
+					mu.Lock()
+					delete(stops, turn)
+					mu.Unlock()
+				}()
+				d := runStep(stepCtx, reg, js, log, step, func() (string, map[string]any, error) {
+					var c wireCredential
+					err := ask(turn, "credential", &c)
+					return c.Type, c.Data, err
+				})
+				if err := w.Send(rolelink.Frame{Op: "done", Turn: turn, Body: rolelink.Body(d)}); err != nil {
+					log.Warn("the step's result did not reach the server", "error", err)
+				}
+			}(f.Turn)
+		}
+	}
+}
+
+// runStep executes one step in the worker process.
+func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *slog.Logger, step wireStep,
+	credential func() (string, map[string]any, error)) wireStepDone {
+	typ, ok := reg.Get(step.Node.Type)
+	if !ok || !Portable(step.Node) {
+		return wireStepDone{Error: fmt.Sprintf("the worker process does not run %s steps", step.Node.Type)}
+	}
+	// An engine with nothing of the server's: no database, no vault, no
+	// containers. The step's context asks the server where it must.
+	eng := New(reg, js, nil, eventbus.New(), nil, nil, Options{EnvVars: step.EnvVars}, log)
+	logs := &logBuffer{}
+	nc := &nodeContext{ctx: ctx, eng: eng, ex: &step.Execution, node: step.Node, desc: typ.Descriptor(),
+		in: step.In, outputs: step.Outputs, logs: logs, remote: &remoteContext{links: step.Links, credential: credential}}
+	out, err := safeExecute(typ, nc)
+	d := wireStepDone{Out: out, Logs: logs.lines()}
+	if err != nil {
+		d.Out, d.Error = nil, err.Error()
+	}
+	return d
+}
+
+// remoteContext is what a step's context in the worker process gets from
+// the server instead of from the engine around it.
+type remoteContext struct {
+	links      nodes.RunLinks
+	credential func() (string, map[string]any, error)
+}

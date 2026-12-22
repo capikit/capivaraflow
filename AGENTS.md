@@ -138,9 +138,10 @@ is an integration reached through a Docker host connection. The vision and how e
     one process by default and may run apart as deployments of the `system` workspace;
     a role reaches another through an interface, never through shared memory. Today
     the assistant's model loop may run as a process of its own (`roles.assistant:
-    process`; `internal/agent/turn.go` is the interface, `remote.go` the link), the
-    workers are still goroutines of the server, and running a role as a deployment
-    is not built yet; see the direction in
+    process`; `internal/agent/turn.go` is the interface, `remote.go` the link) and
+    so may the workers' steps that only compute (`roles.worker: process`;
+    `internal/engine/remote.go`); the run itself and every other step stay in the
+    server, and running a role as a deployment is not built yet; see the direction in
     [docs/roadmap.md](docs/roadmap.md#direction-2026-12-21);
   - the core keeps the embedded SQLite database: capivaraflow never runs a database,
     cache or key-value store for itself;
@@ -207,10 +208,11 @@ internal/cli            the root command (root.go: help headings, --context), `c
 internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi admin update [VERSION|list]` on the current context's server; tree.go: the command tree, grouped like the panel (workflow, data, app, infra, room, settings, workspace, admin) with the same verbs list/show/create/edit/delete; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; rooms.go: `capi room`; resources.go: `capi infra <kind> <verb>` for every infrastructure kind, built from the catalog, and `capi diff`; infra*.go: `capi infra` (events, top, containers))
 internal/manifest       workflows (`workflow:`), apps (`app:`) and tables (`table:`) as simple YAML files (export/apply), and the `explain` references; infrastructure documents (`kind:`) go to internal/infra/resource
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
-internal/app            composition root (wires everything), vault bootstrap; assistant_role.go (starts and restarts the assistant process)
+internal/app            composition root (wires everything), vault bootstrap; roles.go (starts and restarts the processes of the roles that run apart)
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence: one file per resource (row type + queries); migrations/: the schema, one migration per file
-internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
+internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop; remote.go: the worker role, steps that only compute in a process of their own)
+internal/rolelink       the wire between the server and the roles that run in their own process (JSON lines over a local socket)
 internal/nodes          Node interface, registry; core/ (logic, data, triggers; transform*.go: data shaping, dates, crypto, formats, files; flow.go, form.go, feed.go: loops, stop, answers, forms, feeds, approvals), native/ (integrations; infra_steps.go: the infra.<kind> steps that declare a workflow's infrastructure and infra.action)
 internal/modules        node modules: module.yaml (declarative HTTP or sandboxed JS steps, and triggers: webhook calls at /hooks/m/<workflow id> with a declared handshake and signature, a JS events script, filters and deduplication; trigger.go), the ones that come with capivaraflow (modules/) and those installed at run time from GitHub or a .zip
 internal/netguard       the one way out for addresses users choose: a dialer and HTTP client that check the resolved address (loopback, link-local, private ranges refused unless outbound.allow / outbound.allow_private open them); every outbound client of steps, the assistant, providers and connections uses it

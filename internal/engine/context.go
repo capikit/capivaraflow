@@ -30,6 +30,8 @@ type nodeContext struct {
 	outputs map[string][]domain.Item
 	logs    *logBuffer
 	branch  *[]domain.NodeRun // runs of the loop body this step ran
+	// remote is set in the worker process: what comes from the server.
+	remote *remoteContext
 }
 
 func (c *nodeContext) Ctx() context.Context             { return c.ctx }
@@ -213,6 +215,9 @@ func (c *nodeContext) RunLanguage(lang, code string, item int, all bool) (any, e
 func (c *nodeContext) Credential() (string, map[string]any, error) {
 	if c.node.Credential == "" {
 		return "", nil, nil
+	}
+	if c.remote != nil {
+		return c.remote.credential()
 	}
 	cred, err := c.eng.store.Credential(c.ctx, c.ex.WorkspaceID, c.node.Credential)
 	if err != nil {

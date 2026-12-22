@@ -12,26 +12,58 @@ import (
 	"time"
 
 	"capivaraflow/internal/agent"
+	"capivaraflow/internal/engine"
 )
 
 // roleExecutable is the program a role runs: this binary. Tests replace it
 // (a test binary started again would run the tests again).
 var roleExecutable = os.Executable
 
-// assistantSocket is where the assistant process reaches the server.
-func assistantSocket(dataDir string) string { return filepath.Join(dataDir, "run", "assistant.sock") }
+// roleSocket is where a role's process reaches the server.
+func roleSocket(dataDir, role string) string { return filepath.Join(dataDir, "run", role+".sock") }
 
-// startAssistantRole listens for the assistant process and keeps one
-// running (roles.assistant: process). It is the same binary, started with
-// what it needs and nothing else: no master key, no database. A turn that
-// finds no process connected runs in the server, so a failure here costs
-// isolation, never the assistant.
+// roleServer is the server's end of a role's link.
+type roleServer interface {
+	Serve(net.Listener)
+	Close()
+}
+
+// startAssistantRole runs the assistant's model loop in a process of its
+// own (roles.assistant: process). A turn that finds no process connected
+// runs in the server, so a failure here costs isolation, never the assistant.
 func (a *App) startAssistantRole(ctx context.Context) error {
-	sock := assistantSocket(a.Cfg.DataDir)
+	as := agent.NewAssistants(a.Log)
+	if err := a.startRole(ctx, "assistant", as); err != nil {
+		return err
+	}
+	a.Agent.SetAssistants(as)
+	return nil
+}
+
+// startWorkerRole runs the steps that only compute in a process of its own
+// (roles.worker: process). Without a process connected they run in the server.
+func (a *App) startWorkerRole(ctx context.Context) error {
+	ws := engine.NewWorkers(a.Log)
+	if err := a.startRole(ctx, "worker", ws); err != nil {
+		return err
+	}
+	a.Engine.SetWorkers(ws)
+	return nil
+}
+
+// startRole listens for a role's process and keeps one running. It is the
+// same binary, started with what it needs and nothing else: no master key,
+// no database.
+func (a *App) startRole(ctx context.Context, role string, srv roleServer) error {
+	sock := roleSocket(a.Cfg.DataDir, role)
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		return err
 	}
 	os.Remove(sock) // left by a process that did not end cleanly
+	exe, err := roleExecutable()
+	if err != nil {
+		return err
+	}
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		return err
@@ -40,27 +72,20 @@ func (a *App) startAssistantRole(ctx context.Context) error {
 		l.Close()
 		return err
 	}
-	as := agent.NewAssistants(a.Log)
-	a.Agent.SetAssistants(as)
-	go as.Serve(l)
-	go func() { <-ctx.Done(); l.Close(); as.Close(); os.Remove(sock) }()
-
-	exe, err := roleExecutable()
-	if err != nil {
-		return err
-	}
+	go srv.Serve(l)
+	go func() { <-ctx.Done(); l.Close(); srv.Close(); os.Remove(sock) }()
 	go func() {
 		wait := time.Second
 		for ctx.Err() == nil {
 			started := time.Now()
-			err := a.runAssistantProcess(ctx, exe, sock)
+			err := a.runRoleProcess(ctx, exe, role, sock)
 			if ctx.Err() != nil {
 				return
 			}
 			if time.Since(started) > time.Minute {
 				wait = time.Second
 			}
-			a.Log.Warn("the assistant process ended; starting it again", "error", err, "in", wait)
+			a.Log.Warn("the "+role+" process ended; starting it again", "error", err, "in", wait)
 			select {
 			case <-ctx.Done():
 				return
@@ -72,8 +97,8 @@ func (a *App) startAssistantRole(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) runAssistantProcess(ctx context.Context, exe, sock string) error {
-	args := []string{"local", "role", "assistant", "--socket", sock}
+func (a *App) runRoleProcess(ctx context.Context, exe, role, sock string) error {
+	args := []string{"local", "role", role, "--socket", sock}
 	for _, v := range a.Cfg.OutboundAllow {
 		args = append(args, "--outbound-allow", v)
 	}
@@ -90,7 +115,7 @@ func (a *App) runAssistantProcess(ctx context.Context, exe, sock string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go logLines(out, func(line string) { a.Log.Info("assistant process: " + line) })
+	go logLines(out, func(line string) { a.Log.Info(role + " process: " + line) })
 	return cmd.Wait()
 }
 

@@ -62,7 +62,9 @@ to match it are not.
    release. *Done so far (2026-12-22):* the measure itself (`scenarios/`, `capi workflow
    assistant check`). *Left:* the first measurement with the model the owner uses (it
    needs a provider on a test server), then fixing what it shows.
-5. Workers as their own role.
+5. Workers as their own role. *Done so far (2026-12-22):* `roles.worker: process`, the
+   steps that only compute in a process the server starts. *Left:* steps of modules,
+   and the role as a deployment of the `system` workspace.
 6. Intent steps, then a server that looks after itself (scale to zero, default
    limits, the firewall).
 

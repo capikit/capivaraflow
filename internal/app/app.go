@@ -303,6 +303,11 @@ func (a *App) Run(sig context.Context) error {
 	a.Routes.AppPage = spa.ServeApp
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
+	if a.Cfg.WorkerMode == "process" {
+		if err := a.startWorkerRole(engCtx); err != nil {
+			a.Log.Warn("the worker process could not be started; every step runs in the server", "error", err)
+		}
+	}
 	if a.Cfg.AssistantMode == "process" {
 		if err := a.startAssistantRole(engCtx); err != nil {
 			a.Log.Warn("the assistant process could not be started; the assistant runs in the server", "error", err)

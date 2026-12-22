@@ -90,6 +90,8 @@ type Engine struct {
 	// resolve finishes a connection's values before a step gets them (the
 	// access token of one that signs in to an account).
 	resolve func(ctx context.Context, c domain.Credential, data map[string]any) (map[string]any, error)
+	// workers, when set, runs portable steps in the worker process.
+	workers *Workers
 }
 
 // SetCredentialResolver sets what finishes a connection's values for a step.
@@ -584,7 +586,13 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 				return nil, ctx.Err()
 			}
 		}
-		out, err = safeExecute(typ, nc)
+		ran := false
+		if e.workers != nil && Portable(node) {
+			out, ran, err = e.workers.run(nc)
+		}
+		if !ran {
+			out, err = safeExecute(typ, nc)
+		}
 		if err == nil || ctx.Err() != nil {
 			break
 		}

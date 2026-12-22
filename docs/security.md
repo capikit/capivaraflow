@@ -202,7 +202,7 @@ firewall rule, not a route.
 ## The assistant process
 
 With `roles.assistant: process` the assistant's model loop runs in a process of its
-own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentremotego-appassistant_rolego)).
+own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentremotego-approlesgo)).
 
 - It is reached only through a Unix socket in `data_dir/run`, a folder of mode 0700
   with the socket at 0600: only the server's own user can connect.
@@ -214,6 +214,16 @@ own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentr
   logged or written.
 - It cannot run a tool or touch a conversation by itself: it asks the server, which
   applies the same checks (mode, approvals, workspace) as for a turn of its own.
+
+## The worker process
+
+With `roles.worker: process` the steps that only compute run in a process of their
+own (see [architecture.md](architecture.md#the-worker-role-engineremotego-approlesgo)).
+It is started and reached exactly like the assistant process: a socket of mode 0600 in
+`data_dir/run`, no `CAPIVARAFLOW_*` environment, no master key, no database, the same
+outbound rules. It receives the data of the step it runs and, when the step has a
+connection, that connection's values for that step, in memory only. It cannot store
+anything or start another step: it answers the server, which does.
 
 ## Hardening of the HTTP surface
 
