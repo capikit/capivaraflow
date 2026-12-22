@@ -5,6 +5,66 @@ Everything ships as working software in small commits. Releases before v1 (v0.x)
 betas: nothing in them is promised to stay. v1 is cut when everything planned here is
 built, tested and has run in production.
 
+## Direction (2026-12-21)
+
+Decided with the owner. It sits above the order below and wins where they differ.
+
+**What capivaraflow is for.** Someone talks to the assistant, the thing is built inside
+the platform, it is visible in one place and it keeps itself running. Workflows, apps
+and infrastructure are the three parts of that; the single binary, low resource use
+and one place for everything are how it is done. It must stay simple enough for one
+person to maintain.
+
+**What gets built.** A feature enters when it passes at least one of these:
+
+- it shortens the way from asking the assistant to having something running;
+- it lowers the upkeep of a server instead of adding to it;
+- the owner will use it or learn from it now.
+
+Ideas from Kubernetes are welcome when they pass this; kinds and options added only
+to match it are not.
+
+**Architecture.**
+
+- *Two planes.* The management plane is the panel and its API on capivaraflow's own
+  port (7731 by default), served by the core itself and never through routes, so a
+  broken route, certificate or domain cannot lock the administrator out. The
+  application plane is the public ports (80, 443 and tcp routes), fully run by routes.
+  The panel may also be published through a route; the management port stays.
+- *One binary, several roles* (as k3s does): `server` (the core: database, container
+  engine, orchestrator, routes), `worker` (runs workflows) and `assistant` (the
+  assistant's turns). The roles talk through an interface, never through shared
+  memory. By default they run together in one process; as an option the core starts
+  `worker` and `assistant` as deployments of the `system` workspace on its own engine,
+  with the binary itself as the image (nothing is downloaded), where they show on the
+  Infrastructure page like any other deployment.
+- *The core depends on nothing.* It keeps the embedded SQLite database and creates
+  everything else. capivaraflow does not run a Postgres, Redis or etcd for itself. A
+  Postgres the core starts from a file on disk before anything else may be tried later
+  as an option, off by default.
+- *Two layers of infrastructure.* The resource kinds (pods, deployments, routes…) stay
+  as the engine. Above them come steps that state an intent ("an API", "a database",
+  "a site", "a scheduled task") and create the resources underneath; people and the
+  assistant work mostly there.
+
+**Order of work.**
+
+1. Foundation: SQLite with separate readers, the test standard back with a fast
+   pull request cycle, the assistant's turn state (and why a turn ended) kept in the
+   database.
+2. The assistant as its own role (`capi assistant`), together or as a system deployment.
+3. The two planes: the management port apart from the routes.
+4. A dependable assistant, measured on three real scenarios of the owner's on every
+   release.
+5. Workers as their own role.
+6. Intent steps, then a server that looks after itself (scale to zero, default
+   limits, the firewall).
+
+**On hold until asked for:** more than one machine, more kinds copied from Kubernetes,
+local models, more multi-user work (workspaces, roles and invites stay as they are),
+ejecting an app to a standalone project, custom blocks, steps for external Kubernetes
+and Helm.
+
 ## Order (2026-12-14)
 
 Depth before breadth:
@@ -68,7 +128,10 @@ containers (once and beside), pause, resume, signals and limits changed on runni
     capivaraflow itself and the routes are never chosen.
   - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
     clock and fake cgroup files.
-- **The server's firewall, kept by capivaraflow** (idea 2026-12-19, not started). Today
+- **The server's firewall, kept by capivaraflow** (idea 2026-12-19, not started; the
+  owner asked on 2026-12-21 for a less rigid design than the one below, with nothing
+  about one proxy vendor written into the code: to be redesigned before it is built,
+  together with who may reach the management port). Today
   the host firewall is set by hand (on the reference server: ports 80/443 open only to
   Cloudflare's ranges, the same ranges typed again in `trusted_proxies`), and nothing
   updates it when the ranges change or a tcp route takes a port. Plan:
