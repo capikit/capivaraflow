@@ -72,6 +72,7 @@ var Keys = []Key{
 	{Name: "tls.key_file", Default: "", Help: "PEM private key"},
 
 	{Name: "routes.access_log_days", Default: 14, Help: "days the access log of routes (every request that came in through one) is kept"},
+	{Name: "routes.own_port", Default: "auto", Values: []string{"auto", "always", "never"}, Help: "whether routes also answer on capivaraflow's own port (address:port, the management port). auto: only when no public listener (http_addr, https_addr) is set, so a server with public ports keeps its own port for the panel alone; the panel always answers there at the machine's own addresses, whatever the routes"},
 	{Name: "routes.tcp_ports", Default: "30000-30999", Help: "server ports tcp routes may take (a range like 30000-30999; empty: no tcp routes). A firewall may still need to let them in"},
 	{Name: "routes.tcp_host", Default: "", Help: "address the ports of tcp routes listen on (empty: every address; 127.0.0.1: this machine only)"},
 

@@ -188,6 +188,17 @@ Authentication is in [`internal/auth`](../internal/auth):
   request included). The check and the insert run in one transaction, so two setups at
   once create one account.
 
+## The management port
+
+capivaraflow's own port (`address:port`, 127.0.0.1:7731 by default) is the management
+plane: the panel and its API. It listens only inside the machine unless `address` is
+changed, and is reached through an SSH tunnel or, when the panel has a domain
+(`public_host`), through the public ports. On this port the panel answers at the
+machine's own addresses without asking the routes, so no route can take it away; with
+public ports set (`http_addr`, `https_addr`) routes do not answer on it at all
+(`routes.own_port: auto`). Keep it closed to the internet: who may reach it is a
+firewall rule, not a route.
+
 ## The assistant process
 
 With `roles.assistant: process` the assistant's model loop runs in a process of its

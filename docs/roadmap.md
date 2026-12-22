@@ -57,7 +57,7 @@ to match it are not.
    `roles.assistant: process` (a process the server starts). *Left:* the same process
    as a deployment of the `system` workspace on the built-in engine, and subagents and
    summaries on the role's side.
-3. The two planes: the management port apart from the routes.
+3. *(Done 2026-12-22: `routes.own_port`.)* The two planes: the management port apart from the routes.
 4. A dependable assistant, measured on three real scenarios of the owner's on every
    release.
 5. Workers as their own role.
