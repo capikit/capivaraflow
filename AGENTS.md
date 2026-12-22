@@ -134,7 +134,15 @@ is an integration reached through a Docker host connection. The vision and how e
   (no Docker, no system libraries): optional integrations degrade gracefully.
 - Binary details:
   - Go with `CGO_ENABLED=0`, frontend embedded;
-  - workers are goroutines, not separate services;
+  - one binary, several roles (`server`, `worker`, `assistant`): they run together in
+    one process by default and may run apart as deployments of the `system` workspace;
+    a role reaches another through an interface, never through shared memory (today
+    the workers and the assistant are still goroutines of the server; see the
+    direction in [docs/roadmap.md](docs/roadmap.md#direction-2026-12-21));
+  - the core keeps the embedded SQLite database: capivaraflow never runs a database,
+    cache or key-value store for itself;
+  - the panel and its API answer on capivaraflow's own port, apart from routes, so a
+    broken route never locks the administrator out;
   - the CLI uses **cobra + viper**.
 - The schema is **bun migrations in Go**, in `internal/store/migrations`, one per file
   `<YYYYMMDDHHMMSS>_<what>.go`, working on SQLite, Postgres and MySQL. The first files
