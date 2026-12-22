@@ -76,7 +76,7 @@ var labels = map[string]string{
 	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
-	"sizeMb": "Size limit (MB)", "data": "Keys and values", "dockerfile": "Dockerfile", "recipe": "Recipe",
+	"sizeMb": "Size limit (MB)", "data": "Keys and values", "generate": "Generated keys", "dockerfile": "Dockerfile", "recipe": "Recipe",
 	"context": "Build folder", "args": "Build arguments",
 	// arguments of actions
 	"all": "All", "as": "New name", "body": "Body", "content": "Content", "encoding": "Encoding", "follow": "Follow",
@@ -404,6 +404,7 @@ var kinds = []*Kind{
 		Help: "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value",
 		Fields: []Field{
 			{Name: "data", Type: "map", Help: "KEY=value pairs", WriteOnly: true},
+			{Name: "generate", Type: "strings", Help: "keys that get a random value (32 letters and digits) while they have none: a password nobody has to choose, see or write down"},
 		},
 		spec: reflect.TypeFor[SecretSpec](),
 	},

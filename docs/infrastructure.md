@@ -438,6 +438,62 @@ A workflow can declare only what it may own: a resource made by hand must be att
 first, another workflow's is refused, and a deployment's own service comes with it.
 Images, builds and domains are not declared by workflows.
 
+## Asking for what you want: intent steps
+
+The kinds say *how* something runs. Most of the time a person (or the assistant) wants
+to say *what*: an API, a database, a site, a task every night. The **intent steps** are
+that layer: a few plain settings, and the step declares the resources that do it, named
+after it, with the defaults one would otherwise have to know (`resource/intent.go`).
+
+| Step | Settings | It declares |
+|---|---|---|
+| `run.api` *Run an API* | `name`, `image`, `port` (8080), `domain`, `copies` (1), `env`, `health`, `memoryMb` (256) | a deployment `name` (with its service) and, with a domain, a route `name` to it |
+| `run.site` *Run a site* | `name`, `image`, `domain`, `port` (80), `copies` (1), `env`, `health` (`/`), `memoryMb` (128) | a deployment `name` and a route `name` at the domain |
+| `run.database` *Run a database* | `name`, `engine` (postgres, mysql, mariadb, redis), `version`, `sizeMb` (2048), `memoryMb` (512) | a volume `name-data`, a secret `name` with a generated `password` (not for redis), and a deployment `name` (one copy, replaced rather than doubled on an update) |
+| `run.task` *Run a scheduled task* | `name`, `image`, `command` (a shell line), `schedule` (cron), `env`, `timeoutMin` (30) | a job `name` |
+
+```yaml
+workflow: Shop
+steps:
+  - name: Orders database
+    type: run.database
+    with: {name: orders, engine: postgres}
+  - name: Shop API
+    type: run.api
+    with:
+      name: shop
+      image: local/shop
+      domain: shop.example.com
+      env:
+        DB_HOST: orders
+        DB_PASSWORD: {secret: orders, key: password}
+```
+
+- They are steps like `infra.<kind>`: publishing the workflow shows the plan, then makes
+  the resources, which are managed by the workflow and show on the Infrastructure page
+  as any other. Removing the step and publishing removes what runs; the volume and the
+  secret stay, with no owner.
+- A database's password is never written anywhere: the secret has `generate: [password]`
+  (below), and whatever needs it reads `{secret: NAME, key: password}`.
+- In a run the step passes on how to reach what it runs: `host` (the name other
+  containers use), `port`, `url` when it has a domain, `secret` (`{name, key}`: where the
+  password is), `volume`, and the state.
+- What the settings do not cover (helpers, several ports, files) is done with the
+  `infra.<kind>` steps instead; two steps never declare the same resource. One piece of
+  an intent cannot be detached while its step stays.
+
+**Generated keys.** A secret may name keys that get a random value (32 letters and
+digits) while they have none:
+
+```yaml
+kind: secret
+name: orders
+generate: [password]
+```
+
+A value somebody sets is kept; removing it (`data: {password: null}`) makes a new one;
+`generate: null` stops that.
+
 ## Autodeploy
 
 In the manifests folder, files whose documents start with `kind:` are applied in one go,
