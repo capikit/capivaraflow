@@ -233,6 +233,84 @@ func TestWorkerHTTPStepCredentialStopAndGone(t *testing.T) {
 	}
 }
 
+// A step whose worker process went away under it is not tried again in the
+// server (it may be what took the worker down): its retries wait for the
+// worker, and fail when it does not come back.
+func TestStepThatLostItsWorkerIsNotRetriedInTheServer(t *testing.T) {
+	t.Cleanup(netguard.Swap(netguard.Config{Allow: []string{"127.0.0.0/8"}}))
+	t.Cleanup(engine.SetWorkerBackWaitForTest(300 * time.Millisecond))
+	eng, _ := setup(t)
+	inServer := &atomic.Int64{}
+	for _, n := range native.All() {
+		engine.RegisterForTest(eng, counted{n, inServer})
+	}
+	_, ran, drop := workerLink(t, eng)
+	var calls atomic.Int64
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select {
+		case <-hang:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(hang); srv.Close() })
+	retry := 2
+	ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "h", Type: "http.request", Name: "Call", RetryOnFail: &retry, Params: map[string]any{"url": srv.URL + "/hang"}},
+		{Op: "connect", Source: "t", Target: "h"},
+	})}
+	ctx := context.Background()
+	if err := eng.Submit(ctx, ex); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ran.Load() < 1; i++ {
+		if i > 400 {
+			t.Fatal("the step did not start in the worker")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	drop()
+	c, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	res, err := eng.Wait(c, "", ex.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != domain.StatusError || !strings.Contains(res.Error, "worker process stopped") {
+		t.Fatalf("%s: %s", res.Status, res.Error)
+	}
+	if inServer.Load() != 0 || calls.Load() != 1 {
+		t.Fatalf("after its worker left the step ran %d times in the server (%d calls went out)", inServer.Load(), calls.Load())
+	}
+}
+
+// A result that cannot cross the link fails its own step and nothing else:
+// the worker stays connected and runs the next one.
+func TestWorkerResultThatCannotBeSent(t *testing.T) {
+	eng, _ := setup(t)
+	ws, _, _ := workerLink(t, eng)
+	code := func(js string) *domain.Execution {
+		return &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: graph(t, []domain.PatchOp{
+			{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+			{Op: "add_node", ID: "c", Type: "core.code", Name: "Code", Params: map[string]any{"code": js}},
+			{Op: "connect", Source: "t", Target: "c"},
+		})}
+	}
+	res := run(t, eng, code("return [{json:{x: 0/0}}]"))
+	if res.Status == domain.StatusError && !strings.Contains(res.Error, "cannot be passed on") {
+		t.Fatalf("a result with NaN: %s", res.Error)
+	}
+	if !ws.Connected() {
+		t.Fatal("the worker was dropped")
+	}
+	if res := run(t, eng, code("return [{json:{ok:true}}]")); res.Status != domain.StatusSuccess {
+		t.Fatalf("the step after it: %s %s", res.Status, res.Error)
+	}
+}
+
 // Which steps may leave the server.
 func TestPortable(t *testing.T) {
 	for _, c := range []struct {

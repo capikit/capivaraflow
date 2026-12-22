@@ -10,6 +10,7 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
@@ -92,6 +93,9 @@ type remoteTurn struct {
 	in chan frame
 	// ended is closed when the server stops serving the turn.
 	ended chan struct{}
+	// calls counts the tool calls still running for it (a turn is not
+	// over, and its conversation not free, while one is).
+	calls sync.WaitGroup
 }
 
 // NewAssistants makes the server's end; Serve accepts the assistant process.
@@ -151,7 +155,16 @@ func (s *Assistants) attach(c io.ReadWriteCloser) {
 		}
 		if f.Op == "call" {
 			// Tool calls take long and run side by side.
-			go func() { w.Send(s.answer(t.host, f)) }()
+			s.mu.Lock()
+			live := s.turns[f.Turn] == t // not a turn that is ending
+			if live {
+				t.calls.Add(1)
+			}
+			s.mu.Unlock()
+			if !live {
+				continue
+			}
+			go func() { defer t.calls.Done(); sendReply(w, s.answer(t.host, f)) }()
 			continue
 		}
 		select {
@@ -242,8 +255,18 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 	}
 	defer func() {
 		s.mu.Lock()
-		delete(s.turns, id)
+		delete(s.turns, id) // no new call is taken for it after this
 		s.mu.Unlock()
+		// As when it runs in the server, the turn ends after its tool calls
+		// have: a stopped one is not followed by a new turn while a call
+		// of it still unwinds. A call that ignores the stop is not waited
+		// for forever.
+		waited := make(chan struct{})
+		go func() { t.calls.Wait(); close(waited) }()
+		select {
+		case <-waited:
+		case <-time.After(callUnwind):
+		}
 	}()
 	start := wirePlan{Spec: spec, Kind: p.Kind, Model: p.Model, System: p.System, Tools: p.Tools, MaxIts: p.MaxIts,
 		MaxOut: p.MaxOut, Small: p.Small, Effort: p.Effort, Reasoning: p.Reasoning}
@@ -265,7 +288,7 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 				}
 				reply := s.answer(l, f)
 				if f.ID != 0 {
-					w.Send(reply)
+					sendReply(w, reply)
 				}
 			case <-ended:
 				return
@@ -283,6 +306,19 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 	}
 }
 
+// callUnwind is how long an ended turn waits for its tool calls to return.
+var callUnwind = 30 * time.Second
+
+// sendReply answers a request of the assistant process. An answer too
+// large for the link (a very long conversation) becomes an error for that
+// request: the process is told, instead of waiting for what cannot come
+// or losing the link with every other turn on it.
+func sendReply(w *rolelink.Wire, reply frame) {
+	if err := w.Send(reply); err != nil && !errors.Is(err, net.ErrClosed) {
+		w.Send(frame{Op: reply.Op, Turn: reply.Turn, ID: reply.ID, Err: "the answer could not be sent to the assistant process: " + err.Error()})
+	}
+}
+
 func (d wireDone) err() error {
 	switch {
 	case d.Canceled:
@@ -290,7 +326,7 @@ func (d wireDone) err() error {
 	case d.Error == "":
 		return nil
 	case d.Problem != "":
-		return &llm.CLIError{Provider: "assistant", Problem: d.Problem, Msg: d.Error}
+		return &llm.CLIError{Problem: d.Problem, Msg: d.Error} // the same words as when the turn runs in the server
 	}
 	return errors.New(d.Error)
 }

@@ -238,7 +238,15 @@ answer after a quiet time, which takes as long as the program takes to start.
 - An open connection keeps it awake. A copy still starting or an update under way does
   not count as quiet time. `stopped: true` is a stop, not sleep: nothing wakes it.
 - The events *Asleep* and *Woken* are in its history; a route to a sleeping deployment
-  stays *ready*.
+  stays *ready*, and its services read *idle* ("asleep: a connection wakes it"), not as
+  if nothing answered.
+- Connections wait only while it is being woken. One that is simply not running (a
+  wrong image, a crash loop) answers with an error at once, like any deployment.
+- **An update wakes it**: a new image or setting starts the copies so the new
+  definition is proven (and rolled back if it fails), then it sleeps again once quiet.
+  A rollback keeps the `sleepAfterMin` the deployment has now, as it keeps `replicas`.
+- After a restart of the server a deployment that was asleep stays asleep; nothing is
+  started until somebody reaches it.
 
 **Memory without a limit.** A container that sets no `memoryMb` may still not take the
 whole machine: the server gives it a default limit (`containers.default_memory_mb`:
@@ -469,17 +477,25 @@ mode: observe            # try it first; enforce is the default
   why), so a rule can be watched on real traffic before it is switched to `enforce`.
 - **Lists that keep themselves current.** `hostnames` are resolved and `urls` fetched
   every `refreshMin` minutes (60 by default) and when the list changes; `capi infra
-  addresses refresh NAME` does it now. A refresh that fails (the address is down,
-  the page is not a list) **keeps what the list had** and shows the problem; what was
-  fetched is kept on disk, so a restart does not start with empty lists. Fetching goes
-  through the outbound rules like any address a user chooses.
+  addresses refresh NAME` does it now, for that list alone. A refresh that fails (the
+  address is down, the page is not a list) **keeps what the list had** and shows the
+  problem; what was fetched is kept on disk, so a restart does not start with empty
+  lists. A list whose `hostnames` or `urls` are changed starts again from what is typed
+  in: what a source taken out had given is not kept. Fetching goes through the outbound
+  rules like any address a user chooses.
 - **What it never covers.** capivaraflow's own pages and the management port: a wrong
   rule closes a site, never the way back in to fix it. It works where capivaraflow
   answers for the routes, not in the system's packet filter: it needs no root and
   leaves rules kept there (ufw, nftables) alone. Ports already follow the resources: a
   port is open only while a tcp route holds it.
 - A list in use cannot be deleted; a firewall naming a list or a route that does not
-  exist is refused when it is saved. Workspaces never see each other's lists or rules.
+  exist is refused when it is saved. A route deleted later leaves the firewall *failed*
+  ("MissingRoutes") until the route is back or taken out of `routes`. Workspaces never
+  see each other's lists or rules.
+- **When the rules cannot be read.** If the server starts and cannot read its firewalls,
+  every route is refused (and the log says so) until they are read, tried again every
+  few seconds: routes are never served without their firewalls. The panel is not a route.
+- A route's own *check* action is not a visit: no firewall is asked and nothing is counted.
 
 ## Infrastructure a workflow owns
 
@@ -525,7 +541,7 @@ after it, with the defaults one would otherwise have to know (`resource/intent.g
 |---|---|---|
 | `run.api` *Run an API* | `name`, `image`, `port` (8080), `domain`, `copies` (1), `env`, `health`, `memoryMb` (256) | a deployment `name` (with its service) and, with a domain, a route `name` to it |
 | `run.site` *Run a site* | `name`, `image`, `domain`, `port` (80), `copies` (1), `env`, `health` (`/`), `memoryMb` (128) | a deployment `name` and a route `name` at the domain |
-| `run.database` *Run a database* | `name`, `engine` (postgres, mysql, mariadb, redis), `version`, `sizeMb` (2048), `memoryMb` (512) | a volume `name-data`, a secret `name` with a generated `password` (not for redis), and a deployment `name` (one copy, replaced rather than doubled on an update) |
+| `run.database` *Run a database* | `name`, `engine` (postgres, mysql, mariadb, redis), `version`, `sizeMb` (2048), `memoryMb` (512) | a volume `name-data`, a secret `name` with a generated `password` (not for redis), and a deployment `name` (one copy, replaced rather than doubled on an update); the volume sits where the engine keeps its files (for postgres, `/var/lib/postgresql/data` up to 17 and `/var/lib/postgresql` from 18 on) |
 | `run.task` *Run a scheduled task* | `name`, `image`, `command` (a shell line), `schedule` (cron), `env`, `timeoutMin` (30) | a job `name` |
 
 ```yaml

@@ -116,6 +116,8 @@ type ServiceStatus struct {
 	Rollout *RolloutStatus `json:"rollout,omitempty"`
 	// Asleep: scaled to no copies for lack of use; a connection wakes it.
 	Asleep bool `json:"asleep,omitempty"`
+	// Waking: a connection woke it and its copy is still starting.
+	Waking bool `json:"waking,omitempty"`
 }
 
 // ServiceReplica is one container of a service.

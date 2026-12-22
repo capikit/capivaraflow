@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/agent"
+	"capivaraflow/internal/config"
 	"capivaraflow/internal/engine"
 )
 
@@ -119,13 +120,14 @@ func (a *App) runRoleProcess(ctx context.Context, exe, role, sock string) error 
 	return cmd.Wait()
 }
 
-// roleEnv is the server's environment without its secrets: a role gets
-// what it needs over its socket.
+// roleEnv is the server's environment without its settings and secrets
+// (CAPIVARAFLOW_* and the providers' own variables the settings read): a
+// role gets what it needs over its socket.
 func roleEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "CAPIVARAFLOW_") {
+		if strings.HasPrefix(name, "CAPIVARAFLOW_") || config.IsEnvSecret(name) {
 			continue
 		}
 		out = append(out, kv)

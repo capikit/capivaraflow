@@ -158,11 +158,9 @@ func New() *viper.Viper {
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 	// Conventional provider variables work too.
-	_ = v.BindEnv("llm.anthropic_api_key", "CAPIVARAFLOW_LLM_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
-	_ = v.BindEnv("llm.openai_api_key", "CAPIVARAFLOW_LLM_OPENAI_API_KEY", "OPENAI_API_KEY")
-	_ = v.BindEnv("llm.openai_base_url", "CAPIVARAFLOW_LLM_OPENAI_BASE_URL", "OPENAI_BASE_URL")
-	_ = v.BindEnv("llm.ollama_base_url", "CAPIVARAFLOW_LLM_OLLAMA_BASE_URL", "OLLAMA_BASE_URL")
-	_ = v.BindEnv("llm.nvidia_api_key", "CAPIVARAFLOW_LLM_NVIDIA_API_KEY", "NVIDIA_API_KEY")
+	for key, name := range providerEnv {
+		_ = v.BindEnv(key, "CAPIVARAFLOW_"+strings.ToUpper(strings.ReplaceAll(key, ".", "_")), name)
+	}
 	_ = v.BindEnv("llm.default_model", "CAPIVARAFLOW_LLM_DEFAULT_MODEL", "CAPIVARAFLOW_DEFAULT_MODEL")
 	return v
 }
@@ -397,4 +395,25 @@ func defaultDataDir(euid int, home func() (string, error), exists func(string) b
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// providerEnv: the providers' own variable names a setting is also read from.
+var providerEnv = map[string]string{
+	"llm.anthropic_api_key": "ANTHROPIC_API_KEY",
+	"llm.openai_api_key":    "OPENAI_API_KEY",
+	"llm.openai_base_url":   "OPENAI_BASE_URL",
+	"llm.ollama_base_url":   "OLLAMA_BASE_URL",
+	"llm.nvidia_api_key":    "NVIDIA_API_KEY",
+}
+
+// IsEnvSecret reports whether an environment variable without the
+// CAPIVARAFLOW_ prefix is one the settings read: like the prefixed ones, it
+// is not handed to the processes the server starts.
+func IsEnvSecret(name string) bool {
+	for _, n := range providerEnv {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }

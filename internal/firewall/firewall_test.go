@@ -205,6 +205,21 @@ func TestKeeperKeepsListsCurrent(t *testing.T) {
 		t.Fatal("a refresh that reads the same list is no change")
 	}
 
+	// One list read on its own leaves the others alone.
+	k.Set(append(decl, List{Workspace: "other", Name: "theirs", Hosts: []string{"home.example.org"}}))
+	if !k.RefreshOne(ctx, "other", "theirs") {
+		t.Fatal("the one list was not read")
+	}
+	before, _ := k.State("ws", "edge")
+	if k.RefreshOne(ctx, "other", "theirs") || k.RefreshOne(ctx, "ws", "fixed") || k.RefreshOne(ctx, "ws", "none") {
+		t.Fatal("nothing changed, yet a change was reported")
+	}
+	if after, _ := k.State("ws", "edge"); !after.Refreshed.Equal(before.Refreshed) {
+		t.Fatal("reading one list read another workspace's too")
+	}
+	changes = 1
+	k.Set(decl)
+
 	// The published list changes.
 	body.Store("198.51.100.0/24\n")
 	if !k.Refresh(ctx, true) || !has("edge", "198.51.100.1") || has("edge", "192.0.2.5") {
@@ -289,4 +304,73 @@ func TestGuardFollowsItsLists(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// A source taken out of a list does not stay let in while the sources
+// left cannot be read; a list deleted while it was being read leaves no
+// file behind.
+func TestChangedAndDeletedListsKeepNothing(t *testing.T) {
+	dir := t.TempDir()
+	res := &fakeResolver{addrs: map[string][]string{"a.example.org": {"203.0.113.7"}, "b.example.org": {"203.0.113.8"}}}
+	k := &Keeper{Resolver: res, Dir: dir}
+	ctx := context.Background()
+	k.Set([]List{{Workspace: "ws", Name: "l", Hosts: []string{"a.example.org", "b.example.org"}}})
+	k.Refresh(ctx, true)
+	has := func(addr string) bool {
+		set, _ := k.Get("ws", "l")
+		return set.Has(netip.MustParseAddr(addr))
+	}
+	if !has("203.0.113.7") || !has("203.0.113.8") {
+		t.Fatal("the list was not read")
+	}
+	// Only the refresh time changes: what was read stays.
+	k.Set([]List{{Workspace: "ws", Name: "l", Hosts: []string{"a.example.org", "b.example.org"}, RefreshMin: 30}})
+	if !has("203.0.113.8") {
+		t.Fatal("a change that is not of the sources dropped what was read")
+	}
+	res.fail.Store(true)
+	k.Set([]List{{Workspace: "ws", Name: "l", Hosts: []string{"a.example.org"}}})
+	k.Refresh(ctx, true)
+	if has("203.0.113.8") {
+		t.Fatal("the source taken out is still let in")
+	}
+
+	// Deleted while its names were being looked up.
+	hook := &hookResolver{fakeResolver: &fakeResolver{addrs: res.addrs}}
+	k2 := &Keeper{Resolver: hook, Dir: dir}
+	k2.Set([]List{{Workspace: "ws", Name: "gone", Hosts: []string{"a.example.org"}}})
+	hook.during = func() { k2.Set(nil) }
+	k2.Refresh(ctx, true)
+	if _, err := os.Stat(k2.file(key("ws", "gone"))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a deleted list left its file: %v", err)
+	}
+}
+
+type hookResolver struct {
+	*fakeResolver
+	during func()
+}
+
+func (h *hookResolver) LookupNetIP(ctx context.Context, n, host string) ([]netip.Addr, error) {
+	if h.during != nil {
+		h.during()
+	}
+	return h.fakeResolver.LookupNetIP(ctx, n, host)
+}
+
+// A guard that could not read what is declared refuses everything until
+// it is loaded.
+func TestGuardShut(t *testing.T) {
+	g := NewGuard(&Keeper{})
+	if g.Refuses("ws", "web", "203.0.113.9:1", "") {
+		t.Fatal("no rules, yet refused")
+	}
+	g.Shut()
+	if !g.Refuses("ws", "web", "203.0.113.9:1", "") || !g.Refuses("other", "x", "127.0.0.1:1", "") {
+		t.Fatal("shut, yet something passed")
+	}
+	g.Load(nil, nil)
+	if g.Refuses("ws", "web", "203.0.113.9:1", "") {
+		t.Fatal("loaded, yet still shut")
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
@@ -135,6 +136,23 @@ func TestFirewallAndAddresses(t *testing.T) {
 		t.Fatalf("after a failed refresh: %+v", home.Status)
 	}
 
+	// A route it names is deleted: the firewall says so instead of looking
+	// ready, and is fine again when the route is back.
+	shop, _ := st.Route(ctx, ws, "shop")
+	if err := st.DeleteRoute(ctx, ws, shop.ID); err != nil {
+		t.Fatal(err)
+	}
+	fw, _ = m.Get(ctx, ws, "firewall", "staff")
+	if fw.Status.State != resource.StateFailed || fw.Status.Reason != "MissingRoutes" || !strings.Contains(fw.Status.Message, "shop") {
+		t.Fatalf("a firewall whose route is gone: %+v", fw.Status)
+	}
+	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80}); err != nil {
+		t.Fatal(err)
+	}
+	if fw, _ = m.Get(ctx, ws, "firewall", "staff"); fw.Status.State != resource.StateReady {
+		t.Fatalf("with the route back: %+v", fw.Status)
+	}
+
 	// A list in use stays; once the firewall is gone both can go, and the
 	// route is open again.
 	if _, err := m.Delete(ctx, ws, "addresses", "home", Opts{}); err == nil || !strings.Contains(err.Error(), "firewall/staff") {
@@ -176,5 +194,27 @@ func TestFirewallAndAddresses(t *testing.T) {
 	}
 	if res, err := m.Act(ctx, ws, "addresses", "lan", "refresh", nil, Opts{}); err != nil || res.(map[string]any)["refreshed"] != false {
 		t.Fatalf("refresh without a guard: %v %v", res, err)
+	}
+}
+
+// At the start of the server, firewalls that cannot be read shut the
+// routes instead of leaving them open.
+func TestLoadFirewallFailsClosed(t *testing.T) {
+	m, _ := setup(t)
+	m.Firewall = firewall.NewGuard(&firewall.Keeper{})
+	var said error
+	m.LoadFirewall(context.Background(), time.Hour, func(err error) { said = err })
+	if said != nil || m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
+		t.Fatalf("a good load: %v", said)
+	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel() // the store cannot be read with this
+	m.LoadFirewall(gone, time.Millisecond, func(err error) { said = err })
+	if said == nil || !m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
+		t.Fatalf("a failed load left the routes open (%v)", said)
+	}
+	// Read again later, it opens.
+	if err := m.ReloadFirewall(context.Background()); err != nil || m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
+		t.Fatalf("after a good reload: %v", err)
 	}
 }

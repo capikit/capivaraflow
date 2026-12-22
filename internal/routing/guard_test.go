@@ -94,6 +94,18 @@ func TestGuardOnHTTPRoutes(t *testing.T) {
 	if asked != want {
 		t.Fatalf("the guard was asked:\n%s\nwant:\n%s", asked, want)
 	}
+	// A check capivaraflow sends itself is not a visit: no firewall is asked.
+	before := reached
+	check := Quiet(httptest.NewRequest("GET", "http://web.example.com/x", nil))
+	check.RemoteAddr = "203.0.113.9:1"
+	cw := httptest.NewRecorder()
+	h.ServeHTTP(cw, check)
+	g.mu.Lock()
+	again := strings.Join(g.asked, "\n")
+	g.mu.Unlock()
+	if cw.Code != 200 || reached != before+1 || again != want {
+		t.Fatalf("the route's own check: %d, guard asked:\n%s", cw.Code, again)
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	for len(mem.list()) < 4 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)

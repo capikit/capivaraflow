@@ -162,6 +162,8 @@ func Quiet(req *http.Request) *http.Request {
 	return req.WithContext(context.WithValue(req.Context(), quietKey{}, true))
 }
 
+func quiet(req *http.Request) bool { return req.Context().Value(quietKey{}) != nil }
+
 // noteService records which service a proxied request went to.
 func noteService(req *http.Request, name string) {
 	if s, ok := req.Context().Value(servedKey{}).(*served); ok {
@@ -174,7 +176,7 @@ func (r *Router) logged(rt domain.Route, w http.ResponseWriter, req *http.Reques
 	r.mu.RLock()
 	l := r.access
 	r.mu.RUnlock()
-	if l == nil || req.Context().Value(quietKey{}) != nil {
+	if l == nil || quiet(req) {
 		serve(w, req)
 		return
 	}

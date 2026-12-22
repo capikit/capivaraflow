@@ -48,6 +48,12 @@ func TestDeploymentSleepSetting(t *testing.T) {
 	if r, _ := m.Get(ctx, ws, "route", "nap"); r.Status.State != resource.StateReady {
 		t.Fatalf("the route of a sleeping deployment: %+v", r.Status)
 	}
+	// Its services say asleep, not "no pod is ready": nothing is wrong.
+	for _, name := range []string{"nap", "naps"} {
+		if sv, err := m.Get(ctx, ws, "service", name); err != nil || sv.Status.State != resource.StateIdle || sv.Status.Reason != "Asleep" {
+			t.Fatalf("service %s of a sleeping deployment: %+v %v", name, sv.Status, err)
+		}
+	}
 	answers := func(service string, port int) {
 		t.Helper()
 		dctx, cancel := context.WithTimeout(ctx, 30*time.Second)

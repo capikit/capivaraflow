@@ -20,7 +20,12 @@ import (
 
 // A role's process gets none of the server's settings or secrets.
 func TestRoleEnvDropsTheServersSettings(t *testing.T) {
-	got := roleEnv([]string{"PATH=/bin", "CAPIVARAFLOW_MASTER_KEY=secret", "HOME=/h", "CAPIVARAFLOW_DATA_DIR=/d"})
+	// The providers' own variables the settings read are secrets too.
+	env := []string{"PATH=/bin", "CAPIVARAFLOW_MASTER_KEY=secret"}
+	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_API_KEY", "OPENAI_BASE_URL", "OLLAMA_BASE_URL"} {
+		env = append(env, name+"=set")
+	}
+	got := roleEnv(append(env, "HOME=/h", "CAPIVARAFLOW_DATA_DIR=/d"))
 	if strings.Join(got, " ") != "PATH=/bin HOME=/h" {
 		t.Fatalf("environment: %v", got)
 	}

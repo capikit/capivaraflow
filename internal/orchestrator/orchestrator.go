@@ -55,6 +55,9 @@ type Orchestrator struct {
 	kick chan struct{}
 	mu   sync.Mutex
 	svcs map[string]*state // by service id
+	// started is when this orchestrator was made: what was stored before
+	// it and has no container was asleep or stopped (sleep.go).
+	started time.Time
 	// limits are the memory and CPU limits set on running containers since
 	// they were made (their label says what they were made with).
 	limits map[string]string
@@ -110,7 +113,7 @@ type listener struct {
 
 // New builds an orchestrator; Start runs it.
 func New(store Store, eng container.Engine, log *slog.Logger) *Orchestrator {
-	return &Orchestrator{store: store, eng: eng, log: log, every: 5 * time.Second, kick: make(chan struct{}, 1), svcs: map[string]*state{}, stopped: make(chan struct{})}
+	return &Orchestrator{store: store, eng: eng, log: log, every: 5 * time.Second, kick: make(chan struct{}, 1), svcs: map[string]*state{}, started: time.Now(), stopped: make(chan struct{})}
 }
 
 // Stopped is closed when the control loop has ended (after Start's ctx did).
@@ -223,6 +226,11 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	}
 	if st.svc.SpecHash() != svc.SpecHash() {
 		st.failures, st.nextTry = 0, time.Time{} // a new spec deserves a fresh try
+		if ok && st.sleep.asleep {
+			// An update wakes a sleeping one: its rollout needs copies to
+			// prove the new definition (asleep, it would fail and be undone).
+			st.sleep.asleep, st.sleep.lastUsed = false, time.Now()
+		}
 	}
 	st.svc = svc
 	return st
@@ -267,7 +275,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	}
 	hash := domain.WithConfig(svc.SpecHash(), digest)
 	desired := svc.Replicas
-	if asleep := o.sleeps(st, time.Now()); svc.Stopped || asleep {
+	if asleep := o.sleeps(st, time.Now(), len(ctrs)); svc.Stopped || asleep {
 		desired = 0
 	}
 	sort.Slice(ctrs, func(i, j int) bool { return ctrs[i].CreatedAt.Before(ctrs[j].CreatedAt) })
@@ -562,7 +570,7 @@ func (o *Orchestrator) serve(st *state, ln net.Listener, target int) {
 		}
 		go func() {
 			defer in.Close()
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), WakeTimeout)
 			out, err := o.dialReplica(ctx, st, target)
 			cancel()
 			if err != nil {
@@ -578,6 +586,11 @@ func (o *Orchestrator) dialReplica(ctx context.Context, st *state, target int) (
 	sleeper := o.used(st)
 	if sleeper {
 		o.awaitReplica(ctx, st)
+	} else {
+		// Nothing is being woken: answer soon, whatever the caller allows.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, dialWait)
+		defer cancel()
 	}
 	c, err := o.dialNow(ctx, st, target)
 	// A copy that just woke counts as ready a moment before its program
@@ -779,9 +792,12 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 		s.Updating = desired > 0
 		return s
 	}
-	if st.sleep.asleep {
+	// Asleep only for the definition it fell asleep with: one just changed
+	// is about to be woken by its update.
+	if st.sleep.asleep && st.svc.SpecHash() == svc.SpecHash() {
 		s.Asleep, s.Desired, desired = true, 0, 0
 	}
+	s.Waking = st.sleep.waking
 	s.Restarts, s.LastError, s.HealthRestarts = st.restarts, st.lastError, st.healthRestarts
 	s.Rollout = rolloutStatus(st, svc)
 	s.Replicas = append(s.Replicas, st.replicas...)

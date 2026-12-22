@@ -139,7 +139,12 @@ running containers are untouched. Rules:
 
 - No worker connected, or a step whose data is over 16 MB: the step runs in the server.
 - A worker that goes away ends its steps with "the worker process stopped while running
-  this step" (the step's retries, if any, then apply); stopping a run stops the step there.
+  this step"; stopping a run stops the step there. The retries of such a step never run
+  in the server (the step may be what took the worker down): they wait for the worker to
+  be back, a minute at most, or the step fails.
+- An output the link cannot carry (over 64 MB, or holding a number JSON has no form
+  for, such as NaN) fails that step with the reason; the worker and the other steps on
+  it go on.
 - Values cross as JSON, so a number that was an integer in memory arrives as any stored
   number does. Retries, pinned data, disabled steps and check runs are decided in the
   server, before a step is sent.
@@ -992,8 +997,8 @@ writer), holds the questions waiting for a person and publishes the events.
 With `roles.assistant: together` (the default) both halves run in the server: the host
 is `local`. With `roles.assistant: process` the server listens on
 `data_dir/run/assistant.sock` (mode 0600) and starts the same binary in its assistant role, with
-none of the server's `CAPIVARAFLOW_*` environment: no master key, no
-database. That process connects and waits; for each turn the server sends the plan
+none of the server's `CAPIVARAFLOW_*` environment and none of the providers' own
+variables the settings read: no master key, no database, no key it was not sent. That process connects and waits; for each turn the server sends the plan
 (with how to build the provider, its API key included) and the process runs the loop,
 asking the server over the socket for each thing the interface names, one JSON object
 per line. What a turn saves and shows keeps its order; tool calls run side by side.

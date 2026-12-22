@@ -349,9 +349,9 @@ func (a *App) Run(sig context.Context) error {
 		a.Log.Warn("routes: load", "error", err)
 	}
 	if a.Infra != nil && a.Infra.Firewall != nil {
-		if err := a.Infra.ReloadFirewall(ctx); err != nil {
-			a.Log.Warn("firewalls: load", "error", err)
-		}
+		a.Infra.LoadFirewall(ctx, 5*time.Second, func(err error) {
+			a.Log.Error("firewalls: not loaded; every route is refused until they are", "error", err)
+		})
 		go a.Infra.Firewall.Keeper.Run(ctx)
 	}
 	if ports, err := routing.ParseTCPPorts(a.Cfg.TCPPorts); err != nil {

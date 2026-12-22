@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -269,6 +270,21 @@ type Guard struct {
 
 	mu    sync.Mutex
 	rules []Rule
+	// shut: what is declared could not be read, so nothing is known to be
+	// allowed. Every route is refused until a Load.
+	shut atomic.Bool
+}
+
+// Shut refuses everything until the next Load: the answer when the
+// declared firewalls could not be read, instead of serving without them.
+func (g *Guard) Shut() { g.shut.Store(true) }
+
+// Refuses is the table's answer, or yes to everything while shut.
+func (g *Guard) Refuses(workspace, route, visitor, peer string) bool {
+	if g.shut.Load() {
+		return true
+	}
+	return g.Table.Refuses(workspace, route, visitor, peer)
 }
 
 // NewGuard builds a guard over a keeper.
@@ -285,6 +301,7 @@ func (g *Guard) Load(rules []Rule, lists []List) {
 	g.rules = rules
 	g.mu.Unlock()
 	g.recompile()
+	g.shut.Store(false)
 }
 
 func (g *Guard) recompile() {

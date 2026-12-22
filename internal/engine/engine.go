@@ -578,6 +578,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 	}
 	var out nodes.Result
 	var err error
+	lost := false
 	for a := 0; a < attempts; a++ {
 		if a > 0 {
 			select {
@@ -588,7 +589,18 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 		}
 		ran := false
 		if e.workers != nil && Portable(node) {
+			// A step whose worker process went away under it (maybe because
+			// of it) is never tried again in the server: it waits for the
+			// worker to be back, or fails.
+			if lost && !e.workers.back(ctx, workerBackWait) {
+				err = errWorkerGone
+				break
+			}
 			out, ran, err = e.workers.run(nc)
+			if lost && !ran {
+				ran, err = true, errWorkerGone
+			}
+			lost = lost || errors.Is(err, errWorkerGone)
 		}
 		if !ran {
 			out, err = safeExecute(typ, nc)

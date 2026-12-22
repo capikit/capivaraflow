@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
@@ -25,6 +26,10 @@ func (m *Manager) ReloadFirewall(ctx context.Context) error {
 	if m.Firewall == nil {
 		return nil
 	}
+	// One at a time, read and load together: two saves at once must not
+	// leave the older reading loaded last.
+	m.fwMu.Lock()
+	defer m.fwMu.Unlock()
 	lrows, err := m.Store.InfraResourcesOfKind(ctx, "addresses")
 	if err != nil {
 		return err
@@ -46,6 +51,31 @@ func (m *Manager) ReloadFirewall(ctx context.Context) error {
 	}
 	m.Firewall.Load(rules, lists)
 	return nil
+}
+
+// LoadFirewall is ReloadFirewall for the start of the server: when the
+// declared firewalls cannot be read the routes are refused, not served
+// without them, and the reading is tried again until it works. The
+// management port is never a route, so the panel stays reachable.
+func (m *Manager) LoadFirewall(ctx context.Context, retry time.Duration, failed func(error)) {
+	err := m.ReloadFirewall(ctx)
+	if err == nil || m.Firewall == nil {
+		return
+	}
+	m.Firewall.Shut()
+	failed(err)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(retry):
+			}
+			if err := m.ReloadFirewall(ctx); err == nil {
+				return
+			}
+		}
+	}()
 }
 
 func listOf(r store.InfraResource) firewall.List {
@@ -180,7 +210,8 @@ func (k addressesKind) act(ctx context.Context, ws string, obj *resource.Object,
 	if opt.DryRun || k.m.Firewall == nil {
 		return map[string]any{"refreshed": false}, nil
 	}
-	k.m.Firewall.Keeper.Refresh(ctx, true)
+	// Only this list: the action of one workspace reads nobody else's.
+	k.m.Firewall.Keeper.RefreshOne(ctx, ws, obj.Name)
 	st, _ := k.m.Firewall.Keeper.State(ws, obj.Name)
 	return st, nil
 }
@@ -199,6 +230,18 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 	if s.Mode == firewall.ModeObserve {
 		o.Status.State, o.Status.Reason, o.Status.Summary = resource.StateIdle, "Observing", "observes "+covers+" (refuses nothing)"
 	}
+	// A route it names that is gone (deleted after the firewall was made):
+	// it guards nothing there, and says so instead of looking ready.
+	var gone []string
+	for _, name := range s.Routes {
+		if _, err := k.m.Store.Route(ctx, r.WorkspaceID, name); err != nil {
+			gone = append(gone, name)
+		}
+	}
+	if len(gone) > 0 {
+		o.Status.State, o.Status.Reason = resource.StateFailed, "MissingRoutes"
+		o.Status.Message = "there is no route named " + strings.Join(gone, ", ") + ": take it out of routes, or make the route again"
+	}
 	if k.m.Firewall == nil {
 		return o
 	}
@@ -215,7 +258,7 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 		o.Status.Summary += fmt.Sprintf("; refused %d, would refuse %d", st.Refused, st.Observed)
 	}
 	// The newest refusals, where every interface shows them.
-	if len(st.Missing) == 0 && len(st.Last) > 0 {
+	if len(st.Missing) == 0 && len(gone) == 0 && len(st.Last) > 0 {
 		var last []string
 		for _, h := range st.Last[:min(len(st.Last), 3)] {
 			verb := "refused"

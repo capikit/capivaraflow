@@ -105,6 +105,14 @@ func TestDatabaseIntent(t *testing.T) {
 	if _, has := objs[2].Spec["data"]; has {
 		t.Fatal("the secret carries a value")
 	}
+	// postgres keeps its files elsewhere from 18 on; a tag with no number is a current one.
+	for tag, dir := range map[string]string{"16-alpine": "/var/lib/postgresql/data", "17.2": "/var/lib/postgresql/data",
+		"18": "/var/lib/postgresql", "18.1-alpine": "/var/lib/postgresql", "latest": "/var/lib/postgresql"} {
+		got := expand(t, "run.database", map[string]any{"name": "db", "version": tag})[0].Spec["volumes"]
+		if !reflect.DeepEqual(got, []any{"db-data:" + dir}) {
+			t.Errorf("postgres:%s keeps its files in %v, want %s", tag, got, dir)
+		}
+	}
 	objs = expand(t, "run.database", map[string]any{"name": "cache", "engine": "redis", "version": "7-alpine", "sizeMb": "256"})
 	if refs(objs) != "deployment/cache volume/cache-data" || objs[0].Spec["image"] != "redis:7-alpine" || objs[0].Spec["env"] != nil || DatabasePort("redis") != 6379 {
 		t.Fatalf("%s %v", refs(objs), objs[0].Spec)
