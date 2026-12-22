@@ -764,6 +764,10 @@ func (s *Server) trustedPeer(ip net.IP) bool {
 func (s *Server) realIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, port, err := net.SplitHostPort(r.RemoteAddr)
+		if domain.Peer(r.Context()) == "" {
+			// Kept for the routes' firewalls (through: the proxy in front).
+			r = r.WithContext(domain.WithPeer(r.Context(), r.RemoteAddr))
+		}
 		if _, internal := internalFrom(r); err == nil && !internal && s.trustedPeer(net.ParseIP(host)) {
 			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 				parts := strings.Split(xff, ",")

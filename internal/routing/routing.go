@@ -59,6 +59,7 @@ type Router struct {
 	tcpPorts  TCPPorts
 	tcpCtx    context.Context
 
+	guard  Guard            // the workspaces' firewalls (nil lets everything through)
 	events *events.Recorder // certificate events (nil records nothing)
 	access *AccessLog       // every request of a route (nil records nothing)
 
@@ -66,6 +67,34 @@ type Router struct {
 	// (the frontend's page, told which app and base path). Set once, before
 	// serving; without it a route to an app redirects to /apps/<id>.
 	AppPage func(w http.ResponseWriter, req *http.Request, appID, base string)
+}
+
+// Guard says whether a connection to a workspace's route is refused by the
+// workspace's firewalls (internal/firewall): visitor is who asks, peer the
+// other end of the connection itself.
+type Guard interface {
+	Refuses(workspace, route, visitor, peer string) bool
+}
+
+// UseGuard sets the firewalls. Call it before serving.
+func (r *Router) UseGuard(g Guard) {
+	r.mu.Lock()
+	r.guard = g
+	r.mu.Unlock()
+}
+
+// refused asks the firewalls about a request of a route.
+func (r *Router) refused(rt domain.Route, visitor, peer string) bool {
+	r.mu.RLock()
+	g := r.guard
+	r.mu.RUnlock()
+	if g == nil {
+		return false
+	}
+	if peer == "" {
+		peer = visitor
+	}
+	return g.Refuses(rt.WorkspaceID, rt.Name, visitor, peer)
 }
 
 // New builds a router; call Reload to load the routes.
@@ -170,6 +199,11 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		r.logged(rt, w, req, func(w http.ResponseWriter, req *http.Request) {
+			if r.refused(rt, req.RemoteAddr, domain.Peer(req.Context())) {
+				// Said plainly and with nothing of the application behind.
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
 			if rt.App != "" {
 				r.serveApp(w, req, rt, next)
 				return

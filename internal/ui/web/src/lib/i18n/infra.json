@@ -806,5 +806,89 @@
   "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other": [
     "minutos sem conexão depois dos quais ela dorme (nenhuma cópia) até a próxima acordá-la; 0: nunca. Conta o que chega por rotas, etapas e portas encaminhadas, não contêineres conversando entre si",
     "minutos sin conexión tras los cuales duerme (ninguna copia) hasta que la siguiente la despierte; 0: nunca. Cuenta lo que llega por rutas, pasos y puertos reenviados, no los contenedores que hablan entre sí"
+  ],
+  "read its host names and published lists again now": [
+    "ler de novo agora os nomes e as listas publicadas",
+    "leer de nuevo ahora los nombres y las listas publicadas"
+  ],
+  "Addresses and ranges": [
+    "Endereços e faixas",
+    "Direcciones y rangos"
+  ],
+  "addresses and ranges typed in (203.0.113.7, 10.0.0.0/8, 2001:db8::/32)": [
+    "endereços e faixas digitados (203.0.113.7, 10.0.0.0/8, 2001:db8::/32)",
+    "direcciones y rangos escritos (203.0.113.7, 10.0.0.0/8, 2001:db8::/32)"
+  ],
+  "Host names": [
+    "Nomes de host",
+    "Nombres de host"
+  ],
+  "names whose addresses are in the list, looked up again now and then (an address that changes, kept at a dynamic DNS name)": [
+    "nomes cujos endereços entram na lista, consultados de novo de tempos em tempos (um endereço que muda, mantido num nome de DNS dinâmico)",
+    "nombres cuyas direcciones entran en la lista, consultados de nuevo cada cierto tiempo (una dirección que cambia, mantenida en un nombre de DNS dinámico)"
+  ],
+  "Read again every (min)": [
+    "Ler de novo a cada (min)",
+    "Leer de nuevo cada (min)"
+  ],
+  "how often host names and published lists are read again (60; 5 to 10080)": [
+    "de quanto em quanto tempo os nomes e as listas publicadas são lidos de novo (60; de 5 a 10080)",
+    "cada cuánto se leen de nuevo los nombres y las listas publicadas (60; de 5 a 10080)"
+  ],
+  "Published lists": [
+    "Listas publicadas",
+    "Listas publicadas"
+  ],
+  "addresses that publish a list, one address or range per line (a provider's own list of its ranges)": [
+    "endereços que publicam uma lista, um endereço ou faixa por linha (a lista que um provedor publica das próprias faixas)",
+    "direcciones que publican una lista, una dirección o rango por línea (la lista que un proveedor publica de sus propios rangos)"
+  ],
+  "a named list of addresses for firewalls: typed in, resolved from host names or fetched from an address that publishes them, and kept current": [
+    "uma lista de endereços com nome, para os firewalls: digitados, resolvidos de nomes de host ou buscados de um endereço que os publica, e mantida em dia",
+    "una lista de direcciones con nombre, para los firewalls: escritas, resueltas de nombres de host o traídas de una dirección que las publica, y mantenida al día"
+  ],
+  "Allowed visitors": [
+    "Visitantes permitidos",
+    "Visitantes permitidos"
+  ],
+  "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied": [
+    "visitantes que entram; endereços, faixas ou nomes de listas de endereços; vazio: todos os que não foram negados",
+    "visitantes que entran; direcciones, rangos o nombres de listas de direcciones; vacío: todos los no denegados"
+  ],
+  "Denied visitors": [
+    "Visitantes negados",
+    "Visitantes denegados"
+  ],
+  "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists": [
+    "visitantes recusados, não importa o que esteja permitido; endereços, faixas ou nomes de listas de endereços",
+    "visitantes rechazados, sin importar lo permitido; direcciones, rangos o nombres de listas de direcciones"
+  ],
+  "Mode": [
+    "Modo",
+    "Modo"
+  ],
+  "enforce (refuse) or observe (refuse nothing and record what would be refused, to try a rule first)": [
+    "enforce (recusar) ou observe (não recusar nada e registrar o que seria recusado, para testar uma regra antes)",
+    "enforce (rechazar) u observe (no rechazar nada y registrar lo que se rechazaría, para probar una regla antes)"
+  ],
+  "Routes": [
+    "Rotas",
+    "Rutas"
+  ],
+  "the routes it covers, by name; empty: every route of the workspace": [
+    "as rotas que ele cobre, pelo nome; vazio: todas as rotas do workspace",
+    "las rutas que cubre, por nombre; vacío: todas las rutas del espacio de trabajo"
+  ],
+  "Must come through": [
+    "Precisa vir por",
+    "Debe venir por"
+  ],
+  "the connection itself must come from these (a proxy in front of the server); addresses, ranges or names of addresses lists; empty: from anywhere": [
+    "a conexão em si precisa vir destes (um proxy na frente do servidor); endereços, faixas ou nomes de listas de endereços; vazio: de qualquer lugar",
+    "la conexión en sí debe venir de estos (un proxy delante del servidor); direcciones, rangos o nombres de listas de direcciones; vacío: de cualquier lugar"
+  ],
+  "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
+    "quem pode chegar às rotas do workspace: pelo endereço do visitante e por onde a conexão vem. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
+    "quién puede llegar a las rutas del espacio de trabajo: por la dirección del visitante y por dónde viene la conexión. Nunca cubre las páginas del propio capivaraflow ni el puerto de gestión"
   ]
 }

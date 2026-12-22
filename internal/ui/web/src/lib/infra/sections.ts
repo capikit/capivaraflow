@@ -9,10 +9,12 @@ import {
 	HardDrive,
 	KeyRound,
 	Layers,
+	ListChecks,
 	Network,
 	Package,
 	Route,
 	Shapes,
+	ShieldCheck,
 	Waypoints
 } from '@lucide/svelte';
 
@@ -23,7 +25,7 @@ export type Section = { key: string; label: string; items: string[] };
 
 export const sections: Section[] = [
 	{ key: 'run', label: 'infra.group.run', items: ['deployment', 'pod', 'job', 'containers'] },
-	{ key: 'reach', label: 'infra.group.reach', items: ['service', 'route', 'domain', 'network'] },
+	{ key: 'reach', label: 'infra.group.reach', items: ['service', 'route', 'domain', 'firewall', 'addresses', 'network'] },
 	{ key: 'data', label: 'infra.group.data', items: ['volume', 'secret', 'config'] },
 	{ key: 'images', label: 'infra.group.images', items: ['image', 'build'] }
 ];
@@ -36,6 +38,8 @@ export const kindIcons: Record<string, Component> = {
 	service: Waypoints,
 	route: Route,
 	domain: Globe,
+	firewall: ShieldCheck,
+	addresses: ListChecks,
 	network: Network,
 	volume: HardDrive,
 	secret: KeyRound,

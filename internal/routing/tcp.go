@@ -240,12 +240,20 @@ func (r *Router) passTCP(ctx context.Context, rt domain.Route, c net.Conn, gone 
 	r.mu.RLock()
 	dial, access := r.dial, r.access
 	r.mu.RUnlock()
-	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	up, err := dial.DialService(dctx, rt.WorkspaceID, rt.Service, rt.Port)
-	cancel()
 	status := 200
 	var in, out int64
-	if err != nil {
+	var up net.Conn
+	var err error
+	// A tcp connection has no proxy header: who connects is the visitor.
+	blocked := r.refused(rt, c.RemoteAddr().String(), "")
+	if !blocked {
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		up, err = dial.DialService(dctx, rt.WorkspaceID, rt.Service, rt.Port)
+		cancel()
+	}
+	if blocked {
+		status = 403 // refused by a firewall: closed without a word
+	} else if err != nil {
 		status = 502
 	} else {
 		p := &tcpPipe{}

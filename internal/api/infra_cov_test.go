@@ -209,8 +209,10 @@ func TestContainerTerminalNotRunning(t *testing.T) {
 // The exported RealIP believes X-Forwarded-For only from a trusted proxy.
 func TestRealIPExported(t *testing.T) {
 	s := &Server{trusted: parseProxies([]string{"203.0.113.0/24"}, nil)}
-	seen := ""
-	h := s.RealIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = clientIP(r) }))
+	seen, peer := "", ""
+	h := s.RealIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen, peer = clientIP(r), domain.Peer(r.Context())
+	}))
 	for _, c := range []struct{ peer, want string }{
 		{"203.0.113.7:4000", "198.51.100.4"},
 		{"192.0.2.1:4000", "192.0.2.1"},
@@ -221,6 +223,10 @@ func TestRealIPExported(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), r)
 		if seen != c.want {
 			t.Errorf("peer %s: got %s, want %s", c.peer, seen, c.want)
+		}
+		// The connection's own address is kept for the routes' firewalls.
+		if peer != c.peer {
+			t.Errorf("peer kept: %q, want %q", peer, c.peer)
 		}
 	}
 }

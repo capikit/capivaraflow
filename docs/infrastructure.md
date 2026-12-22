@@ -40,6 +40,8 @@ way with only what capivaraflow needs.
 | `volume` | a folder that outlives the pods that use it | `kind: volume`, `name: data`, `sizeMb: 2048` |
 | `secret` | values kept encrypted, given to pods as variables or files; shown by key, never by value | `data: {password: ...}` |
 | `config` | values and files that are not secret, shared by pods as variables or files | `data: {LOG_LEVEL: info}` |
+| `addresses` | a named list of addresses for firewalls, kept current | `kind: addresses`, `name: office`, `cidrs: [203.0.113.7]` |
+| `firewall` | who may reach the workspace's routes | `kind: firewall`, `name: staff`, `routes: [admin]`, `allow: [office]` |
 | `network` | a private network: pods on it reach each other by name and the internet; `default` always exists | `kind: network`, `name: backend` |
 | `image` | an image kept on the server; creating one pulls it (the name is the reference) | `kind: image`, `name: nginx:1.27-alpine` |
 | `build` | a recipe (a Dockerfile or capivaraflow's YAML recipe) that makes the image `local/NAME:latest` | `dockerfile: ...`, `context: {volume: src}` |
@@ -420,11 +422,64 @@ to: {service: postgres, port: 5432}
 ```
 
 The port must be in `routes.tcp_ports` (`30000-30999` by default; empty turns tcp routes
-off) and no other route's; a firewall may still need to let it in. `routes.tcp_host`
+off) and no other route's; the system's own firewall, if there is one, may still need to let it in. `routes.tcp_host`
 chooses the address the ports listen on (every address by default). Each connection is
 in the access log as method `TCP`, with the bytes both ways and how long it lasted
 (status 502 when the service could not be reached). `check` connects to the service the
 way the route does, and the route's status says when its port could not be opened.
+
+## Who may come in: firewalls and addresses lists
+
+Routes decide *what* is reachable; a **firewall** decides *who* may reach it. Nothing
+about it is fixed in the server: it is a resource of the workspace, like the route it
+guards, and the addresses it names are lists that keep themselves current.
+
+```yaml
+kind: addresses
+name: office
+cidrs: [203.0.113.7, 10.0.0.0/8]        # typed in
+hostnames: [home.example.org]           # an address that changes, at a dynamic DNS name
+---
+kind: addresses
+name: edge
+urls: [https://proxy.example.net/ranges.txt]   # a provider's own list, one range per line
+refreshMin: 1440
+---
+kind: firewall
+name: staff
+routes: [admin]          # empty: every route of the workspace
+through: [edge]          # the connection itself must come from the proxy in front
+allow: [office]          # visitors let in (empty: everyone not denied)
+deny: [198.51.100.0/24]  # visitors refused, whatever is allowed
+mode: observe            # try it first; enforce is the default
+```
+
+- **Two questions, kept apart.** `through` is about the connection itself (the other
+  end of the socket): "only by way of my proxy". `allow` and `deny` are about the
+  **visitor**: behind a proxy listed in `trusted_proxies`, the address the proxy
+  reports; otherwise the connection's. Entries are an address, a range, or the name
+  of an addresses list of the same workspace.
+- **How a request is judged.** Every firewall of the workspace that covers the route
+  must let it pass: it came `through` (when set), the visitor is not in `deny`, and is
+  in `allow` (when set). A refused request gets a plain `403` and never reaches the
+  application; a refused tcp connection is closed. Both are in the route's access log
+  (status 403).
+- **Observe first.** `mode: observe` refuses nothing and counts what it would refuse.
+  The firewall's status shows the counts and the newest refusals (address, route,
+  why), so a rule can be watched on real traffic before it is switched to `enforce`.
+- **Lists that keep themselves current.** `hostnames` are resolved and `urls` fetched
+  every `refreshMin` minutes (60 by default) and when the list changes; `capi infra
+  addresses refresh NAME` does it now. A refresh that fails (the address is down,
+  the page is not a list) **keeps what the list had** and shows the problem; what was
+  fetched is kept on disk, so a restart does not start with empty lists. Fetching goes
+  through the outbound rules like any address a user chooses.
+- **What it never covers.** capivaraflow's own pages and the management port: a wrong
+  rule closes a site, never the way back in to fix it. It works where capivaraflow
+  answers for the routes, not in the system's packet filter: it needs no root and
+  leaves rules kept there (ufw, nftables) alone. Ports already follow the resources: a
+  port is open only while a tcp route holds it.
+- A list in use cannot be deleted; a firewall naming a list or a route that does not
+  exist is refused when it is saved. Workspaces never see each other's lists or rules.
 
 ## Infrastructure a workflow owns
 
@@ -457,7 +512,7 @@ of the workflow declares it, and from then on it changes only through that workf
 
 A workflow can declare only what it may own: a resource made by hand must be attached
 first, another workflow's is refused, and a deployment's own service comes with it.
-Images, builds and domains are not declared by workflows.
+Images, builds, domains, firewalls and addresses lists are not declared by workflows.
 
 ## Asking for what you want: intent steps
 

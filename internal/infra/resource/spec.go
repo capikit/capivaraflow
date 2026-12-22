@@ -184,6 +184,32 @@ type ConfigSpec struct {
 // other by name; pods on other networks do not see them.
 type NetworkSpec struct{}
 
+// AddressesSpec: a named list of addresses for firewalls. What is typed in
+// (cidrs), what host names resolve to and what urls publish are one list;
+// the last two are read again every refreshMin minutes.
+type AddressesSpec struct {
+	CIDRs      []string `json:"cidrs,omitempty"`
+	Hostnames  []string `json:"hostnames,omitempty"`
+	URLs       []string `json:"urls,omitempty"`
+	RefreshMin int      `json:"refreshMin,omitempty"`
+}
+
+// FirewallSpec: who may reach the workspace's routes. Entries of through,
+// allow and deny are an address, a range or the name of an addresses list.
+type FirewallSpec struct {
+	// Routes it covers; empty: every route of the workspace.
+	Routes []string `json:"routes,omitempty"`
+	// Through: the connection must come from these (a proxy in front).
+	Through []string `json:"through,omitempty"`
+	// Allow: visitors let in; empty: everyone not denied.
+	Allow []string `json:"allow,omitempty"`
+	// Deny: visitors refused, whatever allow says.
+	Deny []string `json:"deny,omitempty"`
+	// Mode: enforce (default) or observe (refuse nothing, record what
+	// would be refused).
+	Mode string `json:"mode,omitempty"`
+}
+
 // ImageSpec: an image kept on the server, named by its reference
 // (nginx:1.27-alpine, ghcr.io/me/app:2). Creating one pulls it.
 type ImageSpec struct {

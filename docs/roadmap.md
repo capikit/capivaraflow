@@ -70,7 +70,9 @@ to match it are not.
    `run.site`, `run.database` and `run.task`, and secrets with generated keys. Deployments
    that sleep when nobody uses them and wake on the next connection (`sleepAfterMin`),
    and a default memory limit for containers that set none
-   (`containers.default_memory_mb`). *Left:* the firewall (its design is still open).
+   (`containers.default_memory_mb`). Firewalls as resources
+   (`kind: firewall`, `kind: addresses`): who may reach the routes, with lists that
+   keep themselves current and an observe mode. Step 6 is done.
 
 **On hold until asked for:** more than one machine, more kinds copied from Kubernetes,
 local models, more multi-user work (workspaces, roles and invites stay as they are),
@@ -140,29 +142,17 @@ containers (once and beside), pause, resume, signals and limits changed on runni
     capivaraflow itself and the routes are never chosen.
   - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
     clock and fake cgroup files.
-- **The server's firewall, kept by capivaraflow** (idea 2026-12-19, not started; the
-  owner asked on 2026-12-21 for a less rigid design than the one below, with nothing
-  about one proxy vendor written into the code: to be redesigned before it is built,
-  together with who may reach the management port). Today
-  the host firewall is set by hand (on the reference server: ports 80/443 open only to
-  Cloudflare's ranges, the same ranges typed again in `trusted_proxies`), and nothing
-  updates it when the ranges change or a tcp route takes a port. Plan:
-  - *Who may reach the public ports*: a server setting (`firewall.sources`: `any`,
-    a list of ranges, or `cloudflare`, whose published ranges are fetched and refreshed
-    daily) that sets both the firewall and `trusted_proxies`, so they never differ.
-  - *Ports follow the resources*: a tcp route opens its port while it exists; port 7731
-    stays closed unless the panel is published on it.
-  - *Proof that a request came through the proxy*: optional mTLS from the proxy
-    (Cloudflare's Authenticated Origin Pulls), so another Cloudflare account pointed at
-    the server's address is refused too.
-  - *How, without giving the service root*: like `capivaraflow-update.path`, the
-    service writes a request file and a root-owned unit applies it. That unit manages
-    only its own nftables table (never the administrator's ufw or firewalld rules),
-    accepts a fixed set of rules checked again on its side, always keeps the SSH port
-    open, and logs every change (events and the audit log).
-  - Visible and editable in every interface (Settings page, `capi local firewall`,
-    REST, MCP), with a dry run showing the rules before they are applied; installed by
-    `capi local install` (`install.sh --server --behind-cloudflare`).
+- **Firewalls: what is left** (the first part is done, 2026-12-22: `kind: firewall`
+  and `kind: addresses`, see [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists)).
+  Still open, to be decided with the owner before building:
+  - *The panel's own domain* and who may reach it (today a firewall never covers
+    capivaraflow's pages).
+  - *`trusted_proxies` from a list*, so the proxy's ranges are typed once.
+  - *Proof that a request came through the proxy* (mTLS from the proxy), so another
+    account at the same provider pointed at the server is refused too.
+  - *The system's packet filter*, only if refusing inside capivaraflow proves not
+    enough: a root-owned unit that manages its own nftables table and nothing else.
+  - *Outbound rules per workspace or deployment*, on the embedded network stack.
 - **Later from Kubernetes, when a real need shows**: network policies between the
   pods of a workspace (on our own network stack), a pre-stop hook.
 - **Local models** (idea 2026-12-16; **on hold**, decided 2026-12-16: not built as

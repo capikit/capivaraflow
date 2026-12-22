@@ -414,6 +414,10 @@ func createExample(k resource.Kind) string {
 		return "  capi infra config create nginx --data nginx.conf=\"$(cat nginx.conf)\""
 	case "network":
 		return "  capi infra network create backend"
+	case "addresses":
+		return "  capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org"
+	case "firewall":
+		return "  capi infra firewall create staff --routes admin --allow office --mode observe"
 	case "service":
 		return "  capi infra service create web --match app=web --ports 80"
 	case "domain":

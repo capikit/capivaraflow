@@ -7,6 +7,7 @@ import (
 	"capivaraflow/internal/backup"
 	"capivaraflow/internal/dnscert"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
@@ -250,6 +251,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
 		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
 		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
+	// The firewalls of the routes: lists fetched through the outbound guard,
+	// kept on disk between runs.
+	guard := firewall.NewGuard(&firewall.Keeper{Client: netguard.Client(30 * time.Second), Dir: filepath.Join(cfg.DataDir, "firewall"), Log: log})
+	im.Firewall = guard
+	routes.UseGuard(guard)
 	if vault != nil {
 		im.Vault = vault
 	}
@@ -341,6 +347,12 @@ func (a *App) Run(sig context.Context) error {
 	acmeCerts := a.setupRouteTLS(ctx, certs)
 	if err := a.Routes.Reload(ctx); err != nil {
 		a.Log.Warn("routes: load", "error", err)
+	}
+	if a.Infra != nil && a.Infra.Firewall != nil {
+		if err := a.Infra.ReloadFirewall(ctx); err != nil {
+			a.Log.Warn("firewalls: load", "error", err)
+		}
+		go a.Infra.Firewall.Keeper.Run(ctx)
 	}
 	if ports, err := routing.ParseTCPPorts(a.Cfg.TCPPorts); err != nil {
 		a.Log.Warn("tcp routes are off", "error", err)
