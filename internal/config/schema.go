@@ -39,6 +39,7 @@ var sections = []struct{ prefix, title string }{
 	{"manifests", "A folder of YAML files (workflows, apps, tables and infrastructure resources) applied automatically when they change"},
 	{"backup", "Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capi local restore"},
 	{"legal", "Who runs this server, shown in its terms of use and privacy notice (the pages at /legal/terms and /legal/privacy)"},
+	{"roles", "Roles of the server (the assistant's model loop today): each runs together with the server or apart, in a process the server starts and looks after"},
 	{"outbound", "Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md"},
 	{"update", "New releases, looked up on GitHub twice a day; an administrator approves each update in Settings, or lets them install at a time of day (update.auto)"},
 }
@@ -59,6 +60,7 @@ var Keys = []Key{
 	{Name: "container_engine", Default: "auto", Help: "engine for capivaraflow's own containers; auto uses the built-in one when the kernel allows it", Values: []string{"auto", "builtin", "docker", "off"}},
 	{Name: "allowed_env", Default: []string{}, Help: "host environment variables workflows may read as $env"},
 
+	{Name: "roles.assistant", Default: "together", Values: []string{"together", "process"}, Help: "where the assistant's model loop runs: together (inside the server) or process (a process of its own that the server starts and restarts; a turn it cannot take runs in the server)"},
 	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for capi on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
 	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
 	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or capi admin backup settings change it afterwards"},

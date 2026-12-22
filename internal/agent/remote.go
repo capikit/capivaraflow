@@ -156,6 +156,16 @@ func (s *Assistants) Connected() bool {
 	return s.link != nil
 }
 
+// Close ends the link to the assistant process, if there is one.
+func (s *Assistants) Close() {
+	s.mu.Lock()
+	w := s.link
+	s.mu.Unlock()
+	if w != nil {
+		w.c.Close()
+	}
+}
+
 // Serve accepts assistant processes on l until it is closed. One runs the
 // turns at a time: a new one takes over from the one before.
 func (s *Assistants) Serve(l net.Listener) {

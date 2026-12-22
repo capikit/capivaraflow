@@ -49,10 +49,14 @@ to match it are not.
 
 **Order of work.**
 
-1. Foundation: SQLite with separate readers, the test standard back with a fast
+1. *(Done 2026-12-21.)* Foundation: SQLite with separate readers, the test standard back with a fast
    pull request cycle, the assistant's turn state (and why a turn ended) kept in the
    database.
 2. The assistant as its own role of the binary, together or as a system deployment.
+   *Done so far (2026-12-22):* the model loop behind an interface and
+   `roles.assistant: process` (a process the server starts). *Left:* the same process
+   as a deployment of the `system` workspace on the built-in engine, and subagents and
+   summaries on the role's side.
 3. The two planes: the management port apart from the routes.
 4. A dependable assistant, measured on three real scenarios of the owner's on every
    release.

@@ -1,0 +1,69 @@
+package app
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/config"
+	"capivaraflow/internal/eventbus"
+)
+
+// A role's process gets none of the server's settings or secrets.
+func TestRoleEnvDropsTheServersSettings(t *testing.T) {
+	got := roleEnv([]string{"PATH=/bin", "CAPIVARAFLOW_MASTER_KEY=secret", "HOME=/h", "CAPIVARAFLOW_DATA_DIR=/d"})
+	if strings.Join(got, " ") != "PATH=/bin HOME=/h" {
+		t.Fatalf("environment: %v", got)
+	}
+	var lines []string
+	logLines(strings.NewReader("one\n\n  two  \n"), func(l string) { lines = append(lines, l) })
+	if strings.Join(lines, "|") != "one|two" {
+		t.Fatalf("lines: %v", lines)
+	}
+	if s := assistantSocket("/data"); s != "/data/run/assistant.sock" {
+		t.Fatal(s)
+	}
+}
+
+// The server listens for the assistant process and starts it; a program
+// that fails is reported, and stopping closes the socket.
+func TestAssistantRoleListensAndStartsTheProcess(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{Cfg: &config.Config{DataDir: dir, OutboundAllow: []string{"10.0.0.1"}, OutboundAllowPrivate: true},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Agent: agent.New(nil, nil, nil, eventbus.New(), slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	roleExecutable = func() (string, error) { return "/bin/false", nil }
+	defer func() { roleExecutable = os.Executable }()
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := a.startAssistantRole(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sock := assistantSocket(dir)
+	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the socket: %v %v", fi, err)
+	}
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatalf("the socket does not accept: %v", err)
+	}
+	c.Close()
+	// A program that is not capi ends at once, with an error.
+	if err := a.runAssistantProcess(ctx, "/bin/false", sock); err == nil {
+		t.Fatal("a failing program was not reported")
+	}
+	cancel()
+	for i := 0; ; i++ {
+		if _, err := os.Stat(sock); os.IsNotExist(err) {
+			break
+		}
+		if i > 300 {
+			t.Fatal("the socket stayed after the server stopped")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

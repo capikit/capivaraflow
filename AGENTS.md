@@ -136,9 +136,12 @@ is an integration reached through a Docker host connection. The vision and how e
   - Go with `CGO_ENABLED=0`, frontend embedded;
   - one binary, several roles (`server`, `worker`, `assistant`): they run together in
     one process by default and may run apart as deployments of the `system` workspace;
-    a role reaches another through an interface, never through shared memory (today
-    the workers and the assistant are still goroutines of the server; see the
-    direction in [docs/roadmap.md](docs/roadmap.md#direction-2026-12-21));
+    a role reaches another through an interface, never through shared memory. Today
+    the assistant's model loop may run as a process of its own (`roles.assistant:
+    process`; `internal/agent/turn.go` is the interface, `remote.go` the link), the
+    workers are still goroutines of the server, and running a role as a deployment
+    is not built yet; see the direction in
+    [docs/roadmap.md](docs/roadmap.md#direction-2026-12-21);
   - the core keeps the embedded SQLite database: capivaraflow never runs a database,
     cache or key-value store for itself;
   - the panel and its API answer on capivaraflow's own port, apart from routes, so a
@@ -203,7 +206,7 @@ internal/cli            the root command (root.go: help headings, --context), `c
 internal/ctl            the client commands, REST clients (contexts.go: saved server logins in ctl.yaml, the current one, `local`, the target line and the version warning; context_cmds.go: use, status; update.go: `capi admin update [VERSION|list]` on the current context's server; tree.go: the command tree, grouped like the panel (workflow, data, app, infra, room, settings, workspace, admin) with the same verbs list/show/create/edit/delete; commands.go: login, logout, run, logs, export, apply, explain, api; ctl_resources.go, ctl_data.go, ctl_workspace.go: workflows, executions, assistant, tables, apps, connections, providers, workspace, admin; rooms.go: `capi room`; resources.go: `capi infra <kind> <verb>` for every infrastructure kind, built from the catalog, and `capi diff`; infra*.go: `capi infra` (events, top, containers))
 internal/manifest       workflows (`workflow:`), apps (`app:`) and tables (`table:`) as simple YAML files (export/apply), and the `explain` references; infrastructure documents (`kind:`) go to internal/infra/resource
 internal/config         viper config (flags > env CAPIVARAFLOW_* > YAML > defaults); every key in schema.go
-internal/app            composition root (wires everything), vault bootstrap
+internal/app            composition root (wires everything), vault bootstrap; assistant_role.go (starts and restarts the assistant process)
 internal/domain         entities and pure rules (workflow graph, patches, RBAC)
 internal/store          bun persistence: one file per resource (row type + queries); migrations/: the schema, one migration per file
 internal/engine         workflow executor (queue, workers, readiness scheduling; flow.go: loop bodies, pauses, webhook answers, error workflows; drain.go: finishing running work before a stop)
@@ -227,7 +230,7 @@ internal/runconfig      configuration and secrets of pods, deployments and jobs:
 internal/events         event history of infrastructure resources (deployments, pods, jobs, routes…) (Kubernetes-style: type, reason, merged count), coalesced and written in batches
 internal/infra          the one place that changes infrastructure (API, CLI, YAML files, MCP, the assistant): Manager with List/Get/Create/Edit/Delete/Apply/Diff/Act/Export over the catalog; kind_*.go: one implementation per kind (workloads, services including those that reach pods by labels, routes and jobs, domains and which workspace owns each, the generic store of volumes/secrets/configs/networks, images and builds); resource/: the catalog of kinds (kinds.go), objects, merge, diff and the reference; projects.go: which project a resource is in; managed.go: infrastructure a workflow owns (its infra.<kind> steps applied on publish, attach/detach, what a deleted workflow lets go); plan.go: what a dry run would make or delete, so a file or a workflow can refer to its own resources
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)
-internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level)
+internal/agent          AI assistant harness: tools, modes, subagents, MCP for external agents; compact.go (small models), summarize.go (conversation summaries, reasoning level); turn.go (the model loop of a turn and the host interface it needs from the server), remote.go (the assistant role: that loop in a process of its own, over a local socket)
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault

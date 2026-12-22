@@ -44,3 +44,39 @@ func TestGetUnknownProvider(t *testing.T) {
 		t.Fatalf("err = %v, want ErrProviderNotFound", err)
 	}
 }
+
+// A spec says how a provider was built, so another process builds the same
+// one: from the workspace's providers and from the environment's.
+func TestSpecBuildsTheSameProvider(t *testing.T) {
+	ctx := context.Background()
+	m := NewManager(providerStore{{ID: "p1", Kind: "ollama", Name: "Local", BaseURL: "http://localhost:1", DefaultModel: "m1"}}, nil,
+		EnvConfig{AnthropicKey: "ak", OpenAIKey: "ok", OpenAIBaseURL: "http://localhost:2", NvidiaKey: "nk", OllamaBaseURL: "http://localhost:3"})
+	sp, err := m.Spec(ctx, "ws", "p1")
+	if err != nil || sp.Kind != "ollama" || sp.BaseURL != "http://localhost:1" || sp.Model != "m1" {
+		t.Fatalf("spec of a workspace provider: %+v %v", sp, err)
+	}
+	if p, err := sp.Build(); err != nil || p.Kind() != "ollama" || p.DefaultModel() != "m1" {
+		t.Fatalf("built from the spec: %v", err)
+	}
+	for id, want := range map[string]Spec{
+		"env-anthropic": {Kind: "anthropic", APIKey: "ak"},
+		"env-openai":    {Kind: "openai", BaseURL: "http://localhost:2", APIKey: "ok"},
+		"env-nvidia":    {Kind: "nvidia", APIKey: "nk"},
+		"env-ollama":    {Kind: "ollama", BaseURL: "http://localhost:3"},
+	} {
+		got, err := m.Spec(ctx, "ws", id)
+		if err != nil || got != want {
+			t.Errorf("%s: %+v %v, want %+v", id, got, err, want)
+		}
+		if p, err := got.Build(); err != nil || p.Kind() != want.Kind {
+			t.Errorf("%s built: %v", id, err)
+		}
+	}
+	if _, err := m.Spec(ctx, "ws", "nope"); err == nil {
+		t.Fatal("a spec for a provider that does not exist")
+	}
+	m.Invalidate("ws/p1")
+	if _, err := m.Spec(ctx, "ws", "p1"); err != nil {
+		t.Fatalf("after invalidating: %v", err)
+	}
+}

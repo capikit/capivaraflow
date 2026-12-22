@@ -938,6 +938,33 @@ them, through the assistant in Ask mode on a room conversation of the workflow
 (`conversations.room_id`), with approvals limited to the same people
 (`agent.Options.ApproveBy`). See [agent.md](agent.md#rooms-several-agents-and-people-in-one-discussion).
 
+### The assistant role (`agent/turn.go`, `agent/remote.go`, `app/assistant_role.go`)
+
+A turn has two halves. The **model loop** (`runTurn`) asks the model, reads its answer
+and decides what comes next; everything it needs from the server is the small `host`
+interface: the plan (which model, prompt and tools), the conversation's history, saving
+a message, telling the people watching, running a tool, summarising. The **server's
+half** keeps the conversation, runs the tools (they write to the database, which has one
+writer), holds the questions waiting for a person and publishes the events.
+
+With `roles.assistant: together` (the default) both halves run in the server: the host
+is `local`. With `roles.assistant: process` the server listens on
+`data_dir/run/assistant.sock` (mode 0600) and starts the same binary in its assistant role, with
+none of the server's `CAPIVARAFLOW_*` environment: no master key, no
+database. That process connects and waits; for each turn the server sends the plan
+(with how to build the provider, its API key included) and the process runs the loop,
+asking the server over the socket for each thing the interface names, one JSON object
+per line. What a turn saves and shows keeps its order; tool calls run side by side.
+
+- A process that ends is started again (1 s, doubling to 30 s). Its turns end with "the
+  assistant process stopped while working", stored with the turn.
+- A turn that finds no process connected runs in the server: the role adds isolation
+  (a loop that uses too much memory takes down its own process, not the panel), never
+  a way for the assistant to be down.
+- Stopping a turn crosses the link; so do the retries and their notices.
+- Staying in the server for now: subagents (their loop lives inside a tool call),
+  external coding agents (they are programs on the host), summaries.
+
 ## LLM providers
 
 [`internal/llm`](../internal/llm) exposes the `Provider` interface (streaming chat with
