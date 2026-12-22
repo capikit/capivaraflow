@@ -199,10 +199,15 @@ func (e *Engine) dropResponder(executionID string) {
 
 var _ nodes.Flow = (*nodeContext)(nil)
 
-func (c *nodeContext) Links() nodes.RunLinks { return c.eng.Links(c.ex.ID) }
+func (c *nodeContext) Links() nodes.RunLinks {
+	if c.remote != nil {
+		return c.remote.links
+	}
+	return c.eng.Links(c.ex.ID)
+}
 
 func (c *nodeContext) executionVars() map[string]any {
-	l := c.eng.Links(c.ex.ID)
+	l := c.Links()
 	return map[string]any{"id": c.ex.ID, "mode": string(c.ex.Mode), "resumeUrl": l.Resume, "approvalUrl": l.Approval}
 }
 

@@ -91,7 +91,7 @@ func TestWireRefusesWhatIsNotAMessage(t *testing.T) {
 	a, b := net.Pipe()
 	defer a.Close()
 	go func() { b.Write([]byte("not json\n")); b.Close() }()
-	if _, err := newWire(a).read(); err == nil {
+	if _, err := newWire(a).Read(); err == nil {
 		t.Fatal("a broken line was read as a message")
 	}
 }

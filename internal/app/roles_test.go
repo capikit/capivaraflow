@@ -12,7 +12,10 @@ import (
 
 	"capivaraflow/internal/agent"
 	"capivaraflow/internal/config"
+	"capivaraflow/internal/engine"
 	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/script"
 )
 
 // A role's process gets none of the server's settings or secrets.
@@ -26,7 +29,7 @@ func TestRoleEnvDropsTheServersSettings(t *testing.T) {
 	if strings.Join(lines, "|") != "one|two" {
 		t.Fatalf("lines: %v", lines)
 	}
-	if s := assistantSocket("/data"); s != "/data/run/assistant.sock" {
+	if s := roleSocket("/data", "assistant"); s != "/data/run/assistant.sock" {
 		t.Fatal(s)
 	}
 }
@@ -43,7 +46,7 @@ func TestAssistantRoleListensAndStartsTheProcess(t *testing.T) {
 	if err := a.startAssistantRole(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sock := assistantSocket(dir)
+	sock := roleSocket(dir, "assistant")
 	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("the socket: %v %v", fi, err)
 	}
@@ -53,7 +56,7 @@ func TestAssistantRoleListensAndStartsTheProcess(t *testing.T) {
 	}
 	c.Close()
 	// A program that is not capi ends at once, with an error.
-	if err := a.runAssistantProcess(ctx, "/bin/false", sock); err == nil {
+	if err := a.runRoleProcess(ctx, "/bin/false", "assistant", sock); err == nil {
 		t.Fatal("a failing program was not reported")
 	}
 	cancel()
@@ -65,5 +68,33 @@ func TestAssistantRoleListensAndStartsTheProcess(t *testing.T) {
 			t.Fatal("the socket stayed after the server stopped")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The worker role listens the same way and hands the engine its link.
+func TestWorkerRoleListens(t *testing.T) {
+	dir := t.TempDir()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a := &App{Cfg: &config.Config{DataDir: dir}, Log: quiet,
+		Engine: engine.New(nodes.NewRegistry(), script.New(time.Second), nil, eventbus.New(), nil, nil, engine.Options{}, quiet)}
+	roleExecutable = func() (string, error) { return "/bin/false", nil }
+	defer func() { roleExecutable = os.Executable }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := a.startWorkerRole(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("unix", roleSocket(dir, "worker"))
+	if err != nil {
+		t.Fatalf("the socket does not accept: %v", err)
+	}
+	c.Close()
+	// A folder that cannot be made is reported, not ignored.
+	a.Cfg.DataDir = "/proc/none"
+	if err := a.startWorkerRole(ctx); err == nil {
+		t.Fatal("a socket in a folder that cannot exist was accepted")
+	}
+	if err := a.startAssistantRole(ctx); err == nil {
+		t.Fatal("a socket in a folder that cannot exist was accepted")
 	}
 }

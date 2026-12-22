@@ -114,6 +114,39 @@ Nothing runs as a separate service.
 Live progress is published on the event bus and streamed to the editor by SSE. If the
 process stops while executions are running, they are marked failed on the next start.
 
+### The worker role (`engine/remote.go`, `app/roles.go`)
+
+With `roles.worker: process` the server starts the same binary in its worker role and
+keeps it running, as it does for the assistant (the wire is shared:
+`internal/rolelink`, one JSON object per line over `data_dir/run/worker.sock`). The
+split is by step, not by run:
+
+- The **server** keeps the run: the queue, the order of the steps, what is stored, the
+  events, pauses, and every step that needs something only the server has (containers,
+  tables, infrastructure, other workflows, a person's answer, the model).
+- The **worker process** runs one attempt of a *portable* step (`engine.Portable`): the
+  steps that only compute. Today: the data-shaping steps (`core.set`, `core.filter`,
+  `core.if`, `core.sort`, `core.aggregate`, the format steps…), `core.code` in
+  JavaScript, and `http.request` when its address names a host outside the workspace
+  (a workspace application is reached by name through the server, so those stay). The
+  server sends the step, its input and the earlier steps' output the expressions may
+  read; the worker answers with the output and the log. The only thing it asks for is
+  the step's connection.
+
+What this buys: a script that eats memory, or a payload that is too much, takes down
+the worker process, which the server starts again; the panel, the routes and the
+running containers are untouched. Rules:
+
+- No worker connected, or a step whose data is over 16 MB: the step runs in the server.
+- A worker that goes away ends its steps with "the worker process stopped while running
+  this step" (the step's retries, if any, then apply); stopping a run stops the step there.
+- Values cross as JSON, so a number that was an integer in memory arrives as any stored
+  number does. Retries, pinned data, disabled steps and check runs are decided in the
+  server, before a step is sent.
+- A step type joins the list only after checking that it uses nothing of
+  `nodes.Context` but parameters, expressions, items, the connection and the log.
+  Steps of modules are not there yet.
+
 ### Stopping without cutting work short (`engine/drain.go`, `app.drain`, `app/inherit.go`)
 
 A restart (an update, a changed setting) loses nothing that can finish:
@@ -946,7 +979,7 @@ them, through the assistant in Ask mode on a room conversation of the workflow
 (`conversations.room_id`), with approvals limited to the same people
 (`agent.Options.ApproveBy`). See [agent.md](agent.md#rooms-several-agents-and-people-in-one-discussion).
 
-### The assistant role (`agent/turn.go`, `agent/remote.go`, `app/assistant_role.go`)
+### The assistant role (`agent/turn.go`, `agent/remote.go`, `app/roles.go`)
 
 A turn has two halves. The **model loop** (`runTurn`) asks the model, reads its answer
 and decides what comes next; everything it needs from the server is the small `host`

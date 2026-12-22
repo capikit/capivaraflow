@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +13,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/rolelink"
 )
 
 // The assistant role: the model loop of a turn (runTurn) in a process of
@@ -23,66 +23,16 @@ import (
 // interface names (history, save, emit, call…); it ends with "done". One
 // JSON object per line, in both directions.
 
-// frame is one message on the wire.
-type frame struct {
-	Op   string          `json:"op"`
-	Turn string          `json:"turn,omitempty"`
-	ID   uint64          `json:"id,omitempty"` // a request and its reply
-	Body json.RawMessage `json:"body,omitempty"`
-	Err  string          `json:"err,omitempty"`
-}
+// The wire is shared with the other roles (internal/rolelink).
+type (
+	frame = rolelink.Frame
+	wire  = rolelink.Wire
+)
 
-// maxFrame bounds one line: a conversation's history fits with room.
-const maxFrame = 64 << 20
-
-// wire reads and writes frames on a connection.
-type wire struct {
-	c  io.ReadWriteCloser
-	rd *bufio.Reader
-	mu sync.Mutex // one writer at a time
-	// gone is closed when the connection has ended.
-	gone chan struct{}
-}
-
-func newWire(c io.ReadWriteCloser) *wire {
-	return &wire{c: c, rd: bufio.NewReaderSize(c, 64<<10), gone: make(chan struct{})}
-}
-
-func (w *wire) send(f frame) error {
-	b, err := json.Marshal(f)
-	if err != nil {
-		return err
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	_, err = w.c.Write(append(b, '\n'))
-	return err
-}
-
-func (w *wire) read() (frame, error) {
-	var f frame
-	var line []byte
-	for {
-		part, err := w.rd.ReadSlice('\n')
-		line = append(line, part...)
-		if len(line) > maxFrame {
-			return f, errors.New("assistant link: message too large")
-		}
-		if err == bufio.ErrBufferFull {
-			continue
-		}
-		if err != nil {
-			return f, err
-		}
-		break
-	}
-	return f, json.Unmarshal(line, &f)
-}
-
-func body(v any) json.RawMessage {
-	b, _ := json.Marshal(v)
-	return b
-}
+var (
+	newWire = rolelink.NewWire
+	body    = rolelink.Body
+)
 
 // What crosses in each message.
 type (
@@ -162,7 +112,7 @@ func (s *Assistants) Close() {
 	w := s.link
 	s.mu.Unlock()
 	if w != nil {
-		w.c.Close()
+		w.Close()
 	}
 }
 
@@ -185,11 +135,11 @@ func (s *Assistants) attach(c io.ReadWriteCloser) {
 	s.link = w
 	s.mu.Unlock()
 	if old != nil {
-		old.c.Close()
+		old.Close()
 	}
 	s.log.Info("the assistant process is connected")
 	for {
-		f, err := w.read()
+		f, err := w.Read()
 		if err != nil {
 			break
 		}
@@ -201,7 +151,7 @@ func (s *Assistants) attach(c io.ReadWriteCloser) {
 		}
 		if f.Op == "call" {
 			// Tool calls take long and run side by side.
-			go func() { w.send(s.answer(t.host, f)) }()
+			go func() { w.Send(s.answer(t.host, f)) }()
 			continue
 		}
 		select {
@@ -209,7 +159,7 @@ func (s *Assistants) attach(c io.ReadWriteCloser) {
 		case <-t.ended:
 		}
 	}
-	close(w.gone)
+	w.Leave()
 	c.Close()
 	s.mu.Lock()
 	if s.link == w {
@@ -297,7 +247,7 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 	}()
 	start := wirePlan{Spec: spec, Kind: p.Kind, Model: p.Model, System: p.System, Tools: p.Tools, MaxIts: p.MaxIts,
 		MaxOut: p.MaxOut, Small: p.Small, Effort: p.Effort, Reasoning: p.Reasoning}
-	if err := w.send(frame{Op: "start", Turn: id, Body: body(start)}); err != nil {
+	if err := w.Send(frame{Op: "start", Turn: id, Body: body(start)}); err != nil {
 		return false, nil
 	}
 	ctx := l.Ctx()
@@ -315,7 +265,7 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 				}
 				reply := s.answer(l, f)
 				if f.ID != 0 {
-					w.send(reply)
+					w.Send(reply)
 				}
 			case <-ended:
 				return
@@ -326,9 +276,9 @@ func (s *Assistants) run(l *local, spec llm.Spec) (started bool, err error) {
 	case d := <-t.done:
 		return true, d.err()
 	case <-ctx.Done():
-		w.send(frame{Op: "stop", Turn: id})
+		w.Send(frame{Op: "stop", Turn: id})
 		return true, ctx.Err()
-	case <-w.gone:
+	case <-w.Gone:
 		return true, errAssistantGone
 	}
 }
@@ -363,7 +313,7 @@ func RunAssistant(ctx context.Context, c io.ReadWriteCloser, log *slog.Logger) e
 		waits[id] = ch
 		mu.Unlock()
 		defer func() { mu.Lock(); delete(waits, id); mu.Unlock() }()
-		if err := w.send(frame{Op: op, Turn: turn, ID: id, Body: body(in)}); err != nil {
+		if err := w.Send(frame{Op: op, Turn: turn, ID: id, Body: body(in)}); err != nil {
 			return frame{}, err
 		}
 		select {
@@ -376,9 +326,9 @@ func RunAssistant(ctx context.Context, c io.ReadWriteCloser, log *slog.Logger) e
 			return frame{}, tctx.Err()
 		}
 	}
-	tell := func(turn, op string, in any) { w.send(frame{Op: op, Turn: turn, Body: body(in)}) }
+	tell := func(turn, op string, in any) { w.Send(frame{Op: op, Turn: turn, Body: body(in)}) }
 	for {
-		f, err := w.read()
+		f, err := w.Read()
 		if err != nil {
 			mu.Lock()
 			for _, stop := range stops {
@@ -407,7 +357,7 @@ func RunAssistant(ctx context.Context, c io.ReadWriteCloser, log *slog.Logger) e
 		case "start":
 			var wp wirePlan
 			if err := json.Unmarshal(f.Body, &wp); err != nil {
-				w.send(frame{Op: "done", Turn: f.Turn, Body: body(wireDone{Error: "assistant: " + err.Error()})})
+				w.Send(frame{Op: "done", Turn: f.Turn, Body: body(wireDone{Error: "assistant: " + err.Error()})})
 				continue
 			}
 			tctx, stop := context.WithCancel(ctx)
@@ -421,7 +371,7 @@ func RunAssistant(ctx context.Context, c io.ReadWriteCloser, log *slog.Logger) e
 				if err := runTurn(h); err != nil {
 					d = wireDone{Error: err.Error(), Problem: llm.Problem(err), Canceled: errors.Is(err, context.Canceled)}
 				}
-				if err := w.send(frame{Op: "done", Turn: turn, Body: body(d)}); err != nil {
+				if err := w.Send(frame{Op: "done", Turn: turn, Body: body(d)}); err != nil {
 					log.Warn("telling the server a turn ended", "error", err)
 				}
 			}(f.Turn)

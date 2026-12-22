@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/agent"
+	"capivaraflow/internal/engine"
 )
 
 // The role command connects to the server's socket and stays until the
@@ -48,5 +49,44 @@ func TestAssistantRoleCommandConnects(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the role kept running after the server closed its link")
+	}
+}
+
+// The worker role connects the same way and ends with the server's link.
+func TestWorkerRoleCommandConnects(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "w.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ws := engine.NewWorkers(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	go ws.Serve(l)
+	done := make(chan error, 1)
+	go func() {
+		cmd := roleCmd()
+		cmd.SetArgs([]string{"worker", "--socket", sock})
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		done <- cmd.Execute()
+	}()
+	for i := 0; !ws.Connected(); i++ {
+		if i > 300 {
+			t.Fatal("the role did not connect")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	ws.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the role kept running after the server closed its link")
+	}
+	for _, args := range [][]string{{"worker"}, {"worker", "--socket", sock, "--outbound-allow", "not an address"}, {"worker", "--socket", sock + ".none"}} {
+		cmd := roleCmd()
+		cmd.SetArgs(args)
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		if err := cmd.Execute(); err == nil {
+			t.Errorf("%v was accepted", args)
+		}
 	}
 }

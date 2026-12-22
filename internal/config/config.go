@@ -127,6 +127,8 @@ type Config struct {
 	BackupSchedule string
 	// AssistantMode: "together" or "process" (the assistant role apart).
 	AssistantMode string
+	// WorkerMode: "together" or "process" (the worker role apart).
+	WorkerMode string
 	// LegalOperator and LegalContact name who runs the server, in its terms
 	// of use and privacy notice.
 	LegalOperator, LegalContact string
@@ -289,6 +291,7 @@ func Load(v *viper.Viper) *Config {
 		OutboundAllow:        list(v.GetStringSlice("outbound.allow")),
 		BackupSchedule:       strings.TrimSpace(v.GetString("backup.schedule")),
 		AssistantMode:        strings.TrimSpace(v.GetString("roles.assistant")),
+		WorkerMode:           strings.TrimSpace(v.GetString("roles.worker")),
 		ManifestsDir:         strings.TrimSpace(v.GetString("manifests.dir")),
 		CtlFile:              v.GetBool("ctl_file"),
 		LegalOperator:        strings.TrimSpace(v.GetString("legal.operator")),
