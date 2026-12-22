@@ -116,13 +116,13 @@ type interaction struct {
 
 // Agent runs conversations.
 type Agent struct {
-	store Store
-	eng   *engine.Engine
-	llm   Providers
-	bus   *eventbus.Bus
-	log   *slog.Logger
-	mu    sync.Mutex
-	runs  map[string]context.CancelFunc // conversation id -> cancel
+	store  Store
+	eng    *engine.Engine
+	llm    Providers
+	bus    *eventbus.Bus
+	log    *slog.Logger
+	mu     sync.Mutex
+	runs   map[string]context.CancelFunc // conversation id -> cancel
 	asks   map[string]*interaction
 	maxIts int
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
