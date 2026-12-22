@@ -99,6 +99,10 @@ func (m *Manager) ops(kind string) (kindOps, *resource.Kind, error) {
 		return configKind{m}, k, nil
 	case "network":
 		return networkKind{m}, k, nil
+	case "addresses":
+		return addressesKind{m}, k, nil
+	case "firewall":
+		return firewallKind{m}, k, nil
 	case "domain":
 		return domainKind{m}, k, nil
 	case "image":
@@ -343,7 +347,7 @@ func (m *Manager) Diff(ctx context.Context, ws string, objs []resource.Object) (
 
 func applyOrder(kind string) int {
 	switch strings.ToLower(kind) {
-	case "network", "volume", "secret", "config", "domain":
+	case "network", "volume", "secret", "config", "domain", "addresses":
 		return 0
 	case "image", "build":
 		return 1
@@ -351,6 +355,9 @@ func applyOrder(kind string) int {
 		return 2
 	case "service":
 		return 3
+	}
+	if strings.EqualFold(kind, "firewall") {
+		return 5 // after the routes it names
 	}
 	return 4 // routes
 }

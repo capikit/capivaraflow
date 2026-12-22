@@ -424,6 +424,32 @@ var kinds = []*Kind{
 		spec:   reflect.TypeFor[NetworkSpec](),
 	},
 	{
+		Name: "addresses", Title: "Addresses", Create: true, Edit: true, Delete: true,
+		Help: "a named list of addresses for firewalls: typed in, resolved from host names or fetched from an address that publishes them, and kept current",
+		Fields: []Field{
+			{Name: "cidrs", Type: "strings", Label: "Addresses and ranges", Help: "addresses and ranges typed in (203.0.113.7, 10.0.0.0/8, 2001:db8::/32)"},
+			{Name: "hostnames", Type: "strings", Label: "Host names", Help: "names whose addresses are in the list, looked up again now and then (an address that changes, kept at a dynamic DNS name)"},
+			{Name: "urls", Type: "strings", Label: "Published lists", Help: "addresses that publish a list, one address or range per line (a provider's own list of its ranges)"},
+			{Name: "refreshMin", Type: "int", Label: "Read again every (min)", Help: "how often host names and published lists are read again (60; 5 to 10080)"},
+		},
+		Actions: []Action{
+			{Name: "refresh", Mode: ModeCall, Write: true, Help: "read its host names and published lists again now"},
+		},
+		spec: reflect.TypeFor[AddressesSpec](),
+	},
+	{
+		Name: "firewall", Title: "Firewall", Create: true, Edit: true, Delete: true,
+		Help: "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port",
+		Fields: []Field{
+			{Name: "routes", Type: "strings", Label: "Routes", Help: "the routes it covers, by name; empty: every route of the workspace"},
+			{Name: "through", Type: "strings", Label: "Must come through", Help: "the connection itself must come from these (a proxy in front of the server); addresses, ranges or names of addresses lists; empty: from anywhere"},
+			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
+			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
+			{Name: "mode", Type: "string", Label: "Mode", Enum: []string{"enforce", "observe"}, Help: "enforce (refuse) or observe (refuse nothing and record what would be refused, to try a rule first)"},
+		},
+		spec: reflect.TypeFor[FirewallSpec](),
+	},
+	{
 		Name: "image", Title: "Image", Create: true, Delete: true, ImageNames: true,
 		Help: "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)",
 		Fields: []Field{

@@ -5,6 +5,7 @@
 package infra
 
 import (
+	"capivaraflow/internal/firewall"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,8 @@ type Manager struct {
 	Orch   *orchestrator.Orchestrator
 	Jobs   *jobs.Runner
 	Routes *routing.Router
+	// Firewall is the guard of the routes (nil: firewalls are stored and do nothing).
+	Firewall *firewall.Guard
 	// TCPPorts are the server ports tcp routes may take (none: no tcp
 	// routes).
 	TCPPorts routing.TCPPorts

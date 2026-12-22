@@ -24,8 +24,11 @@ import (
 // wakeWait is how long a connection waits for a sleeping application;
 // SleepUnit is what sleepAfterMin counts in (tests shorten it, like MinReady).
 var (
-	wakeWait  = 90 * time.Second
-	SleepUnit = time.Minute
+	wakeWait = 90 * time.Second
+	// wakeDialWait is how long a connection to a deployment that sleeps
+	// keeps trying while its copy does not take connections yet.
+	wakeDialWait = 10 * time.Second
+	SleepUnit    = time.Minute
 )
 
 // sleepState is the part of a service's state that sleeping keeps; the
@@ -78,7 +81,8 @@ func (o *Orchestrator) used(st *state) (woke bool) {
 	s.lastUsed = time.Now()
 	woke = s.asleep
 	s.asleep = false
-	sleeper := st.svc.SleepAfterMin > 0
+	// One stopped by hand is not waited for: nothing will start it.
+	sleeper := st.svc.SleepAfterMin > 0 && !st.svc.Stopped && st.svc.Replicas > 0
 	o.mu.Unlock()
 	if woke {
 		o.events.Normal(o.obj(st), domain.ReasonWoken, "Woken by a connection")

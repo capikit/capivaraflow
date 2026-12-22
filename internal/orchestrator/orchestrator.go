@@ -575,10 +575,18 @@ func (o *Orchestrator) serve(st *state, ln net.Listener, target int) {
 }
 
 func (o *Orchestrator) dialReplica(ctx context.Context, st *state, target int) (net.Conn, error) {
-	if o.used(st) {
+	sleeper := o.used(st)
+	if sleeper {
 		o.awaitReplica(ctx, st)
 	}
 	c, err := o.dialNow(ctx, st, target)
+	// A copy that just woke counts as ready a moment before its program
+	// listens (unless it has a health check): try again for a little while
+	// instead of answering the waking connection with an error.
+	for until := time.Now().Add(wakeDialWait); err != nil && sleeper && time.Now().Before(until) && ctx.Err() == nil; {
+		time.Sleep(100 * time.Millisecond)
+		c, err = o.dialNow(ctx, st, target)
+	}
 	if err != nil {
 		o.released(st)
 		return nil, err

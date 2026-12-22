@@ -199,6 +199,24 @@ public ports set (`http_addr`, `https_addr`) routes do not answer on it at all
 (`routes.own_port: auto`). Keep it closed to the internet: who may reach it is a
 firewall rule, not a route.
 
+### Firewalls of the routes
+
+A workspace's firewalls (`internal/firewall`, [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists))
+are checked where a route is served, before the application or app is reached, on HTTP
+and tcp routes alike.
+
+- The visitor's address is the one `realIP` settled on: `X-Forwarded-For` is believed
+  only from `trusted_proxies`. The connection's own address is kept beside it for
+  `through`, so "only by way of the proxy" cannot be met by sending a header.
+- Rules and lists are per workspace; a firewall never sees another workspace's routes.
+- An address that cannot be read is outside every list. A list that does not exist
+  lets nobody in through `allow` (and saving such a rule is refused).
+- Published lists are fetched with the outbound guard (no private addresses unless
+  allowed), limited to 2 MB and 20000 entries; a page that is not a list is an error,
+  never an empty list.
+- The panel and the management port are never covered, so no rule can lock the
+  administrator out.
+
 ## The assistant process
 
 With `roles.assistant: process` the assistant's model loop runs in a process of its

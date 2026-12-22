@@ -135,6 +135,8 @@ const examples: Record<string, string> = {
 	secret: 'kind: secret\nname: \ndata:\n  password: \n',
 	config: 'kind: config\nname: \ndata:\n  LOG_LEVEL: info\n',
 	network: 'kind: network\nname: \n',
+	addresses: 'kind: addresses\nname: \ncidrs: [203.0.113.7]\n',
+	firewall: 'kind: firewall\nname: \nroutes: []\nallow: []\nmode: observe\n',
 	image: 'kind: image\nname: alpine:3\n',
 	build: 'kind: build\nname: \ndockerfile: |\n  FROM alpine:3\n'
 };

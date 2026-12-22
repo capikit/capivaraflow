@@ -56,7 +56,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `add_rows` | no | adds rows to a data table |
 | `list_apps`, `get_app` | yes | the workspace's apps with their project; one app's pages and blocks |
 | `save_app` | no | creates an app, or replaces the one with the same slug, from its full definition |
-| `infra_kinds` | yes | the kinds of infrastructure (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build), each with its fields and actions ([infrastructure.md](infrastructure.md)) |
+| `infra_kinds` | yes | the kinds of infrastructure (pod, deployment, service, route, domain, job, volume, secret, config, network, addresses, firewall, image, build), each with its fields and actions ([infrastructure.md](infrastructure.md)) |
 | `list_infra`, `get_infra` | yes | the workspace's resources (all kinds or one), each with its project, state, summary, the workflow that owns it (`managedBy`) or let it go (`noOwner`) and, when it is not ready, the reason (`project`: only one project's, `none` for those in no project); one resource as YAML with its status (a secret's keys, never its values) |
 | `create_infra`, `edit_infra`, `delete_infra` | no | create one resource from YAML; change only the given fields (the others keep their value, `null` removes one); delete one (refused while in use). Each takes `dry_run` |
 | `apply_infra`, `diff_infra` | no / yes | create or update resources by name from YAML (several documents separated by `---`; fields left out keep their value; `dry_run`); what applying would change, field by field |

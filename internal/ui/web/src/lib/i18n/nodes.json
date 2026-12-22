@@ -4034,5 +4034,13 @@
   "Version": [
     "Versão",
     "Versión"
+  ],
+  "Addresses": [
+    "Endereços",
+    "Direcciones"
+  ],
+  "Firewall": [
+    "Firewall",
+    "Firewall"
   ]
 }
