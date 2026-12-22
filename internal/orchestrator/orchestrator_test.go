@@ -41,8 +41,10 @@ func setup(t *testing.T) (*Orchestrator, *container.Native, *store.Store) {
 	o := New(st, eng, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	o.every = 200 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	o.Start(ctx)
+	// Wait for the loop to end: tests put package settings (MinReady…) back
+	// after this, and the loop must not be reading them any more.
+	t.Cleanup(func() { cancel(); <-o.Stopped() })
 	return o, eng, st
 }
 
