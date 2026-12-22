@@ -24,7 +24,7 @@ type quotaRow struct {
 // Quota returns a workspace's quota (empty when it has none).
 func (s *Store) Quota(ctx context.Context, ws string) (domain.Quota, error) {
 	var r quotaRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", ws).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", ws).Scan(ctx)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Quota{}, nil

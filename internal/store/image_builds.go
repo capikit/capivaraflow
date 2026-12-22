@@ -71,7 +71,7 @@ func (s *Store) SaveImageBuild(ctx context.Context, b domain.ImageBuild) (domain
 // ImageBuilds lists the image definitions of a workspace (all when empty).
 func (s *Store) ImageBuilds(ctx context.Context, workspaceID string) ([]domain.ImageBuild, error) {
 	var rows []imageBuildRow
-	q := s.db.NewSelect().Model(&rows).Order("name ASC")
+	q := s.rd.NewSelect().Model(&rows).Order("name ASC")
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -88,7 +88,7 @@ func (s *Store) ImageBuilds(ctx context.Context, workspaceID string) ([]domain.I
 // ImageBuild finds one by id or name.
 func (s *Store) ImageBuild(ctx context.Context, workspaceID, idOrName string) (domain.ImageBuild, error) {
 	var r imageBuildRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ImageBuild{}, domain.ErrNotFound
 	}
@@ -121,7 +121,7 @@ func (s *Store) FailBuildingImages(ctx context.Context) error {
 // ImageBuildOwner is the workspace that builds an image name.
 func (s *Store) ImageBuildOwner(ctx context.Context, name string) (string, error) {
 	var r imageBuildRow
-	err := s.db.NewSelect().Model(&r).Column("workspace_id").Where("name = ?", name).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Column("workspace_id").Where("name = ?", name).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", domain.ErrNotFound
 	}

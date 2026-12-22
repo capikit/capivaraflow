@@ -93,7 +93,7 @@ func (s *Store) CreateWorkflow(ctx context.Context, w *domain.Workflow) error {
 // Workflow loads a workflow of a workspace.
 func (s *Store) Workflow(ctx context.Context, workspaceID, id string) (domain.Workflow, error) {
 	var r workflowRow
-	q := s.db.NewSelect().Model(&r).Where("id = ?", id)
+	q := s.rd.NewSelect().Model(&r).Where("id = ?", id)
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -105,7 +105,7 @@ func (s *Store) Workflow(ctx context.Context, workspaceID, id string) (domain.Wo
 // A non-empty projectID limits the list to that project.
 func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]WorkflowSummary, error) {
 	var rows []workflowRow
-	q := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID)
+	q := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID)
 	if projectID != "" {
 		q = q.Where("project_id = ?", projectID)
 	}
@@ -124,7 +124,7 @@ func (s *Store) ListWorkflows(ctx context.Context, workspaceID, projectID string
 			}
 		}
 		var last executionRow
-		if err := s.db.NewSelect().Model(&last).Column("status", "created_at").Where("workflow_id = ?", r.ID).
+		if err := s.rd.NewSelect().Model(&last).Column("status", "created_at").Where("workflow_id = ?", r.ID).
 			Order("created_at DESC").Limit(1).Scan(ctx); err == nil {
 			sum.LastStatus = last.Status
 			t := last.CreatedAt
@@ -228,7 +228,7 @@ func (s *Store) PublishWorkflow(ctx context.Context, wf domain.Workflow, message
 // ListVersions lists published versions, newest first.
 func (s *Store) ListVersions(ctx context.Context, workflowID string) ([]domain.WorkflowVersion, error) {
 	var rows []versionRow
-	if err := s.db.NewSelect().Model(&rows).Where("workflow_id = ?", workflowID).Order("number DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workflow_id = ?", workflowID).Order("number DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.WorkflowVersion, len(rows))
@@ -242,7 +242,7 @@ func (s *Store) ListVersions(ctx context.Context, workflowID string) ([]domain.W
 // Version loads one version.
 func (s *Store) Version(ctx context.Context, id string) (domain.WorkflowVersion, error) {
 	var r versionRow
-	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
 	return domain.WorkflowVersion{ID: r.ID, WorkflowID: r.WorkflowID, Number: r.Number, Graph: r.Graph,
 		Message: r.Message, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}, notFound(err)
 }
@@ -256,7 +256,7 @@ type ActiveWorkflow struct {
 // ActiveWorkflows returns every active workflow with a published version.
 func (s *Store) ActiveWorkflows(ctx context.Context) ([]ActiveWorkflow, error) {
 	var rows []workflowRow
-	if err := s.db.NewSelect().Model(&rows).Where("active = ?", true).Where("published_version_id IS NOT NULL").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("active = ?", true).Where("published_version_id IS NOT NULL").Scan(ctx); err != nil {
 		return nil, err
 	}
 	var out []ActiveWorkflow
@@ -273,7 +273,7 @@ func (s *Store) ActiveWorkflows(ctx context.Context) ([]ActiveWorkflow, error) {
 // AllWorkflows loads every workflow (used to resolve test webhooks on drafts).
 func (s *Store) AllWorkflows(ctx context.Context) ([]domain.Workflow, error) {
 	var rows []workflowRow
-	if err := s.db.NewSelect().Model(&rows).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Workflow, len(rows))

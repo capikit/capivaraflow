@@ -80,11 +80,11 @@ func (s *Store) CreateAPIKey(ctx context.Context, userID, name, prefix, hash str
 // ListAPIKeys lists a user's keys.
 func (s *Store) ListAPIKeys(ctx context.Context, userID string) ([]APIKey, error) {
 	var rows []apiKeyRow
-	if err := s.db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	var signIn []string
-	if err := s.db.NewSelect().Model((*oauthGrantRow)(nil)).Column("key_id").Where("user_id = ?", userID).Scan(ctx, &signIn); err != nil {
+	if err := s.rd.NewSelect().Model((*oauthGrantRow)(nil)).Column("key_id").Where("user_id = ?", userID).Scan(ctx, &signIn); err != nil {
 		return nil, err
 	}
 	granted := map[string]bool{}
@@ -102,11 +102,11 @@ func (s *Store) ListAPIKeys(ctx context.Context, userID string) ([]APIKey, error
 // APIKeyOf loads one of userID's keys.
 func (s *Store) APIKeyOf(ctx context.Context, userID, id string) (APIKey, error) {
 	var r apiKeyRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ? AND user_id = ?", id, userID).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ? AND user_id = ?", id, userID).Scan(ctx); err != nil {
 		return APIKey{}, notFound(err)
 	}
 	k := apiKeyOf(r)
-	n, err := s.db.NewSelect().Model((*oauthGrantRow)(nil)).Where("key_id = ?", id).Count(ctx)
+	n, err := s.rd.NewSelect().Model((*oauthGrantRow)(nil)).Where("key_id = ?", id).Count(ctx)
 	k.SignIn = n > 0
 	return k, err
 }
@@ -131,7 +131,7 @@ func (s *Store) DeleteAPIKey(ctx context.Context, userID, id string) error {
 // last_used_at.
 func (s *Store) APIKeyUser(ctx context.Context, hash string) (domain.User, APIKey, error) {
 	var r apiKeyRow
-	if err := s.db.NewSelect().Model(&r).Where("key_hash = ?", hash).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("key_hash = ?", hash).Scan(ctx); err != nil {
 		return domain.User{}, APIKey{}, notFound(err)
 	}
 	t := now()

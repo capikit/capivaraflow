@@ -47,7 +47,7 @@ func clearCredentialRefs(ctx context.Context, db bun.IDB, ownerID string) error 
 // CredentialUses lists the applications and jobs that read a connection.
 func (s *Store) CredentialUses(ctx context.Context, workspaceID, name string) ([]CredentialUse, error) {
 	var rows []credentialRefRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ? AND credential = ?", workspaceID, name).
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ? AND credential = ?", workspaceID, name).
 		Order("owner_kind ASC", "owner_name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}

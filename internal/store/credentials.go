@@ -37,14 +37,14 @@ func (s *Store) UpdateCredential(ctx context.Context, c domain.Credential) error
 // Credential loads a credential (with encrypted data).
 func (s *Store) Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error) {
 	var r credentialRow
-	err := s.db.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 
 // ListCredentials lists credentials of a workspace without their data.
 func (s *Store) ListCredentials(ctx context.Context, workspaceID string) ([]domain.Credential, error) {
 	var rows []credentialRow
-	if err := s.db.NewSelect().Model(&rows).ExcludeColumn("data").Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).ExcludeColumn("data").Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Credential, len(rows))

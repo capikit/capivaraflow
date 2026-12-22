@@ -70,7 +70,7 @@ func (s *Store) RouteAccess(ctx context.Context, ws string, q domain.RouteAccess
 		q.Limit = 100
 	}
 	var rows []routeAccessRow
-	sel := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", ws).Order("at DESC", "id DESC").Limit(int64(q.Limit))
+	sel := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", ws).Order("at DESC", "id DESC").Limit(int64(q.Limit))
 	if q.Route != "" {
 		sel = sel.Where("route = ?", q.Route)
 	}
@@ -114,7 +114,7 @@ func (s *Store) RouteUsage(ctx context.Context, ws string, since time.Time) ([]d
 		MaxMs        int64     `bun:"max_ms"`
 		Last         time.Time `bun:"last"`
 	}
-	err := s.db.NewSelect().TableExpr("route_access").
+	err := s.rd.NewSelect().TableExpr("route_access").
 		ColumnExpr("route").
 		ColumnExpr("COUNT(*) AS requests").
 		ColumnExpr("SUM(CASE WHEN status >= 400 AND status < 500 THEN 1 ELSE 0 END) AS client_errors").

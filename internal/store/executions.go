@@ -75,7 +75,7 @@ func (s *Store) SaveNodeRuns(ctx context.Context, runs []domain.NodeRun) error {
 // Execution loads an execution with its node runs.
 func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error) {
 	var r executionRow
-	q := s.db.NewSelect().Model(&r).Where("id = ?", id)
+	q := s.rd.NewSelect().Model(&r).Where("id = ?", id)
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -84,7 +84,7 @@ func (s *Store) Execution(ctx context.Context, workspaceID, id string) (domain.E
 	}
 	e := r.toDomain()
 	var runs []nodeRunRow
-	if err := s.db.NewSelect().Model(&runs).Where("execution_id = ?", id).Order("started_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&runs).Where("execution_id = ?", id).Order("started_at ASC").Scan(ctx); err != nil {
 		return e, err
 	}
 	for _, nr := range runs {
@@ -125,7 +125,7 @@ func (s *Store) ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execut
 		f.Limit = 50
 	}
 	var rows []ExecutionSummary
-	q := s.db.NewSelect().TableExpr("executions AS e").
+	q := s.rd.NewSelect().TableExpr("executions AS e").
 		ColumnExpr("e.id, e.workflow_id, e.status, e.mode, e.check_run, e.error, e.created_at, e.started_at, e.finished_at").
 		ColumnExpr("COALESCE(w.name, '') AS workflow_name").
 		Join("LEFT JOIN workflows AS w ON w.id = e.workflow_id").
@@ -151,7 +151,7 @@ func (s *Store) ListExecutions(ctx context.Context, f ExecutionFilter) ([]Execut
 // QueuedExecutionIDs returns executions waiting to run (oldest first).
 func (s *Store) QueuedExecutionIDs(ctx context.Context) ([]string, error) {
 	var ids []string
-	err := s.db.NewSelect().Model((*executionRow)(nil)).Column("id").Where("status = ?", string(domain.StatusQueued)).
+	err := s.rd.NewSelect().Model((*executionRow)(nil)).Column("id").Where("status = ?", string(domain.StatusQueued)).
 		Order("created_at ASC").Scan(ctx, &ids)
 	return ids, err
 }

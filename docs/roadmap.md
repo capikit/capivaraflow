@@ -52,7 +52,7 @@ to match it are not.
 1. Foundation: SQLite with separate readers, the test standard back with a fast
    pull request cycle, the assistant's turn state (and why a turn ended) kept in the
    database.
-2. The assistant as its own role (`capi assistant`), together or as a system deployment.
+2. The assistant as its own role of the binary, together or as a system deployment.
 3. The two planes: the management port apart from the routes.
 4. A dependable assistant, measured on three real scenarios of the owner's on every
    release.
@@ -230,12 +230,8 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 
 - Postgres and MySQL as capivaraflow's own database need verification against live
   servers.
-- SQLite uses one connection for everything (`internal/store/store.go`,
-  `SetMaxOpenConns(1)`), so reads wait behind writes: a panel page waits while a large
-  execution is being saved. Split it into a writer pool (1 connection) and a reader
-  pool (several, WAL allows concurrent reads), with `bun` queries routed by kind.
-  Decision 2026-12-16: SQLite stays the default (as k3s does); Postgres is an external
-  option for many machines, never a container capivaraflow runs for itself.
+- SQLite is the default database (as k3s does); Postgres is an external option for
+  many machines, never a container capivaraflow runs for itself (decided 2026-12-16).
 - Node display names are English in the API (the interface translates the catalogue).
 - Data key rotation per workspace is supported by the format but has no command.
 - Undo history is per editor session (not persisted).

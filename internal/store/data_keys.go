@@ -28,7 +28,7 @@ func (r *dataKeyRow) toCrypto() *crypto.DataKey {
 // ActiveDataKey returns the workspace's active data key, or nil when it has none.
 func (s *Store) ActiveDataKey(ctx context.Context, workspaceID string) (*crypto.DataKey, error) {
 	var r dataKeyRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND active = ?", workspaceID, true).
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND active = ?", workspaceID, true).
 		Order("created_at DESC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -42,7 +42,7 @@ func (s *Store) ActiveDataKey(ctx context.Context, workspaceID string) (*crypto.
 // DataKey loads a data key by id.
 func (s *Store) DataKey(ctx context.Context, id string) (*crypto.DataKey, error) {
 	var r dataKeyRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
 		return nil, notFound(err)
 	}
 	return r.toCrypto(), nil
@@ -58,7 +58,7 @@ func (s *Store) CreateDataKey(ctx context.Context, k *crypto.DataKey) error {
 // AnyDataKey returns one data key, used to check the master key at startup.
 func (s *Store) AnyDataKey(ctx context.Context) (*crypto.DataKey, error) {
 	var r dataKeyRow
-	err := s.db.NewSelect().Model(&r).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

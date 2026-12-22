@@ -32,7 +32,7 @@ func (r *userRow) toDomain() domain.User {
 
 // CountUsers returns how many users exist (0 means setup is pending).
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
-	n, err := s.db.NewSelect().Model((*userRow)(nil)).Count(ctx)
+	n, err := s.rd.NewSelect().Model((*userRow)(nil)).Count(ctx)
 	return int(n), err
 }
 
@@ -64,21 +64,21 @@ func (s *Store) createUser(ctx context.Context, db bun.IDB, u *domain.User) erro
 // UserByEmail finds a user by e-mail.
 func (s *Store) UserByEmail(ctx context.Context, email string) (domain.User, error) {
 	var r userRow
-	err := s.db.NewSelect().Model(&r).Where("email = ?", strings.ToLower(strings.TrimSpace(email))).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("email = ?", strings.ToLower(strings.TrimSpace(email))).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 
 // UserByID finds a user by id.
 func (s *Store) UserByID(ctx context.Context, id string) (domain.User, error) {
 	var r userRow
-	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 
 // ListUsers returns every user.
 func (s *Store) ListUsers(ctx context.Context) ([]domain.User, error) {
 	var rows []userRow
-	if err := s.db.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.User, len(rows))
@@ -118,7 +118,7 @@ func (s *Store) TouchLogin(ctx context.Context, userID string) error {
 
 // CountActiveAdmins returns how many administrators can still sign in.
 func (s *Store) CountActiveAdmins(ctx context.Context) (int, error) {
-	n, err := s.db.NewSelect().Model((*userRow)(nil)).Where("is_admin = ?", true).Where("disabled_at IS NULL").Count(ctx)
+	n, err := s.rd.NewSelect().Model((*userRow)(nil)).Where("is_admin = ?", true).Where("disabled_at IS NULL").Count(ctx)
 	return int(n), err
 }
 

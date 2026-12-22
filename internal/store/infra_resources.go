@@ -79,7 +79,7 @@ func (r infraResourceRow) toDomain() InfraResource {
 // kind is empty), by name.
 func (s *Store) InfraResources(ctx context.Context, workspaceID, kind string) ([]InfraResource, error) {
 	var rows []infraResourceRow
-	q := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("kind ASC", "name ASC")
+	q := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("kind ASC", "name ASC")
 	if kind != "" {
 		q = q.Where("kind = ?", kind)
 	}
@@ -96,7 +96,7 @@ func (s *Store) InfraResources(ctx context.Context, workspaceID, kind string) ([
 // InfraResourcesOfKind lists the resources of a kind in every workspace.
 func (s *Store) InfraResourcesOfKind(ctx context.Context, kind string) ([]InfraResource, error) {
 	var rows []infraResourceRow
-	if err := s.db.NewSelect().Model(&rows).Where("kind = ?", kind).Order("name ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("kind = ?", kind).Order("name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]InfraResource, len(rows))
@@ -109,7 +109,7 @@ func (s *Store) InfraResourcesOfKind(ctx context.Context, kind string) ([]InfraR
 // InfraResource reads one resource; domain.ErrNotFound when there is none.
 func (s *Store) InfraResource(ctx context.Context, workspaceID, kind, name string) (InfraResource, error) {
 	var r infraResourceRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND kind = ? AND name = ?", workspaceID, kind, name).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND kind = ? AND name = ?", workspaceID, kind, name).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InfraResource{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, name)
 	}
@@ -212,7 +212,7 @@ func (s *Store) ReleasedInfra(ctx context.Context, workspaceID string) ([]InfraR
 
 func (s *Store) infraWhere(ctx context.Context, where string, args ...any) ([]InfraResource, error) {
 	var rows []infraResourceRow
-	if err := s.db.NewSelect().Model(&rows).Where(where, args...).Order("kind ASC", "name ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where(where, args...).Order("kind ASC", "name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]InfraResource, len(rows))
@@ -239,7 +239,7 @@ func (s *Store) DeleteInfraResource(ctx context.Context, workspaceID, kind, name
 // elsewhere (a volume by its folder), in any workspace.
 func (s *Store) InfraResourceByRef(ctx context.Context, kind, ref string) (InfraResource, error) {
 	var r infraResourceRow
-	err := s.db.NewSelect().Model(&r).Where("kind = ? AND ref = ?", kind, ref).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("kind = ? AND ref = ?", kind, ref).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InfraResource{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, ref)
 	}

@@ -43,9 +43,16 @@ func deleteOne(ctx context.Context, q *bun.DeleteQuery) error {
 
 // Store is the database gateway.
 type Store struct {
-	db     *bun.DB
+	db *bun.DB
+	// rd answers reads. On SQLite in WAL mode it is a pool of read-only
+	// connections of its own, so a page being read never waits behind a
+	// write (a large execution being saved); elsewhere it is db itself.
+	rd     *bun.DB
 	driver string
 }
+
+// sqliteReaders is how many reads SQLite answers at once.
+const sqliteReaders = 4
 
 // Open connects to the configured database.
 func Open(driver, dsn string) (*Store, error) {
@@ -99,11 +106,59 @@ func Open(driver, dsn string) (*Store, error) {
 	if err := db.PingContext(ctx); err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", driver, err)
 	}
-	return &Store{db: db, driver: driver}, nil
+	st := &Store{db: db, rd: db, driver: driver}
+	if driver == "sqlite" {
+		if rd, err := openSQLiteReaders(ctx, db, dsn); err != nil {
+			db.Close()
+			return nil, err
+		} else if rd != nil {
+			st.rd = rd
+		}
+	}
+	return st, nil
 }
 
-// Close closes the connection pool.
-func (s *Store) Close() error { return s.db.Close() }
+// openSQLiteReaders opens the read-only pool of a database kept in a file
+// in WAL mode, where readers and the writer do not block each other. It
+// returns nil when reads must stay on the writer's connection: a database
+// in memory (each connection would see its own) or one WAL cannot be set on.
+func openSQLiteReaders(ctx context.Context, w *bun.DB, dsn string) (*bun.DB, error) {
+	if sqlitePath(dsn) == "" || strings.Contains(dsn, "mode=memory") {
+		return nil, nil
+	}
+	var mode string
+	if err := w.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode); err != nil || !strings.EqualFold(mode, "wal") {
+		return nil, nil
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	rdsn := dsn + sep + "_pragma=query_only(1)"
+	if !strings.Contains(dsn, "busy_timeout") {
+		rdsn += "&_pragma=busy_timeout(10000)"
+	}
+	sqldb, err := sql.Open(sqliteshim.ShimName, rdsn)
+	if err != nil {
+		return nil, err
+	}
+	sqldb.SetMaxOpenConns(sqliteReaders)
+	sqldb.SetMaxIdleConns(sqliteReaders)
+	rd := bun.NewDB(sqldb, sqlitedialect.New())
+	if err := rd.PingContext(ctx); err != nil {
+		rd.Close()
+		return nil, fmt.Errorf("open sqlite readers: %w", err)
+	}
+	return rd, nil
+}
+
+// Close closes the connection pools.
+func (s *Store) Close() error {
+	if s.rd != s.db {
+		s.rd.Close()
+	}
+	return s.db.Close()
+}
 
 // Driver returns the normalized driver name.
 func (s *Store) Driver() string { return s.driver }

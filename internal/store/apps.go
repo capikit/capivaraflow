@@ -35,7 +35,7 @@ func (r *appRow) toDomain() domain.App {
 // ListApps returns the apps of a workspace, newest change first.
 func (s *Store) ListApps(ctx context.Context, ws string) ([]domain.App, error) {
 	var rows []appRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", ws).Order("updated_at DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", ws).Order("updated_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.App, 0, len(rows))
@@ -48,7 +48,7 @@ func (s *Store) ListApps(ctx context.Context, ws string) ([]domain.App, error) {
 // App loads an app of a workspace by id or slug.
 func (s *Store) App(ctx context.Context, ws, idOrSlug string) (domain.App, error) {
 	var r appRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR slug = ?)", ws, idOrSlug, idOrSlug).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR slug = ?)", ws, idOrSlug, idOrSlug).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.App{}, domain.ErrNotFound
 	}
@@ -62,7 +62,7 @@ func (s *Store) App(ctx context.Context, ws, idOrSlug string) (domain.App, error
 // /apps/<id>, an address that says nothing about the app or its workspace.
 func (s *Store) AppByID(ctx context.Context, id string) (domain.App, error) {
 	var r appRow
-	err := s.db.NewSelect().Model(&r).Where("id = ?", id).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.App{}, domain.ErrNotFound
 	}
