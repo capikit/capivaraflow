@@ -613,8 +613,16 @@ router as a visitor would and returns the status and the start of the body.
 
 #### Public listeners and automatic HTTPS (`routing/public.go`, `routing/acme.go`)
 
-capivaraflow itself listens on `address:port` (127.0.0.1:7731 by default), which serves
-everything, routes included, with capivaraflow's own certificate when `tls.*` is set. For
+There are two planes (`app/planes.go`). The **management plane** is capivaraflow's own
+port, `address:port` (127.0.0.1:7731 by default): the panel and its API, served by the
+server itself with its own certificate when `tls.*` is set. A request there for one of
+the machine's own addresses (an IP, `localhost`, its host name, `public_host`) goes
+straight to the panel without asking the routes at all, so a route, a certificate or a
+domain that breaks never takes the panel away. The **application plane** is the routes.
+`routes.own_port` says whether routes also answer on the own port: `auto` (the default)
+only when no public listener is set, where that port is the only way in (a computer, a
+private network); `always`; or `never`. A server with public ports thus keeps its own
+port for the panel alone. For
 routes on the internet there are two more listeners, the way k3s puts Traefik on :80
 and :443 in front of its Ingress rules:
 

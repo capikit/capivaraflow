@@ -101,6 +101,9 @@ type Config struct {
 	// HTTPAddr and HTTPSAddr are the public listeners for routes (:80, :443).
 	HTTPAddr  string
 	HTTPSAddr string
+	// RoutesOwnPort: whether routes also answer on capivaraflow's own port
+	// ("auto", "always", "never").
+	RoutesOwnPort string
 	// PublicHost is capivaraflow's own domain on the public listeners.
 	PublicHost string
 	// ACMEEnabled requests certificates for routes with tls auto.
@@ -273,6 +276,7 @@ func Load(v *viper.Viper) *Config {
 		TLSCertFile:          v.GetString("tls.cert_file"),
 		TLSKeyFile:           v.GetString("tls.key_file"),
 		HTTPAddr:             strings.TrimSpace(v.GetString("http_addr")),
+		RoutesOwnPort:        strings.TrimSpace(v.GetString("routes.own_port")),
 		HTTPSAddr:            strings.TrimSpace(v.GetString("https_addr")),
 		PublicHost:           strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v.GetString("public_host"))), "."),
 		ACMEEnabled:          v.GetBool("acme.enabled"),

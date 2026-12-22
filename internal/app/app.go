@@ -395,7 +395,7 @@ func (a *App) Run(sig context.Context) error {
 	go a.keepCtlFile(ctx, certs != nil)
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(a.Cfg.Address, a.Cfg.Port),
-		Handler:           a.httpsRedirect(handler),
+		Handler:           a.httpsRedirect(ownPortHandler(apiSrv.RealIP(apiSrv.Handler()), handler, routesOnOwnPort(a.Cfg), a.Routes.PanelHost)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
