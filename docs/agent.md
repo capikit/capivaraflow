@@ -502,6 +502,41 @@ The room's events (`room.message`, `room.delta`, `room.round`, `room.task`,
 own stream, `GET /rooms/{id}/events`. Creating, changing and deleting a room, its
 agents, decisions, the providers' agreement and each task step are audited.
 
+## Measuring the assistant (scenarios)
+
+How dependable the assistant is gets measured, not guessed. A **scenario** is a YAML
+file in `scenarios/`: a request a person would really make, in their words, and what
+the workflow must have afterwards.
+
+```yaml
+scenario: Daily dollar and euro rates
+ask: Every day at 9, get the dollar and euro rates and keep them in a table.
+then: ["Also keep the pound."]     # follow-ups, sent one by one (optional)
+timeout: 10m
+expect:
+  steps: [trigger.schedule, http.request, "table.insert|table.upsert"]  # a|b: either
+  min_steps: 3
+  max_steps: 12
+  check_run: true                  # a check run of the result succeeds
+```
+
+`capi workflow assistant check scenarios/*.yaml` runs them against the server of the
+current context and its model (`internal/ctl/scenarios.go`; only the REST API is used).
+For each one it makes a workflow, sends the messages in `auto` mode, waits for the
+assistant, compares the workflow with `expect`, optionally starts a check run (nothing
+is changed), prints a line (result, time, steps, messages, what is missing) and deletes
+the workflow (`--keep` leaves it to look at). A question or approval the assistant stops
+at fails the scenario, as does a turn that ends in an error or outlasts `timeout`.
+
+Rules for scenarios:
+
+- They are requests somebody made, not showcases: when the assistant gets something
+  wrong for a person, that request becomes a scenario.
+- `expect` names what any right answer has (the trigger, the kind of step that does the
+  work), never one exact workflow.
+- Run them on a test server, with the model people use, before a release that changes
+  the assistant (prompt, tools, loop). They spend tokens, so CI does not run them.
+
 ## Adding a tool
 
 1. Declare it in `baseTools()` (`tools.go`): name, description written for the model,

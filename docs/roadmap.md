@@ -59,7 +59,9 @@ to match it are not.
    summaries on the role's side.
 3. *(Done 2026-12-22: `routes.own_port`.)* The two planes: the management port apart from the routes.
 4. A dependable assistant, measured on three real scenarios of the owner's on every
-   release.
+   release. *Done so far (2026-12-22):* the measure itself (`scenarios/`, `capi workflow
+   assistant check`). *Left:* the first measurement with the model the owner uses (it
+   needs a provider on a test server), then fixing what it shows.
 5. Workers as their own role.
 6. Intent steps, then a server that looks after itself (scale to zero, default
    limits, the firewall).

@@ -1,0 +1,10 @@
+# Something people fill in, validated and stored.
+scenario: Contact form into a table
+ask: |
+  Quero um formulário de contato com nome, e-mail e mensagem. Cada envio vai
+  para uma tabela chamada contatos; se o e-mail vier vazio, o envio é recusado
+  com uma mensagem clara.
+timeout: 10m
+expect:
+  steps: [trigger.form, "core.if|core.filter|core.switch", "table.insert|table.upsert"]
+  min_steps: 3

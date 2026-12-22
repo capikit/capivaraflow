@@ -1,0 +1,12 @@
+# Build, then change what was built: the second message must keep the first.
+scenario: Webhook that answers, then changed
+ask: |
+  Crie um webhook que recebe um pedido em JSON com os campos produto e
+  quantidade e responde com o total, considerando que cada unidade custa 12,50.
+then:
+  - Agora dê 10% de desconto quando a quantidade for maior que 10.
+timeout: 12m
+expect:
+  steps: [trigger.webhook, core.respond, "core.if|core.switch|core.code|core.set"]
+  min_steps: 3
+  max_steps: 12

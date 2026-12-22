@@ -903,7 +903,7 @@ the panel opens from any other screen (apps, tables, infrastructure).`,
 	}
 	outputFlag(cmd, &output)
 	cmd.Flags().IntVar(&last, "last", 20, "how many of the last messages (0: all)")
-	cmd.AddCommand(assistantAskCmd(), assistantSimpleCmd("stop", "Stop the assistant's current answer", "/conversation/stop", "Stopped."),
+	cmd.AddCommand(assistantAskCmd(), assistantCheckCmd(), assistantSimpleCmd("stop", "Stop the assistant's current answer", "/conversation/stop", "Stopped."),
 		assistantSimpleCmd("clear", "Forget the conversation (the workflow is not changed)", "/conversation/clear", "Cleared."),
 		assistantCompactCmd())
 	return cmd

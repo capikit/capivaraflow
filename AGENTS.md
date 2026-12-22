@@ -186,6 +186,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Coverage rule | `make cover` (85% of what the branch changes, total not below `.coverage-baseline`) |
+| Measure the assistant | `capi workflow assistant check scenarios/*.yaml` (on a test server with a model; spends tokens; see docs/agent.md) |
 | Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |
@@ -241,6 +242,7 @@ internal/ui/web         SvelteKit SPA (embedded via internal/ui)
 internal/autodeploy     the manifests folder: YAML files applied through the API (ctl.Apply in process) when they change: tables, then infrastructure (`kind:`) in one apply, then workflows and apps
 internal/backup         backups of the whole server (tar.gz: SQLite database, users' tables, volumes, certificates, modules) on a schedule, and the offline restore
 internal/update         release checks and verified self-update (GitHub releases, SHA256SUMS); releases.go: the list of releases; machine.go: whether this machine runs a server
+scenarios/              requests people make to the assistant and what the result must have; `capi workflow assistant check` runs them (docs/agent.md)
 brand/                  the mascot: masters of every pose (mascot/), the reference sheet, the rules (README.md) and tools/ that cut new art and make every icon and picture the product shows
 modules/                official node modules, embedded in the binary (one folder per module with module.yaml, scripts and testdata/samples.json; see docs/modules.md)
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi local install` (also `capi local install`)
