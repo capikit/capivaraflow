@@ -132,7 +132,13 @@ type Agent struct {
 	data      *userdata.Store // the workspaces' tables; nil: none
 	media     MediaLister
 	infra     Infra // applications, routes and jobs; nil: none
+	// remote is the link to the assistant process; nil: turns run here.
+	remote *Assistants
 }
+
+// SetAssistants has turns run in the assistant process whenever one is
+// connected.
+func (a *Agent) SetAssistants(s *Assistants) { a.remote = s }
 
 // MediaLister lists the pictures a workspace uploaded for its apps.
 type MediaLister interface {
@@ -579,7 +585,23 @@ func (r *run) loop() error {
 	if ext, ok := provider.(llm.ExternalAgent); ok {
 		return r.external(ext, info, model)
 	}
-	return runTurn(&local{r: r, provider: provider, info: info, model: model})
+	l := &local{r: r, provider: provider, info: info, model: model}
+	// With an assistant process connected, the loop runs there; this
+	// process keeps the conversation and runs the tools. A subagent's loop
+	// stays here (it lives inside a tool call), and so does any turn the
+	// process cannot take.
+	if rem := r.a.remote; rem != nil && r.sub == nil {
+		if sp, ok := r.a.llm.(interface {
+			Spec(ctx context.Context, workspaceID, id string) (llm.Spec, error)
+		}); ok {
+			if spec, err := sp.Spec(r.ctx, r.wsID, info.ID); err == nil {
+				if started, err := rem.run(l, spec); started {
+					return err
+				}
+			}
+		}
+	}
+	return runTurn(l)
 }
 
 // repeated notes on a tool result that the same call already gave it in this

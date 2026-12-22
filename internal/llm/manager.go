@@ -44,11 +44,43 @@ type Manager struct {
 	env   EnvConfig
 	mu    sync.Mutex
 	cache map[string]Provider
+	// specs is how each cached provider was built, for a process of its own
+	// that must build the same one (the assistant role).
+	specs map[string]Spec
+}
+
+// Spec is what Build needs to construct a provider. It holds the API key:
+// it never leaves the machine, and is never logged or stored.
+type Spec struct {
+	Kind    string `json:"kind"`
+	BaseURL string `json:"baseUrl,omitempty"`
+	APIKey  string `json:"apiKey,omitempty"`
+	Model   string `json:"model,omitempty"`
+}
+
+// Build constructs the provider a spec describes.
+func (s Spec) Build() (Provider, error) { return Build(s.Kind, s.BaseURL, s.APIKey, s.Model) }
+
+// Spec resolves a provider as Get does and says how it was built.
+func (m *Manager) Spec(ctx context.Context, workspaceID, id string) (Spec, error) {
+	_, info, err := m.Get(ctx, workspaceID, id)
+	if err != nil {
+		return Spec{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if sp, ok := m.specs[info.ID]; ok && info.FromEnv {
+		return sp, nil
+	}
+	if sp, ok := m.specs[workspaceID+"/"+info.ID]; ok {
+		return sp, nil
+	}
+	return Spec{}, fmt.Errorf("provider %s cannot be built in another process", info.ID)
 }
 
 // NewManager creates a manager.
 func NewManager(store ProviderStore, vault *crypto.Vault, env EnvConfig) *Manager {
-	return &Manager{store: store, vault: vault, env: env, cache: map[string]Provider{}}
+	return &Manager{store: store, vault: vault, env: env, cache: map[string]Provider{}, specs: map[string]Spec{}}
 }
 
 func (m *Manager) envProviders() []Info {
@@ -85,6 +117,7 @@ func (m *Manager) List(ctx context.Context, workspaceID string) ([]Info, error) 
 func (m *Manager) Invalidate(id string) {
 	m.mu.Lock()
 	delete(m.cache, id)
+	delete(m.specs, id)
 	m.mu.Unlock()
 }
 
@@ -113,21 +146,25 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 	switch id {
 	case "env-anthropic":
 		if m.env.AnthropicKey != "" {
+			m.specs[id] = Spec{Kind: "anthropic", APIKey: m.env.AnthropicKey, Model: m.env.DefaultModel}
 			p := m.cached(id, func() Provider { return NewAnthropic(m.env.AnthropicKey, "", m.env.DefaultModel) })
 			return p, Info{ID: id, Kind: "anthropic", Name: "Claude (environment)", DefaultModel: p.DefaultModel(), FromEnv: true}, nil
 		}
 	case "env-openai":
 		if m.env.OpenAIKey != "" {
+			m.specs[id] = Spec{Kind: "openai", BaseURL: m.env.OpenAIBaseURL, APIKey: m.env.OpenAIKey}
 			p := m.cached(id, func() Provider { return NewOpenAICompat("openai", m.env.OpenAIBaseURL, m.env.OpenAIKey, "") })
 			return p, Info{ID: id, Kind: "openai", Name: "OpenAI (environment)", FromEnv: true}, nil
 		}
 	case "env-nvidia":
 		if m.env.NvidiaKey != "" {
+			m.specs[id] = Spec{Kind: "nvidia", APIKey: m.env.NvidiaKey}
 			p := m.cached(id, func() Provider { return NewOpenAICompat("nvidia", NvidiaBaseURL, m.env.NvidiaKey, "") })
 			return p, Info{ID: id, Kind: "nvidia", Name: "NVIDIA (environment)", FromEnv: true}, nil
 		}
 	case "env-ollama":
 		if m.env.OllamaBaseURL != "" {
+			m.specs[id] = Spec{Kind: "ollama", BaseURL: m.env.OllamaBaseURL}
 			p := m.cached(id, func() Provider { return NewOpenAICompat("ollama", m.env.OllamaBaseURL+"/v1", "", "") })
 			return p, Info{ID: id, Kind: "ollama", Name: "Ollama (environment)", FromEnv: true}, nil
 		}
@@ -168,6 +205,7 @@ func (m *Manager) Get(ctx context.Context, workspaceID, id string) (Provider, In
 		return nil, Info{}, err
 	}
 	m.cache[workspaceID+"/"+id] = p
+	m.specs[workspaceID+"/"+id] = Spec{Kind: cfg.Kind, BaseURL: cfg.BaseURL, APIKey: key, Model: cfg.DefaultModel}
 	return p, Info{ID: cfg.ID, Kind: cfg.Kind, Name: cfg.Name, DefaultModel: cfg.DefaultModel}, nil
 }
 
