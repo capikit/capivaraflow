@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -36,6 +37,7 @@ type Manager struct {
 	Routes *routing.Router
 	// Firewall is the guard of the routes (nil: firewalls are stored and do nothing).
 	Firewall *firewall.Guard
+	fwMu     sync.Mutex // one ReloadFirewall at a time
 	// TCPPorts are the server ports tcp routes may take (none: no tcp
 	// routes).
 	TCPPorts routing.TCPPorts

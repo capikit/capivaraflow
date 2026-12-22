@@ -49,7 +49,12 @@ type CLIError struct {
 	Msg      string
 }
 
-func (e *CLIError) Error() string { return e.Provider + ": " + e.Msg }
+func (e *CLIError) Error() string {
+	if e.Provider == "" { // an error passed on with its reason, said as it was
+		return e.Msg
+	}
+	return e.Provider + ": " + e.Msg
+}
 
 // Why a call to a provider failed, for the person looking at the screen.
 const (

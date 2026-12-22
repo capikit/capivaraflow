@@ -994,7 +994,12 @@ func (m *Manager) serviceObject(ctx context.Context, s domain.Service) resource.
 	st := m.Orch.Status(s)
 	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf("%s (%d ready)", strings.Join(ports, ", "), st.Ready),
 		Details: map[string]any{"address": ports, "ready": st.Ready}}
-	if st.Ready == 0 {
+	switch {
+	case st.Asleep:
+		// Asleep is not broken: a connection to the service wakes it.
+		status.State, status.Reason = resource.StateIdle, "Asleep"
+		status.Summary = strings.Join(ports, ", ") + " (asleep: a connection wakes it)"
+	case st.Ready == 0:
 		status.State, status.Reason = resource.StateProgressing, "NoReadyPods"
 		status.Message = "no pod of " + owner + " is ready to answer"
 		if s.Stopped {

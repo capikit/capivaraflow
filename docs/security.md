@@ -209,6 +209,9 @@ and tcp routes alike.
   only from `trusted_proxies`. The connection's own address is kept beside it for
   `through`, so "only by way of the proxy" cannot be met by sending a header.
 - Rules and lists are per workspace; a firewall never sees another workspace's routes.
+- Firewalls that cannot be read when the server starts shut every route until they
+  are (fail closed); saves are loaded one at a time, so the newest rules are the ones
+  in force.
 - An address that cannot be read is outside every list. A list that does not exist
   lets nobody in through `allow` (and saving such a rule is refused).
 - Published lists are fetched with the outbound guard (no private addresses unless
@@ -225,7 +228,9 @@ own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentr
 - It is reached only through a Unix socket in `data_dir/run`, a folder of mode 0700
   with the socket at 0600: only the server's own user can connect.
 - The process starts without the server's `CAPIVARAFLOW_*` environment (no master
-  key, no database address) and opens no database. It gets the same outbound rules
+  key, no database address) and without the providers' own variables the settings
+  read (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`, `OPENAI_BASE_URL`,
+  `OLLAMA_BASE_URL`), and opens no database. It gets the same outbound rules
   (`outbound.allow`, `outbound.allow_private`).
 - For each turn it receives the API key of the provider that turn uses, over the
   socket, to call the model. The key is held in memory for the turn; it is never
@@ -238,10 +243,13 @@ own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentr
 With `roles.worker: process` the steps that only compute run in a process of their
 own (see [architecture.md](architecture.md#the-worker-role-engineremotego-approlesgo)).
 It is started and reached exactly like the assistant process: a socket of mode 0600 in
-`data_dir/run`, no `CAPIVARAFLOW_*` environment, no master key, no database, the same
-outbound rules. It receives the data of the step it runs and, when the step has a
+`data_dir/run`, no `CAPIVARAFLOW_*` environment and no provider key from the
+environment, no master key, no database, the same outbound rules. It receives the data of the step it runs and, when the step has a
 connection, that connection's values for that step, in memory only. It cannot store
-anything or start another step: it answers the server, which does.
+anything or start another step: it answers the server, which does. A step whose
+worker went away while running it is never run again in the server: its retries wait
+for the worker to be back (a minute at most) or fail, so what took the worker down
+does not get to try the same on the panel.
 
 ## Hardening of the HTTP surface
 

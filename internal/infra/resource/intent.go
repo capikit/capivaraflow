@@ -3,6 +3,7 @@ package resource
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -202,6 +203,17 @@ func web(p intentValues, defaultHealth string) ([]Object, error) {
 	return out, nil
 }
 
+// postgresBefore18 reads the major version of an image tag (17, 16.4,
+// 15-alpine); a tag that names none (latest, alpine) is a current one.
+func postgresBefore18(tag string) bool {
+	n := 0
+	for n < len(tag) && tag[n] >= '0' && tag[n] <= '9' {
+		n++
+	}
+	major, err := strconv.Atoi(tag[:n])
+	return err == nil && major < 18
+}
+
 // databases says how each engine runs: its image, port, where it keeps
 // its files and which variables carry the password and the database's name.
 var databases = map[string]struct {
@@ -288,8 +300,14 @@ var intents = []Intent{
 			if strings.ContainsAny(version, " /:@") {
 				return nil, fmt.Errorf("version is an image tag, like %s", db.version)
 			}
+			dir := db.dir
+			if engine == "postgres" && !postgresBefore18(version) {
+				// From 18 on the image keeps its files under a folder per
+				// major version and refuses a volume at the old place.
+				dir = "/var/lib/postgresql"
+			}
 			spec := map[string]any{"image": db.image + ":" + version, "replicas": 1, "strategy": "recreate", "ports": []any{db.port},
-				"volumes": []any{name + "-data:" + db.dir}, "memoryMb": mem}
+				"volumes": []any{name + "-data:" + dir}, "memoryMb": mem}
 			out := []Object{obj("deployment", name, spec), obj("volume", name+"-data", map[string]any{"sizeMb": size})}
 			if db.passwordEnv != "" {
 				spec["env"] = map[string]any{db.passwordEnv: map[string]any{"secret": name, "key": "password"}, db.nameEnv: strings.ReplaceAll(name, "-", "_")}

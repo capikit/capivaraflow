@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/rolelink"
 )
 
 // stubHost answers every request with fixed values and records them.
@@ -93,5 +94,47 @@ func TestWireRefusesWhatIsNotAMessage(t *testing.T) {
 	go func() { b.Write([]byte("not json\n")); b.Close() }()
 	if _, err := newWire(a).Read(); err == nil {
 		t.Fatal("a broken line was read as a message")
+	}
+}
+
+// An answer too large for the link is told to the assistant process as an
+// error of that request, and the link goes on.
+func TestSendReplyTooLarge(t *testing.T) {
+	a, b := net.Pipe()
+	wa, wb := rolelink.NewWire(a), rolelink.NewWire(b)
+	defer wa.Close()
+	defer wb.Close()
+	got := make(chan frame, 2)
+	go func() {
+		for {
+			f, err := wb.Read()
+			if err != nil {
+				return
+			}
+			got <- f
+		}
+	}()
+	sendReply(wa, frame{Op: "reply", Turn: "t", ID: 3, Body: body(strings.Repeat("a", rolelink.MaxFrame))})
+	if f := <-got; f.ID != 3 || f.Turn != "t" || !strings.Contains(f.Err, "too large") || f.Body != nil {
+		t.Fatalf("the reply: %+v", f)
+	}
+	sendReply(wa, frame{Op: "reply", ID: 4, Body: body("ok")})
+	if f := <-got; f.ID != 4 || f.Err != "" {
+		t.Fatalf("the next reply: %+v", f)
+	}
+}
+
+// An error with a known reason reads the same whether the turn ran in the
+// server or in the assistant process, and keeps its reason.
+func TestWireDoneError(t *testing.T) {
+	err := wireDone{Error: "the key was refused", Problem: llm.ProblemAuth}.err()
+	if err.Error() != "the key was refused" || llm.Problem(err) != llm.ProblemAuth {
+		t.Fatalf("%q %q", err, llm.Problem(err))
+	}
+	if e := (&llm.CLIError{Provider: "codex", Msg: "x"}).Error(); e != "codex: x" {
+		t.Fatal(e)
+	}
+	if !errors.Is(wireDone{Canceled: true}.err(), context.Canceled) || (wireDone{}).err() != nil || (wireDone{Error: "plain"}).err().Error() != "plain" {
+		t.Fatal("the other endings")
 	}
 }

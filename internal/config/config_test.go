@@ -109,3 +109,40 @@ func TestEveryKeyHasASection(t *testing.T) {
 		}
 	}
 }
+
+// The default memory limit is checked by "config validate" the way the
+// server reads it at start, so a typo is found before the restart.
+func TestValidateDefaultMemory(t *testing.T) {
+	for _, ok := range []string{"auto", "off", "none", "2048", "0", "AUTO"} {
+		if probs := Validate([]byte("containers:\n  default_memory_mb: " + ok + "\n")); len(probs) != 0 {
+			t.Errorf("%q: %+v", ok, probs)
+		}
+	}
+	for _, bad := range []string{"lots", "-5", "1.5", "2GB"} {
+		probs := Validate([]byte("containers:\n  default_memory_mb: " + bad + "\n"))
+		if len(probs) != 1 || probs[0].Warning || !strings.Contains(probs[0].Message, "megabytes") {
+			t.Errorf("%q: %+v", bad, probs)
+		}
+	}
+}
+
+// The providers' own variables still set the keys, and are known as
+// secrets of the environment.
+func TestProviderEnv(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "from-plain")
+	t.Setenv("CAPIVARAFLOW_LLM_NVIDIA_API_KEY", "from-prefixed")
+	t.Setenv("OLLAMA_BASE_URL", "http://ollama.example:11434")
+	v := New()
+	if v.GetString("llm.anthropic_api_key") != "from-plain" || v.GetString("llm.nvidia_api_key") != "from-prefixed" ||
+		v.GetString("llm.ollama_base_url") != "http://ollama.example:11434" {
+		t.Fatalf("keys: %q %q %q", v.GetString("llm.anthropic_api_key"), v.GetString("llm.nvidia_api_key"), v.GetString("llm.ollama_base_url"))
+	}
+	for _, n := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "NVIDIA_API_KEY", "OPENAI_BASE_URL", "OLLAMA_BASE_URL"} {
+		if !IsEnvSecret(n) {
+			t.Errorf("%s is not taken for a secret", n)
+		}
+	}
+	if IsEnvSecret("PATH") || IsEnvSecret("HOME") {
+		t.Fatal("an ordinary variable was taken for a secret")
+	}
+}

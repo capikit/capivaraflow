@@ -3,6 +3,7 @@ package engine
 import (
 	"capivaraflow/internal/crypto"
 	"capivaraflow/internal/nodes"
+	"time"
 )
 
 // SetMaxStepFrame changes the size above which a step stays in the server;
@@ -18,3 +19,11 @@ func RegisterForTest(e *Engine, n ...nodes.Node) { e.reg.Register(n...) }
 
 // VaultForTest is the vault the engine opens connections with.
 func VaultForTest(e *Engine) *crypto.Vault { return e.vault }
+
+// SetWorkerBackWaitForTest shortens the wait for a worker process to come
+// back; the returned function puts it back.
+func SetWorkerBackWaitForTest(d time.Duration) func() {
+	old := workerBackWait
+	workerBackWait = d
+	return func() { workerBackWait = old }
+}

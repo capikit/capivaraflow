@@ -191,3 +191,16 @@ test('editing keeps a change made elsewhere meanwhile', async ({ page }) => {
 	expect(got.data).toEqual({ A: '9', B: '2' });
 	await page.request.delete(`${base}/${name}`, { headers: H });
 });
+
+// A new addresses list starts empty: an example address left in the form
+// would be let in by the firewall that uses the list.
+test('a new addresses list has no address filled in', async ({ page }) => {
+	await page.goto('/infra/addresses');
+	await page.getByRole('button', { name: 'New addresses list' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByLabel('Name', { exact: true })).toBeVisible();
+	await expect(dialog.getByLabel('Addresses and ranges 1')).toHaveCount(0);
+	await dialog.getByRole('tab', { name: 'YAML' }).click();
+	await expect(dialog.locator('.cm-content')).not.toContainText('203.0.113.7');
+	await noSidewaysScroll(page);
+});

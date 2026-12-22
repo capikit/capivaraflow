@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -135,8 +136,12 @@ func (k *Keeper) Set(lists []List) {
 		if e == nil || e.key != declared(l) {
 			was := e
 			e = &listEntry{list: l, key: declared(l)}
-			if was != nil && l.dynamic() {
+			if was != nil && l.dynamic() && sameSources(was.list, l) {
 				e.fetched, e.state = was.fetched, was.state
+			} else if was != nil && l.dynamic() {
+				// Its sources changed: what the old ones gave is not kept (a
+				// source taken out would stay let in while another fails).
+				e.state.Refreshed = time.Time{}
 			} else if l.dynamic() {
 				e.fetched, e.state.Refreshed = k.load(id)
 			}
@@ -213,11 +218,21 @@ func (k *Keeper) Run(ctx context.Context) {
 // Refresh reads the lists that are due (all of them with force) and
 // reports whether any changed.
 func (k *Keeper) Refresh(ctx context.Context, force bool) bool {
+	return k.refresh(ctx, func(e *listEntry, now time.Time) bool { return force || !now.Before(e.next) })
+}
+
+// RefreshOne reads one list now, whatever its schedule.
+func (k *Keeper) RefreshOne(ctx context.Context, workspace, name string) bool {
+	id := key(workspace, name)
+	return k.refresh(ctx, func(e *listEntry, _ time.Time) bool { return key(e.list.Workspace, e.list.Name) == id })
+}
+
+func (k *Keeper) refresh(ctx context.Context, pick func(*listEntry, time.Time) bool) bool {
 	now := time.Now()
 	k.mu.Lock()
 	var due []*listEntry
 	for _, e := range k.lists {
-		if e.list.dynamic() && (force || !now.Before(e.next)) {
+		if e.list.dynamic() && pick(e, now) {
 			due = append(due, e)
 		}
 	}
@@ -238,7 +253,11 @@ func (k *Keeper) Refresh(ctx context.Context, force bool) bool {
 				changed = true
 			}
 			e.fetched, e.state.Problem, e.state.Refreshed = set, "", time.Now().UTC()
-			k.save(key(e.list.Workspace, e.list.Name), set, e.state.Refreshed)
+			// Only a list still declared as it was read is kept on disk: one
+			// deleted or changed meanwhile must not leave its file behind.
+			if id := key(e.list.Workspace, e.list.Name); k.lists[id] == e {
+				k.save(id, set, e.state.Refreshed)
+			}
 		}
 		e.state.Count = len(k.setOf(e))
 		k.mu.Unlock()
@@ -247,6 +266,11 @@ func (k *Keeper) Refresh(ctx context.Context, force bool) bool {
 		k.Changed()
 	}
 	return changed
+}
+
+// sameSources: the two read the same host names and published lists.
+func sameSources(a, b List) bool {
+	return slices.Equal(a.Hosts, b.Hosts) && slices.Equal(a.URLs, b.URLs)
 }
 
 func same(a, b Set) bool {

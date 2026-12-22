@@ -3,10 +3,10 @@ package infra
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/orchestrator"
 )
 
 // tcpPortFree checks the server port a tcp route takes: within the ports
@@ -37,7 +37,7 @@ func (m *Manager) checkTCP(ctx context.Context, rt domain.Route) (Check, error) 
 	if m.Orch == nil {
 		return c, ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, orchestrator.WakeTimeout) // a sleeping one wakes first
 	defer cancel()
 	conn, err := m.DialService(ctx, rt.WorkspaceID, rt.Service, rt.Port)
 	if err != nil {

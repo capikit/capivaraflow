@@ -131,8 +131,8 @@ func (m *Manager) DialService(ctx context.Context, ws, name string, port int) (n
 	for _, s := range list {
 		st := m.Orch.Status(s)
 		r := st.Ready
-		if st.Asleep {
-			r = 1 // a sleeping one takes its share: the connection wakes it
+		if r == 0 && (st.Asleep || st.Waking) {
+			r = 1 // a sleeping one takes its share: the connection wakes it, and waits while it wakes
 		}
 		if r > 0 {
 			cands = append(cands, cand{s.Name, r})
@@ -226,9 +226,13 @@ func (k serviceKind) get(ctx context.Context, ws, name string) (resource.Object,
 // labelServiceStatus: ready when some pod it reaches is ready.
 func (m *Manager) labelServiceStatus(ctx context.Context, ws, name string, spec resource.ServiceSpec) *resource.Status {
 	list, _ := m.matching(ctx, ws, spec.Match)
-	ready, by := 0, []string{}
+	ready, asleep, by := 0, 0, []string{}
 	for _, s := range list {
-		ready += m.Orch.Status(s).Ready
+		os := m.Orch.Status(s)
+		ready += os.Ready
+		if os.Asleep {
+			asleep++
+		}
 		by = append(by, workloadKind(s)+"/"+s.Name)
 	}
 	ports := make([]string, 0, len(spec.Ports))
@@ -242,6 +246,9 @@ func (m *Manager) labelServiceStatus(ctx context.Context, ws, name string, spec 
 	case len(list) == 0:
 		st.State, st.Reason = resource.StateProgressing, "NothingMatches"
 		st.Message = "no deployment or pod has the labels " + labelText(spec.Match)
+	case ready == 0 && asleep > 0:
+		st.State, st.Reason = resource.StateIdle, "Asleep"
+		st.Summary = strings.Join(ports, ", ") + " (asleep: a connection wakes it)"
 	case ready == 0:
 		st.State, st.Reason = resource.StateProgressing, "NoReadyPods"
 		st.Message = "no pod of " + strings.Join(by, ", ") + " is ready to answer"

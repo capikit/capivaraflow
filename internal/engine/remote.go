@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
@@ -182,6 +183,11 @@ func (s *Workers) attach(c net.Conn) {
 		st := s.steps[f.Turn]
 		s.mu.Unlock()
 		if st == nil {
+			// A step that ended here (stopped, timed out) while the worker
+			// still asks about it: answered, so the worker does not wait.
+			if f.Op == "credential" {
+				w.Send(rolelink.Frame{Op: "reply", Turn: f.Turn, ID: f.ID, Err: "the step has ended"})
+			}
 			continue
 		}
 		switch f.Op {
@@ -229,9 +235,11 @@ func (s *Workers) run(nc *nodeContext) (out nodes.Result, started bool, err erro
 	}
 	ex := *nc.ex
 	ex.Graph = domain.Graph{} // the step is enough; the whole workflow stays here
-	req := rolelink.Body(wireStep{Execution: ex, Node: nc.node, In: nc.in, Outputs: nc.outputs,
+	// What cannot be copied (too large, or a value JSON has no form for)
+	// runs in the server, where nothing is copied.
+	req, err := rolelink.Encode(wireStep{Execution: ex, Node: nc.node, In: nc.in, Outputs: nc.outputs,
 		Links: nc.Links(), EnvVars: nc.eng.opts.EnvVars})
-	if len(req) > maxStepFrame {
+	if err != nil || len(req) > maxStepFrame {
 		return nil, false, nil
 	}
 	id := fmt.Sprintf("%s/%s/%d", nc.ex.ID, nc.node.ID, s.seq.Add(1))
@@ -277,7 +285,7 @@ func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *scri
 	replies := map[uint64]chan rolelink.Frame{}
 	stops := map[string]context.CancelFunc{}
 	var seq atomic.Uint64
-	ask := func(turn, op string, out any) error {
+	ask := func(stepCtx context.Context, turn, op string, out any) error {
 		id := seq.Add(1)
 		ch := make(chan rolelink.Frame, 1)
 		mu.Lock()
@@ -293,6 +301,8 @@ func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *scri
 				return errors.New(f.Err)
 			}
 			return json.Unmarshal(f.Body, out)
+		case <-stepCtx.Done():
+			return stepCtx.Err() // the step was stopped: nobody will answer
 		case <-w.Gone:
 			return errors.New("the server went away")
 		}
@@ -340,16 +350,56 @@ func RunWorker(ctx context.Context, conn net.Conn, reg *nodes.Registry, js *scri
 				}()
 				d := runStep(stepCtx, reg, js, log, step, func() (string, map[string]any, error) {
 					var c wireCredential
-					err := ask(turn, "credential", &c)
+					err := ask(stepCtx, turn, "credential", &c)
 					return c.Type, c.Data, err
 				})
-				if err := w.Send(rolelink.Frame{Op: "done", Turn: turn, Body: rolelink.Body(d)}); err != nil {
+				if err := w.Send(rolelink.Frame{Op: "done", Turn: turn, Body: doneBody(d)}); err != nil {
 					log.Warn("the step's result did not reach the server", "error", err)
 				}
 			}(f.Turn)
 		}
 	}
 }
+
+// doneBody encodes a step's result. One that cannot be sent (larger than
+// the link carries, or holding a value JSON has no form for) becomes that
+// step's error: the link, and the other steps on it, go on.
+func doneBody(d wireStepDone) json.RawMessage {
+	b, err := rolelink.Encode(d)
+	switch {
+	case errors.Is(err, rolelink.ErrTooLarge):
+		d = wireStepDone{Logs: d.Logs, Error: fmt.Sprintf("the step's output is too large for the worker process (the limit is %d MB): make it smaller, or split the items", rolelink.MaxFrame>>20)}
+	case err != nil:
+		d = wireStepDone{Logs: d.Logs, Error: "the step's output cannot be passed on: " + err.Error()}
+	default:
+		return b
+	}
+	if b, err = rolelink.Encode(d); err != nil { // the logs themselves
+		b = rolelink.Body(wireStepDone{Error: d.Error})
+	}
+	return b
+}
+
+// back waits for a worker process to be connected again, up to d.
+func (s *Workers) back(ctx context.Context, d time.Duration) bool {
+	for until := time.Now().Add(d); ; {
+		s.mu.Lock()
+		ok := s.link != nil
+		s.mu.Unlock()
+		if ok || !time.Now().Before(until) {
+			return ok
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// workerBackWait is how long a step waits for the worker process to come
+// back after it went away under that same step.
+var workerBackWait = time.Minute
 
 // runStep executes one step in the worker process.
 func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *slog.Logger, step wireStep,

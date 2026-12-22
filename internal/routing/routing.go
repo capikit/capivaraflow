@@ -199,7 +199,9 @@ func (r *Router) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		r.logged(rt, w, req, func(w http.ResponseWriter, req *http.Request) {
-			if r.refused(rt, req.RemoteAddr, domain.Peer(req.Context())) {
+			// A check capivaraflow sends itself is nobody's visit: it has no
+			// address of its own, so no firewall is asked (or counts it).
+			if !quiet(req) && r.refused(rt, req.RemoteAddr, domain.Peer(req.Context())) {
 				// Said plainly and with nothing of the application behind.
 				http.Error(w, "Forbidden", http.StatusForbidden)
 				return
