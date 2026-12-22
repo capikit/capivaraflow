@@ -115,7 +115,7 @@ jobs:
       - name: Test (with coverage)
         if: env.FULL == 'true'
         run: go test -coverpkg=./... -coverprofile=cover.out ./...
-      # The rule in AGENTS.md: a change covers at least 80% of the statements it
+      # The rule in AGENTS.md: a change covers at least 85% of the statements it
       # adds or edits, and the total never falls below .coverage-baseline.
       - name: Check coverage
         if: env.FULL == 'true'

@@ -160,7 +160,7 @@ its rules and of its main path, so a later change cannot bring a solved problem 
 **Coverage.** CI runs `go test -coverpkg=./... -coverprofile=cover.out ./...`, so code
 counts as covered when any package's tests run it, then `scripts/covercheck`:
 
-- at least **80%** of the statements the pull request adds or edits (non-test Go files,
+- at least **85%** of the statements the pull request adds or edits (non-test Go files,
   compared with the base branch) must be run by a test; the failure lists the lines that
   no test runs;
 - the total must not fall below `.coverage-baseline`. When it goes up by half a point or
@@ -179,7 +179,9 @@ administrator whose password is made at each run) on port 7891 (`E2E_PORT`).
 session; the other tests reuse it (the server allows only a few sign-ins a minute per
 account). Helpers are in `e2e/fixtures.ts` (`createWorkflow`, `theme`,
 `noSidewaysScroll`). Tests run on the `desktop` and the `phone` project; a test for one
-layout skips the other with `test.skip(({ isMobile }) => ...)`. A failure in CI keeps
+layout skips the other with `test.skip(({ isMobile }) => ...)`. Two spec files run at a
+time on the same server (the tests of one file stay in order), so a spec makes what it
+needs under its own names and never counts on what another left. A failure in CI keeps
 the Playwright report as a build artifact for a week.
 
 Testing conventions:
@@ -501,8 +503,9 @@ GitHub Actions:
 - `main` is protected on GitHub (a ruleset): changes only through pull requests, whose
   `test`, `web`, `e2e` (CI) and `leaks` (Security) checks must pass; no force pushes, no
   deleting it. A pull request runs only the jobs its files need (the `changes` job sorts
-  them), and a job skipped that way counts as passed: only documentation, `LICENSE` or
-  `VERSION` (a release) skips them all; only `internal/ui/web` runs `web` and `e2e`;
+  them), and a job skipped that way counts as passed: only `LICENSE` or
+  `VERSION` (a release) skips them all; only documentation runs `test` with just the
+  test that reads the docs (the commands a page mentions must exist); only `internal/ui/web` runs `web` and `e2e`;
   anything else runs `test` and `e2e`, plus `web` when the interface changed. `leaks`
   always runs.
 - `.github/workflows/release.yml` runs on every push to `main` and reads the `VERSION`
