@@ -144,8 +144,13 @@ func TestRolloutCrashLoop(t *testing.T) {
 	if s := o.Status(cur); s.Ready != 0 || len(s.Replicas) != 2 {
 		t.Fatalf("status: %+v", s)
 	}
+	// The row is written right after the state is known: wait for it.
+	waitLong(t, "revision 2 to be recorded as failed", func() bool {
+		r, _ := st.ServiceRevision(ctx, cur.ID, 2)
+		return r.State == domain.RolloutFailed
+	})
 	r, _ := st.ServiceRevision(ctx, cur.ID, 2)
-	if r.State != domain.RolloutFailed || r.Source != domain.RevisionAPI {
+	if r.Source != domain.RevisionAPI {
 		t.Fatalf("revision 2: %+v", r)
 	}
 	time.Sleep(time.Second)
