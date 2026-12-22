@@ -579,148 +579,7 @@ func (r *run) loop() error {
 	if ext, ok := provider.(llm.ExternalAgent); ok {
 		return r.external(ext, info, model)
 	}
-	tools := r.tools()
-	system, maxIts := r.system(), r.a.maxIts
-	if r.sub != nil {
-		system, maxIts = r.sub.role.system(), 25
-	}
-	maxOut := 64000
-	window := r.compactFor(provider, model)
-	if window > 0 {
-		tools, system = compactToolList(tools), compactPrompt
-		maxOut = min(2048, window/4)
-	}
-	ctxWindow := r.contextWindow(provider, info.Kind, model)
-	overflowed := false
-	empty := 0
-	// The same call with the same result, counted in this message: a model
-	// that repeats one is told so instead of going round to the step limit.
-	repeats := map[string]int{}
-	var mu sync.Mutex
-	for it := 0; it < maxIts; it++ {
-		// Summarise older turns when the conversation nears the window.
-		if r.sub == nil {
-			if err := r.autoCompact(provider, info, model, ctxWindow, len(system)+toolsSize(tools)); err != nil {
-				return err
-			}
-		}
-		hist, err := r.history()
-		if err != nil {
-			return err
-		}
-		if window > 0 {
-			// Prompt and tools take about a third of a small window; the
-			// answer gets maxOut; the rest (≈3.5 characters a token) is history.
-			hist = fitHistory(hist, max(2000, (window-maxOut)*3/5*7/2-len(system)))
-		}
-		// Models send a few characters at a time; batch them so the event bus,
-		// which drops events for slow listeners, never loses text.
-		text, thinking := newCoalescer(r, "agent.delta"), newCoalescer(r, "agent.thinking")
-		req := llm.Request{Model: model, System: system, Messages: hist, Tools: tools,
-			MaxTokens: maxOut, Effort: r.effort(), Reasoning: r.opts.Effort}
-		resp, err := r.stream(provider, req, func(ev llm.Event) {
-			switch ev.Type {
-			case "text_delta":
-				thinking.flush()
-				text.add(ev.Text)
-			case "thinking_delta":
-				thinking.add(ev.Text)
-			case "tool_start":
-				thinking.flush()
-				text.flush()
-				r.emit("agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
-			}
-		})
-		thinking.flush()
-		text.flush()
-		// Longer than the model takes (our estimate was off, or the server's
-		// window is smaller than it said): summarise everything once and
-		// send again.
-		if err != nil && llm.ContextOverflow(err) && !overflowed && r.sub == nil {
-			overflowed = true
-			r.emit("agent.retry", map[string]any{"reason": "context", "attempt": 1, "max": 1, "seconds": 0})
-			msgs, merr := r.a.store.Messages(r.ctx, r.conv.ID)
-			if merr != nil {
-				return merr
-			}
-			if cerr := r.compact(provider, info, model, ctxWindow, buildHistory(msgs), true, true, ""); cerr != nil {
-				return fmt.Errorf("%w (and summarising the conversation failed: %v)", err, cerr)
-			}
-			it--
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		// Some models now and then answer with nothing (no text, no tool
-		// call): the turn would end in silence with the work half done.
-		// Ask again; if it stays empty, say so.
-		if emptyAnswer(resp) {
-			if empty++; empty > 2 {
-				return errors.New("the model answered with nothing, three times in a row; send the message again or choose another model")
-			}
-			r.emit("agent.retry", map[string]any{"reason": "empty", "attempt": empty, "max": 2, "seconds": 0})
-			it--
-			continue
-		}
-		if err := r.save("assistant", resp.Message.Parts, info.Kind, model, resp.Usage); err != nil {
-			return err
-		}
-		var calls []llm.Part
-		for _, p := range resp.Message.Parts {
-			if p.Type == "tool_call" {
-				calls = append(calls, p)
-			}
-		}
-		if len(calls) == 0 || resp.StopReason == "refusal" {
-			return nil
-		}
-		results := make([]llm.Part, len(calls))
-		var wg sync.WaitGroup
-		exec := func(i int, c llm.Part) {
-			var out string
-			var isErr bool
-			if resp.StopReason == "max_tokens" {
-				out, isErr = "Your response was cut off before this tool call was complete. Send it again, smaller.", true
-			} else {
-				r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
-				out, isErr = r.call(c)
-				mu.Lock()
-				out = repeated(repeats, c, out)
-				mu.Unlock()
-				status := "done"
-				if isErr {
-					status = "error"
-				}
-				r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
-			}
-			results[i] = llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr, Meta: r.takeSubMeta(c.ID)}
-		}
-		// Delegated tasks run in parallel; everything else in order.
-		for i, c := range calls {
-			if c.Name == "delegate_task" && resp.StopReason != "max_tokens" {
-				wg.Add(1)
-				go func() { defer wg.Done(); exec(i, c) }()
-			}
-		}
-		for i, c := range calls {
-			if r.ctx.Err() != nil {
-				break
-			}
-			if c.Name != "delegate_task" || resp.StopReason == "max_tokens" {
-				exec(i, c)
-			}
-		}
-		wg.Wait()
-		if r.ctx.Err() != nil {
-			return r.ctx.Err()
-		}
-		if err := r.save("user", results, "", "", llm.Usage{}); err != nil {
-			return err
-		}
-	}
-	r.wrapUp(provider, model, system, tools, maxOut)
-	return errors.New("the agent reached its step limit for this message; send another message to continue")
+	return runTurn(&local{r: r, provider: provider, info: info, model: model})
 }
 
 // repeated notes on a tool result that the same call already gave it in this
@@ -732,40 +591,6 @@ func repeated(seen map[string]int, c llm.Part, out string) string {
 		return out + fmt.Sprintf("\n\n(Note: you have now made exactly this call and got exactly this result %d times in this message. Doing it again changes nothing: try something else, or stop and tell the user what blocks you.)", n)
 	}
 	return out
-}
-
-// wrapUp leaves the person a message when the step limit ends a turn: what
-// was done, what works, what is left. Without it the turn ends on a tool
-// result and the conversation looks abandoned (the error itself is kept
-// with the turn, not in the conversation).
-func (r *run) wrapUp(provider llm.Provider, model, system string, tools []llm.Tool, maxOut int) {
-	if r.sub != nil || r.ctx.Err() != nil {
-		return
-	}
-	note := "You reached the step limit for this message: no more tool calls. Write the user a short summary in their language: what you built or changed, what works, what failed and why, and what is left (what they can do, or what to ask you next)."
-	text := ""
-	if hist, err := r.history(); err == nil {
-		// The last turn holds the tool results: the note goes with them
-		// (some providers refuse two user turns in a row).
-		ask := llm.Part{Type: "text", Text: note, Hidden: true}
-		if n := len(hist); n > 0 && hist[n-1].Role == "user" {
-			hist[n-1].Parts = append(append([]llm.Part{}, hist[n-1].Parts...), ask)
-		} else {
-			hist = append(hist, llm.Message{Role: "user", Parts: []llm.Part{ask}})
-		}
-		req := llm.Request{Model: model, System: system, Messages: hist, Tools: tools, MaxTokens: min(maxOut, 4000), Effort: r.effort(), Reasoning: r.opts.Effort}
-		if resp, err := r.stream(provider, req, func(llm.Event) {}); err == nil {
-			for _, p := range resp.Message.Parts {
-				if p.Type == "text" {
-					text += p.Text
-				}
-			}
-		}
-	}
-	if strings.TrimSpace(text) == "" {
-		text = "I stopped here: I reached the step limit for one message before finishing. What I built so far stays as it is. Send another message to go on, or tell me what to change."
-	}
-	r.save("assistant", []llm.Part{{Type: "text", Text: strings.TrimSpace(text)}}, "", model, llm.Usage{})
 }
 
 // call validates a tool call's input and dispatches it.
@@ -862,7 +687,7 @@ func riskOf(reg *nodes.Registry, g domain.Graph) (nodes.Risk, []string) {
 
 // coalescer batches streamed text into one event every deltaEvery.
 type coalescer struct {
-	r     *run
+	emit  func(string, map[string]any)
 	event string
 	buf   strings.Builder
 	last  time.Time
@@ -870,8 +695,8 @@ type coalescer struct {
 
 const deltaEvery = 40 * time.Millisecond
 
-func newCoalescer(r *run, event string) *coalescer {
-	return &coalescer{r: r, event: event, last: time.Now()}
+func newCoalescer(emit func(string, map[string]any), event string) *coalescer {
+	return &coalescer{emit: emit, event: event, last: time.Now()}
 }
 
 func (c *coalescer) add(s string) {
@@ -885,7 +710,7 @@ func (c *coalescer) flush() {
 	if c.buf.Len() == 0 {
 		return
 	}
-	c.r.emit(c.event, map[string]any{"text": c.buf.String()})
+	c.emit(c.event, map[string]any{"text": c.buf.String()})
 	c.buf.Reset()
 	c.last = time.Now()
 }

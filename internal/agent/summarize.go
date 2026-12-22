@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
@@ -403,23 +402,10 @@ func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Wo
 // retries is how many times a model call is sent at most.
 const retries = 5
 
-// stream calls the model, trying again with growing waits when the
-// provider is rate limited, overloaded or briefly unreachable, and tells
-// the user about each wait (agent.retry). A call that already produced
-// output is never repeated.
+// stream calls the model for work the server does itself (summaries),
+// with the same waits and retries as a turn.
 func (r *run) stream(p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
-	return llm.Retry(r.ctx, retries, func() (*llm.Response, bool, error) {
-		started := false
-		resp, err := llm.StreamModels(r.ctx, p, req, func(ev llm.Event) {
-			started = true
-			onEvent(ev)
-		})
-		return resp, started, err
-	}, func(n int, wait time.Duration, err error) {
-		r.a.log.Warn("model call failed; trying again", "conversation", r.conv.ID, "attempt", n, "wait", wait, "error", err)
-		r.emit("agent.retry", map[string]any{"reason": retryReason(err), "attempt": n, "max": retries - 1,
-			"seconds": int(wait.Round(time.Second) / time.Second)})
-	})
+	return streamRetrying(&local{r: r}, p, req, onEvent)
 }
 
 // retryReason names why a call is sent again, for the user.
