@@ -110,7 +110,7 @@ func TestTableRules(t *testing.T) {
 
 func TestParseList(t *testing.T) {
 	set, err := ParseList("# ranges\n192.0.2.0/24\n\n 2001:db8::/32  # v6\n203.0.113.7\n")
-	if err != nil || len(set) != 3 || !set.Has(netip.MustParseAddr("192.0.2.200")) || set.Has(netip.MustParseAddr("192.0.3.1")) {
+	if err != nil || len(set) != 3 || !set.Has(netip.MustParseAddr("192.0.2.200")) || set.Has(netip.MustParseAddr("198.51.100.1")) {
 		t.Fatalf("%v %v", set, err)
 	}
 	for _, bad := range []string{"", "# nothing\n", "<html>not a list</html>", "192.0.2.0/24\nnope\n"} {
