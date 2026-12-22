@@ -1,0 +1,303 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"capivaraflow/internal/llm"
+)
+
+// host is everything one turn's model loop needs from the server. The loop
+// (runTurn) talks to the model and decides what to do next; the server
+// keeps the conversation, runs the tools and tells the people watching.
+// Nothing else crosses between them, so the loop can run in the server's
+// process (local) or in a process of its own (the assistant role).
+type host interface {
+	// Ctx ends when the turn is stopped.
+	Ctx() context.Context
+	// Plan says which model answers this turn and what it is told.
+	Plan() (plan, error)
+	// History is the conversation as the model sees it now.
+	History() ([]llm.Message, error)
+	// Compact summarises older messages when the conversation nears the
+	// model's window (fixed: the size of the prompt and tools), or at once
+	// when force is set (the model refused the conversation as too long).
+	Compact(fixed int, force bool) error
+	// Save adds a message to the conversation.
+	Save(role string, parts []llm.Part, kind, model string, u llm.Usage) error
+	// Emit tells the people watching what is happening.
+	Emit(event string, payload map[string]any)
+	// Call runs a tool and returns its result; cutOff marks a call the
+	// model's answer was cut before completing.
+	Call(c llm.Part, cutOff bool) llm.Part
+	// Warn logs something that went wrong without ending the turn.
+	Warn(msg string, args ...any)
+}
+
+// plan is what a turn runs with.
+type plan struct {
+	Provider llm.Provider
+	Kind     string // the provider's kind, kept with each answer
+	Model    string
+	System   string
+	Tools    []llm.Tool
+	MaxIts   int
+	MaxOut   int
+	// Small is the window of a small local model (0 otherwise): its history
+	// is cut to fit.
+	Small int
+	// Effort is what the model is asked for; Reasoning what the person chose.
+	Effort, Reasoning string
+	// Sub marks a subagent's turn: no summaries, no closing message.
+	Sub bool
+}
+
+// local is the host of a turn that runs in the server's own process.
+type local struct {
+	r        *run
+	provider llm.Provider
+	info     llm.Info
+	model    string
+	window   int // the model's context window
+}
+
+func (l *local) Ctx() context.Context { return l.r.ctx }
+
+func (l *local) Plan() (plan, error) {
+	r := l.r
+	p := plan{Provider: l.provider, Kind: l.info.Kind, Model: l.model, System: r.system(), Tools: r.tools(),
+		MaxIts: r.a.maxIts, MaxOut: 64000, Effort: r.effort(), Reasoning: r.opts.Effort, Sub: r.sub != nil}
+	if r.sub != nil {
+		p.System, p.MaxIts = r.sub.role.system(), 25
+	}
+	if p.Small = r.compactFor(l.provider, l.model); p.Small > 0 {
+		p.Tools, p.System = compactToolList(p.Tools), compactPrompt
+		p.MaxOut = min(2048, p.Small/4)
+	}
+	l.window = r.contextWindow(l.provider, l.info.Kind, l.model)
+	return p, nil
+}
+
+func (l *local) History() ([]llm.Message, error) { return l.r.history() }
+
+func (l *local) Compact(fixed int, force bool) error {
+	r := l.r
+	if !force {
+		return r.autoCompact(l.provider, l.info, l.model, l.window, fixed)
+	}
+	msgs, err := r.a.store.Messages(r.ctx, r.conv.ID)
+	if err != nil {
+		return err
+	}
+	return r.compact(l.provider, l.info, l.model, l.window, buildHistory(msgs), true, true, "")
+}
+
+func (l *local) Save(role string, parts []llm.Part, kind, model string, u llm.Usage) error {
+	return l.r.save(role, parts, kind, model, u)
+}
+
+func (l *local) Emit(event string, payload map[string]any) { l.r.emit(event, payload) }
+
+func (l *local) Call(c llm.Part, cutOff bool) llm.Part {
+	r := l.r
+	if cutOff {
+		return llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, IsError: true,
+			Content: "Your response was cut off before this tool call was complete. Send it again, smaller."}
+	}
+	r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": "running"})
+	out, isErr := r.call(c)
+	status := "done"
+	if isErr {
+		status = "error"
+	}
+	r.emit("agent.tool", map[string]any{"id": c.ID, "name": c.Name, "status": status})
+	return llm.Part{Type: "tool_result", ID: c.ID, Name: c.Name, Content: out, IsError: isErr, Meta: r.takeSubMeta(c.ID)}
+}
+
+func (l *local) Warn(msg string, args ...any) {
+	l.r.a.log.Warn(msg, append([]any{"conversation", l.r.conv.ID}, args...)...)
+}
+
+// runTurn is the model loop of one turn: ask the model, run the tools it
+// calls, give it the results, until it answers without calling any.
+func runTurn(h host) error {
+	p, err := h.Plan()
+	if err != nil {
+		return err
+	}
+	ctx := h.Ctx()
+	overflowed := false
+	empty := 0
+	// The same call with the same result, counted in this message: a model
+	// that repeats one is told so instead of going round to the step limit.
+	repeats := map[string]int{}
+	var mu sync.Mutex
+	for it := 0; it < p.MaxIts; it++ {
+		// Summarise older turns when the conversation nears the window.
+		if !p.Sub {
+			if err := h.Compact(len(p.System)+toolsSize(p.Tools), false); err != nil {
+				return err
+			}
+		}
+		hist, err := h.History()
+		if err != nil {
+			return err
+		}
+		if p.Small > 0 {
+			// Prompt and tools take about a third of a small window; the
+			// answer gets MaxOut; the rest (≈3.5 characters a token) is history.
+			hist = fitHistory(hist, max(2000, (p.Small-p.MaxOut)*3/5*7/2-len(p.System)))
+		}
+		// Models send a few characters at a time; batch them so the event bus,
+		// which drops events for slow listeners, never loses text.
+		text, thinking := newCoalescer(h.Emit, "agent.delta"), newCoalescer(h.Emit, "agent.thinking")
+		req := llm.Request{Model: p.Model, System: p.System, Messages: hist, Tools: p.Tools,
+			MaxTokens: p.MaxOut, Effort: p.Effort, Reasoning: p.Reasoning}
+		resp, err := streamRetrying(h, p.Provider, req, func(ev llm.Event) {
+			switch ev.Type {
+			case "text_delta":
+				thinking.flush()
+				text.add(ev.Text)
+			case "thinking_delta":
+				thinking.add(ev.Text)
+			case "tool_start":
+				thinking.flush()
+				text.flush()
+				h.Emit("agent.tool", map[string]any{"name": ev.Name, "status": "preparing"})
+			}
+		})
+		thinking.flush()
+		text.flush()
+		// Longer than the model takes (our estimate was off, or the server's
+		// window is smaller than it said): summarise everything once and
+		// send again.
+		if err != nil && llm.ContextOverflow(err) && !overflowed && !p.Sub {
+			overflowed = true
+			h.Emit("agent.retry", map[string]any{"reason": "context", "attempt": 1, "max": 1, "seconds": 0})
+			if cerr := h.Compact(0, true); cerr != nil {
+				return fmt.Errorf("%w (and summarising the conversation failed: %v)", err, cerr)
+			}
+			it--
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		// Some models now and then answer with nothing (no text, no tool
+		// call): the turn would end in silence with the work half done.
+		// Ask again; if it stays empty, say so.
+		if emptyAnswer(resp) {
+			if empty++; empty > 2 {
+				return errors.New("the model answered with nothing, three times in a row; send the message again or choose another model")
+			}
+			h.Emit("agent.retry", map[string]any{"reason": "empty", "attempt": empty, "max": 2, "seconds": 0})
+			it--
+			continue
+		}
+		if err := h.Save("assistant", resp.Message.Parts, p.Kind, p.Model, resp.Usage); err != nil {
+			return err
+		}
+		var calls []llm.Part
+		for _, part := range resp.Message.Parts {
+			if part.Type == "tool_call" {
+				calls = append(calls, part)
+			}
+		}
+		if len(calls) == 0 || resp.StopReason == "refusal" {
+			return nil
+		}
+		cutOff := resp.StopReason == "max_tokens"
+		results := make([]llm.Part, len(calls))
+		var wg sync.WaitGroup
+		exec := func(i int, c llm.Part) {
+			res := h.Call(c, cutOff)
+			if !cutOff {
+				mu.Lock()
+				res.Content = repeated(repeats, c, res.Content)
+				mu.Unlock()
+			}
+			results[i] = res
+		}
+		// Delegated tasks run in parallel; everything else in order.
+		for i, c := range calls {
+			if c.Name == "delegate_task" && !cutOff {
+				wg.Add(1)
+				go func() { defer wg.Done(); exec(i, c) }()
+			}
+		}
+		for i, c := range calls {
+			if ctx.Err() != nil {
+				break
+			}
+			if c.Name != "delegate_task" || cutOff {
+				exec(i, c)
+			}
+		}
+		wg.Wait()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := h.Save("user", results, "", "", llm.Usage{}); err != nil {
+			return err
+		}
+	}
+	wrapUp(h, p)
+	return errors.New("the agent reached its step limit for this message; send another message to continue")
+}
+
+// wrapUp leaves the person a message when the step limit ends a turn: what
+// was done, what works, what is left. Without it the turn ends on a tool
+// result and the conversation looks abandoned (the error itself is kept
+// with the turn, not in the conversation).
+func wrapUp(h host, p plan) {
+	if p.Sub || h.Ctx().Err() != nil {
+		return
+	}
+	note := "You reached the step limit for this message: no more tool calls. Write the user a short summary in their language: what you built or changed, what works, what failed and why, and what is left (what they can do, or what to ask you next)."
+	text := ""
+	if hist, err := h.History(); err == nil {
+		// The last turn holds the tool results: the note goes with them
+		// (some providers refuse two user turns in a row).
+		ask := llm.Part{Type: "text", Text: note, Hidden: true}
+		if n := len(hist); n > 0 && hist[n-1].Role == "user" {
+			hist[n-1].Parts = append(append([]llm.Part{}, hist[n-1].Parts...), ask)
+		} else {
+			hist = append(hist, llm.Message{Role: "user", Parts: []llm.Part{ask}})
+		}
+		req := llm.Request{Model: p.Model, System: p.System, Messages: hist, Tools: p.Tools, MaxTokens: min(p.MaxOut, 4000), Effort: p.Effort, Reasoning: p.Reasoning}
+		if resp, err := streamRetrying(h, p.Provider, req, func(llm.Event) {}); err == nil {
+			for _, part := range resp.Message.Parts {
+				if part.Type == "text" {
+					text += part.Text
+				}
+			}
+		}
+	}
+	if strings.TrimSpace(text) == "" {
+		text = "I stopped here: I reached the step limit for one message before finishing. What I built so far stays as it is. Send another message to go on, or tell me what to change."
+	}
+	h.Save("assistant", []llm.Part{{Type: "text", Text: strings.TrimSpace(text)}}, "", p.Model, llm.Usage{})
+}
+
+// streamRetrying calls the model, trying again with growing waits when the
+// provider is rate limited, overloaded or briefly unreachable, and tells
+// the user about each wait (agent.retry). A call that already produced
+// output is never repeated.
+func streamRetrying(h host, p llm.Provider, req llm.Request, onEvent func(llm.Event)) (*llm.Response, error) {
+	return llm.Retry(h.Ctx(), retries, func() (*llm.Response, bool, error) {
+		started := false
+		resp, err := llm.StreamModels(h.Ctx(), p, req, func(ev llm.Event) {
+			started = true
+			onEvent(ev)
+		})
+		return resp, started, err
+	}, func(n int, wait time.Duration, err error) {
+		h.Warn("model call failed; trying again", "attempt", n, "wait", wait, "error", err)
+		h.Emit("agent.retry", map[string]any{"reason": retryReason(err), "attempt": n, "max": retries - 1,
+			"seconds": int(wait.Round(time.Second) / time.Second)})
+	})
+}

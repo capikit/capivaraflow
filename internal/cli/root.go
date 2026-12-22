@@ -110,7 +110,7 @@ systemd service under /opt/capivaraflow; run starts the server in the foreground
 	restore.Short = "Put a backup back into data_dir (stop the server first)"
 	recover := c.updateCmd()
 	recover.Use = "recover"
-	cmd.AddCommand(run, c.migrateCmd(), c.configCmd(), users, keygenCmd(), c.rotateKeyCmd(), recover, restore)
+	cmd.AddCommand(run, c.migrateCmd(), c.configCmd(), users, keygenCmd(), c.rotateKeyCmd(), recover, restore, roleCmd())
 	for _, sub := range serviceCmd().Commands() {
 		sub.Annotations = map[string]string{noConfig: "1"}
 		cmd.AddCommand(sub)

@@ -122,6 +122,8 @@ type Config struct {
 	// Backups (internal/backup): cron schedule (empty: off), how many to keep,
 	// where they go, and whether named volumes are included.
 	BackupSchedule string
+	// AssistantMode: "together" or "process" (the assistant role apart).
+	AssistantMode string
 	// LegalOperator and LegalContact name who runs the server, in its terms
 	// of use and privacy notice.
 	LegalOperator, LegalContact string
@@ -282,6 +284,7 @@ func Load(v *viper.Viper) *Config {
 		OutboundAllowPrivate: v.GetBool("outbound.allow_private"),
 		OutboundAllow:        list(v.GetStringSlice("outbound.allow")),
 		BackupSchedule:       strings.TrimSpace(v.GetString("backup.schedule")),
+		AssistantMode:        strings.TrimSpace(v.GetString("roles.assistant")),
 		ManifestsDir:         strings.TrimSpace(v.GetString("manifests.dir")),
 		CtlFile:              v.GetBool("ctl_file"),
 		LegalOperator:        strings.TrimSpace(v.GetString("legal.operator")),

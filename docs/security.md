@@ -188,6 +188,22 @@ Authentication is in [`internal/auth`](../internal/auth):
   request included). The check and the insert run in one transaction, so two setups at
   once create one account.
 
+## The assistant process
+
+With `roles.assistant: process` the assistant's model loop runs in a process of its
+own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentremotego-appassistant_rolego)).
+
+- It is reached only through a Unix socket in `data_dir/run`, a folder of mode 0700
+  with the socket at 0600: only the server's own user can connect.
+- The process starts without the server's `CAPIVARAFLOW_*` environment (no master
+  key, no database address) and opens no database. It gets the same outbound rules
+  (`outbound.allow`, `outbound.allow_private`).
+- For each turn it receives the API key of the provider that turn uses, over the
+  socket, to call the model. The key is held in memory for the turn; it is never
+  logged or written.
+- It cannot run a tool or touch a conversation by itself: it asks the server, which
+  applies the same checks (mode, approvals, workspace) as for a turn of its own.
+
 ## Hardening of the HTTP surface
 
 Checked in a review with attacks against a lab server (2026-12); each point has a test.

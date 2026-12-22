@@ -303,6 +303,11 @@ func (a *App) Run(sig context.Context) error {
 	a.Routes.AppPage = spa.ServeApp
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
+	if a.Cfg.AssistantMode == "process" {
+		if err := a.startAssistantRole(engCtx); err != nil {
+			a.Log.Warn("the assistant process could not be started; the assistant runs in the server", "error", err)
+		}
+	}
 	// Turns a previous process left running are closed, with the reason
 	// (here and not in New: only the process that serves may say so).
 	if n, err := a.Store.InterruptAgentTurns(ctx); err != nil {
