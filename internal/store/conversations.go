@@ -15,7 +15,7 @@ func (s *Store) ConversationForWorkflow(ctx context.Context, wf domain.Workflow,
 	var r conversationRow
 	// A room task's conversation is about the workflow too, but it is the
 	// room's: the editor keeps showing the workflow's own conversation.
-	err := s.db.NewSelect().Model(&r).Where("workflow_id = ?", wf.ID).
+	err := s.rd.NewSelect().Model(&r).Where("workflow_id = ?", wf.ID).
 		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
 			return q.Where("room_id IS NULL").WhereOr("room_id = ''")
 		}).Order("created_at DESC").Limit(1).Scan(ctx)
@@ -38,7 +38,7 @@ func (s *Store) ConversationForWorkflow(ctx context.Context, wf domain.Workflow,
 // but a workflow's editor, so it belongs to no workflow.
 func (s *Store) ConversationForWorkspace(ctx context.Context, workspaceID, userID string) (domain.Conversation, error) {
 	var r conversationRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ''").
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ''").
 		Where("created_by = ?", userID).
 		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
 			return q.Where("room_id IS NULL").WhereOr("room_id = ''")
@@ -86,7 +86,7 @@ func (s *Store) AddMessage(ctx context.Context, m *domain.Message) error {
 // Messages lists messages of a conversation in order.
 func (s *Store) Messages(ctx context.Context, conversationID string) ([]domain.Message, error) {
 	var rows []messageRow
-	if err := s.db.NewSelect().Model(&rows).Where("conversation_id = ?", conversationID).Order("created_at ASC", "id ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("conversation_id = ?", conversationID).Order("created_at ASC", "id ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Message, len(rows))
@@ -100,8 +100,10 @@ func (s *Store) Messages(ctx context.Context, conversationID string) ([]domain.M
 
 // ClearConversation deletes all messages of a conversation.
 func (s *Store) ClearConversation(ctx context.Context, conversationID string) error {
-	_, err := s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).Exec(ctx)
-	return err
+	if _, err := s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).Exec(ctx); err != nil {
+		return err
+	}
+	return deleteAgentTurns(ctx, s.db, conversationID)
 }
 
 // TruncateConversation deletes a message of a conversation and every

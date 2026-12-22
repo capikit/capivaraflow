@@ -22,7 +22,7 @@ type triggerStateRow struct {
 // TriggerState loads what a trigger step remembers (nil when nothing yet).
 func (s *Store) TriggerState(ctx context.Context, workflowID, nodeID string) (map[string]any, error) {
 	var r triggerStateRow
-	err := s.db.NewSelect().Model(&r).Where("workflow_id = ?", workflowID).Where("node_id = ?", nodeID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workflow_id = ?", workflowID).Where("node_id = ?", nodeID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

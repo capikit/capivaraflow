@@ -112,7 +112,7 @@ func (s *Store) SaveService(ctx context.Context, svc domain.Service) (domain.Ser
 // Services lists services: one workspace (or all when empty), optionally one project.
 func (s *Store) Services(ctx context.Context, workspaceID, projectID string) ([]domain.Service, error) {
 	var rows []serviceRow
-	q := s.db.NewSelect().Model(&rows).Order("name ASC")
+	q := s.rd.NewSelect().Model(&rows).Order("name ASC")
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -132,7 +132,7 @@ func (s *Store) Services(ctx context.Context, workspaceID, projectID string) ([]
 // Service finds one by id or name.
 func (s *Store) Service(ctx context.Context, workspaceID, idOrName string) (domain.Service, error) {
 	var r serviceRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Service{}, domain.ErrNotFound
 	}

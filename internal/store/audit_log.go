@@ -33,7 +33,7 @@ type auditRow struct {
 func (s *Store) Audit(ctx context.Context, ev domain.AuditEvent) error {
 	if ev.WorkflowID != "" && (ev.ProjectID == "" || ev.Actor == domain.ActorWorkflow) {
 		var w workflowRow
-		if err := s.db.NewSelect().Model(&w).Column("project_id", "name").Where("id = ?", ev.WorkflowID).Scan(ctx); err == nil {
+		if err := s.rd.NewSelect().Model(&w).Column("project_id", "name").Where("id = ?", ev.WorkflowID).Scan(ctx); err == nil {
 			if ev.ProjectID == "" {
 				ev.ProjectID = w.ProjectID
 			}
@@ -73,7 +73,7 @@ func (s *Store) ListAudit(ctx context.Context, q domain.AuditQuery) ([]domain.Au
 		q.Limit = 200
 	}
 	var rows []auditRow
-	sel := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", q.WorkspaceID)
+	sel := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", q.WorkspaceID)
 	if q.ProjectID != "" {
 		sel = sel.Where("project_id = ?", q.ProjectID)
 	}
@@ -97,7 +97,7 @@ func (s *Store) ListAudit(ctx context.Context, q domain.AuditQuery) ([]domain.Au
 	for i, r := range rows {
 		if _, ok := names[r.UserID]; !ok && r.UserID != "" {
 			var u userRow
-			if err := s.db.NewSelect().Model(&u).Column("name").Where("id = ?", r.UserID).Scan(ctx); err == nil {
+			if err := s.rd.NewSelect().Model(&u).Column("name").Where("id = ?", r.UserID).Scan(ctx); err == nil {
 				names[r.UserID] = u.Name
 			}
 		}

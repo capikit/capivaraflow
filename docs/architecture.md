@@ -955,7 +955,9 @@ with `nodes.ErrNoToolCalls` for Codex CLI, Claude Code CLI, Antigravity CLI and 
 
 [`internal/store`](../internal/store) uses [bun](https://bun.uptrace.dev). The same
 code runs on SQLite (pure-Go driver, `data_dir/capivaraflow.db`, WAL mode), Postgres and
-MySQL/MariaDB. One file per resource, named after its table, holds its row struct and
+MySQL/MariaDB. On SQLite writes go through one connection (SQLite has one writer) and
+reads through a pool of read-only connections of their own, so a page being read does
+not wait behind a write; inside a transaction everything uses the transaction. One file per resource, named after its table, holds its row struct and
 queries; the schema is in [`internal/store/migrations`](../internal/store/migrations), one
 migration per file, each with its own frozen copy of the tables it creates (see
 [development.md](development.md#database-migrations)).

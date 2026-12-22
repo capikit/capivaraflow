@@ -15,7 +15,7 @@ type settingRow struct {
 // Setting reads an instance setting.
 func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 	var r settingRow
-	err := s.db.NewSelect().Model(&r).Where("? = ?", bun.Ident("key"), key).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("? = ?", bun.Ident("key"), key).Scan(ctx)
 	return r.Value, notFound(err)
 }
 

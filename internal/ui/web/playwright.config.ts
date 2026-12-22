@@ -13,7 +13,9 @@ export const state = 'test-results/.auth/state.json';
 export default defineConfig({
 	testDir: 'e2e',
 	fullyParallel: false,
-	workers: 1,
+	// Two spec files at a time on the one server (each file's tests stay in
+	// order): specs make what they need under their own names.
+	workers: 2,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {

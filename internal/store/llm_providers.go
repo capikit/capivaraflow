@@ -37,14 +37,14 @@ func (s *Store) UpdateProvider(ctx context.Context, p domain.LLMProvider) error 
 // Provider loads a provider.
 func (s *Store) Provider(ctx context.Context, workspaceID, id string) (domain.LLMProvider, error) {
 	var r providerRow
-	err := s.db.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 
 // ListProviders lists providers of a workspace.
 func (s *Store) ListProviders(ctx context.Context, workspaceID string) ([]domain.LLMProvider, error) {
 	var rows []providerRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.LLMProvider, len(rows))

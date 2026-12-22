@@ -77,7 +77,7 @@ func (s *Store) CreateOAuthClient(ctx context.Context, name string, redirects []
 // OAuthClient loads a registered client.
 func (s *Store) OAuthClient(ctx context.Context, id string) (OAuthClient, error) {
 	var r oauthClientRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
 		return OAuthClient{}, notFound(err)
 	}
 	c := OAuthClient{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt}
@@ -95,7 +95,7 @@ func (s *Store) TouchOAuthClient(ctx context.Context, id string) error {
 
 // CountOAuthClients counts the registered clients.
 func (s *Store) CountOAuthClients(ctx context.Context) (int, error) {
-	n, err := s.db.NewSelect().Model((*oauthClientRow)(nil)).Count(ctx)
+	n, err := s.rd.NewSelect().Model((*oauthClientRow)(nil)).Count(ctx)
 	return int(n), err
 }
 
@@ -162,7 +162,7 @@ type NewKey struct {
 // OAuthGrant loads a grant by id.
 func (s *Store) OAuthGrant(ctx context.Context, id string) (OAuthGrant, error) {
 	var r oauthGrantRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
 		return OAuthGrant{}, notFound(err)
 	}
 	return r.toGrant(), nil

@@ -92,7 +92,7 @@ func nextRevision(ctx context.Context, tx bun.IDB, serviceID string, current int
 // ServiceRevisions lists an application's kept revisions, newest first.
 func (s *Store) ServiceRevisions(ctx context.Context, serviceID string) ([]domain.ServiceRevision, error) {
 	var rows []serviceRevisionRow
-	if err := s.db.NewSelect().Model(&rows).Where("service_id = ?", serviceID).Order("number DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("service_id = ?", serviceID).Order("number DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.ServiceRevision, len(rows))
@@ -105,7 +105,7 @@ func (s *Store) ServiceRevisions(ctx context.Context, serviceID string) ([]domai
 // ServiceRevision returns one revision of an application by number.
 func (s *Store) ServiceRevision(ctx context.Context, serviceID string, number int) (domain.ServiceRevision, error) {
 	var r serviceRevisionRow
-	err := s.db.NewSelect().Model(&r).Where("service_id = ? AND number = ?", serviceID, number).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("service_id = ? AND number = ?", serviceID, number).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ServiceRevision{}, domain.ErrNotFound
 	}

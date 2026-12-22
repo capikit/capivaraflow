@@ -35,7 +35,7 @@ func (s *Store) CreateAppLink(ctx context.Context, ws, app, tokenHash, label, cr
 // AppLinks lists an app's personal links, newest first.
 func (s *Store) AppLinks(ctx context.Context, ws, app string) ([]domain.AppLink, error) {
 	var rows []appLinkRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ? AND app_id = ?", ws, app).Order("created_at DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ? AND app_id = ?", ws, app).Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.AppLink, len(rows))
@@ -49,7 +49,7 @@ func (s *Store) AppLinks(ctx context.Context, ws, app string) ([]domain.AppLink,
 // that it was used (at most once an hour, so reading a page writes little).
 func (s *Store) AppLinkByToken(ctx context.Context, app, tokenHash string) (domain.AppLink, error) {
 	var r appLinkRow
-	if err := s.db.NewSelect().Model(&r).Where("app_id = ? AND token_hash = ?", app, tokenHash).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("app_id = ? AND token_hash = ?", app, tokenHash).Scan(ctx); err != nil {
 		return domain.AppLink{}, notFound(err)
 	}
 	if t := now(); r.LastUsedAt == nil || t.Sub(*r.LastUsedAt) > time.Hour {

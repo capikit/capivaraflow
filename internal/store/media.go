@@ -32,7 +32,7 @@ func (r mediaRow) item() media.Item {
 // MediaItems lists a workspace's pictures, newest first.
 func (s *Store) MediaItems(ctx context.Context, workspaceID string) ([]media.Item, error) {
 	var rows []mediaRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]media.Item, 0, len(rows))
@@ -45,7 +45,7 @@ func (s *Store) MediaItems(ctx context.Context, workspaceID string) ([]media.Ite
 // MediaItem returns one picture's record.
 func (s *Store) MediaItem(ctx context.Context, id string) (media.Item, error) {
 	var r mediaRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", id).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return media.Item{}, domain.ErrNotFound
 		}
@@ -57,7 +57,7 @@ func (s *Store) MediaItem(ctx context.Context, id string) (media.Item, error) {
 // MediaSize is how many bytes a workspace's pictures take.
 func (s *Store) MediaSize(ctx context.Context, workspaceID string) (int64, error) {
 	var total sql.NullInt64
-	err := s.db.NewSelect().Model((*mediaRow)(nil)).ColumnExpr("SUM(size)").Where("workspace_id = ?", workspaceID).Scan(ctx, &total)
+	err := s.rd.NewSelect().Model((*mediaRow)(nil)).ColumnExpr("SUM(size)").Where("workspace_id = ?", workspaceID).Scan(ctx, &total)
 	return total.Int64, err
 }
 

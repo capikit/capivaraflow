@@ -53,7 +53,7 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash, userID, ua string,
 // SessionUser resolves a valid session to its user.
 func (s *Store) SessionUser(ctx context.Context, tokenHash string) (domain.User, error) {
 	var sess sessionRow
-	if err := s.db.NewSelect().Model(&sess).Where("id = ?", tokenHash).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&sess).Where("id = ?", tokenHash).Scan(ctx); err != nil {
 		return domain.User{}, notFound(err)
 	}
 	if time.Now().After(sess.ExpiresAt) {

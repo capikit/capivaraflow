@@ -70,7 +70,7 @@ func (s *Store) createWorkspace(ctx context.Context, db bun.IDB, name, ownerID s
 // UserWorkspaces lists workspaces a user belongs to with their role.
 // EnsureSystemWorkspace creates capivaraflow's own workspace when it is missing.
 func (s *Store) EnsureSystemWorkspace(ctx context.Context) error {
-	n, err := s.db.NewSelect().Model((*workspaceRow)(nil)).Where("id = ?", domain.SystemWorkspaceID).Count(ctx)
+	n, err := s.rd.NewSelect().Model((*workspaceRow)(nil)).Where("id = ?", domain.SystemWorkspaceID).Count(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
@@ -81,7 +81,7 @@ func (s *Store) EnsureSystemWorkspace(ctx context.Context) error {
 // WorkspaceNames maps every workspace id to its name.
 func (s *Store) WorkspaceNames(ctx context.Context) (map[string]string, error) {
 	var rows []workspaceRow
-	if err := s.db.NewSelect().Model(&rows).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))
@@ -94,7 +94,7 @@ func (s *Store) WorkspaceNames(ctx context.Context) (map[string]string, error) {
 // SystemWorkspace is capivaraflow's own workspace.
 func (s *Store) SystemWorkspace(ctx context.Context) (domain.Workspace, error) {
 	var r workspaceRow
-	if err := s.db.NewSelect().Model(&r).Where("id = ?", domain.SystemWorkspaceID).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("id = ?", domain.SystemWorkspaceID).Scan(ctx); err != nil {
 		return domain.Workspace{}, notFound(err)
 	}
 	return domain.Workspace{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, System: true}, nil
@@ -107,7 +107,7 @@ func (s *Store) UserWorkspaces(ctx context.Context, userID string) ([]domain.Wor
 		CreatedAt time.Time `bun:"created_at"`
 		Role      string    `bun:"role"`
 	}
-	err := s.db.NewSelect().TableExpr("workspaces AS w").
+	err := s.rd.NewSelect().TableExpr("workspaces AS w").
 		ColumnExpr("w.id, w.name, w.created_at, m.role").
 		Join("JOIN workspace_members AS m ON m.workspace_id = w.id").
 		Where("m.user_id = ?", userID).Order("w.created_at ASC").Scan(ctx, &rows)
@@ -131,14 +131,14 @@ func (s *Store) MemberRole(ctx context.Context, workspaceID, userID string) (dom
 		return domain.RoleOwner, nil
 	}
 	var r memberRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Scan(ctx)
 	return domain.Role(r.Role), notFound(err)
 }
 
 // ListMembers lists members with their users.
 func (s *Store) ListMembers(ctx context.Context, workspaceID string) ([]domain.Member, error) {
 	var rows []memberRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Member, 0, len(rows))
@@ -176,7 +176,7 @@ func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) er
 // as the manifests folder; never shown to a user as is).
 func (s *Store) AllWorkspaces(ctx context.Context) ([]domain.Workspace, error) {
 	var rows []workspaceRow
-	if err := s.db.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Workspace, len(rows))

@@ -152,14 +152,14 @@ type ProjectSummary struct {
 // ListProjects lists the projects of a workspace, oldest first.
 func (s *Store) ListProjects(ctx context.Context, workspaceID string) ([]ProjectSummary, error) {
 	var rows []projectRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]ProjectSummary, len(rows))
 	for i := range rows {
 		out[i].Project = rows[i].toDomain()
-		w, _ := s.db.NewSelect().Model((*workflowRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
-		f, _ := s.db.NewSelect().Model((*folderRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
+		w, _ := s.rd.NewSelect().Model((*workflowRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
+		f, _ := s.rd.NewSelect().Model((*folderRow)(nil)).Where("project_id = ?", rows[i].ID).Count(ctx)
 		out[i].Workflows, out[i].Folders = int(w), int(f)
 		c, err := s.CountInProject(ctx, workspaceID, rows[i].ID)
 		if err != nil {
@@ -173,7 +173,7 @@ func (s *Store) ListProjects(ctx context.Context, workspaceID string) ([]Project
 // Project loads a project of a workspace.
 func (s *Store) Project(ctx context.Context, workspaceID, id string) (domain.Project, error) {
 	var r projectRow
-	err := s.db.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ? AND workspace_id = ?", id, workspaceID).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 
@@ -181,7 +181,7 @@ func (s *Store) Project(ctx context.Context, workspaceID, id string) (domain.Pro
 // default one when the workspace has none.
 func (s *Store) DefaultProject(ctx context.Context, workspaceID string) (domain.Project, error) {
 	var r projectRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Order("created_at ASC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		p := domain.Project{WorkspaceID: workspaceID, Name: domain.DefaultProjectName}
 		return p, s.CreateProject(ctx, &p)
@@ -241,7 +241,7 @@ func (s *Store) DeleteProject(ctx context.Context, workspaceID, id string) error
 // ListFolders lists the folders of a project.
 func (s *Store) ListFolders(ctx context.Context, projectID string) ([]domain.Folder, error) {
 	var rows []folderRow
-	if err := s.db.NewSelect().Model(&rows).Where("project_id = ?", projectID).Order("name ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("project_id = ?", projectID).Order("name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Folder, len(rows))
@@ -254,7 +254,7 @@ func (s *Store) ListFolders(ctx context.Context, projectID string) ([]domain.Fol
 // Folder loads a folder of a project.
 func (s *Store) Folder(ctx context.Context, projectID, id string) (domain.Folder, error) {
 	var r folderRow
-	err := s.db.NewSelect().Model(&r).Where("id = ? AND project_id = ?", id, projectID).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("id = ? AND project_id = ?", id, projectID).Scan(ctx)
 	return r.toDomain(), notFound(err)
 }
 

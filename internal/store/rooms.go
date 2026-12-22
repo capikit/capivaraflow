@@ -127,7 +127,7 @@ func (s *Store) CreateRoom(ctx context.Context, r *domain.Room) error {
 // Room loads a room of a workspace.
 func (s *Store) Room(ctx context.Context, workspaceID, id string) (domain.Room, error) {
 	var r roomRow
-	if err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("id = ?", id).Scan(ctx); err != nil {
 		return domain.Room{}, notFound(err)
 	}
 	return r.domain(), nil
@@ -136,7 +136,7 @@ func (s *Store) Room(ctx context.Context, workspaceID, id string) (domain.Room, 
 // WorkflowRoom loads the room of a workflow (ErrNotFound when it has none).
 func (s *Store) WorkflowRoom(ctx context.Context, workspaceID, workflowID string) (domain.Room, error) {
 	var r roomRow
-	if err := s.db.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ?", workflowID).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("workspace_id = ?", workspaceID).Where("workflow_id = ?", workflowID).Scan(ctx); err != nil {
 		return domain.Room{}, notFound(err)
 	}
 	return r.domain(), nil
@@ -146,7 +146,7 @@ func (s *Store) WorkflowRoom(ctx context.Context, workspaceID, workflowID string
 // filters ("none": rooms in no project; empty: all).
 func (s *Store) ListRooms(ctx context.Context, workspaceID, projectID string) ([]domain.Room, error) {
 	var rows []roomRow
-	q := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID)
+	q := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID)
 	switch projectID {
 	case "":
 	case "none":
@@ -200,7 +200,7 @@ func (s *Store) DeleteRoom(ctx context.Context, workspaceID, id string) error {
 // RoomParticipants lists a room's agents in their order.
 func (s *Store) RoomParticipants(ctx context.Context, roomID string) ([]domain.RoomParticipant, error) {
 	var rows []roomParticipantRow
-	if err := s.db.NewSelect().Model(&rows).Where("room_id = ?", roomID).Order("position ASC", "created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("room_id = ?", roomID).Order("position ASC", "created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.RoomParticipant, len(rows))
@@ -247,7 +247,7 @@ func (s *Store) AddRoomMessage(ctx context.Context, workspaceID string, m *domai
 	var last struct {
 		Seq int64 `bun:"seq"`
 	}
-	err := s.db.NewSelect().Model((*roomMessageRow)(nil)).ColumnExpr("COALESCE(MAX(seq), 0) AS seq").
+	err := s.rd.NewSelect().Model((*roomMessageRow)(nil)).ColumnExpr("COALESCE(MAX(seq), 0) AS seq").
 		Where("room_id = ?", m.RoomID).Scan(ctx, &last)
 	if err != nil {
 		return err
@@ -282,7 +282,7 @@ func (s *Store) UpdateRoomMessage(ctx context.Context, m domain.RoomMessage) err
 // RoomMessage loads one message of a room.
 func (s *Store) RoomMessage(ctx context.Context, roomID, id string) (domain.RoomMessage, error) {
 	var r roomMessageRow
-	if err := s.db.NewSelect().Model(&r).Where("room_id = ?", roomID).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("room_id = ?", roomID).Where("id = ?", id).Scan(ctx); err != nil {
 		return domain.RoomMessage{}, notFound(err)
 	}
 	return r.domain(), nil
@@ -292,7 +292,7 @@ func (s *Store) RoomMessage(ctx context.Context, roomID, id string) (domain.Room
 // before (0: the newest), or every message when limit is 0.
 func (s *Store) RoomMessages(ctx context.Context, roomID string, before int64, limit int) ([]domain.RoomMessage, error) {
 	var rows []roomMessageRow
-	q := s.db.NewSelect().Model(&rows).Where("room_id = ?", roomID)
+	q := s.rd.NewSelect().Model(&rows).Where("room_id = ?", roomID)
 	if before > 0 {
 		q = q.Where("seq < ?", before)
 	}
@@ -319,7 +319,7 @@ func (s *Store) RoomMessages(ctx context.Context, roomID string, before int64, l
 // RoomDecisions lists the messages marked as decisions, in order.
 func (s *Store) RoomDecisions(ctx context.Context, roomID string) ([]domain.RoomMessage, error) {
 	var rows []roomMessageRow
-	if err := s.db.NewSelect().Model(&rows).Where("room_id = ?", roomID).Where("decision = ?", true).Order("seq ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("room_id = ?", roomID).Where("decision = ?", true).Order("seq ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.RoomMessage, len(rows))
@@ -355,7 +355,7 @@ func (s *Store) UpdateRoomTask(ctx context.Context, t domain.RoomTask) error {
 // RoomTask loads one task of a room.
 func (s *Store) RoomTask(ctx context.Context, roomID, id string) (domain.RoomTask, error) {
 	var r roomTaskRow
-	if err := s.db.NewSelect().Model(&r).Where("room_id = ?", roomID).Where("id = ?", id).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("room_id = ?", roomID).Where("id = ?", id).Scan(ctx); err != nil {
 		return domain.RoomTask{}, notFound(err)
 	}
 	return r.domain(), nil
@@ -364,7 +364,7 @@ func (s *Store) RoomTask(ctx context.Context, roomID, id string) (domain.RoomTas
 // RoomTasks lists a room's tasks, oldest first.
 func (s *Store) RoomTasks(ctx context.Context, roomID string) ([]domain.RoomTask, error) {
 	var rows []roomTaskRow
-	if err := s.db.NewSelect().Model(&rows).Where("room_id = ?", roomID).Order("created_at ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("room_id = ?", roomID).Order("created_at ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.RoomTask, len(rows))

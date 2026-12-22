@@ -46,3 +46,22 @@ func TestConversationDates(t *testing.T) {
 		t.Fatalf("room:\n%s", out)
 	}
 }
+
+// The history ends with the turns that did not end well: when and why.
+func TestTroubledTurnsArePrinted(t *testing.T) {
+	ref := time.Date(2026, 12, 19, 14, 40, 0, 0, time.Local)
+	now = func() time.Time { return ref }
+	defer func() { now = time.Now }()
+	end := time.Date(2026, 12, 19, 14, 36, 0, 0, time.Local)
+	out := cliStdout(t, func() {
+		printTroubledTurns([]domain.AgentTurn{
+			{Status: domain.TurnDone, StartedAt: end},
+			{Status: domain.TurnStopped, StartedAt: end},
+			{Status: domain.TurnFailed, Error: "the answer stopped coming", StartedAt: end.Add(-time.Hour), EndedAt: &end},
+		})
+	})
+	want := "(Today 14:36: the assistant stopped: the answer stopped coming)\n(Today 14:36: stopped by a person)\n"
+	if out != want {
+		t.Fatalf("got:\n%s", out)
+	}
+}

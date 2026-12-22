@@ -637,6 +637,26 @@ type conversation struct {
 	Busy      bool             `json:"busy"`
 	Pending   []map[string]any `json:"pending"`
 	LastError string           `json:"lastError"`
+	// Turns: the assistant's last stretches of work, newest first.
+	Turns []domain.AgentTurn `json:"turns"`
+}
+
+// printTroubledTurns lists the turns that did not end well, oldest first:
+// when each stopped and why.
+func printTroubledTurns(turns []domain.AgentTurn) {
+	for i := len(turns) - 1; i >= 0; i-- {
+		t := turns[i]
+		at := t.StartedAt
+		if t.EndedAt != nil {
+			at = *t.EndedAt
+		}
+		switch t.Status {
+		case domain.TurnFailed, domain.TurnInterrupted:
+			fmt.Printf("(%s %s: the assistant stopped: %s)\n", dayName(at), stamp(at), t.Error)
+		case domain.TurnStopped:
+			fmt.Printf("(%s %s: stopped by a person)\n", dayName(at), stamp(at))
+		}
+	}
 }
 
 func (c *Client) conversation(cmd *cobra.Command, path string) (conversation, error) {
@@ -860,6 +880,7 @@ the panel opens from any other screen (apps, tables, infrastructure).`,
 				ms = ms[len(ms)-last:]
 			}
 			printMessages(ms)
+			printTroubledTurns(conv.Turns)
 			if len(conv.Pending) > 0 {
 				// Busy too, but it does nothing until someone answers.
 				fmt.Printf("(the assistant waits for your answer to go on: capi workflow assistant interactions %q)\n", wf.Name)

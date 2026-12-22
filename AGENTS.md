@@ -103,7 +103,7 @@ is an integration reached through a Docker host connection. The vision and how e
   desktop and a phone screen) that walks through it. A feature has unit tests for its
   rules and an end-to-end test of its main path (the API driven over HTTP, as the
   `internal/api` tests do, and a browser test when it has a screen). **Coverage: at least
-  80% of the Go statements a change adds or edits are run by tests**, and the total
+  85% of the Go statements a change adds or edits are run by tests**, and the total
   never falls below `.coverage-baseline` (raise it when it goes up). CI checks both
   (`scripts/covercheck`, `make cover` locally) and runs the browser tests (`make e2e`).
   How to write them: [docs/development.md](docs/development.md#tests).
@@ -182,7 +182,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Backend only | `make backend` |
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
-| Coverage rule | `make cover` (80% of what the branch changes, total not below `.coverage-baseline`) |
+| Coverage rule | `make cover` (85% of what the branch changes, total not below `.coverage-baseline`) |
 | Browser tests | `make e2e` (Playwright on a throwaway server; first time: `cd internal/ui/web && bunx playwright install chromium`) |
 | Full check | `make check` (tests, `go vet`, `svelte-check`) |
 | Frontend type-check | `cd internal/ui/web && bun run check` |

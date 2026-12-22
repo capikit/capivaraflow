@@ -35,7 +35,7 @@ func (s *Store) CreateInvite(ctx context.Context, tokenHash, label, createdBy st
 // Invites lists every invite, newest first.
 func (s *Store) Invites(ctx context.Context) ([]domain.Invite, error) {
 	var rows []inviteRow
-	if err := s.db.NewSelect().Model(&rows).Order("created_at DESC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Order("created_at DESC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.Invite, len(rows))
@@ -48,7 +48,7 @@ func (s *Store) Invites(ctx context.Context) ([]domain.Invite, error) {
 // InviteByToken finds an invite by the hash of its token.
 func (s *Store) InviteByToken(ctx context.Context, tokenHash string) (domain.Invite, error) {
 	var r inviteRow
-	if err := s.db.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&r).Where("token_hash = ?", tokenHash).Scan(ctx); err != nil {
 		return domain.Invite{}, notFound(err)
 	}
 	return r.toDomain(), nil

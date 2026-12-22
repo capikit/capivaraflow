@@ -71,6 +71,25 @@ func TestWorkspaceAssistantRoutes(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&conv); err != nil || conv.Conversation.ID == "" || conv.Conversation.WorkflowID != "" {
 		t.Fatalf("conversation %+v (%v)", conv.Conversation, err)
 	}
+	// A turn that failed is told with the conversation, from the database.
+	turn := domain.AgentTurn{WorkspaceID: f.ws, ConversationID: conv.Conversation.ID, UserID: f.admin.ID}
+	if err := f.st.StartAgentTurn(t.Context(), &turn); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.EndAgentTurn(t.Context(), turn.ID, domain.TurnFailed, "the answer stopped coming", "silent"); err != nil {
+		t.Fatal(err)
+	}
+	var told struct {
+		LastError string             `json:"lastError"`
+		Turns     []domain.AgentTurn `json:"turns"`
+	}
+	if err := json.NewDecoder(call("GET", "/assistant/conversation", "").Body).Decode(&told); err != nil ||
+		told.LastError != "the answer stopped coming" || len(told.Turns) != 1 || told.Turns[0].Reason != "silent" {
+		t.Fatalf("turns with the conversation: %+v (%v)", told, err)
+	}
+	if err := f.st.ClearConversation(t.Context(), conv.Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
 	if res := call("GET", "/assistant/conversation/context", ""); res.StatusCode != http.StatusNoContent {
 		t.Fatalf("context without a provider: %d, want 204", res.StatusCode)
 	}

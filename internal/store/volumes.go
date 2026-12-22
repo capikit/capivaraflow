@@ -62,7 +62,7 @@ func (s *Store) ClaimVolumes(ctx context.Context, workspaceID string, names []st
 // Volumes lists the names of a workspace's volumes.
 func (s *Store) Volumes(ctx context.Context, workspaceID string) ([]string, error) {
 	var names []string
-	err := s.db.NewSelect().Model((*volumeRow)(nil)).Column("name").Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx, &names)
+	err := s.rd.NewSelect().Model((*volumeRow)(nil)).Column("name").Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx, &names)
 	return names, err
 }
 
@@ -75,7 +75,7 @@ type VolumeEntry struct {
 // VolumeEntries lists a workspace's volumes with their project.
 func (s *Store) VolumeEntries(ctx context.Context, workspaceID string) ([]VolumeEntry, error) {
 	var rows []volumeRow
-	if err := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", workspaceID).Order("name ASC").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]VolumeEntry, len(rows))
@@ -95,7 +95,7 @@ func (s *Store) ForgetVolume(ctx context.Context, workspaceID, name string) erro
 // resources keeps its folder (it was named by the plain name), so its
 // files stay; any other gets a name of its own workspace.
 func (s *Store) VolumeRef(ctx context.Context, workspaceID, name string) (string, error) {
-	n, err := s.db.NewSelect().Model((*volumeRow)(nil)).Where("name = ? AND workspace_id = ?", name, workspaceID).Count(ctx)
+	n, err := s.rd.NewSelect().Model((*volumeRow)(nil)).Where("name = ? AND workspace_id = ?", name, workspaceID).Count(ctx)
 	if err != nil {
 		return "", err
 	}

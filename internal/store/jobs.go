@@ -77,7 +77,7 @@ func (s *Store) SaveJob(ctx context.Context, j domain.Job) (domain.Job, error) {
 // Jobs lists jobs of one workspace, or of all when empty.
 func (s *Store) Jobs(ctx context.Context, workspaceID string) ([]domain.Job, error) {
 	var rows []jobRow
-	q := s.db.NewSelect().Model(&rows).Order("name ASC")
+	q := s.rd.NewSelect().Model(&rows).Order("name ASC")
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -94,7 +94,7 @@ func (s *Store) Jobs(ctx context.Context, workspaceID string) ([]domain.Job, err
 // Job finds one by id or name.
 func (s *Store) Job(ctx context.Context, workspaceID, idOrName string) (domain.Job, error) {
 	var r jobRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Job{}, domain.ErrNotFound
 	}
@@ -157,7 +157,7 @@ func (s *Store) SaveJobRun(ctx context.Context, run domain.JobRun) (domain.JobRu
 // JobRuns lists a job's latest runs, newest first.
 func (s *Store) JobRuns(ctx context.Context, jobID string, limit int) ([]domain.JobRun, error) {
 	var rows []jobRunRow
-	if err := s.db.NewSelect().Model(&rows).Where("job_id = ?", jobID).Order("started_at DESC").Limit(int64(limit)).Scan(ctx); err != nil {
+	if err := s.rd.NewSelect().Model(&rows).Where("job_id = ?", jobID).Order("started_at DESC").Limit(int64(limit)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]domain.JobRun, len(rows))
@@ -183,7 +183,7 @@ func (s *Store) FailRunningJobRuns(ctx context.Context) error {
 // restart drops it, and the run must not look as if it will be tried again.
 func (s *Store) dropPendingRetries(ctx context.Context) error {
 	var rows []jobRunRow
-	if err := s.db.NewSelect().Model(&rows).Column("id", "retry_of", "attempt", "retry_at").
+	if err := s.rd.NewSelect().Model(&rows).Column("id", "retry_of", "attempt", "retry_at").
 		Where("retry_at IS NOT NULL OR attempt > 1").Scan(ctx); err != nil {
 		return err
 	}
@@ -213,7 +213,7 @@ func (s *Store) dropPendingRetries(ctx context.Context) error {
 // PruneJobRuns keeps the newest keep runs of a job.
 func (s *Store) PruneJobRuns(ctx context.Context, jobID string, keep int) error {
 	var old []jobRunRow
-	if err := s.db.NewSelect().Model(&old).Column("id").Where("job_id = ?", jobID).Order("started_at DESC").Offset(int64(keep)).Limit(1000).Scan(ctx); err != nil || len(old) == 0 {
+	if err := s.rd.NewSelect().Model(&old).Column("id").Where("job_id = ?", jobID).Order("started_at DESC").Offset(int64(keep)).Limit(1000).Scan(ctx); err != nil || len(old) == 0 {
 		return err
 	}
 	ids := make([]string, len(old))

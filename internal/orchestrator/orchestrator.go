@@ -68,6 +68,8 @@ type Orchestrator struct {
 	// aliases gives more names a new replica is found by in its network: the
 	// services that choose its workload by label (nil gives none).
 	aliases func(domain.Service) []string
+	// stopped is closed when the control loop ends.
+	stopped chan struct{}
 }
 
 // UseConfig lets applications take variables and files from connections.
@@ -107,12 +109,16 @@ type listener struct {
 
 // New builds an orchestrator; Start runs it.
 func New(store Store, eng container.Engine, log *slog.Logger) *Orchestrator {
-	return &Orchestrator{store: store, eng: eng, log: log, every: 5 * time.Second, kick: make(chan struct{}, 1), svcs: map[string]*state{}}
+	return &Orchestrator{store: store, eng: eng, log: log, every: 5 * time.Second, kick: make(chan struct{}, 1), svcs: map[string]*state{}, stopped: make(chan struct{})}
 }
+
+// Stopped is closed when the control loop has ended (after Start's ctx did).
+func (o *Orchestrator) Stopped() <-chan struct{} { return o.stopped }
 
 // Start runs the control loop until ctx ends.
 func (o *Orchestrator) Start(ctx context.Context) {
 	go func() {
+		defer close(o.stopped)
 		t := time.NewTicker(o.every)
 		defer t.Stop()
 		for {

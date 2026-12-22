@@ -89,7 +89,7 @@ func (s *Store) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, e
 // Routes lists routes of one workspace, or of all when empty.
 func (s *Store) Routes(ctx context.Context, workspaceID string) ([]domain.Route, error) {
 	var rows []routeRow
-	q := s.db.NewSelect().Model(&rows).Order("name ASC")
+	q := s.rd.NewSelect().Model(&rows).Order("name ASC")
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -111,7 +111,7 @@ func (s *Store) fillAppIDs(ctx context.Context, routes []domain.Route) error {
 			continue
 		}
 		if apps == nil {
-			if err := s.db.NewSelect().Model(&apps).Column("id", "workspace_id", "slug").Scan(ctx); err != nil {
+			if err := s.rd.NewSelect().Model(&apps).Column("id", "workspace_id", "slug").Scan(ctx); err != nil {
 				return err
 			}
 			apps = append(apps, appRow{})
@@ -128,7 +128,7 @@ func (s *Store) fillAppIDs(ctx context.Context, routes []domain.Route) error {
 // Route finds one by id or name.
 func (s *Store) Route(ctx context.Context, workspaceID, idOrName string) (domain.Route, error) {
 	var r routeRow
-	err := s.db.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
+	err := s.rd.NewSelect().Model(&r).Where("workspace_id = ? AND (id = ? OR name = ?)", workspaceID, idOrName, idOrName).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Route{}, domain.ErrNotFound
 	}

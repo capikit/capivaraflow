@@ -43,6 +43,9 @@ type Store interface {
 	ListApps(ctx context.Context, workspaceID string) ([]domain.App, error)
 	App(ctx context.Context, workspaceID, idOrSlug string) (domain.App, error)
 	SaveApp(ctx context.Context, a domain.App) (domain.App, error)
+	StartAgentTurn(ctx context.Context, t *domain.AgentTurn) error
+	EndAgentTurn(ctx context.Context, id string, status domain.TurnStatus, errText, reason string) error
+	AgentTurns(ctx context.Context, conversationID string, limit int) ([]domain.AgentTurn, error)
 }
 
 // Options are chosen by the user per message.
@@ -113,15 +116,13 @@ type interaction struct {
 
 // Agent runs conversations.
 type Agent struct {
-	store Store
-	eng   *engine.Engine
-	llm   Providers
-	bus   *eventbus.Bus
-	log   *slog.Logger
-	mu    sync.Mutex
-	runs  map[string]context.CancelFunc // conversation id -> cancel
-	// failed holds why the last turn of a conversation failed, until the next one starts.
-	failed map[string]string
+	store  Store
+	eng    *engine.Engine
+	llm    Providers
+	bus    *eventbus.Bus
+	log    *slog.Logger
+	mu     sync.Mutex
+	runs   map[string]context.CancelFunc // conversation id -> cancel
 	asks   map[string]*interaction
 	maxIts int
 	mcp    map[string]*mcpBinding // MCP token -> run, for external agents
@@ -146,7 +147,7 @@ func (a *Agent) SetUserData(d *userdata.Store) { a.data = d }
 
 // New creates an agent.
 func New(store Store, eng *engine.Engine, mgr Providers, bus *eventbus.Bus, log *slog.Logger) *Agent {
-	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{}, failed: map[string]string{},
+	return &Agent{store: store, eng: eng, llm: mgr, bus: bus, log: log, runs: map[string]context.CancelFunc{},
 		asks: map[string]*interaction{}, maxIts: 40, mcp: map[string]*mcpBinding{}}
 }
 
@@ -176,11 +177,51 @@ func (a *Agent) Busy(convID string) bool {
 	return ok
 }
 
-// LastError says why the conversation's last turn failed ("" when it did not).
+// LastError says why the conversation's last turn did not end well ("" when
+// it did, or while one is running). It is read from the stored turns, so it
+// outlives a restart.
 func (a *Agent) LastError(convID string) string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.failed[convID]
+	turns := a.Turns(convID, 1)
+	if len(turns) == 0 {
+		return ""
+	}
+	switch turns[0].Status {
+	case domain.TurnFailed, domain.TurnInterrupted:
+		return turns[0].Error
+	}
+	return ""
+}
+
+// Turns lists the conversation's last turns, newest first: when each began
+// and ended, how, and why.
+func (a *Agent) Turns(convID string, limit int) []domain.AgentTurn {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	turns, err := a.store.AgentTurns(ctx, convID, limit)
+	if err != nil {
+		a.log.Warn("reading the assistant's turns", "conversation", convID, "error", err)
+	}
+	return turns
+}
+
+// endTurn stores how a turn ended. The turn's own context may be cancelled
+// by then, so it uses one of its own.
+func (a *Agent) endTurn(id string, err error) {
+	if id == "" {
+		return
+	}
+	status, text, reason := domain.TurnDone, "", ""
+	switch {
+	case errors.Is(err, context.Canceled):
+		status = domain.TurnStopped
+	case err != nil:
+		status, text, reason = domain.TurnFailed, err.Error(), llm.Problem(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.store.EndAgentTurn(ctx, id, status, text, reason); err != nil {
+		a.log.Warn("storing how the assistant's turn ended", "turn", id, "error", err)
+	}
 }
 
 // Send stores the user's message and starts the agent loop in background.
@@ -288,9 +329,13 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 			return err
 		}
 	}
-	a.mu.Lock()
-	delete(a.failed, conv.ID)
-	a.mu.Unlock()
+	// The turn is stored as it starts and as it ends, so why it ended can be
+	// read later (after a restart, after the next message).
+	turn := domain.AgentTurn{WorkspaceID: wf.WorkspaceID, ConversationID: conv.ID, UserID: user.ID}
+	if err := a.store.StartAgentTurn(ctx, &turn); err != nil {
+		a.log.Warn("storing the assistant's turn", "conversation", conv.ID, "error", err)
+		turn.ID = ""
+	}
 	go func() {
 		defer cancel()
 		defer a.finishRun(conv.ID)
@@ -304,9 +349,6 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		if err != nil && !errors.Is(err, context.Canceled) {
 			a.log.Error("agent turn failed", "conversation", conv.ID, "error", err)
 			payload["error"] = err.Error()
-			a.mu.Lock()
-			a.failed[conv.ID] = err.Error()
-			a.mu.Unlock()
 			if why := llm.Problem(err); why != "" {
 				payload["reason"] = why
 			}
@@ -314,6 +356,7 @@ func (a *Agent) start(user domain.User, wf domain.Workflow, conv domain.Conversa
 		if errors.Is(err, context.Canceled) {
 			payload["stopped"] = true
 		}
+		a.endTurn(turn.ID, err)
 		a.bus.Publish(r.topic, "agent.finished", payload)
 		if opts.OnDone != nil {
 			opts.OnDone(err)
@@ -693,8 +736,8 @@ func repeated(seen map[string]int, c llm.Part, out string) string {
 
 // wrapUp leaves the person a message when the step limit ends a turn: what
 // was done, what works, what is left. Without it the turn ends on a tool
-// result and the conversation looks abandoned (the error itself lives only
-// in memory until the next restart).
+// result and the conversation looks abandoned (the error itself is kept
+// with the turn, not in the conversation).
 func (r *run) wrapUp(provider llm.Provider, model, system string, tools []llm.Tool, maxOut int) {
 	if r.sub != nil || r.ctx.Err() != nil {
 		return

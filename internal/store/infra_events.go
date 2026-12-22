@@ -100,7 +100,7 @@ func (s *Store) InfraEvents(ctx context.Context, q domain.InfraEventQuery) ([]do
 		q.Limit = 100
 	}
 	var rows []infraEventRow
-	sel := s.db.NewSelect().Model(&rows).Where("workspace_id = ?", q.WorkspaceID)
+	sel := s.rd.NewSelect().Model(&rows).Where("workspace_id = ?", q.WorkspaceID)
 	if q.Kind != "" {
 		sel = sel.Where("kind = ?", q.Kind)
 	}
@@ -126,7 +126,7 @@ func (s *Store) InfraEvents(ctx context.Context, q domain.InfraEventQuery) ([]do
 // CapInfraEvents keeps the keep most recently seen events of one object.
 func (s *Store) CapInfraEvents(ctx context.Context, workspaceID, kind, objectID string, keep int) error {
 	var old []infraEventRow
-	err := s.db.NewSelect().Model(&old).Column("id").
+	err := s.rd.NewSelect().Model(&old).Column("id").
 		Where("workspace_id = ? AND kind = ? AND object_id = ?", workspaceID, kind, objectID).
 		Order("last_seen DESC", "id").Offset(int64(keep)).Limit(1000).Scan(ctx)
 	if err != nil || len(old) == 0 {
