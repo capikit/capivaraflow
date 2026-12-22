@@ -798,5 +798,13 @@
   "keys that get a random value (32 letters and digits) while they have none: a password nobody has to choose, see or write down": [
     "chaves que recebem um valor aleatório (32 letras e dígitos) enquanto não têm um: uma senha que ninguém precisa escolher, ver ou anotar",
     "claves que reciben un valor aleatorio (32 letras y dígitos) mientras no tienen uno: una contraseña que nadie tiene que elegir, ver ni anotar"
+  ],
+  "Sleep when idle (min)": [
+    "Dormir sem uso (min)",
+    "Dormir sin uso (min)"
+  ],
+  "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other": [
+    "minutos sem conexão depois dos quais ela dorme (nenhuma cópia) até a próxima acordá-la; 0: nunca. Conta o que chega por rotas, etapas e portas encaminhadas, não contêineres conversando entre si",
+    "minutos sin conexión tras los cuales duerme (ninguna copia) hasta que la siguiente la despierte; 0: nunca. Cuenta lo que llega por rutas, pasos y puertos reenviados, no los contenedores que hablan entre sí"
   ]
 }

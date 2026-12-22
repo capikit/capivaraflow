@@ -89,6 +89,9 @@ type DeploymentSpec struct {
 	// for this long; AutoRollback false keeps a failed update.
 	ProgressDeadlineSec int   `json:"progressDeadlineSec,omitempty"`
 	AutoRollback        *bool `json:"autoRollback,omitempty"`
+	// SleepAfterMin: no copies after this many minutes without a
+	// connection; the next one wakes it.
+	SleepAfterMin int `json:"sleepAfterMin,omitempty"`
 }
 
 // ServiceSpec: a stable name for the pods of a deployment or pod.

@@ -574,8 +574,14 @@ func containerEngine(cfg *config.Config, log *slog.Logger) (container.Engine, er
 	default:
 		return nil, fmt.Errorf("container_engine must be auto, builtin, docker or off (got %q)", cfg.ContainerEngine)
 	}
+	defMem, merr := container.DefaultMemory(cfg.DefaultMemoryMB, container.MachineMemoryMB())
+	if merr != nil {
+		return nil, merr
+	}
 	n, err := container.NewNative(filepath.Join(cfg.DataDir, "containers"), log)
 	if err == nil {
+		n.SetDefaultMemory(defMem)
+		log.Info("containers without a memory limit", "may use MB", defMem)
 		if note := n.LimitsNote(); note != "" {
 			log.Info("built-in container engine ready", "limits", note)
 		} else {

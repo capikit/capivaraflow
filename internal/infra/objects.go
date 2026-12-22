@@ -507,7 +507,7 @@ func managedCheck(o resource.Object, opt Opts) error {
 	if name == "" {
 		name = o.Meta.ManagedBy.Workflow
 	}
-	return fmt.Errorf("%w: %s %q is managed by the workflow %q: change it there, or detach it first (capi %s detach %s)",
+	return fmt.Errorf("%w: %s %q is managed by the workflow %q: change it there, or detach it first (capi infra %s detach %s)",
 		domain.ErrConflict, o.Kind, o.Name, name, o.Kind, o.Name)
 }
 

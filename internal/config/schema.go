@@ -91,6 +91,7 @@ var Keys = []Key{
 	{Name: "containers.image_gc_low", Default: 80, Help: "disk use (percent) the removal brings it below"},
 	{Name: "containers.image_gc_interval", Default: "5m", Help: "how often the disk is checked (it is also checked before each image download)", Kind: "duration"},
 
+	{Name: "containers.default_memory_mb", Default: "auto", Help: "memory a container may use when it sets no limit of its own (memoryMb), so one that leaks cannot take the server down with it: auto (the machine's memory less a reserve for the server: 15%, at least 512 MB), off, or a number of megabytes. Built-in engine only"},
 	{Name: "containers.volume_upload_max_mb", Default: 512, Help: "largest file one upload may write into a volume (API, capi infra volume cp, the Infrastructure page), in MB"},
 	{Name: "containers.build_context_max_mb", Default: 1024, Help: "largest build context an image build may upload (capi infra image build), and the most its files may add up to once unpacked, in MB"},
 

@@ -129,7 +129,12 @@ func (m *Manager) DialService(ctx context.Context, ws, name string, port int) (n
 	var cands []cand
 	total := 0
 	for _, s := range list {
-		if r := m.Orch.Status(s).Ready; r > 0 {
+		st := m.Orch.Status(s)
+		r := st.Ready
+		if st.Asleep {
+			r = 1 // a sleeping one takes its share: the connection wakes it
+		}
+		if r > 0 {
 			cands = append(cands, cand{s.Name, r})
 			total += r
 		}

@@ -559,6 +559,7 @@ running:
   The `rollback` action (`POST /infra/deployment/{name}/actions/rollback`,
   `capi infra deployment rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
+- **Sleeping when idle** (`sleep.go`): every connection handed out by `dialReplica` is counted and closes through a wrapper; a deployment with `sleepAfterMin` and no connection for that long has 0 desired copies until `dialReplica` is asked again, which wakes it and waits for a ready copy.
 - **rollout tracking and automatic rollback** (`internal/orchestrator/rollout.go`):
   after each pass the current revision's rollout is `progressing` until every desired
   replica runs it and is ready (`complete`); it `failed` when no new replica became

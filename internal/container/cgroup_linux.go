@@ -18,7 +18,10 @@ import (
 type cgroups struct {
 	base string // where container groups go; "" when limits are off
 	note string
-	log  *slog.Logger
+	// defaultMemMB is what a container without a memory limit may use
+	// (0: all of it); see default_memory.go.
+	defaultMemMB int64
+	log          *slog.Logger
 }
 
 const cgroupRoot = "/sys/fs/cgroup"
@@ -135,6 +138,8 @@ func (cg *cgroups) limit(dir string, s Spec) {
 	if s.MemoryMB > 0 {
 		write("memory.max", strconv.FormatInt(s.MemoryMB<<20, 10))
 		write("memory.swap.max", "0")
+	} else {
+		write("memory.max", cg.memoryMax(0)) // the server's default; swap is left alone
 	}
 	if s.CPUs > 0 {
 		write("cpu.max", fmt.Sprintf("%d 100000", int64(s.CPUs*100000)))
@@ -144,6 +149,18 @@ func (cg *cgroups) limit(dir string, s Spec) {
 		pids = 4096
 	}
 	write("pids.max", strconv.FormatInt(pids, 10))
+}
+
+// memoryMax is what goes into memory.max for a limit in MB: the limit, the
+// server's default when there is none, or "max".
+func (cg *cgroups) memoryMax(memoryMB int64) string {
+	if memoryMB <= 0 {
+		memoryMB = cg.defaultMemMB
+	}
+	if memoryMB <= 0 {
+		return "max"
+	}
+	return strconv.FormatInt(memoryMB<<20, 10)
 }
 
 func (cg *cgroups) remove(id string) {

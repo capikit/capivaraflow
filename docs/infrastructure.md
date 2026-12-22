@@ -223,6 +223,27 @@ changes a field: a paused pod stays paused until it is resumed or replaced. Chan
 Pausing and changing limits on a running pod need the server's own cgroups (capivaraflow
 installed as a service); without them the action says so.
 
+**Sleeping when idle.** `sleepAfterMin: 30` on a deployment lets it sleep: after that many
+minutes with no connection it goes to no copies (state *idle*, "asleep"), and the next
+connection that comes for it makes the copies again and waits for one to be ready (up
+to 90 seconds). It frees memory and CPU for what is in use; the price is the first
+answer after a quiet time, which takes as long as the program takes to start.
+
+- What counts as use: connections that pass through capivaraflow (a route, a step, an
+  app, a forwarded or published port, the assistant's `request`). Containers that talk
+  to each other directly are not seen, so **a database other containers use should not
+  sleep**; a site, an API behind a route or a tool opened now and then are the cases.
+- An open connection keeps it awake. A copy still starting or an update under way does
+  not count as quiet time. `stopped: true` is a stop, not sleep: nothing wakes it.
+- The events *Asleep* and *Woken* are in its history; a route to a sleeping deployment
+  stays *ready*.
+
+**Memory without a limit.** A container that sets no `memoryMb` may still not take the
+whole machine: the server gives it a default limit (`containers.default_memory_mb`:
+`auto`, the machine's memory less a reserve for the server of 15% and at least 512 MB;
+`off`; or megabytes), so a program that leaks is stopped and restarted alone instead of
+taking the server down with it. Its own `memoryMb` always wins.
+
 `capi infra` keeps what concerns all of them: `events`, `top` (CPU and memory) and
 `containers` (every container, workflow steps' included).
 

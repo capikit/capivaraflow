@@ -65,6 +65,9 @@ type Service struct {
 	// RolloutPolicy: when a rolling update has failed and whether it goes
 	// back (see revision.go).
 	RolloutPolicy
+	// SleepAfterMin: a deployment nobody reached for this many minutes is
+	// scaled to no copies until the next connection (0: never sleeps).
+	SleepAfterMin int `json:"sleepAfterMin,omitempty"`
 	// Revision is the number of the current revision (set by the store).
 	Revision int `json:"revision,omitempty"`
 }
@@ -111,6 +114,8 @@ type ServiceStatus struct {
 	HealthRestarts int `json:"healthRestarts,omitempty"`
 	// Rollout is the state of the current revision's rollout.
 	Rollout *RolloutStatus `json:"rollout,omitempty"`
+	// Asleep: scaled to no copies for lack of use; a connection wakes it.
+	Asleep bool `json:"asleep,omitempty"`
 }
 
 // ServiceReplica is one container of a service.
@@ -228,6 +233,12 @@ func (s *Service) Normalize() error {
 	if err := s.RolloutPolicy.normalize(); err != nil {
 		return err
 	}
+	if s.SleepAfterMin < 0 || s.SleepAfterMin > 10080 {
+		return Invalid("sleepAfterMin", "between 0 (never sleeps) and 10080 minutes (a week)")
+	}
+	if s.SleepAfterMin > 0 && s.Kind == KindPod {
+		return Invalid("sleepAfterMin", "only a deployment sleeps when idle")
+	}
 	for _, v := range s.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
 			return Invalid("volumes", "each volume needs a source and an absolute path in the container")
@@ -299,7 +310,8 @@ func desiredView(s Service) any {
 		Rollout  RolloutPolicy
 		Registry string `json:",omitempty"`
 		Limits   string
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey()}
+		Sleep    int `json:",omitempty"`
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey(), s.SleepAfterMin}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server

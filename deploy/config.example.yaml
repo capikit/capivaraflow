@@ -90,6 +90,8 @@ containers:
   image_gc_low: 80
   # how often the disk is checked (it is also checked before each image download)
   image_gc_interval: 5m
+  # memory a container may use when it sets no limit of its own (memoryMb), so one that leaks cannot take the server down with it: auto (the machine's memory less a reserve for the server: 15%, at least 512 MB), off, or a number of megabytes. Built-in engine only
+  default_memory_mb: auto
   # largest file one upload may write into a volume (API, capi infra volume cp, the Infrastructure page), in MB
   volume_upload_max_mb: 512
   # largest build context an image build may upload (capi infra image build), and the most its files may add up to once unpacked, in MB

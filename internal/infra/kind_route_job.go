@@ -84,7 +84,10 @@ func (m *Manager) backendStatus(ctx context.Context, rt domain.Route, status *re
 		}
 		ready := 0
 		if s, err := m.Orch.Get(ctx, rt.WorkspaceID, b.Service); err == nil {
-			ready = m.Orch.Status(s).Ready
+			st := m.Orch.Status(s)
+			if ready = st.Ready; st.Asleep {
+				ready = 1 // asleep is not broken: a request wakes it
+			}
 		} else if _, spec, ok := m.labelService(ctx, rt.WorkspaceID, b.Service); ok {
 			list, _ := m.matching(ctx, rt.WorkspaceID, spec.Match)
 			for _, s := range list {

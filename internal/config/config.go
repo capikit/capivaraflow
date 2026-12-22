@@ -58,6 +58,9 @@ type Config struct {
 	ImageGCHigh     int
 	ImageGCLow      int
 	ImageGCInterval time.Duration
+	// DefaultMemoryMB: what a container without a memory limit may use
+	// (auto, off or megabytes; container.DefaultMemory).
+	DefaultMemoryMB string
 	// VolumeUploadMaxMB is the largest file one upload writes into a volume.
 	VolumeUploadMaxMB int
 	// BuildContextMaxMB caps an uploaded build context, sent and unpacked.
@@ -265,6 +268,7 @@ func Load(v *viper.Viper) *Config {
 		ImageGCHigh:          v.GetInt("containers.image_gc_high"),
 		ImageGCLow:           v.GetInt("containers.image_gc_low"),
 		ImageGCInterval:      v.GetDuration("containers.image_gc_interval"),
+		DefaultMemoryMB:      v.GetString("containers.default_memory_mb"),
 		VolumeUploadMaxMB:    v.GetInt("containers.volume_upload_max_mb"),
 		AutoMigrate:          v.GetBool("auto_migrate"),
 		DefaultLLMModel:      v.GetString("llm.default_model"),

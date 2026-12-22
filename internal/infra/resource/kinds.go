@@ -60,7 +60,7 @@ var sections = map[string]string{
 	"health":   "health",
 	"memoryMb": "limits", "cpus": "limits", "stopSignal": "limits", "stopTimeoutSec": "limits",
 	"logMaxSizeMb": "limits", "logMaxFiles": "limits",
-	"strategy": "rollout", "progressDeadlineSec": "rollout", "autoRollback": "rollout",
+	"strategy": "rollout", "progressDeadlineSec": "rollout", "autoRollback": "rollout", "sleepAfterMin": "limits",
 	"timeoutSec": "runs", "retries": "runs", "concurrency": "runs", "historyLimit": "runs",
 }
 
@@ -72,7 +72,7 @@ var labels = map[string]string{
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
 	"stopped": "Stopped", "replicas": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
 	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
-	"progressDeadlineSec": "Update deadline (s)", "autoRollback": "Go back when an update fails",
+	"progressDeadlineSec": "Update deadline (s)", "sleepAfterMin": "Sleep when idle (min)", "autoRollback": "Go back when an update fails",
 	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
 	"tls": "HTTPS", "schedule": "Schedule", "paused": "Paused", "timeoutSec": "Time limit (s)",
 	"retries": "Retries", "concurrency": "When a run is still going", "historyLimit": "Runs kept",
@@ -300,6 +300,7 @@ var kinds = []*Kind{
 			Field{Name: "strategy", Type: "string", Enum: []string{"rolling", "recreate"}, Help: "rolling (new copies first) or recreate (old ones go first)"},
 			Field{Name: "progressDeadlineSec", Type: "int", Help: "an update fails when no new copy is ready for this long (600)"},
 			Field{Name: "autoRollback", Type: "bool", Help: "go back to the last version that worked when an update fails (true)"},
+			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other"},
 		),
 		Actions: append(append([]Action{}, podActions...),
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
