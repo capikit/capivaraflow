@@ -66,7 +66,9 @@ to match it are not.
    steps that only compute in a process the server starts. *Left:* steps of modules,
    and the role as a deployment of the `system` workspace.
 6. Intent steps, then a server that looks after itself (scale to zero, default
-   limits, the firewall).
+   limits, the firewall). *Done so far (2026-12-22):* the intent steps `run.api`,
+   `run.site`, `run.database` and `run.task`, and secrets with generated keys. *Left:*
+   the server that looks after itself.
 
 **On hold until asked for:** more than one machine, more kinds copied from Kubernetes,
 local models, more multi-user work (workspaces, roles and invites stay as they are),

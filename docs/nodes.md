@@ -270,6 +270,8 @@ fails the whole step (`item N: …`), and the engine retries the whole step. A f
 before the items start (a missing connection, a bad setting) is still the whole step's,
 so every item carries it.
 
+The intent steps (`run.api`, `run.site`, `run.database`, `run.task`; `native/intent_steps.go`) are built from `resource.Intents()`: each has plain settings and declares several resources at once (see [infrastructure.md](infrastructure.md#asking-for-what-you-want-intent-steps)). A new intent is an entry there, with its translations in `nodes.json`.
+
 The infrastructure steps are different. `infra.<kind>` (one per kind a workflow can own:
 pod, deployment, service, route, job, volume, secret, config, network) does nothing when
 the workflow runs except read the resource's state: what it declares is applied when the

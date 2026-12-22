@@ -3,6 +3,7 @@ package infra
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -376,6 +377,22 @@ func (m *Manager) secretData(ctx context.Context, r store.InfraResource) (map[st
 // (runconfig.Sources).
 func (m *Manager) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
 	r, err := m.row(ctx, ws, kind, name)
+	if o, ok := planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) && (kind == "secret" || kind == "config") {
+		// The dry run would have made it: its keys are known, and no
+		// value is needed, since nothing starts.
+		data := map[string]string{}
+		if given, _ := o.Spec["data"].(map[string]any); given != nil {
+			for k := range given {
+				data[k] = ""
+			}
+		}
+		if gen, _ := o.Spec["generate"].([]any); gen != nil {
+			for _, k := range gen {
+				data[fmt.Sprint(k)] = ""
+			}
+		}
+		return runconfig.Source{Data: data}, nil
+	}
 	if err != nil {
 		return runconfig.Source{}, err
 	}
@@ -432,6 +449,9 @@ func (k secretKind) object(ctx context.Context, r store.InfraResource) resource.
 		Keys *[]string `json:"keys"`
 	}{&keys})
 	o.Spec = map[string]any{}
+	if gen := storedGenerate(r); len(gen) > 0 {
+		o.Spec["generate"] = gen
+	}
 	o.Meta.Version = r.Version
 	users, _ := k.m.sourceUsers(ctx, r.WorkspaceID, "secret", r.Name)
 	if users == nil {
@@ -468,7 +488,55 @@ func (k secretKind) comparable(ctx context.Context, ws string, obj resource.Obje
 		sum := sha256.Sum256([]byte(v))
 		out[key] = hex.EncodeToString(sum[:6])
 	}
-	return map[string]any{"data": out}, nil
+	cmp := map[string]any{"data": out}
+	if gen, err := k.generate(obj); err != nil {
+		return nil, err
+	} else if len(gen) > 0 {
+		cmp["generate"] = gen
+	}
+	return cmp, nil
+}
+
+// storedGenerate is the list of generated keys a secret's row holds.
+func storedGenerate(r store.InfraResource) []any {
+	var spec struct {
+		Generate []any `json:"generate"`
+	}
+	_ = json.Unmarshal(r.Spec, &spec)
+	return spec.Generate
+}
+
+// generate is the secret's list of generated keys as obj has it. An edit
+// or an applied file reaches here merged with what is stored, so a list
+// that is not there has been cleared.
+func (k secretKind) generate(obj resource.Object) ([]any, error) {
+	raw := obj.Spec["generate"]
+	if raw == nil {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, domain.Invalid("generate", "write the generated keys as a list: [password]")
+	}
+	for _, v := range list {
+		if s, ok := v.(string); !ok || s == "" {
+			return nil, domain.Invalid("generate", "a generated key is a name: [password]")
+		}
+	}
+	return list, nil
+}
+
+// randomSecret is a value nobody chose: 32 letters and digits.
+func randomSecret() (string, error) {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b), nil
 }
 
 // fullData is the secret's values after obj: the stored ones, with obj's
@@ -496,6 +564,17 @@ func (k secretKind) fullData(ctx context.Context, ws string, obj resource.Object
 			data[key] = fmt.Sprint(v)
 		}
 	}
+	gen, err := k.generate(obj)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range gen {
+		if _, has := data[key.(string)]; !has {
+			if data[key.(string)], err = randomSecret(); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return data, nil
 }
 
@@ -518,7 +597,11 @@ func (k secretKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	if err != nil {
 		return err
 	}
-	if _, err := k.m.saveRow(ctx, ws, obj, map[string]any{"keys": keysOf(data)}, sealed, "", opt); err != nil {
+	spec := map[string]any{"keys": keysOf(data)}
+	if gen, _ := k.generate(obj); len(gen) > 0 {
+		spec["generate"] = gen
+	}
+	if _, err := k.m.saveRow(ctx, ws, obj, spec, sealed, "", opt); err != nil {
 		return err
 	}
 	k.m.kickOrch()

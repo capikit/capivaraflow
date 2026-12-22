@@ -68,6 +68,22 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 	var out []Declared
 	seen := map[string]string{}
 	for _, n := range g.Nodes {
+		if in, ok := resource.IntentOf(n.Type); ok && !n.Disabled {
+			// An intent step declares several resources at once.
+			objs, err := in.Expand(n.Params)
+			if err != nil {
+				return nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, err))
+			}
+			for _, o := range objs {
+				ref := o.Kind + "/" + o.Name
+				if other, dup := seen[ref]; dup {
+					return nil, domain.Invalid("graph", fmt.Sprintf("steps %q and %q both declare %s", other, n.Name, ref))
+				}
+				seen[ref] = n.Name
+				out = append(out, Declared{Node: n.Name, Object: o})
+			}
+			continue
+		}
 		kind, ok := strings.CutPrefix(n.Type, NodePrefix)
 		if !ok || n.Disabled || !declarableKind(kind) {
 			continue
@@ -351,6 +367,14 @@ func (m *Manager) Detach(ctx context.Context, ws, kind, name string, opt Opts) (
 		return mb.WorkflowName, nil
 	}
 	if wf, err := m.Store.Workflow(ctx, ws, mb.Workflow); err == nil {
+		// What an intent step declares comes as a set: one piece cannot
+		// leave while the step stays, or the next publish would fight it.
+		for _, n := range wf.Graph.Nodes {
+			if in, ok := resource.IntentOf(n.Type); ok && n.Name == mb.Node {
+				return "", fmt.Errorf("%w: %s %q comes with the step %q (%s) of the workflow %q: remove that step and publish, or change it there",
+					domain.ErrConflict, kind, name, n.Name, in.Title, mb.WorkflowName)
+			}
+		}
 		g := wf.Graph.Clone()
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n domain.Node) bool {
 			if n.Type != NodePrefix+kind {

@@ -790,5 +790,13 @@
   "Encoding": [
     "Codificação",
     "Codificación"
+  ],
+  "Generated keys": [
+    "Chaves geradas",
+    "Claves generadas"
+  ],
+  "keys that get a random value (32 letters and digits) while they have none: a password nobody has to choose, see or write down": [
+    "chaves que recebem um valor aleatório (32 letras e dígitos) enquanto não têm um: uma senha que ninguém precisa escolher, ver ou anotar",
+    "claves que reciben un valor aleatorio (32 letras y dígitos) mientras no tienen uno: una contraseña que nadie tiene que elegir, ver ni anotar"
   ]
 }

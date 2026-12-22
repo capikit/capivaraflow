@@ -168,6 +168,8 @@ type VolumeSpec struct {
 // shown with its keys, never its values.
 type SecretSpec struct {
 	Data map[string]string `json:"data,omitempty"`
+	// Generate: keys given a random value while they have none.
+	Generate []string `json:"generate,omitempty"`
 }
 
 // ConfigSpec: values and files that are not secret.
