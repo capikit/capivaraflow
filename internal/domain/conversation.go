@@ -40,3 +40,32 @@ type Message struct {
 	OutputTokens   int             `json:"outputTokens,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 }
+
+// TurnStatus is how one turn of the assistant stands.
+type TurnStatus string
+
+const (
+	TurnRunning     TurnStatus = "running"
+	TurnDone        TurnStatus = "done"
+	TurnFailed      TurnStatus = "failed"
+	TurnStopped     TurnStatus = "stopped"     // the person stopped it
+	TurnInterrupted TurnStatus = "interrupted" // the server stopped while it ran
+)
+
+// TurnInterruptedText is what a turn cut short by a restart says.
+const TurnInterruptedText = "the server restarted while the assistant was working; send the message again to continue"
+
+// AgentTurn is one stretch of work by the assistant on a message: when it
+// began and ended, how, and why when it did not end well.
+type AgentTurn struct {
+	ID             string     `json:"id"`
+	WorkspaceID    string     `json:"-"`
+	ConversationID string     `json:"-"`
+	UserID         string     `json:"-"`
+	Status         TurnStatus `json:"status"`
+	Error          string     `json:"error,omitempty"`
+	// Reason is a short code for the kind of problem (quota, silent…), when known.
+	Reason    string     `json:"reason,omitempty"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt,omitempty"`
+}

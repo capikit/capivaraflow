@@ -412,6 +412,15 @@ experience of the people who use the editor"). It lives at the workspace level (
 Rooms page, optionally in a project) and is apart from the assistant of a workflow,
 which stays as it is ("Individual").
 
+**Turns are stored.** Every stretch of work by the assistant on a message is a row of
+`agent_turns`: when it began and ended, how (`done`, `failed`, `stopped` by a person,
+`interrupted` by a restart) and, when it did not end well, why (the error and a short
+reason code). `GET …/conversation` returns the last ten as `turns` (newest first) and
+`lastError` when the newest one failed or was interrupted, so the reason outlives a
+restart and the next message; `capi workflow assistant` ends the history with the turns
+that did not end well. A conversation keeps its last 50 turns; clearing it forgets them.
+When the server starts it closes the turns a previous process left running.
+
 **Missed events.** A page that lost its event stream (a phone that slept, a network change) asks the server again when the stream comes back, when the page is back in view, and every 20 s while a turn runs (`Chat.resync`, `Chat.follow`): a turn that ended stops showing "Working…" and shows `lastError`.
 
 **Dates, like a messaging app.** The assistant and the rooms show each message's time

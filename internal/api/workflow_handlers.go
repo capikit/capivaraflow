@@ -518,8 +518,14 @@ func (s *Server) getConversation(of conversationOf) http.HandlerFunc {
 		if wf.ID != "" {
 			pending = s.Agent.Pending(wf.ID)
 		}
+		// The last turns say when the assistant worked and why it stopped:
+		// they are stored, so they outlive a restart and the next message.
+		turns, lastError := s.Agent.Turns(conv.ID, 10), ""
+		if len(turns) > 0 && (turns[0].Status == domain.TurnFailed || turns[0].Status == domain.TurnInterrupted) {
+			lastError = turns[0].Error
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "busy": s.Agent.Busy(conv.ID),
-			"pending": pending, "lastError": s.Agent.LastError(conv.ID)})
+			"pending": pending, "lastError": lastError, "turns": turns})
 	}
 }
 

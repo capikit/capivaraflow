@@ -100,8 +100,10 @@ func (s *Store) Messages(ctx context.Context, conversationID string) ([]domain.M
 
 // ClearConversation deletes all messages of a conversation.
 func (s *Store) ClearConversation(ctx context.Context, conversationID string) error {
-	_, err := s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).Exec(ctx)
-	return err
+	if _, err := s.db.NewDelete().Model((*messageRow)(nil)).Where("conversation_id = ?", conversationID).Exec(ctx); err != nil {
+		return err
+	}
+	return deleteAgentTurns(ctx, s.db, conversationID)
 }
 
 // TruncateConversation deletes a message of a conversation and every

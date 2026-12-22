@@ -303,6 +303,13 @@ func (a *App) Run(sig context.Context) error {
 	a.Routes.AppPage = spa.ServeApp
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
+	// Turns a previous process left running are closed, with the reason
+	// (here and not in New: only the process that serves may say so).
+	if n, err := a.Store.InterruptAgentTurns(ctx); err != nil {
+		a.Log.Warn("closing the assistant's interrupted turns", "error", err)
+	} else if n > 0 {
+		a.Log.Info("the assistant's turns interrupted by the restart were closed", "turns", n)
+	}
 	a.Events.Start(ctx)
 	if a.Access != nil {
 		go a.Access.Run(ctx)

@@ -13,6 +13,7 @@ var rowModels = []any{
 	(*credentialRefRow)(nil),
 	(*infraResourceRow)(nil),
 	(*routeAccessRow)(nil),
+	(*agentTurnRow)(nil),
 	(*appLinkRow)(nil),
 	(*mediaRow)(nil),
 	(*dataKeyRow)(nil),

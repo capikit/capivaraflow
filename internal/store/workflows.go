@@ -186,6 +186,9 @@ func (s *Store) DeleteWorkflow(ctx context.Context, workspaceID, id string) erro
 			if _, err := tx.NewDelete().Model((*messageRow)(nil)).Where("conversation_id IN (?)", bun.In(convIDs)).Exec(ctx); err != nil {
 				return err
 			}
+			if err := deleteAgentTurns(ctx, tx, convIDs...); err != nil {
+				return err
+			}
 		}
 		for _, m := range []any{(*executionRow)(nil), (*conversationRow)(nil), (*versionRow)(nil)} {
 			if _, err := tx.NewDelete().Model(m).Where("workflow_id = ?", id).Exec(ctx); err != nil {
