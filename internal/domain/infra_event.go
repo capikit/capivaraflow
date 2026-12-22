@@ -33,6 +33,8 @@ const (
 	ReasonRolloutStarted = "RolloutStarted"
 	ReasonRolloutDone    = "RolloutDone"
 	ReasonStopped        = "Stopped"
+	ReasonAsleep         = "Asleep"
+	ReasonWoken          = "Woken"
 	ReasonFailed         = "Failed"
 	ReasonSucceeded      = "Succeeded"
 	ReasonTimedOut       = "TimedOut"

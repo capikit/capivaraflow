@@ -128,6 +128,13 @@ func (n *Native) Name() string { return "built-in" }
 // LimitsNote explains when CPU/memory limits are not enforced.
 func (n *Native) LimitsNote() string { return n.cg.note }
 
+// SetDefaultMemory sets what a container without a memory limit may use
+// from now on (0: no default). Call it before containers start.
+func (n *Native) SetDefaultMemory(mb int64) { n.cg.defaultMemMB = max(mb, 0) }
+
+// DefaultMemoryMB is that default.
+func (n *Native) DefaultMemoryMB() int64 { return n.cg.defaultMemMB }
+
 func (n *Native) EnsureImage(ctx context.Context, image string, auth Auth, always bool, progress Progress) error {
 	if _, err := n.images.Get(image); err != nil || always {
 		n.beforePull(ctx)

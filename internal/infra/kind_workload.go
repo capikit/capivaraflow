@@ -253,7 +253,7 @@ func workloadSpec(s domain.Service, vols map[string]string) any {
 	} else {
 		r := s.Replicas
 		ds := resource.DeploymentSpec{Container: c, Serving: sv, Replicas: &r, Stopped: s.Stopped, Strategy: s.Strategy,
-			ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback}
+			ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback, SleepAfterMin: s.SleepAfterMin}
 		spec = ds
 	}
 	return spec
@@ -264,6 +264,8 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 	out := &resource.Status{Summary: fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), Details: st}
 	failed := st.Rollout != nil && (st.Rollout.State == "failed" || st.Rollout.State == "rolled-back")
 	switch {
+	case st.Asleep && !s.Stopped:
+		out.State, out.Reason, out.Summary = resource.StateIdle, "Asleep", "asleep: the next connection wakes it"
 	case s.Stopped || st.Desired == 0:
 		out.State, out.Summary = resource.StateStopped, "stopped"
 		if !s.Stopped {
@@ -562,6 +564,7 @@ func (m *Manager) saveWorkload(ctx context.Context, ws, kind string, obj resourc
 			svc.Replicas = *ds.Replicas
 		}
 		svc.Stopped, svc.Strategy, svc.ProgressDeadlineSec, svc.AutoRollback = ds.Stopped, ds.Strategy, ds.ProgressDeadlineSec, ds.AutoRollback
+		svc.SleepAfterMin = ds.SleepAfterMin
 	}
 	parts, err := m.containerIn(ctx, ws, c)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -101,10 +100,7 @@ func (n *Native) SetLimits(ctx context.Context, id string, memoryMB int64, cpus 
 	if memoryMB < 0 || cpus < 0 {
 		return errors.New("limits are 0 (none) or more")
 	}
-	mem, cpu := "max", "max 100000"
-	if memoryMB > 0 {
-		mem = strconv.FormatInt(memoryMB<<20, 10)
-	}
+	mem, cpu := n.cg.memoryMax(memoryMB), "max 100000"
 	if cpus > 0 {
 		cpu = fmt.Sprintf("%d 100000", int64(cpus*100000))
 	}

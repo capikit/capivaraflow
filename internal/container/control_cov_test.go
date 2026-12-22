@@ -74,6 +74,15 @@ func TestControlsFakeGroup(t *testing.T) {
 	if read("memory.max") != "max" || read("cpu.max") != "max 100000" {
 		t.Fatalf("no limits: %q %q", read("memory.max"), read("cpu.max"))
 	}
+	// With a server default, "no limit" means the default.
+	n.SetDefaultMemory(256)
+	if err := n.SetLimits(ctx, info.ID, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if read("memory.max") != "268435456" || n.DefaultMemoryMB() != 256 {
+		t.Fatalf("default limit: %q", read("memory.max"))
+	}
+	n.SetDefaultMemory(0)
 	// A limits file that cannot be written says which.
 	for _, f := range []string{"memory.max", "cpu.max"} {
 		os.Remove(filepath.Join(group, f))

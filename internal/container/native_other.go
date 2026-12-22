@@ -58,3 +58,9 @@ func (*Native) ImageStore() *oci.Store { return nil }
 
 // PackVolume is not available without the built-in engine.
 func (n *Native) PackVolume(context.Context, string, io.Writer) error { return ErrUnsupported }
+
+// SetDefaultMemory does nothing outside Linux.
+func (*Native) SetDefaultMemory(int64) {}
+
+// DefaultMemoryMB is 0 outside Linux.
+func (*Native) DefaultMemoryMB() int64 { return 0 }

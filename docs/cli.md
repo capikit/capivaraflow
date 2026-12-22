@@ -450,6 +450,8 @@ logMaxFiles: 5
 progressDeadlineSec: 600  # an update fails when no new pod gets ready for this long
 autoRollback: false       # default true: a failed update goes back to the last
                               # revision that completed
+sleepAfterMin: 30         # no copies after 30 minutes without a connection; the next
+                              # one wakes it (0, the default: never sleeps)
 ```
 
 Without a readiness check the first port must accept connections. For a job, the stop

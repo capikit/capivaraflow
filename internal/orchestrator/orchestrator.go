@@ -96,6 +96,7 @@ type state struct {
 	lastRestart    time.Time
 
 	ev      eventState // for the event history; only the control loop uses it
+	sleep   sleepState // sleeping when idle (sleep.go)
 	rollout rollout    // the current revision's (rollout.go)
 }
 
@@ -266,7 +267,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 	}
 	hash := domain.WithConfig(svc.SpecHash(), digest)
 	desired := svc.Replicas
-	if svc.Stopped {
+	if asleep := o.sleeps(st, time.Now()); svc.Stopped || asleep {
 		desired = 0
 	}
 	sort.Slice(ctrs, func(i, j int) bool { return ctrs[i].CreatedAt.Before(ctrs[j].CreatedAt) })
@@ -574,6 +575,19 @@ func (o *Orchestrator) serve(st *state, ln net.Listener, target int) {
 }
 
 func (o *Orchestrator) dialReplica(ctx context.Context, st *state, target int) (net.Conn, error) {
+	if o.used(st) {
+		o.awaitReplica(ctx, st)
+	}
+	c, err := o.dialNow(ctx, st, target)
+	if err != nil {
+		o.released(st)
+		return nil, err
+	}
+	return &countedConn{Conn: c, done: func() { o.released(st) }}, nil
+}
+
+// dialNow connects to a replica that is there now.
+func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.Conn, error) {
 	o.mu.Lock()
 	var ids, starting []string
 	for _, r := range st.replicas {
@@ -756,6 +770,9 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 	if !ok {
 		s.Updating = desired > 0
 		return s
+	}
+	if st.sleep.asleep {
+		s.Asleep, s.Desired, desired = true, 0, 0
 	}
 	s.Restarts, s.LastError, s.HealthRestarts = st.restarts, st.lastError, st.healthRestarts
 	s.Rollout = rolloutStatus(st, svc)

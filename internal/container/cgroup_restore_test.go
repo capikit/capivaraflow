@@ -30,6 +30,18 @@ func TestCgroupRestoreWritesLimits(t *testing.T) {
 			t.Errorf("%s = %q, want %q", file, b, want)
 		}
 	}
+	// A container without a limit gets the server's default (and keeps its
+	// swap); without a default, all the memory.
+	_ = os.WriteFile(filepath.Join(dir, "memory.swap.max"), []byte("max"), 0o644)
+	for def, want := range map[int64]string{2048: "2147483648", 0: "max"} {
+		cg.defaultMemMB = def
+		cg.limit(dir, Spec{})
+		b, _ := os.ReadFile(filepath.Join(dir, "memory.max"))
+		sw, _ := os.ReadFile(filepath.Join(dir, "memory.swap.max"))
+		if string(b) != want || string(sw) != "max" {
+			t.Errorf("default %d: memory.max = %q (want %q), swap %q", def, b, want, sw)
+		}
+	}
 	if (&cgroups{}).restore(id, 1, Spec{MemoryMB: 1}) {
 		t.Error("restore without cgroups should report false")
 	}
