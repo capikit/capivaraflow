@@ -97,7 +97,10 @@ func docSection(text, title string) (string, bool) {
 func (r *run) productDocs(in map[string]any) (any, error) {
 	pages := docPages()
 	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s(in, "page")), ".md"))
-	if name == "" {
+	// A page that is not there gets the list too (models ask for "index"
+	// or guess a name): an error would only be asked again.
+	_, known := pages[name]
+	if !known {
 		names := make([]string, 0, len(pages))
 		for n := range pages {
 			names = append(names, n)
@@ -107,13 +110,14 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 		for _, n := range names {
 			list = append(list, map[string]any{"page": n, "title": docTitle(pages[n]), "parts": len(docParts(pages[n]))})
 		}
+		note := ""
+		if name != "" && name != "index" && name != "list" && name != "pages" {
+			note = fmt.Sprintf("There is no page %q. ", name)
+		}
 		return map[string]any{"pages": list,
-			"note": "Read a page with {page}: a short one comes whole, a long one lists its sections to read one at a time ({page, section}). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
+			"note": note + "Read a page with {page}: a short one comes whole, a long one lists its sections to read one at a time ({page, section}). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
 	}
-	text, ok := pages[name]
-	if !ok {
-		return nil, fmt.Errorf("no page %q; call product_docs without a page for the list", name)
-	}
+	text := pages[name]
 	if title := strings.TrimSpace(s(in, "section")); title != "" {
 		sec, ok := docSection(text, title)
 		if !ok {

@@ -112,7 +112,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		all.WriteString(string(m.Parts) + "\n")
 	}
 	got := all.String()
-	for _, want := range []string{`infrastructure`, `\"parts\":`, `no page \"nope\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
+	for _, want := range []string{`infrastructure`, `\"parts\":`, `There is no page \\\"nope\\\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
 		`no project \"Nowhere\"`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
