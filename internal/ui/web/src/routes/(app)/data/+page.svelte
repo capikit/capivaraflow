@@ -732,7 +732,8 @@
 					</Table.Root>
 				</div>
 
-				<footer class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2 text-xs text-muted-foreground">
+				<!-- Room on the right for the assistant's round button, which sits over this corner. -->
+				<footer class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-2 pr-20 pl-4 text-xs text-muted-foreground md:pr-24">
 					{#if picked.length}
 						<span class="font-medium text-foreground tabular-nums">{t('{n} selected', { n: picked.length })}</span>
 						<Button size="sm" variant="outline" onclick={copyPicked}><Copy data-icon="inline-start" />{t('Copy as JSON')}</Button>

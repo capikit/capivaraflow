@@ -1127,7 +1127,9 @@ database capivaraflow itself uses. The file holds its own table definitions
 (`_capivaraflow_tables`), so it is complete on its own for backup, export or removal.
 
 - A table has typed columns (`text`, `number`, `boolean`, `date` as RFC 3339, `json`)
-  plus `id`, `created_at` and `updated_at`. Physical tables are `t_<name>`; names are
+  plus `id`, `created_at` and `updated_at`. A date typed as a day with no time
+  (`2026-12-10`) is kept as that day's midnight in UTC, and the panel and the apps show
+  it as that day in every time zone, with no time (`lib/data/days.ts`). Physical tables are `t_<name>`; names are
   checked (`^[a-z][a-z0-9_]{0,62}$`) and every value is a bound parameter.
 - Values are converted to the column type (`"5,41"` becomes 5.41); unknown columns are
   an error, so a typo does not vanish. Writing steps can create the table and add the

@@ -45,6 +45,8 @@ type Native struct {
 	mu   sync.Mutex
 	ctrs map[string]*native
 
+	sizes sizeCache // volume sizes measured from inside the namespace
+
 	usage usageSampler
 	gcMu  sync.Mutex // one image collection at a time
 
