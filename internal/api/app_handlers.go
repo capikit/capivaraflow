@@ -656,7 +656,7 @@ func (s *Server) submitForm(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, user.ID, []domain.Item{item})
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "workflow_failed", err.Error())
+			s.appWorkflowFailed(w, a, user, err)
 			return
 		}
 		output = out
@@ -688,10 +688,23 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, err := s.Engine.CallFromApp(ctx, a.WorkspaceID, wf, user.ID, []domain.Item{{"app": a.Slug, "button": b.ID}})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "workflow_failed", err.Error())
+		s.appWorkflowFailed(w, a, user, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": propStr(b.Props, "success"), "output": firstText(out)})
+}
+
+// appWorkflowFailed answers when the workflow behind a form or a button
+// failed. A member reads why; a visitor who is not signed in reads only that
+// it failed, since the error may name steps, addresses or data of the
+// workspace (the execution keeps the reason for its members).
+func (s *Server) appWorkflowFailed(w http.ResponseWriter, a domain.App, user domain.User, err error) {
+	msg := err.Error()
+	if user.ID == "" {
+		s.Log.Warn("app workflow failed for a visitor", "app", a.ID, "error", err)
+		msg = "this could not be done now; try again later"
+	}
+	writeError(w, http.StatusBadGateway, "workflow_failed", msg)
 }
 
 // firstText is what a workflow answers to the person: the "message" (or

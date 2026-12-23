@@ -309,6 +309,9 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
 - **Editable tables in apps** change rows only for signed-in members of the app's
   workspace, only what the block's author turned on, only the block's columns and only
   rows its conditions show; visitors of a public app cannot write through them.
+- When the workflow behind a public app's form or button fails, a member reads the
+  reason and a visitor who is not signed in reads only that it failed (the error may
+  name steps, addresses or data of the workspace).
 - **CSV downloads** (a table's export, the audit log) put a `'` before text that starts
   with `=`, `+`, `-`, `@`, a tab or a carriage return, so a spreadsheet shows it as text
   instead of running it as a formula (rows can come from visitors of public forms).

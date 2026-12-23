@@ -78,6 +78,7 @@ type Engine struct {
 	opts   Options
 	log    *slog.Logger
 	queue  chan string
+	slots  *slots
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
 	wait   map[string][]chan struct{}
@@ -117,7 +118,7 @@ func New(reg *nodes.Registry, js *script.Engine, store Store, bus *eventbus.Bus,
 		opts.Timeout = 30 * time.Minute
 	}
 	return &Engine{reg: reg, js: js, store: store, bus: bus, vault: vault, llm: llm, opts: opts, log: log,
-		queue: make(chan string, 4096), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}}
+		queue: make(chan string, 4096), slots: newSlots(opts.Workers), cancel: map[string]context.CancelFunc{}, wait: map[string][]chan struct{}{}}
 }
 
 // Registry exposes the node registry.
@@ -126,7 +127,7 @@ func (e *Engine) Registry() *nodes.Registry { return e.reg }
 // Script exposes the expression engine.
 func (e *Engine) Script() *script.Engine { return e.js }
 
-// Start launches the worker pool and re-queues executions that were waiting
+// Start launches the dispatcher and re-queues executions that were waiting
 // when the process stopped. It returns when ctx is canceled and workers end.
 func (e *Engine) Start(ctx context.Context) {
 	if n, err := e.store.FailInterruptedExecutions(ctx); err == nil && n > 0 {
@@ -137,24 +138,36 @@ func (e *Engine) Start(ctx context.Context) {
 			e.enqueue(id)
 		}
 	}
-	for i := 0; i < e.opts.Workers; i++ {
-		e.wg.Add(1)
-		go func() {
-			defer e.wg.Done()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case id := <-e.queue:
-					if e.Draining() {
-						// It stays queued in the database for the next start.
-						continue
-					}
-					e.execute(ctx, id)
-				}
+	// One dispatcher starts executions, each in its own goroutine, while a
+	// slot is free. A paused execution gives its slot back (see slots), so
+	// waits and approvals never keep the others from running.
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		for {
+			if !e.slots.acquire(ctx) {
+				return
 			}
-		}()
-	}
+			select {
+			case <-ctx.Done():
+				e.slots.release()
+				return
+			case id := <-e.queue:
+				if e.Draining() {
+					// It stays queued in the database for the next start.
+					e.slots.release()
+					continue
+				}
+				e.slots.begin(id)
+				e.wg.Add(1)
+				go func() {
+					defer e.wg.Done()
+					defer e.slots.end(id)
+					e.execute(ctx, id)
+				}()
+			}
+		}
+	}()
 	e.log.Info("engine started", "workers", e.opts.Workers)
 }
 

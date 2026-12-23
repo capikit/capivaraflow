@@ -280,3 +280,46 @@ func TestStopIsNotAFailureToContinueFrom(t *testing.T) {
 		t.Fatal("the step after a stopped one still ran")
 	}
 }
+
+// Paused runs hold no slot: with two slots, three runs wait for a person
+// and a fourth still runs to its end; the paused ones then finish too.
+func TestPausedRunsDoNotHoldTheOthers(t *testing.T) {
+	eng, _ := setup(t)
+	paused := graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "a", Type: "core.approval", Name: "Approve", Params: map[string]any{"message": "ok?"}},
+		{Op: "connect", Source: "t", Target: "a"},
+	})
+	var ids []string
+	for i := 0; i < 3; i++ {
+		ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: paused}
+		if err := eng.Submit(context.Background(), ex); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, ex.ID)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(eng.Waits("", "")) < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of 3 runs reached their pause", len(eng.Waits("", "")))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	plain := graph(t, []domain.PatchOp{{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"}})
+	if res := run(t, eng, &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: plain}); res.Status != domain.StatusSuccess {
+		t.Fatalf("status %s: %s", res.Status, res.Error)
+	}
+	for _, w := range eng.Waits("", "") {
+		if _, err := eng.Resume(w.ID, map[string]any{"decision": "approved"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, id := range ids {
+		res, err := eng.Wait(ctx, "", id)
+		if err != nil || res.Status != domain.StatusSuccess {
+			t.Fatalf("paused run %s: %v %s", id, err, res.Status)
+		}
+	}
+}

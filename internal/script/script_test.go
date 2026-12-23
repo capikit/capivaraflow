@@ -51,3 +51,22 @@ func TestRunCode(t *testing.T) {
 		t.Fatalf("unexpected %#v", out)
 	}
 }
+
+// What one expression leaves behind (a global, a changed prototype) is not
+// there for the next one, which may belong to another workspace.
+func TestExpressionsShareNothing(t *testing.T) {
+	e := New(time.Second)
+	ctx := context.Background()
+	env := &Env{JSON: map[string]any{"secret": "s3"}}
+	for _, leak := range []string{`(globalThis.kept = $json.secret, 1)`, `(Array.prototype.kept = $json.secret, 1)`, `(Object.prototype.kept = $json.secret, 1)`} {
+		if _, err := e.Eval(ctx, leak, env); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 20; i++ {
+		v, err := e.Eval(ctx, `String(typeof kept) + String([].kept) + String(({}).kept)`, &Env{})
+		if err != nil || v != "undefinedundefinedundefined" {
+			t.Fatalf("an earlier expression's data was read: %v %v", v, err)
+		}
+	}
+}

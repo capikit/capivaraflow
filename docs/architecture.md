@@ -112,7 +112,9 @@ management port, `planes.go`) and the public listeners of the routes. The CLI co
 
 [`internal/engine`](../internal/engine) runs executions in four steps:
 1. A run request persists the execution as `queued`.
-2. A pool of worker goroutines (`--workers`, default 8) picks it up.
+2. A dispatcher starts it in a goroutine of its own while a slot is free (`--workers`,
+   default 8, is how many executions run steps at once; `slots.go`). A paused execution
+   gives its slot back, so any number of them may wait without holding the others.
 3. The graph is scheduled by **readiness**: a node starts once all its connected inputs
    are ready, so independent branches run in parallel.
 4. Each node gets a `nodes.Context`, which resolves `{{ }}` expressions per item
@@ -231,6 +233,7 @@ Steps that steer the run itself reach the engine through the optional interface
   blocks the step until `Engine.Resume`, its timeout or the run's end. The run's time
   limit is a *budget* that stops counting while any of its steps is paused, so a run may
   wait for days (a step caps a pause at 30 days); the execution shows `waiting` meanwhile.
+  A paused run holds no execution slot: it takes one again when it goes on.
   Waits are answered through the API (`/waits`), the run's resume address
   (`/webhook-resume/<execution>/<token>`) or its approval page
   (`/approval/<execution>/<token>`). The token is an HMAC of the execution id with a
@@ -268,7 +271,9 @@ The Code node is one block with an open-ended language list:
     512 MB and 1 CPU, a timeout, and is removed afterwards.
 
 Expressions use JavaScript in `{{ … }}`, evaluated with
-[goja](https://github.com/dop251/goja) in `internal/script`. Available helpers:
+[goja](https://github.com/dop251/goja) in `internal/script`. Every evaluation gets a
+runtime of its own, so nothing an expression leaves on a global or a prototype reaches
+another workflow or workspace. Available helpers:
 - `$json`, the current item, and `$itemIndex`;
 - `$node["Name"].json`, the output of another node;
 - `$input`;
@@ -674,7 +679,9 @@ domain that breaks never takes the panel away. The **application plane** is the 
 `routes.own_port` says whether routes also answer on the own port: `auto` (the default)
 only when no public listener is set, where that port is the only way in (a computer, a
 private network); `always`; or `never`. A server with public ports thus keeps its own
-port for the panel alone. For
+port for the panel alone. A name that only routes use never shows the panel: a path
+no route covers there is not found, so the panel and its API do not share an origin
+with an application (`routesOnly`). For
 routes on the internet there are two more listeners, the way k3s puts Traefik on :80
 and :443 in front of its Ingress rules:
 
@@ -969,6 +976,10 @@ and `io.capivaraflow.workflow`. `run` refuses to replace a container capivaraflo
 [`internal/scheduler`](../internal/scheduler) activates the triggers of every
 **published and active** workflow:
 - **cron** schedules, through robfig/cron;
+  an interval ("every N minutes", and the checks of feeds and mailboxes) counts from
+  when it was first seen (`every.go`), not from the last reload, and a schedule's start
+  is kept in `trigger_states`, so publishing another workflow or restarting the server
+  does not push the next run back;
 - **module triggers**: `/hooks/m/<workflow id>` takes a service's signed calls for an
   active workflow whose trigger comes from a module (handshake, signature, events script,
   filters, deduplication in `trigger_events`, one queued run per event);
