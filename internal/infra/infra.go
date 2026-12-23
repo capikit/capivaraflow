@@ -305,6 +305,12 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	}
 	host := rt.Host
 	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
+	// Built from a parsed address: a path that is not one (a space in it)
+	// is refused here, where httptest's request would panic.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://route.invalid"+full, nil)
+	if err != nil || strings.ContainsAny(full, " \t\r\n") {
+		return Check{}, domain.Invalid("path", "not a path a request can carry")
+	}
 	c := Check{URL: "http://" + host + full}
 	if rt.Panel {
 		c.Status, c.Note = http.StatusOK, "capivaraflow's own panel answers at this address"
@@ -319,7 +325,8 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req := routing.Quiet(httptest.NewRequestWithContext(ctx, http.MethodGet, full, nil))
+	req.RequestURI, req.RemoteAddr = req.URL.RequestURI(), "127.0.0.1:0"
+	req = routing.Quiet(req.WithContext(ctx))
 	req.Host = host
 	rec := httptest.NewRecorder()
 	m.Routes.Wrap(http.NotFoundHandler()).ServeHTTP(rec, req)

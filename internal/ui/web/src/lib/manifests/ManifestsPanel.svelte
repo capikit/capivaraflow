@@ -17,6 +17,7 @@
 	async function load() {
 		try {
 			s = await api.get<State>('/manifests');
+			failed = false;
 		} catch {
 			failed = true;
 		}

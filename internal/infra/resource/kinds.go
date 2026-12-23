@@ -327,7 +327,7 @@ var kinds = []*Kind{
 		Fields: []Field{
 			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
 			{Name: "path", Type: "string", Help: "path prefix (default /)"},
-			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
+			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
 			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
 			{Name: "protocol", Type: "string", Enum: []string{"http", "tcp"}, Help: "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)"},

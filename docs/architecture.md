@@ -416,8 +416,9 @@ services) through `container.Engine`. Two implementations, picked by `container_
   `container_engine: docker`, or by `auto` when the built-in engine is unavailable and
   the daemon at `docker_host` answers.
 
-Data lives under `<data_dir>/containers` (`images/`, `layers/`, `run/<id>/`,
-`volumes/<name>/`, `build-cache/`, `networks.json`).
+Data lives under `<data_dir>/containers`: the image store in `images/` (its own
+`images/`, `layers/` and `tmp/`), then `run/<id>/`, `volumes/<name>/`, `build-cache/`
+and `networks.json`.
 
 ### Resource usage (`container/usage.go`, `infra/usage.go`)
 
@@ -453,7 +454,7 @@ row: images live in the store's files); without it, when it was stored. Each rem
 is an event (kind `image`, reason `ImageRemoved`) in every workspace with
 infrastructure, and an audit entry `image.gc` by the system. Administrators can remove
 every unused image at once (the image kind's `prune` action: `POST /infra/image/actions/prune`,
-the button on the Images tab, `capi infra image prune`), audited as `image.prune`. Docker keeps
+the button on the Images tab, `capi infra image prune`), audited as `infra.image.prune`. Docker keeps
 its own images (`docker image prune`).
 
 Pods, deployments and jobs choose a `network`: `default` (the workspace's network,

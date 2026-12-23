@@ -509,3 +509,47 @@ func TestRouteCertificateStatus(t *testing.T) {
 		t.Fatalf("no HTTPS: %+v", got.Status)
 	}
 }
+
+// A path no request can carry is refused, not passed to a request builder
+// that panics on it (the assistant runs this action with no approval).
+func TestRouteCheckRefusesABrokenPath(t *testing.T) {
+	m, st := objSetup(t)
+	ctx := context.Background()
+	if _, err := st.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Apply(ctx, "ws", []resource.Object{routeTo("shop.example.com", map[string]any{"app": "shop"})}, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/a b", "/a\nb", "/%zz"} {
+		if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": path}, Opts{}); err == nil {
+			t.Fatalf("check %q: no error", path)
+		}
+	}
+	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart?x=1"}, Opts{}); err != nil {
+		t.Fatalf("a good path: %v", err)
+	}
+}
+
+// With the router, the check goes through it as a visitor's request would:
+// a route to a service nobody answers for gets the router's own answer.
+func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
+	m, st := objSetup(t)
+	ctx := context.Background()
+	m.Routes = routing.New(st, m, quietLog())
+	// Straight into the store: the service behind it is not what is checked.
+	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: "ws", Name: "site", Host: "shop.example.com", Service: "web", Port: 80}); err != nil {
+		t.Fatal(err)
+	}
+	m.Routes.Reload(ctx)
+	res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart?x=1"}, Opts{})
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if c, ok := res.(Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
+		t.Fatalf("check answer: %+v", res)
+	}
+	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/a b"}, Opts{}); err == nil {
+		t.Fatal("a broken path passed")
+	}
+}
