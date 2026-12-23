@@ -259,7 +259,9 @@ func (c *nodeContext) Suspend(req nodes.WaitRequest) (nodes.WaitAnswer, error) {
 	b, _ := c.ctx.Value(budgetKey{}).(*budget)
 	b.pause()
 	e.setWaiting(c.ex, true)
+	e.slots.pause(c.ex.ID)
 	defer func() {
+		e.slots.resume(c.ctx, c.ex.ID)
 		e.flow.mu.Lock()
 		delete(e.flow.waits, w.ID)
 		e.flow.mu.Unlock()

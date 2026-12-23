@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -24,8 +25,14 @@ type memberRow struct {
 	CreatedAt     time.Time `bun:",notnull"`
 }
 
+var bootstrapMu sync.Mutex
+
 // Bootstrap creates the first admin user with a default workspace atomically.
 func (s *Store) Bootstrap(ctx context.Context, u *domain.User, wsName string) (domain.Workspace, error) {
+	// One at a time: two first sign-ups sent together would both find no
+	// user on a database whose transactions read side by side.
+	bootstrapMu.Lock()
+	defer bootstrapMu.Unlock()
 	var ws domain.Workspace
 	err := s.Tx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		n, err := tx.NewSelect().Model((*userRow)(nil)).Count(ctx)

@@ -3,7 +3,7 @@
 //
 // Performance: plain field access such as {{ $json.customer.name }} is
 // resolved natively without touching the interpreter; other expressions are
-// compiled once and cached, and runtimes are pooled.
+// compiled once and cached; every evaluation gets a runtime of its own.
 //
 // Sandbox: no require, filesystem, network or process access; each
 // evaluation is interrupted after a timeout.
@@ -33,8 +33,6 @@ type Env struct {
 	Execution map[string]any              // $execution
 	Workflow  map[string]any              // $workflow
 	// Globals are extra names (a module's params, credential, response).
-	// They may hold secrets, so expressions with them run in a fresh
-	// runtime that is never pooled.
 	Globals map[string]any
 }
 
@@ -42,14 +40,11 @@ type Env struct {
 type Engine struct {
 	timeout time.Duration
 	cache   sync.Map // source -> *goja.Program
-	pool    sync.Pool
 }
 
 // New creates an engine with the given per-evaluation timeout.
 func New(timeout time.Duration) *Engine {
-	e := &Engine{timeout: timeout}
-	e.pool.New = func() any { return newRuntime() }
-	return e
+	return &Engine{timeout: timeout}
 }
 
 func newRuntime() *goja.Runtime {
@@ -132,13 +127,10 @@ func (e *Engine) Eval(ctx context.Context, expr string, env *Env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rt *goja.Runtime
-	if env != nil && env.Globals != nil {
-		rt = newRuntime()
-	} else {
-		rt = e.pool.Get().(*goja.Runtime)
-		defer e.pool.Put(rt)
-	}
+	// A runtime of its own for every evaluation (it costs microseconds):
+	// one that was used before could carry what an earlier expression left
+	// on a global or a prototype into another workflow or workspace.
+	rt := newRuntime()
 	bindEnv(rt, env)
 	v, err := e.run(ctx, rt, prog)
 	if err != nil {

@@ -66,3 +66,43 @@ func TestRoutesAreKeptApartFromThePanel(t *testing.T) {
 	}
 	_ = domain.Route{}
 }
+
+// On a name only routes use, a path no route covers is not found: the panel
+// and its API never share an origin with somebody's application. Names of
+// capivaraflow itself, and names no route has, still reach the panel.
+func TestRouteOnlyNamesNeverShowThePanel(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "backend") }))
+	defer backend.Close()
+	panel := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "panel") })
+	rr := New(routes{
+		{Name: "api", WorkspaceID: "w1", Host: "shop.example.com", Path: "/api", Service: "web", Port: 80},
+		{Name: "extra", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/extra", Service: "web", Port: 80},
+		{Name: "panel", WorkspaceID: domain.SystemWorkspaceID, Host: "panel.example.com", Path: "/", Panel: true},
+		{Name: "blog", WorkspaceID: "w1", Host: "flows.example.com", Path: "/blog", Service: "web", Port: 80},
+	}, dialer{strings.TrimPrefix(backend.URL, "http://")}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	rr.SetTLS(TLSOptions{UIHost: "flows.example.com"})
+	if err := rr.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h := rr.Wrap(panel)
+	for url, want := range map[string]string{
+		"http://shop.example.com/api/x":      "backend",
+		"http://shop.example.com/":           "404",
+		"http://shop.example.com:8443/login": "404",
+		"http://SHOP.example.com./api/v1/me": "backend",
+		"http://panel.example.com/":          "panel",
+		"http://flows.example.com/":          "panel",
+		"http://other.example.com/":          "panel",
+		"http://localhost/":                  "panel",
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		got := strings.TrimSpace(w.Body.String())
+		if w.Code == http.StatusNotFound {
+			got = "404"
+		}
+		if got != want {
+			t.Errorf("%s answered %q, want %q", url, got, want)
+		}
+	}
+}

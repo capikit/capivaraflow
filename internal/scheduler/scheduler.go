@@ -81,6 +81,8 @@ type Scheduler struct {
 	forms map[string]Form       // path -> hosted form
 	jobs  int
 	polls sync.Map // workflow/node -> polling now
+	// anchors: workflow/node/interval -> when that interval started counting.
+	anchors sync.Map
 	// Secrets reads a connection's values, for triggers that sign in
 	// somewhere to look for news (a Telegram bot's messages).
 	Secrets func(ctx context.Context, workspaceID, credentialID string) (map[string]any, error)
@@ -161,6 +163,14 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					continue
 				}
 				aw, n := aw, n
+				if d, ok := everySpec(spec); ok {
+					// An interval counts from when the schedule was first seen,
+					// not from this reload, so publishing another workflow or
+					// restarting the server does not push it back.
+					c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, true), d: d}, cron.FuncJob(func() { s.fire(aw, n.ID) }))
+					jobs++
+					continue
+				}
 				if _, err := c.AddFunc(spec, func() { s.fire(aw, n.ID) }); err != nil {
 					s.log.Warn("invalid schedule", "workflow", aw.Workflow.ID, "spec", spec, "error", err)
 					continue
@@ -215,10 +225,8 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					minutes = 1
 				}
 				aw, n := aw, n
-				if _, err := c.AddFunc(fmt.Sprintf("@every %dm", int(minutes)), func() { s.pollEmail(aw, n) }); err != nil {
-					s.log.Warn("invalid mailbox interval", "workflow", aw.Workflow.ID, "error", err)
-					continue
-				}
+				d := time.Duration(int(minutes)) * time.Minute
+				c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, false), d: d}, cron.FuncJob(func() { s.pollEmail(aw, n) }))
 				go s.pollEmail(aw, n) // note where the folder is now, without waiting a whole interval
 				jobs++
 			case "trigger.feed":
@@ -227,10 +235,8 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					minutes = 1
 				}
 				aw, n := aw, n
-				if _, err := c.AddFunc(fmt.Sprintf("@every %dm", int(minutes)), func() { s.pollFeed(aw, n) }); err != nil {
-					s.log.Warn("invalid feed interval", "workflow", aw.Workflow.ID, "error", err)
-					continue
-				}
+				d := time.Duration(int(minutes)) * time.Minute
+				c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, false), d: d}, cron.FuncJob(func() { s.pollFeed(aw, n) }))
 				jobs++
 			}
 		}
