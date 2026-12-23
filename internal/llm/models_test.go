@@ -16,6 +16,9 @@ func (f *modelsFake) Stream(_ context.Context, r Request, _ func(Event)) (*Respo
 	if f.busy[r.Model] {
 		return nil, &HTTPError{Status: 503}
 	}
+	if r.Model == "gone" {
+		return nil, &HTTPError{Status: 404}
+	}
 	if r.Model == "bad" {
 		return nil, errors.New("HTTP 400: bad request")
 	}
@@ -34,6 +37,14 @@ func TestStreamModels(t *testing.T) {
 	f = &modelsFake{}
 	if _, err := StreamModels(context.Background(), f, Request{Model: "bad, b"}, func(Event) {}); err == nil || len(f.tried) != 1 {
 		t.Fatalf("a refused request must not move on: %v %v", err, f.tried)
+	}
+	// A model that is not there for the account gives its place to the next.
+	f = &modelsFake{}
+	if resp, err := StreamModels(context.Background(), f, Request{Model: "gone, b"}, func(Event) {}); err != nil || resp.Message.Text() != "b" {
+		t.Fatalf("a missing model must move on: %v %v", err, f.tried)
+	}
+	if _, err := StreamModels(context.Background(), f, Request{Model: "gone"}, func(Event) {}); !Missing(err) {
+		t.Fatalf("the only model is missing: %v", err)
 	}
 	if FirstModel("x, y") != "x" || len(Models("")) != 1 {
 		t.Fatal("Models")

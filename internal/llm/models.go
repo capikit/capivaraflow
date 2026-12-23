@@ -26,14 +26,25 @@ func Models(s string) []string {
 func FirstModel(s string) string { return Models(s)[0] }
 
 // Busy tells whether an error says the model could not take the call now
-// (overloaded, rate limited, unreachable or silent), so another model may.
+// (overloaded, rate limited, unreachable, silent or not there for this
+// account), so another model may.
 func Busy(err error) bool {
 	var se *SilentError
 	if errors.As(err, &se) {
 		return true
 	}
-	ok, _ := Retryable(err)
-	return ok
+	if ok, _ := Retryable(err); ok {
+		return true
+	}
+	return Missing(err)
+}
+
+// Missing tells whether an error says this model is not there for the
+// account (gone, renamed, not offered to it): the provider answered 404.
+// Asking again would not help, but another model of the list may answer.
+func Missing(err error) bool {
+	var he *HTTPError
+	return errors.As(err, &he) && he.Status == 404
 }
 
 // StreamModels sends the request to each model of r.Model in turn, moving

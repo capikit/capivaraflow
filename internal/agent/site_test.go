@@ -83,6 +83,9 @@ func TestDocsAndProjectsTools(t *testing.T) {
 			call("d2", "product_docs", map[string]any{"page": "cli.md", "part": 2}),
 			call("d3", "product_docs", map[string]any{"page": "nope"}),
 			call("d4", "product_docs", map[string]any{"page": "vision", "part": 99}),
+			call("d5", "product_docs", map[string]any{"page": "cli"}),
+			call("d6", "product_docs", map[string]any{"page": "cli", "section": "no such heading"}),
+			call("d7", "product_docs", map[string]any{"page": "security-review", "section": "what ci checks"}),
 		}},
 		{Role: "assistant", Parts: []llm.Part{call("p1", "create_project", map[string]any{"name": "Docs", "description": "the guide"})}},
 		{Role: "assistant", Parts: []llm.Part{
@@ -109,7 +112,7 @@ func TestDocsAndProjectsTools(t *testing.T) {
 		all.WriteString(string(m.Parts) + "\n")
 	}
 	got := all.String()
-	for _, want := range []string{`infrastructure`, `\"parts\":`, `no page \"nope\"`, `has `, `\"created\":true`, `\"existed\":true`,
+	for _, want := range []string{`infrastructure`, `\"parts\":`, `no page \"nope\"`, `has `, `\"sections\":[`, `has no section`, `check-private`, `\"created\":true`, `\"existed\":true`,
 		`no project \"Nowhere\"`, `\"saved\":\"guide\"`, `\"apps\":1`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the conversation lacks %s", want)
