@@ -38,6 +38,8 @@ The round button in the corner of every screen (the dock, see
    An answer that began and then stopped coming (`llm.StallError`) is asked again, up
    to three times a turn (`maxStalls`): nothing of it was kept, what the turn already did
    stays done, and the screen drops the half it showed (`agent.retry`, reason `stalled`).
+   A step that no model of the list began to answer (`llm.SilentError`, a hosted queue
+   that is full) is asked again too, up to three times (`maxSilent`).
    In a list of models (`a, b, c`) one that is not there for the account (HTTP 404) gives
    its place to the next, like one that is busy.
    A list or object sent as JSON text that does not parse comes back saying where it
