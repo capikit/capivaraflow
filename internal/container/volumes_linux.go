@@ -3,6 +3,7 @@
 package container
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Volumes lists the built-in engine's named volumes with their size.
@@ -32,20 +36,93 @@ func (n *Native) Volumes(ctx context.Context) ([]VolumeInfo, error) {
 		if fi, err := e.Info(); err == nil {
 			v.Created = fi.ModTime()
 		}
-		var size int64
-		_ = filepath.WalkDir(filepath.Join(dir, e.Name()), func(_ string, d fs.DirEntry, err error) error {
-			if err == nil && d.Type().IsRegular() {
-				if fi, err := d.Info(); err == nil {
-					size += fi.Size()
-				}
-			}
-			return ctx.Err()
-		})
-		v.SizeMB = float64(size) / (1 << 20)
+		v.SizeMB = float64(n.volumeBytes(ctx, filepath.Join(dir, e.Name()))) / (1 << 20)
 		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// volumeSizeTTL is how long a size measured by the helper is reused: it costs
+// a process, and lists are read often.
+const volumeSizeTTL = 15 * time.Second
+
+type volumeSize struct {
+	bytes int64
+	at    time.Time
+}
+
+// sizeCache keeps the sizes measured from inside the namespace for a moment.
+type sizeCache struct {
+	mu    sync.Mutex
+	sizes map[string]volumeSize
+}
+
+// get answers the size of path: the one measured a moment ago, or a new
+// measure. seen is what the server could count by itself: a measure that
+// fails, or that finds less, gives way to it.
+func (c *sizeCache) get(path string, seen int64, measure func() (int64, error)) int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if v, ok := c.sizes[path]; ok && time.Since(v.at) < volumeSizeTTL {
+		return v.bytes
+	}
+	inside, err := measure()
+	if err != nil || inside < seen {
+		return seen
+	}
+	if c.sizes == nil {
+		c.sizes = map[string]volumeSize{}
+	}
+	c.sizes[path] = volumeSize{bytes: inside, at: time.Now()}
+	return inside
+}
+
+// volumeBytes adds up the files of a volume. A container user other than root
+// (a database's own) keeps folders only it may read; the server then counts
+// from inside the containers' namespace, where root reads them all. Without
+// that, such a volume read as empty and its size limit was never noticed.
+func (n *Native) volumeBytes(ctx context.Context, path string) int64 {
+	size, complete := treeBytes(ctx, path)
+	if complete || !n.ids.Multi() {
+		return size
+	}
+	return n.sizes.get(path, size, func() (int64, error) { return n.insideBytes(path) })
+}
+
+// insideBytes adds up the files under path from inside the containers'
+// namespace.
+func (n *Native) insideBytes(path string) (int64, error) {
+	var out bytes.Buffer
+	if err := n.ids.helperIO(helperSize, path, 0, time.Minute, nil, &out); err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(strings.TrimSpace(out.String()), 10, 64)
+}
+
+// treeBytes adds up the regular files under dir and says whether it could
+// read all of it (false when a folder or a file refused).
+func treeBytes(ctx context.Context, dir string) (size int64, complete bool) {
+	complete = true
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			complete = false
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return ctx.Err()
+		}
+		if d.Type().IsRegular() {
+			fi, err := d.Info()
+			if err != nil {
+				complete = false
+				return ctx.Err()
+			}
+			size += fi.Size()
+		}
+		return ctx.Err()
+	})
+	return size, complete
 }
 
 // RemoveVolume deletes a named volume and its files, unless a container mounts it.

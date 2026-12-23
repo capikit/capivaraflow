@@ -19,6 +19,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ApiError } from '#lib/api.js';
 	import { t, i18n } from '#lib/i18n/index.svelte.js';
+	import { dateLabel, dayOf, localDay } from '#lib/data/days.js';
 	import { markdown, mdActions } from '#lib/editor/markdown.js';
 	import { show } from '#lib/data/format.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
@@ -78,7 +79,12 @@
 	});
 	function xOf(x: any) {
 		if (noX(x)) return xIsCategory ? '—' : undefined;
-		return typeof x === 'string' && isoDate.test(x) ? new Date(x) : x;
+		if (typeof x !== 'string' || !isoDate.test(x)) return x;
+		// Bars and slices name each date (the day alone when it has no time);
+		// lines and areas place it on a time axis, a whole day at its own day.
+		if (p.kind === 'pie' || p.kind === 'bar') return dateLabel(x, i18n.locale);
+		const day = dayOf(x);
+		return day ? localDay(day) : new Date(x);
 	}
 	const points = $derived(
 		((data?.points ?? []) as { x: any; y: any }[])

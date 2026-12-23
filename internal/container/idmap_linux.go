@@ -122,7 +122,7 @@ func (m *idMap) apply(pid int) error {
 
 // sysProcAttr sets up the user namespace of a container or helper. With a
 // range the mappings are applied after start (see apply); otherwise the
-// capi local user is root and nobody else exists.
+// capivaraflow user is root and nobody else exists.
 func (m *idMap) sysProcAttr(flags uintptr) *syscall.SysProcAttr {
 	a := &syscall.SysProcAttr{Cloneflags: flags | syscall.CLONE_NEWUSER}
 	if !m.Multi() {
@@ -200,6 +200,7 @@ const (
 	helperUnpack = "unpack:"
 	helperChown  = "chown:"
 	helperPack   = "pack:"
+	helperSize   = "size:"
 )
 
 // probeIDs checks, inside the namespace, that a container user other than

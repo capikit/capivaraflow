@@ -63,7 +63,7 @@ const shots = [
 	{ file: 'editor.png', url: `/workflow/${order}`, height: 720 },
 	{ file: 'stack.png', url: `/workflow/${stack}`, height: 720, zoomOut: 1, drag: [640, 560, 520, 560] },
 	{ file: 'app.png', url: `/apps/${sales}`, height: 860 },
-	{ file: 'data.png', url: '/data', height: 860 },
+	{ file: 'data.png', url: '/data?table=orders', height: 860 },
 	{ file: 'infra.png', url: '/infra/deployment/shop-api', height: 860 }
 ];
 for (const s of shots) {

@@ -2,6 +2,7 @@ package container
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -96,6 +97,10 @@ func InitMain(dir string) {
 			err = removeAll(strings.TrimPrefix(dir, helperRemove))
 		case strings.HasPrefix(dir, helperChown):
 			err = chownTree(strings.TrimPrefix(dir, helperChown))
+		case strings.HasPrefix(dir, helperSize):
+			// Root of the namespace reads the folders of every container user.
+			size, _ := treeBytes(context.Background(), strings.TrimPrefix(dir, helperSize))
+			_, err = fmt.Fprintln(os.Stdout, size)
 		case strings.HasPrefix(dir, helperPack):
 			err = packTree(strings.TrimPrefix(dir, helperPack), os.Stdout)
 		case strings.HasPrefix(dir, helperUnpack):
