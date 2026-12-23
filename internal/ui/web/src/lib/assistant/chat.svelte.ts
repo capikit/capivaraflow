@@ -252,6 +252,12 @@ export class Chat {
 				this.compacting = true;
 				return true;
 			case 'agent.retry':
+				// A stalled answer is asked again from its start: what was
+				// shown of it goes, or the new answer would follow the old half.
+				if (d.reason === 'stalled') {
+					this.streamText = '';
+					this.thinking = '';
+				}
 				this.retry = { reason: d.reason, attempt: d.attempt, max: d.max, until: Date.now() + (d.seconds ?? 0) * 1000 };
 				return true;
 			case 'agent.delta':

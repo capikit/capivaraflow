@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 
 	"capivaraflow/internal/llm"
@@ -28,9 +29,15 @@ func TestUnwrapJSONText(t *testing.T) {
 	if m, ok := in["meta"].(map[string]any); !ok || m["a"] != float64(1) {
 		t.Fatalf("meta not unwrapped: %#v", in["meta"])
 	}
-	bad := map[string]any{"operations": `[{"op":`}
-	unwrapJSONText(tools, "apply_patch", bad)
-	if _, ok := bad["operations"].(string); !ok {
-		t.Fatal("invalid JSON text must be left alone so the tool reports it")
+	bad := map[string]any{"operations": `[{"op":"arrange"}]]`}
+	problem := unwrapJSONText(tools, "apply_patch", bad)
+	if !strings.Contains(problem, "operations") || !strings.Contains(problem, "not valid JSON") || !strings.Contains(problem, "character") {
+		t.Fatalf("broken JSON text must come back saying where it breaks, got %q", problem)
+	}
+	if got := unwrapJSONText(tools, "apply_patch", map[string]any{"operations": `[{"op":`}); !strings.Contains(got, "not valid JSON") {
+		t.Fatalf("cut JSON text: %q", got)
+	}
+	if got := unwrapJSONText(tools, "apply_patch", in); got != "" {
+		t.Fatalf("a good input reported %q", got)
 	}
 }

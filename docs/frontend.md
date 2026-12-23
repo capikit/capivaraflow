@@ -514,6 +514,7 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - `lib/apps/AppGrid.svelte` lays a section's blocks on the grid (drag to move, corner
   to resize, arrows to nudge; `settle` pushes overlapping blocks down). On phones it
   renders one column in reading order instead.
+- rows of the app grid are at least 40 px and stretch with their content: a text, a heading or a card without a picture is as tall as what it says (`grows` in `AppGrid.svelte`), so a long text is never cut or scrolled inside its box; charts, tables, lists and pictures keep the box that was drawn (`contain: size`);
 - `lib/apps/BlockView.svelte` draws a block with Card, Table, Item, Chart (LayerChart)
   and Field; the gauge and the small line under a number are plain SVG.
 - `lib/apps/style.ts` turns the theme and a style into CSS (`themeStyle`,

@@ -1,0 +1,150 @@
+package agent
+
+import (
+	"fmt"
+	"io/fs"
+	"sort"
+	"strings"
+
+	"capivaraflow/docs"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/store"
+)
+
+// docPart is how much of a page one call returns: a page is read in parts
+// so a long one never fills the model's context at once.
+const docPart = 16000
+
+// docPages are the documentation pages by name (without ".md").
+func docPages() map[string]string {
+	out := map[string]string{}
+	entries, _ := fs.ReadDir(docs.Pages, ".")
+	for _, e := range entries {
+		if b, err := fs.ReadFile(docs.Pages, e.Name()); err == nil {
+			out[strings.ToLower(strings.TrimSuffix(e.Name(), ".md"))] = string(b)
+		}
+	}
+	return out
+}
+
+// docParts cuts a page at line ends into parts of about docPart characters,
+// preferring to start a part at a heading.
+func docParts(text string) []string {
+	var parts []string
+	var cur strings.Builder
+	for _, line := range strings.SplitAfter(text, "\n") {
+		heading := strings.HasPrefix(line, "#")
+		if cur.Len() > 0 && (cur.Len()+len(line) > docPart || (heading && cur.Len() > docPart*3/4)) {
+			parts = append(parts, cur.String())
+			cur.Reset()
+		}
+		cur.WriteString(line)
+	}
+	if cur.Len() > 0 {
+		parts = append(parts, cur.String())
+	}
+	return parts
+}
+
+func docTitle(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if t, ok := strings.CutPrefix(line, "# "); ok {
+			return strings.TrimSpace(t)
+		}
+	}
+	return ""
+}
+
+// productDocs reads capivaraflow's own documentation: without a page, the
+// list of pages; with one, a part of it.
+func (r *run) productDocs(in map[string]any) (any, error) {
+	pages := docPages()
+	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s(in, "page")), ".md"))
+	if name == "" {
+		names := make([]string, 0, len(pages))
+		for n := range pages {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		list := make([]map[string]any, 0, len(names))
+		for _, n := range names {
+			list = append(list, map[string]any{"page": n, "title": docTitle(pages[n]), "parts": len(docParts(pages[n]))})
+		}
+		return map[string]any{"pages": list,
+			"note": "Read a page with {page, part} (parts start at 1). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
+	}
+	text, ok := pages[name]
+	if !ok {
+		return nil, fmt.Errorf("no page %q; call product_docs without a page for the list", name)
+	}
+	parts := docParts(text)
+	n := 1
+	if f, ok := in["part"].(float64); ok && f >= 1 {
+		n = int(f)
+	}
+	if n > len(parts) {
+		return nil, fmt.Errorf("page %q has %d parts", name, len(parts))
+	}
+	return map[string]any{"page": name, "part": n, "parts": len(parts), "text": parts[n-1]}, nil
+}
+
+// listProjects lists the workspace's projects and what each holds.
+func (r *run) listProjects(map[string]any) (any, error) {
+	list, err := r.a.store.ListProjects(r.ctx, r.wsID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, p := range list {
+		out = append(out, map[string]any{"name": p.Name, "description": p.Description, "workflows": p.Workflows,
+			"tables": p.Tables, "apps": p.Apps, "infra": p.InfraTotal})
+	}
+	return map[string]any{"projects": out}, nil
+}
+
+// createProject makes a project, or says it is already there.
+func (r *run) createProject(in map[string]any) (any, error) {
+	if err := r.blockedInPlan(); err != nil {
+		return nil, err
+	}
+	name, err := domain.ValidName("name", s(in, "name"))
+	if err != nil {
+		return nil, err
+	}
+	if p, ok := r.findProject(name); ok {
+		return map[string]any{"project": p.Name, "existed": true}, nil
+	}
+	p := &domain.Project{WorkspaceID: r.wsID, Name: name, Description: strings.TrimSpace(s(in, "description"))}
+	if err := r.a.store.CreateProject(r.ctx, p); err != nil {
+		return nil, err
+	}
+	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+		Action: "project.create", Target: p.ID, TargetName: p.Name, ProjectID: p.ID, Via: "assistant"})
+	return map[string]any{"project": p.Name, "created": true}, nil
+}
+
+func (r *run) findProject(ref string) (store.ProjectSummary, bool) {
+	list, err := r.a.store.ListProjects(r.ctx, r.wsID)
+	if err != nil {
+		return store.ProjectSummary{}, false
+	}
+	for _, p := range list {
+		if p.ID == ref || strings.EqualFold(p.Name, strings.TrimSpace(ref)) {
+			return p, true
+		}
+	}
+	return store.ProjectSummary{}, false
+}
+
+// projectID resolves the project a tool call names (by name or id): "" when
+// it names none, an error that lists the projects when it names an unknown one.
+func (r *run) projectID(in map[string]any) (string, error) {
+	ref := strings.TrimSpace(s(in, "project"))
+	if ref == "" {
+		return "", nil
+	}
+	if p, ok := r.findProject(ref); ok {
+		return p.ID, nil
+	}
+	return "", fmt.Errorf("no project %q in this workspace: see list_projects, or make it with create_project", ref)
+}
