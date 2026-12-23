@@ -16,6 +16,7 @@ import (
 type stalling struct {
 	scripted
 	stalls int
+	mute   int
 }
 
 func (s *stalling) Get(context.Context, string, string) (llm.Provider, llm.Info, error) {
@@ -27,6 +28,13 @@ func (s *stalling) Stream(ctx context.Context, req llm.Request, on func(llm.Even
 	left := s.stalls
 	s.stalls--
 	s.mu.Unlock()
+	s.mu.Lock()
+	mute := s.mute
+	s.mute--
+	s.mu.Unlock()
+	if mute > 0 {
+		return nil, &llm.SilentError{Provider: "fake", After: 0}
+	}
 	if left > 0 {
 		on(llm.Event{Type: "text_delta", Text: "half an ans"})
 		return nil, &llm.StallError{Provider: "fake", After: 0}
@@ -63,6 +71,35 @@ func TestStalledAnswerIsAskedAgain(t *testing.T) {
 	turns, err := f.st.AgentTurns(context.Background(), f.conv.ID, 1)
 	if err != nil || len(turns) != 1 || !strings.Contains(turns[0].Error, "stopped coming") {
 		t.Fatalf("a turn that keeps stalling: %+v (%v)", turns, err)
+	}
+}
+
+// A step no model began to answer is asked again; a provider that stays
+// silent ends the turn with the reason.
+func TestSilentProviderIsAskedAgain(t *testing.T) {
+	f := setup(t)
+	model := &stalling{mute: 2, scripted: scripted{turns: []llm.Message{{Role: "assistant", Parts: []llm.Part{{Type: "text", Text: "at last"}}}}}}
+	events, unsub := f.bus.Subscribe(eventbus.WorkflowTopic(f.wf.ID))
+	defer unsub()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "build it", agent.Options{Mode: domain.AgentPlan}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	msgs, err := f.st.Messages(context.Background(), f.conv.ID)
+	if err != nil || len(msgs) != 2 || !strings.Contains(string(msgs[1].Parts), "at last") {
+		t.Fatalf("messages: %d (%v)", len(msgs), err)
+	}
+
+	model = &stalling{mute: 10}
+	ag = agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "again", agent.Options{Mode: domain.AgentPlan}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	turns, err := f.st.AgentTurns(context.Background(), f.conv.ID, 1)
+	if err != nil || len(turns) != 1 || !strings.Contains(turns[0].Error, "no answer") {
+		t.Fatalf("a provider that stays silent: %+v (%v)", turns, err)
 	}
 }
 
