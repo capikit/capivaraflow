@@ -149,7 +149,7 @@ func mcpTools() []mcpTool {
 			Description: "Creates an app, or replaces the one with the same slug, from its full definition. " + agent.AppGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"app": map[string]any{"type": "object", "description": "name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}), "app")},
 		{Name: "infra_kinds", Title: "Describe the kinds of infrastructure", Annotations: read,
-			Description: "The kinds (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build), each with its fields and actions.",
+			Description: "The kinds (" + strings.Join(resource.KindNames(), ", ") + "), each with its fields and actions.",
 			InputSchema: obj(map[string]any{"kind": str("One kind; empty for all")})},
 		{Name: "list_infra", Title: "List infrastructure", Annotations: read,
 			Description: "Lists the workspace's infrastructure (all kinds or one): each resource's project, state, summary and, when it is not ready, the reason; managedBy names the workflow whose step declares it (change it there), noOwner marks what a workflow let go.",

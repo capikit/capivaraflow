@@ -52,7 +52,11 @@ jobs:
           # go: anything of the app outside the interface.
           app="$(printf '%s\n' "$files" | grep -Ev '^(docs/|LICENSE$|VERSION$)|\.md$' | grep . || true)"
           web="$(printf '%s\n' "$app" | grep '^internal/ui/web/' || true)"
-          go="$(printf '%s\n' "$app" | grep -v '^internal/ui/web/' | grep . || true)"
+          # Go tests read the interface's dictionaries and brand list (step and
+          # kind names must be translated), so those files count as go too.
+          go="$(printf '%s\n' "$app" | grep -Ev '^internal/ui/web/' | grep . || true)"
+          shared="$(printf '%s\n' "$app" | grep -E '^internal/ui/web/src/lib/(i18n/|.*brands\.ts$)' || true)"
+          go="$go$shared"
           echo "app=$([ -n "$app" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "web=$([ -n "$web" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "go=$([ -n "$go" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

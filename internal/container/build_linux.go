@@ -596,13 +596,28 @@ func contextMatches(root, src string) ([]string, error) {
 	if len(matches) == 0 {
 		return nil, fmt.Errorf("%s is not in the build context", src)
 	}
+	// A pattern is expanded by name, so a link in the context ("l -> /") would
+	// take "l*/file" out of it: where each match really is must be inside.
 	for _, m := range matches {
-		if rel, err := filepath.Rel(root, m); err != nil || strings.HasPrefix(rel, "..") {
+		if !within(root, m) {
 			return nil, fmt.Errorf("%s is outside the build context", src)
 		}
 	}
 	sort.Strings(matches)
 	return matches, nil
+}
+
+// within reports whether p is root or below it, by name and, when both can
+// be resolved, by where their links lead.
+func within(root, p string) bool {
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		p = filepath.Join(dir, filepath.Base(p))
+	}
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // hashTree adds a file or folder's names, modes and contents to h.

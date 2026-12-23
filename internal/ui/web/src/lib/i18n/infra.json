@@ -751,9 +751,9 @@
     "Se uma execução ainda está rodando",
     "Si una ejecución sigue en curso"
   ],
-  "where it goes: {service, port}, {app}, or {split: [{service, port, weight}, …]} to share the traffic between services": [
-    "para onde vai: {service, port}, {app}, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
-    "a dónde va: {service, port}, {app}, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
+  "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services": [
+    "para onde vai: {service, port}, {app}, {panel: true} para as páginas do próprio capivaraflow, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
+    "a dónde va: {service, port}, {app}, {panel: true} para las páginas del propio capivaraflow, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
   ],
   "With what is inside": [
     "Com o que há dentro",

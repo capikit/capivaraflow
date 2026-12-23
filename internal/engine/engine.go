@@ -609,7 +609,8 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 			break
 		}
 	}
-	if err != nil && node.ContinueOnFail {
+	if err != nil && node.ContinueOnFail && ctx.Err() == nil {
+		// A stopped or timed-out run is not a step that failed: it ends here.
 		items := []domain.Item{}
 		for _, it := range in["main"] {
 			m := domain.Item{}

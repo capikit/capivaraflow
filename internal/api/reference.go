@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"capivaraflow/internal/infra/resource"
 )
 
 // The API reference: every route of /api/v1 with what it does and who may
@@ -205,7 +207,7 @@ var reference = []endpoint{
 	{"Forms and approvals", "POST", "/forms/*", "public", "send a hosted form (starts its workflow)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra", "view", "what this server can run (engine, limits)"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/orphans", "view", "resources a workflow let go (volumes and secrets it stopped declaring, or those of a deleted workflow kept) that nobody has taken since"},
-	{"Infrastructure", "GET", "/workspaces/{ws}/infra/kinds", "view", "the kinds of infrastructure resources (pod, deployment, service, route, domain, job, volume, secret, config, network, image, build): their fields, actions and which verbs they take; capi, MCP and the assistant are built from it"},
+	{"Infrastructure", "GET", "/workspaces/{ws}/infra/kinds", "view", "the kinds of infrastructure resources (" + strings.Join(resource.KindNames(), ", ") + "): their fields, actions and which verbs they take; capi, MCP and the assistant are built from it"},
 	{"Infrastructure", "POST", "/workspaces/{ws}/infra/apply", "edit", "create or update resources from kind: files {yaml | objects, dryRun}, in dependency order; fields a file leaves out keep their value. Answers {results: [{kind, name, action: created|updated|unchanged|deleted, changes}]}; secrets need manageConnections"},
 	{"Infrastructure", "POST", "/workspaces/{ws}/infra/diff", "view", "what apply would change {yaml | objects}, without changing anything"},
 	{"Infrastructure", "GET", "/workspaces/{ws}/infra/export", "view", "resources as a kind: file (?kind=KIND&name=NAME; no name: every resource of the kind; no kind: everything that can be created); secrets without values"},

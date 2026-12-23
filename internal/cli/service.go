@@ -34,7 +34,7 @@ container image), run capi local run in the foreground instead.`,
 	install := &cobra.Command{
 		Use:   "install",
 		Short: "Install or upgrade the service (idempotent)",
-		Long: `Copies this binary to /opt/capivaraflow/bin, creates the capi local user, writes
+		Long: `Copies this binary to /opt/capivaraflow/bin, creates the capivaraflow user, writes
 config.yaml and capivaraflow.env once, creates the master key (encrypted by systemd-creds),
 writes the systemd units and starts capivaraflow. Run it again after replacing the binary:
 it changes only what differs and restarts capivaraflow only then.`,
@@ -105,7 +105,7 @@ it changes only what differs and restarts capivaraflow only then.`,
 			return l.Uninstall(cmd.Context(), purge, cmd.OutOrStdout())
 		},
 	}
-	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capi local user")
+	uninstall.Flags().BoolVar(&purge, "purge", false, "also delete /opt/capivaraflow (data, config), the master key and the capivaraflow user")
 	uninstall.Flags().BoolVar(&yes, "yes", false, "do not ask before --purge")
 
 	simple := func(use, short string, args ...string) *cobra.Command {

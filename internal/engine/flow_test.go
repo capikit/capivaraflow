@@ -247,3 +247,36 @@ func TestRespondStep(t *testing.T) {
 		t.Fatal("no answer")
 	}
 }
+
+// Stopping a run while a step set to continue on failure is working ends the
+// run as stopped: the stop is not turned into an "error" item for the next step.
+func TestStopIsNotAFailureToContinueFrom(t *testing.T) {
+	eng, _ := setup(t)
+	on := true
+	g := graph(t, []domain.PatchOp{
+		{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+		{Op: "add_node", ID: "w", Type: "core.wait", Name: "Call", ContinueOnFail: &on,
+			Params: map[string]any{"mode": "webhook", "timeout": 1, "timeoutUnit": "hours"}},
+		{Op: "add_node", ID: "after", Type: "core.aggregate", Name: "After"},
+		{Op: "connect", Source: "t", Target: "w"},
+		{Op: "connect", Source: "w", Target: "after"},
+	})
+	ex := &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: g}
+	if err := eng.Submit(context.Background(), ex); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, eng, "webhook")
+	eng.Cancel(ex.ID)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := eng.Wait(ctx, "", ex.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != domain.StatusCanceled {
+		t.Fatalf("status %s, want canceled", res.Status)
+	}
+	if len(runsOf(res, "after")) != 0 {
+		t.Fatal("the step after a stopped one still ran")
+	}
+}

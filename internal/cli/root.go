@@ -32,8 +32,8 @@ func newRoot() *cobra.Command {
 		Long: "capivaraflow runs workflows, low-code apps and containers. This one binary is the server\n" +
 			"and the client that controls servers from any machine.\n\n" +
 			"The commands follow the sections of the panel: capi workflow, data, app, infra, room;\n" +
-			"then settings, workspace and admin. Each has the same verbs: list, show, create, edit,\n" +
-			"delete.\n\n" +
+			"then settings, workspace and admin. Where they apply the verbs are the same: list, show,\n" +
+			"create, edit, delete.\n\n" +
 			"They act on the server of the current context: sign in with \"capi login URL\", see\n" +
 			"every context and which one is current with \"capi status\", switch with \"capi use NAME\",\n" +
 			"or add --context NAME to one command. A command that changes something prints its\n" +
@@ -95,7 +95,7 @@ install, uninstall, start, stop, restart, enable, disable, status and logs manag
 systemd service under /opt/capivaraflow; run starts the server in the foreground
 (without systemd, in a container image).`,
 		Example: `  sudo capi local install --public-ports
-  sudo capi local users create --email ana@example.com --admin
+  sudo capi local user create --email ana@example.com --admin
   sudo capi local config validate && sudo capi local restart
   capi local logs -f
   capi local run                               # in the foreground
