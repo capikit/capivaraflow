@@ -58,8 +58,8 @@ set `data_dir` to keep it, or move it (`mv data ~/.capivaraflow/data`).
 Every key, its default and its help live in one list, `internal/config/schema.go`:
 add a key there and the example, `init` and `validate` follow. The repository's
 [deploy/config.example.yaml](../deploy/config.example.yaml) is generated from it
-(`go run . server config example > deploy/config.example.yaml`; a test fails when it is stale).
-`serve` validates its file on start: errors stop it, unknown keys are logged.
+(`go run . local config example > deploy/config.example.yaml`; a test fails when it is stale).
+`capi local run` validates its file on start: errors stop it, unknown keys are logged.
 
 HTTPS: set `tls.cert_file` and `tls.key_file` (PEM) and capivaraflow serves HTTPS itself
 (TLS 1.2+, secure cookies on). Renewed certificates are picked up within a minute
@@ -108,8 +108,8 @@ plain HTTP. The routes' certificate state is on the
 | Setting | Default |
 |---|---|
 | Address and port | `127.0.0.1:7731` |
-| Data directory | `data/` |
-| Database | SQLite at `data/capivaraflow.db`; `--db-driver postgres\|mysql --db-dsn …` for others |
+| Data directory | `/opt/capivaraflow/data` for root, `~/.capivaraflow/data` for anyone else (`data_dir`) |
+| Database | SQLite at `capivaraflow.db` in the data directory; `--db-driver postgres\|mysql --db-dsn …` for others |
 | Master key | `CAPIVARAFLOW_MASTER_KEY`, `CAPIVARAFLOW_MASTER_KEY_FILE` or `--master-key-file` |
 | Container engine (Code languages, Container nodes) | `--container-engine auto` (built-in when the kernel allows unprivileged user namespaces), `builtin`, `docker`, `off` |
 | Image cleanup (built-in engine) | `containers.image_gc_high` (85) and `image_gc_low` (80): disk use in percent at which unused images are removed and where it stops; `image_gc_interval` (5m); high 0 turns it off |
@@ -117,7 +117,10 @@ plain HTTP. The routes' certificate state is on the
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
 | Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
-| Extra Code languages | `code_runtimes` list in `capivaraflow.yaml` (see [architecture.md](architecture.md#execution-engine)) |
+| Management port and routes | `routes.own_port` (`auto`): whether routes also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
+| Roles | `roles.assistant` and `roles.worker` (`together`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |
+| Stopping | `exec.drain_timeout` (10m): how long a stop waits for running executions and assistant answers |
+| Extra Code languages | `code_runtimes` list in the config file (see [architecture.md](architecture.md#execution-engine)) |
 
 ## Frontend loop
 
@@ -204,6 +207,42 @@ Testing conventions:
 New behaviour needs a test at the level where it lives (domain rule, then unit test;
 engine/agent flow, then integration test with `setup`).
 
+## README screenshots
+
+The pictures in `docs/images/` come from a demo server with made-up data, taken by a
+script, so they can be taken again whenever a screen changes (the rule is in
+[AGENTS.md](../AGENTS.md)). `internal/ui/web/screenshots/seed` holds the demo: a table
+of orders, an app that reads it, the README's example workflow, a workflow that
+declares a small stack (a database, an API, a site, a nightly task) and a firewall.
+
+```bash
+make build
+# 1. A throwaway server, with its own key and data folder, on a free port.
+./dist/capi local keygen > /tmp/shots.key
+./dist/capi local run --data-dir /tmp/shots-data --master-key-file /tmp/shots.key --port 7814
+# 2. In another terminal: the demo account (the password comes from the environment),
+#    then restart the server once so the CLI finds it.
+CAPIVARAFLOW_DATA_DIR=/tmp/shots-data CAPIVARAFLOW_NEW_PASSWORD=... \
+  ./dist/capi local user create --admin --email ana@harbor.example --name "Ana Moreira"
+# 3. A workspace named Harbor Coffee, the CLI signed in to it, and the seed.
+CAPIVARAFLOW_CTL_CONFIG=/tmp/shots-data/ctl.yaml ./dist/capi workspace create "Harbor Coffee"
+export CAPIVARAFLOW_CTL_CONFIG=/tmp/shots-ctl.yaml
+./dist/capi login http://127.0.0.1:7814 --name shots   # choose Harbor Coffee when authorizing
+cd internal/ui/web/screenshots/seed
+capi="../../../../../dist/capi"
+$capi apply -f orders.yaml && $capi data table import orders orders.csv
+$capi settings connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
+$capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
+$capi apply -f fw.yaml        # after the stack's routes exist
+# 4. The pictures (1280 px wide, dark theme), written to docs/images.
+cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... node shots.mjs
+```
+
+The stack pulls three small public images the first time. Look at every picture before committing it
+([the checklist](frontend.md#reviewing-pictures)): no real names, addresses or data, no
+warning banner of the machine it was taken on, nothing cut off. A new picture is added
+to `shots.mjs` and to the three languages of the README.
+
 ## Database migrations
 
 The schema lives in its own package, [`internal/store/migrations`](../internal/store/migrations),
@@ -280,7 +319,7 @@ tests instead of bash. The service commands are `install`, `uninstall [--purge]`
 `/api/v1/health` answers) and `logs [-f] [-n N]` (journalctl).
 
 Without systemd (a plain `ubuntu:24.04` container, where `/run/systemd/system` does not
-exist) `service install` refuses with a hint and `install.sh --server` installs the
+exist) `capi local install` refuses with a hint and `install.sh --server` installs the
 binary and prints the same hint: run `capi local run` in the foreground and let the
 container runtime restart it.
 
@@ -299,12 +338,12 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
 |---|---|
 | `/opt/capivaraflow/bin/capi` | the binary, root-owned, replaced atomically on upgrade |
 | `/usr/local/bin/capi` | a link to it, the only file on the `PATH` outside `/opt/capivaraflow` (replaces the old `/etc/profile.d/capivaraflow.sh`, removed on upgrade) |
-| `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi local config init` with every key commented (`--address`, `--port`, `--docker` of `service install` set its first values) |
+| `/opt/capivaraflow/config.yaml` | settings, `root:capivaraflow 0640`, written once by `capi local config init` with every key commented (`--address`, `--port`, `--docker` of `capi local install` set its first values) |
 | `/opt/capivaraflow/capivaraflow.env` | secrets and overrides as `CAPIVARAFLOW_*` (or `ANTHROPIC_API_KEY`…) lines, `root:capivaraflow 0640`, read by the unit with `EnvironmentFile=` |
 | `/opt/capivaraflow/data/` | database, files, images, containers (`capivaraflow`, `0750`) |
 | `/opt/capivaraflow/home/` | `HOME` of the service user, for CLI tools such as Codex, Claude Code, Antigravity and OpenCode (log in to them as that user) |
 | `/etc/systemd/system/capivaraflow.service` | the unit |
-| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings on each `service install`, so run it again after changing a port |
+| `/etc/systemd/system/capivaraflow.socket` | the ports (the panel's and, when set, `http_addr`/`https_addr`), held by systemd so they stay open while capivaraflow restarts; written from the settings on each `capi local install`, so run it again after changing a port |
 | `/etc/systemd/system/capivaraflow-update.{path,service}` | installs updates approved in the app (root) |
 | `/etc/credstore.encrypted/capivaraflow.master_key` | the master key, encrypted by `systemd-creds` |
 
@@ -499,8 +538,12 @@ still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
 GitHub Actions:
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: gofmt, vet,
-  tests, the race detector on the concurrent packages, `svelte-check`, `bash -n` and
-  shellcheck on the installer, and `make release` (Linux amd64 and arm64).
+  tests with the coverage rule, the race detector on the concurrent packages, `sh -n`
+  and shellcheck on the installer, and `make release` (Linux amd64 and arm64) in the
+  `test` job; `svelte-check` and the interface's unit tests in `web`; the browser tests
+  in `e2e`.
+- `.github/workflows/security.yml` runs gitleaks and `scripts/check-private.sh` on
+  every pull request and every push to `main` (the `leaks` check).
 - `main` is protected on GitHub (a ruleset): changes only through pull requests, whose
   `test`, `web`, `e2e` (CI) and `leaks` (Security) checks must pass; no force pushes, no
   deleting it. A pull request runs only the jobs its files need (the `changes` job sorts
@@ -519,9 +562,10 @@ GitHub Actions:
 - Both are kept short by caches: Go's build and test cache and the modules (saved on
   `main` after every CI run, so only what changed is compiled and tested again; a tag
   reuses them), and the built web interface (rebuilt only when `internal/ui/web`
-  changes). `svelte-check` runs in a job of its own beside the Go one. A change that
-  touches only `docs/`, Markdown files or `LICENSE` does not run CI. A run right after
+  changes). `svelte-check` runs in a job of its own beside the Go one. A push to `main`
+  that touches only `docs/`, Markdown files, `LICENSE` or `VERSION` does not run CI. A run right after
   a change to `go.sum`, or one that touches most packages, is the slow one.
 
-To release: `git tag v1.2.3 && git push origin v1.2.3`. Pre-releases are not offered as
-updates. Version tags follow semver; commit types drive the generated notes.
+To release: merge a pull request that raises `VERSION`; the workflow creates the tag.
+Pre-releases are not offered as updates. Versions follow semver; commit types drive the
+generated notes.

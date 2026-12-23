@@ -133,7 +133,7 @@ func kindListCmd(k resource.Kind) *cobra.Command {
 	var output, project string
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List the " + k.Name + "s of the workspace",
+		Short: "List the " + kindPlural(k.Name) + " of the workspace",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()

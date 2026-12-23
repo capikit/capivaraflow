@@ -314,7 +314,7 @@ outlook, pipedrive, s3-storage and slack-app.
 1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
    [`modules/github`](../modules/github) (declarative plus a script).
 2. Zip the folder, or push it to a GitHub repository, and install it.
-3. Official modules go in `modules/<id>/` of this repository, and three tests keep them
+3. Official modules go in `modules/<id>/` of this repository, and these tests keep them
    honest:
    - `go test ./internal/modules` runs **every step** against canned answers: it must build
      its requests and read an answer without an error, call only the module's hosts, and

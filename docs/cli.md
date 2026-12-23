@@ -5,28 +5,27 @@ controls servers. **Every command says what it acts on**:
 
 - most commands act on **the server of the current context** (a saved login, below), through
   its REST API, from any machine;
-- `capi self-update`, `capi local install` and `capi local ...` act on **this machine**, and never
-  through a context.
+- `capi self-update` and `capi local ...` act on **this machine**, and never through a
+  context.
 
 `capi --help` shows the commands under these headings:
 
 | Heading | Commands | Acts on |
 |---|---|---|
-| Servers and updates | `login`, `logout`, `use`, `status`, `update` (the current context's server), `self-update` (this machine's capi) | contexts; a server's REST API; this machine's capi file |
-| Automations | `workflows`, `executions`, `assistant` | the current context's server, with its API key |
-| Data and apps | `tables`, `apps`, `media` | the current context's server |
-| Integrations | `connections`, `providers`, `modules` | the current context's server |
-| Infrastructure | one group per kind: `pod`, `deployment`, `service`, `route`, `job`, `volume`, `secret`, `config`, `network`, `image`, `build`; `infra` (events, top, containers) | the current context's server |
-| Account and workspace | `workspace` (members, keys, projects, folders, audit), `admin` (users, invites, backups, https, manifests) | the current context's server |
+| Servers | `login`, `logout`, `use`, `status`, `self-update` (this machine's capi) | contexts; a server's REST API; this machine's capi file |
+| Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `data` (`table`), `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
+| Settings, workspace and administration | `settings` (`connection`, `provider`, `module`), `workspace` (`member`, `key`, `project`, `folder`, `quota`, `audit`), `admin` (`update`, `user`, `invite`, `backup`, `https`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
-| Advanced: this machine | `install` (make this machine a server), `server` (start, config, migrate, users, keygen, rotate-master-key, update, restore, service) | this machine: its config file and database |
+| This machine | `local`: the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
+
+`capi version` prints this capi's version and the server's.
 
 Every group uses the same verbs: the group alone lists (also `list`, `ls`), and its
 subcommands are `show` (also `get`), `create`, `edit`, `rename`, `delete` (also `rm`) and
 the group's own actions. `-o table|json|yaml` chooses the output, `-f FILE` reads a file
 (`-` for standard input) and `--yes` skips the question before a deletion or an update.
 
-Only `capi local ...` and `capi local install` read the server's config file and take its flags
+Only `capi local ...` reads the server's config file and takes its flags
 (`--config`, `--db-driver`, `--db-dsn`, and `--port`, `--address`... on `local run`);
 every other command is a thin client of `/api/v1`, with the same permissions as the panel
 (the API key acts as the user who created it).
@@ -39,7 +38,7 @@ the server's address, an API key and the workspace in use. One of them is the **
 context**, and every command acts on it.
 
 ```bash
-capi login https://capivaraflow.tech --name prod  # opens the browser; prod becomes current
+capi login https://capi.example.com --name prod   # opens the browser; prod becomes current
 capi login https://staging.example.com            # named "staging.example.com" (host[:port])
 capi status                                       # every context, * on the current one
 capi use prod                                     # switch
@@ -54,7 +53,7 @@ others are still listed. The last line is this capi's own version:
 
 ```
     NAME     SERVER                       ACCOUNT            VERSION  UPDATE
-*   prod     https://capivaraflow.tech    ana@example.com    v0.1.28  v0.1.29 available
+*   prod     https://capi.example.com     ana@example.com    v0.1.28  v0.1.29 available
     local    http://127.0.0.1:7731        admin@example.com  v0.1.28
     staging  https://staging.example.com  -                  unreachable
 
@@ -66,7 +65,7 @@ prints one line on standard error, `→ NAME (address)`, before any question:
 
 ```
 $ capi workflow delete "Daily report"
-→ prod (https://capivaraflow.tech)
+→ prod (https://capi.example.com)
 This deletes workflow "Daily report" for good. Type its name to go on:
 ```
 
@@ -103,7 +102,7 @@ names another file, for scripts; it is never required):
 current: prod
 contexts:
   - name: prod
-    server: https://capivaraflow.tech
+    server: https://capi.example.com
     token: lf_...
     workspace: 0b6c...
 ```
@@ -134,7 +133,7 @@ The client and the server are the same release, so they stay compatible; the CLI
 warns when it is older than the server.
 
 **`capi admin update`, `capi admin update VERSION`, `capi admin update list [--all]`** act on the **server of the current
-context** (or `--context NAME`), through the API. `update list` shows the releases the server
+context** (or `--context NAME`), through the API. `admin update list` shows the releases the server
 can install, newest first, marking the one it runs and the newer ones. `update` names the
 target and asks first:
 
@@ -152,7 +151,7 @@ The panel has the same choice in Settings > Updates.
 
 ```
 $ capi admin update
-→ prod (https://capivaraflow.tech)
+→ prod (https://capi.example.com)
 Server: v0.1.28 → v0.1.29. Back up, install and restart? [y/N] y
 Backing up and asking for v0.1.29...
 backup: capivaraflow-2026-12-17T10-00-00-update.tar.gz
@@ -173,7 +172,7 @@ machine is not a server, it suggests `capi self-update`.
 Before it restarts, the server lets running executions and assistant answers finish (up
 to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
 for). The command prints what it waits for (`Note: the server is restarting; it lets 1
-assistant answer finish first (until 22:25 at the latest)`) and waits as long. **`capi
+assistant answer finish first (until 22:25 at the latest)`) and waits as long. **`capi admin
 update --now`** restarts at once and cuts them; on a server that is already restarting
 (an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the
 server's machine the same is `sudo capi local restart --now`.
@@ -192,21 +191,29 @@ unit is installed (`/etc/systemd/system`, `/lib/systemd/system`, `/usr/lib/syste
 or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 `$CAPIVARAFLOW_DATA_DIR` or in the `data` folder beside the binary's `bin` folder.
 
-## This machine: `capi local install` and `capi local`
+## This machine: `capi local`
 
-`sudo capi local install` turns this machine into a server: the same as
-`capi local install` (a systemd service under `/opt/capivaraflow`). `capi local
-...` (start, config, migrate, users, keygen, restore, update, service) acts on this machine,
-for the service and for emergencies: `sudo capi local restart [--now]` restarts it
-(`--now`: without waiting for running work, also when a restart is already waiting);
-`capi local recover` is the recovery path, installing a
-release over this machine's binary while the server is down (`sudo capi local recover
---install v0.1.29`).
+`capi local ...` acts on this machine's own server, never through a context:
+
+| Command | Does |
+|---|---|
+| `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
+| `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
+| `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service; `restart --now` does not wait for running work, also when a restart is already waiting |
+| `capi local status`, `capi local logs` | the service and whether the API answers; its log (`-f`, `-n N`) |
+| `capi local run` | the server in the foreground, without a service (`--port`, `--address`, `--data-dir`, `--master-key-file`, `--http-addr`, `--https-addr`, `--workers`, `--container-engine`) |
+| `capi local config init\|validate\|show\|example` | the config file: write one, check it, what is in effect, the defaults (see [development.md](development.md#configuration)) |
+| `capi local migrate`, `capi local migrate status` | apply the pending database migrations; list them |
+| `capi local user create\|invite\|password\|list\|disable\|enable\|admin` | accounts, straight in the database (the way back in when nobody can sign in) |
+| `capi local keygen`, `capi local rotate-master-key` | print a new master key; wrap every workspace's data key again under a new one (with the server stopped) |
+| `capi local restore FILE` | put a backup back, with the server stopped |
+| `capi local recover` | the recovery path: prints the installed and the latest release; `sudo capi local recover --install v0.1.29` installs one over this machine's binary while the server is down |
 
 ## Commands
 
 Workflows are found by name (any project, case-insensitive) or id; when two share a
-name, the command lists their ids. Every command has `--help` with examples.
+name, the command lists their ids. Every command has `--help` with examples. The tables
+leave out the leading `capi`.
 
 ### Servers and updates
 
@@ -216,8 +223,8 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `logout [NAME]` | forget a context (default: the current one); the key itself is revoked in the panel | none |
 | `use NAME` | switch the current context (`local`: this machine's server) | none |
 | `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
-| `update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`) | `GET /update`, `GET /update/releases`, `POST /update` |
-| `update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
+| `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
+| `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
 | `self-update [VERSION]`, `self-update list [--all]` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
 | `--context NAME` | global flag: one command against another context, without switching | |
@@ -226,69 +233,69 @@ name, the command lists their ids. Every command has `--help` with examples.
 
 | Command | Does | REST |
 |---|---|---|
-| `workflows` | list (`--project`) | `GET /workflows` |
-| `workflows show NAME` | steps, versions and state; `-o json\|yaml` | `GET /workflows/{id}` |
-| `workflows run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
-| `workflows export NAME` | the workflow as a YAML file (`-o file`) | `GET /workflows/{id}/export` |
-| `workflows create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
-| `workflows edit NAME`, `workflows rename NAME NEW` | name, description, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
-| `workflows move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
-| `workflows publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
-| `workflows plan NAME` | what publishing would create, update or delete in the infrastructure its steps declare, changing nothing | `POST /workflows/{id}/infra/plan` |
-| `workflows activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
-| `workflows versions NAME`, `workflows restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
-| `workflows resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
-| `workflows delete NAME` | asks to type the name, or `--yes`; a workflow that owns infrastructure also asks keep or delete (`--resources keep\|delete`; volumes and secrets are always kept) | `DELETE /workflows/{id}?resources=` |
-| `executions`, `executions stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
-| `executions show ID` | what each step did | `GET /executions/{id}` |
-| `executions logs ID` | each step; `--step NAME` for its full input and output, `-f` to follow | `GET /executions/{id}` |
-| `executions waits` | paused runs: approvals, waits for a call or a date (`--execution`) | `GET /waits` |
-| `executions waits approve\|reject ID`, `executions waits resume ID` | answer an approval (`-m` written answer); resume a wait (`--data KEY=VALUE`) or end a timed one now | `POST /waits/{id}` |
-| `assistant WORKFLOW` | the conversation (`--last`); every `assistant` command takes `-` instead of a workflow for your workspace assistant conversation (the one the panel opens from any other screen; `/assistant/conversation…`) | `GET /workflows/{id}/conversation` |
-| `assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout`, `--replace-last` (in the place of your last message) | `POST /conversation/messages` |
-| `assistant check FILE...` | measure the assistant: for each scenario file (a request and what the workflow must have afterwards) a workflow is made, the assistant builds it, the result is judged and the workflow deleted; ends with an error when one fails; `--provider`, `--model`, `--keep`, `-o json` (see [agent.md](agent.md#measuring-the-assistant-scenarios)) | the calls of `ask`, `GET /workflows/{id}`, `POST /workflows/{id}/run` |
-| `assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
-| `assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
-| `assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
-| `rooms` | list (`--project`, `--workflow` for a workflow's own room) with agents and whether one is answering | `GET /rooms` |
-| `rooms show ROOM` | agents, decisions, tasks and the providers that receive the content | `GET /rooms/{id}` |
-| `rooms create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--project`, `--without-at everyone\|nobody`; `--workflow NAME` opens that workflow's room, whose agents work on it when asked | `POST /rooms` |
-| `rooms say ROOM TEXT` | post and print the answers as they come; `--reply-to ID`, `--accept-providers` (agree to send the room's content to its providers), `--no-wait`, `--timeout` | `POST /rooms/{id}/messages` |
-| `rooms log ROOM` | the messages (`--last N`) | `GET /rooms/{id}/messages` |
-| `assistant interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
+| `workflow` | list (`--project`) | `GET /workflows` |
+| `workflow show NAME` | steps, versions and state; `-o json\|yaml` | `GET /workflows/{id}` |
+| `workflow run NAME` | runs the draft, prints each step as it finishes and the last result; exits 1 when it fails. `--data '{...}'`, `--data-file`, `--no-wait`, `--timeout`; `--check` changes nothing and prints what the run would change (the plan) | `POST /workflows/{id}/run` |
+| `workflow export NAME` | the workflow as a YAML file (`-o file`) | `GET /workflows/{id}/export` |
+| `workflow create NAME` | an empty workflow; `--project`, `--folder`, `--description` | `POST /workflows` |
+| `workflow edit NAME`, `workflow rename NAME NEW` | name, description, `--error-workflow NAME` (`""` clears) | `PATCH /workflows/{id}` |
+| `workflow move NAME` | `--project`, `--folder` (id, name or path `A/B`), `--root` | `PATCH /workflows/{id}` |
+| `workflow publish NAME` | a new version, and turn the triggers on (`--no-activate`); `-m` | `POST /workflows/{id}/publish` |
+| `workflow plan NAME` | what publishing would create, update or delete in the infrastructure its steps declare, changing nothing | `POST /workflows/{id}/infra/plan` |
+| `workflow activate\|deactivate NAME` | triggers on or off | `POST /workflows/{id}/activate` |
+| `workflow versions NAME`, `workflow restore NAME VERSION` | published versions; put one back as the draft | `GET /versions`, `POST /versions/{v}/restore` |
+| `workflow resources NAME` | the tables and infrastructure its steps name, the apps that call it and what its assistant created; MISSING when a step names something that does not exist (`-o json`) | `GET /workflows/{id}/resources` |
+| `workflow delete NAME` | asks to type the name, or `--yes`; a workflow that owns infrastructure also asks keep or delete (`--resources keep\|delete`; volumes and secrets are always kept) | `DELETE /workflows/{id}?resources=` |
+| `workflow execution`, `workflow execution stop ID` | list (`--workflow`, `--failed`, `--limit`); stop a running one | `GET /executions`, `POST /executions/{id}/stop` |
+| `workflow execution show ID` | what each step did | `GET /executions/{id}` |
+| `workflow execution logs ID` | each step; `--step NAME` for its full input and output, `-f` to follow | `GET /executions/{id}` |
+| `workflow execution waits` | paused runs: approvals, waits for a call or a date (`--execution`) | `GET /waits` |
+| `workflow execution waits approve\|reject ID`, `workflow execution waits resume ID` | answer an approval (`-m` written answer); resume a wait (`--data KEY=VALUE`) or end a timed one now | `POST /waits/{id}` |
+| `workflow assistant WORKFLOW` | the conversation (`--last`); every `assistant` command takes `-` instead of a workflow for your workspace assistant conversation (the one the panel opens from any other screen; `/assistant/conversation…`) | `GET /workflows/{id}/conversation` |
+| `workflow assistant ask WORKFLOW TEXT` | send and print the answer as it comes, with any request it waits on; `--mode plan\|ask\|auto`, `--provider`, `--model`, `--effort off\|low\|medium\|high\|max`, `--no-wait`, `--timeout`, `--replace-last` (in the place of your last message) | `POST /conversation/messages` |
+| `workflow assistant check FILE...` | measure the assistant: for each scenario file (a request and what the workflow must have afterwards) a workflow is made, the assistant builds it, the result is judged and the workflow deleted; ends with an error when one fails; `--provider`, `--model`, `--keep`, `-o json` (see [agent.md](agent.md#measuring-the-assistant-scenarios)) | the calls of `ask`, `GET /workflows/{id}`, `POST /workflows/{id}/run` |
+| `workflow assistant stop\|clear WORKFLOW` | stop the answer; forget the conversation | `POST /conversation/stop\|clear` |
+| `workflow assistant compact WORKFLOW` | summarise the older messages for the model now; `--focus` what to keep in detail, `--provider`, `--model` | `POST /conversation/compact` |
+| `workflow assistant interactions WORKFLOW` | what the assistant waits for (approval, risky run, questions, a connection) | `GET /workflows/{id}/conversation` (`pending`) |
+| `room` | list (`--workflow` for a workflow's own room) with agents and whether one is answering | `GET /rooms` |
+| `room show ROOM` | agents, decisions, tasks and the providers that receive the content | `GET /rooms/{id}` |
+| `room create NAME` | a room; `--agent Name=PROVIDER[:model]` (repeat), `--without-at everyone\|nobody`; `--workflow NAME` opens that workflow's room, whose agents work on it when asked | `POST /rooms` |
+| `room say ROOM TEXT` | post and print the answers as they come; `--reply-to ID`, `--accept-providers` (agree to send the room's content to its providers), `--no-wait`, `--timeout` | `POST /rooms/{id}/messages` |
+| `room log ROOM` | the messages (`--last N`) | `GET /rooms/{id}/messages` |
+| `workflow assistant interactions approve\|reject\|answer ID` | answer it; `-m`, `--answer ID=VALUE` (repeat for several choices), `--connection NAME` | `POST /interactions/{id}` |
 
 ### Data and apps
 
 | Command | Does | REST |
 |---|---|---|
-| `tables`, `tables show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
-| `tables create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
-| `tables move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
-| `tables alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
-| `tables delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `tables rows TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
-| `tables rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
-| `tables rows update TABLE ID`, `tables rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `tables import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
-| `tables export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
-| `apps`, `apps show SLUG`, `apps access SLUG internal\|restricted\|public`, `apps delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
-| `apps move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
-| `apps links APP`, `apps links create APP --for NAME`, `apps links delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
-| `media`, `media upload FILE`, `media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
+| `data table`, `data table show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
+| `data table create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
+| `data table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
+| `data table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
+| `data table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
+| `data table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `data table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
+| `data table rows update TABLE ID`, `data table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
+| `data table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
+| `data table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `app`, `app show SLUG`, `app access SLUG internal\|restricted\|public`, `app delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
+| `app move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
+| `app links APP`, `app links create APP --for NAME`, `app links delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
+| `app media`, `app media upload FILE`, `app media delete ID` | the pictures the workspace's apps use | `GET`/`POST /media`, `DELETE /media/{id}` |
 
 ### Integrations
 
 | Command | Does | REST |
 |---|---|---|
-| `connections`, `connections types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
-| `connections show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
-| `connections create TYPE`, `connections edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
-| `connections delete NAME` | delete | `DELETE /credentials/{id}` |
-| `connections connect NAME`, `connections disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
-| `providers`, `providers kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
-| `providers create KIND`, `providers edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
-| `providers models NAME`, `providers delete NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
-| `modules` | node modules: the included ones and those installed | `GET /modules` |
+| `settings connection`, `settings connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
+| `settings connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
+| `settings connection create TYPE`, `settings connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
+| `settings connection delete NAME` | delete | `DELETE /credentials/{id}` |
+| `settings connection connect NAME`, `settings connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
+| `settings provider`, `settings provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
+| `settings provider create KIND`, `settings provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
+| `settings provider models NAME`, `settings provider delete NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
+| `settings module` | node modules: the included ones and those installed | `GET /modules` |
 
 ### Account and workspace
 
@@ -296,20 +303,20 @@ name, the command lists their ids. Every command has `--help` with examples.
 |---|---|---|
 | `workspace`, `workspace create NAME` | yours (`*` in use); create one | `GET`/`POST /workspaces` |
 | `workspace quota [--cpus N] [--memory MB] [--replicas N] [--clear]` | the workspace's quota and what is in use; instance administrators set it, in any workspace, with a key that is not read-only (0 removes a cap) | `GET`/`PUT /workspaces/{ws}/quota` |
-| `workspace members`, `workspace members add EMAIL --role R`, `workspace members set-role MEMBER ROLE`, `workspace members delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
-| `workspace keys` | your API keys (start, scopes, last use) | `GET /api-keys` |
-| `workspace projects`, `workspace projects show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
-| `workspace projects create NAME`, `workspace projects edit\|rename`, `workspace projects delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
-| `workspace folders` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
-| `workspace folders create NAME`, `workspace folders rename FOLDER NEW`, `workspace folders move FOLDER`, `workspace folders delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
+| `workspace member`, `workspace member add EMAIL --role R`, `workspace member set-role MEMBER ROLE`, `workspace member delete MEMBER` | members and roles (admin, editor, viewer) | `/members` |
+| `workspace key` | your API keys (start, scopes, last use) | `GET /api-keys` |
+| `workspace project`, `workspace project show NAME` | list with how many workflows, tables, apps and infrastructure resources each holds; a project's folders and workflows | `GET /projects`, `GET /projects/{id}` (`counts`) |
+| `workspace project create NAME`, `workspace project edit\|rename`, `workspace project delete NAME` | `--description`; a workspace keeps at least one project; one that holds workflows, tables, apps or infrastructure is not deleted (move them first) | `POST`/`PATCH`/`DELETE /projects` |
+| `workspace folder` (`--project`) | folders by path, with workflow counts | `GET /projects/{id}` |
+| `workspace folder create NAME`, `workspace folder rename FOLDER NEW`, `workspace folder move FOLDER`, `workspace folder delete FOLDER` | `--parent`, `--root`; only empty folders (no subfolders, workflows or tables) are deleted | `POST`/`PATCH`/`DELETE /projects/{id}/folders` |
 | `workspace audit` | activity log; `--project`, `--workflow`, `--action PREFIX`, `--actor`, `--limit`, `-o csv` | `GET /audit` |
-| `admin users` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
-| `admin users show EMAIL`, `admin users edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
-| `admin users disable\|enable EMAIL`, `admin users signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
-| `admin invites`, `admin invites delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
-| `admin backups`, `admin backups create\|download NAME\|delete NAME`, `admin backups settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
+| `admin user` | the server's accounts, with who is an administrator, who is disabled and the last sign-in (instance administrators) | `GET /users` |
+| `admin user show EMAIL`, `admin user edit EMAIL [--name N] [--email E]` | an account and its workspaces; change its name or e-mail | `GET`/`PATCH /users/{id}` |
+| `admin user disable\|enable EMAIL`, `admin user signout EMAIL` | switch an account off (no sign-in; its sessions and API keys stop; nothing is deleted) and back on; end every session and revoke its API keys | `PATCH /users/{id}`, `POST /users/{id}/signout` |
+| `admin invite`, `admin invite delete ID` | invites to create an account: list, cancel | `GET`/`DELETE /invites` |
+| `admin backup`, `admin backup create\|download NAME\|delete NAME`, `admin backup settings [--schedule CRON\|--off] [--keep N] [--keep-days D]` | the server's backups (administrators), when they are made and how long they are kept; `create` waits until it is done (`--no-wait`). Restoring runs on the server with capivaraflow stopped: `capi local restore FILE` | `/backups` |
 | `admin https`, `admin https set --provider duckdns\|desec --domain NAME [--ip A] [--token-file F]`, `admin https renew`, `admin https off` | HTTPS on a private network (administrators): a name at a DNS service pointed at the server, with a certificate proved through DNS. The token is asked without echo or read from a file, never passed as an argument | `/https` |
-| `admin manifests` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
+| `admin manifest` | the server's manifests folder and what each file did (administrators); files there are applied like `apply --publish` when they change | `GET /manifests` |
 
 ### Files
 
@@ -318,7 +325,7 @@ name, the command lists their ids. Every command has `--help` with examples.
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
 | `diff -f FILE` | what `apply` would change in the infrastructure, field by field, changing nothing |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values |
-| `explain workflow\|app\|table\|infrastructure\|types\|TYPE` | the file format, the step types, one type's settings with an example |
+| `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
 | `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
@@ -357,44 +364,44 @@ same verbs over `/infra/{kind}`.
 |---|---|---|
 | sign in, sign out, first setup | `POST /auth/login`, `/auth/logout`, `/setup` | `capi login`/`logout` (API key); `capi local user` |
 | profile, password | `GET`/`PATCH /auth/me` | `capi status`; change: panel only (see above) |
-| API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `ctl keys`; create/revoke: panel only |
-| users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `ctl users` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
+| API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `capi workspace key`; create/revoke: panel only |
+| users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi self-update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
-| modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `ctl modules`; install/remove: panel only |
-| workspaces | `GET`/`POST /workspaces` | `ctl workspaces [create]` |
-| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `ctl members [add\|set-role\|rm]` |
-| AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `ctl providers [kinds\|create\|edit\|models\|rm]` |
-| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `ctl connections [types\|get\|create\|edit\|rm]` |
-| projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `ctl projects [get\|create\|edit\|rename\|rm]` |
-| folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `ctl folders [create\|rename\|move\|rm]` |
-| workflows: list, create, duplicate | `GET`/`POST /workflows` | `ctl workflows [create]`; duplicate: `ctl export` + edit + `ctl apply` |
-| workflow: rename, move | `PATCH /workflows/{id}` | `ctl workflows edit\|rename\|move` |
-| workflow settings: description, error workflow | `PATCH /workflows/{id}` (`errorWorkflowId`) | `ctl workflows edit --error-workflow`, `ctl apply` (`settings:`) |
-| approval page, resume address (public) | `GET`/`POST /approvals/{execution}/{token}`, `/webhook-resume/{execution}/{token}` | `ctl waits [approve\|reject\|resume]` |
-| workflow: delete | `DELETE /workflows/{id}` | `ctl workflows rm`, `ctl delete workflow` |
-| editor: save the canvas, patch | `PUT /graph`, `POST /patch` | `ctl apply -f` (the YAML file) |
-| editor: publish, activate | `POST /publish`, `/activate` | `ctl workflows publish\|activate\|deactivate` |
-| editor: versions, restore | `GET /versions`, `POST /versions/{v}/restore` | `ctl workflows versions\|restore` |
-| editor: Resources | `GET /resources` | `ctl workflows resources` |
-| editor: run | `POST /workflows/{id}/run` | `ctl run` |
-| editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `ctl executions [stop]`, `ctl show execution`, `ctl logs` |
-| editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear` | `ctl assistant [ask\|stop\|clear]` |
-| editor: approve, answer the assistant | `POST /interactions/{id}` | `ctl interactions [approve\|reject\|answer]` |
-| rooms: list, create, open, post | `GET`/`POST /rooms`, `GET /rooms/{id}`, `GET`/`POST /rooms/{id}/messages` | `ctl rooms [show\|create\|say\|log]` |
+| modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
+| workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
+| members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |
+| AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi settings provider [kinds\|create\|edit\|models\|delete]` |
+| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi settings connection [types\|show\|create\|edit\|delete]` |
+| projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `capi workspace project [show\|create\|edit\|rename\|delete]` |
+| folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `capi workspace folder [create\|rename\|move\|delete]` |
+| workflows: list, create, duplicate | `GET`/`POST /workflows` | `capi workflow [create]`; duplicate: `capi export` + edit + `capi apply` |
+| workflow: rename, move | `PATCH /workflows/{id}` | `capi workflow edit\|rename\|move` |
+| workflow settings: description, error workflow | `PATCH /workflows/{id}` (`errorWorkflowId`) | `capi workflow edit --error-workflow`, `capi apply` (`settings:`) |
+| approval page, resume address (public) | `GET`/`POST /approvals/{execution}/{token}`, `/webhook-resume/{execution}/{token}` | `capi workflow execution waits [approve\|reject\|resume]` |
+| workflow: delete | `DELETE /workflows/{id}` | `capi workflow delete` |
+| editor: save the canvas, patch | `PUT /graph`, `POST /patch` | `capi apply -f` (the YAML file) |
+| editor: publish, activate | `POST /publish`, `/activate` | `capi workflow publish\|activate\|deactivate` |
+| editor: versions, restore | `GET /versions`, `POST /versions/{v}/restore` | `capi workflow versions\|restore` |
+| editor: Resources | `GET /resources` | `capi workflow resources` |
+| editor: run | `POST /workflows/{id}/run` | `capi workflow run` |
+| editor: executions, stop | `GET /executions[/{id}]`, `POST /executions/{id}/stop` | `capi workflow execution [show\|logs\|stop]` |
+| editor: assistant | `GET /conversation`, `POST /conversation/messages\|stop\|clear\|compact` | `capi workflow assistant [ask\|stop\|clear\|compact]` |
+| editor: approve, answer the assistant | `POST /interactions/{id}` | `capi workflow assistant interactions [approve\|reject\|answer]` |
+| rooms: list, create, open, post | `GET`/`POST /rooms`, `GET /rooms/{id}`, `GET`/`POST /rooms/{id}/messages` | `capi room [show\|create\|say\|log]` |
 | rooms: agents, settings, delete, comment, stop, retry, decisions, tasks | `PATCH`/`DELETE /rooms/{id}`, `POST`/`PATCH`/`DELETE /rooms/{id}/participants[/{p}]`, `POST /rooms/{id}/comment\|stop`, `POST /messages/{m}/retry\|decision`, `GET`/`POST /rooms/{id}/tasks`, `POST /tasks/{t}/approve` | REST (`capi api`); panel |
-| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `ctl tables [get\|create\|move\|alter\|rm]`, `ctl apply` (`table:`), `ctl export --kind table` |
-| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `ctl tables rows [ls\|insert\|update\|rm]` |
-| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `ctl tables import\|export` |
-| apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `ctl apps [get]`, `ctl apply` (`app:`) |
-| apps: delete | `DELETE /apps/{id}` | `ctl apps rm` |
-| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `apps move`, `capi infra <kind> edit NAME --project NAME`, `project:` in a file |
+| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `capi data table [show\|create\|move\|alter\|delete]`, `capi apply` (`table:`), `capi export --kind table` |
+| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `capi data table rows [ls\|insert\|update\|delete]` |
+| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi data table import\|export` |
+| apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `capi app [show]`, `capi apply` (`app:`) |
+| apps: delete | `DELETE /apps/{id}` | `capi app delete` |
+| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi infra <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
-| apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `ctl apps links [create\|rm]` |
-| apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `ctl media [upload\|rm]` |
-| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `ctl tables rows insert\|update\|rm` (the table itself) |
-| activity log, CSV | `GET /audit[?format=csv]` | `ctl audit [-o csv]` |
-| live editor events | `GET /workflows/{id}/events` (SSE) | `ctl logs -f`, `ctl assistant ask` (polling) |
+| apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app links [create\|delete]` |
+| apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
+| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi data table rows insert\|update\|delete` (the table itself) |
+| activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
+| live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
 ## App and table files
 
@@ -409,7 +416,8 @@ the formats and every block (`internal/manifest/resources.go`).
 ## Infrastructure files
 
 Infrastructure is described in documents that start with `kind:` (pod, deployment,
-service, route, domain, job, volume, secret, config, network, image, build): flat objects with
+service, route, domain, firewall, addresses, job, volume, secret, config, network, image,
+build): flat objects with
 `kind`, `name`, optional `project` and `labels`, then the kind's fields. The full model,
 a complete example and the merge rules are in [infrastructure.md](infrastructure.md);
 `capi explain infrastructure` prints every kind's fields and actions. `capi apply -f`
@@ -549,8 +557,10 @@ See [infrastructure.md](infrastructure.md) for the full picture.
 | `capi infra route create db --protocol tcp --listen-port 30432 --set to.service=postgres --set to.port=5432` | a port of the server that leads to a service (within `routes.tcp_ports`) |
 | `capi infra route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
 | `capi infra route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
-| `capi KIND attach NAME --workflow WF`, `capi KIND detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |
+| `capi infra <kind> attach NAME --workflow WF`, `capi infra <kind> detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |
 | `capi infra orphans` | what workflows let go (kept with no owner) |
+| `capi infra firewall create staff --routes admin --allow office --mode observe` | who may reach routes: `--routes` (none: every route of the workspace), `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
+| `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
 | `capi infra domain create\|list\|delete NAME` | claim a domain for the workspace; its routes; give it up when no route uses it |
 | `capi infra job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
 | `capi infra volume files\|read\|write\|remove NAME` | list a folder, show, write or remove a file (`--path`) |

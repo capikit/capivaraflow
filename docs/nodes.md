@@ -228,14 +228,27 @@ A `CredentialType` describes a secret form (fields, and which fields are secret)
 are encrypted by the vault ([security.md](security.md)) and given to nodes only through
 `c.Credential()`. Secret fields are never returned by the API.
 
-## Planned node sources
+## Node sources
 
-The `Descriptor.Source` field anticipates more node origins:
-- **manifest**: declarative YAML or JSON integrations (HTTP calls described as data);
-- **script**: JavaScript nodes;
-- **mcp**: tools from external MCP servers.
+`Descriptor.Source` says where a step comes from. The engine treats all sources the
+same way.
 
-The engine treats all sources the same way. See [roadmap.md](roadmap.md).
+- `core`: the steps in `internal/nodes/core`;
+- `native`: the steps in `internal/nodes/native`;
+- `module`: the steps and triggers of a module (`internal/modules`), declarative HTTP
+  calls or JavaScript ([modules.md](modules.md)).
+
+Planned: **mcp**, tools from external MCP servers as steps. See [roadmap.md](roadmap.md).
+
+## Steps a worker process can run
+
+With the setting `roles.worker: process` the steps that only compute run in a process
+of their own. Which ones is the `portable` list in `internal/engine/remote.go`
+(`engine.Portable`): the data-shaping steps, `core.code` in JavaScript, and
+`http.request` to a host outside the workspace. Every other step runs in the server,
+module steps included. A new step that needs nothing of the server (no database, no
+containers, no model) can be added to that list. See
+[architecture.md](architecture.md#the-worker-role-engineremotego-approlesgo).
 
 ## SSH modules
 

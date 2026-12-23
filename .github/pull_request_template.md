@@ -10,7 +10,7 @@
 
 ## Docs
 
-<!-- README.md (three languages), AGENTS.md, docs/ and deploy/config.example.yaml updated where this change alters what people see or do; or why none had to. -->
+<!-- README.md (three languages), AGENTS.md, docs/ and deploy/config.example.yaml updated where this change alters what people see or do; or why none had to. Screenshots in docs/images (and recordings) taken again when a screen they show changed (internal/ui/web/screenshots); or why none had to. -->
 
 ## Security review
 

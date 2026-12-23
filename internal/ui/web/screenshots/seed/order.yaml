@@ -1,0 +1,26 @@
+workflow: New order from the website
+description: Saves each order and warns the team about large ones
+
+steps:
+  - name: Order received
+    type: trigger.webhook
+    with: { path: orders, method: POST }
+
+  - name: Save in Orders
+    type: table.insert
+    with: { table: orders }
+
+  - name: Large order?
+    type: core.if
+    with: { condition: "{{ $json.total > 80 }}" }
+    next:
+      true: Tell the team
+      false: end
+
+  - name: Tell the team
+    type: email.send
+    connection: Team mailbox
+    with:
+      to: team@example.com
+      subject: Large order
+      text: "{{ $json.customer }} spent ${{ $json.total }}"

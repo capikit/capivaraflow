@@ -104,6 +104,17 @@ func article(kind string) string {
 	switch kind {
 	case "application", "image", "app":
 		return "an " + kind
+	case "addresses":
+		return "an addresses list"
 	}
 	return "a " + kind
+}
+
+// kindPlural names several resources of a kind ("addresses" already reads as
+// several).
+func kindPlural(kind string) string {
+	if kind == "addresses" {
+		return "addresses lists"
+	}
+	return kind + "s"
 }

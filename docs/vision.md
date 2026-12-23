@@ -16,8 +16,10 @@ on the canvas, and the other way round. Because the platform does the heavy work
 well-engineered blocks, even small local models can build applications and run
 infrastructure: the AI only assembles workflows from blocks that already work.
 
-This page records *how* we intend to build each pillar. Nothing below
-the "Today" section exists yet. The decisions taken are listed at the end.
+This page records *how* we intended to build each pillar, written before most of it
+existed. The "Today" section says what the code has now; each pillar's section keeps
+the original plan and says where the built version differs. The decisions taken are
+listed at the end. What is left to build is in [roadmap.md](roadmap.md).
 
 ## Long-term direction
 
@@ -54,37 +56,67 @@ metrics, logs and events; the container engine usable from a short-lived local s
 4. **Risk-aware autonomy.** Blocks declare `read`, `write` or `destructive`. The user's
    mode (plan/ask/auto) and the risk decide what needs approval. Infrastructure adds
    **plan/apply**: show the diff first, then change.
-5. **Single binary, self-hosted.** One Go process. On a server it runs as a systemd
-   daemon with its working directory in `/opt/capivaraflow`.
+5. **Single binary, self-hosted.** One Go binary, by default one process (the
+   assistant's model loop and the workers' computing steps can run in processes the
+   server starts: `roles.*`). On a server it runs as a systemd daemon with its working
+   directory in `/opt/capivaraflow`.
 
 ## Today
 
-- **Process:**
-  - complete core: workflows, triggers (manual, cron, webhook), executions;
-  - logic and data nodes, HTTP, messaging, e-mail, AI node;
-  - the assistant with subagents, multi-provider.
-- **Infrastructure:** SSH command (also for the capivaraflow host itself), Jenkins build, AWX job
-  template.
-- **Development:** nothing yet.
+The three pillars exist (version 0.1.55). Details are in the page of each area.
+
+- **Process:** workflows with versions, publishing and executions; triggers (manual,
+  schedule, webhook, form, feed, e-mail, git, called, error, and the triggers of
+  modules); logic, data, HTTP, e-mail, AI, table and database steps; integrations as
+  modules ([modules.md](modules.md)); the assistant with subagents and several
+  providers, on every screen, and agent rooms ([agent.md](agent.md)).
+- **Infrastructure:** a built-in container engine (no Docker needed) and a small
+  Kubernetes-like model on one server: pods, deployments, services, routes with
+  HTTPS, jobs, volumes, secrets, configs, networks, images, builds, firewalls and
+  addresses lists ([infrastructure.md](infrastructure.md)); workflows that own the
+  resources their steps declare; intent steps (`run.api`, `run.site`, `run.database`,
+  `run.task`); SSH command and idempotent SSH steps, Docker hosts, Jenkins and AWX.
+- **Development:** low-code apps made of blocks, bound to the workspace's tables and
+  workflows, served at `/apps/<id>` or at a route's address, with a visual editor.
 
 ## Pillar 1: Process workflows
 
 Keep growing the integration catalogue without hand-writing every node:
-- **Manifest integrations**: an HTTP-based integration described as data (YAML/JSON:
-  auth, operations, parameters, output mapping). The assistant can draft new ones from
-  API documentation; a human reviews them.
-- **MCP tools as nodes**: any MCP server's tools appear as nodes.
-- **Sub-workflows**: one workflow calls another as a block.
+- **Manifest integrations** (built, as modules): an HTTP-based integration described
+  as data (a `module.yaml`: auth, steps, parameters, output mapping), with JavaScript
+  where a request is not enough. See [modules.md](modules.md). Not built: the
+  assistant drafting new ones from API documentation.
+- **MCP tools as nodes** (not built): any MCP server's tools appear as nodes.
+- **Sub-workflows** (built): one workflow calls another as a block (`flow.call`).
 
-## Pillar 2: Infrastructure
+## Pillar 3: Infrastructure
 
-**Where it stands (2026-12-18):** the built-in layer is a small, Kubernetes-like model
+Built before the app builder (decision 1 below), and numbered 3 as in
+[AGENTS.md](../AGENTS.md).
+
+**Where it stands (2026-12-23):** the built-in layer is a small, Kubernetes-like model
 on one server: pods, deployments, services, routes, jobs, volumes, secrets, configs,
-networks, images and builds, each a flat YAML resource with the same verbs everywhere
-(`capi <kind> <verb>`, `capi apply`/`diff`, REST, MCP, the assistant, the page), on the
-built-in container engine. See [infrastructure.md](infrastructure.md). What follows is
-the original direction; next come resources owned by workflows (managed and unmanaged),
-one entry door with access logs, and pods with helper containers.
+networks, images, builds, firewalls and addresses lists, each a flat YAML resource with
+the same verbs everywhere (`capi infra <kind> <verb>`, `capi apply`/`diff`, REST, MCP,
+the assistant, the page), on the built-in container engine. Resources owned by
+workflows, routes as the one way in with an access log, pods with helper containers,
+deployments that sleep when idle and intent steps are built too. See
+[infrastructure.md](infrastructure.md).
+
+What follows is the original direction. Where the built version differs:
+
+- There is no **Host** or **Stack** object. A remote machine is an SSH or Docker host
+  connection; what should exist is a set of resources, declared in YAML files or by
+  the steps of a workflow.
+- The container runtime is capivaraflow's own engine (decision 7 below). The Docker
+  Engine API is used only for Docker hosts reached through a connection.
+- The idempotent server modules are the `ssh.*` steps (file, line, package, service,
+  user, cron, firewall), written as shell programs sent over SSH. They honour check
+  runs.
+- The reconciler is `internal/orchestrator`, for pods and deployments.
+- The reverse proxy is capivaraflow's own (`internal/routing`), with automatic HTTPS.
+- The server's service is installed by `capi local install` (below).
+- Other machines (`capivaraflow agent`, WireGuard) are on hold.
 
 ### New first-class objects
 
@@ -148,16 +180,16 @@ one entry door with access logs, and pods with helper containers.
 
 ### Installation
 
-An `install.sh` will:
-1. create a `capivaraflow` system user and `/opt/capivaraflow` (binary, data, workdir);
-2. install a systemd unit;
-3. generate the master key and protect it with **systemd credentials**
-   (`systemd-creds encrypt`, bound to the TPM when present, loaded with
-   `LoadCredentialEncrypted=` and read through `CAPIVARAFLOW_MASTER_KEY_FILE`).
+Built: `deploy/install.sh` installs the binary and `capi local install`
+(`internal/service`) does the rest:
+1. creates a `capivaraflow` system user and `/opt/capivaraflow` (binary, data, workdir);
+2. installs the systemd units;
+3. generates the master key and protects it with **systemd credentials**
+   (`systemd-creds encrypt`).
 
-Container management needs access to the Docker socket, so the unit joins the `docker`
-group. Privileged host changes go through SSH to the host, or through a narrowly scoped
-helper.
+The built-in engine needs no Docker socket and no root. Privileged host changes go
+through SSH to the host. See [development.md](development.md) and
+[security.md](security.md).
 
 ### Multi-node (later)
 
@@ -167,13 +199,21 @@ helper.
 - the control plane schedules stack containers onto agents by labels and capacity;
 - this is the small-scale replacement for a k3s cluster.
 
-## Pillar 3: Application development
+## Pillar 2: Application development
 
 ### New first-class object: App
 
 An **App** is a set of pages plus data sources and actions. It is stored as a JSON
-spec, versioned and published like workflows, and served by capivaraflow at
-`/apps/<id>`, or on its own domain through the proxy.
+spec and served by capivaraflow at `/apps/<id>`, or at the address of a route. This is
+built; the paragraphs below are the original plan, and these parts differ today:
+
+- the blocks are a fixed catalogue (numbers, charts, tables, forms, buttons…;
+  `domain.AppGuide`, `lib/apps/blocks.ts`); there are no login or navigation blocks;
+- the assistant reads and saves an app as a whole (`get_app`, `save_app`), validated
+  by the server, instead of page patches;
+- who can open an app is a setting: workspace members, personal links or anyone.
+  Separate app users are still an open question;
+- custom blocks and eject are not built ([roadmap.md](roadmap.md)).
 
 ### Blocks ("cubes")
 
@@ -251,10 +291,10 @@ One assistant builds all three on the same canvas.
 - **Project**: a unit of work inside a workspace, like a repository. It holds folders
   and items.
 - **Folder**: nested directories inside a project.
-- **Items**: workflows today; later apps, stacks, services and other first-class
-  objects.
+- **Items**: workflows and tables (in folders), apps and infrastructure resources
+  (in the project).
 
-The breadcrumb `Workspace / Project / folder / workflow` is always visible.
+The editor's header shows the breadcrumb `project / folders / workflow`.
 
 Workflows **call each other**:
 - A workflow that starts with the trigger "When called by another workflow" is a

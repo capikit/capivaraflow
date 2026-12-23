@@ -7,7 +7,11 @@ capivaraflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
 - the workflow workers;
 - the AI assistant.
 
-Nothing runs as a separate service.
+Nothing runs as a separate service. Two parts can run in a process of their own, which
+the server itself starts from the same binary and starts again when it ends: the
+assistant's model loop (`roles.assistant: process`) and the workflow steps that only
+compute (`roles.worker: process`). Both are `together` (inside the server) by default;
+see "The worker role" and "The assistant role" below.
 
 ```
                     ┌─────────────────────────── capi local run ───────────────────────────┐
@@ -39,9 +43,13 @@ Nothing runs as a separate service.
 7. LLM manager;
 8. engine;
 9. agent;
-10. scheduler.
+10. scheduler;
+11. the router of the routes and the infrastructure manager with its firewalls.
 
-`Run` starts the workers, loads the triggers and serves HTTP. The CLI commands in
+`Run` starts the workers, the worker and assistant processes when `roles.*` asks for
+them (`roles.go`), closes the assistant's turns a restart interrupted, loads the
+triggers, the routes and the firewalls, and serves HTTP: capivaraflow's own port (the
+management port, `planes.go`) and the public listeners of the routes. The CLI commands in
 `internal/cli` call `app.New` or, for maintenance commands, `app.OpenStore` only.
 
 ## Domain model
@@ -315,7 +323,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
     then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
     `resolv.conf` are bind-mounted from the container's directory, so they never land
     in a layer;
-  - users mapped like rootless Podman: the capi local user is root inside, and, when the
+  - users mapped like rootless Podman: the capivaraflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
     paused, the engine maps the range, then lets it go; init then executes itself once
@@ -501,9 +509,13 @@ resource with `status` and `meta`; `merge.go`: the JSON-merge of edits and appli
 the field diff; `reference.go`: `capi explain infrastructure`). `internal/infra.Manager`
 is the one place that changes anything: `List`, `Get`, `Create`, `Edit`, `Delete`,
 `Apply`, `Diff`, `Act` and `Export` work over the catalog and hand each kind to its
-implementation (`kind_workload.go`: pods, deployments and services;
-`kind_route_job.go`: routes and jobs; `kind_store.go`: volumes, secrets, configs and
-networks; `kind_image.go`: images and builds). The page, the generic REST routes
+implementation (`kind_workload.go` and `kind_workload_control.go`: pods and deployments
+and what is done to them while they run; `kind_service.go`: services, those that reach
+pods by labels included; `kind_route_job.go`: routes and jobs; `kind_domain.go`: domains;
+`kind_firewall.go`: firewalls and addresses lists; `kind_store.go`: volumes, secrets,
+configs and networks; `kind_image.go`: images and builds). `resource/intent.go` holds the
+intent steps (`run.api`, `run.site`, `run.database`, `run.task`): each turns a few
+settings into the resources that do it. The page, the generic REST routes
 (`/infra/{kind}…`), `capi infra <kind> <verb>`, `capi apply`, MCP and the assistant all call
 it, so each path gets the same checks and side effects (project checked, references
 checked, router and schedules reloaded, audit). A workflow is never needed to keep it
@@ -701,10 +713,11 @@ and :443 in front of its Ingress rules:
   data directory is useless without the master key, and `rotate-master-key` re-wraps
   that key like any other. An entry that no longer opens counts as missing and is
   requested again.
-- **Status**: `GET /routes` returns each route with `tlsStatus` (`off`, `manual`,
+- **Status**: a route's status carries the certificate's state under `details.tls` (`off`, `manual`,
   `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
-  the CA's message and the next try). The Routes panel shows it as a badge, `capi
-  list routes` in an HTTPS column, and the MCP `list_infra` tool passes it on.
+  the CA's message and the next try; an error makes the route *failed*, reason
+  `CertificateError`). `GET /infra/route`, `capi infra route show` and the MCP
+  `list_infra` tool pass it on.
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
   max-age. An application that wants it sends the header itself (the proxy passes it on).
 
@@ -722,7 +735,30 @@ requests, and the name itself is one capivaraflow's pages answer at. `app.dualLi
 capivaraflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
 See [security.md](security.md#domain-and-https-through-dns-dns-challenge).
 
+#### Firewalls (`internal/firewall`)
+
+A route's requests and tcp connections pass the workspace's firewalls first
+(`Router.UseGuard`; the model is in [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists)).
+`firewall.Table` holds the compiled rules of every workspace and answers `Check` for a
+workspace, a route, the visitor's address and the connection's own; it also counts what
+each firewall refused (or, observing, would have) and keeps the newest 20.
+`firewall.Keeper` holds the addresses lists: it resolves host names and fetches
+published lists through `internal/netguard`, on each list's schedule, and keeps what it
+fetched under `data_dir/firewall`. A list that changes compiles the rules again.
+`firewall.Guard` joins the two; the manager gives it what is declared at start
+(`Manager.LoadFirewall`) and after every change (`ReloadFirewall`). If the load at start
+fails, every route is refused (`Guard.Shut`) and it is tried again every 5 seconds until
+it works. The management port is never asked.
+
 ### Jobs (`internal/jobs`)
+
+A **job** (`domain.Job`; its runs in `job_runs`) is a container run to the end.
+`jobs.Runner` starts a run when asked (the `run` action, a workflow step) or on the job's
+cron schedule, records each run with its exit code and the end of its output (64 KiB),
+and removes the container after. A failed run is tried again up to `retries` times with a
+back-off that doubles (`retry.go`); each try is a run of its own. A scheduled run that
+finds another still going follows `concurrency` (`concurrency.go`: skip, the default,
+queue or replace); runs started by hand or by a workflow always start.
 
 ### CI: from a push to a deploy
 
@@ -974,6 +1010,10 @@ conversation turn. Its tools are:
 
 External agents (the Codex, Claude Code and Antigravity CLIs, OpenCode) get the same tools over an internal MCP endpoint.
 
+Each turn is recorded (`store/agent_turns.go`, table `agent_turns`): when the assistant
+began working on a message and how it ended, with the reason when it failed. Turns a
+restart interrupted are closed at the next start.
+
 `internal/room` runs agent rooms: several agents (each a provider, model and
 instruction) and people of a workspace in one discussion. It decides who answers a
 message (mentions, replies, the room's setting), builds each agent's context
@@ -1187,6 +1227,22 @@ address), served by the embedded UI.
   published version from its `trigger.called` step; a `message` field in the
   output is shown to the visitor.
 - Forms and buttons are limited to 20 requests a minute per app and address.
+
+## Other packages
+
+- `internal/crypto`: the vault (envelope encryption) that seals connections, provider
+  keys, secrets and certificates. See [security.md](security.md).
+- `internal/auth`: password hashing (argon2id) and the opaque session and API-key tokens.
+- `internal/netguard`: the one way out for addresses users choose (steps, the assistant,
+  providers, connections, addresses lists): a dialer and HTTP client that check the
+  resolved address. See [security.md](security.md).
+- `internal/oauthconn`: connections that sign in to an account (OAuth 2 with PKCE).
+- `internal/mailbox`: reads a mailbox over IMAP, for `email.read` and `trigger.email`.
+- `internal/eventbus`: the in-memory pub/sub behind the SSE streams.
+- `internal/rolelink`: the wire between the server and its worker and assistant
+  processes (one JSON object per line over a local socket, 64 MB a line at most).
+- `internal/update`: release checks and the verified update
+  ([development.md](development.md)).
 
 ## Frontend
 

@@ -1,0 +1,8 @@
+table: orders
+columns:
+  - { name: day, type: text }
+  - { name: channel, type: text }
+  - { name: customer, type: text }
+  - { name: items, type: number }
+  - { name: total, type: number }
+  - { name: status, type: text }

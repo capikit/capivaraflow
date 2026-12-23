@@ -29,7 +29,7 @@ func InfraCommand(annotations map[string]string) *cobra.Command {
 		Short: "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
 		Long: `Each kind of infrastructure has its own commands with the same verbs:
 capi infra pod, deployment, service, route, domain, job, volume, secret, config, network,
-image, build (list, show, create, edit, delete, and their actions).
+addresses, firewall, image, build (list, show, create, edit, delete, and their actions).
 Files: capi apply -f, capi diff -f, capi export --kind KIND.
 
 capi infra has what concerns all of them.`,

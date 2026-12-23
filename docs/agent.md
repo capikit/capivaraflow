@@ -41,6 +41,16 @@ The round button in the corner of every screen (the dock, see
 The system prompt (`prompt.go`) is stable so providers can cache it. Per-turn facts
 (mode, graph revision) travel in a hidden context note.
 
+**A process of its own (optional).** The model loop of a turn (`runTurn` in `turn.go`)
+needs the server only through the small `host` interface: the plan, the history, saving
+a message, publishing an event, running a tool, summarising. With the setting
+`roles.assistant: process` (default `together`) the server starts the same binary as an
+assistant process and the loop runs there, talking to the server over a local socket
+(`remote.go`, `internal/rolelink`); tools, storage and approvals stay in the server. A
+turn that finds no such process runs in the server. Subagents, external coding agents
+and summaries always run in the server. See
+[architecture.md](architecture.md#the-assistant-role-agentturngo-agentremotego-approlesgo).
+
 ## Tools
 
 | Tool | Purpose |
@@ -119,9 +129,11 @@ a restricted tool list. Several delegations in one model response run in paralle
 
 | Role | Tools | Use |
 |---|---|---|
-| researcher | search/get node types, get_workflow, list_credentials, list_workflows, list_tables, query_table, fetch_url | learn an unknown API |
-| tester | + apply_patch, pin_data, run_workflow, get_execution | test-and-fix cycles |
+| researcher | search_node_types, get_node_type, get_workflow, list_credentials, list_workflows, list_tables, list_media, query_table, list_apps, get_app, infra_kinds, list_infra, get_infra, infra_overview, fetch_url | learn an unknown API; read only |
+| tester | get_workflow, search_node_types, get_node_type, apply_patch, pin_data, run_workflow, get_execution, list_credentials, list_tables, list_media, query_table, list_apps, get_app, save_app, list_infra, get_infra, infra_action, infra_overview, infra_events, list_containers, container_logs | test-and-fix cycles |
 | reviewer | get_workflow, get_node_type, get_execution, list_credentials | risk review before finishing |
+
+The lists are `subRoles` in `internal/agent/subagents.go`.
 
 Each role can use its own provider and model (`Options.Subagents`, kept in the browser).
 The subagent's record (steps, report) is stored in the tool result's `Meta`, which is
@@ -150,9 +162,9 @@ window is: llama.cpp answers `/props` (also through its model router), Ollama an
 24,576 tokens the run is compact (`internal/agent/compact.go`):
 
 - a short prompt instead of the full builder prompt;
-- 11 tools (search and read node types, read and patch the workflow, name it, run it,
-  read an execution, ask the user, list connections and tables, create a table); no
-  infrastructure, apps or subagents;
+- 13 tools (search and read node types, read and patch the workflow, name it, run it,
+  read an execution, ask the user, list connections, tables, pictures and workflows,
+  create a table); no infrastructure, apps or subagents;
 - answers capped at 2048 tokens (a quarter of the window when smaller);
 - tool results cut (old ones hard) and the oldest turns dropped so the conversation fits,
   always restarting at a plain user message. The stored conversation is not changed.
@@ -522,10 +534,12 @@ expect:
 
 `capi workflow assistant check scenarios/*.yaml` runs them against the server of the
 current context and its model (`internal/ctl/scenarios.go`; only the REST API is used).
-For each one it makes a workflow, sends the messages in `auto` mode, waits for the
+For each one it makes a workflow, sends the messages in `auto` mode (`mode: plan` in
+the file asks for plan mode instead), waits for the
 assistant, compares the workflow with `expect`, optionally starts a check run (nothing
 is changed), prints a line (result, time, steps, messages, what is missing) and deletes
-the workflow (`--keep` leaves it to look at). A question or approval the assistant stops
+the workflow (`--keep` leaves it to look at). `--provider` and `--model` choose the
+model; the command ends with an error when a scenario fails. A question or approval the assistant stops
 at fails the scenario, as does a turn that ends in an error or outlasts `timeout`.
 
 Rules for scenarios:

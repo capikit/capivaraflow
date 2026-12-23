@@ -40,13 +40,14 @@ text, code comments, docs, test data, logs and error messages:
 ## What CI checks
 
 The **Security** workflow (`.github/workflows/security.yml`) runs on every pull request and
-push, documentation included:
+every push to `main`, documentation included:
 
 - **gitleaks** (MIT, pinned and checked by sha256) looks for secrets in the new commits.
 - **`scripts/check-private.sh BASE HEAD`** looks in the added lines and the commit messages
   for e-mail addresses (other than noreply and example ones), home folders, public IPv4
   addresses (private and documentation ranges and the well-known public resolvers are fine)
-  and private key blocks. Run it locally before pushing:
+  and private key blocks. Lock files (`go.sum`, `bun.lock`, `package-lock.json`) and
+  `Co-authored-by` lines are left out. Run it locally before pushing:
 
   ```bash
   scripts/check-private.sh origin/main HEAD

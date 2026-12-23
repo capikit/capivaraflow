@@ -50,7 +50,7 @@ func TestExampleFileIsCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != string(want) {
-		t.Fatal("deploy/config.example.yaml is out of date: run `go run . server config example > deploy/config.example.yaml`")
+		t.Fatal("deploy/config.example.yaml is out of date: run `go run . local config example > deploy/config.example.yaml`")
 	}
 	if probs := Validate(want); len(probs) > 0 {
 		t.Fatalf("the example does not validate: %v", probs)
