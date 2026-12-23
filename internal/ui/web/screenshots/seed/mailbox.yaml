@@ -1,0 +1,5 @@
+# A made-up mailbox, so the example workflow has its connection. Nothing is sent.
+host: smtp.example.com
+port: 587
+username: team@example.com
+from: team@example.com

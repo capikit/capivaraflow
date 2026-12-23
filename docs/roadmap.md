@@ -120,28 +120,23 @@ domain, wildcard and path with an access log, and TCP routes; pods with helper
 containers (once and beside), pause, resume, signals and limits changed on running pods.
 
 - Nodes for external Kubernetes clusters, Helm and kubectl.
-- **Resources under pressure** (designed 2026-12-16, not started; *Scale to zero* comes
-  first: on the reference server a voice deployment alone holds about 6 GB all day). Three pieces that
-  work together, so a heavy deployment (a local model, a voice server) does not hold
-  the server's memory all day nor take it down:
-  - *Scale to zero*: a deployment may set `idle: 10m`. With no calls for that long
-    it is stopped (replicas 0, image and volumes kept). `DialService` is already on
-    the path of every call from steps, routes and other pods: when it finds a
-    sleeping deployment it starts it, waits for readiness (`WaitReady`, with a
-    `wakeTimeout`) and then passes the call on. Routes answer while waking (hold the
-    request, or a "starting" page). Events: `ScaledToZero`, `Woke`. Later, the same
-    counters give simple autoscaling between `min` and `max` replicas.
-  - *Default limits per workspace* (LimitRange): quotas exist; add the default
-    memory and CPU given to a pod, deployment or job that sets none, and a maximum per
-    container, so nothing runs unbounded.
+- **Resources under pressure** (designed 2026-12-16). So a heavy deployment (a local
+  model, a voice server) does not hold the server's memory all day nor take it down.
+  Done (2026-12-22, see [infrastructure.md](infrastructure.md)): a deployment sleeps
+  after `sleepAfterMin` minutes with no connection and the next connection wakes it
+  (events *Asleep* and *Woken*), and a container that sets no memory limit gets the
+  server's default (`containers.default_memory_mb`). Still open:
+  - *Autoscaling*: the counters that put a deployment to sleep could later scale it
+    between a `min` and a `max` number of replicas.
+  - *Default limits per workspace* (LimitRange): the default memory is one value for
+    the server; add a default per workspace, a default CPU, and a maximum per
+    container.
   - *Priority on memory pressure*: a `priority` per deployment (`critical`,
     `normal`, `low`; jobs default to `low`). Set as `memory.oom.group` and
     `oom_score_adj` on the cgroup, so the kernel kills low ones first, and watched
     through cgroup `memory.events`/PSI: under pressure capivaraflow puts idle
     low-priority deployments to sleep before the kernel has to kill anything.
     capivaraflow itself and the routes are never chosen.
-  - Fields in the REST API, YAML, CLI and the Infrastructure page; tests with a fake
-    clock and fake cgroup files.
 - **Firewalls: what is left** (the first part is done, 2026-12-22: `kind: firewall`
   and `kind: addresses`, see [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists)).
   Still open, to be decided with the owner before building:
@@ -157,8 +152,8 @@ containers (once and beside), pause, resume, signals and limits changed on runni
   pods of a workspace (on our own network stack), a pre-stop hook.
 - **Local models** (idea 2026-12-16; **on hold**, decided 2026-12-16: not built as
   first proposed, and never the default provider). Running open models (GGUF from
-  Hugging Face on a pinned, MIT llama.cpp server image, as a managed deployment with
-  scale to zero and a memory limit, shown as a provider of kind `local`) only pays off
+  Hugging Face on a pinned, MIT llama.cpp server image, as a managed deployment that
+  sleeps when idle and has a memory limit, shown as a provider of kind `local`) only pays off
   on servers with room to spare. Measured on the reference server (2 vCPU, 8 GB,
   no GPU, with a voice server holding about 6 GB): a 4B model at Q4 needs 3 GB plus
   its context cache and does not fit; on 2 cores it would write about 5 to 8 tokens a
@@ -171,8 +166,8 @@ containers (once and beside), pause, resume, signals and limits changed on runni
     and as the last fallback when hosted providers are down or out of quota;
   - the panel says up front how much memory and how many cores a model needs and
     refuses one that would not fit next to the running deployments;
-  - it needs *Scale to zero* (above) first, so the model and other heavy
-    deployments sleep while idle.
+  - it relies on deployments that sleep when idle (done, above), so the model and
+    other heavy deployments sleep while unused.
   - Same idea later for speech, pictures and transcription (a runtime image per kind).
 - **AI that works from the first minute** (idea 2026-12-16, not started). Free, with
   no local model:
@@ -188,7 +183,8 @@ containers (once and beside), pause, resume, signals and limits changed on runni
 
 ### 3. Workflows
 
-Done: triggers (manual, schedule, webhook, form, feed, called, error), flow control,
+Done: triggers (manual, schedule, webhook, form, feed, e-mail, Telegram, git, called, error, and the
+triggers of modules), flow control,
 data shaping, AI steps, tables, SQL databases, HTTP, e-mail, Telegram, SSH command and idempotent SSH modules (file, line, packages, service, user, cron, firewall; they honour check runs),
 containers, deployments and jobs, Docker, AWX and Jenkins; code in any language in
 a container.
@@ -214,7 +210,7 @@ search), a refresh interval, gauges, stacked series, sparklines and colour limit
 - Custom blocks.
 - Eject to a standalone SvelteKit project.
 
-#Sharing a server: apps open by id and get their public address from a route, a route's
+Sharing a server: apps open by id and get their public address from a route, a route's
 address belongs to one workspace, capivaraflow's own workspace ("system") holds the panel's
 route, and accounts come from single-use invite links. An app behind a route is shown
 at the route's own address (domain or path), its pages under it. Still open: a
@@ -244,7 +240,7 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 
 - End-to-end scenarios built by the assistant (a video factory with a results panel).
 - Running in production.
-- Then the first tag and release; maybe a Docker image and Helm chart of capivaraflow.
+- Then v1 (the 0.x releases are betas); maybe a Docker image and Helm chart of capivaraflow.
 
 ## Done, by area
 
@@ -254,14 +250,20 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
 - **Assistant**: tools and modes (plan/ask/auto) with risk-based approvals; subagents
   (researcher, tester, reviewer); summaries of long conversations; providers:
   Anthropic, OpenAI-compatible, Ollama, NVIDIA, ChatGPT via Codex CLI, Claude plans via
-  Claude Code CLI, Google AI plans via Antigravity CLI.
+  Claude Code CLI, Google AI plans via Antigravity CLI, OpenCode; a workspace assistant
+  on every screen and agent rooms; stored turns (why a turn ended); the model loop
+  optionally in a process of its own (`roles.assistant`); scenarios that measure it
+  (`capi workflow assistant check`).
 - **Accounts**: multi-user, workspaces, RBAC, API keys, audit log, per-project
   activity; envelope-encrypted vault with the master key from the environment.
 - **Data**: each workspace's own tables (a database apart from capivaraflow's), external
   SQL databases; SQLite, Postgres and MySQL for capivaraflow itself through bun.
-- **Interface**: own visual identity with three themes; i18n en/pt-BR/es; editor
-  undo/redo; embedded code editor.
+- **Interface**: own visual identity in a dark (default) and a light theme; i18n
+  en/pt-BR/es; usable on phones; editor undo/redo; embedded code editor.
 - **Operations**: `deploy/install.sh` installs the binary, `capi local` runs the
   systemd service; updates approved in the app; `capi` with `data_dir/ctl.yaml`
   on the server and browser sign-in elsewhere; backups and offline restore; manifests
-  folder; MCP server.
+  folder; MCP server with browser sign-in; the management port apart from the routes
+  (`routes.own_port`); firewalls and addresses lists for routes.
+- **Integrations**: node modules (`module.yaml`), the official ones embedded in the
+  binary ([modules.md](modules.md)).

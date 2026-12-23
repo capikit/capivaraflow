@@ -6,11 +6,12 @@ Use Conventional Commits in English, in the form `type(scope): summary`:
 - keep the summary in the imperative and under ~72 characters;
 - use the body to explain the why;
 - types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`;
-- no `!` or `BREAKING CHANGE:` before v1 (no release yet, nothing is promised); from v1
+- no `!` or `BREAKING CHANGE:` before v1 (the 0.x releases promise nothing); from v1
   on, a breaking change takes them.
 
-Commit small working steps and push. Update the docs in the same commit when
-behaviour, commands or architecture change.
+Commit small working steps on a branch and push; nothing is committed straight to
+`main` (see [AGENTS.md](../AGENTS.md)). Update the docs in the same pull request when
+behaviour, commands, screens or architecture change.
 
 ## Go
 
@@ -86,10 +87,11 @@ rules:
 
 capivaraflow has its own look:
 - the flow runs left to right (inputs on the left edge, outputs on the right);
-- the assistant sits on the left (it can be folded away) and a step opens in a
-  centred window with its settings beside its data;
-- navigation is a rail on the left (layers first, each with its wire colour) and a
-  bottom bar on phones;
+- the assistant opens from a round button at the bottom right of every screen, in a
+  panel at the right that leaves the screen in view (it covers the screen on a phone),
+  and a step opens in a centred window with its settings beside its data;
+- navigation is a bar across the top and a rail on the left (layers first, each with its
+  wire colour), and a bottom bar on phones;
 - one identity in light and dark (see [frontend.md](frontend.md#visual-identity-and-tokens)).
 
 Do not reproduce the layout, node shapes, names or wording of n8n, Appsmith, Node-RED
@@ -101,5 +103,6 @@ or any other product. Take ideas only.
 - `docs/`: one topic per page, written for an engineer or LLM new to the project. Link
   to code with relative paths. Keep each page true to the code; a wrong doc is worse
   than none.
-- `docs/DESIGN.md` is the original design document (pt-BR). When it disagrees with the
-  English pages, the English pages and the code win.
+- `docs/DESIGN.md` is the original design document (pt-BR), kept as history: its
+  screens and colours are not the current ones. When it disagrees with the English
+  pages, the English pages and the code win.

@@ -51,7 +51,7 @@ always open a step and change it yourself.
 - **Automations:** workflows that start on a schedule, a webhook, a form, a git push or a feed, with conditions, loops, approvals, AI steps and integrations (HTTP, e-mail, chat messages, SSH and more as installable modules; modules can also start workflows from a service's events).
 - **Data:** tables for your own data, kept in a file apart from capivaraflow's database. Workflows write them, apps show them, CSV goes in and out.
 - **Apps:** pages built from blocks (numbers, charts, tables, forms, buttons) bound to your tables and workflows, for your team or for anyone.
-- **Infrastructure:** deployments kept running with health checks and rolling updates, routes with automatic HTTPS (domains, wildcards, `*.localhost`, traffic shared between versions, and a log of every request), TCP routes for databases, firewalls that say who may reach each route (with address lists that keep themselves current), scheduled jobs, volumes, secrets and configs, on a built-in container engine with helper containers, pause and limits changed while a pod runs. Every kind is a short YAML file with the same commands (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). A workflow can own its infrastructure: its steps declare it and publishing applies it, with what will change shown first; see [docs/infrastructure.md](docs/infrastructure.md).
+- **Infrastructure:** deployments kept running with health checks and rolling updates (a deployment can sleep when idle and wake on the next connection), routes with automatic HTTPS (domains, wildcards, `*.localhost`, traffic shared between versions, and a log of every request), TCP routes for databases, firewalls that say who may reach each route (with address lists that keep themselves current), scheduled jobs, volumes, secrets and configs, on a built-in container engine with helper containers, pause and limits changed while a pod runs. Every kind is a short YAML file with the same commands (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). A workflow can own its infrastructure: its steps declare it (an API, a site, a database or a scheduled task take a few settings each) and publishing applies it, with what will change shown first; see [docs/infrastructure.md](docs/infrastructure.md).
 - **Projects and workspaces:** a project gathers the workflows, data, apps and infrastructure of one piece of work, and the panel shows one project or all of them. Workspaces keep teams or people fully apart.
 
 ![An app made of blocks, reading a table. No HTML was written.](docs/images/app.png)
@@ -61,6 +61,14 @@ always open a step and change it yourself.
 ![The table behind it, filled by a workflow.](docs/images/data.png)
 
 *The table behind it, filled by a workflow.*
+
+![A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.](docs/images/stack.png)
+
+*A workflow that declares its own infrastructure: a database, an API, a site and a nightly task.*
+
+![The API it started: the route, the service, the deployment and its two copies.](docs/images/infra.png)
+
+*The API it started: the route, the service, the deployment and its two copies.*
 
 ### Install
 
@@ -99,7 +107,9 @@ curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/
 (`CAP_NET_BIND_SERVICE`); it still runs as its own user, without root or sudo. Then set
 `https_addr: ":443"`, `http_addr: ":80"`, `public_host` and `acme` in
 `/opt/capivaraflow/config.yaml` (see `deploy/config.example.yaml`; behind a proxy, also
-its addresses in `trusted_proxies`) and run `sudo capi local restart`.
+its addresses in `trusted_proxies`) and run `sudo capi local restart`. With public
+ports set, routes answer only there and port 7731 is left for the panel alone
+(`routes.own_port`).
 
 Without `--public-ports`, a `config.yaml` that asks for :80 or :443 keeps the service
 from starting: its log (`sudo capi local logs`) says "listen on :443 … permission
@@ -188,7 +198,7 @@ AI coding agents can drive capivaraflow through its MCP endpoint, `https://<serv
 
 ### How it is built
 
-- **Backend:** Go, one static binary: REST API, interface, scheduler and workers.
+- **Backend:** Go, one static binary: REST API, interface, scheduler and workers. The assistant and the workers' computing steps can each run in a process of their own, started and restarted by the server (`roles` in `config.yaml`).
 - **Interface:** SvelteKit, Tailwind CSS and shadcn-svelte, embedded in the binary. English, Portuguese and Spanish.
 - **Database:** SQLite by default; Postgres or MySQL/MariaDB if you prefer.
 - **AI:** hosted model services, any endpoint that speaks the common chat API, or models running on your own machine. You bring the provider; without one, everything except the assistant still works.
@@ -238,7 +248,7 @@ pode abrir um passo e mudar por conta própria.
 - **Automações:** fluxos que começam por agendamento, webhook, formulário, push no git ou feed, com condições, laços, aprovações, passos de IA e integrações (HTTP, e-mail, mensagens de chat, SSH e outras como módulos instaláveis; os módulos também podem iniciar fluxos a partir dos eventos de um serviço).
 - **Dados:** tabelas para os seus dados, em um arquivo separado do banco do capivaraflow. Os fluxos gravam, os apps mostram, e CSV entra e sai.
 - **Apps:** páginas feitas de blocos (números, gráficos, tabelas, formulários, botões) ligados às suas tabelas e fluxos, para a equipe ou para qualquer pessoa.
-- **Infraestrutura:** deployments mantidos no ar com verificação de saúde e atualização gradual, rotas com HTTPS automático (domínios, curingas, `*.localhost`, tráfego dividido entre versões e o registro de cada acesso), rotas TCP para bancos de dados, firewalls que dizem quem pode chegar a cada rota (com listas de endereços que se mantêm em dia sozinhas), jobs agendados, volumes, secrets e configs, em um motor de containers embutido com contêineres ajudantes, pausa e limites alterados com o pod rodando. Cada tipo é um arquivo YAML curto com os mesmos comandos (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). Um fluxo pode ser dono da sua infraestrutura: os passos a declaram e publicar a aplica, mostrando antes o que vai mudar; veja [docs/infrastructure.md](docs/infrastructure.md).
+- **Infraestrutura:** deployments mantidos no ar com verificação de saúde e atualização gradual (um deployment pode dormir quando ocioso e acordar na próxima conexão), rotas com HTTPS automático (domínios, curingas, `*.localhost`, tráfego dividido entre versões e o registro de cada acesso), rotas TCP para bancos de dados, firewalls que dizem quem pode chegar a cada rota (com listas de endereços que se mantêm em dia sozinhas), jobs agendados, volumes, secrets e configs, em um motor de containers embutido com contêineres ajudantes, pausa e limites alterados com o pod rodando. Cada tipo é um arquivo YAML curto com os mesmos comandos (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). Um fluxo pode ser dono da sua infraestrutura: os passos a declaram (uma API, um site, um banco de dados ou uma tarefa agendada pedem poucos campos cada) e publicar a aplica, mostrando antes o que vai mudar; veja [docs/infrastructure.md](docs/infrastructure.md).
 - **Projetos e workspaces:** um projeto reúne os fluxos, dados, apps e infraestrutura de um trabalho, e o painel mostra um projeto ou todos. Os workspaces mantêm equipes ou pessoas totalmente separadas.
 
 ![Um app feito de blocos, lendo uma tabela. Nenhum HTML foi escrito.](docs/images/app.png)
@@ -248,6 +258,14 @@ pode abrir um passo e mudar por conta própria.
 ![A tabela por trás dele, preenchida por um fluxo.](docs/images/data.png)
 
 *A tabela por trás dele, preenchida por um fluxo.*
+
+![Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.](docs/images/stack.png)
+
+*Um fluxo que declara a própria infraestrutura: um banco de dados, uma API, um site e uma tarefa noturna.*
+
+![A API que ele subiu: a rota, o service, o deployment e suas duas cópias.](docs/images/infra.png)
+
+*A API que ele subiu: a rota, o service, o deployment e suas duas cópias.*
 
 ### Instalação
 
@@ -286,7 +304,9 @@ O `--public-ports` dá ao serviço só o direito de abrir essas portas baixas
 (`CAP_NET_BIND_SERVICE`); ele continua rodando com o usuário próprio, sem root nem sudo.
 Depois preencha `https_addr: ":443"`, `http_addr: ":80"`, `public_host` e `acme` em
 `/opt/capivaraflow/config.yaml` (veja `deploy/config.example.yaml`; atrás de um proxy,
-também os endereços dele em `trusted_proxies`) e rode `sudo capi local restart`.
+também os endereços dele em `trusted_proxies`) e rode `sudo capi local restart`. Com as
+portas públicas definidas, as rotas respondem só nelas e a porta 7731 fica só para o
+painel (`routes.own_port`).
 
 Sem o `--public-ports`, um `config.yaml` que pede :80 ou :443 impede o serviço de subir: o
 log (`sudo capi local logs`) diz "listen on :443 … permission denied". Rode
@@ -375,7 +395,7 @@ Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `ht
 
 ### Como é feito
 
-- **Backend:** Go, um binário estático: API REST, interface, agendador e workers.
+- **Backend:** Go, um binário estático: API REST, interface, agendador e workers. O assistente e os passos de cálculo dos workers podem rodar cada um em um processo próprio, iniciado e reiniciado pelo servidor (`roles` no `config.yaml`).
 - **Interface:** SvelteKit, Tailwind CSS e shadcn-svelte, embutida no binário. Inglês, português e espanhol.
 - **Banco:** SQLite por padrão; Postgres ou MySQL/MariaDB se preferir.
 - **IA:** serviços de modelos na nuvem, qualquer endpoint que fale a API de chat comum, ou modelos rodando na sua máquina. O provedor é seu; sem nenhum, tudo funciona, menos o assistente.
@@ -426,7 +446,7 @@ abrir un paso y cambiarlo tú.
 - **Automatizaciones:** flujos que empiezan por horario, webhook, formulario, push en git o feed, con condiciones, bucles, aprobaciones, pasos de IA e integraciones (HTTP, correo, mensajes de chat, SSH y más como módulos instalables; los módulos también pueden iniciar flujos a partir de los eventos de un servicio).
 - **Datos:** tablas para tus datos, en un archivo aparte de la base de capivaraflow. Los flujos las escriben, las apps las muestran, y el CSV entra y sale.
 - **Apps:** páginas hechas de bloques (números, gráficos, tablas, formularios, botones) unidos a tus tablas y flujos, para el equipo o para cualquiera.
-- **Infraestructura:** deployments mantenidos en marcha con comprobaciones de salud y actualización gradual, rutas con HTTPS automático (dominios, comodines, `*.localhost`, tráfico repartido entre versiones y el registro de cada acceso), rutas TCP para bases de datos, firewalls que dicen quién puede llegar a cada ruta (con listas de direcciones que se mantienen al día solas), jobs programados, volúmenes, secrets y configs, sobre un motor de contenedores integrado con contenedores ayudantes, pausa y límites cambiados con el pod en marcha. Cada tipo es un archivo YAML corto con los mismos comandos (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). Un flujo puede ser dueño de su infraestructura: sus pasos la declaran y publicarlo la aplica, mostrando antes lo que va a cambiar; consulta [docs/infrastructure.md](docs/infrastructure.md).
+- **Infraestructura:** deployments mantenidos en marcha con comprobaciones de salud y actualización gradual (un deployment puede dormir cuando está inactivo y despertar con la siguiente conexión), rutas con HTTPS automático (dominios, comodines, `*.localhost`, tráfico repartido entre versiones y el registro de cada acceso), rutas TCP para bases de datos, firewalls que dicen quién puede llegar a cada ruta (con listas de direcciones que se mantienen al día solas), jobs programados, volúmenes, secrets y configs, sobre un motor de contenedores integrado con contenedores ayudantes, pausa y límites cambiados con el pod en marcha. Cada tipo es un archivo YAML corto con los mismos comandos (`capi infra deployment edit api --replicas 3`, `capi apply`, `capi diff`). Un flujo puede ser dueño de su infraestructura: sus pasos la declaran (una API, un sitio, una base de datos o una tarea programada piden pocos campos cada uno) y publicarlo la aplica, mostrando antes lo que va a cambiar; consulta [docs/infrastructure.md](docs/infrastructure.md).
 - **Proyectos y espacios de trabajo:** un proyecto reúne los flujos, datos, apps e infraestructura de un trabajo, y el panel muestra un proyecto o todos. Los espacios de trabajo mantienen equipos o personas totalmente separados.
 
 ![Una app hecha de bloques que lee una tabla. No se escribió HTML.](docs/images/app.png)
@@ -436,6 +456,14 @@ abrir un paso y cambiarlo tú.
 ![La tabla que hay detrás, rellenada por un flujo.](docs/images/data.png)
 
 *La tabla que hay detrás, rellenada por un flujo.*
+
+![Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.](docs/images/stack.png)
+
+*Un flujo que declara su propia infraestructura: una base de datos, una API, un sitio y una tarea nocturna.*
+
+![La API que puso en marcha: la ruta, el service, el deployment y sus dos copias.](docs/images/infra.png)
+
+*La API que puso en marcha: la ruta, el service, el deployment y sus dos copias.*
 
 ### Instalación
 
@@ -475,7 +503,9 @@ curl -fsSL https://raw.githubusercontent.com/iagobragadasilva/capivaraflow/main/
 (`CAP_NET_BIND_SERVICE`); sigue corriendo con su propio usuario, sin root ni sudo. Después
 rellena `https_addr: ":443"`, `http_addr: ":80"`, `public_host` y `acme` en
 `/opt/capivaraflow/config.yaml` (mira `deploy/config.example.yaml`; detrás de un proxy,
-también sus direcciones en `trusted_proxies`) y ejecuta `sudo capi local restart`.
+también sus direcciones en `trusted_proxies`) y ejecuta `sudo capi local restart`. Con
+los puertos públicos definidos, las rutas responden solo en ellos y el puerto 7731 queda
+solo para el panel (`routes.own_port`).
 
 Sin `--public-ports`, un `config.yaml` que pide :80 o :443 impide que el servicio arranque:
 su registro (`sudo capi local logs`) dice "listen on :443 … permission denied".
@@ -564,7 +594,7 @@ Los agentes de IA para programación controlan capivaraflow por su endpoint MCP,
 
 ### Cómo está hecho
 
-- **Backend:** Go, un binario estático: API REST, interfaz, planificador y workers.
+- **Backend:** Go, un binario estático: API REST, interfaz, planificador y workers. El asistente y los pasos de cálculo de los workers pueden correr cada uno en un proceso propio, iniciado y reiniciado por el servidor (`roles` en `config.yaml`).
 - **Interfaz:** SvelteKit, Tailwind CSS y shadcn-svelte, integrada en el binario. Inglés, portugués y español.
 - **Base de datos:** SQLite por defecto; Postgres o MySQL/MariaDB si lo prefieres.
 - **IA:** servicios de modelos en la nube, cualquier endpoint que hable la API de chat común, o modelos en tu propia máquina. El proveedor lo pones tú; sin ninguno, todo funciona salvo el asistente.

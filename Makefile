@@ -27,8 +27,8 @@ release:
 	done
 
 dev: ## backend on :7731 (run `make dev-web` in another terminal for hot reload on :5173)
-	@test -n "$$CAPIVARAFLOW_MASTER_KEY$$CAPIVARAFLOW_MASTER_KEY_FILE" || { echo "Set CAPIVARAFLOW_MASTER_KEY first (generate one with: go run . keygen)"; exit 1; }
-	go run . serve
+	@test -n "$$CAPIVARAFLOW_MASTER_KEY$$CAPIVARAFLOW_MASTER_KEY_FILE" || { echo "Set CAPIVARAFLOW_MASTER_KEY first (generate one with: go run . local keygen)"; exit 1; }
+	go run . local run
 
 dev-web:
 	cd $(WEB) && bun run dev

@@ -1,0 +1,141 @@
+day,channel,customer,items,total,status
+Dec 10,Website,Maya R.,2,13.94,paid
+Dec 10,Counter,Ben A.,3,23.69,paid
+Dec 10,Website,Lucas M.,4,40.33,paid
+Dec 10,Website,Tom H.,5,53.0,paid
+Dec 10,Counter,Noah K.,1,6.82,paid
+Dec 10,Delivery app,Chloe B.,5,46.12,paid
+Dec 10,Website,Sofia L.,5,35.85,paid
+Dec 10,Website,Ben A.,2,22.26,paid
+Dec 10,Website,Ben A.,5,46.4,paid
+Dec 11,Website,Tom H.,4,46.65,refunded
+Dec 11,Website,Chloe B.,2,19.83,pending
+Dec 11,Counter,Lena S.,6,77.23,paid
+Dec 11,Website,Omar D.,4,29.95,paid
+Dec 11,Delivery app,Lucas M.,1,11.47,paid
+Dec 11,Website,Omar D.,3,31.09,paid
+Dec 11,Website,Lucas M.,4,50.56,paid
+Dec 11,Website,Chloe B.,6,64.24,pending
+Dec 11,Website,Noah K.,4,49.06,paid
+Dec 11,Website,Lena S.,4,29.04,paid
+Dec 11,Website,Tom H.,3,27.26,pending
+Dec 12,Website,Noah K.,1,10.07,pending
+Dec 12,Delivery app,Chloe B.,4,44.37,pending
+Dec 12,Delivery app,Tom H.,6,44.89,paid
+Dec 12,Counter,Maya R.,2,19.3,paid
+Dec 12,Website,Sofia L.,3,27.67,paid
+Dec 12,Website,Sofia L.,5,54.94,paid
+Dec 12,Counter,Maya R.,5,47.34,pending
+Dec 12,Delivery app,Noah K.,6,54.52,paid
+Dec 12,Counter,Maya R.,4,30.96,pending
+Dec 12,Website,Omar D.,4,41.62,paid
+Dec 13,Counter,Omar D.,2,20.98,paid
+Dec 13,Counter,Sofia L.,2,21.25,pending
+Dec 13,Website,Lucas M.,5,36.25,paid
+Dec 13,Counter,Chloe B.,4,28.23,paid
+Dec 13,Delivery app,Iris P.,3,35.66,paid
+Dec 13,Website,Ben A.,1,8.85,refunded
+Dec 13,Delivery app,Chloe B.,1,12.86,pending
+Dec 13,Delivery app,Ben A.,6,53.3,paid
+Dec 13,Counter,Ben A.,2,17.29,paid
+Dec 13,Delivery app,Noah K.,2,22.62,paid
+Dec 13,Counter,Maya R.,5,64.66,refunded
+Dec 14,Website,Lena S.,3,38.15,paid
+Dec 14,Delivery app,Omar D.,6,42.14,paid
+Dec 14,Website,Tom H.,4,38.55,pending
+Dec 14,Delivery app,Iris P.,5,62.05,paid
+Dec 14,Website,Lucas M.,6,74.48,refunded
+Dec 14,Counter,Sofia L.,2,18.64,refunded
+Dec 14,Delivery app,Noah K.,1,9.51,refunded
+Dec 14,Delivery app,Sofia L.,1,12.96,paid
+Dec 14,Delivery app,Sofia L.,5,52.38,paid
+Dec 14,Counter,Omar D.,4,30.05,paid
+Dec 15,Delivery app,Lucas M.,1,9.92,pending
+Dec 15,Delivery app,Tom H.,4,47.48,paid
+Dec 15,Website,Ben A.,3,24.19,paid
+Dec 15,Counter,Sofia L.,3,20.69,refunded
+Dec 15,Counter,Ben A.,4,36.94,pending
+Dec 15,Website,Sofia L.,5,49.51,paid
+Dec 15,Delivery app,Lena S.,4,26.1,refunded
+Dec 16,Counter,Lucas M.,2,20.23,paid
+Dec 16,Counter,Iris P.,5,57.99,paid
+Dec 16,Website,Tom H.,5,41.5,refunded
+Dec 16,Counter,Maya R.,5,57.2,pending
+Dec 16,Website,Ben A.,4,41.76,paid
+Dec 16,Counter,Ben A.,3,35.24,paid
+Dec 16,Delivery app,Chloe B.,2,25.0,pending
+Dec 16,Delivery app,Sofia L.,2,18.42,paid
+Dec 17,Delivery app,Noah K.,1,6.98,refunded
+Dec 17,Delivery app,Sofia L.,1,12.61,refunded
+Dec 17,Website,Sofia L.,3,38.37,paid
+Dec 17,Website,Iris P.,1,7.56,refunded
+Dec 17,Website,Noah K.,2,25.92,paid
+Dec 17,Website,Omar D.,4,28.4,paid
+Dec 17,Counter,Iris P.,3,33.21,paid
+Dec 17,Counter,Ben A.,5,63.73,paid
+Dec 17,Delivery app,Lucas M.,2,14.09,paid
+Dec 18,Website,Sofia L.,2,23.66,pending
+Dec 18,Delivery app,Chloe B.,6,54.83,paid
+Dec 18,Counter,Omar D.,5,35.41,paid
+Dec 18,Website,Lucas M.,6,49.49,paid
+Dec 18,Delivery app,Lucas M.,1,10.45,paid
+Dec 18,Delivery app,Iris P.,3,19.73,pending
+Dec 18,Delivery app,Chloe B.,4,42.16,paid
+Dec 18,Website,Lucas M.,6,76.8,paid
+Dec 18,Website,Chloe B.,2,21.17,paid
+Dec 18,Website,Ben A.,2,21.74,paid
+Dec 18,Delivery app,Maya R.,1,6.6,refunded
+Dec 18,Delivery app,Ben A.,5,47.93,pending
+Dec 18,Counter,Noah K.,1,10.77,paid
+Dec 19,Website,Tom H.,5,64.43,paid
+Dec 19,Delivery app,Sofia L.,6,54.78,paid
+Dec 19,Delivery app,Maya R.,1,6.96,refunded
+Dec 19,Counter,Maya R.,3,21.15,pending
+Dec 19,Delivery app,Chloe B.,5,51.96,refunded
+Dec 19,Counter,Sofia L.,1,8.25,paid
+Dec 19,Delivery app,Ben A.,3,25.81,paid
+Dec 19,Website,Sofia L.,3,19.52,paid
+Dec 19,Website,Tom H.,4,32.45,refunded
+Dec 19,Website,Lucas M.,1,7.44,paid
+Dec 20,Website,Tom H.,1,7.05,pending
+Dec 20,Counter,Lena S.,2,18.06,paid
+Dec 20,Website,Lena S.,4,42.72,paid
+Dec 20,Delivery app,Noah K.,6,67.62,pending
+Dec 20,Delivery app,Ben A.,2,20.39,pending
+Dec 20,Delivery app,Lena S.,1,11.69,refunded
+Dec 20,Counter,Lucas M.,6,40.22,paid
+Dec 20,Delivery app,Noah K.,3,35.8,paid
+Dec 20,Website,Ben A.,6,65.55,paid
+Dec 20,Counter,Lucas M.,1,11.36,paid
+Dec 21,Counter,Lucas M.,1,11.35,paid
+Dec 21,Delivery app,Tom H.,1,11.24,paid
+Dec 21,Counter,Iris P.,6,58.26,paid
+Dec 21,Delivery app,Chloe B.,4,45.94,refunded
+Dec 21,Website,Lena S.,6,44.75,paid
+Dec 21,Delivery app,Lena S.,6,61.14,paid
+Dec 21,Counter,Lucas M.,1,11.0,refunded
+Dec 21,Delivery app,Chloe B.,3,28.56,paid
+Dec 21,Delivery app,Ben A.,1,7.8,pending
+Dec 21,Website,Iris P.,4,27.99,paid
+Dec 21,Delivery app,Noah K.,4,31.46,pending
+Dec 22,Counter,Sofia L.,1,11.36,paid
+Dec 22,Website,Ben A.,3,24.95,paid
+Dec 22,Website,Iris P.,3,27.18,paid
+Dec 22,Delivery app,Noah K.,4,33.85,paid
+Dec 22,Website,Lucas M.,3,35.88,paid
+Dec 22,Delivery app,Lucas M.,3,37.83,paid
+Dec 22,Delivery app,Chloe B.,1,8.15,paid
+Dec 22,Delivery app,Lena S.,4,27.99,pending
+Dec 23,Delivery app,Chloe B.,3,21.48,pending
+Dec 23,Counter,Sofia L.,3,24.36,paid
+Dec 23,Website,Omar D.,5,58.02,paid
+Dec 23,Delivery app,Noah K.,1,12.44,pending
+Dec 23,Website,Lucas M.,5,34.11,refunded
+Dec 23,Counter,Sofia L.,4,42.76,paid
+Dec 23,Delivery app,Ben A.,1,7.33,paid
+Dec 23,Website,Chloe B.,3,33.91,pending
+Dec 23,Website,Tom H.,3,25.37,paid
+Dec 23,Website,Sofia L.,4,27.95,paid
+Dec 23,Counter,Iris P.,4,49.56,pending
+Dec 23,Counter,Ben A.,4,31.0,paid
+Dec 23,Counter,Omar D.,3,24.16,paid

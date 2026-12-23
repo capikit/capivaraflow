@@ -1,0 +1,32 @@
+workflow: Shop stack
+description: The shop's site, its API, its database and a nightly report
+
+steps:
+  - name: Start
+    type: trigger.manual
+
+  - name: Shop database
+    type: run.database
+    with: { name: shop-db, engine: postgres, sizeMb: 1024 }
+
+  - name: Shop API
+    type: run.api
+    with:
+      name: shop-api
+      image: traefik/whoami
+      port: 80
+      domain: api.shop.localhost
+      copies: 2
+      env: { DATABASE_HOST: shop-db }
+
+  - name: Shop site
+    type: run.site
+    with: { name: shop, image: "nginx:alpine", domain: shop.localhost }
+
+  - name: Nightly report
+    type: run.task
+    with:
+      name: nightly-report
+      image: "alpine:3"
+      command: echo "report written"
+      schedule: "0 3 * * *"

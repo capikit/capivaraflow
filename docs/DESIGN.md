@@ -1,5 +1,23 @@
 > **Documento histórico.** Este é o design original (pt-BR). A documentação atual, em inglês,
 > está em [docs/README.md](README.md); quando houver divergência, ela e o código prevalecem.
+>
+> O que este documento descreve e o código de hoje (0.1.55) não tem mais, ou faz de outro jeito:
+> - **Telas (13.2):** o assistente não é um painel fixo à direita do editor: abre por um botão
+>   redondo em todas as telas (ver [frontend.md](frontend.md#assistant-dock)); um passo abre
+>   numa janela central; não há tela "Integrações" com editor de manifestos (módulos ficam
+>   em Configurações); existem Dados, Apps, Infraestrutura e Salas, que não estão aqui.
+> - **Visual:** este documento não define cores. A identidade atual (grafite, caramelo, cores
+>   por camada, tema escuro por padrão) está em
+>   [frontend.md](frontend.md#visual-identity-and-tokens).
+> - **Stack (13.1):** o i18n é um dicionário próprio (`src/lib/i18n/dict.ts`), não Paraglide;
+>   o layout do grafo é feito no servidor (`internal/domain/layout.go`), não com `elkjs`.
+> - **Comandos (2.1, 14):** não existe um subcomando `worker`; o servidor é
+>   `capi local run`, e os papéis separados são a configuração `roles.*`
+>   (ver [architecture.md](architecture.md)).
+> - **Integrações (4):** são módulos com `module.yaml` ([modules.md](modules.md)).
+> - **Observabilidade e distribuição (14):** não há `/metrics` do Prometheus nem imagem
+>   Docker; os lançamentos são binários Linux amd64 e arm64.
+> - **Licença (16.1):** o repositório é público, Apache-2.0.
 
 # capivaraflow — Documento de Design
 

@@ -49,8 +49,18 @@ way with only what capivaraflow needs.
 Pods, deployments and jobs share the container fields: `image`, `registry`, `command`,
 `env`, `files`, `volumes`, `network`, `memoryMb`, `cpus`, `stopSignal`, `stopTimeoutSec`,
 `logMaxSizeMb`, `logMaxFiles`. Pods and deployments add `ports` and `health`
-(`readiness`, `liveness`, `startup`, each `{path, port}` or `{command}`). Every field,
-its type and help is in `capi explain infrastructure` and `GET /infra/kinds`.
+(`readiness`, `liveness`, `startup`, each `{path, port}` or `{command}`). Each kind adds
+its own:
+
+- a pod: `restart` (`always`, the default, `on-failure` or `never`) and `stopped`;
+- a deployment: `replicas`, `stopped`, `strategy` (`rolling`, new copies first, or
+  `recreate`, old ones go first), `progressDeadlineSec` (600), `autoRollback` (true) and
+  `sleepAfterMin` (below);
+- a job: `schedule`, `paused` (the schedule starts no runs), `timeoutSec` (3600),
+  `retries`, `concurrency` (`skip`, `queue` or `replace`) and `historyLimit` (50);
+- a build: `dockerfile` or `recipe`, `context` and `args`; an image: `registry`.
+
+Every field, its type and help is in `capi explain infrastructure` and `GET /infra/kinds`.
 
 Secrets and configs are resources of their own. Connections (Settings > Connections)
 stay what workflow integrations sign in with, and the registry logins images are pulled
@@ -165,8 +175,8 @@ capi infra <kind> <verb> [NAME] [--field value]
 ```
 
 Verbs: `list`, `show`, `create`, `edit`, `delete` (a kind takes the ones that make sense:
-a service is only listed and shown; networks and images are created and deleted, not
-edited). Every verb takes `-o yaml|json`, and those that change something take
+networks, images and domains are created and deleted, not edited; a service that comes
+with a deployment or pod is only listed and shown). Every verb takes `-o yaml|json`, and those that change something take
 `--dry-run`. Fields are flags in dashes (`memoryMb` is `--memory-mb`); `--set PATH=VALUE`
 reaches any nested field, `--label KEY=value` (`KEY-` removes it), `--project NAME`, and
 `-f FILE` reads the fields from a file. `capi infra <kind> edit NAME` with no change opens the
@@ -201,11 +211,12 @@ Actions are only for what is not a field (`capi infra <kind> --help` lists a kin
 |---|---|
 | pod, deployment | `logs` (`-f`, `--tail`, `--pod`), `exec`, `shell`, `cp`, `port-forward`, `request`, `restart`, `stop`, `start`, `pause`, `resume`, `signal` (`--signal HUP`), `events`; deployments also `revisions`, `rollback` |
 | service | `port-forward`, `request`, `events` |
-| route | `check`, `events` |
+| route | `check`, `events`, `logs` (`--since`, `--status`, `--path`, `--limit`), `usage` (for the whole kind) |
 | job | `run`, `runs`, `stop`, `logs`, `events` |
 | volume | `files`, `read`, `write`, `remove`, `cp` |
 | image | `tag`, `prune` (for the whole kind), `build` (from a folder of this machine) |
-| build | `run`, `stop`, `logs` |
+| build | `run` (`--no-cache`), `stop`, `logs` |
+| addresses | `refresh` |
 
 Actions say no instead of doing nothing: `stop` of a stopped pod or deployment,
 `start` of a running one, `restart` of a stopped one ("start it instead") or of a
@@ -254,8 +265,9 @@ whole machine: the server gives it a default limit (`containers.default_memory_m
 `off`; or megabytes), so a program that leaks is stopped and restarted alone instead of
 taking the server down with it. Its own `memoryMb` always wins.
 
-`capi infra` keeps what concerns all of them: `events`, `top` (CPU and memory) and
-`containers` (every container, workflow steps' included).
+`capi infra` keeps what concerns all of them: `status` (every kind counted by state, and
+what does not work), `events`, `top` (CPU and memory), `containers` (every container,
+workflow steps' included) and `orphans` (what workflows let go).
 
 ## Edit and apply never fight
 
@@ -297,7 +309,8 @@ or `GET /api/v1/reference`):
 | `POST /infra/{kind}/actions/{action}` | an action of the whole kind (image `prune`) |
 | `GET .../logs`, `POST .../exec`, `GET .../shell`, `GET .../port-forward` | streams and tunnels (WebSockets for shell and port-forward) |
 | `GET /infra/events`, `GET /infra/usage` | event history; CPU and memory |
-| `GET /infra/summary` | the overview: every kind counted by state (ok, busy, failed, off), the containers, and what failed with its reason (a deployment's pods left out) |
+| `GET /infra/orphans` | what workflows let go that nobody has taken |
+| `GET /infra/summary` | the overview: every kind counted by state (`ok`, `busy`, `bad`, `off`), the containers, and what failed with its reason (a deployment's pods left out) |
 
 Writes take `?dryRun=1`. Creating or changing a secret needs the right to manage the
 workspace's connections and secrets.
@@ -325,14 +338,14 @@ overview: a card per kind, grouped as in the menu, with how many there are and h
 are doing (for what runs, ready, starting, failed and stopped; for volumes, secrets,
 configs and the like, only what is wrong), each opening its list; anything that failed is
 listed first, each opening its own page. A menu groups them by what they are for: *Workloads* (deployments, pods, jobs,
-containers), *Networking* (services, routes, domains, networks), *Storage and settings*
+containers), *Networking* (services, routes, domains, firewalls, addresses lists, networks), *Storage and settings*
 (volumes, secrets, configs) and *Images* (images, builds), each with its icon; it is a
 column beside the list on a wide screen, with *Overview* at the top, and one list to pick from on a phone.
 Each row has a menu: *Edit*, the kind's actions, *Copy name*, *Delete*.
 
 Creating and editing open a large centered window (the whole screen on a phone). Its
 tabs are the kind's sections, which the catalog gives each field (`section`: general,
-run, storage, network, health, limits, rollout, runs), with the fields side by side and
+run, storage, network, helpers, health, limits, rollout, runs), with the fields side by side and
 an editor fit for each type (switches, choices, lists, key and value rows, YAML for
 nested fields). The *YAML* tab is the same resource as a file; switching tabs carries
 the changes across. *Review changes* runs a dry run and shows each field with its value

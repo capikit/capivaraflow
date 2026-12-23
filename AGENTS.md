@@ -172,6 +172,16 @@ is an integration reached through a Docker host connection. The vision and how e
   languages), `AGENTS.md` and the pages in `docs/`, and `deploy/config.example.yaml`. Look
   for the old wording (`grep`) instead of trusting memory, and remove what is no longer
   true. The pull request says which docs changed, or why none had to.
+- **Every change ends with a look at the docs, the pictures and the videos.** Before a
+  pull request, ask of the change: does a page in `docs/`, the `README.md`, `AGENTS.md`
+  or the example configuration describe what it changed? Does a screenshot in
+  `docs/images/` (or a recording, when the project has one) show a screen it changed, or
+  is the new part worth a picture of its own? When the answer is yes, the text is updated
+  and the pictures are taken again in the same pull request, with
+  `internal/ui/web/screenshots` on a demo server (see
+  [docs/development.md](docs/development.md#readme-screenshots)), never by hand and never
+  from a real install. The release pull request reads the README once more against the
+  whole batch. "Nothing to update" is a valid answer, and the pull request says so.
 - `README.md` holds three languages (English, Portuguese, Spanish, each a section
   reached from the links at the top): change the three together. It names no other
   product (no container tools, chat apps, AI vendors or coding agents): say what capivaraflow
@@ -238,6 +248,7 @@ internal/agent          AI assistant harness: tools, modes, subagents, MCP for e
 internal/room           agent rooms: several agents (provider, model, instruction) and people in one discussion; who answers, each agent's context (context.go), rounds, approved tasks through the assistant (tasks.go)
 internal/llm            model providers (Anthropic, OpenAI-compatible, Ollama, NVIDIA; Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode adapters)
 internal/crypto         envelope-encryption vault
+internal/auth           password hashing, session and API-key tokens
 internal/scheduler      trigger activation: cron, webhooks, hosted forms, polling of feeds, Telegram bots and mailboxes (poll.go)
 internal/eventbus       in-memory pub/sub for live UI events (SSE)
 internal/api            REST /api/v1, SSE, webhooks (hook_handlers.go: module triggers' /hooks/m/), /mcp for external agents (mcp_handlers.go) and its browser sign-in (mcp_oauth.go: OAuth 2.1 metadata, registration, consent, tokens that are API keys), /api/mcp/agent for the assistant
@@ -252,6 +263,7 @@ deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.c
 internal/service        `capi local`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
 scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total)
+internal/ui/web/screenshots  the README screenshots: seed/ (made-up data of a demo workspace) and shots.mjs, which takes docs/images from a demo server
 internal/ui/web/e2e     browser tests (Playwright): serve.sh starts a throwaway server, auth.setup.ts signs in once, specs run on a desktop and a phone project
 docs/                   documentation for humans and agents
 ```

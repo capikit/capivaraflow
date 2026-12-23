@@ -125,7 +125,7 @@ func (in *Installer) ensureUser(ctx context.Context) error {
 	if _, err := user.Lookup(in.User); err != nil {
 		in.say("Creating the system user %s", in.User)
 		if err := run(ctx, "useradd", "--system", "--user-group", "--home-dir", in.Home(), "--no-create-home",
-			"--shell", "/usr/sbin/nologin", "--comment", "capi local", in.User); err != nil {
+			"--shell", "/usr/sbin/nologin", "--comment", "capivaraflow", in.User); err != nil {
 			return err
 		}
 		in.changed = true

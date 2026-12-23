@@ -119,7 +119,7 @@ file from one of its keys (`internal/runconfig`, see [architecture.md](architect
 
 Whoever can write to the manifests folder on the server's disk can create and change
 anything in any workspace (files act as the workspace's owner), the same as k3s's folder.
-Keep it owned by the capi local user with mode 0700 (capivaraflow creates it so), or turn it off
+Keep it owned by the capivaraflow user with mode 0700 (capivaraflow creates it so), or turn it off
 with `manifests.dir: off`. Every change still goes through the API and is audited with
 `via: manifests`.
 
@@ -377,8 +377,8 @@ service of the workspace, which still goes over the private network), the
 assistant's `fetch_url`, feeds (step and trigger), `git.fetch`, model providers (Anthropic,
 OpenAI-compatible, Ollama, NVIDIA and their base URLs), node modules' HTTP steps and module downloads, the integrations' own requests
 (Jenkins, AWX, chat services), OAuth token requests, e-mail (SMTP, IMAP), SSH, SQL,
-MongoDB and Redis connections, Docker host connections over `tcp://` and image pulls from
-registries. There is no exemption for the system workspace.
+MongoDB and Redis connections, Docker host connections over `tcp://`, image pulls from
+registries and the published lists of addresses lists (`kind: addresses`, `urls`). There is no exemption for the system workspace.
 
 Guarded clients ignore `HTTP_PROXY`/`HTTPS_PROXY`: a proxy would make the connection on
 capivaraflow's behalf, past the check. A refusal names the key that opens it, e.g.
@@ -568,7 +568,7 @@ needs `edit` on the workspace (the same role that edits the resources by hand), 
 every declaration in a dry run before the first change, and audits each change with
 `via: workflow`. A workflow cannot take what is not its own: a resource made by hand
 must be attached first (an audited, explicit action), another workflow's is refused, and
-images, builds and domains are never declared. Deleting a workflow deletes its
+images, builds, domains, firewalls and addresses lists are never declared. Deleting a workflow deletes its
 resources only when asked, all or nothing, and never deletes volumes or secrets. A
 secret step holds only the secret's name and keys: its values are set apart (they are
 never in a workflow's graph, its versions or its export).
@@ -661,7 +661,7 @@ the step's *Logs* tab.
   step, with a connection the user creates (also for `localhost`). Code in any language
   other than JavaScript runs in a container, never on the host.
 - Docker steps use a *Docker host* connection, or the local socket when the operating
-  system lets the capi local user reach it (the installer's `--docker` adds it to the
+  system lets the capivaraflow user reach it (the installer's `--docker` adds it to the
   `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it
   only where workflow editors are trusted.
   Docker node operations carry their own risk (`RiskBy`): listing is read, run/start/stop
@@ -669,7 +669,7 @@ the step's *Logs* tab.
 - The built-in container engine refuses to run as root: run capivaraflow as a regular
   (system) user. Containers run in their own user namespace where only that user is
   mapped (as root inside), so a container process has no privileges on the host beyond
-  the capi local user's, sees only its image's filesystem (`pivot_root`), its own processes
+  the capivaraflow user's, sees only its image's filesystem (`pivot_root`), its own processes
   and, with the `isolated` network, no network but loopback. Image layers are unpacked
   with paths and links confined to the image root, and digests are checked. Before the
   workload starts, init applies the defaults established runtimes use
@@ -687,11 +687,11 @@ the step's *Logs* tab.
   - kernel files are hidden (`/proc/kcore`, `/proc/keys`, timers, `/sys/firmware`…)
     or read-only (`/proc/sys`, `/proc/sysrq-trigger`…), and a host `/sys` shown to
     host-network containers is read-only.
-  Treat container code as code run by the capi local user with a reduced kernel surface,
+  Treat container code as code run by the capivaraflow user with a reduced kernel surface,
   not yet as a hard multi-tenant boundary.
 - **What reaches the server itself is for the system workspace only**
   (`container.Spec.HostAccess`, `domain.hostAccess`): mounting a server folder (a
-  container's root is the capi local user there, so it would read capivaraflow's database and
+  container's root is the capivaraflow user there, so it would read capivaraflow's database and
   every workspace's files) and the server's network (capivaraflow's API and every port on
   127.0.0.1). An ordinary workspace gets named volumes and its private network. The
   definition is refused when saved and again by the engine when the container starts.
@@ -728,6 +728,10 @@ the step's *Logs* tab.
   are capped per network, so one container cannot hold unbounded flows.
 - Service ports listen on 127.0.0.1 unless marked public (all interfaces). Publishing
   one is a `write` action of the Service node and is audited.
+- A container that sets no memory limit of its own still gets one
+  (`containers.default_memory_mb`: `auto` by default, the machine's memory less a reserve
+  for the server of 15% and at least 512 MB; `off`; or megabytes; built-in engine only),
+  so a program that leaks is stopped alone instead of taking the server down.
 - Code in container languages runs without network (unless the runtime
   sets `network: true`), with memory, CPU and time limits, in a container removed after
   the run.

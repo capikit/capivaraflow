@@ -23,19 +23,20 @@ embedded into the binary by `internal/ui`. Stack:
 src/
   app.html                 the page background before CSS; mode-watcher sets .dark before paint
   routes/
-    +layout.svelte         ModeWatcher (system light/dark)
+    +layout.svelte         ModeWatcher (dark unless the person chose light), page cross-fade
     layout.css             fonts, identity tokens (light/dark, layer colours), canvas styles,
                            page-frame / page-title: the one frame and title every main page uses
     Logo.svelte            the brand mark: the mascot's head (brand/)
     AuthShell.svelte       login/setup frame; the mascot waves from a night-blue panel
     login/, setup/
-    (app)/+layout.svelte   the rail: narrow (icons) or wide (names), chosen with its Collapse
+    (app)/+layout.svelte   the top bar (mark, project, workspace, account) and, below it, the
+                           rail: narrow (icons) or wide (names), chosen with its Collapse
                            button and kept per browser; only the width animates, icons keep a
                            fixed inset. Tooltips say what each section is for (nav.*.d). The
                            avatar in the top bar opens the account menu: the Settings tabs
                            (my account, workspace, and for administrators users and server),
                            the theme (the only switch for it outside Settings), language, the
-                           tour, sign out. Phones: top bar and bottom bar. The editor renders full screen
+                           tour, sign out. Phones: top bar and bottom bar. The editors render full screen
     (app)/+page.svelte     home: "describe an automation" box (several lines; Enter sends on a keyboard, makes a new line on a touch screen), the list with "New workflow", projects with "New project"
     (app)/project/[id]/    project explorer: folder tree, breadcrumb, subfolders, workflow cards (?folder=), Activity tab (?tab=activity)
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
@@ -43,7 +44,16 @@ src/
     (app)/infra/           Infrastructure overview: a card per kind (counts and states), what failed first (an old ?tab= goes to /infra/<kind>)
     (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus Containers
     (app)/infra/[kind]/[name]/  one resource: state and reason, the way in (route → service → deployment or pod → pods), its fields by section, events, versions (with going back) and its YAML; the same actions as its row
-    (app)/executions/, credentials/ (shown as "Connections"), settings/
+    (app)/apps/            Apps: the list; apps/[slug]/edit is the app editor
+    (app)/rooms/           Rooms: the list; rooms/[id] is one room
+    (app)/executions/ (shown as "History"), credentials/ (shown as "Connections"),
+    (app)/settings/[[tab]]/
+    apps/[slug]/[[page]]/  an app as visitors see it, outside the panel
+    form/, form-test/      hosted forms (trigger.form) and their test address
+    approval/[exec]/[token]/ the page that answers an approval step
+    invite/[token]/        the page an invited person opens
+    oauth-consent/, cli-login/   allowing an agent (MCP sign-in) and a `capi login` from the browser
+    legal/                 terms and privacy
   lib/
     api.ts                 fetch wrapper (adds X-Requested-With, handles errors)
     session.svelte.ts      current user, workspaces, node types, permissions (can())
@@ -53,6 +63,11 @@ src/
     ai-brands.ts           the AI providers' logos by provider kind (ProviderIcon)
     components/StepIcon.svelte  a step's mark: its brand logo when there is one, else its Lucide icon
     editor/                editor state and components
+    assistant/             the assistant dock and one conversation's state (see Assistant dock)
+    rooms/, chat/          rooms; what the assistant and rooms share (following the newest message)
+    apps/, infra/, data/   the Apps, Infrastructure and Data pages' components
+    components/            shared components (OptionSelect, Tip, PageHeader, SchedulePicker…); ui/ is shadcn-svelte
+    ask/                   confirmAction and askText dialogs
     workspace/             WorkflowCard, NameDialog, MoveDialog (workflows and tables; projectOnly for apps and infrastructure), PlacePicker (project and folder selects), WorkflowPicker, folder helpers,
                            scope.svelte.ts + ProjectScope (the project the panel shows) and ProjectHeading
     audit/                 ActivityLog: audit timeline of a project or the workspace (the Activity tab of the History page, routes/(app)/executions), filters, CSV export
@@ -60,8 +75,8 @@ src/
 
 ## The project selector
 
-Under the logo of the rail (an icon with a tooltip when it is narrow) and in the phone's
-top bar, `ProjectScope` chooses what the panel shows: every project, one project, or the
+In the top bar, on every screen size (on a narrow phone only its icon shows),
+`ProjectScope` chooses what the panel shows: every project, one project, or the
 items in no project. `lib/workspace/scope.svelte.ts` keeps the choice per workspace in
 the browser (`capivaraflow.project.<workspace>`) and the workspace's projects with their
 counts. Data, Apps and Infrastructure carry it in the address as `?project=ID|none`: a
@@ -72,8 +87,6 @@ project's items, and "All projects" groups them by project (`byProject`, "No pro
 last). What is created goes into the chosen project. Opening a project's page chooses
 it. Apps move with "Move to…" (`MoveDialog` with `projectOnly`: a `POST …/move`);
 an infrastructure resource moves by changing its `project:` in its YAML dialog.
-
-## Rooms
 
 ## Assistant dock
 
@@ -103,6 +116,8 @@ editor keeps changes not yet saved and says so). The canvas' zoom buttons sit at
 bottom left, clear of the button. The tour (`Welcome.svelte`) has a step for the dock and
 lights the real button up (`dock.spotlight`) while it shows.
 
+## Rooms
+
 `routes/(app)/rooms` lists the workspace's rooms (by project) and opens one.
 `lib/rooms/room.svelte.ts` keeps a room live from its event stream (messages,
 streamed text by message, tasks, approvals). `RoomMessageItem` shows the author (a
@@ -117,7 +132,7 @@ strips start closed.
 
 The app works on phones (checked at 390 px, iPhone 13, and 412 px, Android):
 
-- below `md` (768 px) the main sections move from the top bar to a bottom tab bar that
+- below `md` (768 px) the main sections move from the rail to a bottom tab bar that
   respects the safe area (`viewport-fit=cover` + `env(safe-area-inset-bottom)`);
 - the editor shows one pane at a time: the steps or the canvas, switched from a bottom
   bar (`IsMobile` hook; the assistant is the dock's button, as on every screen, and
@@ -194,8 +209,8 @@ numbers in `lib/motion.ts`. What is already covered, so new screens get it for f
   collapsibles do through `layout.css`; colours of anything pressable ease in;
 - a strip or form that opens pushing the page uses `transition:reveal`; something that
   shows in place uses `in:show`; content swapped by an `{#if}` takes the `appear` class;
-- a resizable pane opened by a button glides: put `pane-glide` on its group while it
-  moves (see `glideAssistant` in the editor), never while it is dragged.
+- a resizable pane opened by a button glides: put `pane-glide` (`layout.css`) on its
+  group while it moves, never while it is dragged.
 
 `prefers-reduced-motion` switches all of it off. Do not add entrance animations to
 whole lists or decorative loops.
@@ -213,7 +228,7 @@ patches to the API; moves are batched.
 | Centre | `Canvas.svelte` + `FlowNode.svelte`: left-to-right flow; a step card shows its type with its layer's wire colour (its mark is `StepIcon`: the product's logo for integrations, else the step's icon, both in that colour, which is tuned for light and dark mode, rather than the brands' own colours, some of which are black or pale), a status lamp, its name and `summary()` from `node-meta.ts` ("Every 60 min", "GET host/path"…) (inputs on the left, outputs on the right with their labels on the line), smoothstep edges, "Arrange" sends the `arrange` patch op, so the server lays the graph out with the same layered layout it uses for steps added without a position (`ed.tidy()`; see `domain/layout.go` in [architecture.md](architecture.md): layers by longest path, fewer crossings, branches stacked, long flows wrapped into rows, notes fitted around their steps; grid `LAYOUT` shared with the server for "add a step after"). One fit button, the animated one in the toolbar (the canvas controls keep only zoom in and out). `NoteNode.svelte` draws notes behind the steps (`zIndex -1`, `elevateNodesOnSelect` off): Markdown, resizable, six tints, double-click to write; the "Note" button frames the selected steps or drops one in the middle of the view; dragging a note carries the steps it frames and those lying wholly on it (Alt moves it alone) |
 | Step window | `NodeInspector.svelte` in a centred `Dialog` (double click or `Enter`; one tap on touch screens): Parameters / Node settings on the left, Input / Output / Logs (`DataView.svelte`) on the right, so input fields drag into parameters. Phones show it full screen, stacked |
 | Dialog | `NodePalette.svelte`: command palette to add steps, with a tab per layer (Automations, Infrastructure) and Integrations grouped by product; typing searches every tab. The Code step is listed once per language (JavaScript, Python, Go…), each adding `core.code` with that language and its starter code |
-| Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas and Assistant); each step shows its summary and where its outputs go, and opens full screen |
+| Phones | `StepList.svelte`: the workflow as a list of steps in running order (the default view on phones, beside Canvas; the assistant is the dock's button); each step shows its summary and where its outputs go, and opens full screen |
 
 Saving: `lib/autosave.svelte.ts` holds the person's choice (per browser, on by
 default) and `guardUnsaved()`, which asks before leaving with unsaved changes (save and
@@ -228,7 +243,7 @@ beside it. Publishing records the draft's revision
 (`publishedRevision`); `ed.dirty` compares it with the current one, so the Publish
 button reads "Published" until something changes. An editor that saves must use `SaveControl` and `guardUnsaved`, not its own.
 
-Panes use `Resizable` with `autoSaveId`. Keyboard shortcuts:
+The step window and the code window use `Resizable` panes with `autoSaveId`. Keyboard shortcuts:
 - `Tab` opens the palette;
 - `Enter` opens the selected node;
 - `Escape` closes the step window;
@@ -454,8 +469,8 @@ Every action stays reachable without it (buttons, the "⋯" menu, the inspector)
   Resume only when paused, no terminal on a failed one). A row also shows its kind's
   most used actions as icon buttons (logs and terminal, run, check the address, files),
   and the menu starts with "Open its page"; on the resource's page the menu leaves out
-  what is already a button or a tab (events, versions). Logs and terminal open a side
-  window, the others a dialog. A row's name opens the resource's page. Containers have logs, terminal, copy name, stop or start, delete.
+  what is already a button or a tab (events, versions). Logs and terminal open a large
+  centered window, the others a dialog. A row's name opens the resource's page. Containers have logs, terminal, copy name, stop or start, delete.
   Creating and editing open `ResourceDialog`: a large centered window (full screen on a
   phone) with the kind's sections as tabs (General, Run, Storage, Network, Health, Limits,
   Updates, Runs: the catalog's `section` of each field), a YAML tab kept in step with the
@@ -542,8 +557,8 @@ toasts and confirmations are in `lib/infra/actions.ts`.
 
 ## The tour for new people
 
-`lib/welcome/Welcome.svelte` is a dialog of six steps (what capivaraflow is, automations, data
-and apps, infrastructure, the assistant, where to begin), each drawn with the product's
+`lib/welcome/Welcome.svelte` is a dialog of seven steps (what capivaraflow is, automations, data
+and apps, infrastructure, the assistant, the assistant's button, where to begin), each drawn with the product's
 own pieces and its layer's wire colour. The app layout opens it on a person's first visit
 (`user.welcomed` is false; never over an editor) and the account menu opens it again
 ("Tour of capivaraflow"). Closing it any way sets `welcomed` through `PATCH /auth/me`, so it
