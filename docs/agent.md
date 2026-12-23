@@ -38,6 +38,8 @@ The round button in the corner of every screen (the dock, see
    An answer that began and then stopped coming (`llm.StallError`) is asked again, up
    to three times a turn (`maxStalls`): nothing of it was kept, what the turn already did
    stays done, and the screen drops the half it showed (`agent.retry`, reason `stalled`).
+   In a list of models (`a, b, c`) one that is not there for the account (HTTP 404) gives
+   its place to the next, like one that is busy.
    A list or object sent as JSON text that does not parse comes back saying where it
    breaks, instead of a type error the model would answer with the same text.
 3. Every step (text, thinking, tool call, tool result) is persisted as `llm.Part`s and
@@ -70,7 +72,7 @@ and summaries always run in the server. See
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); `table.insert`/`table.upsert` can also create it |
-| `product_docs` | capivaraflow's own documentation, the pages of `docs/` that come inside the binary (`docs/embed.go`): the list of pages, then a page in parts of about 16 000 characters (`internal/agent/docs.go`). The prompt tells the assistant to read it before explaining capivaraflow or writing about it |
+| `product_docs` | capivaraflow's own documentation, the pages of `docs/` that come inside the binary (`docs/embed.go`): the list of pages; a short page whole; a long page as its sections, read one at a time (`section`) or in parts of about 16 000 characters (`internal/agent/docs.go`). The prompt tells the assistant to read it before explaining capivaraflow or writing about it, one subject at a time (read a section, save that page of the site, then the next), never everything first |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
 | `list_apps`, `get_app`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
 | `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |

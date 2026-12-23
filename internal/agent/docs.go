@@ -55,6 +55,43 @@ func docTitle(text string) string {
 	return ""
 }
 
+// docSections are a page's second-level headings, in order.
+func docSections(text string) []string {
+	var out []string
+	fence := false
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "```") {
+			fence = !fence
+		}
+		if t, ok := strings.CutPrefix(line, "## "); ok && !fence {
+			out = append(out, strings.TrimSpace(t))
+		}
+	}
+	return out
+}
+
+// docSection is the text under one second-level heading of a page (the
+// heading included), found by its title whatever the case.
+func docSection(text, title string) (string, bool) {
+	var cur strings.Builder
+	in, fence := false, false
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if strings.HasPrefix(line, "```") {
+			fence = !fence
+		}
+		if t, ok := strings.CutPrefix(line, "## "); ok && !fence {
+			if in {
+				break
+			}
+			in = strings.EqualFold(strings.TrimSpace(t), strings.TrimSpace(title))
+		}
+		if in {
+			cur.WriteString(line)
+		}
+	}
+	return cur.String(), in || cur.Len() > 0
+}
+
 // productDocs reads capivaraflow's own documentation: without a page, the
 // list of pages; with one, a part of it.
 func (r *run) productDocs(in map[string]any) (any, error) {
@@ -71,11 +108,22 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 			list = append(list, map[string]any{"page": n, "title": docTitle(pages[n]), "parts": len(docParts(pages[n]))})
 		}
 		return map[string]any{"pages": list,
-			"note": "Read a page with {page, part} (parts start at 1). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
+			"note": "Read a page with {page}: a short one comes whole, a long one lists its sections to read one at a time ({page, section}). vision, cli, infrastructure, nodes, modules, mcp and security say what people do with capivaraflow; architecture, development, conventions and frontend are for those who change its code."}, nil
 	}
 	text, ok := pages[name]
 	if !ok {
 		return nil, fmt.Errorf("no page %q; call product_docs without a page for the list", name)
+	}
+	if title := strings.TrimSpace(s(in, "section")); title != "" {
+		sec, ok := docSection(text, title)
+		if !ok {
+			return nil, fmt.Errorf("page %q has no section %q; its sections: %s", name, title, strings.Join(docSections(text), "; "))
+		}
+		text = sec
+	} else if _, asked := in["part"]; !asked && len(docParts(text)) > 1 {
+		// A long page first shows what it holds, so only what matters is read.
+		return map[string]any{"page": name, "title": docTitle(text), "parts": len(docParts(text)), "sections": docSections(text),
+			"note": "A long page: read one section with {page, section}, or all of it with {page, part} from 1."}, nil
 	}
 	parts := docParts(text)
 	n := 1
