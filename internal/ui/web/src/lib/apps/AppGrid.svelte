@@ -48,6 +48,10 @@
 	// Stacked on phones, blocks that fill their box keep a height; the rest
 	// (text, numbers, forms) take the height of their content.
 	const sized = ['chart', 'table', 'list', 'image'];
+	// Blocks of words take the room their content needs: the rows under them
+	// stretch, so a long text is never cut or scrolled inside its box. The
+	// others keep the box that was drawn (a chart or a table fills it).
+	const grows = (b: AppBlock) => b.type === 'text' || b.type === 'heading' || (b.type === 'card' && !b.props?.image);
 	let grid = $state<HTMLElement>();
 	let drag = $state<{ id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: AppBlock; now: AppBlock } | null>(null);
 
@@ -117,7 +121,7 @@
 <div
 	bind:this={grid}
 	class={cn('relative grid', editable && 'app-grid-lines')}
-	style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat({rows}, {ROW}px); gap: {GAP}px; --row: {ROW}px; --gap: {GAP}px"
+	style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat({rows}, minmax({ROW}px, auto)); gap: {GAP}px; --row: {ROW}px; --gap: {GAP}px"
 	onpointermove={move}
 	onpointerup={end}
 	onpointercancel={end}
@@ -136,7 +140,7 @@
 			{...attrs(b)}
 			data-block={b.id}
 		>
-			<div class="app-inner size-full overflow-hidden">
+			<div class={cn('app-inner', grows(b) ? 'h-full' : 'size-full overflow-hidden [contain:size]')}>
 				<BlockView {slug} block={b} {version} {query} />
 			</div>
 			{#if editable}

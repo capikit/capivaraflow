@@ -54,9 +54,17 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	if key == "" {
 		key = domain.SlugOf(a.Name)
 	}
+	project, err := r.projectID(in)
+	if err != nil {
+		return nil, err
+	}
+	a.ProjectID = project
 	action := "app.create"
 	if cur, err := r.a.store.App(r.ctx, r.wsID, key); err == nil {
 		a.ID, action = cur.ID, "app.update"
+		if project == "" {
+			a.ProjectID = cur.ProjectID
+		}
 	} else {
 		a.ID, a.CreatedBy = "", r.user.ID
 	}

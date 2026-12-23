@@ -50,7 +50,8 @@ jobs:
           printf '%s\n' "$files"
           # app: anything but documentation and VERSION; web: the interface;
           # go: anything of the app outside the interface.
-          app="$(printf '%s\n' "$files" | grep -Ev '^(docs/|LICENSE$|VERSION$)|\.md$' | grep . || true)"
+          # docs/embed.go puts the pages in the binary: it is code.
+          app="$(printf '%s\n' "$files" | grep -Ev '^(docs/.*\.md$|LICENSE$|VERSION$)|\.md$' | grep . || true)"
           web="$(printf '%s\n' "$app" | grep '^internal/ui/web/' || true)"
           # Go tests read the interface's dictionaries and brand list (step and
           # kind names must be translated), so those files count as go too.

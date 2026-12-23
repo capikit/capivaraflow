@@ -43,6 +43,8 @@ type Store interface {
 	ListApps(ctx context.Context, workspaceID string) ([]domain.App, error)
 	App(ctx context.Context, workspaceID, idOrSlug string) (domain.App, error)
 	SaveApp(ctx context.Context, a domain.App) (domain.App, error)
+	ListProjects(ctx context.Context, workspaceID string) ([]store.ProjectSummary, error)
+	CreateProject(ctx context.Context, p *domain.Project) error
 	StartAgentTurn(ctx context.Context, t *domain.AgentTurn) error
 	EndAgentTurn(ctx context.Context, id string, status domain.TurnStatus, errText, reason string) error
 	AgentTurns(ctx context.Context, conversationID string, limit int) ([]domain.AgentTurn, error)
@@ -626,7 +628,9 @@ func (r *run) call(c llm.Part) (string, bool) {
 	if input == nil {
 		input = map[string]any{}
 	}
-	unwrapJSONText(r.tools(), c.Name, input)
+	if problem := unwrapJSONText(r.tools(), c.Name, input); problem != "" {
+		return problem, true
+	}
 	h, ok := r.handlers()[c.Name]
 	if !ok {
 		return "unknown tool " + c.Name, true
@@ -647,7 +651,10 @@ func (r *run) call(c llm.Part) (string, bool) {
 
 // unwrapJSONText fixes a common slip of models: a list or object sent as JSON text
 // ("[{...}]" in quotes) where the tool's schema asks for an array or an object.
-func unwrapJSONText(tools []llm.Tool, name string, input map[string]any) {
+// Text that starts like one but is not valid JSON is not passed on: the tool
+// would only say it got text, and the model would send the same again. What
+// comes back then says where the JSON breaks.
+func unwrapJSONText(tools []llm.Tool, name string, input map[string]any) string {
 	var props map[string]any
 	for _, t := range tools {
 		if t.Name == name {
@@ -670,10 +677,19 @@ func unwrapJSONText(tools []llm.Tool, name string, input map[string]any) {
 		default:
 			continue
 		}
-		if json.Unmarshal([]byte(text), &decoded) == nil {
-			input[k] = decoded
+		if err := json.Unmarshal([]byte(text), &decoded); err != nil {
+			where := ""
+			var syn *json.SyntaxError
+			if errors.As(err, &syn) && syn.Offset > 0 {
+				from := max(int(syn.Offset)-40, 0)
+				where = fmt.Sprintf(" near %q (character %d of %d)", text[from:min(int(syn.Offset), len(text))], syn.Offset, len(text))
+			}
+			return fmt.Sprintf("%s: send %s %s itself, not text in quotes. The text sent is also not valid JSON: %v%s. Check that every bracket opened is closed once, and send the call again.",
+				k, "the", want, err, where)
 		}
+		input[k] = decoded
 	}
+	return ""
 }
 
 func truncate(s string, n int) string {

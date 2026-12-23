@@ -205,13 +205,13 @@
 		{#if p.subtitle}<p class="text-muted-foreground">{p.subtitle}</p>{/if}
 	</div>
 {:else if block.type === 'text'}
-	<div class="prose-app prose-agent h-full overflow-auto text-pretty" use:mdActions>{@html markdown(p.text ?? '')}</div>
+	<div class="prose-app prose-agent text-pretty" use:mdActions>{@html markdown(p.text ?? '')}</div>
 {:else if block.type === 'divider'}
 	<div class="app-row flex h-full items-center"><Separator /></div>
 {:else if block.type === 'spacer'}
 	<div class="h-full" aria-hidden="true"></div>
 {:else if block.type === 'card'}
-	<Card.Root class="h-full gap-3 overflow-hidden {p.image ? 'pt-0' : ''}">
+	<Card.Root class="gap-3 {p.image ? 'h-full overflow-hidden pt-0' : 'h-full'}">
 		{#if p.image}
 			<img src={safeHref(p.image)} alt="" class="max-h-[55%] min-h-0 w-full flex-1 object-cover" loading="lazy" />
 		{/if}

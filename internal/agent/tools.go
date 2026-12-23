@@ -118,7 +118,8 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{})},
 		{Name: "create_table", Description: "Create a table in this workspace's data, in this workflow's project. Columns: name (lower_snake_case) and type (text, number, boolean, date, json). Every row also gets id, created_at and updated_at. table.insert / table.upsert can also create it on their first run.",
 			Schema: obj(map[string]any{"name": str("table name, lower_snake_case"), "columns": map[string]any{"type": "array", "items": obj(map[string]any{
-				"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")}}, "name", "columns")},
+				"name": str("column name"), "type": map[string]any{"type": "string", "enum": []string{"text", "number", "boolean", "date", "json"}}}, "name", "type")},
+				"project": str("the project it goes into, by name (optional; default: this workflow's)")}, "name", "columns")},
 		{Name: "query_table", Description: "Read up to 50 rows of a table, to check what a workflow stored. where: [{column, op (eq, ne, gt, gte, lt, lte, contains, startsWith, in, empty, notEmpty), value}].",
 			Schema: obj(map[string]any{"name": str("table name"), "where": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
 				"sort": str("column to sort by; prefix with - for largest first"), "limit": map[string]any{"type": "integer"}}, "name")},
@@ -127,7 +128,14 @@ func (r *run) baseTools() []llm.Tool {
 		{Name: "get_app", Description: "Read an app in full (pages and blocks with their settings), before changing it with save_app.",
 			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
 		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. " + AppGuide,
-			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"}}, "app")},
+			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"},
+				"project": str("the project it goes into, by name (optional; an app that exists stays where it is when left out)")}, "app")},
+		{Name: "product_docs", Description: "capivaraflow's own documentation, the pages that come with this server. Without a page: the list of pages. With one: its text, in parts. Read it before explaining how capivaraflow works or writing anything about it (a guide, a documentation site): never describe capivaraflow from memory.",
+			Schema: obj(map[string]any{"page": str("a page of the list (cli, infrastructure, nodes…); empty for the list"), "part": map[string]any{"type": "integer", "description": "which part of the page; default 1"}})},
+		{Name: "list_projects", Description: "List the workspace's projects (name, description, how many workflows, tables, apps and infrastructure resources each holds). A project groups what belongs to one piece of work.",
+			Schema: obj(map[string]any{})},
+		{Name: "create_project", Description: "Create a project (nothing happens when one with this name exists). Then put things in it: save_app and create_table take project, infrastructure YAML takes project: NAME.",
+			Schema: obj(map[string]any{"name": str("its name"), "description": str("one line on what it is for")}, "name")},
 		{Name: "infra_kinds", Description: "The kinds of infrastructure (" + strings.Join(resource.KindNames(), ", ") + "): each one's fields and actions. Read a kind before writing its YAML.",
 			Schema: obj(map[string]any{"kind": str("one kind; empty for all")})},
 		{Name: "list_infra", Description: "List this workspace's infrastructure (all kinds, or one): each resource's state, a short summary and, when it is not ready, the reason. What you create goes into the project of this workflow unless the YAML names another (project: NAME).",
@@ -201,6 +209,9 @@ func (r *run) allHandlers() map[string]handler {
 		"list_apps":          r.listApps,
 		"get_app":            r.getApp,
 		"save_app":           r.saveApp,
+		"product_docs":       r.productDocs,
+		"list_projects":      r.listProjects,
+		"create_project":     r.createProject,
 		"infra_kinds":        r.infraKinds,
 		"list_infra":         r.listInfra,
 		"get_infra":          r.getInfra,
@@ -279,6 +290,11 @@ func (r *run) createTable(in map[string]any) (any, error) {
 	var at userdata.Place
 	if wf, err := r.a.store.Workflow(r.ctx, r.wsID, r.wfID); err == nil {
 		at.ProjectID = wf.ProjectID
+	}
+	if id, err := r.projectID(in); err != nil {
+		return nil, err
+	} else if id != "" {
+		at.ProjectID = id
 	}
 	t, err := st.CreateTableAt(r.ctx, r.wsID, s(in, "name"), cols, at)
 	if err != nil {

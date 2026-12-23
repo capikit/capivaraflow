@@ -1,0 +1,132 @@
+package agent_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"capivaraflow/internal/agent"
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/llm"
+)
+
+// stalling answers the first call with half an answer that then stops
+// coming, and the calls after it from the script.
+type stalling struct {
+	scripted
+	stalls int
+}
+
+func (s *stalling) Get(context.Context, string, string) (llm.Provider, llm.Info, error) {
+	return s, llm.Info{ID: "fake", Kind: "fake", Name: "Fake"}, nil
+}
+
+func (s *stalling) Stream(ctx context.Context, req llm.Request, on func(llm.Event)) (*llm.Response, error) {
+	s.mu.Lock()
+	left := s.stalls
+	s.stalls--
+	s.mu.Unlock()
+	if left > 0 {
+		on(llm.Event{Type: "text_delta", Text: "half an ans"})
+		return nil, &llm.StallError{Provider: "fake", After: 0}
+	}
+	return s.scripted.Stream(ctx, req, on)
+}
+
+// An answer that stops half way is asked again and the turn goes on; one
+// that keeps stalling ends the turn with the reason.
+func TestStalledAnswerIsAskedAgain(t *testing.T) {
+	f := setup(t)
+	model := &stalling{stalls: 2, scripted: scripted{turns: []llm.Message{{Role: "assistant", Parts: []llm.Part{{Type: "text", Text: "whole answer"}}}}}}
+	events, unsub := f.bus.Subscribe(eventbus.WorkflowTopic(f.wf.ID))
+	defer unsub()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "build it", agent.Options{Mode: domain.AgentPlan}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	msgs, err := f.st.Messages(context.Background(), f.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 2 || !strings.Contains(string(msgs[1].Parts), "whole answer") || strings.Contains(string(msgs[1].Parts), "half an ans") {
+		t.Fatalf("messages: %d, last %s", len(msgs), msgs[len(msgs)-1].Parts)
+	}
+
+	model = &stalling{stalls: 10}
+	ag = agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, *f.wf, f.conv, "again", agent.Options{Mode: domain.AgentPlan}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	turns, err := f.st.AgentTurns(context.Background(), f.conv.ID, 1)
+	if err != nil || len(turns) != 1 || !strings.Contains(turns[0].Error, "stopped coming") {
+		t.Fatalf("a turn that keeps stalling: %+v (%v)", turns, err)
+	}
+}
+
+// The workspace assistant reads the documentation that comes with the
+// server, makes a project and puts an app in it.
+func TestDocsAndProjectsTools(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	conv, err := f.st.ConversationForWorkspace(ctx, f.ws.ID, f.u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := map[string]any{"name": "Guide", "slug": "guide", "access": "public", "pages": []any{map[string]any{"title": "Home", "path": "",
+		"blocks": []any{map[string]any{"type": "text", "x": 0, "y": 0, "w": 12, "h": 3, "props": map[string]any{"text": "hello"}}}}}}
+	model := &scripted{turns: []llm.Message{
+		{Role: "assistant", Parts: []llm.Part{
+			call("d1", "product_docs", map[string]any{}),
+			call("d2", "product_docs", map[string]any{"page": "cli.md", "part": 2}),
+			call("d3", "product_docs", map[string]any{"page": "nope"}),
+			call("d4", "product_docs", map[string]any{"page": "vision", "part": 99}),
+		}},
+		{Role: "assistant", Parts: []llm.Part{call("p1", "create_project", map[string]any{"name": "Docs", "description": "the guide"})}},
+		{Role: "assistant", Parts: []llm.Part{
+			call("p2", "create_project", map[string]any{"name": "docs"}),
+			call("p3", "create_project", map[string]any{"name": ""}),
+			call("a1", "save_app", map[string]any{"app": app, "project": "Nowhere"}),
+		}},
+		{Role: "assistant", Parts: []llm.Part{call("a2", "save_app", map[string]any{"app": app, "project": "Docs"})}},
+		{Role: "assistant", Parts: []llm.Part{call("a3", "save_app", map[string]any{"app": app}), call("l1", "list_projects", map[string]any{})}},
+	}}
+	events, cancel := f.bus.Subscribe(eventbus.ConversationTopic(conv.ID))
+	defer cancel()
+	ag := agent.New(f.st, f.eng, model, f.bus, f.log)
+	if _, err := ag.Send(*f.u, domain.Workflow{WorkspaceID: f.ws.ID}, conv, "write the guide", agent.Options{Mode: domain.AgentAuto}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, events)
+	msgs, err := f.st.Messages(ctx, conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all strings.Builder
+	for _, m := range msgs {
+		all.WriteString(string(m.Parts) + "\n")
+	}
+	got := all.String()
+	for _, want := range []string{`infrastructure`, `\"parts\":`, `no page \"nope\"`, `has `, `\"created\":true`, `\"existed\":true`,
+		`no project \"Nowhere\"`, `\"saved\":\"guide\"`, `\"apps\":1`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the conversation lacks %s", want)
+		}
+	}
+	projects, err := f.st.ListProjects(ctx, f.ws.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := ""
+	for _, p := range projects {
+		if p.Name == "Docs" {
+			docs = p.ID
+		}
+	}
+	saved, err := f.st.App(ctx, f.ws.ID, "guide")
+	if err != nil || docs == "" || saved.ProjectID != docs {
+		t.Fatalf("app in project %q, want Docs %q (%v)", saved.ProjectID, docs, err)
+	}
+}

@@ -122,6 +122,10 @@ func (l *local) Warn(msg string, args ...any) {
 	l.r.a.log.Warn(msg, append([]any{"conversation", l.r.conv.ID}, args...)...)
 }
 
+// maxStalls is how many times one turn asks a step again after its answer
+// stopped coming half way.
+const maxStalls = 3
+
 // runTurn is the model loop of one turn: ask the model, run the tools it
 // calls, give it the results, until it answers without calling any.
 func runTurn(h host) error {
@@ -132,6 +136,7 @@ func runTurn(h host) error {
 	ctx := h.Ctx()
 	overflowed := false
 	empty := 0
+	stalled := 0
 	// The same call with the same result, counted in this message: a model
 	// that repeats one is told so instead of going round to the step limit.
 	repeats := map[string]int{}
@@ -181,6 +186,17 @@ func runTurn(h host) error {
 			if cerr := h.Compact(0, true); cerr != nil {
 				return fmt.Errorf("%w (and summarising the conversation failed: %v)", err, cerr)
 			}
+			it--
+			continue
+		}
+		// The answer began and then stopped coming: nothing of it was kept,
+		// so the same step is asked again (what was already done in this
+		// turn stays done) instead of ending the turn half way.
+		var stall *llm.StallError
+		if err != nil && errors.As(err, &stall) && stalled < maxStalls && ctx.Err() == nil {
+			stalled++
+			h.Warn("the model's answer stalled; asking again", "attempt", stalled, "error", err)
+			h.Emit("agent.retry", map[string]any{"reason": "stalled", "attempt": stalled, "max": maxStalls, "seconds": 0})
 			it--
 			continue
 		}
