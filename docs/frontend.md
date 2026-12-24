@@ -187,9 +187,11 @@ finger with real touch events.
 The assistant's panel and the rooms share `lib/chat/stick-to-bottom.svelte.ts`: a
 conversation opens at its newest message and follows it while text arrives and blocks
 grow (a `ResizeObserver` and a `MutationObserver` on the list, so late rendering is
-followed too). Scrolling up to read stops the following and shows `ScrollToBottom.svelte`,
+followed too). Any move up, however small, stops the following at once (a finger on the list holds it
+still, since placing the list would win over the finger) and shows `ScrollToBottom.svelte`,
 a round button over the list that goes back down; sending a message goes back down as
-well. Browser test: `e2e/chat.spec.ts`.
+well. Browser tests: `e2e/chat.spec.ts`, and `e2e/chat-scroll.spec.ts` with an answer
+being written.
 
 ## While the assistant works
 

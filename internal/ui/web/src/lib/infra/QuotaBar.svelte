@@ -89,7 +89,7 @@
 				</div>
 			{/each}
 		{:else}
-			<p class="flex-1 text-[13px] text-muted-foreground">{t('quota.none')}</p>
+			<p class="text-[13px] max-sm:order-last max-sm:basis-full sm:flex-1 text-muted-foreground">{t('quota.none')}</p>
 		{/if}
 		{#if admin}
 			<Popover.Root bind:open onOpenChange={(o) => o && edit()}>

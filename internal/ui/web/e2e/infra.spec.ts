@@ -204,3 +204,22 @@ test('a new addresses list has no address filled in', async ({ page }) => {
 	await expect(dialog.locator('.cm-content')).not.toContainText('203.0.113.7');
 	await noSidewaysScroll(page);
 });
+
+// Each card of the overview reads down one edge: the name, how many there
+// are and what the kind is, beside the icon.
+test('the cards of the overview line up', async ({ page }) => {
+	await page.goto('/infra');
+	const cards = page.locator('a[data-kind]').filter({ has: page.getByTestId('infra-count') });
+	await expect(cards.first()).toBeVisible();
+	for (const card of await cards.all()) {
+		const [icon, name, count, help] = await Promise.all(
+			[card.locator('svg').first(), card.locator('.font-medium').first(), card.getByTestId('infra-count'), card.locator('p')].map(
+				async (l) => (await l.boundingBox())!
+			)
+		);
+		expect(Math.abs(count.x - name.x)).toBeLessThan(1);
+		expect(Math.abs(help.x - name.x)).toBeLessThan(1);
+		expect(icon.x + icon.width).toBeLessThan(name.x);
+		expect(Math.abs(icon.y + icon.height / 2 - (name.y + name.height / 2)), 'the icon is level with the name').toBeLessThan(1.5);
+	}
+});
