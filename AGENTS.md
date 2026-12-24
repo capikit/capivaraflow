@@ -129,6 +129,10 @@ is an integration reached through a Docker host connection. The vision and how e
   (regenerated as a picture, never redrawn as SVG) or left out.
 - **Permissive licenses only** (MIT, BSD, Apache-2.0, ISC, MPL-2.0 at most). No GPL,
   AGPL, SSPL or BSL dependencies. capivaraflow itself is Apache-2.0 (`LICENSE`).
+  One exception, accepted by the owner on 2026-12-24: the official runc binary, which
+  capivaraflow carries and runs as a program of its own, has libseccomp (LGPL-2.1) built
+  in. `NOTICE` names it and where its source is; keep it current when runc changes. It
+  covers runc only, and never code linked into capivaraflow.
 - **ChatGPT access only through the official Codex CLI**; never use unofficial or
   internal ChatGPT APIs.
 - **The master key never touches disk through capivaraflow**. It comes only from
