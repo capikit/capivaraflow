@@ -201,6 +201,8 @@ them.
 The engine, the loop that keeps copies running and the router stay as they are: what
 changes is what people write and see. In this order, on one branch, released whole:
 
+0. Done: the four parts apart (architecture.md, "The four parts"), with nothing changed for
+   who uses them.
 1. The kinds `container` (with `publish`) and `domain` (with `to` and `allow`) over what is
    stored today; `pod`, `deployment` and `route` go from the API.
 2. The conversion of what is stored, tested with a copy of a server of the version before.

@@ -607,7 +607,7 @@ say, so a wrong route never locks the administrator out. `GET /api/v1/routes` li
 the routes of every workspace, for administrators.
 
 **Domains belong to one workspace.** A route's first save claims its registrable
-domain for its workspace (`internal/infra/kind_domain.go`), and from then on another
+domain for its workspace (`internal/infra/gateway/domains.go`), and from then on another
 workspace's route under that domain, or a claim that overlaps it, is refused, so one
 family member cannot take over another's addresses (or catch their traffic with a
 wildcard). Under the panel's own domain and under `localhost` only exact names are
