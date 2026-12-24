@@ -207,7 +207,7 @@ AI coding agents can drive capivaraflow through its MCP endpoint, `https://<serv
 
 ### Documentation
 
-Start at [docs/README.md](docs/README.md). The rules for contributors and AI coding agents are in [AGENTS.md](AGENTS.md), and what comes next is in [docs/roadmap.md](docs/roadmap.md).
+Start at [docs/README.md](docs/README.md). The rules for contributors and AI coding agents are in [AGENTS.md](AGENTS.md), and what comes next is in [docs/roadmap.md](docs/roadmap.md). To report a security problem or check a release's signature, see [SECURITY.md](SECURITY.md).
 
 ### License
 
@@ -404,7 +404,7 @@ Agentes de IA para programação controlam o capivaraflow pelo endpoint MCP, `ht
 
 ### Documentação
 
-Comece por [docs/README.md](docs/README.md) (em inglês). As regras para quem contribui e para agentes de IA estão em [AGENTS.md](AGENTS.md), e o que vem a seguir em [docs/roadmap.md](docs/roadmap.md).
+Comece por [docs/README.md](docs/README.md) (em inglês). As regras para quem contribui e para agentes de IA estão em [AGENTS.md](AGENTS.md), e o que vem a seguir em [docs/roadmap.md](docs/roadmap.md). Para avisar sobre um problema de segurança ou conferir a assinatura de uma versão, veja [SECURITY.md](SECURITY.md).
 
 ### Licença
 
@@ -603,7 +603,7 @@ Los agentes de IA para programación controlan capivaraflow por su endpoint MCP,
 
 ### Documentación
 
-Empieza por [docs/README.md](docs/README.md) (en inglés). Las reglas para quien contribuye y para agentes de IA están en [AGENTS.md](AGENTS.md), y lo que viene después en [docs/roadmap.md](docs/roadmap.md).
+Empieza por [docs/README.md](docs/README.md) (en inglés). Las reglas para quien contribuye y para agentes de IA están en [AGENTS.md](AGENTS.md), y lo que viene después en [docs/roadmap.md](docs/roadmap.md). Para avisar de un problema de seguridad o comprobar la firma de una versión, consulta [SECURITY.md](SECURITY.md).
 
 ### Licencia
 
