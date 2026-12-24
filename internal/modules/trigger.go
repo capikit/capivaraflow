@@ -31,7 +31,10 @@ const (
 	maxChallenge   = 256
 )
 
-// trigger is one trigger type of a module. It implements nodes.HookTrigger.
+// hook is a trigger the service calls. It implements nodes.HookTrigger.
+type hook struct{ trigger }
+
+// trigger is what a module's triggers have in common.
 type trigger struct {
 	m    Manifest
 	spec TriggerSpec
@@ -40,7 +43,7 @@ type trigger struct {
 
 func (t *trigger) Descriptor() nodes.Descriptor {
 	d := nodes.Descriptor{
-		Type: t.m.Module + "." + t.spec.Type, Version: 1, DisplayName: t.spec.DisplayName, Description: t.spec.Description,
+		Type: t.m.typeOf(t.spec.Type, t.spec.As), Version: 1, DisplayName: t.spec.DisplayName, Description: t.spec.Description,
 		Category: "trigger", Product: t.m.Product, Icon: t.spec.Icon, Brand: t.m.Brand, Kind: nodes.KindTrigger, Risk: nodes.RiskRead,
 		Params: t.spec.Params, Outputs: []string{"main"}, Source: "module", Webhook: "module", Sample: t.sample(),
 	}
@@ -74,6 +77,10 @@ func (t *trigger) hints() string {
 		}
 		fields = append(fields, f)
 	}
+	if t.spec.Poll != "" {
+		return "The published and active workflow asks the service for news within seconds. Each event starts one run with a flat item: " +
+			strings.Join(fields, ", ") + "."
+	}
 	h := "The service calls /hooks/m/<workflow id> (shown in the editor; works while the workflow is published and active); " +
 		"set that address at the service. Each event starts one run with a flat item: " + strings.Join(fields, ", ") + "."
 	if len(t.spec.IDField) > 0 {
@@ -92,7 +99,7 @@ func (t *trigger) sample() map[string]any {
 
 // Execute passes the event on. A run with no event (a test of the draft)
 // gets the sample event, so the steps after it can be built.
-func (t *trigger) Execute(c nodes.Context) (nodes.Result, error) {
+func (t *hook) Execute(c nodes.Context) (nodes.Result, error) {
 	in := c.Input()
 	if len(in) == 0 || (len(in) == 1 && len(in[0]) == 0) {
 		c.Log("no event: using the trigger's sample")
@@ -103,7 +110,7 @@ func (t *trigger) Execute(c nodes.Context) (nodes.Result, error) {
 
 // Hook handles one call of the service: the handshake for a GET, then the
 // signature over the raw body, the events script and the filters.
-func (t *trigger) Hook(ctx context.Context, d nodes.Delivery, params, cred map[string]any) (nodes.HookResult, error) {
+func (t *hook) Hook(ctx context.Context, d nodes.Delivery, params, cred map[string]any) (nodes.HookResult, error) {
 	if d.Method == http.MethodGet {
 		return t.handshake(d, cred)
 	}
@@ -347,7 +354,7 @@ func credString(cred map[string]any, field string) string {
 func triggerTypes(man Manifest) []string {
 	out := make([]string, 0, len(man.Triggers))
 	for _, t := range man.Triggers {
-		out = append(out, man.Module+"."+t.Type)
+		out = append(out, man.typeOf(t.Type, t.As))
 	}
 	sort.Strings(out)
 	return out

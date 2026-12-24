@@ -1,0 +1,12 @@
+{
+ "API token": "Token de API",
+ "Build parameters": "Parámetros del build",
+ "Builds of your own Jenkins server.": "Builds de tu propio servidor Jenkins.",
+ "Jenkins URL": "URL de Jenkins",
+ "Jenkins: start build": "Jenkins: iniciar build",
+ "Job path": "Ruta del job",
+ "Max wait (minutes)": "Espera máxima (minutos)",
+ "Triggers a Jenkins job, optionally with parameters, and can wait for the result.": "Lanza un job de Jenkins, con parámetros si quieres, y puede esperar el resultado.",
+ "Username": "Usuario",
+ "Wait for the build to finish": "Esperar a que termine el build"
+}

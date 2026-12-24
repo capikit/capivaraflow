@@ -139,6 +139,7 @@
 
 {#snippet hosts(m: ModuleInfo)}
 	{#each m.hosts as h (h)}<code class="rounded bg-muted px-1 break-all">{h}</code>{/each}
+	{#if m.ownServer}<span>{t('module.ownServer')}</span>{/if}
 {/snippet}
 
 {#snippet removeButton(m: ModuleInfo)}

@@ -1,6 +1,107 @@
-{"sendMessage": {"answers": [{"ok": true, "channel": "C1", "ts": "1.2"}], "expect": [{"channel": "C1", "ts": "1.2"}]},
- "listChannels": {"answers": [{"ok": true, "channels": [{"id": "C1", "name": "general", "num_members": 4, "is_member": true}]}],
-  "expect": [{"id": "C1", "name": "general", "members": 4, "member": true}]},
- "history": {"answers": [{"ok": true, "messages": [{"ts": "1.2", "user": "U1", "text": "oi"}]}], "expect": [{"ts": "1.2", "user": "U1", "text": "oi", "thread": ""}]},
- "findUser": {"answers": [{"ok": true, "user": {"id": "U1", "real_name": "Ana"}}], "expect": [{"id": "U1", "name": "Ana"}]},
- "react": {"answers": [{"ok": true}]}}
+{
+ "sendMessage": {
+  "answers": [
+   {
+    "ok": true,
+    "channel": "C1",
+    "ts": "1.2"
+   }
+  ],
+  "expect": [
+   {
+    "channel": "C1",
+    "ts": "1.2"
+   }
+  ]
+ },
+ "listChannels": {
+  "answers": [
+   {
+    "ok": true,
+    "channels": [
+     {
+      "id": "C1",
+      "name": "general",
+      "num_members": 4,
+      "is_member": true
+     }
+    ]
+   }
+  ],
+  "expect": [
+   {
+    "id": "C1",
+    "name": "general",
+    "members": 4,
+    "member": true
+   }
+  ]
+ },
+ "history": {
+  "answers": [
+   {
+    "ok": true,
+    "messages": [
+     {
+      "ts": "1.2",
+      "user": "U1",
+      "text": "oi"
+     }
+    ]
+   }
+  ],
+  "expect": [
+   {
+    "ts": "1.2",
+    "user": "U1",
+    "text": "oi",
+    "thread": ""
+   }
+  ]
+ },
+ "findUser": {
+  "answers": [
+   {
+    "ok": true,
+    "user": {
+     "id": "U1",
+     "real_name": "Ana"
+    }
+   }
+  ],
+  "expect": [
+   {
+    "id": "U1",
+    "name": "Ana"
+   }
+  ]
+ },
+ "react": {
+  "answers": [
+   {
+    "ok": true
+   }
+  ]
+ },
+ "webhook": {
+  "params": {
+   "text": "Hi",
+   "extra": {
+    "username": "capi"
+   }
+  },
+  "credential": {
+   "url": "https://hooks.slack.example.test/SECRET-url"
+  },
+  "expect": [
+   {
+    "sent": true,
+    "status": 200
+   }
+  ],
+  "sent": [
+   "\"text\":\"Hi\"",
+   "\"username\":\"capi\""
+  ]
+ }
+}

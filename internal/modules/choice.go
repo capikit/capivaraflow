@@ -2,7 +2,7 @@ package modules
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 )
 
 // Choices remembers which official modules this server has installed.
@@ -75,10 +75,8 @@ func (m *Manager) settle() {
 // uses counts what is saved with one of the module's types.
 func (in *installed) uses(used map[string]int) int {
 	n := 0
-	for t, c := range used {
-		if strings.HasPrefix(t, in.info.Module+".") {
-			n += c
-		}
+	for _, t := range slices.Concat(in.types, in.creds) {
+		n += used[t]
 	}
 	return n
 }

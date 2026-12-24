@@ -14,6 +14,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/store"
 )
 
@@ -84,11 +85,16 @@ type Scheduler struct {
 	// anchors: workflow/node/interval -> when that interval started counting.
 	anchors sync.Map
 	// Secrets reads a connection's values, for triggers that sign in
-	// somewhere to look for news (a Telegram bot's messages).
+	// somewhere to look for news (a mailbox, a bot's messages).
 	Secrets func(ctx context.Context, workspaceID, credentialID string) (map[string]any, error)
 	// IsHook reports whether a step type is a trigger that listens at
 	// /hooks/m/<workflow id> (a module's trigger, nodes.HookTrigger).
 	IsHook func(typ string) bool
+	// Poller finds the trigger that asks its service for news (a module's,
+	// nodes.PollTrigger), or nil.
+	Poller func(typ string) nodes.PollTrigger
+	// asks: the active workflows with such a trigger, by step type.
+	asks map[string]map[string]bool
 }
 
 // ModuleHook is an active workflow that starts from a module trigger's
@@ -138,6 +144,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	hooks := map[string]Webhook{}
 	forms := map[string]Form{}
 	mods := map[string]ModuleHook{}
+	asks := map[string]map[string]bool{}
 	jobs := 0
 	for _, aw := range active {
 		for _, n := range aw.Version.Graph.Nodes {
@@ -153,6 +160,20 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					mods[aw.Workflow.ID] = h
 				}
 				mods[aw.Workflow.ID+"/"+n.ID] = h
+				continue
+			}
+			if s.Poller != nil && s.Poller(n.Type) != nil {
+				aw, n := aw, n
+				// Each check may wait for news (long polling), so the tick only
+				// starts the next one: they arrive within a second or two.
+				if _, err := c.AddFunc("@every 2s", func() { s.pollModule(aw, n) }); err != nil {
+					continue
+				}
+				if asks[n.Type] == nil {
+					asks[n.Type] = map[string]bool{}
+				}
+				asks[n.Type][aw.Workflow.ID] = true
+				jobs++
 				continue
 			}
 			switch n.Type {
@@ -211,14 +232,6 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				}
 				forms[path] = Form{WorkspaceID: aw.Workflow.WorkspaceID, WorkflowID: aw.Workflow.ID, VersionID: aw.Version.ID,
 					NodeID: n.ID, Params: n.Params, Graph: aw.Version.Graph}
-			case "trigger.telegram":
-				aw, n := aw, n
-				// Each check waits for a message (long polling), so the tick only
-				// starts the next one: messages arrive within a second or two.
-				if _, err := c.AddFunc("@every 2s", func() { s.pollTelegram(aw, n) }); err != nil {
-					continue
-				}
-				jobs++
 			case "trigger.email":
 				minutes := numParam(n.Params, "minutes", 2)
 				if minutes < 1 {
@@ -244,7 +257,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	c.Start()
 	s.mu.Lock()
 	old := s.cron
-	s.cron, s.hooks, s.forms, s.jobs, s.mods = c, hooks, forms, jobs, mods
+	s.cron, s.hooks, s.forms, s.jobs, s.mods, s.asks = c, hooks, forms, jobs, mods, asks
 	s.mu.Unlock()
 	if old != nil {
 		old.Stop()
@@ -283,6 +296,11 @@ func (s *Scheduler) HooksInUse(types []string) int {
 	for _, h := range s.mods {
 		if want[h.Type] {
 			wfs[h.WorkflowID] = true
+		}
+	}
+	for t := range want {
+		for id := range s.asks[t] {
+			wfs[id] = true
 		}
 	}
 	return len(wfs)

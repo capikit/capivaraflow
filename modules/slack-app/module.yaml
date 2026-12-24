@@ -1,5 +1,5 @@
 module: slack-app
-version: 1.0.0
+version: 1.1.0
 name: Slack
 description: Messages and channels of a Slack workspace.
 product: Slack
@@ -11,6 +11,12 @@ credentials:
     displayName: Slack app
     fields:
       - {name: token, label: Bot token, type: string, secret: true, required: true, description: 'Starts with xoxb-. The app needs chat:write, channels:read, channels:history, users:read.email and reactions:write.'}
+  - name: webhook
+    as: slackWebhook
+    displayName: Slack incoming webhook
+    hostFrom: url
+    fields:
+      - {name: url, label: Webhook URL, type: string, secret: true, required: true}
 nodes:
   - type: sendMessage
     displayName: Send a message
@@ -87,3 +93,14 @@ nodes:
       headers: {Authorization: "Bearer {{ credential.token }}"}
       body: {channel: "{{ params.channel }}", timestamp: "{{ params.ts }}", name: "{{ String(params.emoji).replace(/:/g, '') }}"}
       output: "{{ response.body.ok ? ({ ok: true }) : (() => { throw new Error('Slack refused: ' + response.body.error) })() }}"
+  - type: webhook
+    as: slack.webhook
+    displayName: "Slack: post message"
+    description: Posts a message through an incoming webhook.
+    category: communication
+    risk: write
+    credential: webhook
+    script: webhook.js
+    params:
+      - {name: text, label: Message, type: string, required: true, multiline: true}
+      - {name: extra, label: Extra JSON fields, type: json, description: 'Merged into the payload (blocks, embeds, username...).'}

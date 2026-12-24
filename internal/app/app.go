@@ -246,6 +246,11 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		_, hook := n.(nodes.HookTrigger)
 		return ok && hook
 	}
+	sch.Poller = func(typ string) nodes.PollTrigger {
+		n, _ := reg.Get(typ)
+		p, _ := n.(nodes.PollTrigger)
+		return p
+	}
 	mods.InUse = sch.HooksInUse
 	routes := routing.New(st, dialer, log)
 	routes.UseEvents(rec)

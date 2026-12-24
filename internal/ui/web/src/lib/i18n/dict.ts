@@ -425,6 +425,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'module.license': ['Licence', 'Licença', 'Licencia'],
 	'module.license.none': ['Not given', 'Não informada', 'No indicada'],
 	'module.reaches': ['Reaches', 'Acessa', 'Accede a'],
+	'module.ownServer': ['The server written in its connection', 'O servidor escrito na conexão dele', 'El servidor escrito en su conexión'],
 	'module.adds': ['Adds', 'Acrescenta', 'Añade'],
 	'module.adds.steps': ['{n} steps', '{n} passos', '{n} pasos'],
 	'module.secrets': ['Asks for', 'Pede', 'Pide'],

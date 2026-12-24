@@ -171,8 +171,8 @@ func TestBackupBringsAServerBack(t *testing.T) {
 	from.call("POST", "/setup", map[string]any{"name": "Ana", "email": email, "password": password})
 	from.call("POST", "/auth/login", map[string]any{"email": email, "password": password})
 	ws := str(from.call("GET", "/workspaces", nil)["items"].([]any)[0].(map[string]any), "id")
-	conn := str(from.call("POST", "/workspaces/"+ws+"/credentials", map[string]any{"type": "awx", "name": "lab",
-		"data": map[string]any{"url": "https://awx.example.com", "token": "made-up"}}), "id")
+	conn := str(from.call("POST", "/workspaces/"+ws+"/credentials", map[string]any{"type": "smtp", "name": "lab",
+		"data": map[string]any{"host": "mail.example.com", "username": "ana", "password": "made-up", "from": "ana@example.com"}}), "id")
 	from.call("POST", "/workspaces/"+ws+"/tables", map[string]any{"name": "orders", "columns": []any{map[string]any{"name": "item", "type": "text"}}})
 	from.call("POST", "/workspaces/"+ws+"/tables/orders/rows", map[string]any{"item": "coffee"})
 	site := str(from.call("POST", "/workspaces/"+ws+"/apps", map[string]any{"name": "Shop", "access": "public"}), "id")
@@ -243,8 +243,8 @@ func TestBackupBringsAServerBack(t *testing.T) {
 	data, err := a.Engine.CredentialData(context.Background(), ws, conn)
 	a.UserData.Close()
 	a.Store.Close()
-	if err != nil || data["token"] != "made-up" {
-		t.Errorf("the connection: %v %v", data["url"], err)
+	if err != nil || data["password"] != "made-up" {
+		t.Errorf("the connection: %v %v", data["host"], err)
 	}
 
 	if !many {

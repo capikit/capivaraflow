@@ -1309,6 +1309,7 @@ code to the server.`,
 				Error     string   `json:"error"`
 				Included  bool     `json:"included"`
 				Installed bool     `json:"installed"`
+				OwnServer bool     `json:"ownServer"`
 				Community bool     `json:"community"`
 			}
 			if err := c.Do(cmd.Context(), "GET", "/modules", nil, &ms); err != nil {
@@ -1329,6 +1330,9 @@ code to the server.`,
 					}
 					if m.Error != "" {
 						st = "error: " + m.Error
+					}
+					if m.OwnServer {
+						m.Hosts = append(m.Hosts, "your own server")
 					}
 					t.row(m.Module, m.Version, m.Name, strconv.Itoa(len(m.Nodes)), dash(strings.Join(m.Hosts, ",")), st)
 				}

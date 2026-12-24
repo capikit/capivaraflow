@@ -75,7 +75,7 @@ The three pillars exist (version 0.1.55). Details are in the page of each area.
   HTTPS, jobs, volumes, secrets, configs, networks, images, builds, firewalls and
   addresses lists ([infrastructure.md](infrastructure.md)); workflows that own the
   resources their steps declare; intent steps (`run.api`, `run.site`, `run.database`,
-  `run.task`); SSH command and idempotent SSH steps, Docker hosts, Jenkins and AWX.
+  `run.task`); SSH command and idempotent SSH steps, Docker hosts, and Jenkins and AWX as modules.
 - **Development:** low-code apps made of blocks, bound to the workspace's tables and
   workflows, served at `/apps/<id>` or at a route's address, with a visual editor.
 

@@ -57,7 +57,7 @@ func (f *ctlFixture) tenant(t *testing.T, name string, u *domain.User) *tenant {
 	}
 	pid := make("/projects/{pid}", "/projects", map[string]any{"name": name + " project"})
 	make("/folders/{fid}", "/projects/"+pid+"/folders", map[string]any{"name": name + " folder"})
-	make("/credentials/{id}", "/credentials", map[string]any{"type": "awx", "name": name + " lab", "data": map[string]any{"url": "https://awx.example.com", "token": "made-up"}})
+	make("/credentials/{id}", "/credentials", map[string]any{"type": "smtp", "name": name + " lab", "data": map[string]any{"host": "mail.example.com", "username": "ana", "password": "made-up", "from": "ana@example.com"}})
 	make("/providers/{id}", "/providers", map[string]any{"kind": "ollama", "name": name + " models", "baseUrl": "http://127.0.0.1:1"})
 	wf := make("/workflows/{id}", "/workflows", map[string]any{"name": name + " flow", "projectId": pid})
 	w, err := f.st.Workflow(ctx, ws.ID, wf)

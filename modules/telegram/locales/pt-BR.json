@@ -1,0 +1,18 @@
+{
+ "A chat ID; empty accepts every chat that writes to the bot.": "Um ID de chat; vazio aceita qualquer chat que escreva para o bot.",
+ "Bot token": "Token do bot",
+ "Chat ID": "ID do chat",
+ "Format": "Formato",
+ "HTML": "HTML",
+ "MarkdownV2": "MarkdownV2",
+ "Messages to and from a Telegram bot.": "Mensagens de e para um bot do Telegram.",
+ "Only from this chat": "Só deste chat",
+ "Plain text": "Texto simples",
+ "Sends a message from a Telegram bot to a chat.": "Envia uma mensagem de um bot do Telegram para um chat.",
+ "Starts the workflow each time someone writes to your Telegram bot.": "Inicia o fluxo cada vez que alguém escreve para o seu bot do Telegram.",
+ "Telegram bot": "Bot do Telegram",
+ "Telegram: send message": "Telegram: enviar mensagem",
+ "Text": "Texto",
+ "When a Telegram message arrives": "Ao chegar uma mensagem no Telegram",
+ "any chat": "qualquer chat"
+}

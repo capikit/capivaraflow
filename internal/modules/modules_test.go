@@ -80,7 +80,10 @@ type fakeCtx struct {
 	params map[string]any
 	input  []domain.Item
 	cred   map[string]any
+	node   domain.Node
 }
+
+func (f *fakeCtx) Node() domain.Node { return f.node }
 
 func (f *fakeCtx) Ctx() context.Context               { return context.Background() }
 func (f *fakeCtx) Input() []domain.Item               { return f.input }
@@ -177,7 +180,7 @@ nodes:
 		t.Fatal(err)
 	}
 	n := &node{m: man, spec: man.Nodes[0], js: script.New(time.Second)}
-	n.client = newClient(n)
+	n.client = newClient(n, http.DefaultTransport)
 	_, err = n.Execute(&fakeCtx{})
 	if err == nil || !strings.Contains(err.Error(), "may not call evil.example.org") {
 		t.Fatalf("err = %v", err)

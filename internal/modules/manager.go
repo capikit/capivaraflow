@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"capivaraflow/internal/netguard"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -47,6 +48,8 @@ type Info struct {
 	Brand       string   `json:"brand,omitempty"`
 	License     string   `json:"license,omitempty"`
 	Hosts       []string `json:"hosts"`
+	// OwnServer: it also reaches the server written in its connection.
+	OwnServer   bool     `json:"ownServer,omitempty"`
 	Nodes       []string `json:"nodes"`
 	Triggers    []string `json:"triggers"`
 	Credentials []string `json:"credentials"`
@@ -189,6 +192,11 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 		}
 		return nil
 	}
+	if dir != "" {
+		if err := checkBorrowed(man); err != nil {
+			return err
+		}
+	}
 	look, err := readFace(fsys, man)
 	if err != nil {
 		return err
@@ -202,15 +210,19 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
 		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
-		n.client = newClient(n)
-		if m.Transport != nil {
-			n.client.Transport = m.Transport
-		}
+		m.connect(n)
 		ns = append(ns, n)
 		in.types = append(in.types, n.Descriptor().Type)
 	}
 	for _, spec := range man.Triggers {
-		t := &trigger{m: man, spec: spec, code: code[spec.Events]}
+		var t nodes.Node
+		if spec.Poll != "" {
+			req := &node{m: man}
+			m.connect(req)
+			t = &poller{trigger: trigger{m: man, spec: spec, code: code[spec.Poll]}, req: req}
+		} else {
+			t = &hook{trigger{m: man, spec: spec, code: code[spec.Events]}}
+		}
 		ns = append(ns, t)
 		in.types = append(in.types, t.Descriptor().Type)
 	}
@@ -252,6 +264,21 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 	return nil
 }
 
+// connect gives a step its clients: through the outbound guard, or the
+// tests' own transport.
+func (m *Manager) connect(n *node) {
+	if m.Transport != nil {
+		n.client = newClient(n, m.Transport)
+		return
+	}
+	n.client = newClient(n, netguard.Transport())
+	for _, c := range n.m.Credentials {
+		if c.SkipTLSFrom != "" {
+			n.insecure = newInsecureClient(skipTLSTransport())
+		}
+	}
+}
+
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
 		Icon: man.Icon, Logo: man.logo, LogoDark: man.logoDark, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}, Adds: []string{}}
@@ -259,7 +286,7 @@ func infoOf(man Manifest) Info {
 		in.Icon = "puzzle"
 	}
 	for _, n := range man.Nodes {
-		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
+		in.Nodes = append(in.Nodes, man.typeOf(n.Type, n.As))
 		in.Adds = append(in.Adds, n.DisplayName)
 	}
 	for _, t := range man.Triggers {
@@ -267,6 +294,10 @@ func infoOf(man Manifest) Info {
 	}
 	for _, c := range man.Credentials {
 		in.Credentials = append(in.Credentials, man.CredentialType(c.Name))
+		in.OwnServer = in.OwnServer || c.HostFrom != ""
+	}
+	if in.Hosts == nil {
+		in.Hosts = []string{}
 	}
 	return in
 }
@@ -305,14 +336,15 @@ func readFS(root fs.FS) (Manifest, map[string]string, error) {
 		code[n.Script] = string(b)
 	}
 	for _, t := range man.Triggers {
-		b, err := fs.ReadFile(root, t.Events)
+		file := cmp.Or(t.Poll, t.Events)
+		b, err := fs.ReadFile(root, file)
 		if err != nil {
 			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
 		}
 		if err := checkScript(string(b)); err != nil {
 			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
 		}
-		code[t.Events] = string(b)
+		code[file] = string(b)
 	}
 	if _, err := readFace(root, man); err != nil {
 		return man, nil, err
@@ -432,13 +464,37 @@ func Resolve(source string) (url, sub string, err error) {
 	return fmt.Sprintf("https://codeload.github.com/%s/%s/zip/%s", g[1], g[2], r), strings.Trim(g[3], "/"), nil
 }
 
-// official reports whether a module of this name comes with capivaraflow.
+// official reports whether a name belongs to an official module: its own, or
+// the first word of a step type it answers to from before modules.
 func (m *Manager) official(id string) bool {
 	if m.Included == nil {
 		return false
 	}
-	_, err := fs.Stat(m.Included, id+"/module.yaml")
-	return err == nil
+	if _, err := fs.Stat(m.Included, id+"/module.yaml"); err == nil {
+		return true
+	}
+	entries, _ := fs.ReadDir(m.Included, ".")
+	for _, e := range entries {
+		b, err := fs.ReadFile(m.Included, e.Name()+"/module.yaml")
+		if err != nil {
+			continue
+		}
+		man, _ := Parse(b)
+		for _, name := range man.borrowed() {
+			if first, _, _ := strings.Cut(name, "."); first == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkBorrowed keeps the names from before modules for official ones.
+func checkBorrowed(man Manifest) error {
+	if len(man.borrowed()) > 0 {
+		return errors.New(`"as" is only for official modules`)
+	}
+	return nil
 }
 
 // ErrChanged is returned when what a source serves now is not what the
@@ -562,6 +618,9 @@ func (m *Manager) unpack(data []byte, sub string) (parcel, error) {
 	}
 	if m.official(man.Module) {
 		return parcel{}, fmt.Errorf("%s is the name of an official module; a module from elsewhere needs its own name", man.Module)
+	}
+	if err := checkBorrowed(man); err != nil {
+		return parcel{}, err
 	}
 	return parcel{man: man, files: files, digest: digestOf(files)}, nil
 }

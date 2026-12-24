@@ -1,0 +1,42 @@
+{
+ "launch": {
+  "params": {
+   "templateId": "9",
+   "extraVars": {
+    "target": "web"
+   },
+   "limit": "web1"
+  },
+  "credential": {
+   "url": "https://awx.example.test/"
+  },
+  "answers": [
+   {
+    "job": 31,
+    "status": "pending"
+   },
+   {
+    "status": "successful",
+    "failed": false,
+    "elapsed": 4.5
+   },
+   "PLAY [all]"
+  ],
+  "expect": [
+   {
+    "jobId": "31",
+    "status": "successful",
+    "failed": false,
+    "elapsed": 4.5,
+    "url": "https://awx.example.test/#/jobs/playbook/31",
+    "stdout": "\"PLAY [all]\""
+   }
+  ],
+  "sent": [
+   "POST https://awx.example.test/api/v2/job_templates/9/launch/",
+   "\"extra_vars\":{\"target\":\"web\"}",
+   "\"limit\":\"web1\"",
+   "/api/v2/jobs/31/stdout/?format=txt"
+  ]
+ }
+}

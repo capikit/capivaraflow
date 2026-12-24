@@ -3,13 +3,20 @@
  "Bot token": "Token del bot",
  "Channel": "Canal",
  "Discord bot": "Bot de Discord",
+ "Discord webhook": "Webhook de Discord",
+ "Discord: post message": "Discord: publicar mensaje",
+ "Extra JSON fields": "Campos JSON adicionales",
  "In answer to": "En respuesta a",
+ "Merged into the payload (blocks, embeds, username...).": "Se combina con el payload (blocks, embeds, username...).",
+ "Message": "Mensaje",
  "Messages in Discord channels, sent and read by a bot.": "Mensajes en canales de Discord, enviados y leídos por un bot.",
  "Posts a message in a channel as the bot.": "Publica un mensaje en un canal como el bot.",
+ "Posts a message through an incoming webhook.": "Publica un mensaje a través de un webhook entrante.",
  "Read messages": "Leer mensajes",
  "Send a message": "Enviar un mensaje",
  "Text": "Texto",
  "The channel's id.": "El id del canal.",
  "The id of a message.": "El id de un mensaje.",
- "The latest messages of a channel, newest first.": "Los últimos mensajes de un canal, los más nuevos primero."
+ "The latest messages of a channel, newest first.": "Los últimos mensajes de un canal, los más nuevos primero.",
+ "Webhook URL": "URL del webhook"
 }

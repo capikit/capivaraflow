@@ -1,0 +1,32 @@
+module: jenkins
+version: 1.0.0
+name: Jenkins
+description: Builds of your own Jenkins server.
+product: Jenkins
+icon: icon.svg
+license: Apache-2.0
+hosts: []
+credentials:
+  - name: server
+    as: jenkins
+    displayName: Jenkins
+    hostFrom: url
+    fields:
+      - {name: url, label: Jenkins URL, type: string, required: true}
+      - {name: username, label: Username, type: string, required: true}
+      - {name: apiToken, label: API token, type: string, secret: true, required: true}
+nodes:
+  - type: build
+    displayName: "Jenkins: start build"
+    description: Triggers a Jenkins job, optionally with parameters, and can wait for the result.
+    category: infra
+    risk: write
+    credential: server
+    script: build.js
+    maxMinutes: 1440
+    params:
+      - {name: job, label: Job path, type: string, required: true, placeholder: folder/my-job}
+      - {name: parameters, label: Build parameters, type: keyvalue}
+      - {name: wait, label: Wait for the build to finish, type: boolean, default: true, noExpr: true}
+      - {name: timeout, label: Max wait (minutes), type: number, default: 30, noExpr: true}
+    agentHints: 'Output: {"job","queueUrl","buildNumber","buildUrl","result"} where result is SUCCESS/FAILURE/ABORTED/UNSTABLE when wait=true.'

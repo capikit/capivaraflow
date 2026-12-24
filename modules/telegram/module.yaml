@@ -1,0 +1,60 @@
+module: telegram
+version: 1.0.0
+name: Telegram
+description: Messages to and from a Telegram bot.
+product: Telegram
+icon: icon.svg
+license: Apache-2.0
+hosts: [api.telegram.org]
+credentials:
+  - name: bot
+    as: telegramApi
+    displayName: Telegram bot
+    fields:
+      - {name: token, label: Bot token, type: string, secret: true, required: true}
+nodes:
+  - type: sendMessage
+    displayName: "Telegram: send message"
+    description: Sends a message from a Telegram bot to a chat.
+    category: communication
+    risk: write
+    credential: bot
+    params:
+      - {name: chatId, label: Chat ID, type: string, required: true}
+      - {name: text, label: Text, type: string, required: true, multiline: true}
+      - name: parseMode
+        label: Format
+        type: options
+        default: HTML
+        options: [{value: HTML, label: HTML}, {value: MarkdownV2, label: MarkdownV2}, {value: "", label: Plain text}]
+    request:
+      method: POST
+      url: "https://api.telegram.org/bot{{ credential.token }}/sendMessage"
+      body: {chat_id: "{{ String(params.chatId) }}", text: "{{ String(params.text) }}", parse_mode: "{{ params.parseMode }}"}
+      output: "{{ response.body.result }}"
+    agentHints: 'Needs a credential of type telegramApi. Output: the Telegram message object.'
+triggers:
+  - type: message
+    as: trigger.telegram
+    displayName: When a Telegram message arrives
+    description: Starts the workflow each time someone writes to your Telegram bot.
+    credential: bot
+    params:
+      - {name: chatId, label: Only from this chat, type: string, noExpr: true, placeholder: any chat, description: A chat ID; empty accepts every chat that writes to the bot.}
+    poll: messages.js
+    output:
+      - {name: chatId, sample: "123456789"}
+      - {name: text, sample: Hello}
+      - {name: messageId, sample: "42"}
+      - {name: fromId, sample: "123456789"}
+      - {name: fromName, sample: Ana}
+      - {name: username, sample: ana}
+      - {name: chatType, sample: private}
+      - {name: date, description: in Unix seconds, sample: 1800000000}
+      - {name: message, description: the whole Telegram message, sample: {}}
+    agentHints: >-
+      Needs a credential of type telegramApi (the bot's token). One run per message.
+      Answer with telegram.sendMessage and chatId {{ $json.chatId }}. To remember earlier messages keep them in a table
+      (table.insert with chatId, role, text) and read them back with table.query filtered by chatId.
+      A bot's messages can be read from one place only: one active workflow per bot. A test run takes a message that is
+      waiting (write to the bot first) or the trigger's pinData. Example: {}.

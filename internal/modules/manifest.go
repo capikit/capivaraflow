@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -50,6 +51,16 @@ type CredentialSpec struct {
 	// OAuth makes it a connection that signs in to an account. The client ID
 	// and secret fields are added by capivaraflow; Fields holds any others.
 	OAuth *nodes.OAuthSpec `json:"oauth,omitempty"`
+	// HostFrom names the field that holds the address of the person's own
+	// server (https://jenkins.example.com): steps with this connection may
+	// call that server too, besides Hosts.
+	HostFrom string `json:"hostFrom,omitempty"`
+	// SkipTLSFrom names a yes/no field: when on, the certificate of that
+	// server is not checked (a server of one's own with a private one).
+	SkipTLSFrom string `json:"skipTLSFrom,omitempty"`
+	// As is the connection type's full name, for an official module that took
+	// the place of something built in: what is saved keeps working.
+	As string `json:"as,omitempty"`
 }
 
 // NodeSpec declares one step type. It runs Request or Script.
@@ -65,6 +76,10 @@ type NodeSpec struct {
 	AgentHints  string            `json:"agentHints,omitempty"`
 	Request     *RequestSpec      `json:"request,omitempty"`
 	Script      string            `json:"script,omitempty"` // a .js file of the module
+	// MaxMinutes is how long the script may run (default 5), for one that
+	// waits for a job to finish with sleep(seconds).
+	MaxMinutes int    `json:"maxMinutes,omitempty"`
+	As         string `json:"as,omitempty"` // the step type's full name (see CredentialSpec.As)
 }
 
 // RequestSpec is an HTTP request built from the step's settings. Every
@@ -83,6 +98,10 @@ type RequestSpec struct {
 
 var idRe = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
 var brandRe = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
+
+// maxScriptMinutes bounds MaxMinutes; the run itself may be stopped before.
+const maxScriptMinutes = 24 * 60
+
 var typeRe = regexp.MustCompile(`^[a-z][a-zA-Z0-9_]{0,39}$`)
 
 // Parse reads and checks a module.yaml.
@@ -131,7 +150,7 @@ func (m *Manifest) check() error {
 			return fmt.Errorf("module %s: host %q must be a name such as api.example.com or *.example.com", m.Module, h)
 		}
 	}
-	creds := map[string]bool{}
+	creds, own := map[string]bool{}, map[string]bool{}
 	for _, c := range m.Credentials {
 		if !typeRe.MatchString(c.Name) || (len(c.Fields) == 0 && c.OAuth == nil) {
 			return fmt.Errorf("module %s: credential %q needs a name and fields", m.Module, c.Name)
@@ -152,7 +171,18 @@ func (m *Manifest) check() error {
 				}
 			}
 		}
+		fields := map[string]nodes.ParamType{}
+		for _, f := range c.Fields {
+			fields[f.Name] = f.Type
+		}
+		if _, ok := fields[c.HostFrom]; c.HostFrom != "" && !ok {
+			return fmt.Errorf("module %s: credential %q: hostFrom %q is not one of its fields", m.Module, c.Name, c.HostFrom)
+		}
+		if c.SkipTLSFrom != "" && (c.HostFrom == "" || fields[c.SkipTLSFrom] != nodes.TBoolean) {
+			return fmt.Errorf("module %s: credential %q: skipTLSFrom names a yes/no field, and needs hostFrom", m.Module, c.Name)
+		}
 		creds[c.Name] = true
+		own[c.Name] = c.HostFrom != ""
 	}
 	seen := map[string]bool{}
 	for i, n := range m.Nodes {
@@ -176,7 +206,10 @@ func (m *Manifest) check() error {
 		if n.Credential != "" && !creds[n.Credential] {
 			return fmt.Errorf("%s: credential %q is not declared", where, n.Credential)
 		}
-		if len(m.Hosts) == 0 {
+		if n.MaxMinutes < 0 || n.MaxMinutes > maxScriptMinutes || (n.MaxMinutes > 0 && n.Script == "") {
+			return fmt.Errorf("%s: maxMinutes is 1 to %d, for a script", where, maxScriptMinutes)
+		}
+		if len(m.Hosts) == 0 && !own[n.Credential] {
 			return fmt.Errorf("module %s: list the hosts its steps call in hosts", m.Module)
 		}
 		switch n.Risk {
@@ -191,7 +224,46 @@ func (m *Manifest) check() error {
 }
 
 // CredentialType is the name a module credential is registered under.
-func (m Manifest) CredentialType(name string) string { return m.Module + "." + name }
+func (m Manifest) CredentialType(name string) string {
+	for _, c := range m.Credentials {
+		if c.Name == name && c.As != "" {
+			return c.As
+		}
+	}
+	return m.Module + "." + name
+}
+
+// typeOf is the step type a node or trigger is registered under.
+func (m Manifest) typeOf(name, as string) string {
+	if as != "" {
+		return as
+	}
+	return m.Module + "." + name
+}
+
+// borrowed lists the names from before modules that the module answers to.
+func (m Manifest) borrowed() []string {
+	var out []string
+	for _, c := range m.Credentials {
+		out = append(out, c.As)
+	}
+	for _, n := range m.Nodes {
+		out = append(out, n.As)
+	}
+	for _, t := range m.Triggers {
+		out = append(out, t.As)
+	}
+	return slices.DeleteFunc(out, func(s string) bool { return s == "" })
+}
+
+func (m Manifest) credential(name string) CredentialSpec {
+	for _, c := range m.Credentials {
+		if c.Name == name {
+			return c
+		}
+	}
+	return CredentialSpec{}
+}
 
 // Allowed reports whether the module may call host.
 func (m Manifest) Allowed(host string) bool {

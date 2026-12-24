@@ -153,9 +153,9 @@ func TestOfficialModulesAreInstalled(t *testing.T) {
 	if _, ok := reg.Get("notion.queryDatabase"); !ok || !choices.on["notion"] {
 		t.Error("its steps are not there")
 	}
-	choices.used["notion.token"] = 2
+	choices.used["notion.integration"] = 2
 	call(admin, "DELETE", "/modules/notion", nil, 400) // in use
-	delete(choices.used, "notion.token")
+	delete(choices.used, "notion.integration")
 	call(member, "DELETE", "/modules/notion", nil, 403)
 	call(admin, "DELETE", "/modules/notion", nil, 204)
 	if _, ok := reg.Get("notion.queryDatabase"); ok || choices.on["notion"] {

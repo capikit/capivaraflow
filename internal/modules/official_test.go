@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,13 +150,16 @@ func TestOfficialModulesRun(t *testing.T) {
 				}
 				all := ""
 				for i, r := range st.asked {
-					if r.URL.Scheme != "https" || !man.Allowed(r.URL.Hostname()) {
+					if r.URL.Scheme != "https" || !(man.Allowed(r.URL.Hostname()) || ownHost(man, ns, cred) == r.URL.Hostname()) {
 						t.Errorf("request to %s", r.URL)
 					}
 					if strings.Contains(r.URL.String(), "undefined") || strings.Contains(r.URL.String(), "%5Bobject") {
 						t.Errorf("address built from a missing value: %s", r.URL)
 					}
 					all += r.Method + " " + r.URL.String() + "\n" + st.bodies[i] + "\n"
+					if _, pass, ok := r.BasicAuth(); ok {
+						all += "password: " + pass + "\n"
+					}
 					for k, v := range r.Header {
 						all += k + ": " + strings.Join(v, ",") + "\n"
 					}
@@ -182,4 +186,14 @@ func TestOfficialModulesRun(t *testing.T) {
 			})
 		}
 	}
+}
+
+// ownHost is the host written in the connection of a module for a server of
+// the person's own.
+func ownHost(man Manifest, ns NodeSpec, cred map[string]any) string {
+	u, err := url.Parse(credString(cred, man.credential(ns.Credential).HostFrom))
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

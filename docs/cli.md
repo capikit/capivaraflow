@@ -601,9 +601,9 @@ steps:
       true: Tell the team
       false: end
   - name: Tell the team
-    type: telegram.sendMessage
-    connection: Team Telegram
-    with: { text: "Dollar: {{ $json.bid }}" }
+    type: email.send
+    connection: Team mailbox
+    with: { to: team@example.com, subject: Dollar today, text: "Dollar: {{ $json.bid }}" }
 ```
 
 Rules:

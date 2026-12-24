@@ -54,7 +54,7 @@ func on(m *Manager) string {
 // A server starts with the official modules something saved on it uses: none
 // on a new one, and none lost on one that is updated.
 func TestOfficialModulesWaitForAChoice(t *testing.T) {
-	c := &memChoices{used: map[string]int{"echo.say": 1, "bird.key": 2, "echoes.say": 1}}
+	c := &memChoices{used: map[string]int{"echo.say": 1, "bird.say": 2, "echoes.say": 1}}
 	m := shelfOf(t, c, "bird", "echo", "wind")
 	if on(m) != "bird echo" {
 		t.Fatalf("at the first start: %q", on(m))

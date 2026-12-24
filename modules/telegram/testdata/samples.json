@@ -1,0 +1,26 @@
+{
+ "sendMessage": {
+  "params": {
+   "chatId": "42",
+   "text": "Hi"
+  },
+  "answers": [
+   {
+    "ok": true,
+    "result": {
+     "message_id": 7
+    }
+   }
+  ],
+  "expect": [
+   {
+    "message_id": 7
+   }
+  ],
+  "sent": [
+   "/botSECRET-token/sendMessage",
+   "\"chat_id\":\"42\"",
+   "\"parse_mode\":\"HTML\""
+  ]
+ }
+}

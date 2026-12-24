@@ -72,8 +72,11 @@ func TestOfficialTriggers(t *testing.T) {
 			_ = json.Unmarshal(b, &samples)
 		}
 		for _, spec := range man.Triggers {
+			if spec.Poll != "" {
+				continue // it asks the service: own_server_test.go
+			}
 			t.Run(man.Module+"."+spec.Type, func(t *testing.T) {
-				tr := &trigger{m: man, spec: spec, code: code[spec.Events]}
+				tr := &hook{trigger{m: man, spec: spec, code: code[spec.Events]}}
 				cred := map[string]any{}
 				for _, c := range man.Credentials {
 					if c.Name == spec.Credential {
