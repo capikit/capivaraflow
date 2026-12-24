@@ -3,6 +3,7 @@ package infra
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/infra/resource"
@@ -290,6 +292,54 @@ func TestSayingsAreTranslated(t *testing.T) {
 			if !slices.Equal(sorted(s), sorted(text)) {
 				t.Errorf("why.%s: %q does not have the words of %q", code, s, text)
 			}
+		}
+	}
+}
+
+// silentEngine runs programs nobody answers in, listening on open.
+type silentEngine struct {
+	container.Engine
+	open []int
+}
+
+func (silentEngine) Dial(context.Context, string, int) (net.Conn, error) {
+	return nil, errors.New("refused")
+}
+func (silentEngine) List(context.Context, map[string]string, bool) ([]container.Info, error) {
+	return nil, nil
+}
+func (e silentEngine) Listening(context.Context, string) ([]int, error) { return e.open, nil }
+
+// A program that started a moment ago has time to open its port; one that
+// had it, failed before or opened another does not work.
+func TestWhyGivesTimeToOpenThePort(t *testing.T) {
+	m, make := whyManager(t)
+	make(objOf("container", "db", map[string]any{"image": "mysql:8", "port": 3306}))
+	for _, c := range []struct {
+		what     string
+		ago      time.Duration
+		restarts int
+		open     []int
+		path     string
+		reason   string
+	}{
+		{"just started", time.Second, 0, []int{}, "copies=starting", "reason.starting"},
+		{"started long ago", time.Hour, 0, []int{}, "copies=failed", "reason.port"},
+		{"already fell once", time.Second, 1, []int{}, "copies=failed", "reason.port"},
+		{"on another port", time.Second, 0, []int{8080}, "copies=failed", "reason.port"},
+	} {
+		m.Engine = silentEngine{open: c.open}
+		at := time.Now().Add(-c.ago)
+		o, err := m.Get(context.Background(), "ws", "container", "db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Status = &resource.Status{State: resource.StateReady, Details: domain.ServiceStatus{Desired: 1, Ready: 1, Restarts: c.restarts,
+			Replicas: []domain.ServiceReplica{{ID: "a", State: "running", Current: true, Ready: true, StartedAt: &at}}}}
+		w := Why{Works: true}
+		m.copies(context.Background(), "ws", o, &w, map[string]bool{})
+		if w.Works || walk(w) != c.path || w.Reason == nil || w.Reason.Code != c.reason {
+			t.Errorf("%s: %s %+v", c.what, walk(w), w.Reason)
 		}
 	}
 }

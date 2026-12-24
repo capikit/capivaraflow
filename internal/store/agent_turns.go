@@ -16,7 +16,7 @@ type agentTurnRow struct {
 	ConversationID string     `bun:",notnull,type:varchar(64)"`
 	UserID         string     `bun:",notnull,type:varchar(64),default:''"`
 	Status         string     `bun:",notnull,type:varchar(16)"`
-	Error          string     `bun:",notnull,type:text,default:''"`
+	Error          string     `bun:",notnull,type:text,default:('')"`
 	Reason         string     `bun:",notnull,type:varchar(32),default:''"`
 	StartedAt      time.Time  `bun:",notnull"`
 	EndedAt        *time.Time `bun:",nullzero"`

@@ -264,6 +264,9 @@ func Parse(data []byte) (*Workflow, []Problem) {
 	if err := dec.Decode(&m); err != nil {
 		return nil, []Problem{{Message: cleanYAMLError(err)}}
 	}
+	if err := alone(dec); err != nil {
+		return nil, []Problem{{Message: cleanYAMLError(err)}}
+	}
 	// Remember the line of each step and note, for later messages.
 	doc := root.Content[0]
 	m.text = strings.Split(string(data), "\n")

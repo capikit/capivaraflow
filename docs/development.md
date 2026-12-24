@@ -282,9 +282,11 @@ records each in `bun_migrations`; the server applies pending ones when it starts
   data folder, on SQLite) or to its connection (Postgres, MySQL), so a server stopped in the
   middle does not keep the next one from starting. An older version put back on a newer
   database works, as migrations only add, and says so in the log.
-- **On Postgres too.** The tests of a migration that changes stored data run on a Postgres
-  for tests with `CAPIVARAFLOW_TEST_POSTGRES=postgres://… go test ./internal/store/migrations
-  -run NAME` (each makes a schema of its own).
+- **On the other databases too.** `scripts/test-databases.sh` starts a Postgres, a MySQL and
+  a MariaDB with Docker, runs the migrations and the store's own test on each and removes
+  them; CI runs it when Go changes. MySQL's times get their microseconds after the
+  migrations (`internal/store/mysql_times.go`), and a text column there takes a default only
+  between parentheses (`default:('')`).
 - **Row types and migrations must agree.** `internal/store/schema_test.go` migrates an
   empty database and fails when a row type has a column no migration made, or the
   other way round. A new table also adds its row type to `rowModels` there.

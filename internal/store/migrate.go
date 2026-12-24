@@ -32,6 +32,9 @@ func (s *Store) Migrate(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.exactTimes(ctx); err != nil {
+		return nil, fmt.Errorf("exact times: %w", err)
+	}
 	var names []string
 	for _, mg := range group.Migrations {
 		names = append(names, mg.String())

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -35,17 +36,19 @@ func (s *Store) lockMigrations(ctx context.Context) (func(), error) {
 			return nil, err
 		}
 		take, drop := "SELECT pg_try_advisory_lock($1)", "SELECT pg_advisory_unlock($1)"
+		var name any = migrationLock
 		if s.driver == "mysql" {
+			name = strconv.Itoa(migrationLock) // MariaDB takes only text
 			take, drop = "SELECT GET_LOCK(?, 0)", "SELECT RELEASE_LOCK(?)"
 		}
 		try = func() (bool, error) {
 			var got sql.NullBool
-			err := conn.QueryRowContext(ctx, take, migrationLock).Scan(&got)
+			err := conn.QueryRowContext(ctx, take, name).Scan(&got)
 			return got.Bool, err
 		}
 		unlock = func() {
 			var ok sql.NullBool
-			_ = conn.QueryRowContext(context.WithoutCancel(ctx), drop, migrationLock).Scan(&ok)
+			_ = conn.QueryRowContext(context.WithoutCancel(ctx), drop, name).Scan(&ok)
 			conn.Close()
 		}
 	}

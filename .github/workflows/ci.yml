@@ -185,6 +185,19 @@ jobs:
           CAPIVARAFLOW_TEST_REQUIRE: engine
         run: make runc && go test ./internal/runc ./internal/container
 
+  # The migrations and the store on the databases other than SQLite.
+  databases:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test on Postgres, MySQL and MariaDB
+        run: scripts/test-databases.sh
+
   # Browser tests (Playwright): a throwaway server from this commit, used on a
   # desktop and on a phone screen. Runs beside the Go job.
   e2e:

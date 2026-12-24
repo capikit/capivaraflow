@@ -11,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/go-sql-driver/mysql"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect"
+	"github.com/uptrace/bun/dialect/mysqldialect"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
 	"github.com/uptrace/bun/driver/pgdriver"
@@ -51,12 +54,16 @@ func TestMigrationFileNames(t *testing.T) {
 	}
 }
 
-// open is an empty database: SQLite, or the Postgres CAPIVARAFLOW_TEST_POSTGRES
-// names (a server for tests, where each test makes a schema of its own).
+// open is an empty database: SQLite, or one of the server for tests that
+// CAPIVARAFLOW_TEST_POSTGRES or CAPIVARAFLOW_TEST_MYSQL names, where each test
+// makes a schema or a database of its own.
 func open(t *testing.T) *bun.DB {
 	t.Helper()
 	if dsn := os.Getenv("CAPIVARAFLOW_TEST_POSTGRES"); dsn != "" {
 		return openPostgres(t, dsn)
+	}
+	if dsn := os.Getenv("CAPIVARAFLOW_TEST_MYSQL"); dsn != "" {
+		return openMySQL(t, dsn)
 	}
 	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+filepath.Join(t.TempDir(), "m.db"))
 	if err != nil {
@@ -80,10 +87,35 @@ func openPostgres(t *testing.T, dsn string) *bun.DB {
 	return db
 }
 
+func openMySQL(t *testing.T, dsn string) *bun.DB {
+	t.Helper()
+	sqldb, err := sql.Open("mysql", dsn+"?parseTime=true&loc=UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqldb.SetMaxOpenConns(1) // the database is the connection's
+	name := fmt.Sprintf("t%d", time.Now().UnixNano())
+	for _, q := range []string{"CREATE DATABASE " + name, "USE " + name} {
+		if _, err := sqldb.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := bun.NewDB(sqldb, mysqldialect.New())
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
 func tables(t *testing.T, db *bun.DB) []string {
 	t.Helper()
 	var names []string
-	if err := db.NewRaw("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'bun_%' AND name NOT LIKE 'sqlite_%' ORDER BY name").Scan(context.Background(), &names); err != nil {
+	q := "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'bun_%' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+	switch db.Dialect().Name() {
+	case dialect.PG:
+		q = "SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename NOT LIKE 'bun_%' ORDER BY 1"
+	case dialect.MySQL:
+		q = "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name NOT LIKE 'bun_%' ORDER BY 1"
+	}
+	if err := db.NewRaw(q).Scan(context.Background(), &names); err != nil {
 		t.Fatal(err)
 	}
 	return names
@@ -121,6 +153,9 @@ func TestUpAndDown(t *testing.T) {
 func TestCreateTablesIsAllOrNothing(t *testing.T) {
 	ctx := context.Background()
 	db := open(t)
+	if db.Dialect().Name() == dialect.MySQL {
+		t.Skip("MySQL commits each table on its own")
+	}
 	type first struct {
 		bun.BaseModel `bun:"table:first"`
 		ID            string `bun:",pk"`

@@ -360,6 +360,16 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 	var cs resource.ContainerSpec
 	_ = resource.DecodeSpec(o, &cs)
 	lines, port, listens := m.look(ctx, ws, o.Name, cs, st)
+	if port != 0 && len(listens) == 0 && booting(st, time.Now()) {
+		port = 0 // it opens its port when it is done
+		if o.Status.State == resource.StateReady {
+			w.stop("copies", stopStarting, say("copies", n...))
+			if w.Reason == nil {
+				w.Reason = said("reason.starting")
+			}
+			return
+		}
+	}
 	if o.Status.State == resource.StateReady && port == 0 {
 		w.stop("copies", stopOK, say("copies", n...))
 		return
@@ -375,6 +385,20 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 	} else if w.Cause == nil {
 		w.Lines = lines
 	}
+}
+
+// bootTime is how long a program may take to open its port before that is
+// said to be what is wrong.
+const bootTime = 30 * time.Second
+
+// booting tells whether a copy started a moment ago and nothing failed yet.
+func booting(st domain.ServiceStatus, now time.Time) bool {
+	if st.LastError != "" || st.Restarts > 0 {
+		return false
+	}
+	return slices.ContainsFunc(st.Replicas, func(r domain.ServiceReplica) bool {
+		return r.Current && r.State == "running" && r.StartedAt != nil && now.Sub(*r.StartedAt) < bootTime
+	})
 }
 
 func start(name string) *Solve {

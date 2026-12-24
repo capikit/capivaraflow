@@ -3,7 +3,9 @@ package manifest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -50,6 +52,22 @@ func Kind(data []byte) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+}
+
+// alone refuses a file with more documents after the first: only files of
+// infrastructure hold several, and the others would be left out unseen.
+func alone(dec *yaml.Decoder) error {
+	for {
+		var more any
+		if err := dec.Decode(&more); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if more != nil {
+			return errors.New("it holds more after ---: put each workflow, app and table in a file of its own, and infrastructure in another")
+		}
+	}
 }
 
 // App is an app file.
@@ -126,6 +144,9 @@ func ParseApp(data []byte) (domain.App, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
+		return domain.App{}, fmt.Errorf("app file: %w", err)
+	}
+	if err := alone(dec); err != nil {
 		return domain.App{}, fmt.Errorf("app file: %w", err)
 	}
 	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description}
@@ -254,6 +275,9 @@ func ParseTable(data []byte) (Table, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&t); err != nil {
+		return t, fmt.Errorf("table file: %w", err)
+	}
+	if err := alone(dec); err != nil {
 		return t, fmt.Errorf("table file: %w", err)
 	}
 	if t.Table == "" {

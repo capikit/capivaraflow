@@ -227,6 +227,9 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	}
 	if st.svc.SpecHash() != svc.SpecHash() {
 		st.failures, st.nextTry = 0, time.Time{} // a new spec deserves a fresh try
+		for i := range st.replicas {
+			st.replicas[i].Current = false // seen running what was asked before
+		}
 		if ok && st.sleep.asleep {
 			// An update wakes a sleeping one: its rollout needs copies to
 			// prove the new definition (asleep, it would fail and be undone).
@@ -817,7 +820,10 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 	s.Rollout = rolloutStatus(st, svc)
 	s.Replicas = append(s.Replicas, st.replicas...)
 	hash := svc.SpecHash()
-	for _, r := range st.replicas {
+	for i := range s.Replicas {
+		r := &s.Replicas[i]
+		// Until a pass sees the new definition, no copy runs it.
+		r.Current = r.Current && st.svc.SpecHash() == hash
 		if r.Current && r.Ready {
 			s.Ready++
 		}
