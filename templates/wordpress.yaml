@@ -1,0 +1,18 @@
+template: wordpress
+title: WordPress
+help: a WordPress site, with its files kept; it asks for the container that is its database
+brand: wordpress
+versions: ["6"]
+with:
+  database: {help: the container that is its MariaDB or MySQL database, login: [mysql]}
+container:
+  image: wordpress:6
+  port: 80
+  strategy: recreate
+  memoryMb: 512
+  volumes: [/var/www/html]
+  env:
+    WORDPRESS_DB_HOST: "${database.host}:${database.port}"
+    WORDPRESS_DB_USER: ${database.user}
+    WORDPRESS_DB_NAME: ${database.database}
+    WORDPRESS_DB_PASSWORD: {secret: "${database.secret}", key: "${database.key}"}

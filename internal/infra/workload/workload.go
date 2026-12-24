@@ -55,7 +55,7 @@ func (k containerKind) Get(ctx context.Context, ws, name string) (resource.Objec
 	if err != nil {
 		return resource.Object{}, err
 	}
-	return k.m.workloadObject(ctx, s, nil), nil
+	return k.m.workloadObject(ctx, s, nil, nil), nil
 }
 
 func (k containerKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
@@ -122,22 +122,24 @@ func (m *Desk) workloadObjects(ctx context.Context, ws string) ([]resource.Objec
 	if err != nil {
 		return nil, err
 	}
-	vols := m.supply().VolumeNames(ctx, ws)
+	vols, sizes := m.supply().VolumeNames(ctx, ws), m.supply().VolumeSizes(ctx, ws)
 	out := make([]resource.Object, 0, len(list))
 	for _, s := range list {
-		out = append(out, m.workloadObject(ctx, s, vols))
+		out = append(out, m.workloadObject(ctx, s, vols, sizes))
 	}
 	return out, nil
 }
 
 // workloadObject turns a stored container into its object, with
 // its status.
-func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[string]string) resource.Object {
+func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[string]string, sizes map[string]int64) resource.Object {
 	if vols == nil {
-		vols = m.supply().VolumeNames(ctx, s.WorkspaceID)
+		vols, sizes = m.supply().VolumeNames(ctx, s.WorkspaceID), m.supply().VolumeSizes(ctx, s.WorkspaceID)
 	}
+	spec := workloadSpec(s, vols)
+	spec.DiskMB = diskOf(s.Name, spec.Volumes, sizes)
 	o := resource.Object{Kind: "container", Name: s.Name, Project: m.records.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
-		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
+		Spec: resource.EncodeSpec(spec),
 		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
 	st := m.orch.Status(s)
 	closed := ""
@@ -160,13 +162,53 @@ func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[st
 	return o
 }
 
+// diskOf is what the volumes a container has of its own may hold, when they
+// all hold the same.
+func diskOf(name string, list []resource.Mount, sizes map[string]int64) int64 {
+	size, some := int64(0), false
+	for _, v := range list {
+		if v.Volume != ownVolume(name, v.Path) {
+			continue
+		}
+		if some && sizes[v.Volume] != size {
+			return 0
+		}
+		size, some = sizes[v.Volume], true
+	}
+	return size
+}
+
+// resizeOwn gives the volumes of a container's own another size.
+func (m *Desk) resizeOwn(ctx context.Context, ws, name string, list []resource.Mount, sizeMB int64, opt desk.Opts) error {
+	vols := m.supply().VolumeOps()
+	for _, v := range list {
+		if v.Volume != ownVolume(name, v.Path) {
+			continue
+		}
+		cur, err := vols.Get(ctx, ws, v.Volume)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue // made in this very change, with its size
+		}
+		if err != nil {
+			return err
+		}
+		next := cur
+		next.Spec = map[string]any{"sizeMb": sizeMB}
+		if err := vols.Save(ctx, ws, next, &cur, opt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // workloadSpec is the spec of a container as its file shows it.
 func workloadSpec(s domain.Service, vols map[string]string) resource.ContainerSpec {
 	c := containerOut(s.Image, s.Registry, s.Command, s.Env, s.SecretEnv, s.Files, s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.Lifecycle, vols)
 	c.Runtime, c.Helpers = s.Runtime, helpersOut(s.Helpers, vols)
 	n := s.Replicas
 	cs := resource.ContainerSpec{Container: c, Health: healthOut(s.Health), Copies: &n, Stopped: s.Stopped, Strategy: s.Strategy,
-		ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback, SleepAfterMin: s.SleepAfterMin}
+		ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback, SleepAfterMin: s.SleepAfterMin,
+		Template: s.Template, With: s.With, Login: s.Login}
 	if s.Restart != "always" {
 		cs.Restart = s.Restart
 	}
@@ -448,7 +490,7 @@ func (m *Desk) containerIn(ctx context.Context, ws string, c resource.Container)
 
 // makeOwnVolumes makes the volumes a container has of its own (named by
 // path only) and says which name each got.
-func (m *Desk) makeOwnVolumes(ctx context.Context, ws string, obj resource.Object, list []resource.Mount, opt desk.Opts) ([]resource.Mount, error) {
+func (m *Desk) makeOwnVolumes(ctx context.Context, ws string, obj resource.Object, list []resource.Mount, diskMB int64, opt desk.Opts) ([]resource.Mount, error) {
 	named := ownVolumes(obj.Name, list)
 	paths := map[string]string{}
 	for i, v := range list {
@@ -469,6 +511,9 @@ func (m *Desk) makeOwnVolumes(ctx context.Context, ws string, obj resource.Objec
 			return nil, err
 		}
 		vol := resource.Object{Kind: "volume", Name: name, Project: obj.Project, Spec: map[string]any{}}
+		if v.SizeMB == 0 {
+			v.SizeMB = diskMB
+		}
 		if v.SizeMB != 0 {
 			vol.Spec["sizeMb"] = v.SizeMB
 		}
@@ -502,6 +547,7 @@ func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object,
 		svc.Replicas = *cs.Copies
 	}
 	svc.ProgressDeadlineSec, svc.AutoRollback = cs.ProgressDeadlineSec, cs.AutoRollback
+	svc.Template, svc.With, svc.Login = cs.Template, cs.With, cs.Login
 	c := cs.Container
 	svc.Image, svc.Registry, svc.Command, svc.MemoryMB, svc.CPUs = c.Image, c.Registry, c.Command, c.MemoryMB, c.CPUs
 	svc.Runtime, svc.Health = c.Runtime, healthIn(cs.Health)
@@ -535,8 +581,16 @@ func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object,
 			ctx, _ = desk.WithPlan(ctx) // the volumes of its own are in it
 		}
 	}
-	if c.Volumes, err = m.makeOwnVolumes(ctx, ws, obj, c.Volumes, opt); err != nil {
+	if c.Volumes, err = m.makeOwnVolumes(ctx, ws, obj, c.Volumes, cs.DiskMB, opt); err != nil {
 		return err
+	}
+	if cur != nil {
+		var was resource.ContainerSpec
+		if err := resource.DecodeSpec(*cur, &was); err == nil && was.DiskMB != cs.DiskMB {
+			if err := m.resizeOwn(ctx, ws, obj.Name, c.Volumes, cs.DiskMB, opt); err != nil {
+				return err
+			}
+		}
 	}
 	parts, err := m.containerIn(ctx, ws, c)
 	if err != nil {
@@ -560,16 +614,27 @@ func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object,
 
 var publishing sync.Mutex
 
+// readBy are the secrets and configs a container reads, and the one its
+// login names: whoever names a secret there could have it sent to a program
+// of theirs.
+func readBy(s domain.Service) []string {
+	out := s.Secrets()
+	if s.Login != nil && s.Login.Secret != "" {
+		out = append(out, "secret/"+s.Login.Secret)
+	}
+	return out
+}
+
 // checkService checks a container without saving it.
 func (m *Desk) checkService(ctx context.Context, svc domain.Service) error {
 	var before []string
 	if cur, err := m.orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
-		before = cur.Secrets()
+		before = readBy(cur)
 	}
 	if err := svc.Normalize(); err != nil {
 		return err
 	}
-	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
+	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, readBy(svc), runconfig.Of(svc)); err != nil {
 		return err
 	}
 	return m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry)

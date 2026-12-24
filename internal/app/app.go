@@ -286,6 +286,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	if im.Builder != nil {
 		eng.SetImages(im.Supply())
 	}
+	im.Templates = mods.Templates
 	eng.SetInfra(stepInfra{im})
 	if n, ok := ctrs.(*container.Native); ok && n != nil {
 		n.BeforePull = im.Supply().BeforePull(log)

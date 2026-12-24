@@ -232,3 +232,12 @@ func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) erro
 	}
 	return c.json(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), q, nil, nil)
 }
+
+// ImagePorts are the ports an image declares (80/tcp).
+func (c *Client) ImagePorts(ctx context.Context, ref string) (map[string]struct{}, error) {
+	var out struct {
+		Config struct{ ExposedPorts map[string]struct{} }
+	}
+	err := c.json(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &out)
+	return out.Config.ExposedPorts, err
+}

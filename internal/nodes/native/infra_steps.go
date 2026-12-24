@@ -12,9 +12,8 @@ import (
 
 // Infrastructure in a workflow. A declaring step ("infra.container",
 // "infra.route"...) holds one resource as YAML: publishing the workflow
-// creates or updates it, and removing the step and publishing again
-// deletes it (volumes and secrets are kept, with no owner). The resource
-// is then the workflow's: changed only through it, operated anywhere. When
+// creates or updates it; removing the step deletes nothing (the resource
+// stays, with no owner). While the step is there the resource is the workflow's: changed only through it, operated anywhere. When
 // a run reaches the step, it passes on the resource's state. The action
 // step does what is not a change of fields during a run: restart a
 // container after a build, run a job, roll back.
@@ -50,13 +49,14 @@ func declareStep(k resource.Kind) nodes.Node {
 		"config":    "name: nginx\ndata:\n  LOG_LEVEL: info",
 		"network":   "name: backend",
 	}[k.Name]
-	desc := "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it."
-	if k.Name == "volume" || k.Name == "secret" {
-		desc = "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow)."
-	}
+	desc := "Declares a resource of this workflow: publishing the workflow creates or updates it. Removing this step deletes nothing: the resource stays as it is, with no owner, until somebody deletes it."
 	hint := fmt.Sprintf("Declares one %s as YAML in %q (no kind: line): %s. Fields: %s. Publishing the workflow applies it; the resource is then managed by this workflow (edit it here). "+
-		"When a run reaches the step it outputs the resource's state {kind,name,state,reason,summary}. Example %q: %q.",
+		"When a run reaches the step it outputs the resource's state {kind,name,state,reason,summary} (a container: host, port, secret too; a domain: url). Example %q: %q.",
 		k.Name, "resource", k.Help, strings.Join(fields, ", "), "resource", example)
+	if k.Name == "container" {
+		hint += " A ready structure takes few lines: name: shop-db, template: postgres (it writes the image, port, volume and a password of its own); " +
+			"a step that queries it then says connection: container/shop-db, and one that uses it as its database says with: {database: shop-db}."
+	}
 	if k.Name == "secret" {
 		hint += " A secret's values are never written in a workflow: set them with `capi secret edit NAME --data KEY=VALUE` or on the Infrastructure page."
 	}
@@ -89,8 +89,31 @@ func declareStep(k resource.Kind) nodes.Node {
 		if o.Status != nil {
 			item["state"], item["reason"], item["message"], item["summary"] = o.Status.State, o.Status.Reason, o.Status.Message, o.Status.Summary
 		}
+		reachedAt(item, o)
 		return nodes.Result{"main": {item}}, nil
 	})
+}
+
+// reachedAt adds to what a step passes on how the resource is reached: a
+// container's name on the workspace's network and its port, where its
+// password is (never the password), a domain's address.
+func reachedAt(item domain.Item, o resource.Object) {
+	switch o.Kind {
+	case "domain":
+		item["url"] = "https://" + o.Name
+	case "container":
+		var cs resource.ContainerSpec
+		if resource.DecodeSpec(o, &cs) != nil {
+			return
+		}
+		item["host"] = o.Name
+		if len(cs.Port) > 0 {
+			item["port"] = cs.Port[0].Port
+		}
+		if cs.Login != nil && cs.Login.Secret != "" {
+			item["secret"] = map[string]any{"name": cs.Login.Secret, "key": cs.Login.Key}
+		}
+	}
 }
 
 // stepActions are the actions a running workflow may do: calls, not

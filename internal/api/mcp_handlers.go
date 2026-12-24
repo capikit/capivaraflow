@@ -217,7 +217,7 @@ func mcpTools() []mcpTool {
 			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an instance administrator changes it.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "plan_workflow", Title: "Show what publishing a workflow changes in the infrastructure", Annotations: read,
-			Description: "What publishing the workflow's draft would create, update or delete in the infrastructure its steps declare (and what would be left with no owner), without changing anything.",
+			Description: "What publishing the workflow's draft would create or update in the infrastructure its steps declare, and what would be left running with no owner, without changing anything.",
 			InputSchema: obj(withWorkspace(map[string]any{"workflow": str("Workflow name or id")}), "workflow")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
 			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "infrastructure" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
@@ -859,6 +859,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		}
 		if res.Published != nil {
 			fmt.Fprintf(&b, ", published as version %d and active", res.Published.Number)
+		}
+		for _, o := range res.Released {
+			b.WriteString("\n" + o.Message)
 		}
 		return b.String(), nil
 	case "run_workflow":

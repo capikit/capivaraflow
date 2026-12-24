@@ -62,7 +62,16 @@ type Helper struct {
 // ContainerSpec: a program kept running, in one or more copies, replaced a
 // few at a time on every change.
 type ContainerSpec struct {
+	// Template is a ready structure that fills in the fields left out
+	// (postgres), and With what it asks for ({database: db}).
+	Template string            `json:"template,omitempty"`
+	With     map[string]string `json:"with,omitempty"`
 	Container
+	// DiskMB is how much the volumes of its own may hold, each.
+	DiskMB int64 `json:"diskMb,omitempty"`
+	// Login says how to open what it runs: {type: postgres, user, database,
+	// secret, key}. Templates write it.
+	Login *Login `json:"login,omitempty"`
 	// Port is where the program listens: 8080, {port: 8080, name: http}, or
 	// a list of them (the first is the main one). Others reach it at
 	// NAME:PORT.

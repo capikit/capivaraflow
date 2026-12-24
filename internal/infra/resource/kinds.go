@@ -60,6 +60,8 @@ var sections = map[string]string{
 	"command": "run", "env": "run", "files": "run", "entrypoint": "run", "user": "run", "workDir": "run",
 	"readOnly": "storage", "tmpfs": "storage", "dns": "network", "hosts": "network", "helpers": "helpers",
 	"volumes":  "storage",
+	"diskMb":   "storage",
+	"login":    "network",
 	"network":  "network",
 	"publish":  "network",
 	"health":   "health",
@@ -71,6 +73,7 @@ var sections = map[string]string{
 
 // labels name fields and arguments in forms.
 var labels = map[string]string{
+	"template": "Template", "with": "Uses", "diskMb": "Disk (MB)", "login": "How to open it",
 	"image": "Image", "registry": "Registry login", "command": "Command", "env": "Environment variables",
 	"files": "Files", "publish": "Published port", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
 	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
@@ -284,7 +287,12 @@ var kinds = []*Kind{
 	{
 		Name: "container", Title: "Container", Create: true, Edit: true, Delete: true,
 		Help: "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it",
-		Fields: with(containerFields,
+		Fields: append(with([]Field{
+			{Name: "template", Type: "string", Help: "a ready structure that fills in what is left out: postgres, mariadb, wordpress… (capi container templates lists them); what it writes is then the container's own"},
+			{Name: "with", Type: "map", Whole: true, Help: "what the template asks for: database=db, the container that is its database"},
+		}, containerFields...),
+			Field{Name: "diskMb", Type: "int", Help: "how much each volume of its own may hold, in MB (0: no limit)"},
+			Field{Name: "login", Type: "object", Whole: true, Help: "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it"},
 			Field{Name: "port", Type: "strings", Help: "the port the program listens on (8080), or a list; others reach it at NAME:PORT"},
 			Field{Name: "publish", Type: "strings", Help: "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none"},
 			Field{Name: "health", Type: "object", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
@@ -297,6 +305,7 @@ var kinds = []*Kind{
 			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
 		Actions: append(append([]Action{}, containerActions...),
+			Action{Name: "templates", Mode: ModeCall, Scope: ScopeKind, Help: "the ready structures a container can be made from"},
 			Action{Name: "visits", Mode: ModeCall, Help: "who came in through its published ports, newest first", Args: accessArgs},
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
 			Action{Name: "rollback", Mode: ModeCall, Write: true, Help: "go back to a version", Args: []Field{

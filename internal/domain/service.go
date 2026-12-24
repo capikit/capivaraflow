@@ -61,6 +61,11 @@ type Service struct {
 	// Publish are ports of the server that lead to it, passed on by whoever
 	// receives visitors (its copies do not change with them).
 	Publish []PublishedPort `json:"publish,omitempty"`
+	// Template is the ready structure that filled in its fields, and With
+	// what it was given (database: db). Login says how to open what it runs.
+	Template string            `json:"template,omitempty"`
+	With     map[string]string `json:"with,omitempty"`
+	Login    *Login            `json:"login,omitempty"`
 	// Helpers are more containers of each copy (helpers.go).
 	Helpers []Helper `json:"helpers,omitempty"`
 	// RolloutPolicy: when a rolling update has failed and whether it goes
@@ -72,6 +77,22 @@ type Service struct {
 	// Revision is the number of the current revision (set by the store).
 	Revision int `json:"revision,omitempty"`
 }
+
+// Login says how to open what a container runs (a database), so that a
+// step of a workflow or another container uses it by its name.
+type Login struct {
+	// Type is the connection it stands for: postgres, mysql, redis, mongodb.
+	Type     string `json:"type"`
+	User     string `json:"user,omitempty"`
+	Database string `json:"database,omitempty"`
+	// Secret and Key say where the password is.
+	Secret string `json:"secret,omitempty"`
+	Key    string `json:"key,omitempty"`
+}
+
+// ContainerConnection is how a step names a container in place of a
+// connection: container/db, opened as the container's login says.
+const ContainerConnection = "container/"
 
 // PublishedPort is a port of the server that leads to one of a container's.
 type PublishedPort struct {

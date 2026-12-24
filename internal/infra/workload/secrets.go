@@ -22,6 +22,14 @@ func AllowSecrets(ctx context.Context) context.Context {
 	return context.WithValue(ctx, secretsKey{}, true)
 }
 
+type ownSecretKey struct{}
+
+// AllowSecret marks ctx as allowed to read one secret: the one just made
+// for the container that reads it, whose value nobody had.
+func AllowSecret(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, ownSecretKey{}, name)
+}
+
 // SecretsNeeded is the refusal of a change that makes a container or
 // job read secrets it did not read, asked without the permission. It names
 // them so that whoever has the permission can be asked (the assistant
@@ -53,7 +61,7 @@ func (m *Desk) checkSecrets(ctx context.Context, ws string, before, after []stri
 	}
 	var added []string
 	for _, n := range after {
-		if name, ok := strings.CutPrefix(n, "secret/"); ok && !had[n] {
+		if name, ok := strings.CutPrefix(n, "secret/"); ok && !had[n] && name != ctx.Value(ownSecretKey{}) {
 			added = append(added, name)
 		}
 	}

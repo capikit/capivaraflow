@@ -3715,14 +3715,6 @@
     "Cria, lista ou remove volumes de um Docker host: armazenamento que sobrevive quando os contêineres dele são recriados.",
     "Crea, lista o elimina volúmenes de un Docker host: almacenamiento que sobrevive cuando sus contenedores se recrean."
   ],
-  "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it.": [
-    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso, e remover este passo o apaga.",
-    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza, y quitar este paso lo borra."
-  ],
-  "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow).": [
-    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso; remover este passo o mantém, sem dono (dados nunca são apagados junto com um fluxo).",
-    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza; quitar este paso lo conserva, sin dueño (los datos nunca se borran junto con un flujo)."
-  ],
   "Docker host": [
     "Docker host",
     "Docker host"
@@ -3787,45 +3779,9 @@
     "valores guardados criptografados (senhas, chaves), entregues aos contêineres como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
     "valores guardados cifrados (contraseñas, claves), entregados a los contenedores como variables o archivos; se muestran por clave, nunca por valor"
   ],
-  "A command in a container that runs to the end: on a schedule, or when asked (the Infrastructure action step, or by hand).": [
-    "Um comando num contêiner que roda até o fim: numa agenda, ou quando pedido (pela etapa Ação de infraestrutura, ou à mão).",
-    "Un comando en un contenedor que se ejecuta hasta el final: según un horario, o cuando se pide (con el paso Acción de infraestructura, o a mano)."
-  ],
-  "A database kept running, with its files in a volume and a password nobody has to choose: other containers of the workspace reach it by its name.": [
-    "Um banco de dados mantido no ar, com os arquivos num volume e uma senha que ninguém precisa escolher: os outros contêineres do workspace o alcançam pelo nome.",
-    "Una base de datos siempre en marcha, con sus archivos en un volumen y una contraseña que nadie tiene que elegir: los demás contenedores del workspace la alcanzan por su nombre."
-  ],
-  "address people reach it at (api.example.com); empty: only inside the workspace": [
-    "endereço pelo qual as pessoas chegam (api.example.com); vazio: só dentro do workspace",
-    "dirección por la que llega la gente (api.example.com); vacío: solo dentro del workspace"
-  ],
-  "a path that answers 2xx when the program is ready (/health); empty: ready as soon as it starts": [
-    "um caminho que responde 2xx quando o programa está pronto (/health); vazio: pronto assim que inicia",
-    "una ruta que responde 2xx cuando el programa está listo (/health); vacío: listo en cuanto arranca"
-  ],
-  "a path that answers 2xx when the site is ready": [
-    "um caminho que responde 2xx quando o site está pronto",
-    "una ruta que responde 2xx cuando el sitio está listo"
-  ],
-  "A program that answers HTTP, kept running: copies of an image, restarted when they stop, updated one by one, with an address when a domain is given.": [
-    "Um programa que responde HTTP, mantido no ar: cópias de uma imagem, reiniciadas quando param, atualizadas uma por vez, com um endereço quando há um domínio.",
-    "Un programa que responde HTTP, siempre en marcha: copias de una imagen, reiniciadas cuando se detienen, actualizadas una a una, con una dirección cuando se da un dominio."
-  ],
-  "a shell line (run with sh -c); empty: what the image runs by itself": [
-    "uma linha de shell (executada com sh -c); vazio: o que a imagem já executa sozinha",
-    "una línea de shell (ejecutada con sh -c); vacío: lo que la imagen ejecuta por sí sola"
-  ],
-  "A site at a domain: an image that serves pages, kept running, with HTTPS at its address.": [
-    "Um site num domínio: uma imagem que serve páginas, mantida no ar, com HTTPS no seu endereço.",
-    "Un sitio en un dominio: una imagen que sirve páginas, siempre en marcha, con HTTPS en su dirección."
-  ],
   "Copies": [
     "Cópias",
     "Copias"
-  ],
-  "cron: minute hour day month weekday (0 3 * * * is every day at 3); empty: only when asked": [
-    "cron: minuto hora dia mês dia-da-semana (0 3 * * * é todo dia às 3); vazio: só quando pedido",
-    "cron: minuto hora día mes día-de-la-semana (0 3 * * * es todos los días a las 3); vacío: solo cuando se pide"
   ],
   "Disk (MB)": [
     "Disco (MB)",
@@ -3834,30 +3790,6 @@
   "Engine": [
     "Motor",
     "Motor"
-  ],
-  "environment variables; a value from a secret is written in YAML as {secret: NAME, key: KEY}": [
-    "variáveis de ambiente; um valor vindo de um segredo é escrito em YAML como {secret: NOME, key: CHAVE}",
-    "variables de entorno; un valor tomado de un secreto se escribe en YAML como {secret: NOMBRE, key: CLAVE}"
-  ],
-  "Health path": [
-    "Caminho de saúde",
-    "Ruta de salud"
-  ],
-  "how much its volume may hold": [
-    "quanto o volume dele pode guardar",
-    "cuánto puede guardar su volumen"
-  ],
-  "lower-case letters, digits and '-'": [
-    "letras minúsculas, dígitos e '-'",
-    "letras minúsculas, dígitos y '-'"
-  ],
-  "lower-case letters, digits and '-'; it is the host name other containers use, and the database's name": [
-    "letras minúsculas, dígitos e '-'; é o nome de host que os outros contêineres usam, e o nome do banco",
-    "letras minúsculas, dígitos y '-'; es el nombre de host que usan los demás contenedores, y el nombre de la base"
-  ],
-  "lower-case letters, digits and '-'; other steps and containers reach it at http://NAME:PORT": [
-    "letras minúsculas, dígitos e '-'; outras etapas e contêineres chegam nele em http://NOME:PORTA",
-    "letras minúsculas, dígitos y '-'; otros pasos y contenedores llegan a él en http://NOMBRE:PUERTO"
   ],
   "mariadb": [
     "mariadb",
@@ -3875,53 +3807,9 @@
     "redis",
     "redis"
   ],
-  "Run a database": [
-    "Rodar um banco de dados",
-    "Ejecutar una base de datos"
-  ],
-  "Run an API": [
-    "Rodar uma API",
-    "Ejecutar una API"
-  ],
-  "Run a scheduled task": [
-    "Rodar uma tarefa agendada",
-    "Ejecutar una tarea programada"
-  ],
-  "Run a site": [
-    "Rodar um site",
-    "Ejecutar un sitio"
-  ],
-  "the image's tag; empty: a current one (stay on a version once there is data)": [
-    "a tag da imagem; vazio: uma atual (fique numa versão depois que houver dados)",
-    "la etiqueta de la imagen; vacío: una actual (quédese en una versión cuando ya haya datos)"
-  ],
-  "the image that serves the site, e.g. one built here from its files (local/site)": [
-    "a imagem que serve o site, por exemplo uma construída aqui a partir dos arquivos (local/site)",
-    "la imagen que sirve el sitio, por ejemplo una construida aquí a partir de sus archivos (local/site)"
-  ],
-  "the image the command runs in, e.g. alpine:3": [
-    "a imagem em que o comando roda, por exemplo alpine:3",
-    "la imagen en la que se ejecuta el comando, por ejemplo alpine:3"
-  ],
-  "the image to run, e.g. ghcr.io/me/api:1.2 or one built here (local/api)": [
-    "a imagem a rodar, por exemplo ghcr.io/me/api:1.2 ou uma construída aqui (local/api)",
-    "la imagen a ejecutar, por ejemplo ghcr.io/me/api:1.2 o una construida aquí (local/api)"
-  ],
-  "the port the image serves on": [
-    "a porta em que a imagem serve",
-    "el puerto en el que sirve la imagen"
-  ],
   "the port the program listens on": [
     "a porta em que o programa escuta",
     "el puerto en el que escucha el programa"
-  ],
-  "the site's address (www.example.com, or shop.localhost on your own machine)": [
-    "o endereço do site (www.example.com, ou shop.localhost na sua própria máquina)",
-    "la dirección del sitio (www.example.com, o shop.localhost en su propia máquina)"
-  ],
-  "Time limit (minutes)": [
-    "Tempo limite (minutos)",
-    "Límite de tiempo (minutos)"
   ],
   "Variables": [
     "Variáveis",
@@ -3958,5 +3846,9 @@
   "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
     "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
     "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
+  ],
+  "Declares a resource of this workflow: publishing the workflow creates or updates it. Removing this step deletes nothing: the resource stays as it is, with no owner, until somebody deletes it.": [
+    "Declara um recurso deste fluxo: publicar o fluxo cria ou atualiza o recurso. Remover este passo não apaga nada: o recurso continua como está, sem dono, até alguém apagá-lo.",
+    "Declara un recurso de este flujo: publicar el flujo lo crea o actualiza. Quitar este paso no borra nada: el recurso sigue como está, sin dueño, hasta que alguien lo borre."
   ]
 }

@@ -1210,6 +1210,7 @@ type applyResult struct {
 	Changed   bool                  `json:"changed"`
 	DryRun    bool                  `json:"dryRun"`
 	Published *struct{ Number int } `json:"published"`
+	Released  []outcome             `json:"released"`
 	Changes   []resource.Change     `json:"changes"`
 	Problems  []manifest.Problem    `json:"problems"`
 }

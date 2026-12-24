@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +67,14 @@ func printOutcomes(list []outcome, output string) error {
 	}
 	for _, o := range list {
 		fmt.Println(o.line())
+		// What a template wrote, one thing per line.
+		if _, filled, ok := strings.Cut(o.Message, " from the template "); ok {
+			name, parts, _ := strings.Cut(filled, ": ")
+			fmt.Println("  from the template " + name)
+			for _, p := range strings.Split(parts, ", ") {
+				fmt.Println("  " + p)
+			}
+		}
 		if ch := resource.FormatChanges(o.Changes); ch != "" && o.Action != "created" && o.Action != "deleted" {
 			for _, l := range strings.Split(strings.TrimRight(ch, "\n"), "\n") {
 				fmt.Println("  " + l)
@@ -437,7 +447,9 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 		switch st.State {
 		case resource.StateReady:
 			fmt.Printf("it works: %s\n", st.Summary)
-			if port := o.Spec["port"]; port != nil {
+			if o.Spec["login"] != nil {
+				fmt.Printf("a workflow step opens it with connection: container/%s\n", name)
+			} else if port := o.Spec["port"]; port != nil {
 				fmt.Printf("give it an address: capi domain create shop.example.com --to %s\n", name)
 			}
 			return nil
@@ -472,7 +484,7 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 func createExample(k resource.Kind) string {
 	switch k.Name {
 	case "container":
-		return "  capi container run site --image nginx:1.27-alpine --port 80\n  capi container run api --image ghcr.io/me/api:1.2 --port 8080 --copies 3\n  capi container run db --image postgres:17 --port 5432 --env POSTGRES_PASSWORD=secret:db/password --volumes /var/lib/postgresql/data\n  capi container run api -f api.yaml"
+		return "  capi container run site --image nginx:1.27-alpine --port 80\n  capi container run api --image ghcr.io/me/api:1.2 --port 8080 --copies 3\n  capi container run db --image postgres:17 --port 5432 --env POSTGRES_PASSWORD=secret:db/password --volumes /var/lib/postgresql/data\n  capi container run shop-db --template postgres\n  capi container run api -f api.yaml"
 	case "job":
 		return "  capi job create backup --image alpine:3 --command sh,-c,'tar czf /backup/x.tgz /data' --schedule '0 3 * * *'"
 	case "volume":
@@ -698,9 +710,36 @@ func printAction(action string, out any, output string) error {
 			printAccess(action, list)
 			return nil
 		}
+		if list, ok := out.([]any); ok && action == "templates" {
+			printTemplates(list)
+			return nil
+		}
 		output = "yaml"
 	}
 	return render(output, out, nil)
+}
+
+// printTemplates shows the ready structures: what each is, and what it asks
+// for.
+func printTemplates(list []any) {
+	if len(list) == 0 {
+		fmt.Println("this server has no templates: they come with the list of official modules, which was not downloaded yet or is turned off")
+		return
+	}
+	t := newTable()
+	t.head("TEMPLATE", "WHAT IT IS", "ASKS FOR")
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		with, _ := m["with"].(map[string]any)
+		var asks []string
+		for _, name := range slices.Sorted(maps.Keys(with)) {
+			ask, _ := with[name].(map[string]any)
+			asks = append(asks, fmt.Sprintf("--with %s=NAME: %v", name, ask["help"]))
+		}
+		t.row(fmt.Sprint(m["template"]), fmt.Sprint(m["help"]), dash(strings.Join(asks, "; ")))
+	}
+	t.flush()
+	fmt.Println("\ncapi container run NAME --template TEMPLATE (--dry-run shows what it would write)")
 }
 
 // accessShaped reports whether a list is an access log or the usage of the domains.

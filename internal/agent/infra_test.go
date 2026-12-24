@@ -864,3 +864,26 @@ func TestRefusedDeleteIsNotAudited(t *testing.T) {
 		t.Fatalf("audit: %+v %v", evs, err)
 	}
 }
+
+// loginInfra lists a database, which a step opens by its name, and a
+// container nobody can open.
+type loginInfra struct{ Infra }
+
+func (loginInfra) List(context.Context, string, string, string) ([]resource.Object, error) {
+	return []resource.Object{
+		{Kind: "container", Name: "shop-db", Spec: map[string]any{"login": map[string]any{"type": "postgres"}}},
+		{Kind: "container", Name: "site", Spec: map[string]any{}},
+	}, nil
+}
+
+func TestAssistantSeesContainersAStepOpens(t *testing.T) {
+	r, _ := newInfraEnv(t).run(loginInfra{}, "")
+	out, err := r.listCredentials(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := out.(map[string]any)["credentials"].([]map[string]any)
+	if len(list) != 1 || list[0]["id"] != "container/shop-db" || list[0]["type"] != "postgres" {
+		t.Errorf("credentials: %v", list)
+	}
+}

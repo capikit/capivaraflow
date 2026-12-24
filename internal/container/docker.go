@@ -329,3 +329,9 @@ func (d Docker) Resume(ctx context.Context, id string) error {
 func (d Docker) SetLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error {
 	return wrap(d.C.UpdateLimits(ctx, id, memoryMB, cpus))
 }
+
+// ImagePorts are the TCP ports an image declares, when Docker has it.
+func (d Docker) ImagePorts(ctx context.Context, image string, _ Auth) ([]int, error) {
+	declared, err := d.C.ImagePorts(ctx, image)
+	return oci.TCPPorts(declared), err
+}

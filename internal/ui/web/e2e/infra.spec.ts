@@ -137,6 +137,38 @@ test('a workflow owns the infrastructure its steps declare', async ({ page }) =>
 	await expect(page.getByTestId('orphan-badge').locator('visible=true').first()).toBeVisible();
 });
 
+// A step taken out deletes nothing: publishing says its container goes on
+// running and offers to turn it off (the plan is made up: this server runs
+// no containers).
+for (const width of [1280, 390]) {
+	test(`publishing offers to turn off a container that lost its step (${width}px)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		const id = await createWorkflow(page, `Lost step ${width} ${Date.now() % 100000}`, [
+			{ id: 't', type: 'trigger.manual', name: 'Start', position: { x: 0, y: 0 }, params: {} },
+			{ id: 'c', type: 'infra.config', name: 'Settings', position: { x: 0, y: 160 }, params: { resource: 'name: left' } }
+		]);
+		await page.route('**/infra/plan', (r) =>
+			r.fulfill({ json: { results: [{ kind: 'container', name: 'old-site', action: 'released' }, { kind: 'domain', name: 'old.example.com', action: 'released' }] } })
+		);
+		let sent: unknown;
+		await page.route('**/publish', (r) => {
+			sent = r.request().postDataJSON();
+			return r.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'made up' } } });
+		});
+		await page.goto(`/workflow/${id}`);
+		await page.getByRole('button', { name: 'Publish', exact: true }).click();
+		const plan = page.getByRole('dialog');
+		await expect(plan).toContainText('It goes on running, with no owner');
+		await expect(plan).toContainText('Nothing is deleted');
+		await expect(plan.getByRole('checkbox')).toHaveCount(1);
+		await noSidewaysScroll(page);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/publish-lost-step-${width}-${test.info().project.name}.png` });
+		await plan.getByLabel(/Turn it off when publishing/).click();
+		await plan.getByRole('button', { name: 'Publish' }).click();
+		await expect.poll(() => sent).toEqual({ turnOff: ['old-site'] });
+	});
+}
+
 // /infra sums up every kind, grouped as in the menu, and each card opens
 // its list; each list has its own address, picked from the grouped menu
 // (a list to choose from on a phone); older ?tab= links go to the list.

@@ -1,0 +1,21 @@
+# A template fills in the fields of a container (docs/templates.md).
+template: postgres
+title: PostgreSQL
+help: a PostgreSQL database, with its files kept and a password made for it
+brand: postgresql
+versions: ["17", "18", "16", "15"]
+secret: [password]
+container:
+  image: postgres:17
+  port: 5432
+  strategy: recreate # one copy at a time writes its files
+  memoryMb: 512
+  volumes: [/var/lib/postgresql]
+  env:
+    POSTGRES_DB: ${name_}
+    POSTGRES_PASSWORD: {secret: "${name}", key: password}
+    # One folder for every version: from 18 on the image refuses the old one.
+    PGDATA: /var/lib/postgresql/files
+  health:
+    readiness: {command: [pg_isready, -U, postgres]}
+  login: {type: postgres, user: postgres, database: "${name_}", secret: "${name}", key: password}

@@ -44,6 +44,10 @@ func (f *fakeInfra) Act(_ context.Context, ws, wf, kind, name, action string, ar
 	return f.result, nil
 }
 
+func (f *fakeInfra) Login(context.Context, string, string) (string, map[string]any, error) {
+	return "", nil, domain.ErrNotFound
+}
+
 // infraCtx is fakeCtx with the infrastructure, check mode and audit.
 type infraCtx struct {
 	*fakeCtx
@@ -264,5 +268,30 @@ func TestInfraActionError(t *testing.T) {
 	}
 	if len(c.audits) != 0 {
 		t.Fatalf("a failed action was audited: %v", c.audits)
+	}
+}
+
+// What runs says how to reach it, and where its password is, not what it is.
+func TestDeclareStepSaysHowToReachIt(t *testing.T) {
+	in := &fakeInfra{objs: map[string]resource.Object{
+		"container/db": {Kind: "container", Name: "db", Spec: map[string]any{"image": "postgres:17", "port": 5432,
+			"login": map[string]any{"type": "postgres", "user": "postgres", "secret": "db", "key": "password"}}},
+		"domain/shop.example.com": {Kind: "domain", Name: "shop.example.com"},
+	}}
+	run := func(kind, text string) domain.Item {
+		n := infraNode(t, "infra."+kind)
+		res, err := n.Execute(newInfraCtx(n, in, map[string]any{"resource": text}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res["main"][0]
+	}
+	db := run("container", "name: db\ntemplate: postgres")
+	secret, _ := db["secret"].(map[string]any)
+	if db["host"] != "db" || db["port"] != 5432 || secret["name"] != "db" || secret["key"] != "password" {
+		t.Errorf("container: %v", db)
+	}
+	if it := run("domain", "name: shop.example.com\nto: site"); it["url"] != "https://shop.example.com" {
+		t.Errorf("domain: %v", it)
 	}
 }

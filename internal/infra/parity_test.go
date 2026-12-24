@@ -50,6 +50,7 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 	// behind them: their code must still name every action in a case.
 	var src strings.Builder
 	files, _ := filepath.Glob("kind_*.go")
+	files = append(files, "objects.go") // what needs more than one part
 	parts, _ := filepath.Glob("*/*.go") // the kinds each part keeps
 	files = append(files, parts...)
 	for _, f := range files {

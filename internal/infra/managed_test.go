@@ -36,7 +36,7 @@ func actions(out []Outcome) string {
 }
 
 // A workflow's steps declare its infrastructure: publishing applies it,
-// dropping a step removes it (volumes and secrets are kept, with no owner),
+// dropping a step deletes nothing (it stays, with no owner),
 // and nobody else changes what it manages.
 func managedManager(t *testing.T) *Manager {
 	t.Helper()
@@ -122,13 +122,20 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 		t.Fatal("an image declared")
 	}
 
-	// Steps dropped: the domain goes, the volume and secret stay with no owner.
+	// Steps dropped: everything stays, with no owner.
 	out, err = m.Declare(ctx, ws, ref, decl[2:4], Opts{})
-	if err != nil || !strings.Contains(actions(out), "domain/api.localhost=deleted") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
+	if err != nil || !strings.Contains(actions(out), "domain/api.localhost=released") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
 		t.Fatalf("dropped: %s %v", actions(out), err)
 	}
-	if _, err := m.Get(ctx, ws, "domain", "api.localhost"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatal("the domain stayed")
+	if d, err := m.Get(ctx, ws, "domain", "api.localhost"); err != nil || d.Status.Reason == "LeadsNowhere" {
+		t.Fatalf("the domain went with its step: %+v %v", d, err)
+	}
+	// The step comes back: it is the workflow's again.
+	if out, err := m.Declare(ctx, ws, ref, decl[2:], Opts{}); err != nil || !strings.Contains(actions(out), "domain/api.localhost=unchanged") {
+		t.Fatalf("its step came back: %s %v", actions(out), err)
+	}
+	if d, _ := m.Get(ctx, ws, "domain", "api.localhost"); d.Meta.ManagedBy == nil || d.Meta.ReleasedFrom != "" {
+		t.Fatalf("not taken back: %+v", d.Meta)
 	}
 	orphans, _ := m.Orphans(ctx, ws)
 	if len(orphans) != 2 || orphans[0].Meta.ReleasedFrom != "Shop" || orphans[0].Meta.ManagedBy != nil {
@@ -143,10 +150,10 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	}
 
 	// Deleting the workflow: keep (no owner) or delete.
-	if out, err := m.Release(ctx, ws, ref, false, Opts{DryRun: true}); err != nil || actions(out) != "config/cfg=released container/api=released" {
+	if out, err := m.Release(ctx, ws, ref, false, Opts{DryRun: true}); err != nil || actions(out) != "config/cfg=released container/api=released domain/api.localhost=released" {
 		t.Fatalf("keep plan: %s %v", actions(out), err)
 	}
-	if out, err := m.Release(ctx, ws, ref, true, Opts{}); err != nil || actions(out) != "container/api=deleted config/cfg=deleted" {
+	if out, err := m.Release(ctx, ws, ref, true, Opts{}); err != nil || actions(out) != "domain/api.localhost=deleted container/api=deleted config/cfg=deleted" {
 		t.Fatalf("delete: %s %v", actions(out), err)
 	}
 	if managed, _ = m.Managed(ctx, ws, wf.ID); len(managed) != 0 {

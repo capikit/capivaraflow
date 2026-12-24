@@ -1,0 +1,20 @@
+template: mariadb
+title: MariaDB
+help: a MariaDB database, with its files kept and a password made for it
+brand: mariadb
+versions: ["11", "10"]
+secret: [password]
+container:
+  image: mariadb:11
+  port: 3306
+  strategy: recreate
+  memoryMb: 512
+  volumes: [/var/lib/mysql]
+  env:
+    MARIADB_DATABASE: ${name_}
+    MARIADB_USER: app
+    MARIADB_PASSWORD: {secret: "${name}", key: password}
+    MARIADB_RANDOM_ROOT_PASSWORD: "1"
+  health:
+    readiness: {command: [healthcheck.sh, --connect, --innodb_initialized]}
+  login: {type: mysql, user: app, database: "${name_}", secret: "${name}", key: password}

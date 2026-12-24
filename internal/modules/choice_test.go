@@ -44,10 +44,10 @@ func official(t *testing.T, m *Manager, files fs.FS) MemSource {
 
 func publish(t *testing.T, src MemSource, key minisign.PrivateKey, files fs.FS, l *Ledger) {
 	t.Helper()
-	if _, err := l.Note(files); err != nil {
+	if _, err := l.Note(files, nil); err != nil {
 		t.Fatal(err)
 	}
-	c, packages, err := Pack(files, *l)
+	c, packages, err := Pack(files, nil, *l)
 	if err != nil {
 		t.Fatal(err)
 	}

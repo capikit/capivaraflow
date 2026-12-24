@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"golang.org/x/term"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/resource"
 )
 
 // --- shared helpers -------------------------------------------------------------
@@ -342,14 +344,20 @@ func workflowMoveCmd() *cobra.Command {
 func workflowPublishCmd() *cobra.Command {
 	var message string
 	var noActivate bool
+	var turnOff []string
 	cmd := &cobra.Command{
 		Use:   "publish NAME",
 		Short: "Publish the draft as a new version and turn its triggers on",
 		Long: `Saves the current draft as a new version, the one triggers run. By default
 the workflow is also activated (its schedules, webhooks and other triggers
-start); --no-activate only publishes.`,
+start); --no-activate only publishes.
+
+What a removed step declared is never deleted: it stays as it is, with no
+owner. A container goes on running, unless --turn-off names it (its volumes
+stay; capi container start turns it on again).`,
 		Example: `  capi workflow publish "Daily report" -m "send at 8:00"
-  capi workflow publish "Daily report" --no-activate`,
+  capi workflow publish "Daily report" --no-activate
+  capi workflow publish "Shop" --turn-off old-site`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -363,17 +371,29 @@ start); --no-activate only publishes.`,
 			var out struct {
 				Version  domain.WorkflowVersion `json:"version"`
 				Workflow workflowSummary        `json:"workflow"`
+				Released []outcome              `json:"released"`
 			}
-			body := map[string]any{"message": message, "activate": !noActivate}
+			body := map[string]any{"message": message, "activate": !noActivate, "turnOff": turnOff}
 			if err := c.Do(cmd.Context(), "POST", c.ws("/workflows/"+wf.ID+"/publish"), body, &out); err != nil {
 				return err
 			}
 			fmt.Printf("Published %q as version %d (%s).\n", wf.Name, out.Version.Number, state(out.Workflow))
+			for _, o := range out.Released {
+				switch {
+				case slices.Contains(turnOff, o.Name) && o.Kind == "container":
+					fmt.Printf("%s/%s has no step any more: turned off (capi container start %s turns it on)\n", o.Kind, o.Name, o.Name)
+				case o.Kind == "container":
+					fmt.Printf("%s/%s has no step any more and goes on running (capi container stop %s turns it off, delete deletes it)\n", o.Kind, o.Name, o.Name)
+				default:
+					fmt.Printf("%s/%s has no step any more and stays (%s delete %s deletes it)\n", o.Kind, o.Name, resource.Command(o.Kind), o.Name)
+				}
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&message, "message", "m", "", "what changed in this version")
 	cmd.Flags().BoolVar(&noActivate, "no-activate", false, "publish without turning the triggers on")
+	cmd.Flags().StringArrayVar(&turnOff, "turn-off", nil, "a container whose step was removed, to turn off (repeatable)")
 	return cmd
 }
 
@@ -1110,8 +1130,8 @@ func workflowPlanCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan NAME",
 		Short: "Show what publishing a workflow would change in the infrastructure",
-		Long: `The infrastructure steps of a workflow declare resources: publishing creates,
-updates or deletes them. plan shows those changes for the current draft, and
+		Long: `The infrastructure steps of a workflow declare resources: publishing creates
+or updates them. plan shows those changes for the current draft, and
 what would be left with no owner, without changing anything (the editor's
 "what will change" before Publish).`,
 		Example: `  capi workflow plan "Shop"

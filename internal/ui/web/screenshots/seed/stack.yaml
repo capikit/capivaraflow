@@ -6,27 +6,46 @@ steps:
     type: trigger.manual
 
   - name: Shop database
-    type: run.database
-    with: { name: shop-db, engine: postgres, sizeMb: 1024 }
+    type: infra.container
+    with:
+      resource: |
+        name: shop-db
+        template: postgres
+        diskMb: 1024
 
   - name: Shop API
-    type: run.api
+    type: infra.container
     with:
-      name: shop-api
-      image: traefik/whoami
-      port: 80
-      domain: api.shop.localhost
-      copies: 2
-      env: { DATABASE_HOST: shop-db }
+      resource: |
+        name: shop-api
+        image: traefik/whoami
+        port: 80
+        copies: 2
+        env: { DATABASE_HOST: shop-db }
 
   - name: Shop site
-    type: run.site
-    with: { name: shop, image: "nginx:alpine", domain: shop.localhost }
+    type: infra.container
+    with:
+      resource: |
+        name: shop
+        image: nginx:alpine
+        port: 80
+        health: /
+
+  - name: Shop address
+    type: infra.domain
+    with:
+      resource: |
+        name: shop.localhost
+        to:
+          /: container/shop
+          /api: container/shop-api
 
   - name: Nightly report
-    type: run.task
+    type: infra.job
     with:
-      name: nightly-report
-      image: "alpine:3"
-      command: echo "report written"
-      schedule: "0 3 * * *"
+      resource: |
+        name: nightly-report
+        image: alpine:3
+        command: [sh, -c, "echo report written"]
+        schedule: "0 3 * * *"

@@ -469,3 +469,20 @@ func TestWaitWorks(t *testing.T) {
 		t.Error("waited with nobody asking")
 	}
 }
+
+// Templates are a table that says what each asks for, and what one wrote is
+// told one thing per line.
+func TestTemplatesAreShownPlainly(t *testing.T) {
+	list := []any{map[string]any{"template": "blog", "help": "a site", "with": map[string]any{"database": map[string]any{"help": "its database"}}}}
+	out := cliStdout(t, func() {
+		_ = printAction("templates", list, "")
+		_ = printAction("templates", []any{}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "created", DryRun: true, Message: `container "db" would be created from the template postgres: image postgres:17, port 5432`}}, "")
+	})
+	for _, want := range []string{"TEMPLATE", "--with database=NAME: its database", "this server has no templates",
+		"container/db would be created\n  from the template postgres\n  image postgres:17\n  port 5432\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}

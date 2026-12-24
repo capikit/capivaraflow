@@ -1,0 +1,20 @@
+template: mysql
+title: MySQL
+help: a MySQL database, with its files kept and a password made for it
+brand: mysql
+versions: ["8"]
+secret: [password]
+container:
+  image: mysql:8
+  port: 3306
+  strategy: recreate
+  memoryMb: 1024
+  volumes: [/var/lib/mysql]
+  env:
+    MYSQL_DATABASE: ${name_}
+    MYSQL_USER: app
+    MYSQL_PASSWORD: {secret: "${name}", key: password}
+    MYSQL_RANDOM_ROOT_PASSWORD: "1"
+  health:
+    readiness: {command: [sh, -c, "mysqladmin ping -h 127.0.0.1 -u app -p$MYSQL_PASSWORD"]}
+  login: {type: mysql, user: app, database: "${name_}", secret: "${name}", key: password}

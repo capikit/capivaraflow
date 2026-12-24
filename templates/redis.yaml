@@ -1,0 +1,16 @@
+template: redis
+title: Redis
+help: values kept in memory and on disk, for caches and queues; with a password made for it
+brand: redis
+versions: ["7", "8"]
+secret: [password]
+container:
+  image: redis:7
+  port: 6379
+  strategy: recreate
+  memoryMb: 256
+  volumes: [/data]
+  env:
+    REDIS_PASSWORD: {secret: "${name}", key: password}
+  command: [sh, -c, "exec docker-entrypoint.sh redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\""]
+  login: {type: redis, secret: "${name}", key: password}

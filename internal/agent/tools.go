@@ -56,7 +56,7 @@ func (r *run) baseTools() []llm.Tool {
 			"type":           str("add_node: node type, e.g. http.request"),
 			"name":           str("add_node/update_node: display name, unique in the workflow"),
 			"params":         map[string]any{"type": "object", "description": "add_node: parameters. update_node: parameters to change (merged; null removes a key)."},
-			"credential":     str("credential id from list_credentials"),
+			"credential":     str("credential id from list_credentials; or container/NAME: a database running in this workspace, opened with its own login"),
 			"disabled":       map[string]any{"type": "boolean"},
 			"retryOnFail":    map[string]any{"type": "integer", "description": "add_node/update_node: times to try the step again when it fails (0 to 4, a little longer wait each time); for calls to services that fail now and then"},
 			"continueOnFail": map[string]any{"type": "boolean", "description": "add_node/update_node: when the step fails the run goes on, and the step outputs one item {error} instead of stopping the workflow"},
@@ -110,7 +110,7 @@ func (r *run) baseTools() []llm.Tool {
 			}}}, "questions")},
 		{Name: "list_workflows", Description: "List the workflows of this workspace (id, name, description, whether published) to reuse one with the flow.call block instead of rebuilding it.",
 			Schema: obj(map[string]any{"query": str("optional text to filter by name or description")})},
-		{Name: "list_credentials", Description: "List the credentials available in this workspace (id, name, type). Values are never shown.",
+		{Name: "list_credentials", Description: "List the credentials available in this workspace (id, name, type), and the containers a step opens by name (id container/NAME: a database made from a template). Values are never shown.",
 			Schema: obj(map[string]any{})},
 		{Name: "request_credential", Description: "Ask the user to create a credential of a given type in a secure form. Returns its id when created.",
 			Schema: obj(map[string]any{"type": str("credential type, e.g. telegramApi, httpBearer, ssh"), "name": str("suggested name"),
@@ -460,7 +460,7 @@ func (r *run) validateOps(ops []domain.PatchOp) error {
 				problems = append(problems, fmt.Sprintf("op %d: %v", i, reg.UnknownType(op.Type)))
 			}
 		}
-		if op.Credential != nil && *op.Credential != "" {
+		if op.Credential != nil && *op.Credential != "" && !strings.HasPrefix(*op.Credential, domain.ContainerConnection) {
 			if _, err := r.a.store.Credential(r.ctx, r.wsID, *op.Credential); err != nil {
 				problems = append(problems, fmt.Sprintf("op %d: credential %q does not exist (use list_credentials or request_credential)", i, *op.Credential))
 			}
@@ -895,6 +895,16 @@ func (r *run) listCredentials(map[string]any) (any, error) {
 	out := make([]map[string]any, 0, len(cs))
 	for _, c := range cs {
 		out = append(out, map[string]any{"id": c.ID, "name": c.Name, "type": c.Type})
+	}
+	// A database running here needs no credential of its own.
+	if r.a.infra != nil {
+		if list, err := r.a.infra.List(r.ctx, r.wsID, "container", ""); err == nil {
+			for _, o := range list {
+				if login, ok := o.Spec["login"].(map[string]any); ok {
+					out = append(out, map[string]any{"id": domain.ContainerConnection + o.Name, "name": o.Name, "type": login["type"]})
+				}
+			}
+		}
 	}
 	return map[string]any{"credentials": out}, nil
 }

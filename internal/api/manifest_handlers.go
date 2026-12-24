@@ -11,6 +11,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/infra"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/manifest"
 )
@@ -25,6 +26,9 @@ func (s *Server) catalog(ctx context.Context, ws string) (manifest.Catalog, erro
 		return cat, err
 	}
 	cat.ConnectionID = func(name string) (string, bool) {
+		if strings.HasPrefix(name, domain.ContainerConnection) {
+			return name, true // a container of the workspace, by its name
+		}
 		var found []string
 		for _, c := range creds {
 			if c.ID == name {
@@ -90,6 +94,9 @@ type ApplyResult struct {
 	Changed   bool                    `json:"changed"`
 	DryRun    bool                    `json:"dryRun,omitempty"`
 	Published *domain.WorkflowVersion `json:"published,omitempty"`
+	// Released are resources whose steps the publish took out: they stay,
+	// with no owner.
+	Released []infra.Outcome `json:"released,omitempty"`
 	// Changes is what differs, field by field, when only checking (dry run)
 	// a workflow that exists; secrets are never in it.
 	Changes  []resource.Change  `json:"changes,omitempty"`
@@ -270,11 +277,11 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		}
 	}
 	if publish && (res.Changed || res.Workflow.PublishedVersionID == nil) {
-		v, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
+		v, left, err := s.publishWorkflow(r, res.Workflow, "applied from a file", true)
 		if err != nil {
 			return res, err
 		}
-		res.Published = &v
+		res.Published, res.Released = &v, left
 	}
 	return res, nil
 }

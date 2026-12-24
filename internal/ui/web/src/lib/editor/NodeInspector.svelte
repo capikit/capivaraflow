@@ -64,6 +64,7 @@
 	let params = $state<Record<string, unknown>>({});
 	let name = $state('');
 	let creds = $state<Credential[]>([]);
+	let opens = $state<{ name: string; type: string }[]>([]);
 	let newCred = $state(false);
 	// Closed at each step, so the panel starts with what matters.
 	let advancedOpen = $state(false);
@@ -86,6 +87,9 @@
 
 	onMount(async () => {
 		creds = await api.get<Credential[]>(wsPath('/credentials')).catch(() => []);
+		// A database running here is opened by its name, with no connection made.
+		const list = await api.get<{ name: string; login?: { type: string } }[]>(wsPath('/infra/container')).catch(() => []);
+		opens = list.flatMap((c) => (c.login ? [{ name: c.name, type: c.login.type }] : []));
 	});
 
 	const visible = $derived(
@@ -111,7 +115,10 @@
 		navigator.clipboard.writeText(hookUrl);
 		toast.success(t('Copied'));
 	}
-	const usable = $derived(creds.filter((c) => nt?.credentials?.includes(c.type)));
+	const usable = $derived([
+		...creds.filter((c) => nt?.credentials?.includes(c.type)).map((c) => ({ value: c.id, label: c.name })),
+		...opens.filter((c) => nt?.credentials?.includes(c.type)).map((c) => ({ value: 'container/' + c.name, label: t('connection.container', { name: c.name }) }))
+	]);
 
 	const input = $derived.by<Item[]>(() => {
 		if (run?.input) return run.input;
@@ -221,7 +228,7 @@
 								disabled={!editable}
 								value={n.credential ?? ''}
 								placeholder={t('Select a connection')}
-								options={usable.map((c) => ({ value: c.id, label: c.name }))}
+								options={usable}
 								onValueChange={(v) => ed.updateNode(n.id, { credential: v })}
 							/>
 							{#if editable}<Button

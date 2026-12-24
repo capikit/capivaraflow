@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
@@ -243,3 +245,55 @@ func (c *client) blob(ctx context.Context, digest string) (io.ReadCloser, error)
 }
 
 var registryTransport = netguard.Transport()
+
+// Ports are the TCP ports an image declares (EXPOSE), read from the image
+// here or, without downloading it, from its registry.
+func (s *Store) Ports(ctx context.Context, name string, auth Auth) ([]int, error) {
+	if img, err := s.Get(name); err == nil {
+		if ok, local := s.allowed(name, auth.Scope); ok {
+			return exposed(img.Config), nil
+		} else if local {
+			return nil, fmt.Errorf("image %s: %w", name, ErrNotYours)
+		}
+	}
+	ref, err := ParseReference(name)
+	if err != nil {
+		return nil, err
+	}
+	c, err := newClient(ref, auth)
+	if err != nil {
+		return nil, err
+	}
+	m, err := c.manifest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	body, err := c.blob(ctx, m.Config.Digest)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := readVerified(body, m.Config.Digest, 1<<22)
+	if err != nil {
+		return nil, err
+	}
+	var cfg ImageConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return nil, fmt.Errorf("image %s: bad configuration: %w", ref.Short(), err)
+	}
+	return exposed(cfg), nil
+}
+
+func exposed(cfg ImageConfig) []int { return TCPPorts(cfg.Config.ExposedPorts) }
+
+// TCPPorts reads ports as images declare them (80/tcp, 80), in order.
+func TCPPorts(declared map[string]struct{}) []int {
+	var out []int
+	for p := range declared {
+		number, proto, _ := strings.Cut(p, "/")
+		if n, err := strconv.Atoi(number); err == nil && (proto == "" || proto == "tcp") && n > 0 && n < 65536 {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
+}

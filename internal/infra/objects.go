@@ -157,15 +157,42 @@ func (m *Manager) Create(ctx context.Context, ws string, obj resource.Object, op
 	}
 	obj.Kind = k.Name
 	obj.Status, obj.Meta = nil, nil // the server's to say
-	if err := checkObject(*k, &obj); err != nil {
-		return Outcome{}, err
-	}
+	return m.make(ctx, ws, ops, *k, obj, opt)
+}
+
+// make is Create for an object whose kind is known.
+func (m *Manager) make(ctx context.Context, ws string, ops desk.Ops, k resource.Kind, obj resource.Object, opt Opts) (Outcome, error) {
 	if _, err := ops.Get(ctx, ws, obj.Name); err == nil {
 		return Outcome{}, fmt.Errorf("%w: %s %q exists; change it with edit or apply", domain.ErrConflict, k.Name, obj.Name)
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return Outcome{}, err
 	}
-	return m.write(ctx, ws, ops, *k, obj, nil, opt)
+	if _, ok := obj.Spec["template"]; ok && !opt.DryRun {
+		// Checked whole first: what is refused leaves no secret behind.
+		dry := opt
+		dry.DryRun = true
+		if _, err := m.make(ctx, ws, ops, k, obj, dry); err != nil {
+			return Outcome{}, err
+		}
+	}
+	ctx, err := m.fill(ctx, ws, &obj, nil, opt)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if k.Name == "container" {
+		m.portOfImage(ctx, ws, &obj)
+	}
+	if err := checkObject(k, &obj); err != nil {
+		return Outcome{}, err
+	}
+	out, err := m.write(ctx, ws, ops, k, obj, nil, opt)
+	if err == nil {
+		out.Message += filledIn(obj)
+		if p, ok := desk.PlanFrom(ctx); ok && opt.DryRun {
+			p.Add(obj)
+		}
+	}
+	return out, err
 }
 
 // Edit changes some fields of an object: change holds them (spec fields,
@@ -185,6 +212,9 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s cannot be changed; delete it and create another", k.Name))
 	}
 	next := merged(cur, change)
+	if ctx, err = m.fill(ctx, ws, &next, &cur, opt); err != nil {
+		return Outcome{}, err
+	}
 	if err := checkObject(*k, &next); err != nil {
 		return Outcome{}, err
 	}
@@ -239,7 +269,12 @@ func merged(cur, change resource.Object) resource.Object {
 // domains last); the first error stops.
 func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, opt Opts) ([]Outcome, error) {
 	sorted := append([]resource.Object{}, objs...)
-	sort.SliceStable(sorted, func(i, j int) bool { return applyOrder(sorted[i].Kind) < applyOrder(sorted[j].Kind) })
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if a, b := applyOrder(sorted[i].Kind), applyOrder(sorted[j].Kind); a != b {
+			return a < b
+		}
+		return sorted[i].Spec["with"] == nil && sorted[j].Spec["with"] != nil // after what it uses
+	})
 	var out []Outcome
 	var p desk.Plan
 	if opt.DryRun {
@@ -250,7 +285,7 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 		if err != nil {
 			return out, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
 		}
-		if p != nil {
+		if _, made := p[strings.ToLower(o.Kind)+"/"+o.Name]; p != nil && !made {
 			p.Add(o)
 		}
 		out = append(out, res)
@@ -273,6 +308,9 @@ func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, 
 	}
 	cur = m.withMeta(ctx, ws, *k, cur)
 	next := merged(cur, obj)
+	if ctx, err = m.fill(ctx, ws, &next, &cur, opt); err != nil {
+		return Outcome{}, err
+	}
 	if err := checkObject(*k, &next); err != nil {
 		return Outcome{}, err
 	}
@@ -530,6 +568,8 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 		return nil, err
 	}
 	switch action {
+	case "templates":
+		return m.TemplateList(), nil
 	case "attach":
 		wf, err := m.findWorkflow(ctx, ws, desk.ArgString(args, "workflow"))
 		if err != nil {

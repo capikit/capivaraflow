@@ -606,7 +606,7 @@
 			open={true}
 			outcomes={ed.infraPlan}
 			busy={ed.publishing}
-			onconfirm={() => ed.publishNow()}
+			onconfirm={(turnOff) => ed.publishNow(turnOff)}
 			onclose={() => (ed.infraPlan = null)}
 		/>
 	{/if}

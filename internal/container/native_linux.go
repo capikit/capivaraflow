@@ -1020,3 +1020,8 @@ func lastUsed(img oci.Image) *time.Time {
 
 // TagImage gives an image another name for a workspace (scope).
 func (n *Native) TagImage(src, dst, scope string) error { return n.images.Tag(src, dst, scope) }
+
+// ImagePorts are the TCP ports an image declares.
+func (n *Native) ImagePorts(ctx context.Context, image string, auth Auth) ([]int, error) {
+	return n.images.Ports(ctx, image, auth)
+}

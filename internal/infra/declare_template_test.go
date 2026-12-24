@@ -12,29 +12,26 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// An intent step declares everything it needs: publishing makes the
-// resources in the right order, all managed by the step; publishing again
-// changes nothing; the generated password stays what it was; one piece
-// cannot be detached while the step stays; removing the step removes what
-// runs and keeps the data.
-func TestWorkflowDeclaresIntents(t *testing.T) {
-	m := managedManager(t)
-	ctx := AllowSecrets(context.Background())
-	ws := "ws"
+// A step with a template declares everything a database needs: publishing
+// makes it, its volume and its password; publishing again changes nothing;
+// without the step it all stays.
+func TestWorkflowDeclaresATemplate(t *testing.T) {
+	m := withTemplates(t)
+	ctx, ws := context.Background(), "ws"
+	yaml := func(kind, name, text string) domain.Node {
+		return domain.Node{ID: name, Type: "infra." + kind, Name: name, Params: map[string]any{NodeParam: text}}
+	}
 	wf := newWorkflow(t, m, ws, "Shop",
-		domain.Node{ID: "db", Type: "run.database", Name: "Database", Params: map[string]any{"name": "shop-db"}},
-		domain.Node{ID: "api", Type: "run.api", Name: "API", Params: map[string]any{"name": "shop", "image": "local/shop", "domain": "shop.localhost",
-			"env": []any{map[string]any{"name": "DB_HOST", "value": "shop-db"}}}},
-		domain.Node{ID: "t", Type: "run.task", Name: "Nightly", Params: map[string]any{"name": "nightly", "image": "alpine:3", "schedule": "0 3 * * *"}},
-		domain.Node{ID: "off", Type: "run.site", Name: "Off", Disabled: true, Params: map[string]any{}},
+		yaml("container", "Database", "name: shop-db\ntemplate: postgres\ndiskMb: 1024"),
+		yaml("container", "API", "name: shop\nimage: local/shop\nport: 8080\nenv: {DB_HOST: shop-db}"),
+		yaml("domain", "Address", "name: shop.localhost\nto: container/shop"),
+		yaml("job", "Nightly", "name: nightly\nimage: alpine:3\nschedule: \"0 3 * * *\""),
 	)
 	decl, err := Declarations(wf.Graph)
-	if err != nil || len(decl) != 6 {
+	if err != nil || len(decl) != 4 {
 		t.Fatalf("declarations: %+v %v", decl, err)
 	}
 	ref := WorkflowRef{ID: wf.ID, Name: wf.Name}
-	// The plan sees the whole set, the secret the container reads included,
-	// and makes nothing.
 	plan, err := m.Declare(ctx, ws, ref, decl, Opts{DryRun: true})
 	if err != nil || !strings.Contains(actions(plan), "container/shop-db=created") {
 		t.Fatalf("plan: %s %v", actions(plan), err)
@@ -46,7 +43,7 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("declare: %s %v", actions(out), err)
 	}
-	for _, r := range []string{"volume/shop-db-data", "secret/shop-db", "container/shop-db", "container/shop", "domain/shop.localhost", "job/nightly"} {
+	for _, r := range []string{"container/shop-db", "container/shop", "domain/shop.localhost", "job/nightly"} {
 		if !strings.Contains(actions(out), r+"=created") {
 			t.Fatalf("%s was not created: %s", r, actions(out))
 		}
@@ -60,11 +57,6 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 	if err != nil || len(password) != 32 {
 		t.Fatalf("the generated password: %d characters, %v", len(password), err)
 	}
-	sec, _ := m.Get(ctx, ws, "secret", "shop-db")
-	if g, _ := sec.Spec["generate"].([]any); len(g) != 1 || g[0] != "password" {
-		t.Fatalf("the secret's spec: %v", sec.Spec)
-	}
-
 	again, err := m.Declare(ctx, ws, ref, decl, Opts{})
 	if err != nil || strings.Contains(actions(again), "=updated") || strings.Contains(actions(again), "=created") {
 		t.Fatalf("publishing again: %s %v", actions(again), err)
@@ -73,38 +65,27 @@ func TestWorkflowDeclaresIntents(t *testing.T) {
 		t.Fatal("publishing again changed the password")
 	}
 
-	if _, err := m.Detach(ctx, ws, "domain", "shop.localhost", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `step "API" (Run an API)`) {
-		t.Fatalf("detaching a piece of an intent: %v", err)
-	}
-
-	// Two steps cannot make the same resource; a setting that is wrong names its step.
 	g := wf.Graph.Clone()
-	g.Nodes = append(g.Nodes, domain.Node{ID: "dup", Type: "infra.domain", Name: "Other way", Params: map[string]any{NodeParam: "name: shop.localhost\nto: shop"}})
+	g.Nodes = append(g.Nodes, yaml("domain", "Other way", "name: shop.localhost\nto: shop"))
 	if _, err := Declarations(g); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "both declare domain/shop.localhost") {
 		t.Fatalf("two steps for one domain: %v", err)
 	}
-	g.Nodes = append(g.Nodes[:len(g.Nodes)-1], domain.Node{ID: "dup2", Type: "run.api", Name: "Twin", Params: map[string]any{"name": "shop", "image": "x"}})
-	if _, err := Declarations(g); err == nil || !strings.Contains(err.Error(), "both declare container/shop") {
-		t.Fatalf("two intents with one name: %v", err)
-	}
-	g.Nodes[len(g.Nodes)-1] = domain.Node{ID: "bad", Type: "run.api", Name: "Broken", Params: map[string]any{"name": "x"}}
-	if _, err := Declarations(g); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), `step "Broken": image is required`) {
-		t.Fatalf("a missing setting: %v", err)
-	}
 
-	// The database's step leaves: what runs goes, the data stays.
 	g = wf.Graph.Clone()
 	g.Nodes = g.Nodes[1:]
 	decl, _ = Declarations(g)
 	gone, err := m.Declare(ctx, ws, ref, decl, Opts{})
-	if err != nil || !strings.Contains(actions(gone), "container/shop-db=deleted") {
+	if err != nil || !strings.Contains(actions(gone), "container/shop-db=released") {
 		t.Fatalf("without the database step: %s %v", actions(gone), err)
 	}
-	if _, err := m.Get(ctx, ws, "volume", "shop-db-data"); err != nil {
-		t.Fatalf("the volume went with the step: %v", err)
+	if c, err := m.Get(ctx, ws, "container", "shop-db"); err != nil || c.Meta.ReleasedFrom == "" {
+		t.Fatalf("the container went with the step: %+v %v", c.Meta, err)
 	}
-	if _, err := m.Get(ctx, ws, "secret", "shop-db"); err != nil {
-		t.Fatalf("the secret went with the step: %v", err)
+	for _, r := range []string{"volume/shop-db-postgresql", "secret/shop-db"} {
+		kind, name, _ := strings.Cut(r, "/")
+		if _, err := m.Get(ctx, ws, kind, name); err != nil {
+			t.Fatalf("%s went with the step: %v", r, err)
+		}
 	}
 }
 

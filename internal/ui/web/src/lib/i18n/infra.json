@@ -862,5 +862,41 @@
   "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
     "quem pode entrar de fora, para vários domínios e portas publicadas de uma vez: pelo endereço do visitante e por onde a conexão chega. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
     "quién puede entrar desde fuera, para varios dominios y puertos publicados a la vez: por la dirección del visitante y por dónde llega la conexión. Nunca cubre las páginas del propio capivaraflow ni su puerto de gestión"
+  ],
+  "the ready structures a container can be made from": [
+    "os modelos prontos com que um container pode ser criado",
+    "las estructuras listas con las que se puede crear un contenedor"
+  ],
+  "Disk (MB)": [
+    "Disco (MB)",
+    "Disco (MB)"
+  ],
+  "how much each volume of its own may hold, in MB (0: no limit)": [
+    "quanto cabe em cada volume próprio dele, em MB (0: sem limite)",
+    "cuánto cabe en cada volumen propio, en MB (0: sin límite)"
+  ],
+  "How to open it": [
+    "Como abrir",
+    "Cómo abrirlo"
+  ],
+  "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it": [
+    "como abrir o que ele roda, para que passos de fluxos e outros containers o usem pelo nome: {type: postgres, user, database, secret, key}; os modelos escrevem isto",
+    "cómo abrir lo que ejecuta, para que los pasos de flujos y otros contenedores lo usen por su nombre: {type: postgres, user, database, secret, key}; las plantillas lo escriben"
+  ],
+  "Template": [
+    "Modelo",
+    "Plantilla"
+  ],
+  "a ready structure that fills in what is left out: postgres, mariadb, wordpress… (capi container templates lists them); what it writes is then the container's own": [
+    "uma estrutura pronta que preenche o que ficou em branco: postgres, mariadb, wordpress… (capi container templates lista todas); o que ela escreve passa a ser do container",
+    "una estructura lista que rellena lo que falta: postgres, mariadb, wordpress… (capi container templates las lista); lo que escribe pasa a ser del contenedor"
+  ],
+  "Uses": [
+    "Usa",
+    "Usa"
+  ],
+  "what the template asks for: database=db, the container that is its database": [
+    "o que o modelo pede: database=db, o container que é o banco dele",
+    "lo que pide la plantilla: database=db, el contenedor que es su base de datos"
   ]
 }

@@ -94,5 +94,8 @@ func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (App
 	if res.Published != nil {
 		out.Message += fmt.Sprintf(", published as version %d", res.Published.Number)
 	}
+	for _, o := range res.Released {
+		out.Message += "\n" + o.Message
+	}
 	return out, nil
 }

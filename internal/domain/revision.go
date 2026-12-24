@@ -181,6 +181,7 @@ func (s Service) FromRevision(old Service) Service {
 	out := old
 	out.ID, out.WorkspaceID, out.ProjectID, out.WorkflowID, out.Name = s.ID, s.WorkspaceID, s.ProjectID, s.WorkflowID, s.Name
 	out.Replicas, out.Stopped, out.RolloutPolicy = s.Replicas, s.Stopped, s.RolloutPolicy
+	out.Template, out.With, out.Login = s.Template, s.With, s.Login
 	out.SleepAfterMin, out.Publish = s.SleepAfterMin, s.Publish // like replicas: not part of a revision
 	out.CreatedBy, out.CreatedAt, out.UpdatedAt, out.Revision = s.CreatedBy, s.CreatedAt, s.UpdatedAt, s.Revision
 	return out

@@ -32,6 +32,22 @@ func (d *Desk) VolumeNames(ctx context.Context, ws string) map[string]string {
 	return out
 }
 
+// VolumeSizes maps the workspace's volumes to the most each may hold, in MB
+// (0: no limit).
+func (d *Desk) VolumeSizes(ctx context.Context, ws string) map[string]int64 {
+	out := map[string]int64{}
+	list, err := d.records.Rows(ctx, ws, "volume")
+	if err != nil {
+		return out
+	}
+	for _, v := range list {
+		var spec resource.VolumeSpec
+		_ = json.Unmarshal(v.Spec, &spec)
+		out[v.Name] = spec.SizeMB
+	}
+	return out
+}
+
 // VolumeRef is the engine's name for a volume; domain.ErrNotFound when the
 // workspace has none of that name.
 func (d *Desk) VolumeRef(ctx context.Context, ws, name string) (string, error) {

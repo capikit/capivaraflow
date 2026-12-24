@@ -25,12 +25,12 @@ func (m *Desk) SaveService(ctx context.Context, svc domain.Service) (domain.Serv
 		if !domain.IsRollback(ctx) { // a rollback brings back the revision's restart as it was
 			keepRestart(&svc, cur)
 		}
-		before = cur.Secrets()
+		before = readBy(cur)
 	}
 	if err := svc.Normalize(); err != nil {
 		return svc, false, err
 	}
-	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
+	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, readBy(svc), runconfig.Of(svc)); err != nil {
 		return svc, false, err
 	}
 	if err := m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry); err != nil {

@@ -444,3 +444,8 @@ func HelpersOf(hs []domain.Helper) []Helper {
 	}
 	return out
 }
+
+// PortReader is an engine that tells the TCP ports an image declares.
+type PortReader interface {
+	ImagePorts(ctx context.Context, image string, auth Auth) ([]int, error)
+}
