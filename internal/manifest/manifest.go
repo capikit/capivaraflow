@@ -40,6 +40,8 @@ type Workflow struct {
 	Settings *Settings `yaml:"settings,omitempty"`
 	Steps    []Step    `yaml:"steps"`
 	Notes    []Note    `yaml:"notes,omitempty"`
+
+	text []string // the file, for the line of a setting
 }
 
 // Settings are a workflow's options.
@@ -205,7 +207,6 @@ func (p Problem) String() string {
 	return b.String()
 }
 
-// Errors returns the problems that are not warnings.
 // Strict turns every warning into an error: with apply --strict a file
 // with an unknown setting is refused instead of saved with a warning.
 func Strict(probs []Problem) []Problem {
@@ -215,6 +216,7 @@ func Strict(probs []Problem) []Problem {
 	return probs
 }
 
+// Errors returns the problems that are not warnings.
 func Errors(ps []Problem) []Problem {
 	var out []Problem
 	for _, p := range ps {
@@ -223,6 +225,28 @@ func Errors(ps []Problem) []Problem {
 		}
 	}
 	return out
+}
+
+// LineOf is the line where a step writes a setting, or where the step
+// starts when the setting is not found; 0 for a step the file does not have.
+func (m *Workflow) LineOf(step, setting string) int {
+	for i, s := range m.Steps {
+		if s.Name != step {
+			continue
+		}
+		end := len(m.text)
+		if i+1 < len(m.Steps) {
+			end = m.Steps[i+1].line - 1
+		}
+		setting, _, _ = strings.Cut(setting, ".")
+		for n := s.line; setting != "" && n <= end; n++ {
+			if strings.HasPrefix(strings.TrimLeft(m.text[n-1], " -"), setting+":") {
+				return n
+			}
+		}
+		return s.line
+	}
+	return 0
 }
 
 // Parse reads a manifest. Unknown fields are errors, so typos do not pass.
@@ -242,6 +266,7 @@ func Parse(data []byte) (*Workflow, []Problem) {
 	}
 	// Remember the line of each step and note, for later messages.
 	doc := root.Content[0]
+	m.text = strings.Split(string(data), "\n")
 	for i := 0; i+1 < len(doc.Content); i += 2 {
 		switch doc.Content[i].Value {
 		case "steps":

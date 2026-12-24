@@ -216,7 +216,7 @@ func (m *Manager) whyDomain(ctx context.Context, ws string, o resource.Object, w
 		w.Summary = o.Status.Summary
 	}
 	if len(spec.To) == 0 {
-		w.stop("domain", stopFailed, say("domain.nowhere", "name", o.Name))
+		w.stop("domain", stopOff, say("domain.nowhere", "name", o.Name))
 		w.Cause = said("cause.nowhere")
 		w.Solve = &Solve{Said: say("solve.to"), Command: "capi domain edit " + o.Name + " --to CONTAINER", Kind: "domain", Name: o.Name}
 		return
@@ -589,14 +589,10 @@ func hostIn(v string) string {
 
 // leading names the domains that lead to a container about to be deleted,
 // for the warning: they stay, and lead to something gone.
-func (m *Manager) leading(ctx context.Context, ws, name string) string {
+func (m *Manager) leading(ctx context.Context, ws, name string) []string {
 	domains, err := m.gateway().LeadingTo(ctx, ws, "container", name)
-	if err != nil || len(domains) == 0 {
-		return ""
+	if err != nil {
+		return nil
 	}
-	verb := "leads"
-	if len(domains) > 1 {
-		verb = "lead"
-	}
-	return fmt.Sprintf("; %s %s to it, and will answer nothing until told where to lead", strings.Join(domains, ", "), verb)
+	return domains
 }

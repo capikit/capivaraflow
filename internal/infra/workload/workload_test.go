@@ -158,6 +158,7 @@ func TestWorkloadStatusReasons(t *testing.T) {
 		"zero replicas":  {dep, domain.ServiceStatus{Desired: 0}, resource.StateStopped, "", "0 copies", ""},
 		"copy ended":     {domain.Service{Stopped: true, Restart: "never"}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "exited", ExitCode: 3}}}, resource.StateStopped, "", "ended (exit 3)", ""},
 		"copy stopped":   {domain.Service{Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "running"}}}, resource.StateStopped, "", "stopped", ""},
+		"nothing runs":   {dep, domain.ServiceStatus{Desired: 1, LastError: "copies keep stopping (last exit code 2)", Rollout: &domain.RolloutStatus{State: "failed", Reason: "version 1: crashed"}}, resource.StateFailed, "CrashLoop", "0/1 ready", "copies keep stopping (last exit code 2)"},
 		"rollout failed": {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Rollout: &domain.RolloutStatus{State: "failed", Reason: "deadline"}}, resource.StateFailed, "RolloutFailed", "2/2 ready", "deadline"},
 		"rolled back": {dep, domain.ServiceStatus{Desired: 1, Rollout: &domain.RolloutStatus{State: "rolled-back", Reason: "crash", RestoredFrom: 4}},
 			resource.StateFailed, "RolledBack", "0/1 ready", "the update failed (crash) and went back to version 4"},

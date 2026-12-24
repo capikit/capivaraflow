@@ -13,6 +13,7 @@
 		ArrowDownToLine,
 		ArrowUpFromLine,
 		ScrollText,
+		SlidersHorizontal,
 		ChevronDown,
 		Copy
 	} from '@lucide/svelte';
@@ -40,6 +41,7 @@
 	import { splitAdvanced } from './advanced.js';
 	import DataView from './DataView.svelte';
 	import CredentialForm from './CredentialForm.svelte';
+	import StepResourceDialog from '#lib/infra/StepResourceDialog.svelte';
 
 	// A docked inspector: configuration on top, the data flowing through the
 	// node underneath, so input fields can be dragged straight into parameters.
@@ -66,6 +68,9 @@
 	let creds = $state<Credential[]>([]);
 	let opens = $state<{ name: string; type: string }[]>([]);
 	let newCred = $state(false);
+	// A step that declares infrastructure is filled in with its form.
+	const declares = $derived(n?.type.startsWith('infra.') && n.type !== 'infra.action' ? n.type.slice('infra.'.length) : '');
+	let formOpen = $state(false);
 	// Closed at each step, so the panel starts with what matters.
 	let advancedOpen = $state(false);
 	let timer: ReturnType<typeof setTimeout> | null = null;
@@ -258,6 +263,12 @@
 						{hookLive ? t('hook.address.live') : t('hook.address.off')}
 					</Field.Description>
 				</Field.Field>
+			{/if}
+			{#if declares && editable}
+				<div class="flex flex-col gap-2">
+					<Button variant="outline" class="self-start" onclick={() => (formOpen = true)}><SlidersHorizontal />{t('infra.step.form')}</Button>
+					<Field.Description class="text-xs">{t('infra.step.form.help')}</Field.Description>
+				</div>
 			{/if}
 			{#each fields.main as p (p.name)}{@render field(p)}{/each}
 			{#if fields.advanced.length}
@@ -582,4 +593,16 @@
 			</Resizable.PaneGroup>
 		{/if}
 	</aside>
+{/if}
+
+{#if declares && formOpen}
+	<StepResourceDialog
+		bind:open={formOpen}
+		kind={declares}
+		text={String(params.resource ?? specOf('resource')?.default ?? '')}
+		onsave={(yaml) => {
+			setParam('resource', yaml);
+			flush();
+		}}
+	/>
 {/if}

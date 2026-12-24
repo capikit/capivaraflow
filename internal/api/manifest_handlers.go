@@ -204,6 +204,11 @@ func (s *Server) applyManifest(r *http.Request, data []byte, publish, dryRun, st
 		old = &existing.Graph
 	}
 	g, probs := manifest.Build(m, cat, old)
+	if len(manifest.Errors(probs)) == 0 {
+		for _, d := range infra.Doubts(g) {
+			probs = append(probs, manifest.Problem{Line: m.LineOf(d.Step, d.Field), Step: d.Step, Message: d.Message, Warning: true})
+		}
+	}
 	if strict {
 		probs = manifest.Strict(probs)
 	}

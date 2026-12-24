@@ -12,10 +12,12 @@ import {
 	siGitea,
 	siGithub,
 	siGitlab,
+	siMariadb,
 	siMongodb,
 	siMysql,
 	siPostgresql,
-	siRedis
+	siRedis,
+	siWordpress
 } from 'simple-icons';
 import type { NodeType } from './types';
 
@@ -37,10 +39,12 @@ const brands: Record<string, Brand> = {
 	gitea: siGitea,
 	github: siGithub,
 	gitlab: siGitlab,
+	mariadb: siMariadb,
 	mongodb: siMongodb,
 	mysql: siMysql,
 	postgresql: siPostgresql,
 	redis: siRedis,
+	wordpress: siWordpress,
 };
 
 /** The slug of a step's logo: the one its setting picks (brandBy), else the type's. */

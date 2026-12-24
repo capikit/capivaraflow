@@ -81,11 +81,10 @@ export const actionIcon = (name: string): Component => icons[name] ?? Zap;
 
 // The most used actions of each kind, shown as buttons in a list's row.
 const quick: Record<string, string[]> = {
-	pod: ['logs', 'shell'],
-	deployment: ['logs', 'shell'],
+	container: ['logs', 'shell'],
 	job: ['run', 'logs'],
 	build: ['run', 'logs'],
-	route: ['check'],
+	domain: ['check'],
 	volume: ['files']
 };
 export const quickActions = (kind: string): string[] => quick[kind] ?? [];
@@ -106,25 +105,22 @@ export function phase(r: Resource): Phase {
 const needsRunning = new Set(['shell', 'exec', 'restart', 'pause', 'signal', 'request']);
 
 /** Shown as tabs of the resource's own page, so not in its menu. */
-export const onThePage = new Set(['events', 'revisions']);
+export const onThePage = new Set(['events', 'revisions', 'why', 'visits']);
 
 /** fits says whether an action makes sense for the resource now. */
 export function fits(kind: string, a: Pick<KindAction, 'name'>, r: Resource): boolean {
 	const p = phase(r);
-	const workload = kind === 'pod' || kind === 'deployment';
-	// A deployment's pod is started, stopped, restarted and rolled back
-	// through its deployment.
-	if (r.meta?.owner && ['start', 'stop', 'restart', 'rollback', 'attach', 'detach'].includes(a.name)) return false;
-	if (workload) {
-		// Start is for what was stopped; a deployment with 0 replicas is
-		// changed with Edit.
+	// A container's own service is given to a workflow with its container.
+	if (r.meta?.owner && ['attach', 'detach'].includes(a.name)) return false;
+	if (kind === 'container') {
+		// Start is for what was stopped; 0 copies is changed with Edit.
 		if (a.name === 'start') return p === 'stopped' && r.stopped === true;
 		if (a.name === 'stop') return p !== 'stopped';
 		if (a.name === 'resume') return p === 'paused';
 		if (a.name === 'pause') return p !== 'paused' && p !== 'stopped';
-		// A pod that ended by itself (not stopped) is run again with restart,
-		// as the server does; 0 replicas is changed with Edit.
-		if (a.name === 'restart') return r.stopped !== true && p !== 'paused' && !(kind === 'deployment' && r.replicas === 0);
+		// One that ended by itself (not stopped) is run again with restart,
+		// as the server does.
+		if (a.name === 'restart') return r.stopped !== true && p !== 'paused' && r.copies !== 0;
 		if (needsRunning.has(a.name)) return p === 'running' || p === 'busy';
 	}
 	// A job or a build is stopped while one of its runs goes on.

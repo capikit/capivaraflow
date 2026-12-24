@@ -14,9 +14,9 @@
 	import { kindPath } from '#lib/infra/kinds.js';
 	import { bytes, duration, logArgs, statusTone, type Access, type Usage } from '#lib/infra/traffic.js';
 
-	// A route's access log: how it was used in the last day, and each request
+	// A domain's access log: how it was used in the last day, and each request
 	// that came in through it, newest first, filtered by time, answer and path.
-	let { route, active }: { route: string; active: boolean } = $props();
+	let { domain, active }: { domain: string; active: boolean } = $props();
 
 	let list = $state<Access[] | null>(null);
 	let usage = $state<Usage | null>(null);
@@ -41,11 +41,11 @@
 		if (!active) return;
 		try {
 			const [logs, use] = await Promise.all([
-				post<Access[]>(kindPath('route', route) + '/actions/logs', logArgs(filter)),
-				post<Usage[]>(kindPath('route') + '/actions/usage', {})
+				post<Access[]>(kindPath('domain', domain) + '/actions/logs', logArgs(filter)),
+				post<Usage[]>(kindPath('domain') + '/actions/usage', {})
 			]);
 			list = logs ?? [];
-			usage = (use ?? []).find((u) => u.route === route) ?? null;
+			usage = (use ?? []).find((u) => u.route === domain) ?? null;
 		} catch (e) {
 			fail(e);
 		}

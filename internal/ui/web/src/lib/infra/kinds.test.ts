@@ -16,23 +16,23 @@ describe('kinds', () => {
 		expect(tone(undefined)).toBe('off');
 	});
 	it('edits a resource as its file', () => {
-		const r = { kind: 'deployment', name: 'api', image: 'a:1', replicas: 2, status: { state: 'ready' }, meta: {} };
+		const r = { kind: 'container', name: 'api', image: 'a:1', copies: 2, status: { state: 'ready' }, meta: {} };
 		const y = toYAML(r);
-		expect(y).toContain('replicas: 2');
+		expect(y).toContain('copies: 2');
 		expect(y).not.toContain('status');
-		expect(toYAML(r, { fields: [{ name: 'image' }, { name: 'replicas' }] })).toBe('kind: deployment\nname: api\nimage: a:1\nreplicas: 2\n');
-		expect(parseOne(y)).toEqual({ kind: 'deployment', name: 'api', image: 'a:1', replicas: 2 });
+		expect(toYAML(r, { fields: [{ name: 'image' }, { name: 'copies' }] })).toBe('kind: container\nname: api\nimage: a:1\ncopies: 2\n');
+		expect(parseOne(y)).toEqual({ kind: 'container', name: 'api', image: 'a:1', copies: 2 });
 		expect(() => parseOne('- a\n- b')).toThrow();
 		expect(() => parseOne('')).toThrow();
 	});
 	it('removes what the file no longer has', () => {
-		const before = { kind: 'deployment', name: 'api', project: 'Web', labels: { a: 'b' }, image: 'a:1', ports: [80] };
-		const p = patchOf(before, { kind: 'deployment', name: 'api', image: 'a:2', status: {} });
-		expect(p).toEqual({ kind: 'deployment', name: 'api', image: 'a:2', ports: null, labels: { a: '' }, project: 'none' });
+		const before = { kind: 'container', name: 'api', project: 'Web', labels: { a: 'b' }, image: 'a:1', ports: [80] };
+		const p = patchOf(before, { kind: 'container', name: 'api', image: 'a:2', status: {} });
+		expect(p).toEqual({ kind: 'container', name: 'api', image: 'a:2', ports: null, labels: { a: '' }, project: 'none' });
 		expect(patchOf(before, { ...before, labels: { c: 'd' } }).labels).toEqual({ c: 'd', a: '' });
 	});
 	it('starts new files', () => {
-		expect(template({ name: 'deployment', fields: [] })).toContain('replicas: 2');
+		expect(template({ name: 'container', fields: [] })).toContain('port: 80');
 		expect(template({ name: 'thing', fields: [{ name: 'size', required: true }, { name: 'x' }] })).toBe('kind: thing\nname: \nsize: \n');
 	});
 	it('shows values and reads action forms', () => {

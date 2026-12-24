@@ -4,7 +4,7 @@
 	import InfraPage from '#lib/infra/InfraPage.svelte';
 	import { OVERVIEW } from '#lib/infra/sections.js';
 
-	// One list of the Infrastructure page: /infra/deployment, /infra/route…
+	// One list of the Infrastructure page: /infra/container, /infra/domain…
 	// (the overview has /infra itself).
 	const tab = $derived(page.params.kind ?? '');
 	$effect(() => {

@@ -3,6 +3,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import StateDot from './StateDot.svelte';
+	import { statusLine } from './said.js';
 	import { grouped, iconOf } from './sections.js';
 	import { kindPath, type Kind, type Summary, type Tally } from './kinds.js';
 
@@ -14,7 +15,7 @@
 	let { kinds, summary }: { kinds: Kind[]; summary: Summary | null } = $props();
 
 	const groups = $derived(grouped(kinds.map((k) => k.name)));
-	const label = (k: string) => (k === 'containers' ? t('Containers') : t(`kind.${k}.plural`));
+	const label = (k: string) => (k === 'containers' ? t('infra.running') : t(`kind.${k}.plural`));
 	const help = (k: string) => (k === 'containers' ? t('infra.containers.help') : t(`kind.${k}.help`));
 
 	function tally(k: string): Tally | null {
@@ -27,7 +28,7 @@
 	const tones = ['ok', 'busy', 'bad', 'off'] as const;
 	// What runs shows every state; what only exists (a volume, a secret)
 	// shows only what is wrong with it.
-	const running = new Set(['deployment', 'pod', 'job', 'service', 'route', 'containers']);
+	const running = new Set(['container', 'domain', 'job', 'service', 'containers']);
 	const shown = (k: string) => (running.has(k) ? tones : (['busy', 'bad'] as const));
 </script>
 
@@ -45,8 +46,8 @@
 						class="flex flex-wrap items-baseline gap-x-2 rounded-md px-2 py-1 text-sm hover:bg-muted/60"
 					>
 						<span class="font-medium">{r.name}</span>
-						<span class="text-xs text-muted-foreground">{t(`kind.${r.kind}.plural`)}</span>
-						{#if r.message || r.reason}<span class="min-w-0 truncate text-xs text-muted-foreground">{r.message || r.reason}</span>{/if}
+						<span class="text-xs text-muted-foreground">{t(`kind.${r.kind}`)}</span>
+						<span class="min-w-0 truncate text-xs text-muted-foreground">{statusLine({ state: 'failed', reason: r.reason, message: r.message })}</span>
 					</a>
 				</li>
 			{/each}

@@ -427,9 +427,9 @@
     "iniciar uma execução agora",
     "iniciar una ejecución ahora"
   ],
-  "start it again (sets stopped: false)": [
-    "iniciar de novo (define stopped: false)",
-    "iniciarlo de nuevo (define stopped: false)"
+  "turn it on again, as it was": [
+    "ligar de novo, como estava",
+    "encenderlo de nuevo, como estaba"
   ],
   "stop a run": [
     "parar uma execução",
@@ -439,9 +439,9 @@
     "parar uma execução depois desse tempo (3600)",
     "detener una ejecución después de este tiempo (3600)"
   ],
-  "stop it (sets stopped: true)": [
-    "parar (define stopped: true)",
-    "detenerlo (define stopped: true)"
+  "turn it off: it uses no memory or processor and nobody reaches it; its volumes stay, and start turns it on again": [
+    "desligar: não usa memória nem processador e ninguém chega a ele; os volumes ficam, e Ligar traz de volta",
+    "apagarlo: no usa memoria ni procesador y nadie llega a él; sus volúmenes se quedan, y Encender lo trae de vuelta"
   ],
   "Stop signal": [
     "Sinal de parada",
@@ -828,7 +828,7 @@
     "Puerto publicado"
   ],
   "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none": [
-    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 5432, ou 15432:5432 (servidor:container); vazio: nenhuma",
+    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 5432, ou 15432:5432 (servidor:contêiner); vazio: nenhuma",
     "un puerto del servidor que lleva hasta él, para programas de fuera que no son un navegador: 5432, o 15432:5432 (servidor:contenedor); vacío: ninguno"
   ],
   "requests, errors, bytes and time of each domain": [
@@ -836,7 +836,7 @@
     "solicitudes, errores, bytes y tiempo de cada dominio"
   ],
   "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later": [
-    "o container ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
+    "o contêiner ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
     "el contenedor o app al que lleva, por nombre (site), o uno para cada ruta ({/: site, /api: api}); vacío: guardado para después"
   ],
   "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
@@ -844,11 +844,11 @@
     "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
   ],
   "Containers": [
-    "Containers",
+    "Contêineres",
     "Contenedores"
   ],
   "the containers whose published ports it covers": [
-    "os containers cujas portas publicadas ele cobre",
+    "os contêineres cujas portas publicadas ele cobre",
     "los contenedores cuyos puertos publicados cubre"
   ],
   "Domains": [
@@ -856,7 +856,7 @@
     "Dominios"
   ],
   "the domains it covers (shop.example.com, or shop.example.com/admin for one path); with no domains and no containers it covers everything": [
-    "os domínios que ele cobre (loja.exemplo.com, ou loja.exemplo.com/admin para um caminho); sem domínios nem containers, cobre tudo",
+    "os domínios que ele cobre (loja.exemplo.com, ou loja.exemplo.com/admin para um caminho); sem domínios nem contêineres, cobre tudo",
     "los dominios que cubre (tienda.ejemplo.com, o tienda.ejemplo.com/admin para una ruta); sin dominios ni contenedores, lo cubre todo"
   ],
   "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
@@ -864,7 +864,7 @@
     "quién puede entrar desde fuera, para varios dominios y puertos publicados a la vez: por la dirección del visitante y por dónde llega la conexión. Nunca cubre las páginas del propio capivaraflow ni su puerto de gestión"
   ],
   "the ready structures a container can be made from": [
-    "os modelos prontos com que um container pode ser criado",
+    "os modelos prontos com que um contêiner pode ser criado",
     "las estructuras listas con las que se puede crear un contenedor"
   ],
   "Disk (MB)": [
@@ -880,7 +880,7 @@
     "Cómo abrirlo"
   ],
   "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it": [
-    "como abrir o que ele roda, para que passos de fluxos e outros containers o usem pelo nome: {type: postgres, user, database, secret, key}; os modelos escrevem isto",
+    "como abrir o que ele roda, para que passos de fluxos e outros contêineres o usem pelo nome: {type: postgres, user, database, secret, key}; os modelos escrevem isto",
     "cómo abrir lo que ejecuta, para que los pasos de flujos y otros contenedores lo usen por su nombre: {type: postgres, user, database, secret, key}; las plantillas lo escriben"
   ],
   "Template": [
@@ -888,7 +888,7 @@
     "Plantilla"
   ],
   "a ready structure that fills in what is left out: postgres, mariadb, wordpress… (capi container templates lists them); what it writes is then the container's own": [
-    "uma estrutura pronta que preenche o que ficou em branco: postgres, mariadb, wordpress… (capi container templates lista todas); o que ela escreve passa a ser do container",
+    "uma estrutura pronta que preenche o que ficou em branco: postgres, mariadb, wordpress… (capi container templates lista todas); o que ela escreve passa a ser do contêiner",
     "una estructura lista que rellena lo que falta: postgres, mariadb, wordpress… (capi container templates las lista); lo que escribe pasa a ser del contenedor"
   ],
   "Uses": [
@@ -896,11 +896,35 @@
     "Usa"
   ],
   "what the template asks for: database=db, the container that is its database": [
-    "o que o modelo pede: database=db, o container que é o banco dele",
+    "o que o modelo pede: database=db, o contêiner que é o banco dele",
     "lo que pide la plantilla: database=db, el contenedor que es su base de datos"
   ],
   "whether it works: the path a visitor takes (domain, HTTPS, firewall, copies), and where it breaks the cause and what solves it": [
     "se funciona: o caminho que um visitante faz (domínio, HTTPS, firewall, cópias) e, onde ele quebra, a causa e o que resolve",
     "si funciona: el camino que hace un visitante (dominio, HTTPS, firewall, copias) y, donde se rompe, la causa y lo que lo resuelve"
+  ],
+  "a MySQL database, with its files kept and a password made for it": [
+    "um banco MySQL, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos MySQL, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "a PostgreSQL database, with its files kept and a password made for it": [
+    "um banco PostgreSQL, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos PostgreSQL, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "a MariaDB database, with its files kept and a password made for it": [
+    "um banco MariaDB, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos MariaDB, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "values kept in memory and on disk, for caches and queues; with a password made for it": [
+    "valores guardados na memória e no disco, para caches e filas; com uma senha criada para ele",
+    "valores guardados en memoria y en disco, para cachés y colas; con una contraseña creada para él"
+  ],
+  "a WordPress site, with its files kept; it asks for the container that is its database": [
+    "um site WordPress, com os arquivos guardados; ele pede o contêiner que é o banco dele",
+    "un sitio WordPress, con sus archivos guardados; pide el contenedor que es su base de datos"
+  ],
+  "the container that is its MariaDB or MySQL database": [
+    "o contêiner que é o banco MariaDB ou MySQL dele",
+    "el contenedor que es su base de datos MariaDB o MySQL"
   ]
 }

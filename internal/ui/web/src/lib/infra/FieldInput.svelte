@@ -18,8 +18,9 @@
 		field,
 		value,
 		id,
+		placeholder = '',
 		onchange
-	}: { field: KindField; value: unknown; id: string; onchange: (v: unknown) => void } = $props();
+	}: { field: KindField; value: unknown; id: string; /** What an empty text or number stands for. */ placeholder?: string; onchange: (v: unknown) => void } = $props();
 
 	const long = new Set(['dockerfile', 'recipe', 'content', 'body']);
 
@@ -33,7 +34,8 @@
 	$effect(() => {
 		if (value === seen) return;
 		seen = value;
-		if (field.type === 'strings') rows = Array.isArray(value) ? value.map(String) : [];
+		// One port is written with no list (port: 8080).
+		if (field.type === 'strings') rows = value === undefined || value === null ? [] : (Array.isArray(value) ? value : [value]).map(rowText);
 		if (field.type === 'map') pairs = mapRows(value);
 		if (field.type === 'object') objText = value === undefined ? '' : stringify(value, { lineWidth: 0 });
 	});
@@ -43,10 +45,25 @@
 		onchange(v);
 	}
 
+	// An item with more than a text ({volume, path, readOnly}) is one line of
+	// YAML in its row.
+	const rowText = (v: unknown) => (v !== null && typeof v === 'object' ? stringify(v, { lineWidth: 0, collectionStyle: 'flow' }).trim() : String(v));
+	function rowValue(r: string): unknown {
+		if (/^\d+$/.test(r) && (field.name === 'ports' || field.name === 'port')) return Number(r);
+		if (/^\{.*\}$/.test(r)) {
+			try {
+				return parse(r);
+			} catch {
+				/* kept as text */
+			}
+		}
+		return r;
+	}
+
 	function setRows(next: string[]) {
 		rows = next;
 		const clean = next.map((r) => r.trim()).filter(Boolean);
-		emit(clean.length ? clean.map((r) => (/^\d+$/.test(r) && field.name === 'ports' ? Number(r) : r)) : undefined);
+		emit(clean.length ? clean.map(rowValue) : undefined);
 	}
 
 	function setPairs(next: { key: string; value: string }[]) {
@@ -86,6 +103,7 @@
 		type="number"
 		step={field.type === 'int' ? 1 : 'any'}
 		class="max-w-48"
+		{placeholder}
 		value={value === undefined || value === null ? '' : String(value)}
 		oninput={(e) => {
 			const s = (e.currentTarget as HTMLInputElement).value;
@@ -148,5 +166,5 @@
 {:else if long.has(field.name)}
 	<Textarea {id} class="min-h-32 font-mono text-xs" value={value === undefined ? '' : String(value)} oninput={(e) => emit((e.currentTarget as HTMLTextAreaElement).value || undefined)} />
 {:else}
-	<Input {id} value={value === undefined ? '' : String(value)} oninput={(e) => emit((e.currentTarget as HTMLInputElement).value || undefined)} />
+	<Input {id} {placeholder} value={value === undefined ? '' : String(value)} oninput={(e) => emit((e.currentTarget as HTMLInputElement).value || undefined)} />
 {/if}

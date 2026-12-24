@@ -12,7 +12,7 @@
 
 	const groups = $derived(grouped(kinds));
 	const label = (k: string) =>
-		k === OVERVIEW ? t('infra.overview') : k === 'containers' ? t('Containers') : t(`kind.${k}.plural`);
+		k === OVERVIEW ? t('infra.overview') : k === 'containers' ? t('infra.running') : t(`kind.${k}.plural`);
 	const href = (k: string) => (k === OVERVIEW ? '/infra' : `/infra/${k}`);
 	const icon = (k: string) => (k === OVERVIEW ? LayoutDashboard : iconOf(k));
 	const CurrentIcon = $derived(icon(current));

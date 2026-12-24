@@ -14,7 +14,7 @@
 	import { act, remove } from './actions.js';
 	import { cpu, fill, memory } from './usage.js';
 
-	// Every container of this workspace: application copies, job runs,
+	// Every container of this workspace that runs now: copies, job runs,
 	// containers made by workflows and short code runs.
 	let {
 		containers,
@@ -30,7 +30,7 @@
 		onshell: (title: string, container: string) => void;
 	} = $props();
 
-	const roles: Record<string, string> = { service: 'Pod', job: 'Job', code: 'Code run' };
+	const roles: Record<string, string> = { service: 'kind.container', job: 'Job', code: 'Code run' };
 	const role = (c: ContainerInfo) => t(roles[c.labels?.['io.capivaraflow.role'] ?? ''] ?? 'Workflow');
 	const state = (c: ContainerInfo) =>
 		c.state === 'running'

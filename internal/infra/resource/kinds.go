@@ -259,8 +259,8 @@ var containerActions = []Action{
 		{Name: "copy", Type: "string", Help: "in this copy (default: the first ready one)"},
 	}},
 	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its copies with new ones"},
-	{Name: "stop", Mode: ModeCall, Write: true, Help: "stop it (sets stopped: true)"},
-	{Name: "start", Mode: ModeCall, Write: true, Help: "start it again (sets stopped: false)"},
+	{Name: "stop", Mode: ModeCall, Write: true, Help: "turn it off: it uses no memory or processor and nobody reaches it; its volumes stay, and start turns it on again"},
+	{Name: "start", Mode: ModeCall, Write: true, Help: "turn it on again, as it was"},
 	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its copies: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
 		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},

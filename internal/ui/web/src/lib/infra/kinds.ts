@@ -7,7 +7,7 @@ export interface KindField {
 	name: string;
 	label?: string;
 	section?: string;
-	type: string; // string, int, number, bool, strings, map, object
+	type: string; // string, int, number, bool, strings, map, target, object
 	help: string;
 	enum?: string[];
 	required?: boolean;
@@ -31,6 +31,7 @@ export interface Kind {
 	edit: boolean;
 	delete: boolean;
 	imageNames?: boolean;
+	domainNames?: boolean;
 	fields: KindField[];
 	actions?: KindAction[];
 }
@@ -70,6 +71,11 @@ export interface Change {
 	after?: unknown;
 }
 
+export interface Filled {
+	what: string; // image, port, volume, secret
+	value: string;
+}
+
 export interface Outcome {
 	kind: string;
 	name: string;
@@ -77,6 +83,10 @@ export interface Outcome {
 	dryRun?: boolean;
 	changes?: Change[];
 	message: string;
+	/** What the template of a new container wrote. */
+	filled?: Filled[];
+	/** The domains that lead to a container being deleted. */
+	domains?: string[];
 }
 
 const reserved = new Set(['kind', 'name', 'project', 'labels', 'status', 'meta']);
@@ -127,9 +137,8 @@ export function template(k: Kind): string {
 }
 
 const examples: Record<string, string> = {
-	pod: 'kind: pod\nname: \nimage: nginx:1.27-alpine\nports: [80]\n',
-	deployment: 'kind: deployment\nname: \nimage: nginx:1.27-alpine\nreplicas: 2\nports: [80]\n',
-	route: 'kind: route\nname: \nhost: app.example.com\nto: {service: , port: 80}\n',
+	container: 'kind: container\nname: \nimage: nginx:1.27-alpine\nport: 80\n',
+	domain: 'kind: domain\nname: \nto: \n',
 	job: 'kind: job\nname: \nimage: alpine:3\ncommand: [echo, hello]\n',
 	volume: 'kind: volume\nname: \n',
 	secret: 'kind: secret\nname: \ndata:\n  password: \n',
@@ -137,7 +146,7 @@ const examples: Record<string, string> = {
 	network: 'kind: network\nname: \n',
 	// no example address: one left in by mistake would be let in by a firewall
 	addresses: 'kind: addresses\nname: \ncidrs: []\n',
-	firewall: 'kind: firewall\nname: \nroutes: []\nallow: []\nmode: observe\n',
+	firewall: 'kind: firewall\nname: \ndomains: []\nallow: []\nmode: observe\n',
 	image: 'kind: image\nname: alpine:3\n',
 	build: 'kind: build\nname: \ndockerfile: |\n  FROM alpine:3\n'
 };
@@ -236,8 +245,8 @@ export const stateLabel: Record<string, string> = {
 	unknown: 'Unknown'
 };
 
-/** A deployment's pods and services are made by it, and a workflow's
- * resources by the workflow: they change through their owner. */
+/** The service of a container is made by it, and a workflow's resources by
+ * the workflow: they change through their owner. */
 export const ownedElsewhere = (r: Resource) => !!r.meta?.owner || !!r.meta?.managedBy;
 
 /** The address of a resource's own page. */

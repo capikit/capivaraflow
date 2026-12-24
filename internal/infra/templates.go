@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"capivaraflow/internal/domain"
@@ -252,25 +253,25 @@ func (m *Manager) Login(ctx context.Context, ws, name string) (typ string, data 
 
 // what a template filled in, for the outcome of making the container: the
 // image first, since it is what will run.
-func filledIn(o resource.Object) string {
-	name, _ := o.Spec["template"].(string)
+func filledIn(o resource.Object) (name string, parts []desk.Filled) {
+	name, _ = o.Spec["template"].(string)
 	var cs resource.ContainerSpec
 	if name == "" || resource.DecodeSpec(o, &cs) != nil {
-		return ""
+		return "", nil
 	}
-	parts := []string{"image " + cs.Image}
+	parts = []desk.Filled{{What: "image", Value: cs.Image}}
 	for _, p := range cs.Port {
-		parts = append(parts, fmt.Sprintf("port %d", p.Port))
+		parts = append(parts, desk.Filled{What: "port", Value: strconv.Itoa(p.Port)})
 	}
 	for _, v := range cs.Volumes {
 		at := v.Path
 		if v.Volume != "" {
 			at = v.Volume + ":" + v.Path
 		}
-		parts = append(parts, "keeps "+at)
+		parts = append(parts, desk.Filled{What: "volume", Value: at})
 	}
 	if cs.Login != nil && cs.Login.Secret != "" {
-		parts = append(parts, fmt.Sprintf("password in the secret %s (%s)", cs.Login.Secret, cs.Login.Key))
+		parts = append(parts, desk.Filled{What: "secret", Value: fmt.Sprintf("%s (%s)", cs.Login.Secret, cs.Login.Key)})
 	}
-	return fmt.Sprintf(" from the template %s: %s", name, strings.Join(parts, ", "))
+	return name, parts
 }

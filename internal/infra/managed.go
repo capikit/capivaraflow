@@ -69,30 +69,12 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 	var out []Declared
 	seen := map[string]string{}
 	for _, n := range g.Nodes {
-		kind, ok := strings.CutPrefix(n.Type, NodePrefix)
-		if !ok || n.Disabled || !declarableKind(kind) {
-			continue
-		}
-		text, _ := n.Params[NodeParam].(string)
-		if strings.TrimSpace(text) == "" {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q declares no %s: write it in YAML (name: …)", n.Name, kind))
-		}
-		objs, err := resource.DecodeAs([]byte(text), kind)
+		o, ok, err := declaredBy(n)
 		if err != nil {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, err))
+			return nil, domain.Invalid("graph", fmt.Sprintf("step %q %v", n.Name, err))
 		}
-		if len(objs) != 1 || objs[0].Kind != kind {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q declares exactly one %s", n.Name, kind))
-		}
-		o := objs[0]
-		// Values only written (a secret's) never live in a workflow: its
-		// graph, versions and exports are read by every member.
-		if k := resource.KindOf(kind); k != nil {
-			for _, f := range k.Fields {
-				if _, ok := o.Spec[f.Name]; ok && f.WriteOnly {
-					return nil, domain.Invalid("graph", fmt.Sprintf("step %q: a %s's %s is never written in a workflow; set it with %s edit %s or on the Infrastructure page", n.Name, kind, f.Name, resource.Command(kind), o.Name))
-				}
-			}
+		if !ok {
+			continue
 		}
 		ref := o.Kind + "/" + o.Name
 		if other, dup := seen[ref]; dup {
@@ -102,6 +84,68 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 		out = append(out, Declared{Node: n.Name, Object: o})
 	}
 	return out, nil
+}
+
+// declaredBy reads the resource a step declares; false when it declares
+// none. Its error completes the sentence "step X …".
+func declaredBy(n domain.Node) (resource.Object, bool, error) {
+	kind, ok := strings.CutPrefix(n.Type, NodePrefix)
+	if !ok || n.Disabled || !declarableKind(kind) {
+		return resource.Object{}, false, nil
+	}
+	text, _ := n.Params[NodeParam].(string)
+	if strings.TrimSpace(text) == "" {
+		return resource.Object{}, false, fmt.Errorf("declares no %s: write it in YAML (name: …)", kind)
+	}
+	objs, err := resource.DecodeAs([]byte(text), kind)
+	if err != nil {
+		return resource.Object{}, false, fmt.Errorf("has a %s that cannot be read: %w", kind, err)
+	}
+	if len(objs) != 1 || objs[0].Kind != kind {
+		return resource.Object{}, false, fmt.Errorf("declares exactly one %s", kind)
+	}
+	o := objs[0]
+	// Values only written (a secret's) never live in a workflow: its
+	// graph, versions and exports are read by every member.
+	if k := resource.KindOf(kind); k != nil {
+		for _, f := range k.Fields {
+			if _, ok := o.Spec[f.Name]; ok && f.WriteOnly {
+				return resource.Object{}, false, fmt.Errorf("holds a %s's %s, which is never written in a workflow; set it with %s edit %s or on the Infrastructure page", kind, f.Name, resource.Command(kind), o.Name)
+			}
+		}
+	}
+	return o, true, nil
+}
+
+// Doubt is something in a step's resource that publishing would refuse.
+type Doubt struct {
+	Step    string
+	Field   string // "" when it is about the whole resource
+	Message string
+}
+
+// Doubts reads what the steps of a graph declare the way publishing does,
+// down to every field's name and type, without asking the workspace.
+func Doubts(g domain.Graph) []Doubt {
+	var out []Doubt
+	for _, n := range g.Nodes {
+		o, ok, err := declaredBy(n)
+		if err != nil {
+			out = append(out, Doubt{Step: n.Name, Message: err.Error()})
+			continue
+		}
+		if !ok {
+			continue
+		}
+		err = resource.DecodeSpec(o, resource.KindOf(o.Kind).NewSpec())
+		var bad *domain.ValidationError
+		if errors.As(err, &bad) {
+			out = append(out, Doubt{Step: n.Name, Field: bad.Field, Message: bad.Field + ": " + bad.Message})
+		} else if err != nil {
+			out = append(out, Doubt{Step: n.Name, Message: err.Error()})
+		}
+	}
+	return out
 }
 
 // Declare makes the workspace's infrastructure match what a workflow's

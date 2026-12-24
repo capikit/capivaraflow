@@ -73,7 +73,7 @@ func TestWhyFollowsThePath(t *testing.T) {
 		{"domain", "off.example.com", "domain=ok firewall=ok copies=off", "somebody turned the container off off", "capi container start off"},
 		{"domain", "unknown.example.com", "domain=note firewall=ok copies=off", "somebody turned the container off off", "capi container start off"},
 		{"domain", "gone.example.com", "domain=ok firewall=ok copies=failed", "gone was deleted", "capi domain edit gone.example.com --to CONTAINER"},
-		{"domain", "later.example.com", "domain=failed", "nobody said where the domain leads", "capi domain edit later.example.com --to CONTAINER"},
+		{"domain", "later.example.com", "domain=off", "nobody said where the domain leads", "capi domain edit later.example.com --to CONTAINER"},
 		{"domain", "shut.example.com", "domain=ok firewall=failed copies=off", "the list nobody has no address", "capi infra addresses edit nobody --cidrs 192.0.2.10"},
 		{"container", "off", "domain=ok firewall=ok domain=ok firewall=failed domain=note firewall=ok copies=off", "the list nobody has no address", "capi infra addresses edit nobody --cidrs 192.0.2.10"},
 	} {
@@ -91,6 +91,61 @@ func TestWhyFollowsThePath(t *testing.T) {
 	}
 	if _, err := m.Why(ctx, "ws", "volume", "x"); err == nil {
 		t.Error("a volume has no path")
+	}
+}
+
+// A domain's HTTPS is on the path with what is known of its certificate;
+// only an error breaks it.
+func TestWhyTellsOfHTTPS(t *testing.T) {
+	m, _ := whyManager(t)
+	until := time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		cert        domain.CertStatus
+		state, says string
+	}{
+		{domain.CertStatus{State: "issued", NotAfter: &until}, stopOK, "2030-01-02"},
+		{domain.CertStatus{State: "manual"}, stopOK, ""},
+		{domain.CertStatus{State: "pending"}, stopNote, ""},
+		{domain.CertStatus{State: "off"}, stopNote, ""},
+		{domain.CertStatus{State: "disabled"}, stopNote, ""},
+		{domain.CertStatus{State: "error", Error: "no answer from the authority"}, stopFailed, "no answer from the authority"},
+	} {
+		w := Why{}
+		cert := c.cert
+		m.wayIn(context.Background(), "ws", resource.Object{Kind: "domain", Name: "shop.example.com", Status: &resource.Status{Details: map[string]any{"tls": &cert}}}, &w)
+		if len(w.Path) != 3 || w.Path[1].What != "https" || w.Path[1].State != c.state || !strings.Contains(w.Path[1].Text, c.says) {
+			t.Errorf("%s: %+v", cert.State, w.Path)
+		}
+		if (w.Reason != nil) != (cert.State == "error") {
+			t.Errorf("%s: reason %+v", cert.State, w.Reason)
+		}
+	}
+}
+
+// A domain may lead to the panel, an app or a service of one's own too.
+func TestWhyOfOtherTargets(t *testing.T) {
+	m, make := whyManager(t)
+	ctx := context.Background()
+	make(objOf("service", "blue", map[string]any{"match": map[string]any{"color": "blue"}, "ports": []any{80}}))
+	if _, err := m.Store.SaveApp(ctx, domain.App{WorkspaceID: "ws", Name: "Shop", Slug: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		target resource.Target
+		path   string
+		cause  bool
+	}{
+		{resource.Target{Kind: resource.TargetPanel}, "panel=ok", false},
+		{resource.Target{Kind: "app", Name: "shop"}, "app=ok", false},
+		{resource.Target{Kind: "app", Name: "ghost"}, "app=failed", true},
+		{resource.Target{Name: "blue"}, "copies=failed", false},
+		{resource.Target{Name: "ghost"}, "copies=failed", true},
+	} {
+		w := Why{}
+		m.target(ctx, "ws", "shop.example.com", c.target, &w)
+		if walk(w) != c.path || (w.Cause != nil) != c.cause {
+			t.Errorf("%+v: %s, cause %+v", c.target, walk(w), w.Cause)
+		}
 	}
 }
 

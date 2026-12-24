@@ -239,6 +239,10 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		if st.Rollout.State == "rolled-back" {
 			out.Reason = "RolledBack"
 			out.Message = fmt.Sprintf("the update failed (%s) and went back to version %d", st.Rollout.Reason, st.Rollout.RestoredFrom)
+		} else if st.Ready == 0 && st.LastError != "" {
+			// Nothing runs: what goes wrong says more than that the
+			// version was given up on.
+			out.Reason, out.Message = errorReason(st.LastError), st.LastError
 		}
 	case st.Ready >= st.Desired && !st.Updating:
 		out.State = resource.StateReady

@@ -30,6 +30,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
@@ -44,14 +45,7 @@ import (
 // drift from the stored definition.
 
 // outcome is what create, edit, delete and apply answer.
-type outcome struct {
-	Kind    string            `json:"kind"`
-	Name    string            `json:"name"`
-	Action  string            `json:"action"`
-	DryRun  bool              `json:"dryRun"`
-	Changes []resource.Change `json:"changes"`
-	Message string            `json:"message"`
-}
+type outcome desk.Outcome
 
 func (o outcome) line() string {
 	verb := o.Action
@@ -67,15 +61,13 @@ func printOutcomes(list []outcome, output string) error {
 	}
 	for _, o := range list {
 		fmt.Println(o.line())
-		if _, warning, ok := strings.Cut(o.Message, "; "); ok && o.Action == "deleted" {
-			fmt.Println("  " + warning)
+		if len(o.Domains) > 0 {
+			fmt.Println("  " + desk.LeadNowhere(o.Domains))
 		}
-		// What a template wrote, one thing per line.
-		if _, filled, ok := strings.Cut(o.Message, " from the template "); ok {
-			name, parts, _ := strings.Cut(filled, ": ")
-			fmt.Println("  from the template " + name)
-			for _, p := range strings.Split(parts, ", ") {
-				fmt.Println("  " + p)
+		if len(o.Filled) > 0 {
+			fmt.Println("  written by the template:")
+			for _, p := range o.Filled {
+				fmt.Println("  " + p.String())
 			}
 		}
 		if ch := resource.FormatChanges(o.Changes); ch != "" && o.Action != "created" && o.Action != "deleted" {
@@ -614,8 +606,8 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 					if err := c.Do(cmd.Context(), "DELETE", c.resourcePath(k.Name, args[0])+"?dryRun=1", nil, &plan); err != nil {
 						return err
 					}
-					if _, warning, ok := strings.Cut(plan.Message, "; "); ok {
-						fmt.Fprintln(os.Stderr, warning)
+					if len(plan.Domains) > 0 {
+						fmt.Fprintln(os.Stderr, desk.LeadNowhere(plan.Domains))
 					}
 				}
 				if err := confirmDelete(yes, k.Name, args[0]); err != nil {

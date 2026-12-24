@@ -64,6 +64,8 @@
 			if (action.write) {
 				toast.success(t('infra.action.done', { action: t(`infra.action.${action.name}`) }));
 				await done();
+				// Turned on, turned off: the page shows it, there is nothing to read.
+				if (answer && typeof answer === 'object' && 'action' in answer && 'kind' in answer) open = false;
 			}
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : t('error.generic');

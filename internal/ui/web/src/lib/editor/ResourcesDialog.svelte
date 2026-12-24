@@ -45,7 +45,7 @@
 	}
 	function detail(it: Linked): string {
 		const parts: string[] = [];
-		if (it.kind !== 'table' && it.kind !== 'app') parts.push(t('res.kind.' + it.kind));
+		if (it.kind !== 'table' && it.kind !== 'app') parts.push(t('kind.' + it.kind));
 		if (it.rows !== undefined) parts.push(t('res.rows', { n: it.rows }));
 		else if (it.state) parts.push(it.state);
 		return parts.join(' · ');

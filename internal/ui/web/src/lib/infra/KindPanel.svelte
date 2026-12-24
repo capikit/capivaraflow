@@ -11,6 +11,7 @@
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import Tip from '#lib/components/Tip.svelte';
 	import StateDot from './StateDot.svelte';
+	import { statusLine } from './said.js';
 	import ResourceMenu from './ResourceMenu.svelte';
 	import { resourceHref, stateLabel, tone, type Kind, type KindAction, type Resource } from './kinds.js';
 
@@ -38,10 +39,11 @@
 		onfiles: (r: Resource) => void;
 	} = $props();
 
-	const kindActions = $derived((kind.actions ?? []).filter((a) => a.scope === 'kind'));
+	// Templates are offered in the form of a new container.
+	const kindActions = $derived((kind.actions ?? []).filter((a) => a.scope === 'kind' && a.name !== 'templates'));
 	const allowed = (a: KindAction) => !a.write || can('edit');
 	const label = (name: string) => t(`infra.action.${name}`);
-	const reason = (r: Resource) => r.status?.message || r.status?.summary || '';
+	const reason = (r: Resource) => statusLine(r.status);
 	// What workflows let go: a badge, and a filter when there is any.
 	let orphansOnly = $state(false);
 	const orphans = $derived((items ?? []).filter((r) => r.meta?.releasedFrom).length);

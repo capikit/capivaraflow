@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
@@ -483,10 +484,10 @@ func TestTemplatesAreShownPlainly(t *testing.T) {
 	out := cliStdout(t, func() {
 		_ = printAction("templates", list, "")
 		_ = printAction("templates", []any{}, "")
-		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "created", DryRun: true, Message: `container "db" would be created from the template postgres: image postgres:17, port 5432`}}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "created", DryRun: true, Filled: []desk.Filled{{What: "image", Value: "postgres:17"}, {What: "port", Value: "5432"}}}}, "")
 	})
 	for _, want := range []string{"TEMPLATE", "--with database=NAME: its database", "this server has no templates",
-		"container/db would be created\n  from the template postgres\n  image postgres:17\n  port 5432\n"} {
+		"container/db would be created\n  written by the template:\n  image postgres:17\n  port 5432\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
@@ -514,9 +515,9 @@ func TestWhyIsShownPlainly(t *testing.T) {
 	out := cliStdout(t, func() {
 		_ = printAction("stop", map[string]any{"kind": "container", "name": "db", "action": "updated"}, "")
 		_ = printAction("start", map[string]any{"kind": "container", "name": "db", "action": "unchanged"}, "")
-		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "deleted", Message: `container "db" deleted; x.example.com leads to it`}}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "deleted", Domains: []string{"x.example.com"}}}, "")
 	})
-	if out != "container/db turned off\ncontainer/db already turned on\ncontainer/db deleted\n  x.example.com leads to it\n" {
+	if out != "container/db turned off\ncontainer/db already turned on\ncontainer/db deleted\n  x.example.com leads to it, and will answer nothing until told where to lead\n" {
 		t.Errorf("said:\n%s", out)
 	}
 }

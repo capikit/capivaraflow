@@ -187,7 +187,14 @@ func (m *Manager) make(ctx context.Context, ws string, ops desk.Ops, k resource.
 	}
 	out, err := m.write(ctx, ws, ops, k, obj, nil, opt)
 	if err == nil {
-		out.Message += filledIn(obj)
+		if name, parts := filledIn(obj); name != "" {
+			out.Filled = parts
+			var text []string
+			for _, p := range parts {
+				text = append(text, p.String())
+			}
+			out.Message += fmt.Sprintf(" from the template %s: %s", name, strings.Join(text, ", "))
+		}
 		if p, ok := desk.PlanFrom(ctx); ok && opt.DryRun {
 			p.Add(obj)
 		}
@@ -548,7 +555,9 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	}
 	out := desk.Done(*k, cur, ActDeleted, nil, opt)
 	if k.Name == "container" {
-		out.Message += m.leading(ctx, ws, name)
+		if out.Domains = m.leading(ctx, ws, name); len(out.Domains) > 0 {
+			out.Message += "; " + desk.LeadNowhere(out.Domains)
+		}
 	}
 	return out, nil
 }
