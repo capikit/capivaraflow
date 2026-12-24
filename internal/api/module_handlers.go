@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/modules"
 )
 
@@ -148,18 +149,27 @@ func (s *Server) installModule(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "source": in.Source, "hosts": info.Hosts, "digest": in.Digest}})
-	s.reloadTriggers() // its triggers may be new, or gone
+	s.modulesChanged() // its triggers may be new, or gone
 	writeJSON(w, http.StatusOK, info)
 }
 
-// refreshModules looks up the list of official modules now.
+// modulesChanged starts and stops the triggers that came and went, and tells
+// every open screen that the steps it can offer changed.
+func (s *Server) modulesChanged() {
+	s.reloadTriggers()
+	s.Bus.Publish(eventbus.ServerTopic, "modules.changed", nil)
+}
+
+// refreshModules reads the modules folder again and looks up the list of
+// official modules, now and not when the server next would.
 func (s *Server) refreshModules(w http.ResponseWriter, r *http.Request) {
 	if !moduleAdmin(w, r) || s.Modules == nil {
 		return
 	}
-	changed, err := s.Modules.Sync(r.Context())
-	if changed {
-		s.reloadTriggers()
+	changed := s.Modules.Scan(true)
+	came, err := s.Modules.Sync(r.Context())
+	if changed || came {
+		s.modulesChanged()
 	}
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "modules_unreachable", err.Error())
@@ -180,7 +190,7 @@ func (s *Server) rollbackModule(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.rollback", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "from": info.Previous}})
-	s.reloadTriggers()
+	s.modulesChanged()
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -197,7 +207,7 @@ func (s *Server) installOfficial(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "official": true}})
-	s.reloadTriggers()
+	s.modulesChanged()
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -213,6 +223,6 @@ func (s *Server) removeModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.remove", Target: id, TargetName: id})
-	s.reloadTriggers()
+	s.modulesChanged()
 	w.WriteHeader(http.StatusNoContent)
 }

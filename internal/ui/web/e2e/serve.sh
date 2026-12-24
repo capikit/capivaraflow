@@ -5,7 +5,10 @@
 set -eu
 BIN=${CAPI_BIN:?set CAPI_BIN to a built capi binary}
 DIR=$(mktemp -d "${TMPDIR:-/tmp}/capi-e2e-XXXXXX")
-trap 'rm -rf "$DIR"' EXIT INT TERM
+trap 'rm -rf "$DIR" "${TMPDIR:-/tmp}/capi-e2e-${E2E_PORT:-7891}.dir"' EXIT INT TERM
+# module-folder.spec.ts puts a module in this folder.
+mkdir -p "$DIR/data"
+echo "$DIR/data" > "${TMPDIR:-/tmp}/capi-e2e-${E2E_PORT:-7891}.dir"
 export CAPIVARAFLOW_DATA_DIR="$DIR/data"
 export CAPIVARAFLOW_PORT="${E2E_PORT:-7891}"
 # chat-scroll.spec.ts plays an AI provider at this address; 127.0.0.1 stays refused.

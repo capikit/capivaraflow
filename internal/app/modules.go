@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/modules"
 	"capivaraflow/internal/store"
 )
@@ -48,6 +49,8 @@ const (
 	modulesWait = 45 * time.Second
 	// modulesEvery is how often the list of official modules is looked up.
 	modulesEvery = 12 * time.Hour
+	// modulesLook is how often the modules folder is looked at.
+	modulesLook = 3 * time.Second
 )
 
 // readyModules brings the official modules this server uses and does not have
@@ -56,7 +59,11 @@ const (
 // the internet the server starts all the same and keeps trying; the modules
 // already here need nothing.
 func (a *App) readyModules(ctx context.Context) {
-	if a.Modules == nil || a.Modules.Source == nil {
+	if a.Modules == nil {
+		return
+	}
+	go a.watchModules(ctx, modulesLook)
+	if a.Modules.Source == nil {
 		return
 	}
 	_, local := a.Modules.Source.(modules.Folder)
@@ -91,9 +98,7 @@ func (a *App) keepModules(ctx context.Context, wait time.Duration) {
 func (a *App) syncModules(ctx context.Context, retry time.Duration) time.Duration {
 	changed, err := a.Modules.Sync(ctx)
 	if changed {
-		if err := a.Scheduler.Reload(ctx); err != nil {
-			a.Log.Error("reload triggers", "error", err)
-		}
+		a.modulesChanged(ctx)
 	}
 	if err != nil {
 		if ctx.Err() == nil || errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -102,4 +107,29 @@ func (a *App) syncModules(ctx context.Context, retry time.Duration) time.Duratio
 		return retry
 	}
 	return modulesEvery
+}
+
+// watchModules brings into use what is put or changed in the modules folder.
+func (a *App) watchModules(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if a.Modules.Scan(false) {
+				a.modulesChanged(ctx)
+			}
+		}
+	}
+}
+
+// modulesChanged starts and stops the triggers that came and went, and tells
+// the open screens.
+func (a *App) modulesChanged(ctx context.Context) {
+	if err := a.Scheduler.Reload(ctx); err != nil {
+		a.Log.Error("reload triggers", "error", err)
+	}
+	a.Bus.Publish(eventbus.ServerTopic, "modules.changed", nil)
 }

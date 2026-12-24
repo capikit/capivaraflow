@@ -718,6 +718,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	ch, cancel := s.Bus.Subscribe(topic)
 	defer cancel()
+	all, cancelAll := s.Bus.Subscribe(eventbus.ServerTopic)
+	defer cancelAll()
+	send := func(ev eventbus.Event) {
+		if b, err := json.Marshal(ev); err == nil {
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			flusher.Flush()
+		}
+	}
 	fmt.Fprint(w, "retry: 2000\n\n")
 	flusher.Flush()
 	ping := time.NewTicker(20 * time.Second)
@@ -735,12 +743,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, topic string) {
 			if !ok {
 				return
 			}
-			b, err := json.Marshal(ev)
-			if err != nil {
-				continue
+			send(ev)
+		case ev, ok := <-all:
+			if !ok {
+				return
 			}
-			fmt.Fprintf(w, "data: %s\n\n", b)
-			flusher.Flush()
+			send(ev)
 		}
 	}
 }

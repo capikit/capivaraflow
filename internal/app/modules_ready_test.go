@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/modules"
 	"capivaraflow/internal/modules/modulestest"
 	"capivaraflow/internal/nodes"
@@ -64,7 +65,7 @@ func TestModulesInUseComeBeforeTheTriggers(t *testing.T) {
 		if err := m.LoadAll(); err != nil {
 			t.Fatal(err)
 		}
-		a := &App{Log: log, Modules: m, Scheduler: scheduler.New(st, noRuns{}, log)}
+		a := &App{Log: log, Modules: m, Scheduler: scheduler.New(st, noRuns{}, log), Bus: eventbus.New()}
 		ctx, stop := context.WithCancel(t.Context())
 		a.readyModules(ctx)
 		_, there := reg.Get("trigger.telegram")
@@ -90,5 +91,27 @@ func TestModulesInUseComeBeforeTheTriggers(t *testing.T) {
 			t.Error("it never came")
 		}
 	}
-	(&App{Log: log, Modules: &modules.Manager{}}).readyModules(t.Context()) // no official modules here
+
+	// Without official modules the folder is still watched, and screens hear.
+	ctx, stop := context.WithCancel(t.Context())
+	reg := nodes.NewRegistry()
+	m := &modules.Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second)}
+	a := &App{Log: log, Modules: m, Scheduler: scheduler.New(st, noRuns{}, log), Bus: eventbus.New()}
+	a.readyModules(ctx)
+	told, leave := a.Bus.Subscribe(eventbus.ServerTopic)
+	defer leave()
+	done := make(chan struct{})
+	go func() { a.watchModules(ctx, 10*time.Millisecond); close(done) }()
+	_ = os.Mkdir(m.Dir+"/bird", 0o755)
+	_ = os.WriteFile(m.Dir+"/bird/module.yaml", []byte("module: bird\nversion: 1.0.0\nname: Bird\nhosts: [example.com]\nnodes:\n  - {type: say, displayName: Say, description: Says., request: {method: GET, url: 'https://example.com/'}}\n"), 0o644)
+	select {
+	case <-told:
+	case <-time.After(5 * time.Second):
+		t.Error("nobody was told")
+	}
+	if _, ok := reg.Get("bird.say"); !ok {
+		t.Error("the module put in the folder is not there")
+	}
+	stop()
+	<-done
 }

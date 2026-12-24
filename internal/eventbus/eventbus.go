@@ -61,6 +61,10 @@ func (b *Bus) Subscribe(topic string) (<-chan Event, func()) {
 	}
 }
 
+// ServerTopic is for what every open screen should know, whatever it shows
+// (the steps that exist changed). It carries no data of any workspace.
+const ServerTopic = "server"
+
 // WorkflowTopic is the topic for everything about one workflow.
 func WorkflowTopic(id string) string { return "wf:" + id }
 

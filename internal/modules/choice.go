@@ -161,7 +161,8 @@ func (m *Manager) wanted() ([]string, error) {
 			on = in.info.Installed || in.uses(used) > 0
 			chosen[c.Module], decided = on, true
 		}
-		if on && !in.info.Installed {
+		// One whose folder was spoiled or deleted is brought again too.
+		if on && in.info.Included && (!in.info.Installed || in.info.Error != "") {
 			out = append(out, c.Module)
 		}
 	}
@@ -242,7 +243,7 @@ func (m *Manager) installOfficial(ctx context.Context, id string) (Info, error) 
 	if v == nil {
 		return Info{}, fmt.Errorf("module %s needs capivaraflow %s or later", id, c.Versions[0].Needs)
 	}
-	if in != nil && in.info.Installed && in.info.Digest == v.Digest {
+	if in != nil && in.info.Installed && in.info.Error == "" && in.info.Digest == v.Digest {
 		return in.info, m.choose(id, true)
 	}
 	data, err := m.Source.Get(ctx, PackageName(id, v.Version))
@@ -265,6 +266,13 @@ func (m *Manager) installOfficial(ctx context.Context, id string) (Info, error) 
 // removable refuses to take away an official module that something saved here
 // uses. Callers hold mu.
 func (m *Manager) removable(in *installed) error {
+	if err := m.unused(in); err != nil {
+		return err
+	}
+	return m.choose(in.info.Module, false)
+}
+
+func (m *Manager) unused(in *installed) error {
 	if m.Choices == nil {
 		return nil
 	}
@@ -275,7 +283,7 @@ func (m *Manager) removable(in *installed) error {
 	if n := in.uses(used); n > 0 {
 		return fmt.Errorf("%s is used by %d workflow(s) or connection(s); take it out of them first", in.info.Name, n)
 	}
-	return m.choose(in.info.Module, false)
+	return nil
 }
 
 func (m *Manager) choose(id string, on bool) error {

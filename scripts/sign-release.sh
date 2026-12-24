@@ -7,7 +7,7 @@ v="${1:?version, such as v1.2.3}"
 cd "$(git rev-parse --show-toplevel)"
 root="$PWD"
 work="$(mktemp -d)"
-trap 'git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'cd "$root"; git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
 git fetch -q origin tag "$v"
 git worktree add -q --detach "$work/src" "$v"
 gh release download "$v" --pattern SHA256SUMS --dir "$work"

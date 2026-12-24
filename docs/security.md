@@ -181,6 +181,9 @@ these rules:
   connections made for the official one never reach it. Its connection types carry its
   own name, and it cannot name another module's. The step and connection names from before
   modules (`telegramApi`, `trigger.telegram`) belong to the official ones.
+- A folder put by hand in the server's `modules` folder is loaded by itself, as a
+  community module, with the same limits. It does not pass through the switch: writing
+  there takes access to the server's own files.
 - Its logo is checked when installed (no scripts, event attributes, other documents or
   addresses), drawn only as a picture and served with a policy that allows nothing. Its
   translations apply only to its own texts.

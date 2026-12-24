@@ -124,6 +124,9 @@ type Manager struct {
 	bad     map[string]string
 	list    *Catalog
 	problem string
+	// stamps is the state each folder was loaded in, waiting the changes the
+	// last look saw and did not take yet (watch.go).
+	stamps, waiting map[string]string
 }
 
 // previousDir holds the version of each module before the installed one.
@@ -143,6 +146,7 @@ func (m *Manager) loadAll() error {
 		m.Registry.Unshelve(in.types)
 	}
 	m.mods, m.bad, m.list = map[string]*installed{}, map[string]string{}, m.readCatalog()
+	m.stamps, m.waiting = map[string]string{}, nil
 	m.Registry.Pending(m.Source != nil && m.list == nil)
 	entries, err := os.ReadDir(m.Dir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -153,6 +157,11 @@ func (m *Manager) loadAll() error {
 			continue
 		}
 		if err := m.load(filepath.Join(m.Dir, e.Name())); err != nil {
+			if was := before[e.Name()]; was != nil && was.info.Installed {
+				m.mods[e.Name()] = was // still running, as reload leaves it
+				was.info.Error = staleMsg + err.Error()
+				continue
+			}
 			m.bad[e.Name()] = err.Error()
 			m.warn("module not loaded", "module", e.Name(), "err", err)
 		}
@@ -190,7 +199,6 @@ func (m *Manager) offer(c *CatalogModule) {
 	} else {
 		in.info.Version = v.Version
 	}
-	delete(m.bad, c.Module)
 	m.mods[c.Module] = in
 	m.Registry.Shelve(in.nodes, in.info.Name)
 }
@@ -208,8 +216,13 @@ func (m *Manager) shownOf(c *CatalogModule) (*installed, error) {
 	return m.build(man, nil, look, true), nil
 }
 
-// load reads a module directory and registers it. Callers hold mu.
+// load reads a module directory and registers it. On an error whatever was
+// registered before stays. Callers hold mu.
 func (m *Manager) load(dir string) error {
+	if m.stamps == nil {
+		m.stamps = map[string]string{}
+	}
+	m.stamps[filepath.Base(dir)] = stampOf(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -246,8 +259,7 @@ func (m *Manager) load(dir string) error {
 		if m.list.officialName(man.Module) {
 			// Whatever else lies on the disk under an official name would
 			// receive the connections made for the official module.
-			m.warn("module ignored: it is not what the list of official modules says", "module", man.Module, "version", man.Version)
-			return nil
+			return errUnlisted
 		}
 		if err := checkBorrowed(man); err != nil {
 			return err
@@ -266,12 +278,19 @@ func (m *Manager) load(dir string) error {
 			in.info.Update = v.Version
 		}
 	}
-	if old := m.mods[man.Module]; old != nil {
-		m.Registry.Unregister(old.types, old.creds)
-		m.Registry.Unshelve(old.types)
+	old := m.mods[man.Module]
+	if old != nil && old.info.Installed {
+		if err := m.checkInUse(man.Module, old.info.Triggers, in.info.Triggers); err != nil {
+			return err
+		}
 	}
+	// The new ones first, so a workflow that is running never misses a step.
 	m.Registry.Register(in.nodes...)
 	m.Registry.RegisterCredential(in.credTypes...)
+	if old != nil {
+		m.Registry.Unregister(without(old.types, in.types), without(old.creds, in.creds))
+		m.Registry.Unshelve(old.types)
+	}
 	m.mods[man.Module] = in
 	delete(m.bad, man.Module)
 	return nil
@@ -460,7 +479,10 @@ func (m *Manager) Remove(id string) error {
 		return fmt.Errorf("module %s is not installed", id)
 	}
 	if in != nil && !in.info.Installed {
-		return fmt.Errorf("module %s is not installed", id)
+		if !bad {
+			return fmt.Errorf("module %s is not installed", id)
+		}
+		in = nil // the folder holds something else under an official name
 	}
 	if in != nil {
 		if in.info.Included {
@@ -477,14 +499,7 @@ func (m *Manager) Remove(id string) error {
 			return err
 		}
 	}
-	if in != nil {
-		m.Registry.Unregister(in.types, in.creds)
-	}
-	delete(m.mods, id)
-	delete(m.bad, id)
-	if c := m.list.find(id); c != nil {
-		m.offer(c)
-	}
+	m.forget(id)
 	return nil
 }
 
@@ -825,8 +840,13 @@ func (m *Manager) swap(next, id string) error {
 	in := m.mods[id]
 	switch {
 	case !hadOld:
-	case was == nil || !was.info.Installed || was.info.Digest == in.info.Digest:
-		_ = os.RemoveAll(old) // it was not in use, or is the same
+	case was != nil && was.info.Installed && was.info.Error == "" && was.info.Digest == in.info.Digest:
+		_ = os.RemoveAll(old) // the same
+	case was == nil || !was.info.Installed || was.info.Error != "":
+		// Someone put or changed it there and it was never in use: out of the way, not lost.
+		aside := filepath.Join(m.Dir, ".replaced-"+id)
+		_ = os.RemoveAll(aside)
+		_ = os.Rename(old, aside)
 	default:
 		_ = os.RemoveAll(prev)
 		if os.Rename(old, prev) == nil {

@@ -235,7 +235,7 @@
 					<StepIcon type={asType(m)} class="size-5 shrink-0 text-muted-foreground" />
 					<div class="min-w-0 flex-1 basis-40">
 						<div class="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
-							{m.name}
+							<span>{m.name}</span>
 							{#if m.installed}<span class="font-mono text-xs font-normal text-muted-foreground">{m.version}</span>{/if}
 						</div>
 						<p class="text-[13px] {m.error ? 'text-destructive' : 'text-muted-foreground'}">
@@ -243,14 +243,16 @@
 						</p>
 					</div>
 					{#if m.installed}
-						{#if m.update && session.user?.isAdmin}
-							<Button variant="outline" size="sm" disabled={!!adding} aria-label={t('module.update.name', { name: m.name, version: m.update })} onclick={() => add(m)}>
-								{#if adding === m.module}<Spinner />{/if}{t('module.update', { version: m.update })}
-							</Button>
-						{:else}
-							<Badge variant="secondary">{t('module.on')}</Badge>
-						{/if}
-						{#if session.user?.isAdmin}{@render removeButton(m)}{/if}
+						<div class="ml-auto flex shrink-0 items-center gap-1">
+							{#if m.update && session.user?.isAdmin}
+								<Button variant="outline" size="sm" disabled={!!adding} aria-label={t('module.update.name', { name: m.name, version: m.update })} onclick={() => add(m)}>
+									{#if adding === m.module}<Spinner />{/if}{t('module.update', { version: m.update })}
+								</Button>
+							{:else}
+								<Badge variant="secondary">{t('module.on')}</Badge>
+							{/if}
+							{#if session.user?.isAdmin}{@render removeButton(m)}{/if}
+						</div>
 					{:else if m.needs}
 						<span class="text-[13px] text-muted-foreground">{t('module.needs', { version: m.needs })}</span>
 					{:else if session.user?.isAdmin && !m.error}
@@ -287,7 +289,7 @@
 								<Badge variant="outline">{t('module.badge')}</Badge>
 							</div>
 							{#if m.error}
-								<p class="text-[13px] text-destructive">{m.error}</p>
+								<p class="text-[13px] break-words text-destructive">{m.error}</p>
 							{:else}
 								{#if m.description}<p class="text-[13px] text-muted-foreground">{tn(m.description)}</p>{/if}
 								<p class="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

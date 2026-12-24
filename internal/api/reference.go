@@ -97,7 +97,7 @@ var reference = []endpoint{
 	{"Modules", "DELETE", "/modules/{module}", "person", "remove a module (administrators); an official one only when no workflow or connection uses it"},
 	{"Modules", "PUT", "/modules/{module}", "person", "install an official module, or its newest version (administrators); what is downloaded must be what the signed list says"},
 	{"Modules", "POST", "/modules/{module}/rollback", "person", "go back to the version of a module from before its last update (administrators)"},
-	{"Modules", "POST", "/modules/refresh", "person", "look up the list of official modules now; answers it (administrators)"},
+	{"Modules", "POST", "/modules/refresh", "person", "read the modules folder again and look up the list of official modules, now; answers the modules (administrators)"},
 	{"AI providers", "GET", "/workspaces/{ws}/providers", "view", "AI providers of the workspace"},
 	{"AI providers", "POST", "/workspaces/{ws}/providers", "manageWorkspace", "add a provider"},
 	{"AI providers", "PATCH", "/workspaces/{ws}/providers/{id}", "manageWorkspace", "change a provider"},

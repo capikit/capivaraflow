@@ -185,6 +185,7 @@ func TestOnlyTheSignedListIsOfficial(t *testing.T) {
 	}
 	// The saved list spoiled: nothing passes for official until there is one.
 	_ = os.WriteFile(s.catalogPath(), forged, 0o600)
+	s.Manager = &Manager{Dir: s.Dir, Registry: nodes.NewRegistry(), JS: s.JS, Source: s.src, Key: s.Key} // a restart
 	if err := s.LoadAll(); err != nil || s.info("echo").Installed || !strings.Contains(s.info("echo").Error, "list of official modules") {
 		t.Errorf("without the list: %+v %v", s.info("echo"), err)
 	}

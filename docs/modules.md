@@ -35,7 +35,7 @@ installed (its `module.yaml`, logo and translations). It is signed with the key 
 signs the releases; the public half comes in the binary. A server
 
 - looks the list up when it starts and every 12 hours, or when an administrator clicks
-  **Look for updates** (`POST /api/v1/modules/refresh`), and never goes back to an older one;
+  **Reload modules** (`POST /api/v1/modules/refresh`), and never goes back to an older one;
 - installs a module only when the digest of what it downloaded is in the list, and checks
   the folder against the list again every time it starts;
 - keeps the list and the modules on its disk, so it works without internet once it has them.
@@ -68,6 +68,24 @@ modules:
 An https address of your own with the same files works too. `modules.public_key` is only
 for a list you sign yourself; an empty `modules.source` leaves the server without
 official modules.
+
+**The modules folder is watched.** What is put, changed or deleted by hand in
+`<data_dir>/modules/<id>/` is in use a few seconds later, without a restart or a click, and
+open editors get the new steps (**Reload modules** does it at once):
+
+- A change is taken when the files stayed the same between two looks (3 seconds apart), so
+  a folder half copied waits. The whole module is checked first; when something is wrong,
+  the version from before keeps running and the list of modules says why.
+- A step that is running ends with the version it started with; the steps after it use the
+  new one.
+- Deleting the folder removes the module. While a workflow or a connection uses it, or an
+  active workflow starts with one of its triggers, it keeps running until the server
+  restarts and the list says so. An edit cannot drop a trigger in use either.
+- A module put there is shown as **Community**, whether or not **Community modules** is on:
+  that switch is about installing from the panel, and whoever writes in the server's own
+  folders already controls it. Files that are not what the signed list says are never
+  shown nor used as official: an official module that was edited is downloaded again (the
+  edited files stay in `.replaced-<id>`), and to change one you give it a name of its own.
 
 A step of a module that is not installed says so: publishing, applying a YAML file and the
 assistant answer which module it needs. A workflow brought from another server can hold
@@ -480,7 +498,9 @@ capivaraflow's or another official module's. Official modules must have both lan
 
 1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
    [`modules/github`](../modules/github) (declarative plus a script).
-2. Zip the folder, or push it to a GitHub repository, and install it.
+2. Put the folder in `<data_dir>/modules/` of your server: it is loaded within seconds,
+   again each time you save a file. To share it, push it to a GitHub or GitLab repository,
+   or zip it, and install it from the panel.
 3. Official modules go in `modules/<id>/` of this repository. A published version never
    changes: after editing one, raise `version` in its `module.yaml` (and set `needs` when it
    uses something only a newer capivaraflow has) and run `make modules`, which records the

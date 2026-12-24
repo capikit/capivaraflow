@@ -44,7 +44,7 @@ for (const mode of ['dark', 'light'] as const) {
 		await panel.scrollIntoViewIfNeeded();
 		await expect(panel.getByText('The list of official modules could not be updated')).toBeVisible();
 		await shot('problem');
-		await panel.getByRole('button', { name: 'Look for updates' }).click();
+		await panel.getByRole('button', { name: 'Reload modules' }).click();
 		await expect(panel.getByText('The list of official modules could not be updated')).toHaveCount(0);
 
 		const search = panel.getByRole('textbox', { name: 'Search official modules' });

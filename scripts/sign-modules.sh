@@ -11,7 +11,7 @@ tag=modules
 cd "$(git rev-parse --show-toplevel)"
 root="$PWD"
 work="$(mktemp -d)"
-trap 'git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'cd "$root"; git worktree remove --force "$work/src" 2>/dev/null || true; rm -rf "$work"' EXIT
 git fetch -q origin main
 git worktree add -q --detach "$work/src" origin/main
 cd "$work/src"
@@ -45,4 +45,4 @@ done
 [ $# -eq 0 ] || gh release upload "$tag" "$@" --repo "$(cd "$root" && gh repo view --json nameWithOwner --jq .nameWithOwner)"
 cd "$root"
 gh release upload "$tag" "$work/out/catalog.signed" --clobber
-echo "List $new is published: servers see it within 12 hours, or now with \"Look for updates\"."
+echo "List $new is published: servers see it within 12 hours, or now with \"Reload modules\"."
