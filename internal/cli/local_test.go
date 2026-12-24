@@ -12,7 +12,7 @@ func TestCommandSections(t *testing.T) {
 	for _, path := range []string{
 		"workflow list", "workflow execution logs", "workflow assistant ask", "table rows",
 		"app media upload", "infra deployment create", "infra route list", "infra status", "room say",
-		"settings connection list", "settings provider models", "settings module",
+		"workspace connection list", "workspace provider models", "admin module",
 		"workspace member", "admin user", "admin update", "local install", "local run", "local start",
 		"local user create", "local config init", "local recover", "local keygen", "local update",
 	} {

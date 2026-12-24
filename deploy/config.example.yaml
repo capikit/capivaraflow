@@ -137,7 +137,7 @@ manifests:
 
 # Backups of the whole server (database, users' tables, volumes, certificates, modules) on a schedule; restore with capi local restore
 backup:
-  # when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or capi admin backup settings change it afterwards
+  # when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Server > Backups or capi admin backup settings change it afterwards
   schedule: 0 3 * * *
   # backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)
   keep: 7
@@ -188,7 +188,7 @@ update:
   api_url: https://api.github.com
   # where release files are downloaded from
   download_url: https://github.com
-  # notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this
+  # notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Server > Updates or through the API wins over this
   auto: notify
   # when update.auto installs a new release: a cron line of 5 fields, server-local (for example "0 4 * * 1-5" is weekdays at 04:00). Empty: every day at update.auto_at
   auto_schedule: ""

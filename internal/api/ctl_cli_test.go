@@ -273,40 +273,40 @@ func TestCtlParity(t *testing.T) {
 
 	// Connections: secrets come from a file, standard input or a flag (with a
 	// warning), and are never printed back.
-	has(t, ctlOK(t, "settings", "connection", "types", "httpBasic"), "password", "yes")
+	has(t, ctlOK(t, "workspace", "connection", "types", "httpBasic"), "password", "yes")
 	secret := write("jira.yaml", "password: s3cr3t-from-file\n")
-	created := ctlOK(t, "settings", "connection", "create", "httpBasic", "--name", "Jira", "--set", "user=bot", "--from-file", secret)
+	created := ctlOK(t, "workspace", "connection", "create", "httpBasic", "--name", "Jira", "--set", "user=bot", "--from-file", secret)
 	has(t, created, `Created connection "Jira"`)
-	ctlFails(t, "no terminal", "settings", "connection", "create", "httpBasic", "--name", "Half", "--set", "user=x")
-	got := ctlOK(t, "settings", "connection", "get", "Jira")
+	ctlFails(t, "no terminal", "workspace", "connection", "create", "httpBasic", "--name", "Half", "--set", "user=x")
+	got := ctlOK(t, "workspace", "connection", "get", "Jira")
 	has(t, got, "user:", "bot", "password:")
 	if strings.Contains(got, "s3cr3t") {
 		t.Fatalf("get printed a secret:\n%s", got)
 	}
-	edited := ctlIn(t, "s3cr3t-from-stdin\n", "settings", "connection", "edit", "Jira", "--stdin-field", "password", "--set", "user=bot2")
+	edited := ctlIn(t, "s3cr3t-from-stdin\n", "workspace", "connection", "edit", "Jira", "--stdin-field", "password", "--set", "user=bot2")
 	if strings.Contains(edited, "s3cr3t") {
 		t.Fatalf("edit printed a secret:\n%s", edited)
 	}
-	if warn := ctlOK(t, "settings", "connection", "edit", "Jira", "--set", "password=flag-secret"); !strings.Contains(warn, "shell history") || strings.Contains(warn, "flag-secret") {
+	if warn := ctlOK(t, "workspace", "connection", "edit", "Jira", "--set", "password=flag-secret"); !strings.Contains(warn, "shell history") || strings.Contains(warn, "flag-secret") {
 		t.Fatalf("a secret flag should warn and not echo:\n%s", warn)
 	}
-	has(t, ctlOK(t, "settings", "connection", "get", "Jira", "-o", "json"), `"user": "bot2"`)
-	ctlFails(t, "has no field", "settings", "connection", "edit", "Jira", "--set", "nope=1")
-	has(t, ctlOK(t, "settings", "connection"), "Jira", "httpBasic")
-	ctlOK(t, "settings", "connection", "rm", "Jira", "--yes")
+	has(t, ctlOK(t, "workspace", "connection", "get", "Jira", "-o", "json"), `"user": "bot2"`)
+	ctlFails(t, "has no field", "workspace", "connection", "edit", "Jira", "--set", "nope=1")
+	has(t, ctlOK(t, "workspace", "connection"), "Jira", "httpBasic")
+	ctlOK(t, "workspace", "connection", "rm", "Jira", "--yes")
 
 	// AI providers: the key comes from a file or standard input.
-	has(t, ctlOK(t, "settings", "provider", "kinds"), "ollama", "openai_compat")
-	ctlOK(t, "settings", "provider", "create", "ollama", "--name", "Local", "--base-url", "http://127.0.0.1:9")
-	ctlIn(t, "sk-test-key\n", "settings", "provider", "create", "openai_compat", "--name", "Compat", "--base-url", "http://127.0.0.1:9/v1", "--api-key-file", "-")
-	ctlOK(t, "settings", "provider", "edit", "Local", "--model", "llama3.3")
-	list := ctlOK(t, "settings", "provider")
+	has(t, ctlOK(t, "workspace", "provider", "kinds"), "ollama", "openai_compat")
+	ctlOK(t, "workspace", "provider", "create", "ollama", "--name", "Local", "--base-url", "http://127.0.0.1:9")
+	ctlIn(t, "sk-test-key\n", "workspace", "provider", "create", "openai_compat", "--name", "Compat", "--base-url", "http://127.0.0.1:9/v1", "--api-key-file", "-")
+	ctlOK(t, "workspace", "provider", "edit", "Local", "--model", "llama3.3")
+	list := ctlOK(t, "workspace", "provider")
 	has(t, list, "Local", "llama3.3", "http://127.0.0.1:9", "Compat")
 	if strings.Contains(list, "sk-test") {
 		t.Fatalf("providers printed a key:\n%s", list)
 	}
-	ctlOK(t, "settings", "provider", "rm", "Compat", "--yes")
-	ctlOK(t, "settings", "provider", "rm", "Local", "--yes")
+	ctlOK(t, "workspace", "provider", "rm", "Compat", "--yes")
+	ctlOK(t, "workspace", "provider", "rm", "Local", "--yes")
 
 	// Members, and roles enforced by the API for every key.
 	viewer := &domain.User{Email: "ana@example.com", Name: "Ana"}
@@ -327,7 +327,7 @@ func TestCtlParity(t *testing.T) {
 	// Keys, modules, users, audit; minting keys and installing modules stay
 	// with a person signed in to the panel.
 	has(t, ctlOK(t, "workspace", "key"), "laptop", "lf_")
-	ctlOK(t, "settings", "module")
+	ctlOK(t, "admin", "module")
 	has(t, ctlOK(t, "admin", "user"), "admin@example.com", "ana@example.com")
 	audit := ctlOK(t, "workspace", "audit", "--limit", "200")
 	has(t, audit, "project.create", "folder.delete", "workflow.publish", "workflow.activate", "table.import", "credential.create", "member.add", "api-key")

@@ -13,7 +13,7 @@ controls servers. **Every command says what it acts on**:
 |---|---|---|
 | Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
-| Settings, workspace and administration | `settings` (`connection`, `provider`, `module`), `workspace` (`member`, `key`, `project`, `folder`, `quota`, `audit`), `admin` (`update`, `user`, `invite`, `backup`, `https`, `manifest`) | the current context's server |
+| Workspace and server | `workspace`: what belongs to one workspace (`connection`, `provider`, `member`, `key`, `project`, `folder`, `quota`, `audit`), `admin`: the whole server (`update`, `user`, `invite`, `backup`, `https`, `module`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
 | This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
@@ -88,7 +88,7 @@ can collect the key (it holds a secret the page never sees). The new context is 
 `--name`, or after the server's host[:port] (logging in again to a saved server keeps its
 name and replaces its key), and becomes the current one.
 
-For scripts, pipe a key made in Settings > API keys:
+For scripts, pipe a key made in Settings > My account > API keys:
 
 ```bash
 echo "$KEY" | capi login https://capivaraflow.example.com --name ci --workspace Marketing
@@ -122,7 +122,7 @@ login. It is used when there is no current context (root on the server, with no
 `~/.config` file), and `capi use local` or `--context local` pick it like any other. It is
 looked for in `$CAPIVARAFLOW_DATA_DIR`, `~/.capivaraflow/data`, `./data` (older releases) and
 `/opt/capivaraflow/data` (there, run as
-root or as the service's user: `sudo capi ...`). The key is listed in Settings > API keys
+root or as the service's user: `sudo capi ...`). The key is listed in Settings > My account > API keys
 as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
 `ctl_file: false`.
 
@@ -146,7 +146,7 @@ target and asks first:
 | `capi admin update --auto show` | the schedule in plain words and the next run, for example `every Monday at 04:00 (next: Mon 21 Dec 04:00, server time)` |
 | `capi admin update --auto off` | back to only telling you (the schedule is kept for next time) |
 
-The panel has the same choice in Settings > Updates.
+The panel has the same choice in Settings > Server > Updates.
 
 ```
 $ capi admin update
@@ -277,7 +277,7 @@ leave out the leading `capi`.
 | `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
 | `table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
 | `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table rows list TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
 | `table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
 | `table rows update TABLE ID`, `table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
 | `table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
@@ -291,15 +291,15 @@ leave out the leading `capi`.
 
 | Command | Does | REST |
 |---|---|---|
-| `settings connection`, `settings connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
-| `settings connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
-| `settings connection create TYPE`, `settings connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
-| `settings connection delete NAME` | delete | `DELETE /credentials/{id}` |
-| `settings connection connect NAME`, `settings connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
-| `settings provider`, `settings provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
-| `settings provider create KIND`, `settings provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
-| `settings provider models NAME`, `settings provider delete NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
-| `settings module` | node modules: the official ones and those of the community | `GET /modules` |
+| `workspace connection`, `workspace connection types [TYPE]` | list; connection types and their fields (`*` secret, `!` required) | `GET /credentials`, `GET /credential-types` |
+| `workspace connection show NAME` | type and non-secret fields; secrets show only as set | `GET /credentials/{id}` |
+| `workspace connection create TYPE`, `workspace connection edit NAME` | `--name`, `--set F=V`, `--from-file FILE` (`-` stdin), `--stdin-field F`, `--ask F`; required fields left out are asked on a terminal (secrets without echo) | `POST`/`PATCH /credentials` |
+| `workspace connection delete NAME` | delete | `DELETE /credentials/{id}` |
+| `workspace connection connect NAME`, `workspace connection disconnect NAME` | for connections that sign in to an account: prints the callback address and the address to open in a browser, then waits (`--wait 10m`, `0` only prints); `disconnect` forgets the account | `POST /credentials/{id}/oauth/start`, `DELETE /credentials/{id}/oauth` |
+| `workspace provider`, `workspace provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
+| `workspace provider create KIND`, `workspace provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
+| `workspace provider models NAME`, `workspace provider delete NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
+| `admin module` | node modules: the official ones and those of the community | `GET /modules` |
 
 ### Account and workspace
 
@@ -344,7 +344,7 @@ uses API keys, therefore has no command for them:
 
 | Action | Where instead |
 |---|---|
-| create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
+| create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > My account > API keys |
 | install, update, take back or remove a module, look for updates, allow community ones (`PUT /modules/{m}`, `POST /modules/{m}/rollback`, `POST /modules/refresh`, `PUT /modules/options`, `POST /modules/preview`, `POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Server > Modules |
 | create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi local user create` / `capi local user invite` on the server |
 | change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi local user` on the server |
@@ -372,11 +372,11 @@ same verbs over `/infra/{kind}`.
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
-| modules | `GET`/`POST /modules`, `POST /modules/preview`, `POST /modules/refresh`, `POST /modules/{m}/rollback`, `GET`/`PUT /modules/options`, `PUT`/`DELETE /modules/{m}` | `capi settings module`; the rest: panel only |
+| modules | `GET`/`POST /modules`, `POST /modules/preview`, `POST /modules/refresh`, `POST /modules/{m}/rollback`, `GET`/`PUT /modules/options`, `PUT`/`DELETE /modules/{m}` | `capi admin module`; the rest: panel only |
 | workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |
-| AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi settings provider [kinds\|create\|edit\|models\|delete]` |
-| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi settings connection [types\|show\|create\|edit\|delete]` |
+| AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi workspace provider [kinds\|create\|edit\|models\|delete]` |
+| connections | `GET`/`POST /credentials`, `GET`/`PATCH`/`DELETE /credentials/{id}`, `GET /credential-types` | `capi workspace connection [types\|show\|create\|edit\|delete]` |
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/{id}` | `capi workspace project [show\|create\|edit\|rename\|delete]` |
 | folders | `POST /projects/{id}/folders`, `PATCH`/`DELETE /folders/{f}` | `capi workspace folder [create\|rename\|move\|delete]` |
 | workflows: list, create, duplicate | `GET`/`POST /workflows` | `capi workflow [create]`; duplicate: `capi export` + edit + `capi apply` |

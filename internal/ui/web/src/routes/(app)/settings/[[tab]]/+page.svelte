@@ -14,7 +14,7 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Users, Server, Settings } from '@lucide/svelte';
+	import { Plus, Trash2, Copy, KeyRound, Terminal, UserRound, Building2, Server, Settings, Plug } from '@lucide/svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { ACCESS_GROUPS, groupProviders } from '#lib/providers.js';
 	import { toast } from 'svelte-sonner';
@@ -45,26 +45,31 @@
 		signIn?: boolean;
 	};
 
-	// The page in tabs: what is mine, what is this workspace's, and (for the
-	// server's administrators) its accounts and the server itself. The tab is
-	// the path (/settings/workspace); /settings is my account. Older links
-	// (?tab=, or a # naming a section) still land on the right tab.
-	const anchors: Record<string, string> = { profile: 'account', providers: 'workspace', invites: 'users', updates: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server' };
+	// The page in tabs, one per reach, the same split as the command line
+	// (capi workspace, capi admin): what is mine, what is this workspace's, and
+	// (for the server's administrators) what is the whole server's, accounts
+	// included. The tab is the path (/settings/workspace); /settings is my
+	// account. Older links (?tab=, /settings/users, or a # naming a section)
+	// still land on the right tab.
+	const anchors: Record<string, string> = { profile: 'account', providers: 'workspace', connections: 'workspace', members: 'workspace', users: 'server', invites: 'server', https: 'server', backups: 'server', manifests: 'server', modules: 'server', updates: 'server' };
 	const tabs = $derived([
 		{ id: 'account', label: 'settings.tab.account', icon: UserRound },
 		{ id: 'workspace', label: 'Workspace', icon: Building2 },
 		...(session.user?.isAdmin
 			? [
-					{ id: 'users', label: 'Users', icon: Users },
 					{ id: 'server', label: 'settings.tab.server', icon: Server }
 				]
 			: [])
 	]);
+	const workspaceName = $derived.by(() => {
+		const w = session.workspaces.find((w) => w.id === session.wsId);
+		return w?.system ? t('ws.system') : (w?.name ?? '');
+	});
 	const settingsPath = (id: string) => (id === 'account' ? '/settings' : `/settings/${id}`);
 	// An old ?tab= address becomes the path, so the address bar stays clean.
 	$effect(() => {
-		const old = page.url.searchParams.get('tab');
-		if (old) goto(settingsPath(old) + page.url.hash, { replaceState: true });
+		const old = page.url.searchParams.get('tab') ?? (page.params.tab === 'users' ? 'users' : '');
+		if (old) goto(old === 'users' ? '/settings/server#users' : settingsPath(old) + page.url.hash, { replaceState: true });
 	});
 	const tab = $derived.by(() => {
 		const want = page.params.tab ?? page.url.searchParams.get('tab') ?? anchors[page.url.hash.slice(1)] ?? 'account';
@@ -75,6 +80,23 @@
 		const id = page.url.hash.slice(1);
 		if (id && anchors[id] === tab) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
 	});
+
+	// Who the open tab concerns, said on top of it; the server's sections, to
+	// jump to, since that tab is long.
+	const reach = $derived(
+		tab === 'workspace'
+			? t('settings.reach.workspace', { name: workspaceName })
+			: t(tab === 'server' ? 'settings.reach.server' : 'settings.reach.account')
+	);
+	const serverSections = [
+		['updates', 'Updates'],
+		['users', 'Users'],
+		['invites', 'Invites'],
+		['https', 'Domain and HTTPS'],
+		['backups', 'Backups'],
+		['modules', 'Modules'],
+		['manifests', 'Manifests folder']
+	];
 
 	let members = $state<Member[]>([]);
 	let keys = $state<Key[]>([]);
@@ -471,13 +493,17 @@
 			{/if}
 		{/snippet}
 
+		{#snippet connectionsLink()}
+			<Button variant="outline" href="/credentials"><Plug data-icon="inline-start" />{t('settings.connections.open')}</Button>
+		{/snippet}
+
 			{#snippet usersList()}<UsersPanel />{/snippet}
 			{#snippet invitesPanel()}<InvitesPanel />{/snippet}
-			{#snippet updatePanel()}<div id="updates"><UpdatePanel /></div>{/snippet}
+			{#snippet updatePanel()}<UpdatePanel />{/snippet}
 			{#snippet httpsPanel()}<HttpsPanel />{/snippet}
 			{#snippet backupsPanel()}<BackupsPanel />{/snippet}
 			{#snippet manifestsPanel()}<ManifestsPanel />{/snippet}
-			{#snippet modulesPanel()}<div id="modules"><ModulesPanel /></div>{/snippet}
+			{#snippet modulesPanel()}<ModulesPanel />{/snippet}
 
 		{#snippet keysList()}
 			{#if newToken}
@@ -600,25 +626,30 @@
 					{/each}
 				</Tabs.List>
 			</div>
+			<p class="mt-5 text-sm text-muted-foreground">{reach}</p>
 			<Tabs.Content value="account" class="mt-8">
 				{@render section(t('Profile'), session.user?.email ?? '', profileForm, 'profile')}
 				{@render section(t('API keys'), t('apikeys.body'), keysList)}
 			</Tabs.Content>
 			<Tabs.Content value="workspace" class="mt-8">
+				{@render section(t('Connections'), t('nav.connections.d'), connectionsLink, 'connections')}
 				{@render section(t('AI providers'), t('providers.body'), providers, 'providers')}
-				{@render section(t('Members'), t('members.body'), membersList)}
+				{@render section(t('Members'), t('members.body'), membersList, 'members')}
 			</Tabs.Content>
 			{#if session.user?.isAdmin}
-				<Tabs.Content value="users" class="mt-8">
-					{@render section(t('Users'), t('users.body'), usersList)}
+				<Tabs.Content value="server" class="mt-4">
+					<nav class="mb-10 flex flex-wrap gap-2" aria-label={t('settings.sections')}>
+						{#each serverSections as [id, label] (id)}
+							<Button variant="outline" size="sm" href={`/settings/server#${id}`}>{t(label)}</Button>
+						{/each}
+					</nav>
+					{@render section(t('Updates'), t('update.body'), updatePanel, 'updates')}
+					{@render section(t('Users'), t('users.body'), usersList, 'users')}
 					{@render section(t('Invites'), t('invite.section.body'), invitesPanel, 'invites')}
-				</Tabs.Content>
-				<Tabs.Content value="server" class="mt-8">
-					{@render section(t('Updates'), t('update.body'), updatePanel)}
 					{@render section(t('Domain and HTTPS'), t('https.body'), httpsPanel, 'https')}
 					{@render section(t('Backups'), t('backup.body'), backupsPanel, 'backups')}
+					{@render section(t('Modules'), t('module.body'), modulesPanel, 'modules')}
 					{@render section(t('Manifests folder'), t('manifests.body'), manifestsPanel, 'manifests')}
-					{@render section(t('Modules'), t('module.body'), modulesPanel)}
 				</Tabs.Content>
 			{/if}
 		</Tabs.Root>

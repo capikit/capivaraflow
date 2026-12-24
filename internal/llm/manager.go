@@ -123,7 +123,7 @@ func (m *Manager) Invalidate(id string) {
 
 // ErrNoProvider says the workspace has no AI provider yet. It is the person's
 // next step, not a fault of the server.
-var ErrNoProvider = errors.New("no AI provider is configured: add one in Settings → AI providers")
+var ErrNoProvider = errors.New("no AI provider is configured: add one in Settings → Workspace → AI providers")
 
 // ErrProviderNotFound: the provider asked for by id or name does not exist
 // in the workspace (deleted, or remembered by a browser from another server).

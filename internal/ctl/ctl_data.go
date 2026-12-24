@@ -180,7 +180,7 @@ Create a table with capi table create, or with a "table:" file and capi apply
   capi table --project none                  # tables in no project
   capi table create quotes --column coin:text --column price:number --project Finance
   capi table move quotes --project Finance --folder Reports
-  capi table rows ls quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
+  capi table rows list quotes --where '[{"column":"coin","op":"eq","value":"USD"}]' --sort -id
   capi table rows insert quotes --set coin=USD --set price=5.42
   capi table import quotes quotes.csv --create
   capi table export quotes -o quotes.csv
@@ -425,7 +425,7 @@ func tableRowsCmd() *cobra.Command {
 		Long: `Values given with --set KEY=VALUE are read as JSON when they are valid JSON
 (numbers, true/false, null, objects, lists, "quoted text"); anything else is
 text. Quote to keep digits as text: --set code='"007"'.`,
-		Example: `  capi table rows ls quotes --limit 10 --sort -id
+		Example: `  capi table rows list quotes --limit 10 --sort -id
   capi table rows insert quotes --set coin=USD --set price=5.42
   capi table rows insert quotes -f rows.json
   capi table rows update quotes 12 --set price=5.5
@@ -442,8 +442,8 @@ func tableRowsListCmd() *cobra.Command {
 		Use:     "ls TABLE",
 		Aliases: []string{"list"},
 		Short:   "List rows (filter with --where, order with --sort)",
-		Example: `  capi table rows ls quotes --sort -id --limit 5
-  capi table rows ls quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
+		Example: `  capi table rows list quotes --sort -id --limit 5
+  capi table rows list quotes --where '[{"column":"price","op":"gt","value":5}]' -o json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

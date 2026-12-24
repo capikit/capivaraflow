@@ -131,7 +131,7 @@ with `manifests.dir: off`. Every change still goes through the API and is audite
 
 ### Backups
 
-Backups (Settings > Backups, `capi admin backup`) hold the database, where
+Backups (Settings > Server > Backups, `capi admin backup`) hold the database, where
 connections and AI keys are stored encrypted, but never the master key. A backup is
 useless for reading secrets without it, and restoring one needs the same key the server
 had when it was made. Backups are written 0600 in a 0700 folder; only instance
@@ -218,7 +218,7 @@ Authentication is in [`internal/auth`](../internal/auth):
   signed in to the panel allows it on `/oauth-consent` (choosing a workspace and maybe
   read-only), and the agent gets an API key of the `mcp` scope bound to that workspace,
   valid for an hour and renewed with a refresh token that is replaced on every use (an old
-  one used again revokes the grant). The key is listed and revoked in Settings > API keys
+  one used again revokes the grant). The key is listed and revoked in Settings > My account > API keys
   like any other. Codes live 90 seconds, single use, in memory; redirect addresses are
   loopback http or https, matched exactly (loopback port aside). Details and the full
   list of checks are in [mcp.md](mcp.md#mcp-sign-in).
@@ -327,7 +327,7 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   answered with 429, so a stolen session cannot guess it quickly.
 - **Changing the password** signs the account out everywhere else. API keys keep
   working (the profile form says so, next to the API keys to revoke).
-- **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Users,
+- **Sign out everywhere** (`POST /users/{uid}/signout`, Settings > Server > Users,
   `capi admin user signout`) ends every session of the account **and revokes all its
   API keys**, in one transaction, so a stolen session or key (one minted through
   terminal sign-in or MCP sign-in too, whose refresh tokens die with them) stops at once. The confirmation says the keys go too. If the
@@ -517,7 +517,7 @@ The choices that matter for safety:
 
 A server that is only reachable inside a private network (a home, an office, behind
 CGNAT) cannot answer the CA's HTTP or TLS challenges, so `acme.enabled` cannot give it a
-certificate. Settings → *Domain and HTTPS* (`capi admin https`,
+certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
 `/api/v1/https`; instance administrators) does it through DNS instead:
 
 - The administrator has an account at a DNS service capivaraflow can write to: **DuckDNS**
@@ -642,7 +642,7 @@ never in a workflow's graph, its versions or its export).
 
 ### Accounts and invites
 
-**Managing accounts.** Instance administrators see every account in Settings > Users
+**Managing accounts.** Instance administrators see every account in Settings > Server > Users
 (or `capi admin user`): who is an administrator, who is disabled, the last sign-in. They
 can change a name or e-mail, give a new password to someone who lost theirs (that ends
 the account's sessions), sign it out everywhere (its sessions end and its API keys are

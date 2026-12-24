@@ -20,9 +20,10 @@ import (
 // Day to day, the panel and "capi admin user" do the same through the API.
 func (c *cli) userManageCmds() []*cobra.Command {
 	list := &cobra.Command{
-		Use:   "list",
-		Short: "List the accounts of this server",
-		Args:  cobra.NoArgs,
+		Use:     "list",
+		Aliases: []string{"ls"},
+		Short:   "List the accounts of this server",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg := c.config()
 			st, err := app.OpenStore(cmd.Context(), cfg, app.NewLogger(cfg), true)

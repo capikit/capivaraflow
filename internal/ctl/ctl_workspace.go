@@ -484,7 +484,7 @@ func (c *Client) credentialType(cmd *cobra.Command, name string) (credentialType
 			return t, nil
 		}
 	}
-	return credentialType{}, fmt.Errorf("no connection type %q (see: capi settings connection types)", name)
+	return credentialType{}, fmt.Errorf("no connection type %q (see: capi workspace connection types)", name)
 }
 
 func (c *Client) findConnection(cmd *cobra.Command, ref string) (domain.Credential, error) {
@@ -505,7 +505,7 @@ func (c *Client) findConnection(cmd *cobra.Command, ref string) (domain.Credenti
 	case 1:
 		return hits[0], nil
 	case 0:
-		return domain.Credential{}, fmt.Errorf("no connection named %q (see: capi settings connection)", ref)
+		return domain.Credential{}, fmt.Errorf("no connection named %q (see: capi workspace connection)", ref)
 	}
 	var ids []string
 	for _, h := range hits {
@@ -528,13 +528,13 @@ Give values with --set FIELD=VALUE, from a JSON or YAML file (--from-file,
 left out are asked for, secret ones without echo. --ask FIELD asks for one
 field. Prefer the file or the prompt for secrets: flags can stay in the shell
 history.`,
-		Example: `  capi settings connection
-  capi settings connection types
-  capi settings connection create httpBearer --name "Billing API"        # asks for the token
-  capi settings connection create httpBasic --name Jira --set user=bot --from-file jira-secret.yaml
-  pass show jira | capi settings connection edit Jira --stdin-field password
-  capi settings connection show "Billing API"
-  capi settings connection delete Jira --yes`,
+		Example: `  capi workspace connection
+  capi workspace connection types
+  capi workspace connection create httpBearer --name "Billing API"        # asks for the token
+  capi workspace connection create httpBasic --name Jira --set user=bot --from-file jira-secret.yaml
+  pass show jira | capi workspace connection edit Jira --stdin-field password
+  capi workspace connection show "Billing API"
+  capi workspace connection delete Jira --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return delegate(cmd, listCmd(), []string{"connections"}, map[string]string{"output": output})
@@ -550,8 +550,8 @@ func connectionTypesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "types [TYPE]",
 		Short: "List connection types, or one type's fields (* secret, ! required)",
-		Example: `  capi settings connection types
-  capi settings connection types httpBasic`,
+		Example: `  capi workspace connection types
+  capi workspace connection types httpBasic`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -602,7 +602,7 @@ func connectionGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "get NAME",
 		Short:   "Show a connection's type and non-secret fields (secrets show as set or not)",
-		Example: `  capi settings connection show "Billing API"`,
+		Example: `  capi workspace connection show "Billing API"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -636,7 +636,7 @@ func connectionGetCmd() *cobra.Command {
 				if o := out.OAuth; o != nil {
 					switch {
 					case !o.Connected:
-						t.row("Account:", "not connected (capi settings connection connect)")
+						t.row("Account:", "not connected (capi workspace connection connect)")
 					case o.Renews:
 						t.row("Account:", "connected; access is renewed automatically")
 					default:
@@ -655,15 +655,15 @@ func connectionSaveCmd(create bool) *cobra.Command {
 	var name, file, stdinField string
 	var sets, ask []string
 	use, short := "edit NAME", "Change a connection's name or fields (fields left out keep their value)"
-	example := `  capi settings connection edit Jira --set user=bot2
-  capi settings connection edit Jira --ask password
-  capi settings connection edit Jira --name "Jira cloud"`
+	example := `  capi workspace connection edit Jira --set user=bot2
+  capi workspace connection edit Jira --ask password
+  capi workspace connection edit Jira --name "Jira cloud"`
 	if create {
-		use, short = "create TYPE", "Create a connection of a type (see: capi settings connection types)"
-		example = `  capi settings connection create httpBearer --name "Billing API"
-  capi settings connection create httpBasic --name Jira --set user=bot --ask password
-  capi settings connection create httpHeader --name X --from-file header.yaml
-  printf %s "$TOKEN" | capi settings connection create httpBearer --name CI --stdin-field token`
+		use, short = "create TYPE", "Create a connection of a type (see: capi workspace connection types)"
+		example = `  capi workspace connection create httpBearer --name "Billing API"
+  capi workspace connection create httpBasic --name Jira --set user=bot --ask password
+  capi workspace connection create httpHeader --name X --from-file header.yaml
+  printf %s "$TOKEN" | capi workspace connection create httpBearer --name CI --stdin-field token`
 	}
 	cmd := &cobra.Command{
 		Use:     use,
@@ -737,7 +737,7 @@ func connectionSaveCmd(create bool) *cobra.Command {
 			}
 			for _, k := range toAsk {
 				if !known[k] {
-					return fmt.Errorf("type %s has no field %q (see: capi settings connection types %s)", ct.Name, k, ct.Name)
+					return fmt.Errorf("type %s has no field %q (see: capi workspace connection types %s)", ct.Name, k, ct.Name)
 				}
 				label := labelOf(ct, k)
 				var v string
@@ -753,7 +753,7 @@ func connectionSaveCmd(create bool) *cobra.Command {
 			}
 			for k := range data {
 				if !known[k] {
-					return fmt.Errorf("type %s has no field %q (see: capi settings connection types %s)", ct.Name, k, ct.Name)
+					return fmt.Errorf("type %s has no field %q (see: capi workspace connection types %s)", ct.Name, k, ct.Name)
 				}
 			}
 			if create {
@@ -810,7 +810,7 @@ func connectionRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Delete a connection (steps that use it stop working)",
-		Example: `  capi settings connection delete Jira --yes`,
+		Example: `  capi workspace connection delete Jira --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -858,7 +858,7 @@ func (c *Client) findProvider(cmd *cobra.Command, ref string) (providerView, err
 			return p, nil
 		}
 	}
-	return providerView{}, fmt.Errorf("no AI provider named %q (see: capi settings provider)", ref)
+	return providerView{}, fmt.Errorf("no AI provider named %q (see: capi workspace provider)", ref)
 }
 
 func providersCmd() *cobra.Command {
@@ -871,12 +871,12 @@ func providersCmd() *cobra.Command {
 key is read from a file, standard input or a prompt without echo, and never
 printed. Providers set by the server's environment (FROM ENV) cannot be
 changed here.`,
-		Example: `  capi settings provider
-  capi settings provider kinds
-  capi settings provider create anthropic --model claude-opus-5-5     # asks for the key
-  capi settings provider create ollama --base-url http://gpu:11434
-  capi settings provider models Claude
-  capi settings provider delete Claude --yes`,
+		Example: `  capi workspace provider
+  capi workspace provider kinds
+  capi workspace provider create anthropic --model claude-opus-5-5     # asks for the key
+  capi workspace provider create ollama --base-url http://gpu:11434
+  capi workspace provider models Claude
+  capi workspace provider delete Claude --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -915,7 +915,7 @@ func providerKindsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "kinds",
 		Short:   "List the kinds of provider and what each needs",
-		Example: `  capi settings provider kinds`,
+		Example: `  capi workspace provider kinds`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -943,14 +943,14 @@ func providerSaveCmd(create bool) *cobra.Command {
 	var name, baseURL, model, keyFile string
 	var askKey bool
 	use, short := "edit NAME", "Change a provider's name, address, default model or API key"
-	example := `  capi settings provider edit Claude --model claude-sonnet-5-5
-  capi settings provider edit Claude --ask-key
-  capi settings provider edit Claude --api-key-file ~/.secrets/anthropic`
+	example := `  capi workspace provider edit Claude --model claude-sonnet-5-5
+  capi workspace provider edit Claude --ask-key
+  capi workspace provider edit Claude --api-key-file ~/.secrets/anthropic`
 	if create {
-		use, short = "create KIND", "Add an AI provider (see: capi settings provider kinds)"
-		example = `  capi settings provider create anthropic --name Claude
-  printf %s "$OPENAI_KEY" | capi settings provider create openai --api-key-file -
-  capi settings provider create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
+		use, short = "create KIND", "Add an AI provider (see: capi workspace provider kinds)"
+		example = `  capi workspace provider create anthropic --name Claude
+  printf %s "$OPENAI_KEY" | capi workspace provider create openai --api-key-file -
+  capi workspace provider create openai_compat --name Groq --base-url https://api.groq.com/openai/v1 --ask-key`
 	}
 	cmd := &cobra.Command{
 		Use:     use,
@@ -1041,7 +1041,7 @@ func providerModelsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "models NAME",
 		Short:   "List the models a provider offers",
-		Example: `  capi settings provider models Claude`,
+		Example: `  capi workspace provider models Claude`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1085,7 +1085,7 @@ func providerRemoveCmd() *cobra.Command {
 		Use:     "rm NAME",
 		Aliases: []string{"remove", "delete"},
 		Short:   "Remove an AI provider and its saved key",
-		Example: `  capi settings provider delete Claude --yes`,
+		Example: `  capi workspace provider delete Claude --yes`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1245,7 +1245,7 @@ func keysCmd() *cobra.Command {
 		Short:   "List your API keys (create and revoke them in the panel)",
 		Long: `Lists the API keys of the account this login acts as. Only the start of each
 key is kept by the server. An API key cannot create or revoke keys: that
-needs a person signed in to the panel (Settings > API keys), so a leaked key
+needs a person signed in to the panel (Settings > My account > API keys), so a leaked key
 cannot mint more.`,
 		Example: `  capi workspace key`,
 		Args:    cobra.NoArgs,
@@ -1294,7 +1294,7 @@ panel (Settings > Server > Modules); an API key cannot, so a leaked key cannot a
 code to the server. Official modules are downloaded when they are installed and
 checked against a signed list; a server without internet reads them from a
 folder (modules.source in the configuration).`,
-		Example: `  capi settings module`,
+		Example: `  capi admin module`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -1416,7 +1416,7 @@ func usersCmd() *cobra.Command {
 		Long: `Manages the accounts of the server; only instance administrators may.
 
 Creating an account, giving it a new password and making it an administrator
-are left to a person: in the panel (Settings > Users), or on the server itself
+are left to a person: in the panel (Settings > Server > Users), or on the server itself
 with "capi local user". Belonging to a workspace is "capi workspace member".`,
 		Example: `  capi admin user
   capi admin user show ana@example.com
@@ -1649,7 +1649,7 @@ func connectionConnectCmd() *cobra.Command {
 		Long: `For connections that sign in to an account (they have a client ID). Register
 the printed callback address at the service first, then open the address this
 command prints and give access. The command ends when the account is connected.`,
-		Example: `  capi settings connection connect "Team calendar"`,
+		Example: `  capi workspace connection connect "Team calendar"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1703,7 +1703,7 @@ func connectionDisconnectCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "disconnect NAME",
 		Short:   "Forget the account a connection is connected to (its other fields stay)",
-		Example: `  capi settings connection disconnect "Team calendar"`,
+		Example: `  capi workspace connection disconnect "Team calendar"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

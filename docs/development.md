@@ -244,7 +244,7 @@ export CAPIVARAFLOW_CTL_CONFIG=/tmp/shots-ctl.yaml
 cd internal/ui/web/screenshots/seed
 capi="../../../../../dist/capi"
 $capi apply -f orders.yaml && $capi table import orders orders.csv
-$capi settings connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
+$capi workspace connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
 $capi apply -f fw.yaml        # after the stack's routes exist
 # 4. The pictures (1280 px wide, dark theme), written to docs/images.
@@ -449,7 +449,7 @@ administrator approves it (or chose automatic updates, below):
    replaces as `capivaraflow.previous`, replaces it atomically and restarts capivaraflow.
    Containers keep running. The restart cuts nothing short: the old server first lets
    running executions and assistant answers finish (up to `exec.drain_timeout`, 10
-   minutes; Settings > Updates says what it waits for and until when, and its "Restart
+   minutes; Settings > Server > Updates says what it waits for and until when, and its "Restart
    now" button, `capi admin update --now` or `sudo capi local restart --now` stop the
    wait), queues what arrives meanwhile for the new one, and the ports stay open
    through `capivaraflow.socket`, so requests made in those seconds wait instead of
@@ -480,7 +480,7 @@ is where the steps come from.
 
 ### Automatic updates
 
-Settings > Updates has a choice, "Only notify" (the default) or "Install
+Settings > Server > Updates has a choice, "Only notify" (the default) or "Install
 automatically" on a schedule, in the server's local time. The schedule is picked in plain
 words with the shared schedule picker (`SchedulePicker.svelte`, also used by Backups):
 every day, weekdays, certain days of the week, once a week, once a month (day 1 to 28) or
@@ -545,7 +545,7 @@ Nobody commits to `main`. The path of a change:
    what the batch brings. About once a week at most, or when the owner asks: every update
    restarts the servers that install it, and every version is one more to follow. An urgent
    security fix, or a fix for something broken in production, is released at once.
-6. Servers install the published release (Settings > Updates, automatically at the time
+6. Servers install the published release (Settings > Server > Updates, automatically at the time
    chosen there, or `capi admin update`).
 
 

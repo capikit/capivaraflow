@@ -35,7 +35,7 @@ import (
 //
 // The access token IS an API key: hashed in api_keys, scope mcp (read-only
 // if the person chose so), bound to the workspace the person picked, listed
-// and revocable in Settings > API keys. It expires after an hour; the
+// and revocable in Settings > My account > API keys. It expires after an hour; the
 // refresh token gives the same key a new secret (and itself is replaced on
 // every use). Revoking the key in Settings ends the grant: refresh fails.
 

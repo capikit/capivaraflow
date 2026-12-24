@@ -65,7 +65,7 @@ var Keys = []Key{
 	{Name: "roles.worker", Default: "together", Values: []string{"together", "process"}, Help: "where the steps of workflows that only compute run (shaping data, JavaScript code, HTTP calls to outside addresses): together (inside the server) or process (a process of its own that the server starts and restarts, so a script that eats memory does not take the server down); every other step, and all of them when that process is away, runs in the server"},
 	{Name: "ctl_file", Default: true, Help: "write data_dir/ctl.yaml, an administrator's API key for capi on this machine (used without logging in, like k3s.yaml); false removes nothing, revoke the key in Settings"},
 	{Name: "manifests.dir", Default: "", Help: "folder whose YAML files are applied when they change (empty: data_dir/manifests; off turns it off); files in a subfolder go to the workspace of that name"},
-	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Backups or capi admin backup settings change it afterwards"},
+	{Name: "backup.schedule", Default: "0 3 * * *", Help: "when to make a backup (cron: minute hour day month weekday, server time); empty turns scheduled backups off. Only what a new server starts with: Settings > Server > Backups or capi admin backup settings change it afterwards"},
 	{Name: "backup.keep", Default: 7, Help: "backups kept; older ones are deleted after each new one (a new server's starting value, as backup.schedule)"},
 	{Name: "backup.dir", Default: "", Help: "folder for backups (empty: data_dir/backups); another disk is safer"},
 	{Name: "backup.volumes", Default: true, Help: "include the files of named volumes (applications' and jobs' data)"},
@@ -126,7 +126,7 @@ var Keys = []Key{
 	{Name: "update.request_file", Default: "", Help: "set by the installer: where the app asks the root updater for a version"},
 	{Name: "update.api_url", Default: "https://api.github.com", Help: "a mirror or GitHub Enterprise serving the same paths can stand in"},
 	{Name: "update.download_url", Default: "https://github.com", Help: "where release files are downloaded from"},
-	{Name: "update.auto", Default: "notify", Help: "notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Updates or through the API wins over this"},
+	{Name: "update.auto", Default: "notify", Help: "notify: say a new release exists and let an administrator install it; auto: install it on update.auto_schedule, or every day at update.auto_at (needs the server installed as a service). What is chosen in Settings > Server > Updates or through the API wins over this"},
 	{Name: "update.auto_schedule", Default: "", Help: "when update.auto installs a new release: a cron line of 5 fields, server-local (for example \"0 4 * * 1-5\" is weekdays at 04:00). Empty: every day at update.auto_at"},
 	{Name: "update.auto_at", Default: "04:00", Help: "time of day (HH:MM, server-local) when update.auto installs a new release, while update.auto_schedule is empty"},
 }

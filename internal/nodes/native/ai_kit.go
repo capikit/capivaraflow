@@ -39,7 +39,7 @@ type aiCaller struct {
 func newAICaller(c nodes.Context) (*aiCaller, error) {
 	llm := c.LLM()
 	if llm == nil {
-		return nil, errors.New("no AI provider is configured: add one in Settings → AI providers")
+		return nil, errors.New("no AI provider is configured: add one in Settings → Workspace → AI providers")
 	}
 	a := &aiCaller{c: c, llm: llm}
 	a.provider, _ = c.String("provider", 0)

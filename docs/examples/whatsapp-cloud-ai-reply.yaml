@@ -2,7 +2,7 @@
 #
 # Needs: a "WhatsApp business number" connection with the access token, the
 # phone number ID, the verify token and the app secret (docs/whatsapp.md), and
-# an AI provider named NVIDIA (Settings > AI providers).
+# an AI provider named NVIDIA (Settings > Workspace > AI providers).
 #
 #   capi apply -f docs/examples/whatsapp-cloud-ai-reply.yaml
 #
