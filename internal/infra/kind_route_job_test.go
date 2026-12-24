@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/gateway"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
@@ -85,14 +87,14 @@ func TestRouteToApp(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart"}, Opts{})
-		if c, ok := res.(Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
+		if c, ok := res.(gateway.Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
 			t.Fatalf("check of an app that is %s: %+v %v", access, res, err)
 		}
 	}
 	if _, err := m.Act(ctx, "ws", "route", "site", "events", nil, Opts{}); err != nil {
 		t.Fatalf("events: %v", err)
 	}
-	if _, err := (routeKind{m}).Act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.gateway().Routes().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 
@@ -104,7 +106,7 @@ func TestRouteToApp(t *testing.T) {
 	if list, _ := m.List(ctx, "ws", "route", ""); len(list) != 1 || list[0].Status.Reason != "NoApp" {
 		t.Fatalf("app gone: %+v", list)
 	}
-	if c, err := m.CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
+	if c, err := m.gateway().CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
 		t.Fatalf("check without the app: %+v %v", c, err)
 	}
 
@@ -113,7 +115,7 @@ func TestRouteToApp(t *testing.T) {
 	if _, err := m.Get(ctx, "ws", "route", "site"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("still there: %v", err)
 	}
-	if err := (routeKind{m}).Remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.gateway().Routes().Remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
 	}
 }
@@ -143,7 +145,7 @@ func TestRouteTargets(t *testing.T) {
 		t.Fatalf("panel in the system workspace: %v", err)
 	}
 	res, err := m.Act(ctx, domain.SystemWorkspaceID, "route", "site", "check", nil, Opts{})
-	if c, _ := res.(Check); err != nil || c.Status != 200 || !strings.Contains(c.Note, "panel") {
+	if c, _ := res.(gateway.Check); err != nil || c.Status != 200 || !strings.Contains(c.Note, "panel") {
 		t.Fatalf("check panel: %+v %v", res, err)
 	}
 	// A domain another workspace routes is refused, dry or not.
@@ -567,7 +569,7 @@ func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if c, ok := res.(Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
+	if c, ok := res.(gateway.Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
 		t.Fatalf("check answer: %+v", res)
 	}
 	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/a b"}, Opts{}); err == nil {

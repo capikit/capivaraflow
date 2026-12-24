@@ -19,8 +19,8 @@ var parts = []struct {
 }{
 	{"engine (runs containers)", []string{"container", "oci", "runc", "docker", "build"}, nil},
 	{"manager (keeps them running)", []string{"orchestrator", "jobs", "imagepull", "runconfig"}, []string{"engine (runs containers)"}},
-	{"gateway (receives visitors)", []string{"routing", "dnscert"}, nil},
-	{"access (who may come in)", []string{"firewall", "auth"}, nil},
+	{"gateway (receives visitors)", []string{"routing", "dnscert", "infra/gateway"}, nil},
+	{"access (who may come in)", []string{"firewall", "auth", "infra/access"}, nil},
 }
 
 func TestPartsStayApart(t *testing.T) {
@@ -41,8 +41,12 @@ func TestPartsStayApart(t *testing.T) {
 				if !ok {
 					continue
 				}
-				name, _, _ = strings.Cut(name, "/")
-				if o := owner[name]; o != "" && o != p.name && !slices.Contains(p.mayUse, o) {
+				o := owner[name]
+				if o == "" {
+					top, _, _ := strings.Cut(name, "/")
+					o = owner[top]
+				}
+				if o != "" && o != p.name && !slices.Contains(p.mayUse, o) {
 					t.Errorf("%s: %s reaches %s, which belongs to %s", p.name, pkg, name, o)
 				}
 			}

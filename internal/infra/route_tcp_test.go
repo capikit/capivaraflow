@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/gateway"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/routing"
 )
@@ -76,7 +77,7 @@ func TestTCPRoutes(t *testing.T) {
 		t.Fatalf("through the tcp route: %q", line)
 	}
 	res, err := m.Act(ctx, ws, "route", "db", "check", nil, Opts{})
-	if ch, ok := res.(Check); err != nil || !ok || ch.Status != 200 || !strings.Contains(ch.Note, "is open") {
+	if ch, ok := res.(gateway.Check); err != nil || !ok || ch.Status != 200 || !strings.Contains(ch.Note, "is open") {
 		t.Fatalf("check: %+v %v", res, err)
 	}
 
@@ -87,14 +88,14 @@ func TestTCPRoutes(t *testing.T) {
 		t.Fatalf("closed: %+v", o.Status)
 	}
 	res, _ = m.Act(ctx, ws, "route", "db", "check", nil, Opts{})
-	if ch := res.(Check); !strings.Contains(ch.Note, "outside") {
+	if ch := res.(gateway.Check); !strings.Contains(ch.Note, "outside") {
 		t.Fatalf("check closed: %+v", ch)
 	}
 	if _, err := m.Delete(ctx, ws, "deployment", "web", Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	res, _ = m.Act(ctx, ws, "route", "db", "check", nil, Opts{})
-	if ch := res.(Check); ch.Status != 502 {
+	if ch := res.(gateway.Check); ch.Status != 502 {
 		t.Fatalf("check without service: %+v", ch)
 	}
 }

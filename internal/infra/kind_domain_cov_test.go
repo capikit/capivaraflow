@@ -14,7 +14,7 @@ func TestDomainClaimEdges(t *testing.T) {
 	m, st := domainSetup(t)
 	ctx := context.Background()
 	route := func(ws, name, host string) error {
-		_, err := m.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, App: "shop"})
+		_, err := m.gateway().SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, App: "shop"})
 		return err
 	}
 	claim := func(ws, d string) error {
@@ -32,9 +32,6 @@ func TestDomainClaimEdges(t *testing.T) {
 	}
 
 	// A public suffix as a route's host claims nothing.
-	if got := m.claimFor("github.io"); got != "github.io" {
-		t.Fatalf("claim for a public suffix: %q", got)
-	}
 	if err := route("a", "gh", "github.io"); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "public suffix") {
 		t.Fatalf("a route at a public suffix: %v", err)
 	}
@@ -63,25 +60,16 @@ func TestDomainClaimEdges(t *testing.T) {
 	}
 
 	// A project the workspace does not have.
-	if _, err := m.SaveRoute(WithProject(ctx, "bogus"), domain.Route{WorkspaceID: "a", Name: "p", Host: "p.y.example.com", App: "shop"}); err == nil {
+	if _, err := m.gateway().SaveRoute(WithProject(ctx, "bogus"), domain.Route{WorkspaceID: "a", Name: "p", Host: "p.y.example.com", App: "shop"}); err == nil {
 		t.Fatal("a route in a bogus project")
 	}
-	if err := m.DeleteRoute(ctx, "a", "no-such-route"); err == nil {
+	if err := m.gateway().DeleteRoute(ctx, "a", "no-such-route"); err == nil {
 		t.Fatal("delete a route that is not there")
 	}
 
 	// A closed store: every way to a claim says so.
 	st.Close()
-	if err := m.checkClaim(ctx, "a", "example.net"); err == nil {
-		t.Fatal("check a claim on a closed store")
-	}
-	if err := m.routeDomain(ctx, domain.Route{WorkspaceID: "a", Host: "z.example.net"}, true); err == nil {
-		t.Fatal("route domain on a closed store")
-	}
-	if err := m.routeFree(ctx, domain.Route{WorkspaceID: "a", Name: "z", Host: "z.example.net", App: "shop"}); err == nil {
-		t.Fatal("route free on a closed store")
-	}
-	k := domainKind{m}
+	k := m.gateway().Domains()
 	if _, err := k.List(ctx, "a"); err == nil {
 		t.Fatal("list domains on a closed store")
 	}

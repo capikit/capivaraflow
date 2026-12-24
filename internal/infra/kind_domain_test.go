@@ -42,7 +42,7 @@ func TestDomains(t *testing.T) {
 	m, _ := domainSetup(t)
 	ctx := context.Background()
 	route := func(ws, name, host string) error {
-		_, err := m.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, App: "shop"})
+		_, err := m.gateway().SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, App: "shop"})
 		return err
 	}
 	claim := func(ws, d string) error {
@@ -168,7 +168,7 @@ func TestDomains(t *testing.T) {
 func TestRouteLogsAndUsage(t *testing.T) {
 	m, st := domainSetup(t)
 	ctx := context.Background()
-	if _, err := m.SaveRoute(ctx, domain.Route{WorkspaceID: "a", Name: "shop", Host: "shop.example.com", App: "shop"}); err != nil {
+	if _, err := m.gateway().SaveRoute(ctx, domain.Route{WorkspaceID: "a", Name: "shop", Host: "shop.example.com", App: "shop"}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()

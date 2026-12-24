@@ -2,7 +2,6 @@ package infra
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -53,7 +52,7 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	case "service":
 		return serviceKind{m}, k, nil
 	case "route":
-		return routeKind{m}, k, nil
+		return m.gateway().Routes(), k, nil
 	case "job":
 		return jobKind{m}, k, nil
 	case "volume":
@@ -69,7 +68,7 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	case "firewall":
 		return m.access().Firewalls(), k, nil
 	case "domain":
-		return domainKind{m}, k, nil
+		return m.gateway().Domains(), k, nil
 	case "image":
 		return imageKind{m}, k, nil
 	case "build":
@@ -547,7 +546,7 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	}
 	switch action {
 	case "attach":
-		wf, err := m.findWorkflow(ctx, ws, argString(args, "workflow"))
+		wf, err := m.findWorkflow(ctx, ws, desk.ArgString(args, "workflow"))
 		if err != nil {
 			return nil, err
 		}
@@ -687,53 +686,8 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 	return resource.EncodeYAML(objs...)
 }
 
-// argString reads a text argument.
-func argString(args map[string]any, k string) string {
-	switch v := args[k].(type) {
-	case string:
-		return v
-	case nil:
-		return ""
-	case json.Number:
-		return v.String()
-	}
-	return fmt.Sprint(args[k])
-}
-
-// argInt reads a number argument.
-func argInt(args map[string]any, k string) int {
-	switch v := args[k].(type) {
-	case float64:
-		return int(v)
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case json.Number:
-		n, _ := v.Int64()
-		return int(n)
-	case string:
-		var n int
-		_, _ = fmt.Sscan(v, &n)
-		return n
-	}
-	return 0
-}
-
-// argBool reads a true/false argument.
-func argBool(args map[string]any, k string) bool {
-	switch v := args[k].(type) {
-	case bool:
-		return v
-	case string:
-		return v == "true" || v == "1" || v == "yes"
-	}
-	return false
-}
-
 func (volumeKind) DryRemove()  {}
 func (secretKind) DryRemove()  {}
 func (configKind) DryRemove()  {}
 func (networkKind) DryRemove() {}
 func (serviceKind) DryRemove() {}
-func (domainKind) DryRemove()  {}

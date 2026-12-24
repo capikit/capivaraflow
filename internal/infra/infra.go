@@ -6,11 +6,7 @@ package infra
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"time"
 
 	"capivaraflow/internal/container"
@@ -18,6 +14,8 @@ import (
 	"capivaraflow/internal/events"
 	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/infra/access"
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/gateway"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/routing"
@@ -26,7 +24,7 @@ import (
 )
 
 // ErrUnavailable means the server cannot run containers.
-var ErrUnavailable = errors.New("applications and jobs need containers, which are unavailable on this server")
+var ErrUnavailable = desk.ErrUnavailable
 
 // Manager changes infrastructure resources. Orch and Jobs are nil when
 // containers are unavailable; routes to apps still work then.
@@ -68,12 +66,28 @@ type Manager struct {
 	imageGC         imageGCState
 }
 
+// gateway is the part that receives visitors: domains and routes.
+func (m *Manager) gateway() *gateway.Desk {
+	c := gateway.Config{Store: m.Store, Router: m.Routes, TCPPorts: m.TCPPorts, WakeTimeout: orchestrator.WakeTimeout,
+		App: m.Store.App, Events: m.ObjectEvents}
+	if m.Orch != nil {
+		c.Services = m
+	}
+	return gateway.New(m.Store, c)
+}
+
+// RouteViews adds each route's HTTPS certificate status, for the API, the
+// CLI and the interface.
+func (m *Manager) RouteViews(list []domain.Route) []domain.RouteView {
+	if m == nil {
+		return gateway.Views(nil, list)
+	}
+	return gateway.Views(m.Routes, list)
+}
+
 // access is the part that keeps who may come in.
 func (m *Manager) access() *access.Desk {
-	return access.New(m.Store, m.Firewall, func(ctx context.Context, ws, name string) bool {
-		_, err := m.Store.Route(ctx, ws, name)
-		return err == nil
-	})
+	return access.New(m.Store, m.Firewall, m.gateway().HasRoute)
 }
 
 // LoadFirewall gives the guard what is declared, at the start of the server
@@ -124,104 +138,6 @@ func keepRestart(svc *domain.Service, cur domain.Service) {
 	if svc.RestartedAt == nil {
 		svc.RestartedAt = cur.RestartedAt
 	}
-}
-
-// SaveRoute creates or replaces a route (by name) after checking that its
-// target exists in the workspace, then reloads the router.
-func (m *Manager) SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, error) {
-	switch {
-	case rt.Panel:
-		if rt.WorkspaceID != domain.SystemWorkspaceID {
-			return rt, domain.Invalid("panel", "only the system workspace has the route of capivaraflow's panel")
-		}
-	case len(rt.Backends()) > 0:
-		if err := m.routeBackends(ctx, &rt); err != nil {
-			return rt, err
-		}
-	case rt.App != "":
-		if _, err := m.Store.App(ctx, rt.WorkspaceID, rt.App); err != nil {
-			return rt, domain.Invalid("app", "no app "+rt.App+" in this workspace")
-		}
-	}
-	if err := m.routeFree(ctx, rt); err != nil {
-		return rt, err
-	}
-	cur, getErr := m.Store.Route(ctx, rt.WorkspaceID, rt.Name)
-	if getErr == nil {
-		rt.CreatedBy = cur.CreatedBy
-	}
-	pid, err := m.placeNew(ctx, rt.WorkspaceID, rt.ProjectID, getErr == nil)
-	if err != nil {
-		return rt, err
-	}
-	rt.ID, rt.ProjectID = "", pid
-	out, err := m.Store.SaveRoute(ctx, rt)
-	if err == nil && !out.TCP() {
-		// Its first route claims the domain for the workspace.
-		err = m.routeDomain(ctx, out, false)
-	}
-	if err == nil {
-		err = m.ReloadRoutes(ctx)
-	}
-	return out, err
-}
-
-// routeFree refuses an address another workspace already answers (a domain
-// belongs to the first workspace that routed it; the answer never says whose
-// it is) and the addresses of capivaraflow itself.
-func (m *Manager) routeFree(ctx context.Context, rt domain.Route) error {
-	if err := rt.Normalize(); err != nil {
-		return err
-	}
-	if rt.TCP() {
-		return m.tcpPortFree(ctx, rt)
-	}
-	if rt.WorkspaceID != domain.SystemWorkspaceID && m.Routes != nil && m.Routes.PanelHost(rt.Host) {
-		msg := rt.Host + " is an address of capivaraflow itself; use a domain of your own"
-		if !routing.OwnHost(rt.Host) {
-			msg += ", or a name under it like shop." + rt.Host
-		}
-		return domain.Invalid("host", msg)
-	}
-	all, err := m.Store.Routes(ctx, "")
-	if err != nil {
-		return err
-	}
-	for _, o := range all {
-		if o.WorkspaceID != rt.WorkspaceID && o.Host == rt.Host {
-			return domain.Invalid("host", "the domain "+rt.Host+" is already in use on this server")
-		}
-	}
-	// The domain is this workspace's, or nobody's yet.
-	return m.routeDomain(ctx, rt, true)
-}
-
-// Route returns a route by id or name.
-func (m *Manager) Route(ctx context.Context, ws, ref string) (domain.Route, error) {
-	return m.Store.Route(ctx, ws, ref)
-}
-
-// DeleteRoute removes a route and reloads the router.
-func (m *Manager) DeleteRoute(ctx context.Context, ws, id string) error {
-	rt, getErr := m.Store.Route(ctx, ws, id)
-	if err := m.Store.DeleteRoute(ctx, ws, id); err != nil {
-		return err
-	}
-	if getErr == nil {
-		// Its log goes with it: a new route of the same name starts afresh.
-		if err := m.Store.DeleteRouteAccess(ctx, ws, rt.Name); err != nil {
-			return err
-		}
-	}
-	return m.ReloadRoutes(ctx)
-}
-
-// ReloadRoutes makes route changes take effect.
-func (m *Manager) ReloadRoutes(ctx context.Context) error {
-	if m.Routes == nil {
-		return nil
-	}
-	return m.Routes.Reload(ctx)
 }
 
 // SaveJob creates or replaces a job (by name) and updates the schedules.
@@ -296,70 +212,4 @@ func (m *Manager) Runs(ctx context.Context, ws, name string, limit int) ([]domai
 		return nil, fmt.Errorf("no job named %q", name)
 	}
 	return m.Store.JobRuns(ctx, j.ID, limit)
-}
-
-// Check is what a route answered to a test request.
-type Check struct {
-	URL    string `json:"url"`
-	Status int    `json:"status"`
-	Body   string `json:"body"`
-	Note   string `json:"note,omitempty"`
-}
-
-// CheckRoute sends a GET for path (below the route's prefix) through the
-// router, as a visitor would, and returns the answer.
-func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check, error) {
-	rt, err := m.Store.Route(ctx, ws, name)
-	if err != nil {
-		return Check{}, fmt.Errorf("no route named %q", name)
-	}
-	if rt.TCP() {
-		return m.checkTCP(ctx, rt)
-	}
-	host := rt.Host
-	full := strings.TrimSuffix(rt.Path, "/") + "/" + strings.TrimPrefix(path, "/")
-	// Built from a parsed address: a path that is not one (a space in it)
-	// is refused here, where httptest's request would panic.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://route.invalid"+full, nil)
-	if err != nil || strings.ContainsAny(full, " \t\r\n") {
-		return Check{}, domain.Invalid("path", "not a path a request can carry")
-	}
-	c := Check{URL: "http://" + host + full}
-	if rt.Panel {
-		c.Status, c.Note = http.StatusOK, "capivaraflow's own panel answers at this address"
-		return c, nil
-	}
-	if rt.App != "" {
-		a, err := m.Store.App(ctx, ws, rt.App)
-		if err != nil {
-			c.Status, c.Note = http.StatusNotFound, "the app "+rt.App+" does not exist"
-			return c, nil
-		}
-		// What a visitor who is not signed in gets.
-		switch a.Access {
-		case domain.AppPublic:
-			c.Status, c.Note = http.StatusOK, "capivaraflow serves the app "+rt.App+" at this address, open to anyone"
-		case domain.AppRestricted:
-			c.Status, c.Note = http.StatusUnauthorized, "capivaraflow serves the app "+rt.App+" at this address, but only members and people with a personal link can open it: set the app's access to public to open it to anyone"
-		default:
-			c.Status, c.Note = http.StatusUnauthorized, "capivaraflow serves the app "+rt.App+" at this address, but visitors are asked to sign in: set the app's access to public to open it to anyone"
-		}
-		return c, nil
-	}
-	if m.Routes == nil {
-		return c, ErrUnavailable
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	req.RequestURI, req.RemoteAddr = req.URL.RequestURI(), "127.0.0.1:0"
-	req = routing.Quiet(req.WithContext(ctx))
-	req.Host = host
-	rec := httptest.NewRecorder()
-	m.Routes.Wrap(http.NotFoundHandler()).ServeHTTP(rec, req)
-	body := rec.Body.String()
-	if len(body) > 2000 {
-		body = body[:2000] + "..."
-	}
-	c.Status, c.Body = rec.Code, body
-	return c, nil
 }

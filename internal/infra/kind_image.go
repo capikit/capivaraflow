@@ -124,7 +124,7 @@ func (k imageKind) Remove(ctx context.Context, ws string, obj resource.Object, o
 func (k imageKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	switch action {
 	case "tag":
-		as := strings.TrimSpace(argString(args, "as"))
+		as := strings.TrimSpace(desk.ArgString(args, "as"))
 		if err := resource.ValidImageName(as); err != nil {
 			return nil, domain.Invalid("as", "the new name is an image reference, like myapp:stable")
 		}
@@ -148,7 +148,7 @@ func (k imageKind) Act(ctx context.Context, ws string, obj *resource.Object, act
 		if opt.DryRun {
 			return map[string]any{"message": "unused images would be removed"}, nil
 		}
-		return k.m.PruneImages(ctx, argBool(args, "all"))
+		return k.m.PruneImages(ctx, desk.ArgBool(args, "all"))
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
@@ -229,7 +229,7 @@ func (k buildKind) Act(ctx context.Context, ws string, obj *resource.Object, act
 		if opt.DryRun {
 			return map[string]any{"message": "build " + obj.Name + " would start"}, nil
 		}
-		b, err := k.m.StartBuild(ctx, ws, obj.Name, argBool(args, "noCache"))
+		b, err := k.m.StartBuild(ctx, ws, obj.Name, desk.ArgBool(args, "noCache"))
 		if err != nil {
 			return nil, domain.Invalid("name", err.Error())
 		}

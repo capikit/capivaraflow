@@ -314,7 +314,7 @@ func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, c
 	}
 	_, err := k.m.saveRow(ctx, ws, obj, spec, nil, "", opt)
 	if err == nil {
-		err = k.m.ReloadRoutes(ctx)
+		err = k.m.gateway().Reload(ctx)
 	}
 	return err
 }
@@ -332,17 +332,14 @@ func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object,
 	if _, _, ok := k.m.labelService(ctx, ws, obj.Name); !ok {
 		return fmt.Errorf("%w: service %q", domain.ErrNotFound, obj.Name)
 	}
-	routes, err := k.m.Store.Routes(ctx, ws)
+	routes, err := k.m.gateway().RoutesTo(ctx, ws, obj.Name)
 	if err != nil {
 		return err
 	}
 	var by []string
-	for _, rt := range routes {
-		for _, b := range rt.Backends() {
-			if b.Service == obj.Name && !desk.Dropped(ctx, "route/"+rt.Name) {
-				by = append(by, "route/"+rt.Name)
-				break
-			}
+	for _, name := range routes {
+		if ref := "route/" + name; !desk.Dropped(ctx, ref) {
+			by = append(by, ref)
 		}
 	}
 	if len(by) > 0 {
@@ -357,7 +354,7 @@ func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object,
 func (k serviceKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	switch action {
 	case "request":
-		return k.m.Request(ctx, ws, obj.Name, argInt(args, "port"), argString(args, "method"), argString(args, "path"), argString(args, "body"))
+		return k.m.Request(ctx, ws, obj.Name, desk.ArgInt(args, "port"), desk.ArgString(args, "method"), desk.ArgString(args, "path"), desk.ArgString(args, "body"))
 	case "events":
 		if obj.Meta == nil || obj.Meta.Owner == "" {
 			return []domain.InfraEvent{}, nil
@@ -367,9 +364,9 @@ func (k serviceKind) Act(ctx context.Context, ws string, obj *resource.Object, a
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
-// servicePort finds the port a route reaches a service on: the one given,
+// ServicePort finds the port a route reaches a service on: the one given,
 // checked, or the service's first.
-func (m *Manager) servicePort(ctx context.Context, ws, name string, port int) (int, error) {
+func (m *Manager) ServicePort(ctx context.Context, ws, name string, port int) (int, error) {
 	if m.Orch == nil {
 		return 0, ErrUnavailable
 	}
@@ -399,4 +396,29 @@ func (m *Manager) servicePort(ctx context.Context, ws, name string, port int) (i
 		}
 	}
 	return 0, domain.Invalid("to", fmt.Sprintf("service %s has no port %d", name, port))
+}
+
+// Answering is how many ready pods a service has (one asleep counts: a
+// request wakes it), and whether there is such a service.
+func (m *Manager) Answering(ctx context.Context, ws, name string) (int, bool) {
+	if m.Orch == nil {
+		return 0, false
+	}
+	if s, err := m.Orch.Get(ctx, ws, name); err == nil {
+		st := m.Orch.Status(s)
+		if st.Asleep {
+			return 1, true
+		}
+		return st.Ready, true
+	}
+	_, spec, ok := m.labelService(ctx, ws, name)
+	if !ok {
+		return 0, false
+	}
+	ready := 0
+	list, _ := m.matching(ctx, ws, spec.Match)
+	for _, s := range list {
+		ready += m.Orch.Status(s).Ready
+	}
+	return ready, true
 }

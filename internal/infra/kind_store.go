@@ -45,7 +45,7 @@ type networkKind struct{ m *Manager }
 
 // keptHere are the kinds of the generic table this package keeps itself: the
 // other parts (access) open the table for their own.
-var keptHere = []string{"pod", "deployment", "job", "route", "service", "volume", "secret", "config", "network", "domain", "image", "build"}
+var keptHere = []string{"pod", "deployment", "job", "service", "volume", "secret", "config", "network", "image", "build"}
 
 func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store, keptHere...) }
 
@@ -251,7 +251,7 @@ func (k volumeKind) Remove(ctx context.Context, ws string, obj resource.Object, 
 }
 
 func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
-	p := argString(args, "path")
+	p := desk.ArgString(args, "path")
 	switch action {
 	case "files":
 		return k.m.ListVolumeFiles(ctx, ws, obj.Name, p)
@@ -261,7 +261,7 @@ func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, ac
 			return nil, err
 		}
 		defer f.Close()
-		enc := argString(args, "encoding")
+		enc := desk.ArgString(args, "encoding")
 		if enc != "" && enc != "text" && enc != "base64" {
 			return nil, domain.Invalid("encoding", "encoding is text or base64")
 		}
@@ -284,8 +284,8 @@ func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, ac
 		if opt.DryRun {
 			return map[string]any{"message": "would write " + p}, nil
 		}
-		content := []byte(argString(args, "content"))
-		switch argString(args, "encoding") {
+		content := []byte(desk.ArgString(args, "content"))
+		switch desk.ArgString(args, "encoding") {
 		case "", "text":
 		case "base64":
 			raw, err := base64.StdEncoding.DecodeString(string(content))
@@ -305,7 +305,7 @@ func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, ac
 		if opt.DryRun {
 			return map[string]any{"message": "would remove " + p}, nil
 		}
-		if err := k.m.RemoveVolumePath(ctx, ws, obj.Name, p, argBool(args, "recursive")); err != nil {
+		if err := k.m.RemoveVolumePath(ctx, ws, obj.Name, p, desk.ArgBool(args, "recursive")); err != nil {
 			return nil, err
 		}
 		return map[string]any{"message": "removed " + p}, nil

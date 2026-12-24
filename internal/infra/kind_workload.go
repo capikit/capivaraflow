@@ -650,15 +650,15 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 		}
 		return m.Edit(ctx, ws, kind, s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
 	case "logs":
-		lines, err := m.WorkloadLogs(ctx, s, argString(args, "pod"), argInt(args, "tail"))
+		lines, err := m.WorkloadLogs(ctx, s, desk.ArgString(args, "pod"), desk.ArgInt(args, "tail"))
 		if err != nil {
 			return nil, err
 		}
 		return lines, nil
 	case "exec":
-		return m.execIn(ctx, s, argString(args, "pod"), argStrings(args, "command"))
+		return m.execIn(ctx, s, desk.ArgString(args, "pod"), argStrings(args, "command"))
 	case "request":
-		return m.Request(ctx, ws, s.Name, argInt(args, "port"), argString(args, "method"), argString(args, "path"), argString(args, "body"))
+		return m.Request(ctx, ws, s.Name, desk.ArgInt(args, "port"), desk.ArgString(args, "method"), desk.ArgString(args, "path"), desk.ArgString(args, "body"))
 	case "events":
 		return m.ObjectEvents(ctx, ws, domain.EventKindApplication, s.Name, domain.InfraEventQuery{Limit: 50})
 	case "revisions":
@@ -668,13 +668,13 @@ func (m *Manager) workloadAction(ctx context.Context, ws, kind string, obj *reso
 			return done(*resource.KindOf(kind), *obj, ActUpdated, nil, opt), nil
 		}
 		ctx = withSource(ctx, domain.RevisionAPI, opt.UserID)
-		out, rev, err := m.Rollback(ctx, ws, s.Name, argInt(args, "revision"))
+		out, rev, err := m.Rollback(ctx, ws, s.Name, desk.ArgInt(args, "revision"))
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"message": fmt.Sprintf("deployment %q goes back to version %d (now version %d)", out.Name, rev.Number, out.Revision)}, nil
 	case "pause", "resume", "signal":
-		return m.controlPods(ctx, kind, s, action, argString(args, "pod"), argString(args, "signal"), opt)
+		return m.controlPods(ctx, kind, s, action, desk.ArgString(args, "pod"), desk.ArgString(args, "signal"), opt)
 	case "shell", "port-forward":
 		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi "+kind+" "+action+") or the web interface")
 	}

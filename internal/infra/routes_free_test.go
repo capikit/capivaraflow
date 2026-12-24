@@ -28,7 +28,7 @@ func TestRouteAddressBelongsToOneWorkspace(t *testing.T) {
 		}
 	}
 	save := func(ws, name, host, path string) error {
-		_, err := m.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, Path: path, App: "shop"})
+		_, err := m.gateway().SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: name, Host: host, Path: path, App: "shop"})
 		return err
 	}
 	if err := save("a", "site", "shop.example.com", "/"); err != nil {
