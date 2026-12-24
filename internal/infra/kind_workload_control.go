@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"capivaraflow/internal/container"
-	"capivaraflow/internal/container/signals"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
+	"capivaraflow/internal/signals"
 )
 
 // controlPods pauses, resumes or signals the running pods of a pod or

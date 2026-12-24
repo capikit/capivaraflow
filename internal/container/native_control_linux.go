@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/signals"
 )
 
 var _ Controller = (*Native)(nil)

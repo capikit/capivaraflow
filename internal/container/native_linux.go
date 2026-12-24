@@ -24,9 +24,9 @@ import (
 	"syscall"
 	"time"
 
-	"capivaraflow/internal/container/signals"
 	"capivaraflow/internal/oci"
 	"capivaraflow/internal/runc"
+	"capivaraflow/internal/signals"
 )
 
 // Native is the built-in engine. Every container is a set of Linux

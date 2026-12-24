@@ -1,4 +1,7 @@
-package events
+// Package imagepull brings an image to the server and tells the events of
+// what needed it: pulling, pulled, or why it could not be. It stands between
+// the engine and the event history, so that neither knows the other.
+package imagepull
 
 import (
 	"context"
@@ -9,15 +12,16 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/events"
 	"capivaraflow/internal/runconfig"
 )
 
-// EnsureImage makes sure image is on the server like eng.EnsureImage,
+// Ensure makes sure image is on the server like eng.EnsureImage,
 // pulling it with login (see runconfig.RegistryLogin), and records Pulling
 // and Pulled when it had to be downloaded, or Failed when that did not
 // work; a pull the registry refused says which connection to add or fix.
 // An image already present records nothing.
-func (r *Recorder) EnsureImage(ctx context.Context, eng container.Engine, obj Object, image string, login runconfig.Login) error {
+func Ensure(ctx context.Context, rec *events.Recorder, eng container.Engine, obj events.Object, image string, login runconfig.Login) error {
 	var once sync.Once
 	pulling := false
 	var start time.Time
@@ -25,18 +29,18 @@ func (r *Recorder) EnsureImage(ctx context.Context, eng container.Engine, obj Ob
 		once.Do(func() {
 			pulling, start = true, time.Now()
 			if login.Connection != "" {
-				r.Normal(obj, domain.ReasonPulling, "Pulling image %s (login: %s)", image, login.Connection)
+				rec.Normal(obj, domain.ReasonPulling, "Pulling image %s (login: %s)", image, login.Connection)
 			} else {
-				r.Normal(obj, domain.ReasonPulling, "Pulling image %s", image)
+				rec.Normal(obj, domain.ReasonPulling, "Pulling image %s", image)
 			}
 		})
 	}
 	err := runconfig.ExplainPull(eng.EnsureImage(ctx, image, login.Auth, false, progress), login)
 	switch {
 	case err != nil:
-		r.Warning(obj, domain.ReasonFailed, "Failed to pull image %s: %v", image, err)
+		rec.Warning(obj, domain.ReasonFailed, "Failed to pull image %s: %v", image, err)
 	case pulling:
-		r.Normal(obj, domain.ReasonPulled, "Pulled image %s in %s", image, time.Since(start).Round(100*time.Millisecond))
+		rec.Normal(obj, domain.ReasonPulled, "Pulled image %s in %s", image, time.Since(start).Round(100*time.Millisecond))
 	}
 	if err != nil {
 		return Reported{fmt.Errorf("image %s: %w", image, err)}

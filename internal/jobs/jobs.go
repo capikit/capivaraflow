@@ -18,6 +18,7 @@ import (
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/events"
+	"capivaraflow/internal/imagepull"
 	"capivaraflow/internal/runconfig"
 )
 
@@ -345,14 +346,14 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 	if err != nil {
 		return finish("error", -1, "registry login: "+err.Error(), "")
 	}
-	if err := r.events.EnsureImage(ctx, r.eng, events.ForJob(j), j.Image, login); err != nil {
+	if err := imagepull.Ensure(ctx, r.events, r.eng, events.ForJob(j), j.Image, login); err != nil {
 		return finish("error", -1, err.Error(), "")
 	}
 	// Helpers' images are the workspace's to use, like the main one's.
 	for _, h := range j.Helpers {
 		hl, err := r.config.RegistryLogin(ctx, j.WorkspaceID, h.Image, "")
 		if err == nil {
-			err = r.events.EnsureImage(ctx, r.eng, events.ForJob(j), h.Image, hl)
+			err = imagepull.Ensure(ctx, r.events, r.eng, events.ForJob(j), h.Image, hl)
 		}
 		if err != nil {
 			return finish("error", -1, "helper "+h.Name+": "+err.Error(), "")

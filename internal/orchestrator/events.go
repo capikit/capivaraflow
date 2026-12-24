@@ -6,6 +6,7 @@ import (
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/events"
+	"capivaraflow/internal/imagepull"
 )
 
 // Events: what the control loop did to an application, for its event
@@ -81,7 +82,7 @@ func (o *Orchestrator) noteKilled(st *state, c container.Info, reason string) {
 
 // noteError records an error of a reconcile pass, unless already recorded.
 func (o *Orchestrator) noteError(st *state, err error) {
-	if !events.IsReported(err) {
+	if !imagepull.IsReported(err) {
 		o.events.Warning(o.obj(st), domain.ReasonFailed, "%s", err.Error())
 	}
 }
