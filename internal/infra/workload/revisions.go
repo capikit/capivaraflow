@@ -46,9 +46,9 @@ func (m *Desk) Rollback(ctx context.Context, ws, name string, to int) (domain.Se
 	case target == nil && to == 0:
 		return svc, domain.ServiceRevision{}, domain.Invalid("revision", "there is no earlier revision to go back to")
 	case target == nil:
-		return svc, domain.ServiceRevision{}, domain.Invalid("revision", fmt.Sprintf("application %s has no revision %d (only the last %d are kept)", svc.Name, to, domain.RevisionsKept))
+		return svc, domain.ServiceRevision{}, domain.Invalid("revision", fmt.Sprintf("the container %s has no version %d (only the last %d are kept)", svc.Name, to, domain.RevisionsKept))
 	case target.Number == svc.Revision:
-		return svc, domain.ServiceRevision{}, domain.Invalid("revision", fmt.Sprintf("revision %d is the current one", to))
+		return svc, domain.ServiceRevision{}, domain.Invalid("revision", fmt.Sprintf("version %d is the current one", to))
 	}
 	info, _ := domain.RevisionInfoFrom(ctx)
 	info.Source, info.RestoredFrom, info.Reason = domain.RevisionRollback, target.Number, ""

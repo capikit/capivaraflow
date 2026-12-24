@@ -600,7 +600,7 @@ func TestStoreKindsSaveErrors(t *testing.T) {
 	}
 }
 
-// Pods and deployments count as users of what they mount, join and read;
+// Copies and containers count as users of what they mount, join and read;
 // a change of a secret or config wakes the orchestrator.
 func TestStoreKindsUsedByWorkloads(t *testing.T) {
 	m, st := objSetup(t)
@@ -622,12 +622,12 @@ func TestStoreKindsUsedByWorkloads(t *testing.T) {
 		SecretEnv: map[string]domain.SecretRef{"P": {Secret: "db", Key: "P"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws", Name: "one", Kind: domain.KindPod, Image: "nginx:1", Replicas: 1,
+	if _, _, err := st.SaveService(ctx, domain.Service{WorkspaceID: "ws", Name: "one", Image: "nginx:1", Replicas: 1,
 		Restart: "always", Network: "back", SecretEnv: map[string]domain.SecretRef{"M": {Config: "web", Key: "M"}}}); err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string]string{"volume/data": "[deployment/api]", "network/back": "[deployment/api pod/one]",
-		"secret/db": "[deployment/api]", "config/web": "[pod/one]"} {
+	for kind, want := range map[string]string{"volume/data": "[container/api]", "network/back": "[container/api container/one]",
+		"secret/db": "[container/api]", "config/web": "[container/one]"} {
 		k, name, _ := strings.Cut(kind, "/")
 		got, err := m.Get(ctx, "ws", k, name)
 		if err != nil || fmt.Sprint(statusDetails(got)["usedBy"]) != want || got.Status.State != resource.StateReady {

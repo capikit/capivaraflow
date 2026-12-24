@@ -144,16 +144,16 @@ func TestLimits(t *testing.T) {
 		t.Fatalf("pending %d, dropped %d", len(r.pending), r.dropped)
 	}
 	long := fmt.Sprintf("%2000s", "x")
-	r.Warning(Object{WorkspaceID: "ws", Kind: domain.EventKindRoute, ID: "r1"}, domain.ReasonCertFailed, "%s", long)
+	r.Warning(Object{WorkspaceID: "ws", Kind: domain.EventKindDomain, ID: "r1"}, domain.ReasonCertFailed, "%s", long)
 	if err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := r.List(context.Background(), domain.InfraEventQuery{WorkspaceID: "ws", Kind: domain.EventKindRoute})
+	list, _ := r.List(context.Background(), domain.InfraEventQuery{WorkspaceID: "ws", Kind: domain.EventKindDomain})
 	if len(list) != 0 {
 		t.Fatalf("an event past the limit was kept: %+v", list)
 	}
-	r.Warning(Object{WorkspaceID: "ws", Kind: domain.EventKindRoute, ID: "r1"}, domain.ReasonCertFailed, "%s", long)
-	list, _ = r.List(context.Background(), domain.InfraEventQuery{WorkspaceID: "ws", Kind: domain.EventKindRoute})
+	r.Warning(Object{WorkspaceID: "ws", Kind: domain.EventKindDomain, ID: "r1"}, domain.ReasonCertFailed, "%s", long)
+	list, _ = r.List(context.Background(), domain.InfraEventQuery{WorkspaceID: "ws", Kind: domain.EventKindDomain})
 	if len(list) != 1 || len(list[0].Message) > maxMessage+4 {
 		t.Fatalf("long message: %d", len(list[0].Message))
 	}

@@ -18,7 +18,7 @@ type Applied struct {
 }
 
 // Apply applies one YAML document of any kind (workflow, app, table,
-// application, route, job, image) through the REST API, the way
+// infrastructure) through the REST API, the way
 // capi apply does. publish also publishes a workflow and turns its
 // triggers on. The server's manifests folder uses it too.
 func Apply(ctx context.Context, c *Client, data []byte, publish, dryRun bool) (Applied, error) {
@@ -93,6 +93,9 @@ func ApplyWith(ctx context.Context, c *Client, data []byte, o ApplyOptions) (App
 	out.Message = fmt.Sprintf("workflow %q %s", name, verb)
 	if res.Published != nil {
 		out.Message += fmt.Sprintf(", published as version %d", res.Published.Number)
+	}
+	for _, o := range res.Released {
+		out.Message += "\n" + o.Message
 	}
 	return out, nil
 }

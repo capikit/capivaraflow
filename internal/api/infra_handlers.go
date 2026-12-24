@@ -65,7 +65,7 @@ func (s *Server) ctrs() *infra.Manager {
 	return &infra.Manager{Engine: s.Containers}
 }
 
-// listContainers shows this workspace's containers (pods, job runs,
+// listContainers shows this workspace's containers (copies, job runs,
 // containers made by workflows, short-lived code runs).
 func (s *Server) listContainers(w http.ResponseWriter, r *http.Request) {
 	m := s.ctrs()

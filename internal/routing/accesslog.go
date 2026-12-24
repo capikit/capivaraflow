@@ -191,7 +191,7 @@ func (r *Router) logged(rt domain.Route, w http.ResponseWriter, req *http.Reques
 	if status == 0 {
 		status = http.StatusOK
 	}
-	l.add(domain.RouteAccess{WorkspaceID: rt.WorkspaceID, Route: rt.Name, At: start, Method: req.Method, Host: req.Host,
+	l.add(domain.RouteAccess{WorkspaceID: rt.WorkspaceID, Route: domain.AccessKey(rt.Door()), At: start, Method: req.Method, Host: req.Host,
 		Path: req.URL.Path, Status: status, DurationMs: time.Since(start).Milliseconds(), Bytes: s.bytes, IP: ip,
 		TLS: req.TLS != nil, Agent: req.UserAgent(), Service: s.service})
 }

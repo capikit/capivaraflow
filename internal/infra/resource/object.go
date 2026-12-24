@@ -1,5 +1,5 @@
 // Package resource is capivaraflow's infrastructure model as every interface
-// sees it: the kinds of resources (pod, deployment, service, route, domain, job,
+// sees it: the kinds of resources (container, service, domain, job,
 // volume, secret, config, network, image, build), the one shape an object has
 // in the REST API, YAML files, the CLI, MCP and the assistant, the verbs and
 // actions each kind takes, and how a change is merged and compared.
@@ -30,11 +30,11 @@ import (
 // under a key, in YAML and JSON); Status and Meta are reported by the
 // server and ignored when an object is written.
 //
-//	kind: deployment
+//	kind: container
 //	name: api
 //	project: Web shop
 //	image: api:1.2
-//	replicas: 3
+//	copies: 3
 type Object struct {
 	Kind    string            `json:"kind"`
 	Name    string            `json:"name"`
@@ -51,7 +51,7 @@ type Meta struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	CreatedBy string    `json:"createdBy,omitempty"`
 	// Owner is the object this one belongs to and goes away with (a
-	// deployment's pods and service): "deployment/api".
+	// container's copies and service): "container/api".
 	Owner string `json:"owner,omitempty"`
 	// ManagedBy is the workflow node that declares the object; changing it
 	// anywhere else is refused (see Managed).
@@ -446,11 +446,22 @@ func ValidImageName(name string) error {
 
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// CleanName is a name of the kind as it is stored: without spaces around it,
+// and a domain in lower case with no dot at its end. It is what a resource
+// is looked for by, so that two ways of writing one name are one resource.
+func (k Kind) CleanName(name string) string {
+	name = strings.TrimSpace(name)
+	if k.DomainNames {
+		name = strings.TrimSuffix(strings.ToLower(name), ".")
+	}
+	return name
+}
+
 // ValidDomainName checks a domain used as a name (example.com,
-// shop.localhost).
+// shop.localhost, *.example.com).
 func ValidDomainName(name string) error {
-	if len(name) > 128 || !domainRe.MatchString(name) {
-		return domain.Invalid("name", "a domain, like example.com or shop.localhost, without http://, a port or *")
+	if len(name) > 128 || !domainRe.MatchString(strings.TrimPrefix(name, "*.")) {
+		return domain.Invalid("name", "a domain, like example.com or shop.localhost, or *.example.com, without http:// or a port")
 	}
 	return nil
 }

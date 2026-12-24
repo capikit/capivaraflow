@@ -24,9 +24,8 @@
 	import { kindPath, type Kind, type KindAction, type Resource, type Summary } from '#lib/infra/kinds.js';
 
 	// The infrastructure of this workspace, apart from workflows: one list
-	// per kind the server has (pods, deployments, services, routes, jobs,
-	// volumes, secrets, configs, networks, images, builds), and the
-	// containers underneath, at /infra/<kind>; /infra sums them all up.
+	// per kind the server has (containers, domains, jobs, volumes, secrets…),
+	// and what runs now, whatever made it, at /infra/<kind>; /infra sums them all up.
 	let { tab }: { tab: string } = $props();
 	let kinds = $state<Kind[]>([]);
 	const current = $derived(kinds.find((k) => k.name === tab));

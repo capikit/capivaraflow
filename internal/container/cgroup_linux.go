@@ -171,6 +171,20 @@ func (cg *cgroups) swapMax(memoryMB int64) string {
 	return cg.memoryMax(0)
 }
 
+// outOfMemory reports whether the kernel ended a process of a container's
+// group for reaching its memory limit.
+func (cg *cgroups) outOfMemory(id string) bool {
+	if cg.base == "" || len(id) < 12 {
+		return false
+	}
+	f, err := os.Open(filepath.Join(cg.base, "c-"+id[:12], "memory.events"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return parseFlatKeyed(f)["oom_kill"] > 0
+}
+
 func (cg *cgroups) remove(id string) {
 	if cg.base == "" || len(id) < 12 {
 		return

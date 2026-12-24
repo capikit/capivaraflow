@@ -44,12 +44,12 @@ inside the server); see "The worker role" and "The assistant role" below.
 8. engine;
 9. agent;
 10. scheduler;
-11. the router of the routes and the infrastructure manager with its firewalls.
+11. the router of the domains and the infrastructure manager with its firewalls.
 
 `Run` starts the workers, the worker and assistant processes when `roles.*` asks for
 them (`roles.go`), closes the assistant's turns a restart interrupted, loads the
-triggers, the routes and the firewalls, and serves HTTP: capivaraflow's own port (the
-management port, `planes.go`) and the public listeners of the routes. The CLI commands in
+triggers, the domains and the firewalls, and serves HTTP: capivaraflow's own port (the
+management port, `planes.go`) and the public listeners of the domains. The CLI commands in
 `internal/cli` call `app.New` or, for maintenance commands, `app.OpenStore` only.
 
 ## Domain model
@@ -64,7 +64,7 @@ management port, `planes.go`) and the public listeners of the routes. The CLI co
   and a `folderId` (empty = project root). A workspace always has at least one project;
   new workspaces get "General".
   Folder and project deletes refuse when they are not empty.
-  Tables, apps and infrastructure resources (deployments, routes, jobs, volumes, secrets,
+  Tables, apps and infrastructure resources (containers, domains, jobs, volumes, secrets,
   builds…) may belong to a project too (`project_id`, empty or NULL for "no
   project"); their names stay unique per workspace, so a move never changes what refers
   to them by name. A project that still holds any of them is not deleted. The panel
@@ -144,7 +144,7 @@ split is by step, not by run:
   the step's connection.
 
 What this buys: a script that eats memory, or a payload that is too much, takes down
-the worker process, which the server starts again; the panel, the routes and the
+the worker process, which the server starts again; the panel, the domains and the
 running containers are untouched. On Linux the process may take
 `roles.worker_memory_mb` (1024) on top of what it starts with (`cli/limit_linux.go`,
 `RLIMIT_DATA`), and it is the first the kernel ends when the machine runs out. Rules:
@@ -200,7 +200,7 @@ A run started with `check: true` changes nothing and answers with a plan, like
 - steps that only read (`nodes.RiskFor` is `read`) run as usual, so data flows;
 - steps whose descriptor sets `Check` are called with `Context.Check()` true: they
   compare what is asked with what exists and return the items they would return, with
-  `changed` and `action`, without doing it (containers, images, deployments, jobs;
+  `changed` and `action`, without doing it (containers, images, jobs;
   HTTP calls send GET/HEAD/OPTIONS and only announce the others, without the query
   string). Their step run is marked `planned`;
 - other steps with side effects (Code in a container, SSH, messages, tables, SQL
@@ -354,7 +354,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
     the volumes and the folders in memory, applies the hardening, starts the program and
     leaves. The program is then init's child: init passes it signals, reaps, keeps the log
     and the exit code, and nothing else stays running for a container. Init itself stays
-    outside the containers' files and cannot be looked into from them. The pod's cgroup
+    outside the containers' files and cannot be looked into from them. The copy's cgroup
     is the engine's: runc sees `/sys/fs/cgroup` read-only and makes none;
   - users mapped like rootless Podman: the capivaraflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
@@ -371,7 +371,7 @@ services) through `container.Engine`. Two implementations, picked by `container_
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`. Init
     rotates the log as it writes, like Docker's json-file driver: past 10 MiB the file
     becomes `log.jsonl.1` (older ones shift to `.2`, the oldest beyond 3 files is
-    removed) and a new one starts, so a long-running pod never fills the disk
+    removed) and a new one starts, so a long-running container never fills the disk
     (`Spec.LogMaxSizeMB` and `LogMaxFiles` change the limits per container). Init
     renames and reopens through a descriptor of the container directory
     (`renameat`/`openat`). Reading the logs (`--tail`, run output) goes
@@ -410,14 +410,14 @@ services) through `container.Engine`. Two implementations, picked by `container_
     Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
   **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
-  `capi infra <kind> exec`, `capi infra container exec`):
+  `capi container exec`, `capi infra running exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
   `ctl.sock`; init has runc start it in the container (`runc exec`) as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
   **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` or `/infra/{kind}/{name}/shell` over a WebSocket,
-  `capi infra <kind> shell`, `capi infra container exec -it`, the Terminal item of the
+  `capi container shell`, `capi infra running exec -it`, the Terminal item of the
   Infrastructure page): runc makes a pseudo-terminal inside the container and starts the
   command as the leader of a new session with it as its controlling one; init hands the
   other end to the engine over `ctl.sock`. A shell has job control
@@ -470,20 +470,20 @@ later. `cpuPercent` 100 is one core busy. Containers are only measured when they
 their own cgroup (a delegated cgroup, see above); otherwise `GET /infra/usage` answers
 `available: false` with a note and the interface shows nothing. The Docker engine
 uses the daemon's one-shot stats (`/containers/{id}/stats?stream=false&one-shot=true`)
-with the same sampler, without limits. `infra.Manager.Usage` sums a deployment's
-pods (by the `io.capivaraflow.service` label); the Infrastructure page shows it in the
+with the same sampler, without limits. `infra.Manager.Usage` sums a container's
+copies (by the `io.capivaraflow.service` label); the Infrastructure page shows it in the
 containers tab and `capi infra top` prints it.
 
 ### Image collection (`container/imagegc*.go`, `infra/imagegc.go`)
 
-Images fill the disk over time (every new tag a deployment runs is a new image), so
+Images fill the disk over time (every new tag a container runs is a new image), so
 the built-in engine collects them like the kubelet's image garbage collection: when the
 file system holding `<data_dir>/containers` is at least `containers.image_gc_high`
 (default 85%) full, images are removed least recently used first until it is below
 `containers.image_gc_low` (default 80%). It is checked every
 `containers.image_gc_interval` (5 min) and before each download (at most every 30 s);
 `image_gc_high: 0` turns it off. Never removed: images a container uses (running or
-not), images named by a pod, deployment, job or build of any workspace
+not), images named by a container, job or build of any workspace
 (its `local/NAME` tag, built image id and `FROM` images), and images used or stored in
 the last 10 minutes (a pull whose container has not started yet). No collection runs
 while an image is being built. When an image was last used is the time of an empty
@@ -495,9 +495,9 @@ every unused image at once (the image kind's `prune` action: `POST /infra/image/
 the button on the Images tab, `capi infra image prune`), audited as `infra.image.prune`. Docker keeps
 its own images (`docker image prune`).
 
-Pods, deployments and jobs choose a `network`: `default` (the workspace's network,
+Containers and jobs choose a `network`: `default` (the workspace's network,
 `container.WorkspaceNetwork`, so they reach the internet and each other by name, a
-deployment by its service's name for any of its pods), a `kind: network` of the workspace,
+container's name standing for any of its copies), a `kind: network` of the workspace,
 `none`, or `host` (only in the system workspace). Code steps
 that ask for network access use the workspace's network too, and image builds run on
 `capivaraflow-build`.
@@ -538,7 +538,7 @@ Builds reach the product two ways:
   a folder as a gzip tar (honouring `.dockerignore`) with the Dockerfile or recipe; the
   build output streams back as text and ends with a `result:` line.
 
-## Infrastructure: pods, deployments, services, routes, jobs, volumes, secrets
+## Infrastructure: containers, domains, jobs, volumes, secrets
 
 Infrastructure is its own layer. The model (kinds, the flat YAML format, merge rules,
 commands and routes) is described in [infrastructure.md](infrastructure.md); this
@@ -548,17 +548,22 @@ resource with `status` and `meta`; `merge.go`: the JSON-merge of edits and appli
 the field diff; `reference.go`: `capi explain infrastructure`). `internal/infra.Manager`
 is the one place that changes anything: `List`, `Get`, `Create`, `Edit`, `Delete`,
 `Apply`, `Diff`, `Act` and `Export` work over the catalog and hand each kind to the part
-that keeps it (see "The four parts" below). `resource/intent.go` holds the
-intent steps (`run.api`, `run.site`, `run.database`, `run.task`): each turns a few
-settings into the resources that do it. The page, the generic REST routes
-(`/infra/{kind}…`), `capi infra <kind> <verb>`, `capi apply`, MCP and the assistant all call
+that keeps it (see "The four parts" below). Two things sit at the front desk because they
+cross the parts: `templates.go` fills in the fields of a new container from a template
+(`resource/template.go` reads the file; the values it wrote are ordinary fields from then
+on), and `why.go` answers the action `why`: it walks the path a visitor takes (domain,
+access, service, container), marks where it breaks and gives a reason, a cause and what
+solves it, each as a code with its values and an English sentence, so the interface says it
+in its own language and the CLI as it is. The page, the generic REST routes
+(`/infra/{kind}…`), `capi <kind> <verb>`, `capi apply`, MCP and the assistant all call
 it, so each path gets the same checks and side effects (project checked, references
 checked, router and schedules reloaded, audit). A workflow is never needed to keep it
 running. A resource created without a project stays in no project (`infra.WithProject`
 lets the assistant put it in the project of the workflow it builds); an update without
 one keeps its project, and `project:` changes it without touching running containers.
 `Apply` orders a file's resources itself (networks, volumes, secrets and configs before
-what uses them, routes last). Volumes, secrets, configs and networks must exist before a
+what uses them, domains last), and firewalls before the containers and domains they
+name, so nothing is open before who may come in is known. Volumes, secrets, configs and networks must exist before a
 workload names them; workflow steps that name a volume create it when missing
 (`Store.EnsureVolumes`).
 
@@ -571,9 +576,9 @@ tested alone with a stand-in for the others.
 | Part | Its job | Packages | What it asks of the others |
 |---|---|---|---|
 | Engine | run containers, and what they are made of: images, builds, volumes, networks | `container`, `oci`, `runc`, `docker`, `build`, `runconfig`, `infra/supply` | who uses a volume, a network or an image (`supply.Users`) |
-| Manager | keep them running as asked: copies, versions, services, jobs, secrets and configs | `orchestrator`, `jobs`, `imagepull`, `infra/workload` | the engine; which routes lead to a service (`workload.Routes`) |
-| Gateway | receive visitors: domains, routes, HTTPS | `routing`, `dnscert`, `infra/gateway` | how many copies of a service answer, and a connection to one (`gateway.Services`) |
-| Access | say who may come in: firewalls and addresses lists, sign-in | `firewall`, `auth`, `infra/access` | whether a route exists |
+| Manager | keep them running as asked: copies, versions, services, jobs, secrets and configs | `orchestrator`, `jobs`, `imagepull`, `infra/workload` | the engine; which domains lead to a container, and whether a port may be published (`workload.Routes`) |
+| Gateway | receive visitors: domains, published ports, HTTPS | `routing`, `dnscert`, `infra/gateway` | what a name stands for, how many copies answer, which ports containers publish, and a connection to one (`gateway.Services`) |
+| Access | say who may come in: firewalls and addresses lists, sign-in | `firewall`, `auth`, `infra/access` | whether a domain or a published port exists |
 
 `internal/infra` is the front desk: it checks what every kind shares, finds the part and
 passes the request on; it also puts the parts together (`infra.go`). `infra/desk` is what
@@ -582,20 +587,19 @@ the parts share: the verbs a kind implements (`desk.Ops`), the plan of a dry run
 others. `internal/parts` has the test that fails when a part reaches another it may not,
 directly or through any other package: to let one in, change the table there, on purpose.
 
-### Pods and deployments (`internal/orchestrator`)
+### Containers (`internal/orchestrator`)
 
-A **deployment** or **pod** (`domain.Service`, table `services`; a pod is one with kind
-pod and one replica) is a long-running workload declared by its desired state: image,
-command, environment, volumes, network, replicas, ports, health checks, restart policy,
-limits, stop and log settings. Each one with ports has a **service** of the same name,
-the stable name its ready pods are reached by. It is created with `kind: deployment` or
-`kind: pod` (`POST /infra/{kind}`, `capi apply`, the page), or by an `infra.deployment`
-step of a workflow, applied when the workflow is published (see "Infrastructure a workflow
-owns" in [infrastructure.md](infrastructure.md)); from then on the orchestrator keeps it
-running:
+A **container** (`domain.Service`, table `services`) is a program kept running, declared by
+its desired state: image, command, environment, volumes, network, copies, ports, health
+checks, restart policy, limits, stop and log settings. In the code a copy is a *replica*.
+Each one with ports has a **service** of the same name, the name its ready copies are
+reached by. It is created with `kind: container` (`POST /infra/container`, `capi container
+run`, `capi apply`, the page), or by an `infra.container` step of a workflow, applied when
+the workflow is published (see [infrastructure.md](infrastructure.md)); from then on the
+orchestrator keeps it running:
 
-- a control loop (every 5 s, or at once after a change) compares each deployment and pod with
-  its containers (label `io.capivaraflow.service`, spec hash in `io.capivaraflow.spec`);
+- a control loop (every 5 s, or at once after a change) compares each container with
+  its copies (label `io.capivaraflow.service`, spec hash in `io.capivaraflow.spec`);
 - missing replicas are started; stopped ones restart per policy (`always`,
   `on-failure`, `never`) with exponential backoff, and the reason is reported;
 - health checks work like the kubelet's probes (`internal/orchestrator/probes.go`):
@@ -618,8 +622,8 @@ running:
   passed and its readiness check passing. A crash-looping replica is never shown as
   ready;
 - a spec change is a rolling update: new replicas start first, old ones are removed
-  once the new ones are ready, so the deployment never goes down;
-- **revisions and rollbacks**, like a Deployment's ReplicaSet history (`kubectl rollout
+  once the new ones are ready, so it never goes down;
+- **revisions and rollbacks**, like a Kubernetes Deployment's history (`kubectl rollout
   history/undo`): every change to what the replicas run (`Service.TemplateHash`: the
   spec hash plus ports, checks, restart policy and configuration references; not
   replicas, stopped or the rollout policy) is recorded by `store.SaveService`, in the
@@ -628,10 +632,10 @@ running:
   context: form, cli, yaml, workflow, assistant, mcp, restart, rollback, auto-rollback;
   what changed; rollout state). The last 10 are kept; a definition that comes back
   replaces its older entry under a new number, as Kubernetes reuses a ReplicaSet.
-  The `rollback` action (`POST /infra/deployment/{name}/actions/rollback`,
-  `capi infra deployment rollback`) applies an older revision's definition, keeping replicas, stopped and the
+  The `rollback` action (`POST /infra/container/{name}/actions/rollback`,
+  `capi container rollback`) applies an older revision's definition, keeping replicas, stopped and the
   rollout policy, and its restart time as it was, so the replicas it had match again;
-- **Sleeping when idle** (`sleep.go`): every connection handed out by `dialReplica` is counted and closes through a wrapper; a deployment with `sleepAfterMin` and no connection for that long has 0 desired copies until `dialReplica` is asked again, which wakes it and waits for a ready copy.
+- **Sleeping when idle** (`sleep.go`): every connection handed out by `dialReplica` is counted and closes through a wrapper; a container with `sleepAfterMin` and no connection for that long has 0 desired copies until `dialReplica` is asked again, which wakes it and waits for a ready copy.
 - **rollout tracking and automatic rollback** (`internal/orchestrator/rollout.go`):
   after each pass the current revision's rollout is `progressing` until every desired
   replica runs it and is ready (`complete`); it `failed` when no new replica became
@@ -644,8 +648,9 @@ running:
   (`progressing`, `complete`, `failed`, or `rolled-back` with the reason and the
   revision brought back);
 - ports are reached through the service (`Orchestrator.DialService`, over the ready
-  replicas), a route or `port-forward`, so replicas need no host ports of their own;
-- containers of deleted deployments and pods are removed; every action is audited (actor
+  replicas), a domain, a published port or `port-forward`, so replicas need no host ports of
+  their own;
+- the replicas of a deleted container are removed; every action is audited (actor
   `system`);
 - `stopSignal`, `stopTimeoutSec` (Kubernetes' `terminationGracePeriodSeconds`),
   `logMaxSizeMb` and `logMaxFiles` (`domain.Lifecycle`, shared with jobs) go into the
@@ -658,7 +663,7 @@ running:
 Events are each object's history of what the system did or noticed, like Kubernetes
 Events (`kubectl describe`, `kubectl get events`): the audit log says *who changed
 what*; events say *what happened next*. A `domain.InfraEvent` (table `infra_events`)
-belongs to a resource (a deployment, pod, job, route…) and has a type (`normal` or `warning`), a
+belongs to a resource (a container, job, domain…) and has a type (`normal` or `warning`), a
 short CamelCase reason, a message, a count and first/last seen times.
 
 - **Who records**: the orchestrator (`orchestrator/events.go`: `Pulling`/`Pulled`
@@ -670,8 +675,7 @@ short CamelCase reason, a message, a count and first/last seen times.
   (`jobs/events.go`: `Started`, `Succeeded`, `Failed`, `TimedOut`, `Killed` when stopped
   by hand or replaced, `BackoffRetry` before a retry, `Skipped`/`Queued`/`Replaced` for
   overlapping scheduled runs); the router for certificates (`routing/events.go`: `CertIssued` the first
-  time, `CertFailed` on the first and every fifth failure, on every route of the host
-  with `tls: auto`). Messages leave run ids and counters out, so a repeat merges (a retry names its
+  time, `CertFailed` on the first and every fifth failure, on the domain). Messages leave run ids and counters out, so a repeat merges (a retry names its
   attempt, "attempt 2/4", so the same attempt of another run merges).
 - **No flooding**: `events.Recorder.Record` never touches the database; it merges
   identical events in memory (at most `MaxPending` distinct ones, the rest dropped
@@ -683,38 +687,40 @@ short CamelCase reason, a message, a count and first/last seen times.
   `capi infra <kind> events NAME`) and `GET /infra/events?kind=&type=&since=&limit=` (view
   role, through `infra.Manager.Events`/`ObjectEvents`), `capi infra events [-w]`.
 
-### Routes (`internal/routing`)
+### Domains and published ports (`internal/routing`)
 
-A **route** (`domain.Route`, table `routes`) sends requests for a host and a path
-prefix to a service's port, or to an app. `routing.Router` wraps
-the whole HTTP handler: a matching request is proxied (`httputil.ReverseProxy` whose
-dialer is `Orchestrator.DialService`, so the pods need no published port),
-everything else goes on to capivaraflow. Rules:
+A **domain** (`kind: domain`, kept in `infra_resources`) says where an address leads: a
+container, a service of one's own, an app or, in the system workspace, the panel; one
+target for the whole address or one for each path. `internal/infra/gateway` turns it, and
+the ports containers publish, into the router's rules (`domain.Route`, one for each path or
+port), which are never stored. `routing.Router` wraps the whole HTTP handler: a matching
+request is proxied (`httputil.ReverseProxy` whose dialer is `Orchestrator.DialService`, so
+containers need no port of the server), everything else goes on to capivaraflow. Rules:
 
-- every route has a host, and longer paths come first; a host belongs to the first
-  workspace that routed it. There are no routes on capivaraflow's own address: a path there
-  would share the panel's origin, so a deployment's pages could act as the signed-in
-  person who opens them. A server with a name from *Domain and HTTPS* gives every name
-  right under it (`shop.<name>`) the same certificate;
+- longer paths come first; a domain belongs to the first workspace that used it. Nothing
+  runs on a path of capivaraflow's own address: it would share the panel's origin, so a
+  container's pages could act as the signed-in person who opens them. A server with a name
+  from *Domain and HTTPS* gives every name right under it (`shop.<name>`) the same
+  certificate;
 - an address of capivaraflow itself (an IP, the machine's hostname, `public_host`, the DNS
-  certificate's name) is never handed to a workspace's route;
+  certificate's name) is never handed to a workspace;
 - `stripPath` removes the prefix before proxying; `X-Forwarded-*` headers are set;
-- an app route shows the app at the route's own address, with nothing redirected: the
+- a domain that leads to an app shows it at that address, with nothing redirected: the
   app's data API (`/api/v1/apps/<id>/…`) and the build's assets go to capivaraflow as they
   are, and so do signing in and out (`/api/v1/auth/login`, `/api/v1/auth/logout`: an app
   for members shows its own sign-in form there, `lib/apps/AppSignIn.svelte`, because the
   panel's cookie belongs to another address, and once a member is in, its header has
   *Sign out*; the *Edit* button stays in the panel's `/apps/<id>` only, and `/apps/<id>/edit` there
-  redirects to the app); any other `/api` path is a 404 there, and every other address under the route
+  redirects to the app); any other `/api` path is a 404 there, and every other address under it
   gets the frontend's page with `<meta name="capivaraflow-app" content="<id>" data-base="<path>">`
   (`ui.SPA.ServeApp`, wired as `Router.AppPage`). The frontend's `reroute` hook
   (`src/hooks.ts`, `lib/apps/mount.ts`) then renders the app page for those addresses
-  and the app's own links stay under the route (`/prices` on a domain, `/shop/prices`
+  and the app's own links stay under it (`/prices` on a domain, `/shop/prices`
   on a path);
-- each route with a host has `tls`: `auto` (default), `manual` or `off` (below).
+- each domain has `tls`: `auto` (default), `manual` or `off` (below).
 
-The router reloads after each change through the API. The route's `check` action
-(`capi infra route check`, `infra_action` for the assistant and MCP) sends a test GET through the
+The router reloads after each change through the API. A domain's `check` action
+(`capi domain check`, `infra_action` for the assistant and MCP) sends a test GET through the
 router as a visitor would and returns the status and the start of the body.
 
 #### Public listeners and automatic HTTPS (`routing/public.go`, `routing/acme.go`)
@@ -723,37 +729,37 @@ There are two planes (`app/planes.go`). The **management plane** is capivaraflow
 port, `address:port` (127.0.0.1:7731 by default): the panel and its API, served by the
 server itself with its own certificate when `tls.*` is set. A request there for one of
 the machine's own addresses (an IP, `localhost`, its host name, `public_host`) goes
-straight to the panel without asking the routes at all, so a route, a certificate or a
-domain that breaks never takes the panel away. The **application plane** is the routes.
-`routes.own_port` says whether routes also answer on the own port: `auto` (the default)
+straight to the panel without asking the domains at all, so a certificate or a
+domain that breaks never takes the panel away. The **application plane** is the domains.
+`routes.own_port` says whether domains also answer on the own port: `auto` (the default)
 only when no public listener is set, where that port is the only way in (a computer, a
 private network); `always`; or `never`. A server with public ports thus keeps its own
-port for the panel alone. A name that only routes use never shows the panel: a path
-no route covers there is not found, so the panel and its API do not share an origin
+port for the panel alone. The name of an application never shows the panel: a path
+with no target there is not found, so the panel and its API do not share an origin
 with an application (`routesOnly`). For
-routes on the internet there are two more listeners, the way k3s puts Traefik on :80
+domains on the internet there are two more listeners, the way k3s puts Traefik on :80
 and :443 in front of its Ingress rules:
 
 - `https_addr` (e.g. `:443`): the certificate is chosen per handshake by SNI
   (`Router.GetCertificate`): capivaraflow's own certificate when it covers the name (it is
-  preferred, so nothing is requested), else the ACME certificate of a route with
-  `tls: auto`, else capivaraflow's certificate for `manual`. A name that no route claims gets
-  no certificate. Requests are served only for route hosts (paths of their routes, plus
-  the app page and assets of app routes) and for `public_host`, capivaraflow's own domain;
-  anything else is a 404, so capivaraflow's login page is not reachable under a route's
+  preferred, so nothing is requested), else the ACME certificate of a domain with
+  `tls: auto`, else capivaraflow's certificate for `manual`. A name that no domain has gets
+  no certificate. Requests are served only for those domains (their paths, plus
+  the app page and assets where one leads to an app) and for `public_host`, capivaraflow's own domain;
+  anything else is a 404, so capivaraflow's login page is not reachable under a workspace's
   domain. The protocol list includes `acme-tls/1`, so TLS-ALPN-01 validation works with
   port 443 alone.
 - `http_addr` (e.g. `:80`): answers HTTP-01 challenges
   (`/.well-known/acme-challenge/`), redirects requests for `auto` and `manual` hosts to
   HTTPS with 308 (method and body kept) when the HTTPS listener can present a
-  certificate for them, and serves `tls: off` routes in plain HTTP.
+  certificate for them, and serves `tls: off` domains in plain HTTP.
 
 `acme.enabled` turns on `routing.Certs`, a thin layer over
 `golang.org/x/crypto/acme/autocert` (BSD):
 
-- **HostPolicy** allows exactly the hosts of routes with `tls: auto` and `public_host`
+- **HostPolicy** allows exactly the domains with `tls: auto` and `public_host`
   (minus those capivaraflow's own certificate covers). It is rebuilt on every router reload
-  and checked before autocert even for cached certificates, so a deleted route stops
+  and checked before autocert even for cached certificates, so a deleted domain stops
   getting its certificate. Arbitrary SNI never reaches the CA (Caddy's on-demand TLS
   without an `ask` endpoint is the anti-pattern avoided here).
 - **Issuance ahead of time**: a background loop requests certificates for new hosts
@@ -770,10 +776,10 @@ and :443 in front of its Ingress rules:
   data directory is useless without the master key, and `rotate-master-key` re-wraps
   that key like any other. An entry that no longer opens counts as missing and is
   requested again.
-- **Status**: a route's status carries the certificate's state under `details.tls` (`off`, `manual`,
+- **Status**: a domain's status carries the certificate's state under `details.tls` (`off`, `manual`,
   `disabled` when ACME is off, `pending`, `issued` with issuer and dates, or `error` with
-  the CA's message and the next try; an error makes the route *failed*, reason
-  `CertificateError`). `GET /infra/route`, `capi infra route show` and the MCP
+  the CA's message and the next try; an error makes the domain *failed*, reason
+  `CertificateError`). `GET /infra/domain`, `capi domain show` and the MCP
   `list_infra` tool pass it on.
 - **HSTS** is not added: a wrong HSTS header locks browsers out of a domain for its
   max-age. An application that wants it sends the header itself (the proxy passes it on).
@@ -792,19 +798,20 @@ requests, and the name itself is one capivaraflow's pages answer at. `app.dualLi
 capivaraflow's own port serve HTTP and HTTPS; `privateListeners` opens 443/80 when allowed.
 See [security.md](security.md#domain-and-https-through-dns-dns-challenge).
 
-#### Firewalls (`internal/firewall`)
+#### Who may come in (`internal/firewall`)
 
-A route's requests and tcp connections pass the workspace's firewalls first
-(`Router.UseGuard`; the model is in [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists)).
+Requests and the connections of published ports pass the domain's own `allow` and `deny` and
+the workspace's firewalls first
+(`Router.UseGuard`; the model is in [infrastructure.md](infrastructure.md#who-may-come-in-allow-deny-and-firewalls)).
 `firewall.Table` holds the compiled rules of every workspace and answers `Check` for a
-workspace, a route, the visitor's address and the connection's own; it also counts what
+workspace, a domain or port, the visitor's address and the connection's own; it also counts what
 each firewall refused (or, observing, would have) and keeps the newest 20.
 `firewall.Keeper` holds the addresses lists: it resolves host names and fetches
 published lists through `internal/netguard`, on each list's schedule, and keeps what it
 fetched under `data_dir/firewall`. A list that changes compiles the rules again.
 `firewall.Guard` joins the two; the manager gives it what is declared at start
 (`Manager.LoadFirewall`) and after every change (`ReloadFirewall`). If the load at start
-fails, every route is refused (`Guard.Shut`) and it is tried again every 5 seconds until
+fails, everything is refused (`Guard.Shut`) and it is tried again every 5 seconds until
 it works. The management port is never asked.
 
 ### Jobs (`internal/jobs`)
@@ -827,7 +834,7 @@ and branches, and anything else is answered 200 without a run. *Get the code*
 (`git.fetch`) downloads the repository at that commit as an archive over the host's API
 (no git program, no SSH) into a folder of a volume; *Build image* (`image.build`) builds
 an image definition whose context is that folder and waits; `job.run` runs tests in a
-container that mounts the volume; `infra.action` restarts the deployment that runs the
+container that mounts the volume; `infra.action` restarts the container that runs the
 new tag. The GitHub module's *Mark a
 commit* reports the result on the commit.
 
@@ -849,7 +856,7 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
   `domain.JobBackoff`: 10s, 20s, 40s… doubling, capped at 5 minutes. A run stopped by
   hand (or replaced) is not. Each attempt is its own `job_runs` row with `attempt`,
   `attempts` (retries + 1 when the run began) and `retryOf` (the first attempt's id),
-  shown as "attempt 2/4" in the Runs window and `capi infra job runs`; a failed attempt that
+  shown as "attempt 2/4" in the Runs window and `capi job runs`; a failed attempt that
   will be tried again carries `retryAt`. The runner keeps one *chain* per run (its
   attempts) in memory: `Runner.Run`, and so the *Run job* step, returns the last
   attempt; `Running` counts chains, a chain waiting for its next attempt included.
@@ -871,8 +878,8 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
 
 Secrets and configs are resources of their own (`kind: secret`, `kind: config`), kept
 in the generic table `infra_resources` with volumes and networks (`infra/workload/sources.go`);
-a secret's `data` is sealed by the vault and never shown back, only its keys. Pods,
-deployments and jobs carry `secretEnv` (variable → `{secret|config, key}`) and `files`
+a secret's `data` is sealed by the vault and never shown back, only its keys. Containers
+and jobs carry `secretEnv` (variable → `{secret|config, key}`) and `files`
 (`{path, content | secret|config + key, mode}`), defined in `domain/config.go`. Only
 names are stored, so the workload rows, the API, `export` and the audit log never hold a
 value. The design follows Kubernetes `secretKeyRef` and ConfigMap/Secret volumes and
@@ -886,7 +893,7 @@ Docker's `/run/secrets`, reduced:
   by default; text files default to 0644.
 - The replica hash (`io.capivaraflow.spec`) folds in `runconfig.Digest`: the env and file
   definitions plus each secret's or config's version (never its value). Changing one
-  changes the digest and rolls the deployment, as a changed pod template would.
+  changes the digest and replaces the copies.
 - `infra.Manager` checks every reference when saving (the secret or config exists and
   has the key) and refuses new secret references unless the caller may manage secrets
   (`infra.AllowSecrets`, set by the API for owners and admins). The refusal is an
@@ -906,7 +913,7 @@ registries file. `Resolver.RegistryLogin(ws, image, name)` picks the login for a
   is put in the same form by `oci.NormalizeRegistry` (scheme and path dropped,
   lowercase, `:443` dropped, other ports kept; empty, `docker.io`, `index.docker.io`
   and `registry-1.docker.io` are Docker Hub);
-- with an explicit `registry` (pods, deployments and jobs), that connection must be a
+- with an explicit `registry` (containers and jobs), that connection must be a
   `dockerRegistry` for the image's host, checked on save by `infra.Manager`
   (`checkRegistry`), so a login is never sent to another registry; adding one needs
   no connection permission since the container never sees the login;
@@ -949,24 +956,24 @@ who manage the store, everything; the *Container image* node lists and removes o
 the workspace's. The Docker engine keeps no such record: its daemon shares every
 image, as Docker does.
 
-### Workspace quotas (`domain/quota.go`, `infra/quota.go`)
+### Workspace quotas (`domain/quota.go`, `infra/workload/quota.go`)
 
 Workspaces already separate infrastructure the way Kubernetes namespaces do (names,
 networks, DNS, permissions). A quota is the ResourceQuota part: an instance
-administrator caps the CPUs, memory and replicas a workspace's pods, deployments and
+administrator caps the CPUs, memory and copies a workspace's containers and
 running jobs may use in all (`PUT /workspaces/{ws}/quota`, `capi workspace
-quota`, the bar on the Infrastructure page). A deployment counts its limits times its
-replicas; with a CPU or memory cap every pod, deployment and job needs that limit.
+quota`, the bar on the Infrastructure page). A container counts its limits times its
+copies; with a CPU or memory cap every container and job needs that limit.
 
-- `Orchestrator.Apply` checks it, so every way of changing a deployment or pod (edit,
+- `Orchestrator.Apply` checks it, so every way of changing a container (edit,
   file, rollback, workflow node) is covered. A change that does not grow a
   capped amount is always allowed, so a workspace over a lowered quota can still
   shrink; a rollback is never refused for a missing limit.
 - Saving a job refuses one without the capped limits or bigger than the whole quota.
   At run time `jobs.Runner.admit` reserves the run's share (one replica plus its
-  limits) next to the deployments and the other runs in progress; a run that does
+  limits) next to the containers and the other runs in progress; a run that does
   not fit fails at once with the reason and, with retries, is tried after the back-off.
-- Deployments made before the quota without a limit are listed as not counted
+- Containers made before the quota without a limit are listed as not counted
   (`unlimited`) until they get one. Quotas live in `workspace_quotas` (one row per
   capped workspace) and every change is audited (`workspace.quota`).
 
@@ -974,7 +981,7 @@ replicas; with a CPU or memory cap every pod, deployment and job needs that limi
 
 A volume is a resource (`kind: volume`, optional `sizeMb`) in the generic table; the
 engine knows it by a name that carries the workspace's key (`domain.VolumeDisk`), so two
-workspaces' volumes of the same name never meet. A pod, deployment, job or build that
+workspaces' volumes of the same name never meet. A container, job or build that
 names a volume that does not exist is refused; a workflow step that names one creates it
 (`Store.EnsureVolumes`), and it then shows with the others. Engines that keep volumes
 implement `container.VolumeStore` (sizes for the built-in engine). A volume's status
@@ -991,7 +998,7 @@ outside every volume.
 
 Files go in and out of a volume without a workflow (inputs for jobs in; their
 results out) through the volume's actions (`files`, `read`,
-`write`, `remove`; `capi infra volume file` in the terminal), `capi infra volume cp` and the page's *Files* window, over
+`write`, `remove`; `capi volume file` in the terminal), `capi volume cp` and the page's *Files* window, over
 `/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete). The handlers
 validate and audit (`infra.volume.file.write`, `infra.volume.file.delete`);
 `infra.Manager` (`volume_files.go`) does the work on an `os.Root` that the engine opens on
@@ -1164,7 +1171,7 @@ It does not apply anything itself: each document goes through `ctl.Apply`, the c
 behind `capi apply --publish`, with a client whose transport is the server's own
 router (`api.Server.InProcess`). The request carries a context value naming the user it
 acts as (the workspace's owner) and the audit log says `via: manifests`; no token
-exists, and routes that need a person signed in stay closed, as for an API key. So the
+exists, and API routes that need a person signed in stay closed, as for an API key. So the
 folder has exactly the validation, permissions and audit of the API. Deleting a file
 deletes nothing. `GET /manifests` (administrators), `capi admin manifest` and Settings
 show what each file did.
@@ -1225,7 +1232,7 @@ database capivaraflow itself uses. The file holds its own table definitions
 The user's own databases (PostgreSQL, MySQL/MariaDB) are reached through connections
 by the `postgres.query` and `mysql.query` steps; they have nothing to do with
 capivaraflow's database either. Both dial through `nodes.Context.Dial`: a host that is
-the name of a service of the workspace (a database in a deployment) is reached
+the name of a service of the workspace (a database in a container) is reached
 through `Orchestrator.DialService`, on the container's own port, so nothing needs
 publishing on the server; any other host is dialled as usual. The container takes its
 password from a secret (`POSTGRES_PASSWORD: {secret: db, key: password}`) and the SQL
@@ -1238,7 +1245,7 @@ An app (`domain.App`, table `apps`) is a set of pages. A page is a stack of
 is a 12-column grid of **blocks**: heading, text, card, button, image, video, divider,
 spacer, stat, gauge, chart, table, list, form. Blocks are bound to the workspace's
 tables and to workflows; nobody writes HTML. The panel manages apps under
-`/workspaces/{ws}/apps`; visitors open them at `/apps/<id>` (or at a route's own
+`/workspaces/{ws}/apps`; visitors open them at `/apps/<id>` (or at a domain's own
 address), served by the embedded UI.
 
 - Looks are data, never CSS: the app has a `theme` (`AppTheme`: colours, light or dark,
@@ -1265,7 +1272,7 @@ address), served by the embedded UI.
   `GET`/`POST /workspaces/{ws}/media` and `DELETE …/media/{id}` manage them
   (`capi app media`, `list_media` for the assistant and MCP); `GET /media/{id}`
   serves one to anyone who has its address (the id is 128 random bits), also on an
-  app route's own domain. The editor's picture fields open the library
+  app's own domain. The editor's picture fields open the library
   (`lib/media/MediaPicker.svelte`). Backups carry the folder.
 - An **editable table** block (`edit`, `add`, `remove` in its settings) lets workspace
   members change rows in place (`api/app_rows.go`: `POST …/blocks/{block}/rows`,
@@ -1293,7 +1300,7 @@ address), served by the embedded UI.
   lets the cookie's holder in as a visitor (never as a member, whoever they are signed
   in as). Only the key's hash is stored, and the key of one app opens no other. A
   restricted app without a link answers `403 app_link`, which the page shows as
-  "opens with a personal link" instead of the sign-in form. On a route's own address
+  "opens with a personal link" instead of the sign-in form. On a domain's own address
   the same link works with that address in place of the panel's.
 - The page reads data through `/api/v1/apps/{app}/blocks/{block}/data`. The server
   answers from the block's saved settings only, so a block shows just the table and

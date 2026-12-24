@@ -80,7 +80,7 @@ func TestRolloutDeadlineRollsBack(t *testing.T) {
 		return ro != nil && ro.State == domain.RolloutRolledBack
 	})
 	cur, ro := rolloutOf(t, o, "web")
-	if cur.Revision != 3 || ro.RestoredFrom != 1 || !strings.Contains(ro.Reason, "revision 2") || cur.Health != nil ||
+	if cur.Revision != 3 || ro.RestoredFrom != 1 || !strings.Contains(ro.Reason, "version 2") || cur.Health != nil ||
 		len(cur.Command) != 0 || cur.ProgressDeadlineSec != 2 {
 		t.Fatalf("after rollback: rev %d %+v %+v", cur.Revision, ro, cur)
 	}

@@ -10,7 +10,7 @@ import (
 
 // A dry run of a file (diff, apply --dry-run) changes nothing, so a
 // resource the file creates is not there when a later one refers to it (a
-// route to a service, a pod on a volume). The plan remembers what the dry
+// domain to a container, a container on a volume). The plan remembers what the dry
 // run would have made, and the reference checks accept it.
 
 type planKey struct{}
@@ -24,6 +24,13 @@ func WithPlan(ctx context.Context) (context.Context, Plan) {
 	return context.WithValue(ctx, planKey{}, p), p
 }
 
+// PlanFrom is the plan ctx carries, if it is a dry run's.
+func PlanFrom(ctx context.Context) (Plan, bool) {
+	p, ok := ctx.Value(planKey{}).(Plan)
+	return p, ok
+}
+
+// Add notes a resource the dry run would have made.
 func (p Plan) Add(o resource.Object) { p[strings.ToLower(o.Kind)+"/"+o.Name] = o }
 
 // Drop notes a resource this dry run would have deleted, so what it used
@@ -34,7 +41,7 @@ func Drop(ctx context.Context, kind, name string) {
 	}
 }
 
-// Dropped is a resource ("deployment/web") this dry run would have deleted.
+// Dropped is a resource ("container/web") this dry run would have deleted.
 func Dropped(ctx context.Context, ref string) bool {
 	p, _ := ctx.Value(planKey{}).(Plan)
 	_, ok := p["gone:"+ref]
@@ -49,20 +56,24 @@ func Planned(ctx context.Context, kind, name string) (resource.Object, bool) {
 }
 
 // PlannedPorts are the ports of a service the dry run would have made: a
-// service of one's own, or the one a deployment or pod with ports comes with.
+// service of one's own, or the one a container with ports comes with.
 func PlannedPorts(ctx context.Context, name string) ([]int, bool) {
-	for _, kind := range []string{"service", "deployment", "pod"} {
+	for _, kind := range []string{"service", "container"} {
 		o, ok := Planned(ctx, kind, name)
 		if !ok {
 			continue
 		}
-		var spec struct {
-			Ports []resource.Port `json:"ports"`
+		field := "ports"
+		if kind == "container" {
+			field = "port"
 		}
-		b, _ := json.Marshal(map[string]any{"ports": o.Spec["ports"]})
-		_ = json.Unmarshal(b, &spec)
+		var ports resource.Ports
+		if v := o.Spec[field]; v != nil {
+			b, _ := json.Marshal(v)
+			_ = json.Unmarshal(b, &ports)
+		}
 		var out []int
-		for _, p := range spec.Ports {
+		for _, p := range ports {
 			out = append(out, p.Port)
 		}
 		if kind != "service" && len(out) == 0 {
@@ -71,6 +82,24 @@ func PlannedPorts(ctx context.Context, name string) ([]int, bool) {
 		return out, true
 	}
 	return nil, false
+}
+
+type comingKey struct{}
+
+// WithComing says what the file being applied is about to make, for a
+// firewall to name what comes after it.
+func WithComing(ctx context.Context, objs []resource.Object) context.Context {
+	coming := map[string]bool{}
+	for _, o := range objs {
+		coming[o.Kind+"/"+o.Name] = true
+	}
+	return context.WithValue(ctx, comingKey{}, coming)
+}
+
+// IsComing says whether the file being applied has it.
+func IsComing(ctx context.Context, kind, name string) bool {
+	coming, _ := ctx.Value(comingKey{}).(map[string]bool)
+	return coming[kind+"/"+name]
 }
 
 // IsPlanned says whether this dry run would have made it.

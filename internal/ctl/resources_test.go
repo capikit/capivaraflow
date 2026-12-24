@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
@@ -58,7 +61,7 @@ func TestResourcesRemoteRef(t *testing.T) {
 
 func TestResourcesIsResourceFile(t *testing.T) {
 	for in, want := range map[string]bool{
-		"kind: deployment\nname: api\n":                 true,
+		"kind: container\nname: api\n":                  true,
 		"# c\n\n---\napiVersion: v1\nkind: \"Route\"\n": true,
 		"kind: 'jobs'\n":                                true,
 		"kind: workflow\n":                              false,
@@ -78,16 +81,16 @@ func TestResourcesOutcomes(t *testing.T) {
 		o    outcome
 		want string
 	}{
-		{outcome{Kind: "route", Name: "a", Action: "created"}, "route/a created"},
-		{outcome{Kind: "route", Name: "a", Action: "updated", DryRun: true}, "route/a would be updated"},
-		{outcome{Kind: "route", Name: "a", Action: "unchanged", DryRun: true}, "route/a unchanged"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "created"}, "domain/a.example.com created"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "updated", DryRun: true}, "domain/a.example.com would be updated"},
+		{outcome{Kind: "domain", Name: "a.example.com", Action: "unchanged", DryRun: true}, "domain/a.example.com unchanged"},
 	} {
 		if got := c.o.line(); got != c.want {
 			t.Errorf("line = %q, want %q", got, c.want)
 		}
 	}
 	list := []outcome{
-		{Kind: "deployment", Name: "api", Action: "updated", Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}},
+		{Kind: "container", Name: "api", Action: "updated", Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}},
 		{Kind: "volume", Name: "v", Action: "created", Changes: []resource.Change{{Field: "sizeMb", After: 1}}},
 	}
 	out := cliStdout(t, func() {
@@ -95,7 +98,7 @@ func TestResourcesOutcomes(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if !strings.Contains(out, "deployment/api updated\n  ") || !strings.Contains(out, "replicas") || strings.Contains(out, "sizeMb") {
+	if !strings.Contains(out, "container/api updated\n  ") || !strings.Contains(out, "replicas") || strings.Contains(out, "sizeMb") {
 		t.Fatalf("outcomes:\n%s", out)
 	}
 	out = cliStdout(t, func() { _ = printOutcomes(list, "json") })
@@ -123,10 +126,10 @@ func TestResourcesPrintAction(t *testing.T) {
 		{"runs", map[string]any{"message": "m"}, "json", `"message": "m"`},
 		{"logs", []any{map[string]any{"at": "2026-12-19T04:21:41Z", "ip": "203.0.113.4", "method": "GET", "host": "a.localhost", "path": "/x",
 			"status": 404.0, "bytes": 2048.0, "durationMs": 3.0, "service": "web"}}, "", "203.0.113.4 GET a.localhost/x 404 2.0KB 3ms → web\n"},
-		{"logs", []any{}, "", "no requests\n"},
+		{"logs", []any{}, "", "nobody yet\n"},
 		{"usage", []any{}, "", "no requests in that time\n"},
-		{"usage", []any{map[string]any{"route": "site", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
-			"", "site   5         1    2    3.0MB  4ms  9ms  bad"},
+		{"usage", []any{map[string]any{"route": "a.example.com", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
+			"", "a.example.com  5         1    2    3.0MB  4ms  9ms  bad"},
 		{"logs", []any{map[string]any{"line": "x"}}, "", "- line: x\n"},
 		{"logs", []any{"x"}, "", "- x\n"},
 	} {
@@ -142,12 +145,12 @@ func TestResourcesPrintAction(t *testing.T) {
 }
 
 func TestResourcesDescribe(t *testing.T) {
-	o := resource.Object{Kind: "deployment", Name: "api", Spec: map[string]any{"image": "x:1"},
+	o := resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "x:1"},
 		Status: &resource.Status{State: "failed", Summary: "0/1 ready", Reason: "CrashLoop", Message: "it ends", Details: map[string]any{"restarts": 3}},
-		Meta:   &resource.Meta{UpdatedAt: time.Now(), Owner: "deployment/x", ManagedBy: &resource.Managed{WorkflowName: "Deploy"}}}
+		Meta:   &resource.Meta{UpdatedAt: time.Now(), Owner: "container/x", ManagedBy: &resource.Managed{WorkflowName: "Deploy"}}}
 	out := cliStdout(t, func() { describe(o) })
-	for _, w := range []string{"deployment/api", "State:    failed, 0/1 ready", "Reason:   CrashLoop: it ends", `by the workflow "Deploy"`,
-		"Owner:    deployment/x", "Changed:", "image: x:1", "restarts: 3"} {
+	for _, w := range []string{"container/api", "State:    failed, 0/1 ready", "Reason:   CrashLoop: it ends", `by the workflow "Deploy"`,
+		"Owner:    container/x", "Changed:", "image: x:1", "restarts: 3"} {
 		if !strings.Contains(out, w) {
 			t.Fatalf("missing %q in:\n%s", w, out)
 		}
@@ -161,7 +164,7 @@ func TestResourcesDescribe(t *testing.T) {
 func TestResourcesCreateExamples(t *testing.T) {
 	for _, k := range resource.Kinds() {
 		ex := createExample(k)
-		if k.Create && !strings.Contains(ex, "capi infra "+k.Name+" create") {
+		if k.Create && !strings.Contains(ex, resource.Command(k.Name)+" "+makes(k.Name)) {
 			t.Errorf("%s: example %q", k.Name, ex)
 		}
 	}
@@ -404,5 +407,120 @@ func TestResourcesTunnel(t *testing.T) {
 	}
 	if err := c.tunnel(ctx, "/plain", remote); err == nil {
 		t.Fatal("a plain error")
+	}
+}
+
+// makes is the verb that creates a kind: a container is run.
+func makes(kind string) string {
+	if kind == "container" {
+		return "run"
+	}
+	return "create"
+}
+
+// A container that was just made is followed until it works, or until it is
+// clear why it does not.
+func TestWaitWorks(t *testing.T) {
+	every, most, failed := waitEvery, waitMost, waitFailed
+	defer func() { waitEvery, waitMost, waitFailed = every, most, failed }()
+	waitEvery, waitMost, waitFailed = time.Millisecond, time.Second, 5*time.Millisecond
+
+	status := func(state, summary, message string) string {
+		return fmt.Sprintf(`{"kind":"container","name":"api","spec":{"port":8080},"status":{"state":%q,"summary":%q,"message":%q}}`, state, summary, message)
+	}
+	for name, c := range map[string]struct {
+		answers  []string // the last one is repeated
+		out, err string
+	}{
+		"works":    {[]string{status("progressing", "0/1 ready", "downloading"), status("failed", "", "once"), status("ready", "1/1 ready", "")}, "waiting: 0/1 ready downloading\nit works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
+		"fails":    {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "Cause:     there is no image x\nTo solve:  capi container edit api --image Y"},
+		"slow":     {[]string{status("progressing", "", "starting")}, "waiting: starting\n", "still starting"},
+		"off":      {[]string{status("stopped", "turned off", "")}, "turned off\n", ""},
+		"gone":     {[]string{`{`}, "", "unexpected"},
+		"no state": {[]string{`{"kind":"container","name":"api"}`}, "waiting: \n", "still starting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			waitMost = time.Second
+			if strings.Contains(c.err, "still") {
+				waitMost = 20 * time.Millisecond
+			}
+			n := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.HasSuffix(r.URL.Path, "/actions/why") {
+					io.WriteString(w, `{"name":"api","works":false,"summary":"0/1 ready","path":[{"what":"copies","state":"failed","text":"api: 0 of 1"}],
+						"reason":{"text":"no image"},"cause":{"text":"there is no image x"},"solve":{"text":"choose another","command":"capi container edit api --image Y"}}`)
+					return
+				}
+				io.WriteString(w, c.answers[min(n, len(c.answers)-1)])
+				n++
+			}))
+			defer srv.Close()
+			client, err := NewClient(Settings{Server: srv.URL, Token: "tok", Workspace: "w"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := cliStdout(t, func() { err = waitWorks(context.Background(), client, "container", "api") })
+			if name != "no state" && out != c.out {
+				t.Errorf("said %q, want %q", out, c.out)
+			}
+			if (err == nil) != (c.err == "") || (err != nil && !strings.Contains(err.Error(), c.err)) {
+				t.Errorf("error %v, want %q", err, c.err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	client, _ := NewClient(Settings{Server: "http://127.0.0.1:1", Token: "tok", Workspace: "w"})
+	if err := waitWorks(ctx, client, "container", "api"); err == nil {
+		t.Error("waited with nobody asking")
+	}
+}
+
+// Templates are a table that says what each asks for, and what one wrote is
+// told one thing per line.
+func TestTemplatesAreShownPlainly(t *testing.T) {
+	list := []any{map[string]any{"template": "blog", "help": "a site", "with": map[string]any{"database": map[string]any{"help": "its database"}}}}
+	out := cliStdout(t, func() {
+		_ = printAction("templates", list, "")
+		_ = printAction("templates", []any{}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "created", DryRun: true, Filled: []desk.Filled{{What: "image", Value: "postgres:17"}, {What: "port", Value: "5432"}}}}, "")
+	})
+	for _, want := range []string{"TEMPLATE", "--with database=NAME: its database", "this server has no templates",
+		"container/db would be created\n  written by the template:\n  image postgres:17\n  port 5432\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// show follows the path: a mark a stop, then what is wrong and what to do.
+func TestWhyIsShownPlainly(t *testing.T) {
+	answer := func(raw string) string {
+		var v any
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			t.Fatal(err)
+		}
+		return cliStdout(t, func() { _ = printAction("why", v, "") })
+	}
+	got := answer(`{"name":"site","works":false,"summary":"stopped","path":[{"what":"domain","state":"ok","text":"shop.example.com"},{"what":"https","state":"note","text":"off"},{"what":"copies","state":"off","text":"site is turned off"}],
+		"solve":{"text":"make it listen"},"lines":["bye"]}`)
+	want := "site    OFF    stopped\n\n  Domain     shop.example.com    ok\n  HTTPS      off\n  Copies     site is turned off  OFF\n\nTo solve:  make it listen\n\nThe last lines it wrote:\n  bye\n"
+	if got != want {
+		t.Errorf("said:\n%s\nwant:\n%s", got, want)
+	}
+	if got := answer(`{"name":"site","works":false,"summary":"0/1 ready","path":[{"what":"copies","state":"starting","text":"site: 0 of 1"}]}`); !strings.HasPrefix(got, "site    starting    0/1 ready\n") {
+		t.Errorf("starting: %q", got)
+	}
+	if got := answer(`{"name":"site","works":true,"summary":"1/1","path":[]}`); got != "site    works    1/1\n\n" {
+		t.Errorf("works: %q", got)
+	}
+	out := cliStdout(t, func() {
+		_ = printAction("stop", map[string]any{"kind": "container", "name": "db", "action": "updated"}, "")
+		_ = printAction("start", map[string]any{"kind": "container", "name": "db", "action": "unchanged"}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "deleted", Domains: []string{"x.example.com"}}}, "")
+	})
+	if out != "container/db turned off\ncontainer/db already turned on\ncontainer/db deleted\n  x.example.com leads to it, and will answer nothing until told where to lead\n" {
+		t.Errorf("said:\n%s", out)
 	}
 }

@@ -96,14 +96,14 @@ func TestTCPRouteRetriesAPortThatWasTaken(t *testing.T) {
 	}
 	list := routes{{WorkspaceID: "ws", Name: "db", Protocol: domain.ProtocolTCP, ListenPort: port, Service: "svc", Port: 1}}
 	r, ctx := tcpRouter(t, &list, echo(t), port, port)
-	if open, _, problem := r.TCPState("ws", "db"); open || !strings.Contains(problem, "could not be opened") {
+	if open, _, problem := r.TCPState(port); open || !strings.Contains(problem, "could not be opened") {
 		t.Fatalf("taken: %v %q", open, problem)
 	}
 	busy.Close()
 	if err := r.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if open, _, problem := r.TCPState("ws", "db"); !open || problem != "" {
+	if open, _, problem := r.TCPState(port); !open || problem != "" {
 		t.Fatalf("after the port was freed: %v %q", open, problem)
 	}
 	c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port))
@@ -127,7 +127,7 @@ func TestTCPRouteIdleTimeout(t *testing.T) {
 	if !ended(c, 3*time.Second) {
 		t.Fatal("an idle connection stayed open")
 	}
-	waitFor(t, "the connection is still counted", func() bool { _, n, _ := r.TCPState("ws", "db"); return n == 0 })
+	waitFor(t, "the connection is still counted", func() bool { _, n, _ := r.TCPState(port); return n == 0 })
 }
 
 // When the client ends its side, the service gets the linger time to
@@ -160,7 +160,7 @@ func TestTCPRouteDeleteEndsConnections(t *testing.T) {
 	}
 	defer c.Close()
 	io.WriteString(c, "hi\n")
-	waitFor(t, "the connection is not counted", func() bool { _, n, _ := r.TCPState("ws", "db"); return n == 1 })
+	waitFor(t, "the connection is not counted", func() bool { _, n, _ := r.TCPState(port); return n == 1 })
 	list = nil
 	if err := r.Reload(ctx); err != nil {
 		t.Fatal(err)
@@ -193,7 +193,7 @@ func TestTCPRouteAcceptErrors(t *testing.T) {
 	port := freeTCP(t)
 	list := routes{{WorkspaceID: "ws", Name: "db", Protocol: domain.ProtocolTCP, ListenPort: port, Service: "svc", Port: 1}}
 	r, ctx := tcpRouter(t, &list, echo(t), port, port)
-	id, rt := "ws/db", list[0]
+	id, rt := port, list[0]
 	r.mu.Lock()
 	l := r.tcp[id]
 	real := l.ln
@@ -211,7 +211,7 @@ func TestTCPRouteAcceptErrors(t *testing.T) {
 	if n := tmp.calls.Load(); n != 4 {
 		t.Fatalf("accept was called %d times, want 4 (three retries)", n)
 	}
-	if open, _, _ := r.TCPState("ws", "db"); !open {
+	if open, _, _ := r.TCPState(port); !open {
 		t.Fatal("a temporary error closed the port")
 	}
 
@@ -222,14 +222,14 @@ func TestTCPRouteAcceptErrors(t *testing.T) {
 	r.mu.Unlock()
 	real.Close() // its own acceptTCP ends quietly
 	r.acceptTCP(ctx, id, rt, l, bad)
-	open, _, problem := r.TCPState("ws", "db")
+	open, _, problem := r.TCPState(port)
 	if open || !strings.Contains(problem, "stopped taking connections") {
 		t.Fatalf("permanent error: %v %q", open, problem)
 	}
 	if err := r.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if open, _, problem := r.TCPState("ws", "db"); !open || problem != "" {
+	if open, _, problem := r.TCPState(port); !open || problem != "" {
 		t.Fatalf("not opened again: %v %q", open, problem)
 	}
 	c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port))

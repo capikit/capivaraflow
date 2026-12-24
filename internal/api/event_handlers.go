@@ -44,7 +44,7 @@ func (s *Server) listInfraEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // objectEvents serves GET /services/{sid}/events, /jobs/{jid}/events and
-// /routes/{rid}/events.
+// /domains/{name}/events.
 func (s *Server) objectEvents(kind, param string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q, err := eventQuery(r)

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect, noSidewaysScroll, theme, createWorkflow, workspace } from './fixtures';
 
 // The Infrastructure page: a resource is created with the form, edited as
@@ -77,18 +78,23 @@ test('a resource that is not there says so', async ({ page }) => {
 });
 
 test('a domain is claimed for the workspace and given up', async ({ page }) => {
-	const name = `d${Date.now() % 100000}.example.org`;
+	const name = `${test.info().project.name}${Date.now() % 100000}.example.org`;
 	await page.goto('/infra/domain');
 	await page.getByRole('button', { name: 'New domain' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Name', { exact: true }).fill(name);
+	await dialog.getByLabel('Domain', { exact: true }).fill(name);
 	await dialog.getByRole('button', { name: 'Review changes' }).click();
 	await dialog.getByRole('button', { name: 'Create' }).click();
 	await expect(dialog).toBeHidden();
 
 	await page.getByRole('link', { name, exact: true }).locator('visible=true').click();
 	await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-	await expect(page.getByText('0 routes').first()).toBeVisible();
+	// It leads nowhere yet: the page says so, and its button opens the form.
+	const trouble = page.getByTestId('trouble');
+	await expect(trouble).toContainText('Nobody said where the domain leads', { ignoreCase: true });
+	await trouble.getByRole('button', { name: 'say where the domain leads' }).click();
+	await expect(dialog.getByText('Goes to', { exact: true })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await noSidewaysScroll(page);
 
 	await page.getByRole('button', { name: `Actions for ${name}` }).click();
@@ -137,6 +143,38 @@ test('a workflow owns the infrastructure its steps declare', async ({ page }) =>
 	await expect(page.getByTestId('orphan-badge').locator('visible=true').first()).toBeVisible();
 });
 
+// A step taken out deletes nothing: publishing says its container goes on
+// running and offers to turn it off (the plan is made up: this server runs
+// no containers).
+for (const width of [1280, 390]) {
+	test(`publishing offers to turn off a container that lost its step (${width}px)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		const id = await createWorkflow(page, `Lost step ${width} ${Date.now() % 100000}`, [
+			{ id: 't', type: 'trigger.manual', name: 'Start', position: { x: 0, y: 0 }, params: {} },
+			{ id: 'c', type: 'infra.config', name: 'Settings', position: { x: 0, y: 160 }, params: { resource: 'name: left' } }
+		]);
+		await page.route('**/infra/plan', (r) =>
+			r.fulfill({ json: { results: [{ kind: 'container', name: 'old-site', action: 'released' }, { kind: 'domain', name: 'old.example.com', action: 'released' }] } })
+		);
+		let sent: unknown;
+		await page.route('**/publish', (r) => {
+			sent = r.request().postDataJSON();
+			return r.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'made up' } } });
+		});
+		await page.goto(`/workflow/${id}`);
+		await page.getByRole('button', { name: 'Publish', exact: true }).click();
+		const plan = page.getByRole('dialog');
+		await expect(plan).toContainText('It goes on running, with no owner');
+		await expect(plan).toContainText('Nothing is deleted');
+		await expect(plan.getByRole('checkbox')).toHaveCount(1);
+		await noSidewaysScroll(page);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/publish-lost-step-${width}-${test.info().project.name}.png` });
+		await plan.getByLabel(/Turn it off when publishing/).click();
+		await plan.getByRole('button', { name: 'Publish' }).click();
+		await expect.poll(() => sent).toEqual({ turnOff: ['old-site'] });
+	});
+}
+
 // /infra sums up every kind, grouped as in the menu, and each card opens
 // its list; each list has its own address, picked from the grouped menu
 // (a list to choose from on a phone); older ?tab= links go to the list.
@@ -154,7 +192,7 @@ test("the overview, the lists' addresses and the grouped menu", async ({ page, i
 		await page.getByRole('option', { name: 'Volumes' }).click();
 	} else {
 		const nav = page.getByRole('navigation', { name: 'Infrastructure' });
-		await expect(nav.getByText('Storage and settings')).toBeVisible();
+		await expect(nav.getByText('Day to day')).toBeVisible();
 		await nav.getByRole('link', { name: 'Volumes' }).click();
 	}
 	await expect(page).toHaveURL(/\/infra\/volume$/);
@@ -222,4 +260,151 @@ test('the cards of the overview line up', async ({ page }) => {
 		expect(icon.x + icon.width).toBeLessThan(name.x);
 		expect(Math.abs(icon.y + icon.height / 2 - (name.y + name.height / 2)), 'the icon is level with the name').toBeLessThan(1.5);
 	}
+});
+
+// This server runs no containers: the ones below are answers made up in the
+// shape the API gives, so that the pages about them are used all the same.
+const container = (name: string, state: string, more: object = {}) => ({
+	kind: 'container',
+	name,
+	image: 'site:1',
+	copies: 1,
+	port: 8080,
+	...more,
+	status: { state, summary: state === 'ready' ? '1/1 ready' : '0/1 ready', details: { ready: state === 'ready' ? 1 : 0, desired: 1, replicas: [{ id: `${name}-id`, name: `${name}-a1b2c`, state: 'running', ready: state === 'ready', exitCode: 0 }] } }
+});
+const shot = async (page: Page, name: string) => {
+	if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${test.info().project.name}.png` });
+};
+
+// The page of a container follows the path to it, says the cause and has a
+// button for what solves it: turning on another one, or giving it memory.
+for (const mode of ['light', 'dark'] as const) {
+	test(`a container's page says what is wrong and solves it (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		let solved = false;
+		const sent: string[] = [];
+		await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', solved ? 'ready' : 'failed') }));
+		await page.route('**/api/**/infra/container/shop/actions/why', (r) =>
+			r.fulfill({
+				json: solved
+					? { kind: 'container', name: 'shop', works: true, path: [{ what: 'copies', state: 'ok', code: 'copies', args: { name: 'shop', ready: '1', desired: '1' }, text: 'shop: 1 of 1' }] }
+					: {
+							kind: 'container',
+							name: 'shop',
+							works: false,
+							path: [
+								{ what: 'domain', state: 'ok', code: 'made.up', text: 'shop.example.com' },
+								{ what: 'https', state: 'ok', code: 'made.up', text: 'certificate valid' },
+								{ what: 'copies', state: 'failed', code: 'made.up', text: 'shop: 0 of 1' }
+							],
+							reason: { code: 'made.up', text: 'the program ended (code 1)' },
+							cause: { code: 'made.up', text: 'the container db, which it uses, is turned off' },
+							solve: { code: 'why.unknown', text: 'turn db on', command: 'capi container start db', kind: 'container', name: 'db', action: 'start' },
+							lines: ['connecting to db:5432', 'connection refused']
+						}
+			})
+		);
+		await page.route('**/api/**/infra/container/db/actions/start', (r) => {
+			sent.push('start db');
+			solved = true;
+			return r.fulfill({ json: { message: 'container/db turned on' } });
+		});
+		await page.goto('/infra/container/shop');
+		const why = page.getByTestId('why');
+		await expect(why.locator('[data-stop]')).toHaveCount(3);
+		await expect(why.locator('[data-stop=copies]')).toHaveAttribute('data-state', 'failed');
+		const trouble = page.getByTestId('trouble');
+		await expect(trouble).toContainText('which it uses, is turned off');
+		await expect(trouble).toContainText('connection refused');
+		await expect(trouble).toContainText('capi container start db');
+		await expect(page.getByText('shop-a1b2c')).toBeVisible();
+		await noSidewaysScroll(page);
+		await shot(page, `why-${mode}`);
+		await trouble.getByRole('button', { name: 'turn db on' }).click();
+		await expect(trouble).toBeHidden();
+		expect(sent).toEqual(['start db']);
+	});
+}
+
+test('what solves a container can be a field: its button saves it', async ({ page }) => {
+	let sent: unknown;
+	await page.route('**/api/**/infra/container/hog', (r) => {
+		if (r.request().method() === 'PATCH') {
+			sent = r.request().postDataJSON();
+			return r.fulfill({ json: { kind: 'container', name: 'hog', action: 'updated' } });
+		}
+		return r.fulfill({ json: container('hog', 'failed', { memoryMb: 32 }) });
+	});
+	await page.route('**/api/**/infra/container/hog/actions/why', (r) =>
+		r.fulfill({ json: { kind: 'container', name: 'hog', works: false, path: [], cause: { code: 'made.up', text: 'it needs more memory' }, solve: { code: 'why.unknown', text: 'give it 64 MB', kind: 'container', name: 'hog', set: { memoryMb: 64 } } } })
+	);
+	await page.goto('/infra/container/hog');
+	await page.getByRole('button', { name: 'give it 64 MB' }).click();
+	await expect.poll(() => sent).toEqual({ kind: 'container', name: 'hog', memoryMb: 64 });
+});
+
+test('deleting a container says which domains lead to it', async ({ page }) => {
+	await page.route('**/api/**/infra/container/shop?dryRun=1', (r) => r.fulfill({ json: { kind: 'container', name: 'shop', action: 'deleted', domains: ['shop.example.com'] } }));
+	await page.route('**/api/**/infra/container/shop', (r) => r.fulfill({ json: container('shop', 'ready') }));
+	await page.route('**/api/**/infra/container/shop/actions/why', (r) => r.fulfill({ json: { kind: 'container', name: 'shop', works: true, path: [] } }));
+	await page.goto('/infra/container/shop');
+	await page.getByRole('button', { name: 'Actions for shop' }).click();
+	await page.getByRole('menuitem', { name: 'Delete' }).click();
+	const ask = page.getByRole('alertdialog');
+	await expect(ask).toContainText('shop.example.com');
+	await noSidewaysScroll(page);
+	await ask.getByRole('button', { name: 'Cancel' }).click();
+	await expect(ask).toBeHidden();
+});
+
+// A container starts from an image or from a template: choosing one asks
+// only what it needs, and the review shows what the template writes.
+const templates = [
+	{ template: 'postgres', title: 'PostgreSQL', brand: 'postgres', help: 'a database', versions: ['17', '16'], container: { image: 'postgres:17', port: 5432, login: { type: 'postgres' } } },
+	{ template: 'blog', title: 'Blog', help: 'a site that keeps its posts in a database', versions: ['2'], container: { image: 'blog:2', port: 80 }, with: { database: { label: 'Database', help: 'its database', login: ['postgres'] } } }
+];
+for (const mode of ['light', 'dark'] as const) {
+	test(`a container is made from a template (${mode})`, async ({ page }) => {
+		await theme(page, mode);
+		const sent: unknown[] = [];
+		await page.route('**/api/**/infra/container/actions/templates', (r) => r.fulfill({ json: templates }));
+		await page.route(/\/infra\/container(\?.*)?$/, (r) => {
+			if (r.request().resourceType() === 'document') return r.fallback();
+			if (r.request().method() !== 'POST') return r.fulfill({ json: [{ ...container('db', 'ready'), login: { type: 'postgres' } }] });
+			sent.push(r.request().postDataJSON());
+			return r.fulfill({ json: { kind: 'container', name: 'news', action: 'created', filled: [{ what: 'image', value: 'blog:2' }, { what: 'port', value: '80' }] } });
+		});
+		await page.goto('/infra/container');
+		await page.getByRole('button', { name: 'New container' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Name', { exact: true }).fill('news');
+		await dialog.getByText('Blog', { exact: true }).click();
+		await dialog.getByRole('combobox', { name: 'Database' }).click();
+		await page.getByRole('option', { name: 'db' }).click();
+		await noSidewaysScroll(page);
+		await shot(page, `template-${mode}`);
+		await dialog.getByRole('button', { name: 'Review changes' }).click();
+		await expect(dialog).toContainText('news will be created.');
+		await expect(dialog).toContainText('blog:2');
+		expect(sent.at(-1)).toMatchObject({ kind: 'container', name: 'news', template: 'blog', with: { database: 'db' } });
+	});
+}
+
+// The Container step has the same form, which writes the step's YAML.
+test('a container step is filled in with the form', async ({ page }) => {
+	await page.route('**/api/**/infra/container/actions/templates', (r) => r.fulfill({ json: templates }));
+	const id = await createWorkflow(page, `Step form ${Date.now() % 100000}`, [
+		{ id: 't', type: 'trigger.manual', name: 'Start', position: { x: 0, y: 0 }, params: {} },
+		{ id: 'c', type: 'infra.container', name: 'Shop', position: { x: 0, y: 160 }, params: { resource: 'name: shop\nimage: shop:1\n' } }
+	]);
+	await page.goto(`/workflow/${id}`);
+	await page.getByText('Shop', { exact: true }).last().dblclick();
+	await page.getByRole('button', { name: 'Fill in with a form' }).click();
+	const form = page.getByRole('dialog').last();
+	await expect(form.getByLabel('Name', { exact: true })).toHaveValue('shop');
+	await form.getByLabel('Image', { exact: true }).fill('shop:2');
+	await noSidewaysScroll(page);
+	await form.getByRole('button', { name: 'Use in the step' }).click();
+	await expect(page.locator('.cm-content').first()).toContainText('image: shop:2');
 });

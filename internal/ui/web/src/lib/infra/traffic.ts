@@ -1,4 +1,4 @@
-// The access log of routes, as the Access tab shows it.
+// The access log of domains, as the Access tab shows it.
 
 export interface Access {
 	id: string;

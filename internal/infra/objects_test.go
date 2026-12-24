@@ -110,7 +110,7 @@ func TestCreateChecksObject(t *testing.T) {
 	// Status and meta sent by the client are the server's to say.
 	o := objOf("config", " web ", map[string]any{"data": map[string]any{"A": "1"}})
 	o.Status = &resource.Status{State: "ready"}
-	o.Meta = &resource.Meta{Owner: "deployment/x"}
+	o.Meta = &resource.Meta{Owner: "container/x"}
 	out, err := m.Create(ctx, "ws", o, Opts{UserID: "u1"})
 	mustOutcome(t, out, err, ActCreated)
 	if out.Name != "web" || out.Message != `config "web" created` || out.Kind != "config" {
@@ -330,7 +330,7 @@ func TestApplyOrderMergeAndUnchanged(t *testing.T) {
 
 func TestApplyOrder(t *testing.T) {
 	want := map[string]int{"network": 0, "Volume": 0, "secret": 0, "config": 0, "image": 1, "build": 1,
-		"pod": 2, "deployment": 2, "job": 2, "service": 3, "route": 4}
+		"container": 2, "job": 2, "service": 3, "domain": 4, "firewall": 1}
 	for k, n := range want {
 		if got := applyOrder(k); got != n {
 			t.Errorf("%s: %d, want %d", k, got, n)
@@ -469,11 +469,11 @@ func TestLabelsOfKindsWithTheirOwnTable(t *testing.T) {
 	}
 	// An owner kept there shows in the object.
 	r, _ = st.InfraResource(ctx, "ws", "job", "backup")
-	r.Owner = "deployment/api"
+	r.Owner = "container/api"
 	if _, _, err := st.SaveInfraResource(ctx, r); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := m.Get(ctx, "ws", "job", "backup"); got.Meta.Owner != "deployment/api" {
+	if got, _ := m.Get(ctx, "ws", "job", "backup"); got.Meta.Owner != "container/api" {
 		t.Fatalf("owner: %+v", got.Meta)
 	}
 	// Deleting the job removes its row.
@@ -536,8 +536,8 @@ func TestExport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A volume a deployment owns goes away with it: not exported.
-	if _, _, err := st.SaveInfraResource(ctx, store.InfraResource{WorkspaceID: "ws", Kind: "volume", Name: "owned", Ref: "x", Owner: "deployment/api"}); err != nil {
+	// A volume a container owns goes away with it: not exported.
+	if _, _, err := st.SaveInfraResource(ctx, store.InfraResource{WorkspaceID: "ws", Kind: "volume", Name: "owned", Ref: "x", Owner: "container/api"}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := m.Export(ctx, "ws", "", "")
@@ -615,7 +615,7 @@ func TestSameLabelsAndHideWriteOnly(t *testing.T) {
 	}
 }
 
-// The service a deployment or pod comes with is not deleted by hand, nor
+// The service a container comes with is not deleted by hand, nor
 // exported.
 func TestServiceIsNotDeletedByHand(t *testing.T) {
 	m, st := objSetup(t)
@@ -626,7 +626,7 @@ func TestServiceIsNotDeletedByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := m.Delete(ctx, "ws", "service", "api", Opts{})
-	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "goes away with deployment/api") {
+	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "goes away with container/api") {
 		t.Fatalf("delete a service: %v", err)
 	}
 	if b, err := m.Export(ctx, "ws", "", ""); err != nil || strings.Contains(string(b), "kind: service") {

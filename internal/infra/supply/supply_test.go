@@ -60,7 +60,7 @@ func TestWhatIsInUseStays(t *testing.T) {
 		t.Errorf("a network that is not there: %v", err)
 	}
 
-	used := with(users{network: map[string][]string{"back": {"pod/web"}}, volume: map[string][]string{ref: {"pod/web"}}})
+	used := with(users{network: map[string][]string{"back": {"container/web"}}, volume: map[string][]string{ref: {"container/web"}}})
 	broken := with(users{err: errors.New("cannot tell")})
 	for _, d := range []*Desk{used, broken} { // who cannot tell refuses too
 		if err := d.VolumeOps().Remove(ctx, "ws", vol, desk.Opts{}); err == nil {

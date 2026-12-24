@@ -34,8 +34,8 @@ func TestDeclareForgetsWhatIsGone(t *testing.T) {
 	ws := "ws"
 	wf := newWorkflow(t, m, ws, "Site")
 	ref := WorkflowRef{ID: wf.ID, Name: wf.Name}
-	// A route that no longer exists, and a kind nobody knows.
-	if err := m.Store.SetInfraOwner(ctx, ws, "route", "ghost", wf.ID, "Way in", ""); err != nil {
+	// A container that no longer exists, and a kind nobody knows.
+	if err := m.Store.SetInfraOwner(ctx, ws, "container", "ghost", wf.ID, "Way in", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Store.SetInfraOwner(ctx, ws, "gizmo", "thing", wf.ID, "Gizmo", ""); err != nil {
@@ -47,7 +47,7 @@ func TestDeclareForgetsWhatIsGone(t *testing.T) {
 
 	// Keeping them: the unknown kind is passed over.
 	out, err := m.Release(ctx, ws, ref, false, Opts{DryRun: true})
-	if err != nil || actions(out) != "route/ghost=released" {
+	if err != nil || actions(out) != "container/ghost=released" {
 		t.Fatalf("keep plan: %s %v", actions(out), err)
 	}
 
@@ -59,9 +59,9 @@ func TestDeclareForgetsWhatIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The gone route: a dry run says it goes and keeps the record...
+	// The gone container: a dry run says it goes and keeps the record...
 	out, err = m.Declare(ctx, ws, ref, nil, Opts{DryRun: true})
-	if err != nil || actions(out) != "route/ghost=deleted" || !out[0].DryRun || !strings.Contains(out[0].Message, "would be deleted") {
+	if err != nil || actions(out) != "container/ghost=deleted" || !out[0].DryRun || !strings.Contains(out[0].Message, "would be deleted") {
 		t.Fatalf("dry run: %+v %v", out, err)
 	}
 	if held, _ := m.Store.ManagedInfra(ctx, ws, wf.ID); len(held) != 1 {
@@ -69,7 +69,7 @@ func TestDeclareForgetsWhatIsGone(t *testing.T) {
 	}
 	// ...the real one forgets it.
 	out, err = m.Declare(ctx, ws, ref, nil, Opts{})
-	if err != nil || actions(out) != "route/ghost=deleted" || out[0].DryRun {
+	if err != nil || actions(out) != "container/ghost=deleted" || out[0].DryRun {
 		t.Fatalf("declare: %+v %v", out, err)
 	}
 	if held, _ := m.Store.ManagedInfra(ctx, ws, wf.ID); len(held) != 0 {
@@ -91,12 +91,12 @@ func TestAttachRefusals(t *testing.T) {
 	if _, err := m.Attach(ctx, ws, "config", "missing", wf.ID, Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("no resource: %v", err)
 	}
-	// A pod's service comes with the pod.
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: "api", Spec: map[string]any{"image": "nginx:1", "ports": []any{8080}}}, Opts{}); err != nil {
+	// A copy's service comes with the copy.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "nginx:1", "port": []any{8080}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Attach(ctx, ws, "service", "api", wf.ID, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "comes with pod/api") {
-		t.Fatalf("a pod's service: %v", err)
+	if _, err := m.Attach(ctx, ws, "service", "api", wf.ID, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "comes with container/api") {
+		t.Fatalf("a copy's service: %v", err)
 	}
 
 	// A dry run names the step and changes nothing.

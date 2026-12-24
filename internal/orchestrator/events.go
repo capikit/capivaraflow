@@ -42,11 +42,11 @@ func (o *Orchestrator) noteDesired(st *state, desired int) {
 	ev.desired = desired
 	switch {
 	case desired == 0:
-		o.events.Normal(o.obj(st), domain.ReasonStopped, "Stopped: scaled down from %d replicas to 0", prev)
+		o.events.Normal(o.obj(st), domain.ReasonStopped, "Stopped: scaled down from %d copies to 0", prev)
 	case desired > prev:
-		o.events.Normal(o.obj(st), domain.ReasonScaledUp, "Scaled up from %d to %d replicas", prev, desired)
+		o.events.Normal(o.obj(st), domain.ReasonScaledUp, "Scaled up from %d to %d copies", prev, desired)
 	default:
-		o.events.Normal(o.obj(st), domain.ReasonScaledDown, "Scaled down from %d to %d replicas", prev, desired)
+		o.events.Normal(o.obj(st), domain.ReasonScaledDown, "Scaled down from %d to %d copies", prev, desired)
 	}
 }
 
@@ -55,9 +55,9 @@ func (o *Orchestrator) noteDesired(st *state, desired int) {
 func (o *Orchestrator) noteCreated(st *state, info container.Info, outdated int, hash string) {
 	if outdated > 0 && st.ev.rollout != hash {
 		st.ev.rollout = hash
-		o.events.Normal(o.obj(st), domain.ReasonRolloutStarted, "Rolling update started: %d old replicas to replace with image %s", outdated, st.svc.Image)
+		o.events.Normal(o.obj(st), domain.ReasonRolloutStarted, "Rolling update started: %d old copies to replace with image %s", outdated, st.svc.Image)
 	}
-	o.events.Normal(o.obj(st), domain.ReasonStarted, "Started replica %s (image %s)", info.Name, st.svc.Image)
+	o.events.Normal(o.obj(st), domain.ReasonStarted, "Started copy %s (image %s)", info.Name, st.svc.Image)
 }
 
 // noteRestart records a stopped replica started again; past a few restarts
@@ -65,19 +65,19 @@ func (o *Orchestrator) noteCreated(st *state, info container.Info, outdated int,
 func (o *Orchestrator) noteRestart(st *state, c container.Info, killed bool, reason string, failures int) {
 	switch {
 	case failures >= 3:
-		o.events.Warning(o.obj(st), domain.ReasonBackOff, "Back-off restarting failed replica %s", c.Name)
+		o.events.Warning(o.obj(st), domain.ReasonBackOff, "Back-off restarting failed copy %s", c.Name)
 	case killed:
-		o.events.Warning(o.obj(st), domain.ReasonRestarted, "Restarted replica %s: its %s", c.Name, reason)
+		o.events.Warning(o.obj(st), domain.ReasonRestarted, "Restarted copy %s: its %s", c.Name, reason)
 	case c.ExitCode != 0:
-		o.events.Warning(o.obj(st), domain.ReasonRestarted, "Restarted replica %s (exit code %d)", c.Name, c.ExitCode)
+		o.events.Warning(o.obj(st), domain.ReasonRestarted, "Restarted copy %s (exit code %d)", c.Name, c.ExitCode)
 	default:
-		o.events.Normal(o.obj(st), domain.ReasonRestarted, "Restarted replica %s (it exited)", c.Name)
+		o.events.Normal(o.obj(st), domain.ReasonRestarted, "Restarted copy %s (it exited)", c.Name)
 	}
 }
 
 // noteKilled records a replica stopped because a check failed.
 func (o *Orchestrator) noteKilled(st *state, c container.Info, reason string) {
-	o.events.Warning(o.obj(st), domain.ReasonUnhealthy, "Replica %s is unhealthy, restarting it: %s", c.Name, reason)
+	o.events.Warning(o.obj(st), domain.ReasonUnhealthy, "Copy %s is unhealthy, restarting it: %s", c.Name, reason)
 }
 
 // noteError records an error of a reconcile pass, unless already recorded.
@@ -113,7 +113,7 @@ func (o *Orchestrator) noteObserved(st *state, reps []domain.ServiceReplica, des
 			}
 			if !ev.ready[r.ID].Equal(run) {
 				ev.ready[r.ID] = run
-				o.events.Normal(o.obj(st), domain.ReasonReady, "Replica %s is ready", r.Name)
+				o.events.Normal(o.obj(st), domain.ReasonReady, "Copy %s is ready", r.Name)
 			}
 		case r.Check == "unready":
 			// News when a ready replica stops passing, or when a new one
@@ -126,7 +126,7 @@ func (o *Orchestrator) noteObserved(st *state, reps []domain.ServiceReplica, des
 			if msg := o.readinessMessage(st, r.ID); msg != "" {
 				ev.unready[r.ID] = run
 				delete(ev.ready, r.ID) // ready again later is news
-				o.events.Warning(o.obj(st), domain.ReasonUnhealthy, "Replica %s failed its readiness check: %s", r.Name, msg)
+				o.events.Warning(o.obj(st), domain.ReasonUnhealthy, "Copy %s failed its readiness check: %s", r.Name, msg)
 			}
 		}
 	}
@@ -142,7 +142,7 @@ func (o *Orchestrator) noteObserved(st *state, reps []domain.ServiceReplica, des
 	}
 	if ev.rollout != "" && allCurrent && readyCurrent >= desired {
 		ev.rollout = ""
-		o.events.Normal(o.obj(st), domain.ReasonRolloutDone, "Rolling update done: %d replicas run image %s", readyCurrent, st.svc.Image)
+		o.events.Normal(o.obj(st), domain.ReasonRolloutDone, "Rolling update done: %d copies run image %s", readyCurrent, st.svc.Image)
 	}
 }
 

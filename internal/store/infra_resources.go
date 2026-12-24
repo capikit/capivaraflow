@@ -31,7 +31,7 @@ type InfraResource struct {
 	Ref     string
 	Labels  map[string]string
 	Version int
-	// Owner is the resource it belongs to ("deployment/api").
+	// Owner is the resource it belongs to ("container/api").
 	Owner           string
 	ManagedWorkflow string
 	ManagedNode     string
@@ -259,7 +259,8 @@ func (s *Store) EnsureVolumes(ctx context.Context, workspaceID string, names []s
 			continue
 		}
 		r, err := s.InfraResource(ctx, workspaceID, "volume", n)
-		if errors.Is(err, domain.ErrNotFound) {
+		// MySQL takes "Data" for "data".
+		if errors.Is(err, domain.ErrNotFound) || err == nil && r.Name != n {
 			if !volumeNameRe.MatchString(n) {
 				return nil, domain.Invalid("volume", fmt.Sprintf("%q is not a volume name (lowercase letters, digits and dashes)", n))
 			}

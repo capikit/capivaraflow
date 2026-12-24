@@ -34,17 +34,16 @@ const (
 func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	k := resource.KindOf(kind)
 	if k == nil {
+		if now := resource.Gone(kind); now != "" {
+			return nil, nil, domain.Invalid("kind", now)
+		}
 		return nil, nil, domain.Invalid("kind", fmt.Sprintf("unknown kind %q; use one of %s", kind, strings.Join(resource.KindNames(), ", ")))
 	}
 	switch k.Name {
-	case "pod":
-		return m.Workloads().Pods(), k, nil
-	case "deployment":
-		return m.Workloads().Deployments(), k, nil
+	case "container":
+		return m.Workloads().Containers(), k, nil
 	case "service":
 		return m.Workloads().Services(), k, nil
-	case "route":
-		return m.gateway().Routes(), k, nil
 	case "job":
 		return m.Workloads().Jobs(), k, nil
 	case "volume":
@@ -106,6 +105,7 @@ func (m *Manager) Get(ctx context.Context, ws, kind, name string) (resource.Obje
 	if err != nil {
 		return resource.Object{}, err
 	}
+	name = k.CleanName(name)
 	o, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return o, err
@@ -156,17 +156,61 @@ func (m *Manager) Create(ctx context.Context, ws string, obj resource.Object, op
 	if !k.Create {
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s is not created by hand: %s", k.Name, k.Help))
 	}
-	obj.Kind = k.Name
+	obj.Kind, obj.Name = k.Name, k.CleanName(obj.Name)
 	obj.Status, obj.Meta = nil, nil // the server's to say
-	if err := checkObject(*k, &obj); err != nil {
-		return Outcome{}, err
-	}
+	return m.make(ctx, ws, ops, *k, obj, opt)
+}
+
+// make is Create for an object whose kind is known.
+func (m *Manager) make(ctx context.Context, ws string, ops desk.Ops, k resource.Kind, obj resource.Object, opt Opts) (Outcome, error) {
 	if _, err := ops.Get(ctx, ws, obj.Name); err == nil {
 		return Outcome{}, fmt.Errorf("%w: %s %q exists; change it with edit or apply", domain.ErrConflict, k.Name, obj.Name)
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return Outcome{}, err
 	}
-	return m.write(ctx, ws, ops, *k, obj, nil, opt)
+	if _, ok := obj.Spec["template"]; ok && !opt.DryRun {
+		// Checked whole first: what is refused leaves no secret behind.
+		dry := opt
+		dry.DryRun = true
+		if _, err := m.make(ctx, ws, ops, k, obj, dry); err != nil {
+			return Outcome{}, err
+		}
+	}
+	hadSecret := true
+	if _, ok := obj.Spec["template"]; ok && !opt.DryRun {
+		_, err := m.Get(ctx, ws, "secret", obj.Name)
+		hadSecret = !errors.Is(err, domain.ErrNotFound)
+	}
+	ctx, err := m.fill(ctx, ws, &obj, nil, opt)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if k.Name == "container" {
+		m.portOfImage(ctx, ws, &obj)
+	}
+	if err := checkObject(k, &obj); err != nil {
+		return Outcome{}, err
+	}
+	out, err := m.write(ctx, ws, ops, k, obj, nil, opt)
+	if err == nil {
+		if name, parts := filledIn(obj); name != "" {
+			out.Filled = parts
+			if !hadSecret {
+				if _, err := m.Get(ctx, ws, "secret", obj.Name); err == nil {
+					out.MadeSecret = obj.Name
+				}
+			}
+			var text []string
+			for _, p := range parts {
+				text = append(text, p.String())
+			}
+			out.Message += fmt.Sprintf(" from the template %s: %s", name, strings.Join(text, ", "))
+		}
+		if p, ok := desk.PlanFrom(ctx); ok && opt.DryRun {
+			p.Add(obj)
+		}
+	}
+	return out, err
 }
 
 // Edit changes some fields of an object: change holds them (spec fields,
@@ -177,6 +221,7 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 	if err != nil {
 		return Outcome{}, err
 	}
+	name = k.CleanName(name)
 	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
@@ -186,6 +231,9 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s cannot be changed; delete it and create another", k.Name))
 	}
 	next := merged(cur, change)
+	if ctx, err = m.fill(ctx, ws, &next, &cur, opt); err != nil {
+		return Outcome{}, err
+	}
 	if err := checkObject(*k, &next); err != nil {
 		return Outcome{}, err
 	}
@@ -201,6 +249,9 @@ func merged(cur, change resource.Object) resource.Object {
 	// and the kind merges it with what it keeps.
 	if k := resource.KindOf(cur.Kind); k != nil {
 		for _, f := range k.Fields {
+			if v, ok := change.Spec[f.Name]; ok && v != nil && f.Whole {
+				next.Spec[f.Name] = v
+			}
 			if v, ok := change.Spec[f.Name]; ok && f.WriteOnly {
 				next.Spec[f.Name] = v
 			}
@@ -234,12 +285,28 @@ func merged(cur, change resource.Object) resource.Object {
 // exists has the file's fields merged in (what the file leaves out keeps
 // its value). Objects are applied in the order that lets each find what it
 // uses (networks, volumes, secrets and configs before what mounts them,
-// routes last); the first error stops.
+// domains last). Firewalls come before the containers and domains they
+// name, so nothing is open before who may come in is known. The first error
+// stops.
 func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, opt Opts) ([]Outcome, error) {
 	sorted := append([]resource.Object{}, objs...)
-	sort.SliceStable(sorted, func(i, j int) bool { return applyOrder(sorted[i].Kind) < applyOrder(sorted[j].Kind) })
+	for i, o := range sorted {
+		// Before anything is made: a kind there is not would stop it halfway.
+		_, k, err := m.ops(o.Kind)
+		if err != nil {
+			return nil, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
+		}
+		sorted[i].Kind, sorted[i].Name = k.Name, k.CleanName(o.Name)
+	}
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if a, b := applyOrder(sorted[i].Kind), applyOrder(sorted[j].Kind); a != b {
+			return a < b
+		}
+		return sorted[i].Spec["with"] == nil && sorted[j].Spec["with"] != nil // after what it uses
+	})
 	var out []Outcome
 	var p desk.Plan
+	ctx = desk.WithComing(ctx, sorted)
 	if opt.DryRun {
 		ctx, p = desk.WithPlan(ctx)
 	}
@@ -248,7 +315,7 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 		if err != nil {
 			return out, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
 		}
-		if p != nil {
+		if _, made := p[strings.ToLower(o.Kind)+"/"+o.Name]; p != nil && !made {
 			p.Add(o)
 		}
 		out = append(out, res)
@@ -271,6 +338,9 @@ func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, 
 	}
 	cur = m.withMeta(ctx, ws, *k, cur)
 	next := merged(cur, obj)
+	if ctx, err = m.fill(ctx, ws, &next, &cur, opt); err != nil {
+		return Outcome{}, err
+	}
 	if err := checkObject(*k, &next); err != nil {
 		return Outcome{}, err
 	}
@@ -290,31 +360,27 @@ func (m *Manager) Diff(ctx context.Context, ws string, objs []resource.Object) (
 
 func applyOrder(kind string) int {
 	switch strings.ToLower(kind) {
-	case "network", "volume", "secret", "config", "domain", "addresses":
+	case "network", "volume", "secret", "config", "addresses":
 		return 0
-	case "image", "build":
+	case "image", "build", "firewall":
 		return 1
-	case "pod", "deployment", "job":
+	case "container", "job":
 		return 2
 	case "service":
 		return 3
 	}
-	if strings.EqualFold(kind, "firewall") {
-		return 5 // after the routes it names
-	}
-	return 4 // routes
+	return 4 // domains, after what they lead to
 }
 
 // checkObject checks what every kind shares: the name, labels and the
 // spec's fields.
 func checkObject(k resource.Kind, o *resource.Object) error {
-	o.Name = strings.TrimSpace(o.Name)
+	o.Name = k.CleanName(o.Name)
 	valid := resource.ValidName
 	switch {
 	case k.ImageNames:
 		valid = resource.ValidImageName
 	case k.DomainNames:
-		o.Name = strings.TrimSuffix(strings.ToLower(o.Name), ".")
 		valid = resource.ValidDomainName
 	}
 	if err := valid(o.Name); err != nil {
@@ -448,8 +514,8 @@ func managedCheck(o resource.Object, opt Opts) error {
 	if name == "" {
 		name = o.Meta.ManagedBy.Workflow
 	}
-	return fmt.Errorf("%w: %s %q is managed by the workflow %q: change it there, or detach it first (capi infra %s detach %s)",
-		domain.ErrConflict, o.Kind, o.Name, name, o.Kind, o.Name)
+	return fmt.Errorf("%w: %s %q is managed by the workflow %q: change it there, or detach it first (%s detach %s)",
+		domain.ErrConflict, o.Kind, o.Name, name, resource.Command(o.Kind), o.Name)
 }
 
 // saveMeta keeps the labels of a kind with a table of its own.
@@ -475,6 +541,7 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	if err != nil {
 		return Outcome{}, err
 	}
+	name = k.CleanName(name)
 	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
@@ -506,7 +573,13 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 			}
 		}
 	}
-	return desk.Done(*k, cur, ActDeleted, nil, opt), nil
+	out := desk.Done(*k, cur, ActDeleted, nil, opt)
+	if k.Name == "container" {
+		if out.Domains = m.leading(ctx, ws, name); len(out.Domains) > 0 {
+			out.Message += "; " + desk.LeadNowhere(out.Domains)
+		}
+	}
+	return out, nil
 }
 
 // Act does one of a kind's actions to an object (name is empty for an
@@ -527,7 +600,12 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	if err := checkArgs(a, args); err != nil {
 		return nil, err
 	}
+	name = k.CleanName(name)
 	switch action {
+	case "templates":
+		return m.TemplateList(), nil
+	case "why":
+		return m.Why(ctx, ws, k.Name, name)
 	case "attach":
 		wf, err := m.findWorkflow(ctx, ws, desk.ArgString(args, "workflow"))
 		if err != nil {
@@ -625,7 +703,7 @@ func checkArgs(a resource.Action, args map[string]any) error {
 }
 
 // Export writes a workspace's objects (of a kind, or one) as a file to
-// apply elsewhere: no status, no secret values, nothing a deployment owns.
+// apply elsewhere: no status, no secret values, nothing a container owns.
 func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, error) {
 	var objs []resource.Object
 	kinds := resource.KindNames()

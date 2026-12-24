@@ -283,11 +283,16 @@ fails the whole step (`item N: …`), and the engine retries the whole step. A f
 before the items start (a missing connection, a bad setting) is still the whole step's,
 so every item carries it.
 
-The intent steps (`run.api`, `run.site`, `run.database`, `run.task`; `native/intent_steps.go`) are built from `resource.Intents()`: each has plain settings and declares several resources at once (see [infrastructure.md](infrastructure.md#asking-for-what-you-want-intent-steps)). A new intent is an entry there, with its translations in `nodes.json`.
-
 The infrastructure steps are different. `infra.<kind>` (one per kind a workflow can own:
-pod, deployment, service, route, job, volume, secret, config, network) does nothing when
-the workflow runs except read the resource's state: what it declares is applied when the
+container, domain, job, volume, secret, config, network, service) does nothing when
+the workflow runs except read the resource's state and pass on how to reach it: what it declares is applied when the
 workflow is **published** (`internal/infra/managed.go`). `infra.action` does an action of
 a resource during a run (restart, rollback, run a job…), once per item; attach and detach
-are refused there (they change the workflow itself).
+are refused there (they change the workflow itself). Its setting `resource` is YAML in the
+file and a form in the editor, the same one the Infrastructure page has
+(`lib/infra/StepResourceDialog.svelte`).
+
+A step that takes a connection of a kind of database also takes a container of the
+workspace that says how it is opened (its `login`, which templates write):
+`connection: container/shop-db`. `nodeContext.containerLogin` builds the connection from it
+when the step runs, the password read from its secret; nothing is stored.

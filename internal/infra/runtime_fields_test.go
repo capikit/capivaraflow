@@ -8,11 +8,11 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// How a pod and a job run comes back as it was written.
+// How a copy and a job run comes back as it was written.
 func TestRuntimeFieldsRoundTrip(t *testing.T) {
 	m := offlineManager(t)
 	ctx := context.Background()
-	text := `kind: deployment
+	text := `kind: container
 name: api
 image: nginx:1
 entrypoint: [/bin/sh, -c]
@@ -44,7 +44,7 @@ tmpfs: [{target: /work}]
 		kind, name string
 		wants      []string
 	}{
-		{"deployment", "api", []string{"entrypoint:", "- /bin/sh", `user: "101"`, "workDir: /srv", "readOnly: true", "target: /tmp", "sizeMb: 32", "- 1.1.1.1", "db.local: 10.0.0.5"}},
+		{"container", "api", []string{"entrypoint:", "- /bin/sh", `user: "101"`, "workDir: /srv", "readOnly: true", "target: /tmp", "sizeMb: 32", "- 1.1.1.1", "db.local: 10.0.0.5"}},
 		{"job", "nightly", []string{"readOnly: true", "target: /work"}},
 	} {
 		o, err := m.Get(ctx, "ws", c.kind, c.name)
@@ -63,7 +63,7 @@ tmpfs: [{target: /work}]
 	if err != nil || out[0].Action != ActUnchanged || out[1].Action != ActUnchanged {
 		t.Fatalf("again: %+v %v", out, err)
 	}
-	bad, _ := resource.Decode([]byte("kind: pod\nname: p\nimage: nginx:1\ndns: [nope]\n"))
+	bad, _ := resource.Decode([]byte("kind: container\nname: p\nimage: nginx:1\ndns: [nope]\n"))
 	if _, err := m.Apply(ctx, "ws", bad, Opts{DryRun: true}); err == nil || !strings.Contains(err.Error(), "dns") {
 		t.Fatalf("bad dns: %v", err)
 	}

@@ -79,7 +79,7 @@ const (
 )
 
 // A chain is one run of a job with its attempts: it ends with the first
-// success, the last failed attempt allowed, or a stop. Like the pods of a
+// success, the last failed attempt allowed, or a stop. Like the copies of a
 // Kubernetes Job, every attempt is its own run, linked to the first.
 type chain struct {
 	jobID  string   // the job it runs; Stop refuses a run of another job

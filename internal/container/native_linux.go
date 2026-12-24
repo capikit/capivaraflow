@@ -556,9 +556,9 @@ func (n *Native) exited(c *native, ps *os.ProcessState) {
 			code = ps.ExitCode()
 		}
 	}
-	now := time.Now().UTC()
+	now, starved := time.Now().UTC(), n.cg.outOfMemory(c.ID)
 	n.mu.Lock()
-	c.State, c.ExitCode, c.FinishedAt, c.Pid = "exited", code, &now, 0
+	c.State, c.ExitCode, c.FinishedAt, c.Pid, c.OutOfMemory = "exited", code, &now, 0, starved
 	done := c.done
 	n.mu.Unlock()
 	n.runClosers(c)
@@ -1020,3 +1020,8 @@ func lastUsed(img oci.Image) *time.Time {
 
 // TagImage gives an image another name for a workspace (scope).
 func (n *Native) TagImage(src, dst, scope string) error { return n.images.Tag(src, dst, scope) }
+
+// ImagePorts are the TCP ports an image declares.
+func (n *Native) ImagePorts(ctx context.Context, image string, auth Auth) ([]int, error) {
+	return n.images.Ports(ctx, image, auth)
+}

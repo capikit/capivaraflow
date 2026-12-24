@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,28 +30,22 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
 // The infrastructure commands: one group per kind, made from the kinds'
 // catalog, with the same grammar for all of them:
 //
-//	capi infra <kind> list | show NAME | create NAME | edit NAME | delete NAME
-//	capi infra <kind> <action> NAME ...      (logs, exec, restart, run…)
+//	capi <kind> list | show NAME | create NAME | edit NAME | delete NAME
+//	capi <kind> <action> NAME ...      (logs, exec, restart, run…)
 //
 // Changing replicas, the image or anything else is changing that field
 // (edit, or apply a file): there are no separate commands that would
 // drift from the stored definition.
 
 // outcome is what create, edit, delete and apply answer.
-type outcome struct {
-	Kind    string            `json:"kind"`
-	Name    string            `json:"name"`
-	Action  string            `json:"action"`
-	DryRun  bool              `json:"dryRun"`
-	Changes []resource.Change `json:"changes"`
-	Message string            `json:"message"`
-}
+type outcome desk.Outcome
 
 func (o outcome) line() string {
 	verb := o.Action
@@ -65,6 +61,15 @@ func printOutcomes(list []outcome, output string) error {
 	}
 	for _, o := range list {
 		fmt.Println(o.line())
+		if len(o.Domains) > 0 {
+			fmt.Println("  " + desk.LeadNowhere(o.Domains))
+		}
+		if len(o.Filled) > 0 {
+			fmt.Println("  written by the template:")
+			for _, p := range o.Filled {
+				fmt.Println("  " + p.String())
+			}
+		}
 		if ch := resource.FormatChanges(o.Changes); ch != "" && o.Action != "created" && o.Action != "deleted" {
 			for _, l := range strings.Split(strings.TrimRight(ch, "\n"), "\n") {
 				fmt.Println("  " + l)
@@ -117,13 +122,13 @@ capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, 
 	}
 	for _, a := range k.Actions {
 		if k.Name == "volume" && volumeFileVerbs[a.Name] != "" {
-			continue // capi infra volume file
+			continue // capi volume file
 		}
 		root.AddCommand(actionCmd(k, a))
 	}
 	switch k.Name {
-	case "pod", "deployment":
-		root.AddCommand(podCpCmd(k))
+	case "container":
+		root.AddCommand(containerCpCmd(k))
 	case "volume":
 		root.AddCommand(volumeCpCmd(), volumeFileCmd(k))
 	case "image":
@@ -209,6 +214,18 @@ func kindShowCmd(k resource.Kind) *cobra.Command {
 				return err
 			case "json":
 				return render("json", o, nil)
+			}
+			if follows(k.Name) {
+				w, err := whyOf(cmd.Context(), c, k.Name, args[0])
+				if err != nil {
+					return err
+				}
+				fmt.Print(w.text())
+				if !w.Works {
+					return nil
+				}
+				o.Status = nil // said above
+				fmt.Println()
 			}
 			describe(o)
 			return nil
@@ -325,7 +342,16 @@ func kindWriteCmd(k resource.Kind, verb string) *cobra.Command {
 	} else {
 		cmd.Use = verb + " NAME"
 	}
-	if verb == "create" {
+	detach := true
+	if verb == "create" && k.Name == "container" {
+		cmd.Use, cmd.Aliases = "run NAME", []string{"create"}
+		cmd.Short = "Start a container and keep it running, from flags or a file"
+		cmd.Long = `Creates the container and waits until it works, or says why it does not
+(--detach leaves at once). It is kept running from then on: started again when
+it stops, and changed with capi container edit.`
+		cmd.Example = createExample(k)
+		cmd.Flags().BoolVarP(&detach, "detach", "d", false, "do not wait until it works")
+	} else if verb == "create" {
 		cmd.Short = "Create " + article(k.Name) + " from flags or a file"
 		cmd.Example = createExample(k)
 	} else {
@@ -333,9 +359,9 @@ func kindWriteCmd(k resource.Kind, verb string) *cobra.Command {
 		cmd.Long = `Changes only the fields given (flags, --set or a file with just those fields);
 the others keep their values. With no change given, in a terminal, it opens
 the resource in your editor ($EDITOR) and saves what you change.`
-		cmd.Example = fmt.Sprintf("  capi infra %s edit NAME --%s ...\n  capi infra %s edit NAME --set some.field=value\n  capi infra %s edit NAME", k.Name, resource.FlagName(k.Fields[0].Name), k.Name, k.Name)
-		if k.Name == "deployment" {
-			cmd.Example = "  capi infra deployment edit api --replicas 5\n  capi infra deployment edit api --image ghcr.io/me/api:1.3\n  capi infra deployment edit api --env LOG_LEVEL=debug\n  capi infra deployment edit api"
+		cmd.Example = fmt.Sprintf("  %s edit NAME --%s ...\n  %s edit NAME --set some.field=value\n  %s edit NAME", resource.Command(k.Name), resource.FlagName(k.Fields[0].Name), resource.Command(k.Name), resource.Command(k.Name))
+		if k.Name == "container" {
+			cmd.Example = "  capi container edit api --copies 5\n  capi container edit api --image ghcr.io/me/api:1.3\n  capi container edit api --env LOG_LEVEL=debug\n  capi container edit api"
 		}
 	}
 	read := fieldFlags(cmd, k)
@@ -394,25 +420,87 @@ the resource in your editor ($EDITOR) and saves what you change.`
 		if err != nil {
 			return err
 		}
-		return printOutcomes([]outcome{out}, output)
+		if err := printOutcomes([]outcome{out}, output); err != nil || detach || dryRun || output != "" {
+			return err
+		}
+		return waitWorks(cmd.Context(), c, k.Name, args[0])
 	}
 	return cmd
 }
 
+// Waiting for a container that was just made: how often to look, for how
+// long, and how long a failure stands before it is told (an image being
+// fetched again, a program that needs a second try).
+var (
+	waitEvery  = time.Second
+	waitMost   = 3 * time.Minute
+	waitFailed = 5 * time.Second
+)
+
+// waitWorks follows a container until it works, and says how it is reached,
+// or why it does not work and how to look further.
+func waitWorks(ctx context.Context, c *Client, kind, name string) error {
+	start, failing, last := time.Now(), time.Time{}, ""
+	for {
+		var o resource.Object
+		if err := c.Do(ctx, "GET", c.resourcePath(kind, name), nil, &o); err != nil {
+			return err
+		}
+		st := resource.Status{State: resource.StateUnknown}
+		if o.Status != nil {
+			st = *o.Status
+		}
+		more := "\nLook further: capi container show " + name + ", capi container logs " + name
+		switch st.State {
+		case resource.StateReady:
+			fmt.Printf("it works: %s\n", st.Summary)
+			if o.Spec["login"] != nil {
+				fmt.Printf("a workflow step opens it with connection: container/%s\n", name)
+			} else if port := o.Spec["port"]; port != nil {
+				fmt.Printf("give it an address: capi domain create shop.example.com --to %s\n", name)
+			}
+			return nil
+		case resource.StateStopped, resource.StateIdle:
+			fmt.Println(dash(st.Summary))
+			return nil
+		case resource.StateFailed:
+			if failing.IsZero() {
+				failing = time.Now()
+			}
+			if time.Since(failing) >= waitFailed {
+				if w, err := whyOf(ctx, c, kind, name); err == nil && !w.Works {
+					return w.notWorking()
+				}
+				return fmt.Errorf("it was made, and does not work yet: %s%s", st.Message, more)
+			}
+		default:
+			failing = time.Time{}
+			if line := strings.TrimSpace(st.Summary + " " + st.Message); line != last {
+				fmt.Println("waiting:", line)
+				last = line
+			}
+		}
+		if time.Since(start) > waitMost {
+			return fmt.Errorf("it was made, and is still starting after %s: %s%s", waitMost, st.Message, more)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(waitEvery):
+		}
+	}
+}
+
 func createExample(k resource.Kind) string {
 	switch k.Name {
-	case "pod":
-		return "  capi infra pod create db --image postgres:17 --env POSTGRES_PASSWORD=secret:db/password --volumes pgdata:/var/lib/postgresql/data"
-	case "deployment":
-		return "  capi infra deployment create api --image ghcr.io/me/api:1.2 --replicas 3 --ports 8080\n  capi infra deployment create api -f api.yaml"
-	case "route":
-		return "  capi infra route create api --host api.example.com --to '{\"service\": \"api\", \"port\": 8080}'\n  capi infra route create shop --host shop.example.com --set to.app=shop\n  capi infra route create web --host '*.example.com' --to '{\"split\": [{\"service\": \"v1\", \"port\": 80, \"weight\": 9}, {\"service\": \"v2\", \"port\": 80, \"weight\": 1}]}'"
+	case "container":
+		return "  capi container run site --image nginx:1.27-alpine --port 80\n  capi container run api --image ghcr.io/me/api:1.2 --port 8080 --copies 3\n  capi container run db --image postgres:17 --port 5432 --env POSTGRES_PASSWORD=secret:db/password --volumes /var/lib/postgresql/data\n  capi container run shop-db --template postgres\n  capi container run api -f api.yaml"
 	case "job":
-		return "  capi infra job create backup --image alpine:3 --command sh,-c,'tar czf /backup/x.tgz /data' --schedule '0 3 * * *'"
+		return "  capi job create backup --image alpine:3 --command sh,-c,'tar czf /backup/x.tgz /data' --schedule '0 3 * * *'"
 	case "volume":
-		return "  capi infra volume create pgdata --size-mb 2048"
+		return "  capi volume create pgdata --size-mb 2048"
 	case "secret":
-		return "  capi infra secret create db --data password=s3cret --data user=app"
+		return "  capi secret create db --data password=s3cret --data user=app"
 	case "config":
 		return "  capi infra config create nginx --data nginx.conf=\"$(cat nginx.conf)\""
 	case "network":
@@ -420,11 +508,11 @@ func createExample(k resource.Kind) string {
 	case "addresses":
 		return "  capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org"
 	case "firewall":
-		return "  capi infra firewall create staff --routes admin --allow office --mode observe"
+		return "  capi infra firewall create staff --domains admin.example.com --allow office --mode observe"
 	case "service":
 		return "  capi infra service create web --match app=web --ports 80"
 	case "domain":
-		return "  capi infra domain create example.com"
+		return "  capi domain create shop.example.com --to site\n  capi domain create example.com --to /=site --to /api=api\n  capi domain create api.example.com --to '{\"api\": 90, \"api-next\": 10}'\n  capi domain create admin.example.com --to admin --allow office"
 	case "image":
 		return "  capi infra image create nginx:1.27-alpine\n  capi infra image create ghcr.io/me/api:1.2 --registry ghcr"
 	case "build":
@@ -512,6 +600,16 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 				return err
 			}
 			if !dryRun {
+				if !yes && k.Name == "container" {
+					// The domains it would leave leading nowhere, before asking.
+					var plan outcome
+					if err := c.Do(cmd.Context(), "DELETE", c.resourcePath(k.Name, args[0])+"?dryRun=1", nil, &plan); err != nil {
+						return err
+					}
+					if len(plan.Domains) > 0 {
+						fmt.Fprintln(os.Stderr, desk.LeadNowhere(plan.Domains))
+					}
+				}
 				if err := confirmDelete(yes, k.Name, args[0]); err != nil {
 					return err
 				}
@@ -533,7 +631,7 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 	return cmd
 }
 
-// actionCmd is one action of a kind: capi infra deployment restart api.
+// actionCmd is one action of a kind: capi container restart api.
 func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	cmd := &cobra.Command{Use: a.Name + " NAME", Short: strings.ToUpper(a.Help[:1]) + a.Help[1:], Args: cobra.ExactArgs(1)}
 	if a.Scope == resource.ScopeKind {
@@ -541,7 +639,7 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 	}
 	switch a.Mode {
 	case resource.ModeStream:
-		if k.Name == "pod" || k.Name == "deployment" {
+		if k.Name == "container" {
 			return logsCmd2(k, cmd)
 		}
 	case resource.ModeTerminal:
@@ -600,12 +698,28 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 // messages, YAML for the rest.
 func printAction(action string, out any, output string) error {
 	if output == "" {
+		if action == "why" {
+			var w whyAnswer
+			b, err := json.Marshal(out)
+			if err == nil {
+				err = json.Unmarshal(b, &w)
+			}
+			fmt.Print(w.text())
+			return err
+		}
 		if m, ok := out.(map[string]any); ok {
 			if text, ok := m["output"].(string); ok && len(m) <= 3 {
 				fmt.Print(text)
 				if text != "" && !strings.HasSuffix(text, "\n") {
 					fmt.Println()
 				}
+				return nil
+			}
+			if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
+				if m["action"] == "unchanged" {
+					what = "already " + what
+				}
+				fmt.Printf("%v/%v %s\n", m["kind"], m["name"], what)
 				return nil
 			}
 			if msg, ok := m["message"].(string); ok && len(m) == 1 {
@@ -628,8 +742,12 @@ func printAction(action string, out any, output string) error {
 				return nil
 			}
 		}
-		if list, ok := out.([]any); ok && (action == "logs" || action == "usage") && accessShaped(list) {
+		if list, ok := out.([]any); ok && (action == "logs" || action == "visits" || action == "usage") && accessShaped(list) {
 			printAccess(action, list)
+			return nil
+		}
+		if list, ok := out.([]any); ok && action == "templates" {
+			printTemplates(list)
 			return nil
 		}
 		output = "yaml"
@@ -637,7 +755,30 @@ func printAction(action string, out any, output string) error {
 	return render(output, out, nil)
 }
 
-// accessShaped reports whether a list is a route's access log or usage.
+// printTemplates shows the ready structures: what each is, and what it asks
+// for.
+func printTemplates(list []any) {
+	if len(list) == 0 {
+		fmt.Println("this server has no templates: they come with the list of official modules, which was not downloaded yet or is turned off")
+		return
+	}
+	t := newTable()
+	t.head("TEMPLATE", "WHAT IT IS", "ASKS FOR")
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		with, _ := m["with"].(map[string]any)
+		var asks []string
+		for _, name := range slices.Sorted(maps.Keys(with)) {
+			ask, _ := with[name].(map[string]any)
+			asks = append(asks, fmt.Sprintf("--with %s=NAME: %v", name, ask["help"]))
+		}
+		t.row(fmt.Sprint(m["template"]), fmt.Sprint(m["help"]), dash(strings.Join(asks, "; ")))
+	}
+	t.flush()
+	fmt.Println("\ncapi container run NAME --template TEMPLATE (--dry-run shows what it would write)")
+}
+
+// accessShaped reports whether a list is an access log or the usage of the domains.
 func accessShaped(list []any) bool {
 	if len(list) == 0 {
 		return true
@@ -652,14 +793,14 @@ func accessShaped(list []any) bool {
 	return req || (status && path)
 }
 
-// printAccess shows a route's requests one per line, the way a web server
-// logs them, or each route's usage as a table.
+// printAccess shows the requests that came in one per line, the way a web server
+// logs them, or each domain's usage as a table.
 func printAccess(action string, list []any) {
 	if len(list) == 0 {
 		if action == "usage" {
 			fmt.Println("no requests in that time")
 		} else {
-			fmt.Println("no requests")
+			fmt.Println("nobody yet")
 		}
 		return
 	}
@@ -670,7 +811,7 @@ func printAccess(action string, list []any) {
 	str := func(v any) string { s, _ := v.(string); return s }
 	if action == "usage" {
 		t := newTable()
-		t.head("ROUTE", "REQUESTS", "5XX", "4XX", "SENT", "AVG", "MAX", "LAST")
+		t.head("DOMAIN", "REQUESTS", "5XX", "4XX", "SENT", "AVG", "MAX", "LAST")
 		for _, x := range list {
 			m, _ := x.(map[string]any)
 			t.row(str(m["route"]), fmt.Sprint(num(m["requests"])), fmt.Sprint(num(m["errors"])), fmt.Sprint(num(m["clientErrors"])),
@@ -711,16 +852,16 @@ func humanBytes(n int64) string {
 	return fmt.Sprintf("%dB", n)
 }
 
-// logsCmd2 prints a pod's or deployment's output, every pod's lines
+// logsCmd2 prints a container's output, every copy's lines
 // marked with its name; -f keeps printing new lines.
 func logsCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	var follow bool
 	var tail int
-	var pod string
-	cmd.Example = fmt.Sprintf("  capi infra %s logs api\n  capi infra %s logs api -f\n  capi infra %s logs api --tail 50 --pod api-1a2b", k.Name, k.Name, k.Name)
+	var which string
+	cmd.Example = fmt.Sprintf("  %s logs api\n  %s logs api -f\n  %s logs api --tail 50 --copy api-1a2b", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
 	cmd.Flags().IntVar(&tail, "tail", 200, "how many of the last lines")
-	cmd.Flags().StringVar(&pod, "pod", "", "only this pod")
+	cmd.Flags().StringVar(&which, "copy", "", "only this copy")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		c, err := connect()
 		if err != nil {
@@ -730,8 +871,8 @@ func logsCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 		if follow {
 			q.Set("follow", "1")
 		}
-		if pod != "" {
-			q.Set("pod", pod)
+		if which != "" {
+			q.Set("copy", which)
 		}
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 		defer stop()
@@ -750,17 +891,17 @@ func logsCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 }
 
 func execCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
-	var pod, user, workDir string
+	var which, user, workDir string
 	var env []string
 	var tty, interactive bool
 	cmd.Use = "exec NAME -- COMMAND [ARGS...]"
 	cmd.Args = cobra.MinimumNArgs(2)
-	cmd.Long = `Runs a command in a pod (of the deployment: the first ready one, or --pod) and
+	cmd.Long = `Runs a command in the container (its first ready copy, or --copy) and
 prints what it writes; capi ends with the command's exit code. Input piped to
 capi is given to the command. With -it the command gets a terminal joined to
 this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
-	cmd.Example = fmt.Sprintf("  capi infra %s exec api -- ls -la /app\n  echo 'select 1' | capi infra %s exec db -- psql -U postgres\n  capi infra %s exec -it api -- sh", k.Name, k.Name, k.Name)
-	cmd.Flags().StringVar(&pod, "pod", "", "in this pod")
+	cmd.Example = fmt.Sprintf("  %s exec api -- ls -la /app\n  echo 'select 1' | %s exec db -- psql -U postgres\n  %s exec -it api -- sh", resource.Command(k.Name), resource.Command(k.Name), resource.Command(k.Name))
+	cmd.Flags().StringVar(&which, "copy", "", "in this copy")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in")
 	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "variable, KEY=VALUE (repeat)")
@@ -772,8 +913,8 @@ this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
 			return err
 		}
 		q := ""
-		if pod != "" {
-			q = "?pod=" + url.QueryEscape(pod)
+		if which != "" {
+			q = "?copy=" + url.QueryEscape(which)
 		}
 		if tty {
 			code, err := c.terminal(cmd.Context(), strings.TrimPrefix(c.resourcePath(k.Name, args[0], "shell"), c.ws(""))+q, args[1:], user)
@@ -812,14 +953,14 @@ func exitWith(code int, err error) error {
 }
 
 func shellCmd(k resource.Kind, cmd *cobra.Command) *cobra.Command {
-	var pod, user string
+	var which, user string
 	cmd.Use = "shell NAME [-- COMMAND [ARGS...]]"
 	cmd.Args = cobra.MinimumNArgs(1)
-	cmd.Long = `Opens a terminal in a pod: bash where the image has it, else sh, or the
+	cmd.Long = `Opens a terminal in the container: bash where the image has it, else sh, or the
 command after "--". It needs a role that may change the workspace, is
 recorded in the activity log, and closes after 30 minutes with nothing typed.`
-	cmd.Example = fmt.Sprintf("  capi infra %s shell api\n  capi infra %s shell db -u postgres -- psql", k.Name, k.Name)
-	cmd.Flags().StringVar(&pod, "pod", "", "in this pod (default: the first ready one)")
+	cmd.Example = fmt.Sprintf("  %s shell api\n  %s shell db -u postgres -- psql", resource.Command(k.Name), resource.Command(k.Name))
+	cmd.Flags().StringVar(&which, "copy", "", "in this copy (default: the first ready one)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		c, err := connect()
@@ -827,8 +968,8 @@ recorded in the activity log, and closes after 30 minutes with nothing typed.`
 			return err
 		}
 		q := ""
-		if pod != "" {
-			q = "?pod=" + url.QueryEscape(pod)
+		if which != "" {
+			q = "?copy=" + url.QueryEscape(which)
 		}
 		code, err := c.terminal(cmd.Context(), strings.TrimPrefix(c.resourcePath(k.Name, args[0], "shell"), c.ws(""))+q, args[1:], user)
 		return exitWith(code, err)
@@ -837,16 +978,16 @@ recorded in the activity log, and closes after 30 minutes with nothing typed.`
 }
 
 // portForwardCmd listens on this machine and carries each connection to a
-// port of the pod, deployment or service, through the server.
+// port of the container or service, through the server.
 func portForwardCmd(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	var address string
 	cmd.Use = "port-forward NAME [LOCAL:]PORT"
 	cmd.Args = cobra.ExactArgs(2)
 	cmd.Long = `Opens a port on this machine that reaches a port of the ` + k.Name + ` on the server,
 through an authenticated tunnel (the same rights as editing it). Each
-connection goes to a ready pod; if pods are replaced, new connections reach
+connection goes to a ready copy; if copies are replaced, new connections reach
 the new ones. Stop it with Ctrl+C.`
-	cmd.Example = fmt.Sprintf("  capi infra %s port-forward api 8080          # localhost:8080 -> api:8080\n  capi infra %s port-forward api 9000:8080     # localhost:9000 -> api:8080", k.Name, k.Name)
+	cmd.Example = fmt.Sprintf("  %s port-forward api 8080          # localhost:8080 -> api:8080\n  %s port-forward api 9000:8080     # localhost:9000 -> api:8080", resource.Command(k.Name), resource.Command(k.Name))
 	cmd.Flags().StringVar(&address, "address", "127.0.0.1", "the local address to listen on")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		local, remote, ok := strings.Cut(args[1], ":")
@@ -944,18 +1085,18 @@ func (c *Client) tunnel(ctx context.Context, path string, conn net.Conn) error {
 	}
 }
 
-// podCpCmd copies files between this machine and a pod (with tar and
-// base64 in the pod's image, as most have).
-func podCpCmd(k resource.Kind) *cobra.Command {
-	var pod string
+// containerCpCmd copies files between this machine and a container (with tar and
+// base64 in its image, as most have).
+func containerCpCmd(k resource.Kind) *cobra.Command {
+	var which string
 	cmd := &cobra.Command{
 		Use:   "cp SRC DST",
-		Short: "Copy files between this machine and a pod (NAME:PATH on the pod's side)",
-		Long: `Copies a file or folder into a pod or out of it. The side in the pod is
-NAME:PATH. It uses tar and base64 inside the pod (most images have them) and
-copies up to 16 MB at a time. Files in a pod are lost when it is replaced:
-keep data in a volume (capi infra volume cp).`,
-		Example: fmt.Sprintf("  capi infra %s cp api:/app/config.json .\n  capi infra %s cp ./fixtures api:/tmp/fixtures", k.Name, k.Name),
+		Short: "Copy files between this machine and a container (NAME:PATH on its side)",
+		Long: `Copies a file or folder into a container or out of it. Its side is
+NAME:PATH. It uses tar and base64 inside the container (most images have them) and
+copies up to 16 MB at a time. Files outside its volumes are lost when it is replaced:
+keep data in a volume (capi volume cp).`,
+		Example: fmt.Sprintf("  %s cp api:/app/config.json .\n  %s cp ./fixtures api:/tmp/fixtures", resource.Command(k.Name), resource.Command(k.Name)),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -963,8 +1104,8 @@ keep data in a volume (capi infra volume cp).`,
 				return err
 			}
 			q := ""
-			if pod != "" {
-				q = "?pod=" + url.QueryEscape(pod)
+			if which != "" {
+				q = "?copy=" + url.QueryEscape(which)
 			}
 			src, dst := args[0], args[1]
 			sName, sPath, sRemote := remoteRef(src)
@@ -986,7 +1127,7 @@ keep data in a volume (capi infra volume cp).`,
 				}
 				data, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(out.String()), ""))
 				if err != nil {
-					return fmt.Errorf("the pod's answer is not readable: %w", err)
+					return fmt.Errorf("the container's answer is not readable: %w", err)
 				}
 				return untar(bytes.NewReader(data), dst)
 			case dRemote && !sRemote:
@@ -995,7 +1136,7 @@ keep data in a volume (capi infra volume cp).`,
 					return err
 				}
 				if buf.Len() > 16<<20 {
-					return errors.New("at most 16 MB at a time; use a volume for more (capi infra volume cp)")
+					return errors.New("at most 16 MB at a time; use a volume for more (capi volume cp)")
 				}
 				execPath := strings.TrimPrefix(c.resourcePath(k.Name, dName, "exec"), c.ws("")) + q
 				var errOut bytes.Buffer
@@ -1009,10 +1150,10 @@ keep data in a volume (capi infra volume cp).`,
 				}
 				return nil
 			}
-			return errors.New("one side is NAME:PATH in the pod, the other a path here")
+			return errors.New("one side is NAME:PATH in the container, the other a path here")
 		},
 	}
-	cmd.Flags().StringVar(&pod, "pod", "", "this pod (default: the first ready one)")
+	cmd.Flags().StringVar(&which, "copy", "", "this copy (default: the first ready one)")
 	return cmd
 }
 
@@ -1073,7 +1214,7 @@ func tarPath(src string, w io.Writer) error {
 	return tw.Close()
 }
 
-// untar writes an archive from a pod into dst: a folder that exists gets
+// untar writes an archive from a copy into dst: a folder that exists gets
 // the entries inside it; otherwise a single file is written as dst.
 func untar(r io.Reader, dst string) error {
 	tr := tar.NewReader(r)
@@ -1139,7 +1280,9 @@ func isResourceFile(data []byte) bool {
 			continue
 		}
 		if v, ok := strings.CutPrefix(l, "kind:"); ok {
-			return resource.KindOf(strings.Trim(strings.TrimSpace(v), `"'`)) != nil
+			kind := strings.Trim(strings.TrimSpace(v), `"'`)
+			// One of a kind of before too: it is told how to write it now.
+			return resource.KindOf(kind) != nil || resource.Gone(kind) != ""
 		}
 		if strings.HasPrefix(l, "apiVersion:") {
 			continue

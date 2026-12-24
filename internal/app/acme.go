@@ -125,7 +125,7 @@ func (a *App) listenPublic(addr string, h http.Handler, tlsCfg *tls.Config) (*ht
 	if tlsCfg != nil {
 		scheme = "https://"
 	}
-	a.Log.Info("public listener for routes", "url", scheme+ln.Addr().String())
+	a.Log.Info("public listener for the domains", "url", scheme+ln.Addr().String())
 	go func() {
 		var err error
 		if tlsCfg != nil {

@@ -60,7 +60,7 @@ func TestCertificateEvents(t *testing.T) {
 	}
 	reasons := map[string]domain.InfraEvent{}
 	for _, e := range got {
-		if e.ObjectID != "r1" || e.Kind != domain.EventKindRoute {
+		if e.ObjectID != "r1" || e.Kind != domain.EventKindDomain {
 			t.Fatalf("wrong object: %+v", e)
 		}
 		reasons[e.Reason] = e

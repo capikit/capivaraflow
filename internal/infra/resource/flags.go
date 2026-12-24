@@ -95,6 +95,22 @@ func FieldValue(f Field, typed []string) (any, error) {
 			out[k] = v
 		}
 		return out, nil
+	case "target":
+		// site, /=site with /api=api, or JSON for the rest.
+		if !strings.HasPrefix(strings.TrimSpace(last), "{") {
+			if !strings.HasPrefix(last, "/") {
+				return last, nil
+			}
+			out := map[string]any{}
+			for _, t := range typed {
+				path, to, ok := strings.Cut(t, "=")
+				if !ok || !strings.HasPrefix(path, "/") || to == "" {
+					return nil, domain.Invalid(f.Name, fmt.Sprintf("%q: write a name, or /PATH=name for each path", t))
+				}
+				out[path] = to
+			}
+			return out, nil
+		}
 	}
 	var v any
 	if err := json.Unmarshal([]byte(last), &v); err != nil {

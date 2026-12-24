@@ -20,10 +20,10 @@ func Offer(t testing.TB, m *modules.Manager, tree fs.FS) {
 		t.Fatal(err)
 	}
 	var l modules.Ledger
-	if _, err := l.Note(tree); err != nil {
+	if _, err := l.Note(tree, nil); err != nil {
 		t.Fatal(err)
 	}
-	c, packages, err := modules.Pack(tree, l)
+	c, packages, err := modules.Pack(tree, nil, l)
 	if err != nil {
 		t.Fatal(err)
 	}

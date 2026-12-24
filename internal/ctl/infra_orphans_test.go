@@ -24,7 +24,7 @@ func TestWorkflowDeleteAndOrphans(t *testing.T) {
 			send([]map[string]any{{"id": "wf1", "name": "Shop"}})
 		case "GET /api/v1/workspaces/w/workflows/wf1/infra":
 			if held {
-				send([]map[string]any{{"kind": "deployment", "name": "api"}, {"kind": "volume", "name": "data"}})
+				send([]map[string]any{{"kind": "container", "name": "api"}, {"kind": "volume", "name": "data"}})
 			} else {
 				send([]any{})
 			}
@@ -44,7 +44,7 @@ func TestWorkflowDeleteAndOrphans(t *testing.T) {
 	t.Setenv("CAPIVARAFLOW_WORKSPACE", "w")
 
 	// No terminal to ask on, and no choice: refused, naming what it holds.
-	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes"); err == nil || !strings.Contains(err.Error(), "deployment/api, volume/data") || !strings.Contains(err.Error(), "--resources") {
+	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes"); err == nil || !strings.Contains(err.Error(), "container/api, volume/data") || !strings.Contains(err.Error(), "--resources") {
 		t.Fatalf("no choice: %v", err)
 	}
 	if _, _, err := run(t, "workflow", "delete", "Shop", "--yes", "--resources", "maybe"); err == nil {

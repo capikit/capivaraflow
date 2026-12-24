@@ -669,6 +669,9 @@ type Infra interface {
 	// Act does an action of a resource (restart, rollback, run...) for a
 	// running workflow.
 	Act(ctx context.Context, workspaceID, workflowID, kind, name, action string, args map[string]any) (any, error)
+	// Login is the connection a container stands for (its type and fields,
+	// the password included): what a step that names it is opened with.
+	Login(ctx context.Context, workspaceID, container string) (string, map[string]any, error)
 }
 
 // Services keeps long-running services in their desired state.

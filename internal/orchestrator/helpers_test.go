@@ -11,7 +11,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// A pod's helpers run with it; a helper image another workspace built is
+// A copy's helpers run with it; a helper image another workspace built is
 // refused, as the main image would be.
 func TestServiceHelpers(t *testing.T) {
 	o, eng, _ := setup(t)

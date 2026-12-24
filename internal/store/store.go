@@ -92,7 +92,7 @@ func Open(driver, dsn string) (*Store, error) {
 		if err != nil {
 			return nil, err
 		}
-		db = bun.NewDB(sqldb, mysqldialect.New())
+		db = bun.NewDB(sqldb, mysqldialect.New(mysqldialect.WithTimeLocation("UTC"))) // else a local time is kept as if it were UTC
 		driver = "mysql"
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q (use sqlite, postgres or mysql)", driver)

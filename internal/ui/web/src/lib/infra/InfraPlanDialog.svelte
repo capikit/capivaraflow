@@ -1,11 +1,14 @@
 <script lang="ts">
 	// What publishing a workflow changes in the infrastructure, asked before
 	// the publish: each resource its steps declare (or no longer declare),
-	// and the fields that change.
+	// and the fields that change. What lost its step stays; a container can
+	// be turned off with the publish.
 	import { t } from '#lib/i18n/index.svelte.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import type { Outcome } from './kinds.js';
 
 	let {
@@ -14,7 +17,7 @@
 		busy = false,
 		onconfirm,
 		onclose
-	}: { open?: boolean; outcomes: Outcome[]; busy?: boolean; onconfirm: () => void; onclose?: () => void } = $props();
+	}: { open?: boolean; outcomes: Outcome[]; busy?: boolean; onconfirm: (turnOff: string[]) => void; onclose?: () => void } = $props();
 
 	const tone: Record<Outcome['action'], 'default' | 'secondary' | 'destructive' | 'outline'> = {
 		created: 'default',
@@ -25,6 +28,9 @@
 	};
 	const changed = $derived(outcomes.filter((o) => o.action !== 'unchanged'));
 	const same = $derived(outcomes.length - changed.length);
+	// Containers with no step any more that the person chose to turn off.
+	let off = $state<string[]>([]);
+	const choose = (name: string, on: boolean) => (off = on ? [...off, name] : off.filter((n) => n !== name));
 </script>
 
 <Dialog.Root bind:open onOpenChange={(v) => !v && onclose?.()}>
@@ -46,7 +52,15 @@
 							{t('infra.plan.fields', { fields: o.changes.map((c) => c.field).join(', ') })}
 						</p>
 					{:else if o.action === 'released'}
-						<p class="text-xs text-muted-foreground">{t('infra.plan.releasedHelp')}</p>
+						{#if o.kind === 'container'}
+							<p class="text-xs text-muted-foreground">{t('infra.plan.containerStays')}</p>
+							<div class="flex items-center gap-2 pt-1">
+								<Checkbox id="off-{o.name}" checked={off.includes(o.name)} onCheckedChange={(v) => choose(o.name, v === true)} />
+								<Label for="off-{o.name}" class="text-sm font-normal">{t('infra.plan.turnOff')}</Label>
+							</div>
+						{:else}
+							<p class="text-xs text-muted-foreground">{t('infra.plan.releasedHelp')}</p>
+						{/if}
 					{/if}
 				</li>
 			{/each}
@@ -56,7 +70,7 @@
 		{/if}
 		<Dialog.Footer class="gap-2">
 			<Button variant="outline" onclick={() => { open = false; onclose?.(); }}>{t('Cancel')}</Button>
-			<Button disabled={busy} onclick={onconfirm}>{t('Publish')}</Button>
+			<Button disabled={busy} onclick={() => onconfirm(off)}>{t('Publish')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

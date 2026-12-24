@@ -44,6 +44,10 @@ func (f *fakeInfra) Act(_ context.Context, ws, wf, kind, name, action string, ar
 	return f.result, nil
 }
 
+func (f *fakeInfra) Login(context.Context, string, string) (string, map[string]any, error) {
+	return "", nil, domain.ErrNotFound
+}
+
 // infraCtx is fakeCtx with the infrastructure, check mode and audit.
 type infraCtx struct {
 	*fakeCtx
@@ -80,7 +84,7 @@ func newInfraCtx(n nodes.Node, in nodes.Infra, params map[string]any, items ...d
 }
 
 func TestDeclareStepWithoutInfraFails(t *testing.T) {
-	n := infraNode(t, "infra.deployment")
+	n := infraNode(t, "infra.container")
 	_, err := n.Execute(newInfraCtx(n, nil, nil))
 	if err == nil || !strings.Contains(err.Error(), "unavailable") {
 		t.Fatalf("err = %v, want infrastructure unavailable", err)
@@ -226,13 +230,13 @@ func TestInfraActionActsPerItemAndAudits(t *testing.T) {
 	}
 	for i, name := range []string{"api", "web"} {
 		it := res["main"][i]
-		if it["kind"] != "deployment" || it["name"] != name || it["action"] != "rollback" || it["revision"] != 3 || it["ok"] != true {
+		if it["kind"] != "container" || it["name"] != name || it["action"] != "rollback" || it["revision"] != 3 || it["ok"] != true {
 			t.Fatalf("item %d = %v", i, it)
 		}
-		if in.acts[i] != "ws|wf1|deployment/"+name+"|rollback" || in.args[i]["revision"] != 3 {
+		if in.acts[i] != "ws|wf1|container/"+name+"|rollback" || in.args[i]["revision"] != 3 {
 			t.Fatalf("act %d = %s %v", i, in.acts[i], in.args[i])
 		}
-		if c.audits[i] != "infra.rollback deployment/"+name {
+		if c.audits[i] != "infra.rollback container/"+name {
 			t.Fatalf("audit %d = %s", i, c.audits[i])
 		}
 	}
@@ -256,13 +260,38 @@ func TestInfraActionNonObjectResult(t *testing.T) {
 
 func TestInfraActionError(t *testing.T) {
 	n := infraNode(t, "infra.action")
-	in := &fakeInfra{actErr: errors.New("deployment \"api\" not found")}
+	in := &fakeInfra{actErr: errors.New("container \"api\" not found")}
 	c := newInfraCtx(n, in, map[string]any{"name": "api", "action": "restart"})
 	_, err := n.Execute(c)
-	if err == nil || err.Error() != `deployment "api" not found` {
+	if err == nil || err.Error() != `container "api" not found` {
 		t.Fatalf("err = %v", err)
 	}
 	if len(c.audits) != 0 {
 		t.Fatalf("a failed action was audited: %v", c.audits)
+	}
+}
+
+// What runs says how to reach it, and where its password is, not what it is.
+func TestDeclareStepSaysHowToReachIt(t *testing.T) {
+	in := &fakeInfra{objs: map[string]resource.Object{
+		"container/db": {Kind: "container", Name: "db", Spec: map[string]any{"image": "postgres:17", "port": 5432,
+			"login": map[string]any{"type": "postgres", "user": "postgres", "secret": "db", "key": "password"}}},
+		"domain/shop.example.com": {Kind: "domain", Name: "shop.example.com"},
+	}}
+	run := func(kind, text string) domain.Item {
+		n := infraNode(t, "infra."+kind)
+		res, err := n.Execute(newInfraCtx(n, in, map[string]any{"resource": text}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res["main"][0]
+	}
+	db := run("container", "name: db\ntemplate: postgres")
+	secret, _ := db["secret"].(map[string]any)
+	if db["host"] != "db" || db["port"] != 5432 || secret["name"] != "db" || secret["key"] != "password" {
+		t.Errorf("container: %v", db)
+	}
+	if it := run("domain", "name: shop.example.com\nto: site"); it["url"] != "https://shop.example.com" {
+		t.Errorf("domain: %v", it)
 	}
 }

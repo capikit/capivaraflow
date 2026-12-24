@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -22,231 +24,204 @@ import (
 	"capivaraflow/internal/runconfig"
 )
 
-// Pods and deployments are kept by the orchestrator, one row each in the
-// services table (a pod is one with Kind pod and one replica). A
-// deployment's pods are its replicas; each pod and deployment with ports
-// has a service of the same name, the name other pods reach it by.
+// Containers are kept by the orchestrator, one row each in the services
+// table. Each one with ports has a service of the same name, the name
+// others reach it by.
 
-type podKind struct{ m *Desk }
-type deploymentKind struct{ m *Desk }
+type containerKind struct{ m *Desk }
 type serviceKind struct{ m *Desk }
 
-// workloads lists the workspace's pods or deployments.
-func (m *Desk) workloads(ctx context.Context, ws, kind string) ([]domain.Service, error) {
-	if m.orch == nil {
-		return nil, nil
-	}
-	all, err := m.orch.List(ctx, ws, "")
-	if err != nil {
-		return nil, err
-	}
-	out := all[:0]
-	for _, s := range all {
-		if workloadKind(s) == kind {
-			out = append(out, s)
-		}
-	}
-	return out, nil
-}
+// ref is a container as others name it ("container/web").
+func ref(s domain.Service) string { return "container/" + s.Name }
 
-func workloadKind(s domain.Service) string {
-	if s.Kind == domain.KindPod {
-		return "pod"
-	}
-	return "deployment"
-}
-
-// workload finds a pod or deployment by name.
-func (m *Desk) workload(ctx context.Context, ws, kind, name string) (domain.Service, error) {
+// workload finds a container by name.
+func (m *Desk) workload(ctx context.Context, ws, name string) (domain.Service, error) {
 	if m.orch == nil {
 		return domain.Service{}, desk.ErrUnavailable
 	}
 	s, err := m.orch.Get(ctx, ws, name)
-	if err != nil || workloadKind(s) != kind {
-		return domain.Service{}, fmt.Errorf("%w: %s %q", domain.ErrNotFound, kind, name)
+	if err != nil {
+		return domain.Service{}, fmt.Errorf("%w: container %q", domain.ErrNotFound, name)
 	}
 	return s, nil
 }
 
-func (k deploymentKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	return k.m.workloadObjects(ctx, ws, "deployment")
+func (k containerKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
+	return k.m.workloadObjects(ctx, ws)
 }
 
-func (k deploymentKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	s, err := k.m.workload(ctx, ws, "deployment", name)
+func (k containerKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
+	s, err := k.m.workload(ctx, ws, name)
 	if err != nil {
 		return resource.Object{}, err
 	}
-	return k.m.workloadObject(ctx, s, nil), nil
+	return k.m.workloadObject(ctx, s, nil, nil), nil
 }
 
-func (k deploymentKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
-	return k.m.saveWorkload(ctx, ws, "", obj, cur, opt)
+func (k containerKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
+	return k.m.saveWorkload(ctx, ws, obj, cur, opt)
 }
 
-func (k deploymentKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
+func (k containerKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	return k.m.removeWorkload(ctx, ws, obj.Name)
 }
 
-func (k deploymentKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
-	return k.m.workloadAction(ctx, ws, "deployment", obj, action, args, opt)
+func (k containerKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
+	return k.m.workloadAction(ctx, ws, obj, action, args, opt)
 }
 
-// Pods: the workspace's own pods, then every deployment's.
-func (k podKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	own, err := k.m.workloadObjects(ctx, ws, "pod")
-	if err != nil {
+// Comparable writes the short forms in full (a health path, a volume of its
+// own), so a file applied again changes nothing.
+func (k containerKind) Comparable(_ context.Context, _ string, obj resource.Object) (map[string]any, error) {
+	var cs resource.ContainerSpec
+	if err := resource.DecodeSpec(obj, &cs); err != nil {
 		return nil, err
 	}
-	deps, err := k.m.workloads(ctx, ws, "deployment")
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range deps {
-		own = append(own, k.m.replicaPods(ctx, d)...)
-	}
-	return own, nil
-}
-
-func (k podKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	if s, err := k.m.workload(ctx, ws, "pod", name); err == nil {
-		return k.m.workloadObject(ctx, s, nil), nil
-	} else if errors.Is(err, desk.ErrUnavailable) {
-		return resource.Object{}, err
-	}
-	deps, err := k.m.workloads(ctx, ws, "deployment")
-	if err != nil {
-		return resource.Object{}, err
-	}
-	for _, d := range deps {
-		for _, p := range k.m.replicaPods(ctx, d) {
-			if p.Name == name {
-				return p, nil
-			}
+	cs.Volumes = ownVolumes(obj.Name, cs.Volumes)
+	if cs.Health != nil {
+		s := domain.Service{Name: obj.Name, Image: "x", Health: healthIn(cs.Health)}
+		for _, p := range cs.Port {
+			s.Ports = append(s.Ports, domain.ServicePort{Target: p.Port, Name: p.Name})
+		}
+		if s.Normalize() == nil {
+			cs.Health = healthOut(s.Health)
 		}
 	}
-	return resource.Object{}, fmt.Errorf("%w: pod %q", domain.ErrNotFound, name)
+	return resource.EncodeSpec(cs), nil
 }
 
-func (k podKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
-	if cur != nil && cur.Meta != nil && cur.Meta.Owner != "" {
-		return domain.Invalid("name", fmt.Sprintf("pod %s belongs to %s; change the deployment", obj.Name, cur.Meta.Owner))
-	}
-	return k.m.saveWorkload(ctx, ws, domain.KindPod, obj, cur, opt)
-}
-
-// remove deletes a pod; a deployment's pod is stopped, and the deployment
-// starts another in its place.
-func (k podKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
-	if obj.Meta != nil && obj.Meta.Owner != "" {
-		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
-		return k.m.orch.RemoveReplica(ctx, ws, dep, obj.Name)
-	}
-	return k.m.removeWorkload(ctx, ws, obj.Name)
-}
-
-func (k podKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
-	if obj.Meta != nil && obj.Meta.Owner != "" {
-		// A deployment's pod: actions on its one container.
-		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
-		switch action {
-		case "restart", "stop", "start", "rollback":
-			return nil, domain.Invalid("action", fmt.Sprintf("pod %s belongs to %s: %s the deployment, or delete this pod to have it replaced", obj.Name, obj.Meta.Owner, action))
+// ownVolumes names the volumes a container asks for by path only, after it
+// and the folder: db-data for /var/lib/data.
+func ownVolumes(name string, list []resource.Mount) []resource.Mount {
+	out := make([]resource.Mount, len(list))
+	for i, v := range list {
+		if v.Own() && v.Path != "" {
+			v.Volume = ownVolume(name, v.Path)
 		}
-		if args == nil {
-			args = map[string]any{}
-		}
-		args["pod"] = obj.Name
-		depObj := &resource.Object{Kind: "deployment", Name: dep}
-		return k.m.workloadAction(ctx, ws, "deployment", depObj, action, args, opt)
-	}
-	return k.m.workloadAction(ctx, ws, "pod", obj, action, args, opt)
-}
-
-func (m *Desk) workloadObjects(ctx context.Context, ws, kind string) ([]resource.Object, error) {
-	list, err := m.workloads(ctx, ws, kind)
-	if err != nil {
-		return nil, err
-	}
-	vols := m.supply().VolumeNames(ctx, ws)
-	out := make([]resource.Object, 0, len(list))
-	for _, s := range list {
-		out = append(out, m.workloadObject(ctx, s, vols))
-	}
-	return out, nil
-}
-
-// replicaPods are a deployment's replicas as pods.
-func (m *Desk) replicaPods(ctx context.Context, d domain.Service) []resource.Object {
-	st := m.orch.Status(d)
-	out := make([]resource.Object, 0, len(st.Replicas))
-	for _, r := range st.Replicas {
-		state, reason := resource.StateProgressing, ""
-		switch {
-		case r.Ready && r.Current:
-			state = resource.StateReady
-		case r.State == "exited":
-			state, reason = resource.StateFailed, "Exited"
-		case r.Check != "":
-			reason = strings.ToUpper(r.Check[:1]) + r.Check[1:]
-		case !r.Current:
-			reason = "OldVersion"
-		}
-		summary := r.State
-		if r.Ready {
-			summary = "ready"
-		}
-		o := resource.Object{Kind: "pod", Name: r.Name, Project: m.records.ProjectName(ctx, d.WorkspaceID, d.ProjectID),
-			Spec:   map[string]any{"image": d.Image},
-			Status: &resource.Status{State: state, Reason: reason, Summary: summary, Details: r},
-			Meta:   &resource.Meta{Owner: "deployment/" + d.Name, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}}
-		if r.StartedAt != nil {
-			o.Meta.CreatedAt = *r.StartedAt
-		}
-		out = append(out, o)
+		v.SizeMB = 0
+		out[i] = v
 	}
 	return out
 }
 
-// workloadObject turns a stored pod or deployment into its object, with
-// its status.
-func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[string]string) resource.Object {
-	if vols == nil {
-		vols = m.supply().VolumeNames(ctx, s.WorkspaceID)
+var notInNames = regexp.MustCompile(`[^a-z0-9]+`)
+
+func ownVolume(name, path string) string {
+	last := strings.Trim(notInNames.ReplaceAllString(strings.ToLower(filepath.Base(path)), "-"), "-")
+	if last == "" {
+		last = "files"
 	}
-	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.records.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
-		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
+	return name + "-" + last
+}
+
+func (m *Desk) workloadObjects(ctx context.Context, ws string) ([]resource.Object, error) {
+	if m.orch == nil {
+		return nil, nil
+	}
+	list, err := m.orch.List(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	vols, sizes := m.supply().VolumeNames(ctx, ws), m.supply().VolumeSizes(ctx, ws)
+	out := make([]resource.Object, 0, len(list))
+	for _, s := range list {
+		out = append(out, m.workloadObject(ctx, s, vols, sizes))
+	}
+	return out, nil
+}
+
+// workloadObject turns a stored container into its object, with
+// its status.
+func (m *Desk) workloadObject(ctx context.Context, s domain.Service, vols map[string]string, sizes map[string]int64) resource.Object {
+	if vols == nil {
+		vols, sizes = m.supply().VolumeNames(ctx, s.WorkspaceID), m.supply().VolumeSizes(ctx, s.WorkspaceID)
+	}
+	spec := workloadSpec(s, vols)
+	spec.DiskMB = diskOf(s.Name, spec.Volumes, sizes)
+	o := resource.Object{Kind: "container", Name: s.Name, Project: m.records.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
+		Spec: resource.EncodeSpec(spec),
 		Meta: &resource.Meta{CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, CreatedBy: s.CreatedBy}}
 	st := m.orch.Status(s)
+	closed := ""
+	for _, p := range s.Publish {
+		_, _, problem := m.routes().PortState(p.Server)
+		end := domain.ServiceEndpoint{Address: fmt.Sprintf(":%d", p.Server), Target: p.Port, Error: problem}
+		if i := slices.IndexFunc(st.Endpoints, func(e domain.ServiceEndpoint) bool { return e.Address == "" && e.Target == p.Port }); i >= 0 {
+			st.Endpoints[i] = end
+		} else {
+			st.Endpoints = append(st.Endpoints, end)
+		}
+		if problem != "" && closed == "" {
+			closed = fmt.Sprintf("port %d of the server is closed: %s", p.Server, problem)
+		}
+	}
 	o.Status = workloadStatus(s, st)
+	if closed != "" && o.Status.State == resource.StateReady {
+		o.Status.State, o.Status.Reason, o.Status.Message = resource.StateFailed, "PortClosed", closed
+	}
 	return o
 }
 
-// workloadSpec is the spec of a pod or deployment as its file shows it.
-func workloadSpec(s domain.Service, vols map[string]string) any {
-	var spec any
-	c := containerOut(s.Image, s.Registry, s.Command, s.Env, s.SecretEnv, s.Files, s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.Lifecycle, vols)
-	c.Runtime, c.Helpers = s.Runtime, helpersOut(s.Helpers, vols)
-	sv := resource.Serving{Health: healthOut(s.Health)}
-	for _, p := range s.Ports {
-		sv.Ports = append(sv.Ports, resource.Port{Port: p.Target, Name: p.Name})
-	}
-	if s.Kind == domain.KindPod {
-		ps := resource.PodSpec{Container: c, Serving: sv, Stopped: s.Stopped}
-		if s.Restart != "always" {
-			ps.Restart = s.Restart
+// diskOf is what the volumes a container has of its own may hold, when they
+// all hold the same.
+func diskOf(name string, list []resource.Mount, sizes map[string]int64) int64 {
+	size, some := int64(0), false
+	for _, v := range list {
+		if v.Volume != ownVolume(name, v.Path) {
+			continue
 		}
-		spec = ps
-	} else {
-		r := s.Replicas
-		ds := resource.DeploymentSpec{Container: c, Serving: sv, Replicas: &r, Stopped: s.Stopped, Strategy: s.Strategy,
-			ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback, SleepAfterMin: s.SleepAfterMin}
-		spec = ds
+		if some && sizes[v.Volume] != size {
+			return 0
+		}
+		size, some = sizes[v.Volume], true
 	}
-	return spec
+	return size
 }
 
-// workloadStatus says what a pod or deployment is doing.
+// resizeOwn gives the volumes of a container's own another size.
+func (m *Desk) resizeOwn(ctx context.Context, ws, name string, list []resource.Mount, sizeMB int64, opt desk.Opts) error {
+	vols := m.supply().VolumeOps()
+	for _, v := range list {
+		if v.Volume != ownVolume(name, v.Path) {
+			continue
+		}
+		cur, err := vols.Get(ctx, ws, v.Volume)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue // made in this very change, with its size
+		}
+		if err != nil {
+			return err
+		}
+		next := cur
+		next.Spec = map[string]any{"sizeMb": sizeMB}
+		if err := vols.Save(ctx, ws, next, &cur, opt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// workloadSpec is the spec of a container as its file shows it.
+func workloadSpec(s domain.Service, vols map[string]string) resource.ContainerSpec {
+	c := containerOut(s.Image, s.Registry, s.Command, s.Env, s.SecretEnv, s.Files, s.Volumes, s.Network, s.MemoryMB, s.CPUs, s.Lifecycle, vols)
+	c.Runtime, c.Helpers = s.Runtime, helpersOut(s.Helpers, vols)
+	n := s.Replicas
+	cs := resource.ContainerSpec{Container: c, Health: healthOut(s.Health), Copies: &n, Stopped: s.Stopped, Strategy: s.Strategy,
+		ProgressDeadlineSec: s.ProgressDeadlineSec, AutoRollback: s.AutoRollback, SleepAfterMin: s.SleepAfterMin,
+		Template: s.Template, With: s.With, Login: s.Login}
+	if s.Restart != "always" {
+		cs.Restart = s.Restart
+	}
+	for _, p := range s.Ports {
+		cs.Port = append(cs.Port, resource.Port{Port: p.Target, Name: p.Name})
+	}
+	for _, p := range s.Publish {
+		cs.Publish = append(cs.Publish, resource.PublishedPort{Server: p.Server, Port: p.Port})
+	}
+	return cs
+}
+
+// workloadStatus says what a container is doing.
 func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status {
 	out := &resource.Status{Summary: fmt.Sprintf("%d/%d ready", st.Ready, st.Desired), Details: st}
 	failed := st.Rollout != nil && (st.Rollout.State == "failed" || st.Rollout.State == "rolled-back")
@@ -256,7 +231,7 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 	case s.Stopped || st.Desired == 0:
 		out.State, out.Summary = resource.StateStopped, "stopped"
 		if !s.Stopped {
-			out.Summary = "0 replicas"
+			out.Summary = "0 copies"
 		}
 	case failed:
 		out.State, out.Reason = resource.StateFailed, "RolloutFailed"
@@ -264,6 +239,10 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 		if st.Rollout.State == "rolled-back" {
 			out.Reason = "RolledBack"
 			out.Message = fmt.Sprintf("the update failed (%s) and went back to version %d", st.Rollout.Reason, st.Rollout.RestoredFrom)
+		} else if st.Ready == 0 && st.LastError != "" {
+			// Nothing runs: what goes wrong says more than that the
+			// version was given up on.
+			out.Reason, out.Message = errorReason(st.LastError), st.LastError
 		}
 	case st.Ready >= st.Desired && !st.Updating:
 		out.State = resource.StateReady
@@ -279,10 +258,10 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 			out.Reason = "Updating"
 		}
 	}
-	// A pod that will not be started again (restart never, or on-failure
+	// One that will not be started again (restart never, or on-failure
 	// after a clean end) has ended: stopped when it ended well, failed
 	// otherwise. It is not "starting" forever.
-	if s.Kind == domain.KindPod && !s.Stopped && s.Restart != "" && s.Restart != "always" && len(st.Replicas) > 0 && st.Ready == 0 {
+	if !s.Stopped && s.Restart != "" && s.Restart != "always" && len(st.Replicas) > 0 && st.Ready == 0 {
 		r := st.Replicas[0]
 		if r.State == "exited" && (s.Restart == "never" || r.ExitCode == 0) {
 			out.Summary = fmt.Sprintf("ended (exit %d)", r.ExitCode)
@@ -307,14 +286,14 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 	}
 	if paused > 0 && out.State != resource.StateStopped && out.State != resource.StateFailed {
 		out.Summary = fmt.Sprintf("%d/%d ready, %d paused", st.Ready, st.Desired, paused)
-		// Paused is the state only when every running pod is: the others
+		// Paused is the state only when every running copy is: the others
 		// can still be entered, signalled or paused.
 		if paused == live {
 			out.State, out.Reason = resource.StateProgressing, "Paused"
-			out.Message = "its pods are paused: resume them to go on"
+			out.Message = "its copies are paused: resume them to go on"
 		}
 	}
-	if s.Kind == domain.KindPod && out.State == resource.StateStopped && len(st.Replicas) > 0 {
+	if s.Restart != "" && s.Restart != "always" && out.State == resource.StateStopped && len(st.Replicas) > 0 {
 		r := st.Replicas[0]
 		if r.State == "exited" {
 			out.Summary = fmt.Sprintf("ended (exit %d)", r.ExitCode)
@@ -327,6 +306,10 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 func errorReason(msg string) string {
 	l := strings.ToLower(msg)
 	switch {
+	case strings.Contains(l, "ran out of memory"):
+		return "OutOfMemory"
+	case strings.Contains(l, container.ErrVolumeFull.Error()):
+		return "VolumeFull"
 	case strings.Contains(l, "pull") || strings.Contains(l, "manifest") || strings.Contains(l, "image"):
 		return "ImageError"
 	case strings.Contains(l, "secret") || strings.Contains(l, "config"):
@@ -368,6 +351,13 @@ func healthOut(h *domain.ServiceHealth) *resource.Health {
 		return nil
 	}
 	return &resource.Health{Startup: probeOut(h.Startup), Readiness: probeOut(h.Readiness), Liveness: probeOut(h.Liveness)}
+}
+
+func healthIn(h *resource.Health) *domain.ServiceHealth {
+	if h == nil {
+		return nil
+	}
+	return &domain.ServiceHealth{Startup: probeIn(h.Startup), Readiness: probeIn(h.Readiness), Liveness: probeIn(h.Liveness)}
 }
 
 func probeOut(p *domain.Probe) *resource.Probe {
@@ -418,7 +408,7 @@ func (m *Desk) mountsIn(ctx context.Context, ws string, list []resource.Mount) (
 			ref, err = v.Volume, nil // the dry run would have made it
 		}
 		if errors.Is(err, domain.ErrNotFound) {
-			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi infra volume create %s)", v.Volume, v.Volume))
+			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi volume create %s)", v.Volume, v.Volume))
 		}
 		if err != nil {
 			return nil, err
@@ -445,7 +435,7 @@ func mountsOut(vols []domain.ServiceVolume, volNames map[string]string) []resour
 	return out
 }
 
-// helpersOut is a pod's helpers as the catalog shows them.
+// helpersOut is a container's helpers as the catalog shows them.
 func helpersOut(hs []domain.Helper, volNames map[string]string) []resource.Helper {
 	var out []resource.Helper
 	for _, h := range hs {
@@ -506,163 +496,235 @@ func (m *Desk) containerIn(ctx context.Context, ws string, c resource.Container)
 	return p, nil
 }
 
-func kindWord(kind string) string {
-	if kind == domain.KindPod {
-		return "pod"
+// makeOwnVolumes makes the volumes a container has of its own (named by
+// path only) and says which name each got.
+func (m *Desk) makeOwnVolumes(ctx context.Context, ws string, obj resource.Object, list []resource.Mount, diskMB int64, opt desk.Opts) ([]resource.Mount, error) {
+	named := ownVolumes(obj.Name, list)
+	paths := map[string]string{}
+	for i, v := range list {
+		if !v.Own() || v.Path == "" {
+			continue
+		}
+		name := named[i].Volume
+		if other, ok := paths[name]; ok {
+			return nil, domain.Invalid("volumes", fmt.Sprintf("%s and %s would be one volume (%s): give one of them a name, NAME:%s", other, v.Path, name, v.Path))
+		}
+		paths[name] = v.Path
+		if len(name) > 63 {
+			return nil, domain.Invalid("volumes", fmt.Sprintf("the name of the volume of %s would be too long: give it one, NAME:%s", v.Path, v.Path))
+		}
+		if _, err := m.supply().VolumeRef(ctx, ws, name); err == nil {
+			continue // it has it already
+		} else if !errors.Is(err, domain.ErrNotFound) {
+			return nil, err
+		}
+		vol := resource.Object{Kind: "volume", Name: name, Project: obj.Project, Spec: map[string]any{}}
+		if v.SizeMB == 0 {
+			v.SizeMB = diskMB
+		}
+		if v.SizeMB != 0 {
+			vol.Spec["sizeMb"] = v.SizeMB
+		}
+		if err := m.supply().VolumeOps().Save(ctx, ws, vol, nil, opt); err != nil {
+			return nil, err
+		}
+		if p, ok := desk.PlanFrom(ctx); ok && opt.DryRun {
+			p.Add(vol)
+		}
 	}
-	return "deployment"
+	return named, nil
 }
 
-// saveWorkload stores a pod (kind pod) or deployment (kind "").
-func (m *Desk) saveWorkload(ctx context.Context, ws, kind string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
+// saveWorkload stores a container.
+func (m *Desk) saveWorkload(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	if m.orch == nil {
 		return desk.ErrUnavailable
 	}
-	other := "pod"
-	if kind == domain.KindPod {
-		other = "deployment"
-	}
 	if cur == nil {
-		if _, err := m.workload(ctx, ws, other, obj.Name); err == nil {
-			return fmt.Errorf("%w: a %s is already named %q (pods and deployments share their names, which are also their services')", domain.ErrConflict, other, obj.Name)
-		}
 		if _, _, ok := m.labelService(ctx, ws, obj.Name); ok {
-			return fmt.Errorf("%w: a service is already named %q, and a %s's service takes its name", domain.ErrConflict, obj.Name, kindWord(kind))
+			return fmt.Errorf("%w: a service is already named %q, and others reach a container by its name", domain.ErrConflict, obj.Name)
 		}
 	}
-	svc := domain.Service{WorkspaceID: ws, Name: obj.Name, Kind: kind, CreatedBy: opt.UserID}
-	var c resource.Container
-	var sv resource.Serving
-	if kind == domain.KindPod {
-		var ps resource.PodSpec
-		if err := resource.DecodeSpec(obj, &ps); err != nil {
+	var cs resource.ContainerSpec
+	if err := resource.DecodeSpec(obj, &cs); err != nil {
+		return err
+	}
+	svc := domain.Service{WorkspaceID: ws, Name: obj.Name, CreatedBy: opt.UserID, Replicas: 1, Restart: cs.Restart, Stopped: cs.Stopped,
+		Strategy: cs.Strategy, SleepAfterMin: cs.SleepAfterMin}
+	if cs.Copies != nil {
+		svc.Replicas = *cs.Copies
+	}
+	svc.ProgressDeadlineSec, svc.AutoRollback = cs.ProgressDeadlineSec, cs.AutoRollback
+	svc.Template, svc.With, svc.Login = cs.Template, cs.With, cs.Login
+	c := cs.Container
+	svc.Image, svc.Registry, svc.Command, svc.MemoryMB, svc.CPUs = c.Image, c.Registry, c.Command, c.MemoryMB, c.CPUs
+	svc.Runtime, svc.Health = c.Runtime, healthIn(cs.Health)
+	for _, p := range cs.Port {
+		svc.Ports = append(svc.Ports, domain.ServicePort{Target: p.Port, Name: p.Name})
+	}
+	for _, p := range cs.Publish {
+		if !slices.ContainsFunc(cs.Port, func(o resource.Port) bool { return o.Port == p.Port }) {
+			return domain.Invalid("publish", fmt.Sprintf("the container listens on no port %d: write it in port too", p.Port))
+		}
+		svc.Publish = append(svc.Publish, domain.PublishedPort{Server: p.Server, Port: p.Port})
+	}
+	if len(svc.Publish) > 0 {
+		publishing.Lock() // two containers cannot take a port at once
+		defer publishing.Unlock()
+		if err := m.routes().PortsFree(ctx, ws, svc.Name, svc.Publish); err != nil {
 			return err
 		}
-		c, sv = ps.Container, ps.Serving
-		svc.Replicas, svc.Restart, svc.Stopped = 1, ps.Restart, ps.Stopped
-	} else {
-		var ds resource.DeploymentSpec
-		if err := resource.DecodeSpec(obj, &ds); err != nil {
-			return err
+	}
+	var err error
+	if svc.ProjectID, err = m.records.ProjectRef(ctx, ws, obj.Project); err != nil {
+		return err
+	}
+	// What can be refused is, before a volume is made for it.
+	first := svc
+	if err := first.Normalize(); err != nil {
+		return err
+	}
+	if opt.DryRun {
+		if _, ok := desk.PlanFrom(ctx); !ok {
+			ctx, _ = desk.WithPlan(ctx) // the volumes of its own are in it
 		}
-		c, sv = ds.Container, ds.Serving
-		svc.Replicas = 1
-		if ds.Replicas != nil {
-			svc.Replicas = *ds.Replicas
+	}
+	if c.Volumes, err = m.makeOwnVolumes(ctx, ws, obj, c.Volumes, cs.DiskMB, opt); err != nil {
+		return err
+	}
+	if cur != nil {
+		var was resource.ContainerSpec
+		if err := resource.DecodeSpec(*cur, &was); err == nil && was.DiskMB != cs.DiskMB {
+			if err := m.resizeOwn(ctx, ws, obj.Name, c.Volumes, cs.DiskMB, opt); err != nil {
+				return err
+			}
 		}
-		svc.Stopped, svc.Strategy, svc.ProgressDeadlineSec, svc.AutoRollback = ds.Stopped, ds.Strategy, ds.ProgressDeadlineSec, ds.AutoRollback
-		svc.SleepAfterMin = ds.SleepAfterMin
 	}
 	parts, err := m.containerIn(ctx, ws, c)
 	if err != nil {
 		return err
 	}
-	svc.Image, svc.Registry, svc.Command, svc.MemoryMB, svc.CPUs = c.Image, c.Registry, c.Command, c.MemoryMB, c.CPUs
 	svc.Env, svc.SecretEnv, svc.Files, svc.Volumes, svc.Network, svc.Lifecycle = parts.env, parts.secretEnv, parts.files, parts.vols, parts.network, parts.lifecycle
-	svc.Runtime, svc.Helpers = c.Runtime, parts.helpers
-	for _, p := range sv.Ports {
-		svc.Ports = append(svc.Ports, domain.ServicePort{Target: p.Port, Name: p.Name})
-	}
-	if h := sv.Health; h != nil {
-		svc.Health = &domain.ServiceHealth{Startup: probeIn(h.Startup), Readiness: probeIn(h.Readiness), Liveness: probeIn(h.Liveness)}
-	}
-	if svc.ProjectID, err = m.records.ProjectRef(ctx, ws, obj.Project); err != nil {
-		return err
-	}
+	svc.Helpers = parts.helpers
 	ctx = withSource(ctx, domain.RevisionAPI, opt.UserID)
 	if opt.DryRun {
 		return m.checkService(ctx, svc)
 	}
-	_, _, err = m.SaveService(ctx, svc)
-	return err
+	was, _ := m.orch.Get(ctx, ws, svc.Name)
+	if _, _, err = m.SaveService(ctx, svc); err != nil {
+		return err
+	}
+	if len(svc.Publish)+len(was.Publish) > 0 {
+		return m.routes().Reload(ctx)
+	}
+	return nil
 }
 
-// checkService checks a pod or deployment without saving it.
+var publishing sync.Mutex
+
+// readBy are the secrets and configs a container reads, and the one its
+// login names: whoever names a secret there could have it sent to a program
+// of theirs.
+func readBy(s domain.Service) []string {
+	out := s.Secrets()
+	if s.Login != nil && s.Login.Secret != "" {
+		out = append(out, "secret/"+s.Login.Secret)
+	}
+	return out
+}
+
+// checkService checks a container without saving it.
 func (m *Desk) checkService(ctx context.Context, svc domain.Service) error {
 	var before []string
 	if cur, err := m.orch.Get(ctx, svc.WorkspaceID, svc.Name); err == nil {
-		before = cur.Secrets()
+		before = readBy(cur)
 	}
 	if err := svc.Normalize(); err != nil {
 		return err
 	}
-	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, svc.Secrets(), runconfig.Of(svc)); err != nil {
+	if err := m.checkSecrets(ctx, svc.WorkspaceID, before, readBy(svc), runconfig.Of(svc)); err != nil {
 		return err
 	}
 	return m.checkRegistry(ctx, svc.WorkspaceID, svc.Image, svc.Registry)
 }
 
-// removeWorkload deletes a pod or deployment and the routes to it are left
-// pointing nowhere (a route check says so).
+// removeWorkload deletes a container; what leads to it is left pointing nowhere, and
+// says so.
 func (m *Desk) removeWorkload(ctx context.Context, ws, name string) error {
 	if m.orch == nil {
 		return desk.ErrUnavailable
 	}
+	was, _ := m.orch.Get(ctx, ws, name)
 	_, err := m.orch.Remove(ctx, ws, name)
+	if err == nil && len(was.Publish) > 0 {
+		err = m.routes().Reload(ctx) // its ports close
+	}
 	return err
 }
 
-// workloadAction does a pod's or deployment's action.
-func (m *Desk) workloadAction(ctx context.Context, ws, kind string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
-	s, err := m.workload(ctx, ws, kind, obj.Name)
+// workloadAction does a container's action.
+func (m *Desk) workloadAction(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
+	s, err := m.workload(ctx, ws, obj.Name)
 	if err != nil {
 		return nil, err
 	}
 	switch action {
 	case "restart":
 		if s.Stopped {
-			return nil, fmt.Errorf("%w: %s %q is stopped: start it instead", domain.ErrConflict, kind, s.Name)
+			return nil, fmt.Errorf("%w: container %q is turned off: start it instead", domain.ErrConflict, s.Name)
 		}
-		if s.Replicas == 0 && kind == "deployment" {
-			return nil, fmt.Errorf("%w: %s %q has 0 replicas: edit replicas to run it", domain.ErrConflict, kind, s.Name)
+		if s.Replicas == 0 {
+			return nil, fmt.Errorf("%w: container %q has 0 copies: edit copies to run it", domain.ErrConflict, s.Name)
 		}
 		if opt.DryRun {
-			return desk.Done(*resource.KindOf(kind), *obj, desk.ActUpdated, nil, opt), nil
+			return desk.Done(*resource.KindOf("container"), *obj, desk.ActUpdated, nil, opt), nil
 		}
 		info := domain.RevisionInfo{Source: domain.RevisionAPI, Actor: opt.UserID, Reason: "restart"}
 		if _, err := m.orch.Restart(domain.WithRevisionInfo(ctx, info), ws, s.Name); err != nil {
 			return nil, err
 		}
-		return map[string]any{"message": fmt.Sprintf("%s %q is restarting: its pods are replaced", kind, s.Name)}, nil
+		return map[string]any{"message": fmt.Sprintf("container %q is restarting: its copies are replaced", s.Name)}, nil
 	case "stop", "start":
 		if action == "start" && !s.Stopped {
-			if s.Replicas == 0 && kind == "deployment" {
-				return nil, fmt.Errorf("%w: %s %q has 0 replicas: edit replicas to run it", domain.ErrConflict, kind, s.Name)
+			if s.Replicas == 0 {
+				return nil, fmt.Errorf("%w: container %q has 0 copies: edit copies to run it", domain.ErrConflict, s.Name)
 			}
-			return nil, fmt.Errorf("%w: %s %q is already running", domain.ErrConflict, kind, s.Name)
+			return nil, fmt.Errorf("%w: container %q is already running", domain.ErrConflict, s.Name)
 		}
 		if action == "stop" && s.Stopped {
-			return nil, fmt.Errorf("%w: %s %q is already stopped", domain.ErrConflict, kind, s.Name)
+			return nil, fmt.Errorf("%w: container %q is already turned off", domain.ErrConflict, s.Name)
 		}
-		return m.edit(ctx, ws, kind, s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
+		return m.edit(ctx, ws, "container", s.Name, resource.Object{Spec: map[string]any{"stopped": action == "stop"}}, opt)
 	case "logs":
-		lines, err := m.WorkloadLogs(ctx, s, desk.ArgString(args, "pod"), desk.ArgInt(args, "tail"))
+		lines, err := m.WorkloadLogs(ctx, s, desk.ArgString(args, "copy"), desk.ArgInt(args, "tail"))
 		if err != nil {
 			return nil, err
 		}
 		return lines, nil
 	case "exec":
-		return m.execIn(ctx, s, desk.ArgString(args, "pod"), argStrings(args, "command"))
+		return m.execIn(ctx, s, desk.ArgString(args, "copy"), argStrings(args, "command"))
 	case "request":
 		return m.Request(ctx, ws, s.Name, desk.ArgInt(args, "port"), desk.ArgString(args, "method"), desk.ArgString(args, "path"), desk.ArgString(args, "body"))
+	case "visits":
+		return m.routes().Visits(ctx, ws, ref(s), args)
 	case "events":
 		return m.objectEvents(ctx, ws, domain.EventKindApplication, s.Name)
 	case "revisions":
 		return m.revisionList(ctx, ws, s)
 	case "rollback":
 		if opt.DryRun {
-			return desk.Done(*resource.KindOf(kind), *obj, desk.ActUpdated, nil, opt), nil
+			return desk.Done(*resource.KindOf("container"), *obj, desk.ActUpdated, nil, opt), nil
 		}
 		ctx = withSource(ctx, domain.RevisionAPI, opt.UserID)
 		out, rev, err := m.Rollback(ctx, ws, s.Name, desk.ArgInt(args, "revision"))
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"message": fmt.Sprintf("deployment %q goes back to version %d (now version %d)", out.Name, rev.Number, out.Revision)}, nil
+		return map[string]any{"message": fmt.Sprintf("container %q goes back to version %d (now version %d)", out.Name, rev.Number, out.Revision)}, nil
 	case "pause", "resume", "signal":
-		return m.controlPods(ctx, kind, s, action, desk.ArgString(args, "pod"), desk.ArgString(args, "signal"), opt)
+		return m.controlCopies(ctx, s, action, desk.ArgString(args, "copy"), desk.ArgString(args, "signal"), opt)
 	case "shell", "port-forward":
-		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi "+kind+" "+action+") or the web interface")
+		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi container "+action+" NAME) or the web interface")
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
@@ -686,21 +748,21 @@ func argStrings(args map[string]any, k string) []string {
 	return nil
 }
 
-// LogLine is one line of a pod's output.
+// LogLine is one line of a copy's output.
 type LogLine struct {
-	Pod    string    `json:"pod"`
+	Copy   string    `json:"copy"`
 	Time   time.Time `json:"time"`
 	Stream string    `json:"stream,omitempty"`
 	Text   string    `json:"text"`
 }
 
-// WorkloadLogs returns the last lines of a pod's or deployment's pods (of
-// one pod when pod is set), oldest first.
-func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, pod string, tail int) ([]LogLine, error) {
+// WorkloadLogs returns the last lines of a container's copies (of one when
+// which is set), oldest first.
+func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, which string, tail int) ([]LogLine, error) {
 	if tail <= 0 {
 		tail = 200
 	}
-	ctrs, err := m.podContainers(ctx, s, pod)
+	ctrs, err := m.copyContainers(ctx, s, which)
 	if err != nil {
 		return nil, err
 	}
@@ -711,7 +773,7 @@ func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, pod string, t
 			continue
 		}
 		for _, l := range lines {
-			out = append(out, LogLine{Pod: c.Name, Time: l.Time, Stream: l.Stream, Text: l.Text})
+			out = append(out, LogLine{Copy: c.Name, Time: l.Time, Stream: l.Stream, Text: l.Text})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
@@ -724,9 +786,9 @@ func (m *Desk) WorkloadLogs(ctx context.Context, s domain.Service, pod string, t
 	return out, nil
 }
 
-// podContainers lists the containers of a pod or deployment (one pod's
-// when pod is set), newest first.
-func (m *Desk) podContainers(ctx context.Context, s domain.Service, pod string) ([]container.Info, error) {
+// copyContainers lists the running containers of a container's copies (one's
+// when which is set), newest first.
+func (m *Desk) copyContainers(ctx context.Context, s domain.Service, which string) ([]container.Info, error) {
 	if m.engine == nil {
 		return nil, desk.ErrUnavailable
 	}
@@ -734,32 +796,26 @@ func (m *Desk) podContainers(ctx context.Context, s domain.Service, pod string) 
 	if err != nil {
 		return nil, err
 	}
-	if pod == "" {
+	if which == "" {
 		return list, nil
 	}
 	for _, c := range list {
-		if c.Name == pod {
+		if c.Name == which {
 			return []container.Info{c}, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: %s has no pod %q", domain.ErrNotFound, s.Name, pod)
+	return nil, fmt.Errorf("%w: container %s has no copy %q", domain.ErrNotFound, s.Name, which)
 }
 
-// PodContainer is the container a terminal, an exec or a copy reaches: the
-// named pod's, or the first ready one's.
-func (m *Desk) PodContainer(ctx context.Context, ws, kind, name, pod string) (string, error) {
-	if kind == "pod" && pod == "" {
-		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
-			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
-			kind, name, pod = "deployment", dep, o.Name
-		}
-	}
-	s, err := m.workload(ctx, ws, kind, name)
+// CopyContainer is the running container a terminal, an exec or a copy of
+// files reaches: the named copy, or the first ready one.
+func (m *Desk) CopyContainer(ctx context.Context, ws, name, which string) (string, error) {
+	s, err := m.workload(ctx, ws, name)
 	if err != nil {
 		return "", err
 	}
-	if pod != "" {
-		ctrs, err := m.podContainers(ctx, s, pod)
+	if which != "" {
+		ctrs, err := m.copyContainers(ctx, s, which)
 		if err != nil {
 			return "", err
 		}
@@ -776,17 +832,17 @@ func (m *Desk) PodContainer(ctx context.Context, ws, kind, name, pod string) (st
 			return r.ID, nil
 		}
 	}
-	return "", domain.Invalid("pod", fmt.Sprintf("%s %s has no running pod", kind, name))
+	return "", domain.Invalid("copy", fmt.Sprintf("container %s has no running copy", name))
 }
 
-// ExecResult is what a command run in a pod printed.
+// ExecResult is what a command run in a copy printed.
 type ExecResult struct {
-	Pod      string `json:"pod"`
+	Copy     string `json:"copy"`
 	ExitCode int    `json:"exitCode"`
 	Output   string `json:"output"`
 }
 
-func (m *Desk) execIn(ctx context.Context, s domain.Service, pod string, cmd []string) (ExecResult, error) {
+func (m *Desk) execIn(ctx context.Context, s domain.Service, which string, cmd []string) (ExecResult, error) {
 	if len(cmd) == 0 {
 		return ExecResult{}, domain.Invalid("command", "say what to run")
 	}
@@ -794,7 +850,7 @@ func (m *Desk) execIn(ctx context.Context, s domain.Service, pod string, cmd []s
 	if !ok {
 		return ExecResult{}, domain.Invalid("command", "this server's engine cannot run commands in containers")
 	}
-	id, err := m.PodContainer(ctx, s.WorkspaceID, workloadKind(s), s.Name, pod)
+	id, err := m.CopyContainer(ctx, s.WorkspaceID, s.Name, which)
 	if err != nil {
 		return ExecResult{}, err
 	}
@@ -805,7 +861,7 @@ func (m *Desk) execIn(ctx context.Context, s domain.Service, pod string, cmd []s
 	if err != nil {
 		return ExecResult{}, err
 	}
-	return ExecResult{Pod: pod, ExitCode: code, Output: buf.String()}, nil
+	return ExecResult{Copy: which, ExitCode: code, Output: buf.String()}, nil
 }
 
 // limitedBuffer keeps the first 256 KiB written. Standard output and
@@ -837,7 +893,7 @@ func (b *limitedBuffer) Len() int {
 	return b.buf.Len()
 }
 
-// Dial connects to a port of a pod's or deployment's pods, the way its
+// Dial connects to a port of a container's copies, the way its
 // service does (port 0: the first).
 func (m *Desk) Dial(ctx context.Context, ws, name string, port int) (net.Conn, error) {
 	if m.orch == nil {
@@ -871,8 +927,8 @@ type RequestResult struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
-// Request sends an HTTP request to a pod's or deployment's service from
-// inside capivaraflow and returns the answer (the first 64 KiB of the body).
+// Request sends an HTTP request to a container's service from inside
+// capivaraflow and returns the answer (the first 64 KiB of the body).
 func (m *Desk) Request(ctx context.Context, ws, name string, port int, method, path, body string) (RequestResult, error) {
 	if method == "" {
 		method = http.MethodGet
@@ -909,21 +965,15 @@ func (m *Desk) Request(ctx context.Context, ws, name string, port int, method, p
 	return out, nil
 }
 
-// FollowLogs writes a pod's or deployment's new output to w as it comes,
-// one "pod | line" per line, until ctx ends; without follow it writes the
-// last tail lines and returns.
-func (m *Desk) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, follow bool, w io.Writer, flush func()) error {
-	if kind == "pod" {
-		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
-			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
-			kind, name, pod = "deployment", dep, o.Name
-		}
-	}
-	s, err := m.workload(ctx, ws, kind, name)
+// FollowLogs writes a container's new output to w as it comes, one
+// "copy | line" per line, until ctx ends; without follow it writes the last
+// tail lines and returns.
+func (m *Desk) FollowLogs(ctx context.Context, ws, name, which string, tail int, follow bool, w io.Writer, flush func()) error {
+	s, err := m.workload(ctx, ws, name)
 	if err != nil {
 		return err
 	}
-	lines, err := m.WorkloadLogs(ctx, s, pod, tail)
+	lines, err := m.WorkloadLogs(ctx, s, which, tail)
 	if err != nil {
 		return err
 	}
@@ -931,12 +981,12 @@ func (m *Desk) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail 
 	last := time.Time{}
 	seen := map[string]bool{}
 	emit := func(l LogLine) {
-		key := l.Pod + l.Time.String() + l.Text
+		key := l.Copy + l.Time.String() + l.Text
 		if seen[key] {
 			return
 		}
 		seen[key] = true
-		fmt.Fprintf(bw, "%s | %s\n", l.Pod, l.Text)
+		fmt.Fprintf(bw, "%s | %s\n", l.Copy, l.Text)
 		if l.Time.After(last) {
 			last = l.Time
 		}
@@ -952,7 +1002,7 @@ func (m *Desk) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail 
 			return nil
 		case <-time.After(time.Second):
 		}
-		lines, err := m.WorkloadLogs(ctx, s, pod, 500)
+		lines, err := m.WorkloadLogs(ctx, s, which, 500)
 		if err != nil {
 			return err
 		}
@@ -971,7 +1021,7 @@ func (m *Desk) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail 
 }
 
 func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Object {
-	owner := workloadKind(s) + "/" + s.Name
+	owner := ref(s)
 	spec := resource.ServiceSpec{Selector: owner}
 	ports := make([]string, 0, len(s.Ports))
 	for _, p := range s.Ports {
@@ -987,8 +1037,8 @@ func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Obj
 		status.State, status.Reason = resource.StateIdle, "Asleep"
 		status.Summary = strings.Join(ports, ", ") + " (asleep: a connection wakes it)"
 	case st.Ready == 0:
-		status.State, status.Reason = resource.StateProgressing, "NoReadyPods"
-		status.Message = "no pod of " + owner + " is ready to answer"
+		status.State, status.Reason = resource.StateProgressing, "NoReadyCopies"
+		status.Message = "no copy of " + s.Name + " is ready to answer"
 		if s.Stopped {
 			status.State = resource.StateStopped
 		}
@@ -997,7 +1047,7 @@ func (m *Desk) serviceObject(ctx context.Context, s domain.Service) resource.Obj
 		Spec: resource.EncodeSpec(spec), Status: status, Meta: &resource.Meta{Owner: owner, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}}
 }
 
-// Version is one version of a deployment as people see it: when, by whom
+// Version is one version of a container as people see it: when, by whom
 // and from where, what changed, how its rollout went, and its fields as
 // the file shows them.
 type Version struct {
@@ -1013,7 +1063,7 @@ type Version struct {
 	Spec         map[string]any `json:"spec"`
 }
 
-// revisionList lists a deployment's versions, newest first.
+// revisionList lists a container's versions, newest first.
 func (m *Desk) revisionList(ctx context.Context, ws string, s domain.Service) ([]Version, error) {
 	revs, err := m.Revisions(ctx, ws, s.Name)
 	if err != nil {

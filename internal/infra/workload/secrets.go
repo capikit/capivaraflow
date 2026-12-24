@@ -12,7 +12,7 @@ import (
 type secretsKey struct{}
 
 // AllowSecrets marks ctx as coming from someone who may manage the
-// workspace's secrets. Only they may make a pod, deployment or job read a
+// workspace's secrets. Only they may make a container or job read a
 // secret it did not read before: a container someone controls can reveal
 // any value it is given, so this is as sensitive as seeing the secret.
 // Without the mark (editors) existing references may be kept but none
@@ -22,7 +22,15 @@ func AllowSecrets(ctx context.Context) context.Context {
 	return context.WithValue(ctx, secretsKey{}, true)
 }
 
-// SecretsNeeded is the refusal of a change that makes a pod, deployment or
+type ownSecretKey struct{}
+
+// AllowSecret marks ctx as allowed to read one secret: the one just made
+// for the container that reads it, whose value nobody had.
+func AllowSecret(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, ownSecretKey{}, name)
+}
+
+// SecretsNeeded is the refusal of a change that makes a container or
 // job read secrets it did not read, asked without the permission. It names
 // them so that whoever has the permission can be asked (the assistant
 // does: see agent.infraWrite).
@@ -53,7 +61,7 @@ func (m *Desk) checkSecrets(ctx context.Context, ws string, before, after []stri
 	}
 	var added []string
 	for _, n := range after {
-		if name, ok := strings.CutPrefix(n, "secret/"); ok && !had[n] {
+		if name, ok := strings.CutPrefix(n, "secret/"); ok && !had[n] && name != ctx.Value(ownSecretKey{}) {
 			added = append(added, name)
 		}
 	}

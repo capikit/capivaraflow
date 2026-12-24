@@ -70,9 +70,9 @@ func ForJob(j domain.Job) Object {
 	return Object{WorkspaceID: j.WorkspaceID, ProjectID: j.ProjectID, Kind: domain.EventKindJob, ID: j.ID, Name: j.Name}
 }
 
-// ForRoute is the object of a route.
-func ForRoute(r domain.Route) Object {
-	return Object{WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Kind: domain.EventKindRoute, ID: r.ID, Name: r.Name}
+// ForDomain is the object of the domain a route answers at.
+func ForDomain(r domain.Route) Object {
+	return Object{WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, Kind: domain.EventKindDomain, ID: r.ID, Name: r.Host}
 }
 
 // Recorder coalesces events and writes them in batches. A nil *Recorder

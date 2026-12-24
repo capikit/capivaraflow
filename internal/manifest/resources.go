@@ -3,7 +3,9 @@ package manifest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -35,8 +37,7 @@ import (
 //	  - { name: price, type: number }
 
 // Kind tells what a file describes: "workflow", "app", "table",
-// "application", "route", "job" or "image". Image comes last: application
-// and job files have an image: key too.
+// or "infra" (kind: container, domain…).
 func Kind(data []byte) (string, error) {
 	var top map[string]any
 	if err := yaml.Unmarshal(data, &top); err != nil {
@@ -51,6 +52,22 @@ func Kind(data []byte) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("the file must start with workflow:, app:, table: or (infrastructure) kind:")
+}
+
+// alone refuses a file with more documents after the first: only files of
+// infrastructure hold several, and the others would be left out unseen.
+func alone(dec *yaml.Decoder) error {
+	for {
+		var more any
+		if err := dec.Decode(&more); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if more != nil {
+			return errors.New("it holds more after ---: put each workflow, app and table in a file of its own, and infrastructure in another")
+		}
+	}
 }
 
 // App is an app file.
@@ -127,6 +144,9 @@ func ParseApp(data []byte) (domain.App, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
+		return domain.App{}, fmt.Errorf("app file: %w", err)
+	}
+	if err := alone(dec); err != nil {
 		return domain.App{}, fmt.Errorf("app file: %w", err)
 	}
 	a := domain.App{Name: f.App, Slug: f.Slug, Access: f.Access, Description: f.Description}
@@ -257,6 +277,9 @@ func ParseTable(data []byte) (Table, error) {
 	if err := dec.Decode(&t); err != nil {
 		return t, fmt.Errorf("table file: %w", err)
 	}
+	if err := alone(dec); err != nil {
+		return t, fmt.Errorf("table file: %w", err)
+	}
 	if t.Table == "" {
 		return t, fmt.Errorf("table file: name the table with table:")
 	}
@@ -319,7 +342,7 @@ var AppReference = `App files (capi apply -f app.yaml):
   app: Quotes                  # the name
   project: Finance             # optional: the project it belongs to (by name); left
                                # out, an app stays where it is (a new one: no project)
-  slug: quotes                 # its name in files and routes (it opens at /apps/<id>)
+  slug: quotes                 # its name in files and domains (it opens at /apps/<id>)
   access: internal             # internal (signed-in members) or public (anyone)
   description: Dollar and euro today
   theme: { accent: "#0a84c6", mode: dark, headingFont: serif, radius: 8 }

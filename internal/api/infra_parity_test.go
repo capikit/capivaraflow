@@ -36,7 +36,11 @@ func TestInfraParity(t *testing.T) {
 	for _, k := range resource.Kinds() {
 		want := []string{"list", "show"}
 		if k.Create {
-			want = append(want, "create")
+			verb := "create"
+			if k.Name == "container" {
+				verb = "run" // create is another word for it
+			}
+			want = append(want, verb)
 		}
 		if k.Edit {
 			want = append(want, "edit")

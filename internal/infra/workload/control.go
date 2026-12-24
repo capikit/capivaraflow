@@ -13,16 +13,16 @@ import (
 	"capivaraflow/internal/signals"
 )
 
-// controlPods pauses, resumes or signals the running pods of a pod or
-// deployment (one of them when pod is given). These change no field: a
-// pause lasts until resume or until the pod is replaced.
-func (m *Desk) controlPods(ctx context.Context, kind string, s domain.Service, action, pod, sig string, opt desk.Opts) (any, error) {
+// controlCopies pauses, resumes or signals the running copies of a
+// container (one of them when which is given). These change no field: a
+// pause lasts until resume or until the copy is replaced.
+func (m *Desk) controlCopies(ctx context.Context, s domain.Service, action, which, sig string, opt desk.Opts) (any, error) {
 	if m.orch == nil {
 		return nil, desk.ErrUnavailable
 	}
 	ctrl, ok := m.orch.Controller()
 	if !ok {
-		return nil, fmt.Errorf("%w: this engine cannot %s pods", domain.ErrConflict, action)
+		return nil, fmt.Errorf("%w: this engine cannot %s containers", domain.ErrConflict, action)
 	}
 	if action == "signal" {
 		if strings.TrimSpace(sig) == "" {
@@ -37,29 +37,29 @@ func (m *Desk) controlPods(ctx context.Context, kind string, s domain.Service, a
 	var picked []domain.ServiceReplica
 	found := false
 	for _, r := range m.orch.Status(s).Replicas {
-		if pod != "" && r.Name != pod {
+		if which != "" && r.Name != which {
 			continue
 		}
 		found = true
-		// A paused pod gets no signal: it would wait until resumed.
+		// A paused copy gets no signal: it would wait until resumed.
 		if r.State == "running" || (r.State == container.StatePaused && action != "signal") {
 			picked = append(picked, r)
 		}
 	}
 	if len(picked) == 0 {
-		if pod != "" && !found {
-			return nil, fmt.Errorf("%w: no pod %q in %s %q", domain.ErrNotFound, pod, kind, s.Name)
+		if which != "" && !found {
+			return nil, fmt.Errorf("%w: container %q has no copy %q", domain.ErrNotFound, s.Name, which)
 		}
-		if pod != "" {
-			return nil, fmt.Errorf("%w: pod %q is not running", domain.ErrConflict, pod)
+		if which != "" {
+			return nil, fmt.Errorf("%w: copy %q is not running", domain.ErrConflict, which)
 		}
 		if action == "signal" {
-			return nil, fmt.Errorf("%w: %s %q has no running pod that is not paused", domain.ErrConflict, kind, s.Name)
+			return nil, fmt.Errorf("%w: container %q has no running copy that is not paused", domain.ErrConflict, s.Name)
 		}
-		return nil, fmt.Errorf("%w: %s %q has no running pod", domain.ErrConflict, kind, s.Name)
+		return nil, fmt.Errorf("%w: container %q has no running copy", domain.ErrConflict, s.Name)
 	}
 	if opt.DryRun {
-		return desk.Done(*resource.KindOf(kind), resource.Object{Kind: kind, Name: s.Name}, desk.ActUpdated, nil, opt), nil
+		return desk.Done(*resource.KindOf("container"), resource.Object{Kind: "container", Name: s.Name}, desk.ActUpdated, nil, opt), nil
 	}
 	var names []string
 	var errs []error
@@ -87,7 +87,7 @@ func (m *Desk) controlPods(ctx context.Context, kind string, s domain.Service, a
 	}
 	m.orch.Kick()
 	if err := errors.Join(errs...); err != nil {
-		// Said as it is: no cgroups here, a pod that just ended. The pods
+		// Said as it is: no cgroups here, a copy that just ended. The copies
 		// it did reach are named too.
 		if len(names) > 0 {
 			return nil, fmt.Errorf("%w: done for %s; failed: %v", domain.ErrConflict, strings.Join(names, ", "), err)
@@ -96,7 +96,7 @@ func (m *Desk) controlPods(ctx context.Context, kind string, s domain.Service, a
 	}
 	verb := map[string]string{"pause": "paused", "resume": "resumed", "signal": "got " + sig}[action]
 	if len(names) == 0 {
-		return map[string]any{"message": fmt.Sprintf("nothing to do: the pods of %s %q are already %s", kind, s.Name, verb)}, nil
+		return map[string]any{"message": fmt.Sprintf("nothing to do: the copies of container %q are already %s", s.Name, verb)}, nil
 	}
 	return map[string]any{"message": fmt.Sprintf("%s: %s", verb, strings.Join(names, ", "))}, nil
 }

@@ -2,7 +2,10 @@ package resource
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -35,6 +38,21 @@ func catalogTexts() map[string]string {
 				add(f.Label, k.Name+" "+a.Name+"."+f.Name+" label")
 				add(f.Help, k.Name+" "+a.Name+"."+f.Name)
 			}
+		}
+	}
+	files, _ := filepath.Glob("../../../templates/*.yaml")
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			panic(err)
+		}
+		tpl, err := ParseTemplate(raw)
+		if err != nil {
+			panic(err)
+		}
+		add(tpl.Help, "template "+tpl.Name)
+		for name, ask := range tpl.With {
+			add(ask.Help, "template "+tpl.Name+"."+name)
 		}
 	}
 	return out
@@ -118,5 +136,33 @@ func TestCatalogNamesHaveLabels(t *testing.T) {
 				t.Errorf("no label infra.action.%s (%s)", a.Name, k.Name)
 			}
 		}
+	}
+}
+
+// Every reason a status may have is said in words by the interface.
+func TestReasonsAreNamedInTheInterface(t *testing.T) {
+	raw, err := os.ReadFile("../../ui/web/src/lib/i18n/dict.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason := regexp.MustCompile(`(?:Reason: |Reason = |Reason, [\w.]+ = |State\w+, )"([A-Z]\w+)"|return "([A-Z]\w+)"$`)
+	seen := 0
+	err = filepath.WalkDir("..", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		for _, line := range strings.Split(string(src), "\n") {
+			if m := reason.FindStringSubmatch(line); m != nil {
+				seen++
+				if code := m[1] + m[2]; !strings.Contains(string(raw), `"infra.reason.`+code+`":`) {
+					t.Errorf("dict.ts has no infra.reason.%s (%s)", code, path)
+				}
+			}
+		}
+		return err
+	})
+	if err != nil || seen < 20 {
+		t.Fatalf("read %d reasons: %v", seen, err)
 	}
 }

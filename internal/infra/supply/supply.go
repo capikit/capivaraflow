@@ -5,6 +5,7 @@ package supply
 
 import (
 	"context"
+	"time"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
@@ -27,7 +28,7 @@ type Store interface {
 
 // Users is what this part asks of whoever runs the containers.
 type Users interface {
-	// UsingNetwork lists who is on a network ("pod/web").
+	// UsingNetwork lists who is on a network ("container/web").
 	UsingNetwork(ctx context.Context, ws, name string) ([]string, error)
 	// MountingVolumes maps the engine's names of volumes to who mounts them.
 	MountingVolumes(ctx context.Context, ws string) (map[string][]string, error)
@@ -108,4 +109,24 @@ func (networkKind) DryRemove() {}
 
 func (d *Desk) checkRegistry(ctx context.Context, ws, image, name string) error {
 	return runconfig.CheckRegistry(ctx, d.config, ws, image, name)
+}
+
+// DeclaredPort is the port an image says its program listens on, when it
+// says one; 0 when it says none, says several or cannot be asked now.
+func (d *Desk) DeclaredPort(ctx context.Context, ws, image, registry string) int {
+	pr, ok := d.engine.(container.PortReader)
+	if !ok || image == "" {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	login, err := d.config.RegistryLogin(ctx, ws, image, registry)
+	if err != nil {
+		return 0
+	}
+	ports, err := pr.ImagePorts(ctx, image, login.Auth)
+	if err != nil || len(ports) != 1 {
+		return 0
+	}
+	return ports[0]
 }

@@ -27,7 +27,7 @@ func TestObjectsWithoutOrchestrator(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := m.Export(ctx, "ws", "", "")
-	if err != nil || !strings.Contains(string(out), "kind: config") || strings.Contains(string(out), "kind: pod") {
+	if err != nil || !strings.Contains(string(out), "kind: config") || strings.Contains(string(out), "kind: copy") {
 		t.Fatalf("export: %s %v", out, err)
 	}
 }
@@ -63,24 +63,24 @@ func TestLabelServiceOffline(t *testing.T) {
 	m := offlineManager(t)
 	ctx := context.Background()
 	ws := "ws"
-	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "x", Kind: domain.KindPod}); a != nil {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "x"}); a != nil {
 		t.Fatalf("aliases with no services: %v", a)
 	}
-	// A pod with no ports: its name is taken, and it cannot be routed to.
-	if _, err := m.Create(ctx, ws, objOf("pod", "worker", map[string]any{"image": "nginx:1"}), Opts{}); err != nil {
+	// A container with no ports: its name is taken, and no domain can lead to it.
+	if _, err := m.Create(ctx, ws, objOf("container", "worker", map[string]any{"image": "nginx:1"}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	svc := objOf("service", "worker", map[string]any{"match": map[string]any{"app": "w"}, "ports": []any{80}})
-	if _, err := m.Create(ctx, ws, svc, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "comes with pod/worker") {
-		t.Fatalf("a service named like a pod: %v", err)
+	if _, err := m.Create(ctx, ws, svc, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "comes with container/worker") {
+		t.Fatalf("a service named like a container: %v", err)
 	}
-	route := objOf("route", "w", map[string]any{"host": "w.example.com", "to": map[string]any{"service": "worker"}})
-	if _, err := m.Create(ctx, ws, route, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "service worker has no ports") {
-		t.Fatalf("route to a pod with no ports: %v", err)
+	route := newDomain("w.example.com", "worker")
+	if _, err := m.Create(ctx, ws, route, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "the container worker says no port") {
+		t.Fatalf("domain to a container with no ports: %v", err)
 	}
 
-	// A pod with the labels that never gets ready.
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "pod", Name: "web-1", Labels: map[string]string{"app": "web"}, Spec: map[string]any{"image": "nginx:1", "ports": []any{8080}}}, Opts{}); err != nil {
+	// A container with the labels that never gets ready.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "web-1", Labels: map[string]string{"app": "web"}, Spec: map[string]any{"image": "nginx:1", "port": []any{8080}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	web := objOf("service", "web", map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{map[string]any{"port": 80, "targetPort": 8080}}})
@@ -88,10 +88,10 @@ func TestLabelServiceOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, err := m.Get(ctx, ws, "service", "web")
-	if err != nil || o.Status.Reason != "NoReadyPods" || !strings.Contains(o.Status.Message, "pod/web-1") {
+	if err != nil || o.Status.Reason != "NoReadyCopies" || !strings.Contains(o.Status.Message, "container/web-1") {
 		t.Fatalf("status: %+v %v", o.Status, err)
 	}
-	if _, err := m.Workloads().DialService(ctx, ws, "web", 80); err == nil || !strings.Contains(err.Error(), "no pod that service web reaches is ready") {
+	if _, err := m.Workloads().DialService(ctx, ws, "web", 80); err == nil || !strings.Contains(err.Error(), "no container that service web reaches is ready") {
 		t.Fatalf("dial: %v", err)
 	}
 	list, err := m.List(ctx, ws, "service", "")
@@ -105,9 +105,9 @@ func TestLabelServiceOffline(t *testing.T) {
 	if strings.Join(names, ",") != "web,web-1" {
 		t.Fatalf("services: %v", names)
 	}
-	// A deployment cannot take the service's name.
-	if _, err := m.Create(ctx, ws, objOf("deployment", "web", map[string]any{"image": "nginx:1"}), Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "a deployment's service") {
-		t.Fatalf("a deployment named like the service: %v", err)
+	// A container cannot take the service's name.
+	if _, err := m.Create(ctx, ws, objOf("container", "web", map[string]any{"image": "nginx:1"}), Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "a service is already named") {
+		t.Fatalf("a container named like the service: %v", err)
 	}
 
 	// A stored service without labels to match is none.
@@ -119,26 +119,25 @@ func TestLabelServiceOffline(t *testing.T) {
 	}
 
 	// A split's backend with no weight is not looked at.
-	if _, err := m.Create(ctx, ws, objOf("pod", "idle", map[string]any{"image": "nginx:1", "ports": []any{8080}}), Opts{}); err != nil {
+	if _, err := m.Create(ctx, ws, objOf("container", "idle", map[string]any{"image": "nginx:1", "port": []any{8080}}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	split := objOf("route", "split", map[string]any{"host": "split.example.com", "to": map[string]any{"split": []any{
-		map[string]any{"service": "idle", "weight": 0}, map[string]any{"service": "web", "weight": 1}}}})
+	split := newDomain("split.example.com", map[string]any{"idle": 0, "web": 1})
 	if _, err := m.Create(ctx, ws, split, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := m.Get(ctx, ws, "route", "split")
-	if err != nil || r.Status.Reason != "NoReadyPods" || !strings.Contains(r.Status.Message, "no pod of web") {
+	r, err := m.Get(ctx, ws, "domain", "split.example.com")
+	if err != nil || r.Status.Reason != "NoReadyCopies" || !strings.Contains(r.Status.Message, "no copy of web") {
 		t.Fatalf("split status: %+v %v", r.Status, err)
 	}
-	// The usage of routes needs a time it understands.
-	if _, err := m.Act(ctx, ws, "route", "", "usage", map[string]any{"since": "soon"}, Opts{}); err == nil {
+	// The usage of domains needs a time it understands.
+	if _, err := m.Act(ctx, ws, "domain", "", "usage", map[string]any{"since": "soon"}, Opts{}); err == nil {
 		t.Fatal("usage since soon")
 	}
 }
 
-// A pod with helpers is found as a user of its network; withHelperVolumes
-// joins the helpers' mounts to the pod's.
+// A container with helpers is found as a user of its network; withHelperVolumes
+// joins the helpers' mounts to the copy's.
 func TestHelperVolumesAreInUse(t *testing.T) {
 	m := offlineManager(t)
 	ctx := context.Background()
@@ -149,10 +148,10 @@ func TestHelperVolumesAreInUse(t *testing.T) {
 		}
 	}
 	spec := map[string]any{"image": "nginx:1", "network": "back", "helpers": []any{map[string]any{"name": "side", "image": "nginx:1", "volumes": []any{"data:/data"}}}}
-	if _, err := m.Create(ctx, ws, objOf("pod", "app", spec), Opts{}); err != nil {
+	if _, err := m.Create(ctx, ws, objOf("container", "app", spec), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Delete(ctx, ws, "network", "back", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "pod/app") {
+	if _, err := m.Delete(ctx, ws, "network", "back", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "container/app") {
 		t.Fatalf("delete a network in use: %v", err)
 	}
 }
@@ -167,16 +166,15 @@ func TestActDetachAndSplitWithoutService(t *testing.T) {
 	if _, err := m.Act(ctx, ws, "config", "cfg", "detach", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "no workflow manages") {
 		t.Fatalf("detach a free one: %v", err)
 	}
-	// A split part with no service is refused by the route's own checks.
-	if _, err := m.Create(ctx, ws, objOf("pod", "web", map[string]any{"image": "nginx:1", "ports": []any{8080}}), Opts{}); err != nil {
+	// A split part with no service is refused by the domain's own checks.
+	if _, err := m.Create(ctx, ws, objOf("container", "web", map[string]any{"image": "nginx:1", "port": []any{8080}}), Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	split := objOf("route", "split", map[string]any{"host": "split.example.com", "to": map[string]any{"split": []any{
-		map[string]any{"weight": 1}, map[string]any{"service": "web", "weight": 1}}}})
+	split := newDomain("split.example.com", map[string]any{"": 1, "web": 1})
 	if _, err := m.Create(ctx, ws, split, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("a split part with no service: %v", err)
 	}
-	if _, err := m.Get(ctx, ws, "route", "split"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("the route was made: %v", err)
+	if _, err := m.Get(ctx, ws, "domain", "split.example.com"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("the domain was made: %v", err)
 	}
 }

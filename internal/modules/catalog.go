@@ -34,6 +34,9 @@ type Catalog struct {
 	// Serial grows with every change; a server never goes back to an older list.
 	Serial  int             `json:"serial"`
 	Modules []CatalogModule `json:"modules"`
+	// Templates are the ready structures containers are made from, each file
+	// by its name. An older server does not read them.
+	Templates map[string]string `json:"templates,omitempty"`
 }
 
 // CatalogModule is an official module, installed or not.
@@ -145,11 +148,13 @@ func (c *CatalogModule) shown() memFS {
 type Ledger struct {
 	Serial  int                         `json:"serial"`
 	Modules map[string][]CatalogVersion `json:"modules"`
+	// Templates is the digest of the templates as last published.
+	Templates string `json:"templates,omitempty"`
 }
 
 // Note adds to the ledger the modules in tree (one folder each) that changed.
 // A changed module needs a new version: a published one never changes.
-func (l *Ledger) Note(tree fs.FS) (changed []string, err error) {
+func (l *Ledger) Note(tree fs.FS, templates map[string]string) (changed []string, err error) {
 	mods, err := readTree(tree)
 	if err != nil {
 		return nil, err
@@ -170,6 +175,10 @@ func (l *Ledger) Note(tree fs.FS) (changed []string, err error) {
 		l.Modules[id] = append([]CatalogVersion{{Version: p.man.Version, Digest: p.digest, Needs: p.man.Needs}}, had...)
 		changed = append(changed, id)
 	}
+	if d := templatesDigest(templates); d != l.Templates {
+		l.Templates = d
+		changed = append(changed, "templates")
+	}
 	if len(changed) > 0 {
 		l.Serial++
 	}
@@ -178,12 +187,15 @@ func (l *Ledger) Note(tree fs.FS) (changed []string, err error) {
 
 // Pack makes the list and the package of each module in tree. The ledger must
 // be up to date with it.
-func Pack(tree fs.FS, l Ledger) (Catalog, map[string][]byte, error) {
+func Pack(tree fs.FS, templates map[string]string, l Ledger) (Catalog, map[string][]byte, error) {
 	mods, err := readTree(tree)
 	if err != nil {
 		return Catalog{}, nil, err
 	}
-	c, packages := Catalog{Serial: l.Serial}, map[string][]byte{}
+	if templatesDigest(templates) != l.Templates {
+		return Catalog{}, nil, errors.New("the templates are not in modules/versions.json as they are now: run make modules")
+	}
+	c, packages := Catalog{Serial: l.Serial, Templates: templates}, map[string][]byte{}
 	for _, p := range mods {
 		id, versions := p.man.Module, l.Modules[p.man.Module]
 		if len(versions) == 0 || versions[0].Digest != p.digest {
@@ -201,6 +213,27 @@ func Pack(tree fs.FS, l Ledger) (Catalog, map[string][]byte, error) {
 		}
 	}
 	return c, packages, nil
+}
+
+func templatesDigest(files map[string]string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	b := map[string][]byte{}
+	for name, f := range files {
+		b[name] = []byte(f)
+	}
+	return digestOf(b)
+}
+
+// Templates are the ready structures of the signed list this server has.
+func (m *Manager) Templates() map[string]string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.list == nil {
+		return nil
+	}
+	return m.list.Templates
 }
 
 // readTree reads and checks every module of the repository's folder.

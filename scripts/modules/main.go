@@ -17,6 +17,7 @@ import (
 
 	"aead.dev/minisign"
 
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/modules"
 )
 
@@ -31,6 +32,10 @@ func main() {
 }
 
 func run(tree string, args []string) error {
+	templates, err := readTemplates(filepath.Join(filepath.Dir(tree), "templates"))
+	if err != nil {
+		return err
+	}
 	ledgerFile := filepath.Join(tree, "versions.json")
 	var l modules.Ledger
 	b, err := os.ReadFile(ledgerFile)
@@ -42,7 +47,7 @@ func run(tree string, args []string) error {
 	}
 	switch {
 	case len(args) == 1 && args[0] == "note":
-		changed, err := l.Note(os.DirFS(tree))
+		changed, err := l.Note(os.DirFS(tree), templates)
 		if err != nil || len(changed) == 0 {
 			return err
 		}
@@ -52,7 +57,7 @@ func run(tree string, args []string) error {
 		fmt.Printf("List %d: %s\n", l.Serial, strings.Join(changed, ", "))
 		return os.WriteFile(ledgerFile, append(b, '\n'), 0o644)
 	case len(args) == 2 && args[0] == "pack":
-		c, err := pack(tree, l, args[1])
+		c, err := pack(tree, templates, l, args[1])
 		if err != nil {
 			return err
 		}
@@ -61,13 +66,39 @@ func run(tree string, args []string) error {
 		}
 		return os.WriteFile(filepath.Join(args[1], ListFile), b, 0o644)
 	case len(args) == 2 && args[0] == "dev":
-		return dev(tree, l, args[1])
+		return dev(tree, templates, l, args[1])
 	}
 	return errors.New("use: modules note | modules pack DIR | modules dev DIR")
 }
 
-func pack(tree string, l modules.Ledger, dir string) (modules.Catalog, error) {
-	c, packages, err := modules.Pack(os.DirFS(tree), l)
+// readTemplates reads the ready structures containers are made from: one
+// file each, named after what it holds.
+func readTemplates(dir string) (map[string]string, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		t, err := resource.ParseTemplate(b)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		name := strings.TrimSuffix(filepath.Base(f), ".yaml")
+		if t.Name != name {
+			return nil, fmt.Errorf("%s holds the template %s: name the file after it", f, t.Name)
+		}
+		out[name] = string(b)
+	}
+	return out, nil
+}
+
+func pack(tree string, templates map[string]string, l modules.Ledger, dir string) (modules.Catalog, error) {
+	c, packages, err := modules.Pack(os.DirFS(tree), templates, l)
 	if err != nil {
 		return c, err
 	}
@@ -84,11 +115,11 @@ func pack(tree string, l modules.Ledger, dir string) (modules.Catalog, error) {
 
 // dev signs with a key that exists only while it runs: a server takes these
 // modules only when its configuration names that key's public half.
-func dev(tree string, l modules.Ledger, dir string) error {
-	if _, err := l.Note(os.DirFS(tree)); err != nil {
+func dev(tree string, templates map[string]string, l modules.Ledger, dir string) error {
+	if _, err := l.Note(os.DirFS(tree), templates); err != nil {
 		return err
 	}
-	c, err := pack(tree, l, dir)
+	c, err := pack(tree, templates, l, dir)
 	if err != nil {
 		return err
 	}

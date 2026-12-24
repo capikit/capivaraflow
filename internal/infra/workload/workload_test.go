@@ -146,7 +146,7 @@ func TestExecNeedsAnExecer(t *testing.T) {
 }
 
 func TestWorkloadStatusReasons(t *testing.T) {
-	pod := domain.Service{Kind: domain.KindPod}
+	copy := domain.Service{}
 	dep := domain.Service{}
 	for name, tc := range map[string]struct {
 		s                      domain.Service
@@ -155,14 +155,15 @@ func TestWorkloadStatusReasons(t *testing.T) {
 		msg                    string
 	}{
 		"stopped":        {domain.Service{Stopped: true}, domain.ServiceStatus{}, resource.StateStopped, "", "stopped", ""},
-		"zero replicas":  {dep, domain.ServiceStatus{Desired: 0}, resource.StateStopped, "", "0 replicas", ""},
-		"pod ended":      {domain.Service{Kind: domain.KindPod, Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "exited", ExitCode: 3}}}, resource.StateStopped, "", "ended (exit 3)", ""},
-		"pod stopped":    {domain.Service{Kind: domain.KindPod, Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "running"}}}, resource.StateStopped, "", "stopped", ""},
+		"zero replicas":  {dep, domain.ServiceStatus{Desired: 0}, resource.StateStopped, "", "0 copies", ""},
+		"copy ended":     {domain.Service{Stopped: true, Restart: "never"}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "exited", ExitCode: 3}}}, resource.StateStopped, "", "ended (exit 3)", ""},
+		"copy stopped":   {domain.Service{Stopped: true}, domain.ServiceStatus{Replicas: []domain.ServiceReplica{{State: "running"}}}, resource.StateStopped, "", "stopped", ""},
+		"nothing runs":   {dep, domain.ServiceStatus{Desired: 1, LastError: "copies keep stopping (last exit code 2)", Rollout: &domain.RolloutStatus{State: "failed", Reason: "version 1: crashed"}}, resource.StateFailed, "CrashLoop", "0/1 ready", "copies keep stopping (last exit code 2)"},
 		"rollout failed": {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Rollout: &domain.RolloutStatus{State: "failed", Reason: "deadline"}}, resource.StateFailed, "RolloutFailed", "2/2 ready", "deadline"},
 		"rolled back": {dep, domain.ServiceStatus{Desired: 1, Rollout: &domain.RolloutStatus{State: "rolled-back", Reason: "crash", RestoredFrom: 4}},
 			resource.StateFailed, "RolledBack", "0/1 ready", "the update failed (crash) and went back to version 4"},
 		"ready":          {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Rollout: &domain.RolloutStatus{State: "complete"}}, resource.StateReady, "", "2/2 ready", ""},
-		"error":          {pod, domain.ServiceStatus{Desired: 1, LastError: "pull access denied"}, resource.StateFailed, "ImageError", "0/1 ready", "pull access denied"},
+		"error":          {copy, domain.ServiceStatus{Desired: 1, LastError: "pull access denied"}, resource.StateFailed, "ImageError", "0/1 ready", "pull access denied"},
 		"error, some up": {dep, domain.ServiceStatus{Desired: 2, Ready: 1, LastError: "exited with 1"}, resource.StateProgressing, "CrashLoop", "1/2 ready", "exited with 1"},
 		"starting":       {dep, domain.ServiceStatus{Desired: 2}, resource.StateProgressing, "Starting", "0/2 ready", ""},
 		"updating":       {dep, domain.ServiceStatus{Desired: 2, Ready: 2, Updating: true}, resource.StateProgressing, "Updating", "2/2 ready", ""},

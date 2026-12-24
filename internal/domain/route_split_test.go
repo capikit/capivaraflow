@@ -44,17 +44,17 @@ func TestRouteHostsAndSplit(t *testing.T) {
 		t.Fatal("an app route has no services")
 	}
 	two := func(a, b RouteBackend) []RouteBackend { return []RouteBackend{a, b} }
-	bad(Route{Name: "s", Host: "s.example.com", Split: []RouteBackend{{Service: "a", Weight: 1}}}, "two services")
+	bad(Route{Name: "s", Host: "s.example.com", Split: []RouteBackend{{Service: "a", Weight: 1}}}, "two containers")
 	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Service: "a", Weight: 0}, RouteBackend{Service: "b"})}, "above 0")
 	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Service: "a", Weight: 1}, RouteBackend{Service: "a", Weight: 1})}, "twice")
-	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "names its service")
-	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Service: "a", Weight: -1}, RouteBackend{Service: "b", Weight: 1})}, "weight")
+	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "names its container")
+	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Service: "a", Weight: -1}, RouteBackend{Service: "b", Weight: 1})}, "part of the traffic")
 	bad(Route{Name: "s", Host: "s.example.com", Split: two(RouteBackend{Service: "a", Port: 70000, Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "port")
-	bad(Route{Name: "s", Host: "s.example.com", Service: "c", Port: 80, Split: two(RouteBackend{Service: "a", Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "either splits")
+	bad(Route{Name: "s", Host: "s.example.com", Service: "c", Port: 80, Split: two(RouteBackend{Service: "a", Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "shares its traffic")
 	bad(Route{Name: "s", Host: "s.example.com", Panel: true, Split: two(RouteBackend{Service: "a", Weight: 1}, RouteBackend{Service: "b", Weight: 1})}, "choose one")
 	many := make([]RouteBackend, 11)
 	for i := range many {
 		many[i] = RouteBackend{Service: string(rune('a' + i)), Weight: 1}
 	}
-	bad(Route{Name: "s", Host: "s.example.com", Split: many}, "10 services")
+	bad(Route{Name: "s", Host: "s.example.com", Split: many}, "10 containers")
 }

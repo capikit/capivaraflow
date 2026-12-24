@@ -28,7 +28,7 @@ func fieldOf(t *testing.T, err error, field string) *domain.ValidationError {
 }
 
 func TestYAMLRoundTripKeepsEverything(t *testing.T) {
-	in := `kind: deployment
+	in := `kind: container
 name: api
 project: Shop
 labels:
@@ -43,7 +43,7 @@ env:
     key: password
     secret: db
   LOG: info
-replicas: 3
+copies: 3
 cpus: 0.5
 strategy: recreate
 `
@@ -57,7 +57,7 @@ strategy: recreate
 	}
 	// Catalog order: image, command, env (container fields), then
 	// replicas, strategy... cpus comes before replicas too.
-	want := `kind: deployment
+	want := `kind: container
 name: api
 project: Shop
 labels:
@@ -73,7 +73,7 @@ env:
     secret: db
   LOG: info
 cpus: 0.5
-replicas: 3
+copies: 3
 strategy: recreate
 `
 	if string(out) != want {
@@ -94,7 +94,7 @@ func TestEncodeYAMLSeveralWithStatusAndUnknownFields(t *testing.T) {
 		Kind: "volume", Name: "data",
 		Spec:   map[string]any{"zeta": "z", "alpha": "a", "sizeMb": json.Number("5"), "ratio": json.Number("1.5")},
 		Status: &Status{State: StateIdle, Summary: "5 MB"},
-		Meta:   &Meta{CreatedAt: ts, UpdatedAt: ts, Owner: "deployment/api", Version: 2},
+		Meta:   &Meta{CreatedAt: ts, UpdatedAt: ts, Owner: "container/api", Version: 2},
 	}
 	b := Object{Kind: "nothing", Name: "x", Spec: map[string]any{"b": 1, "a": 2}}
 	out, err := EncodeYAML(a, b)
@@ -114,7 +114,7 @@ func TestEncodeYAMLSeveralWithStatusAndUnknownFields(t *testing.T) {
 	if !strings.Contains(first, "\nsizeMb: 5\n") {
 		t.Fatalf("sizeMb:\n%s", first)
 	}
-	order := []string{"kind: volume", "name: data", "alpha: a", "ratio: 1.5", "zeta: z", "status:", "state: idle", "summary: 5 MB", "meta:", "owner: deployment/api", "version: 2"}
+	order := []string{"kind: volume", "name: data", "alpha: a", "ratio: 1.5", "zeta: z", "status:", "state: idle", "summary: 5 MB", "meta:", "owner: container/api", "version: 2"}
 	last := -1
 	for _, w := range order {
 		i := strings.Index(first, w)
@@ -142,11 +142,11 @@ type aliasYAML struct{}
 func (aliasYAML) MarshalYAML() (any, error) { return &yaml.Node{Kind: yaml.AliasNode}, nil }
 
 func TestEncodeYAMLSpecError(t *testing.T) {
-	_, err := EncodeYAML(Object{Kind: "pod", Name: "x"}, Object{Kind: "pod", Name: "y", Spec: map[string]any{"image": aliasYAML{}}})
+	_, err := EncodeYAML(Object{Kind: "container", Name: "x"}, Object{Kind: "container", Name: "y", Spec: map[string]any{"image": aliasYAML{}}})
 	if err == nil || !strings.Contains(err.Error(), "alias") {
 		t.Fatalf("want the encoder's error, got %v", err)
 	}
-	_, err = EncodeYAML(Object{Kind: "pod", Name: "x", Spec: map[string]any{"image": badYAML{}}})
+	_, err = EncodeYAML(Object{Kind: "container", Name: "x", Spec: map[string]any{"image": badYAML{}}})
 	if err == nil || !strings.Contains(err.Error(), "cannot write this") {
 		t.Fatalf("want the value's error, got %v", err)
 	}
@@ -191,13 +191,13 @@ func TestNormalizeYAMLNonStringKeys(t *testing.T) {
 
 func TestDecodeMoreErrors(t *testing.T) {
 	cases := map[string]string{
-		"kind: pod\nname: 3":               "name",
-		"kind: pod\nname: x\nproject: [a]": "project",
-		"---\n---\n":                       "holds no resource",
-		"kind: pod\n---\nkind: [x]":        "document 2",
-		`[{"kind": 3}]`:                    "kind",
-		`[1, 2`:                            "",
-		"kind: pod\nname: x\n---\nname: y": "document 2: say what it is",
+		"kind: container\nname: 3":               "name",
+		"kind: container\nname: x\nproject: [a]": "project",
+		"---\n---\n":                             "holds no resource",
+		"kind: container\n---\nkind: [x]":        "document 2",
+		`[{"kind": 3}]`:                          "kind",
+		`[1, 2`:                                  "",
+		"kind: container\nname: x\n---\nname: y": "document 2: say what it is",
 	}
 	for in, want := range cases {
 		_, err := Decode([]byte(in))
@@ -206,13 +206,13 @@ func TestDecodeMoreErrors(t *testing.T) {
 		}
 	}
 	// The field is named, as text is expected.
-	_, err := Decode([]byte("kind: pod\nname: 3"))
+	_, err := Decode([]byte("kind: container\nname: 3"))
 	if ve := fieldOf(t, errors.Unwrap(err), "name"); !strings.Contains(ve.Message, "text") {
 		t.Fatalf("message: %v", ve)
 	}
 	// Blank values are no values; spaces are trimmed; the kind is lowercased.
-	objs, err := Decode([]byte("kind: ' POD '\nname: ' web '\nproject: ~\nlabels: ~\n"))
-	if err != nil || objs[0].Kind != "pod" || objs[0].Name != "web" || objs[0].Project != "" || objs[0].Labels != nil {
+	objs, err := Decode([]byte("kind: ' Container '\nname: ' web '\nproject: ~\nlabels: ~\n"))
+	if err != nil || objs[0].Kind != "container" || objs[0].Name != "web" || objs[0].Project != "" || objs[0].Labels != nil {
 		t.Fatalf("blank: %+v %v", objs, err)
 	}
 }
@@ -220,8 +220,8 @@ func TestDecodeMoreErrors(t *testing.T) {
 func TestObjectJSONRoundTripWithStatusAndMeta(t *testing.T) {
 	ts := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	o := Object{
-		Kind: "deployment", Name: "api", Project: "Shop", Labels: map[string]string{"app": "api"},
-		Spec: map[string]any{"image": "api:1", "replicas": 2, "kind": "ignored", "status": "ignored"},
+		Kind: "container", Name: "api", Project: "Shop", Labels: map[string]string{"app": "api"},
+		Spec: map[string]any{"image": "api:1", "copies": 2, "kind": "ignored", "status": "ignored"},
 		Status: &Status{State: StateProgressing, Reason: "Rolling", Message: "1 of 2", Summary: "1/2 ready",
 			Details: map[string]any{"ready": 1}},
 		Meta: &Meta{CreatedAt: ts, UpdatedAt: ts, CreatedBy: "ana", Owner: "x/y",
@@ -233,17 +233,17 @@ func TestObjectJSONRoundTripWithStatusAndMeta(t *testing.T) {
 	}
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
-	if m["kind"] != "deployment" || m["image"] != "api:1" || m["project"] != "Shop" {
+	if m["kind"] != "container" || m["image"] != "api:1" || m["project"] != "Shop" {
 		t.Fatalf("flat json: %s", b)
 	}
 	var back Object
 	if err := json.Unmarshal(b, &back); err != nil {
 		t.Fatal(err)
 	}
-	if back.Kind != "deployment" || back.Name != "api" || back.Project != "Shop" || back.Labels["app"] != "api" {
+	if back.Kind != "container" || back.Name != "api" || back.Project != "Shop" || back.Labels["app"] != "api" {
 		t.Fatalf("back: %+v", back)
 	}
-	if back.Spec["image"] != "api:1" || back.Spec["replicas"] != json.Number("2") {
+	if back.Spec["image"] != "api:1" || back.Spec["copies"] != json.Number("2") {
 		t.Fatalf("spec: %#v", back.Spec)
 	}
 	if _, ok := back.Spec["status"]; ok {
@@ -270,27 +270,27 @@ func TestObjectUnmarshalJSONErrors(t *testing.T) {
 	if err := o.UnmarshalJSON([]byte(`{`)); err == nil {
 		t.Fatal("broken json")
 	}
-	err := json.Unmarshal([]byte(`{"kind":"pod","name":"x","labels":"a=b"}`), &o)
+	err := json.Unmarshal([]byte(`{"kind":"container","name":"x","labels":"a=b"}`), &o)
 	fieldOf(t, err, "labels")
-	err = json.Unmarshal([]byte(`{"kind":"pod","project":7}`), &o)
+	err = json.Unmarshal([]byte(`{"kind":"container","project":7}`), &o)
 	fieldOf(t, err, "project")
 	// A status that does not read as one is left out, not an error.
-	if err := json.Unmarshal([]byte(`{"kind":"pod","name":"x","status":"odd"}`), &o); err != nil || o.Status != nil || o.Name != "x" {
+	if err := json.Unmarshal([]byte(`{"kind":"container","name":"x","status":"odd"}`), &o); err != nil || o.Status != nil || o.Name != "x" {
 		t.Fatalf("odd status: %+v %v", o, err)
 	}
 }
 
 func TestKubernetesStyleInput(t *testing.T) {
 	var o Object
-	err := json.Unmarshal([]byte(`{"kind":"Deployment","metadata":{"name":"api"},"spec":{"image":"a:1","replicas":2}}`), &o)
+	err := json.Unmarshal([]byte(`{"kind":"Container","metadata":{"name":"api"},"spec":{"image":"a:1","copies":2}}`), &o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Kind != "deployment" || o.Name != "api" || o.Spec["image"] != "a:1" || len(o.Spec) != 2 {
+	if o.Kind != "container" || o.Name != "api" || o.Spec["image"] != "a:1" || len(o.Spec) != 2 {
 		t.Fatalf("k8s: %+v", o)
 	}
 	// A name given flat wins over metadata.name.
-	_ = json.Unmarshal([]byte(`{"kind":"pod","name":"flat","metadata":{"name":"meta"}}`), &o)
+	_ = json.Unmarshal([]byte(`{"kind":"container","name":"flat","metadata":{"name":"meta"}}`), &o)
 	if o.Name != "flat" {
 		t.Fatalf("name: %q", o.Name)
 	}
@@ -307,15 +307,15 @@ func TestKindsCatalog(t *testing.T) {
 	ks := Kinds()
 	ks[0].Name = "changed"
 	ks[0].Fields = nil
-	if Kinds()[0].Name != "pod" || KindNames()[0] != "pod" {
+	if Kinds()[0].Name != "container" || KindNames()[0] != "container" {
 		t.Fatal("Kinds must return copies")
 	}
-	k := KindOf("  ROUTES ")
-	if k == nil || k.Name != "route" {
+	k := KindOf("  DOMAINS ")
+	if k == nil || k.Name != "domain" {
 		t.Fatalf("plural/case/space: %+v", k)
 	}
 	k.Name = "mutated"
-	if KindOf("route").Name != "route" {
+	if KindOf("domain").Name != "domain" {
 		t.Fatal("KindOf must return a copy")
 	}
 	for _, n := range []string{"", "s", "podss", "deploy"} {
@@ -339,20 +339,20 @@ func TestKindsCatalog(t *testing.T) {
 	if strings.Join(names, ",") != "port-forward,request,events,attach,detach" || !svc.Create || !svc.Declarable {
 		t.Fatalf("service actions: %v", names)
 	}
-	if a, ok := KindOf("deployment").Action("shell"); !ok || a.Mode != ModeTerminal {
+	if a, ok := KindOf("container").Action("shell"); !ok || a.Mode != ModeTerminal {
 		t.Fatalf("shell: %+v", a)
 	}
-	if a, ok := KindOf("pod").Action("logs"); !ok || a.Mode != ModeStream || a.Write {
+	if a, ok := KindOf("container").Action("logs"); !ok || a.Mode != ModeStream || a.Write {
 		t.Fatalf("logs: %+v", a)
 	}
-	if a, ok := KindOf("pod").Action("port-forward"); !ok || a.Mode != ModeTunnel {
+	if a, ok := KindOf("container").Action("port-forward"); !ok || a.Mode != ModeTunnel {
 		t.Fatalf("port-forward: %+v", a)
 	}
 	if f, ok := KindOf("secret").Field("data"); !ok || !f.WriteOnly || f.Type != "map" {
 		t.Fatalf("secret data: %+v", f)
 	}
-	if f, ok := KindOf("route").Field("to"); !ok || !f.Required {
-		t.Fatalf("route to: %+v", f)
+	if f, ok := KindOf("domain").Field("to"); !ok || !f.Whole || f.Required {
+		t.Fatalf("domain to: %+v", f)
 	}
 	if len(KindOf("network").FieldNames()) != 0 {
 		t.Fatal("network has no fields")
@@ -363,7 +363,7 @@ func TestKindsCatalog(t *testing.T) {
 	if _, ok := KindOf("build").NewSpec().(*BuildSpec); !ok {
 		t.Fatal("build spec type")
 	}
-	if len(fieldOrder("nope")) != 0 || fieldOrder("volume")["sizeMb"] != 0 || fieldOrder("route")["to"] != 2 {
+	if len(fieldOrder("nope")) != 0 || fieldOrder("volume")["sizeMb"] != 0 || fieldOrder("domain")["to"] != 0 {
 		t.Fatal("field order")
 	}
 }
@@ -491,13 +491,12 @@ func TestPortJSON(t *testing.T) {
 
 func TestDecodeSpecAndEncodeSpec(t *testing.T) {
 	// A nested type error names the nested field.
-	var rs RouteSpec
-	err := DecodeSpec(Object{Kind: "route", Spec: map[string]any{"to": map[string]any{"port": "x"}}}, &rs)
-	if ve := fieldOf(t, err, "to.port"); !strings.Contains(ve.Message, "whole number") {
-		t.Fatalf("message: %v", ve)
-	}
-	for field, v := range map[string]any{"stripPath": "yes", "host": 1, "to": "svc"} {
-		err := DecodeSpec(Object{Kind: "route", Spec: map[string]any{field: v}}, &rs)
+	var ns ServiceSpec
+	err := DecodeSpec(Object{Kind: "service", Spec: map[string]any{"match": map[string]any{"app": 1}}}, &ns)
+	fieldOf(t, err, "match.app")
+	var ds DomainSpec
+	for field, v := range map[string]any{"allow": "yes", "tls": 1, "to": 7} {
+		err := DecodeSpec(Object{Kind: "domain", Spec: map[string]any{field: v}}, &ds)
 		fieldOf(t, err, field)
 	}
 	var js JobSpec
@@ -521,18 +520,18 @@ func TestDecodeSpecAndEncodeSpec(t *testing.T) {
 	}
 	// A full spec survives EncodeSpec -> Object -> DecodeSpec.
 	replicas, rollback := 2, false
-	in := DeploymentSpec{
+	in := ContainerSpec{
 		Container: Container{Image: "a:1", Env: map[string]EnvVar{"A": {Value: "1"}, "S": {Secret: "s", Key: "k"}},
 			Volumes: []Mount{{Volume: "v", Path: "/v", ReadOnly: true}}, CPUs: 1.5, MemoryMB: 256},
-		Serving:  Serving{Ports: []Port{{Port: 80}, {Port: 81, Name: "m"}}, Health: &Health{Readiness: &Probe{Path: "/up", Port: 80}}},
-		Replicas: &replicas, AutoRollback: &rollback, Strategy: "rolling",
+		Port: Ports{{Port: 80}, {Port: 81, Name: "m"}}, Health: &Health{Readiness: &Probe{Path: "/up", Port: 80}},
+		Copies: &replicas, AutoRollback: &rollback, Strategy: "rolling",
 	}
 	m := EncodeSpec(in)
 	if m["memoryMb"] != json.Number("256") || !reflect.DeepEqual(m["volumes"], []any{"v:/v:ro"}) {
 		t.Fatalf("encoded: %#v", m)
 	}
-	var out DeploymentSpec
-	if err := DecodeSpec(Object{Kind: "deployment", Spec: m}, &out); err != nil {
+	var out ContainerSpec
+	if err := DecodeSpec(Object{Kind: "container", Spec: m}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(in, out) {
@@ -616,8 +615,8 @@ func TestDiffMore(t *testing.T) {
 }
 
 func TestFieldValueMore(t *testing.T) {
-	route := KindOf("route")
-	tls, _ := route.Field("tls")
+	kind := KindOf("domain")
+	tls, _ := kind.Field("tls")
 	// Enum: the error names the field and the choices.
 	_, err := FieldValue(tls, []string{"maybe"})
 	if ve := fieldOf(t, err, "tls"); ve.Message != "use one of auto, manual, off" {
@@ -694,7 +693,7 @@ func TestSetPathMore(t *testing.T) {
 		"health.liveness.periodSec=10", // JSON number
 		"stopped=true",                 // JSON bool
 		"to={\"service\":\"api\"}",     // JSON object
-		"replicas=null",                // JSON null: removes it in a merge
+		"copies=null",                  // JSON null: removes it in a merge
 		"host=",                        // empty text
 		" image =nginx:1",              // path trimmed
 		"label=a=b",                    // only the first = splits
@@ -708,12 +707,12 @@ func TestSetPathMore(t *testing.T) {
 			"liveness":  map[string]any{"port": 1.0, "periodSec": 10.0},
 			"readiness": map[string]any{"path": "/up"},
 		},
-		"stopped": true, "to": map[string]any{"service": "api"}, "replicas": nil, "host": "", "image": "nginx:1", "label": "a=b",
+		"stopped": true, "to": map[string]any{"service": "api"}, "copies": nil, "host": "", "image": "nginx:1", "label": "a=b",
 	}
 	if !reflect.DeepEqual(spec, want) {
 		t.Fatalf("set:\n%#v\nwant:\n%#v", spec, want)
 	}
-	if got := Merge(map[string]any{"replicas": 3}, spec); got["replicas"] != nil {
+	if got := Merge(map[string]any{"copies": 3}, spec); got["copies"] != nil {
 		t.Fatal("null set removes in merge")
 	}
 	err := SetPath(spec, "  =1")

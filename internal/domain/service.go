@@ -16,9 +16,7 @@ import (
 // restarted when they fail, replaced one by one when the spec changes, and
 // reachable on stable ports that capivaraflow balances across the replicas.
 type Service struct {
-	ID string `json:"id"`
-	// Kind is KindPod for a single pod; empty is a deployment.
-	Kind        string `json:"kind,omitempty"`
+	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceId"`
 	ProjectID   string `json:"projectId"`
 	WorkflowID  string `json:"workflowId,omitempty"` // the workflow that last applied it
@@ -31,7 +29,7 @@ type Service struct {
 	Env      map[string]string `json:"env,omitempty"`
 	Ports    []ServicePort     `json:"ports,omitempty"`
 	Volumes  []ServiceVolume   `json:"volumes,omitempty"`
-	// Network: "default" is the workspace's network (internet, other pods
+	// Network: "default" is the workspace's network (internet, other copies
 	// by name), another name one of its networks, "none" no network and
 	// "host" the server's (system workspace only).
 	Network  string  `json:"network"`
@@ -60,21 +58,51 @@ type Service struct {
 	Lifecycle
 	// Runtime: entrypoint, user, folder, read-only files, tmpfs, DNS, hosts.
 	Runtime
-	// Helpers are more containers of each pod (helpers.go).
+	// Publish are ports of the server that lead to it, passed on by whoever
+	// receives visitors (its copies do not change with them).
+	Publish []PublishedPort `json:"publish,omitempty"`
+	// Template is the ready structure that filled in its fields, and With
+	// what it was given (database: db). Login says how to open what it runs.
+	Template string            `json:"template,omitempty"`
+	With     map[string]string `json:"with,omitempty"`
+	Login    *Login            `json:"login,omitempty"`
+	// Helpers are more containers of each copy (helpers.go).
 	Helpers []Helper `json:"helpers,omitempty"`
 	// RolloutPolicy: when a rolling update has failed and whether it goes
 	// back (see revision.go).
 	RolloutPolicy
-	// SleepAfterMin: a deployment nobody reached for this many minutes is
+	// SleepAfterMin: a container nobody reached for this many minutes is
 	// scaled to no copies until the next connection (0: never sleeps).
 	SleepAfterMin int `json:"sleepAfterMin,omitempty"`
 	// Revision is the number of the current revision (set by the store).
 	Revision int `json:"revision,omitempty"`
 }
 
+// Login says how to open what a container runs (a database), so that a
+// step of a workflow or another container uses it by its name.
+type Login struct {
+	// Type is the connection it stands for: postgres, mysql, redis, mongodb.
+	Type     string `json:"type"`
+	User     string `json:"user,omitempty"`
+	Database string `json:"database,omitempty"`
+	// Secret and Key say where the password is.
+	Secret string `json:"secret,omitempty"`
+	Key    string `json:"key,omitempty"`
+}
+
+// ContainerConnection is how a step names a container in place of a
+// connection: container/db, opened as the container's login says.
+const ContainerConnection = "container/"
+
+// PublishedPort is a port of the server that leads to one of a container's.
+type PublishedPort struct {
+	Server int `json:"server"`
+	Port   int `json:"port"`
+}
+
 // ServicePort publishes a container port on a stable server port.
 type ServicePort struct {
-	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through routes)
+	Port   int    `json:"port,omitempty"`   // on the server (0: none, reached through domains)
 	Target int    `json:"target"`           // in the containers
 	Public bool   `json:"public,omitempty"` // listen on all interfaces, not only 127.0.0.1
 	Name   string `json:"name,omitempty"`
@@ -164,32 +192,25 @@ func (s *Service) Normalize() error {
 	if s.Restart != "always" && s.Restart != "on-failure" && s.Restart != "never" {
 		return Invalid("restart", "use always, on-failure or never")
 	}
-	switch s.Kind {
-	case KindPod:
-		if s.Replicas != 1 {
-			return Invalid("replicas", "a pod is one copy; use a deployment for more")
-		}
-		if s.Strategy != "" {
-			return Invalid("strategy", "a pod has no update strategy; use a deployment")
-		}
-	case "":
-		if s.Restart != "always" {
-			return Invalid("restart", "a deployment's pods always restart; use a pod or a job for one that ends")
-		}
-		if s.Strategy != "" && s.Strategy != StrategyRolling && s.Strategy != StrategyRecreate {
-			return Invalid("strategy", "use rolling or recreate")
-		}
-		if s.Strategy == StrategyRolling {
-			s.Strategy = ""
-		}
-	default:
-		return Invalid("kind", "pod or deployment")
+	if s.Strategy != "" && s.Strategy != StrategyRolling && s.Strategy != StrategyRecreate {
+		return Invalid("strategy", "use rolling or recreate")
+	}
+	if s.Strategy == StrategyRolling {
+		s.Strategy = ""
+	}
+	// One that ends and stays ended has nothing to keep several copies of,
+	// nor anything to wake.
+	if s.Restart != "always" && s.Replicas > 1 {
+		return Invalid("restart", "several copies always start again; use one copy, or a job, for a program that ends")
+	}
+	if s.Restart != "always" && s.SleepAfterMin > 0 {
+		return Invalid("sleepAfterMin", "only a container that always starts again sleeps when idle")
 	}
 	if s.Replicas < 0 || s.Replicas > 50 {
-		return Invalid("replicas", "between 0 and 50")
+		return Invalid("copies", "between 0 and 50")
 	}
 	if s.Network == NetworkHost && s.Replicas > 1 && len(s.Ports) > 0 {
-		return Invalid("replicas", "with the server network every replica would listen on the same port; use the private network to run several")
+		return Invalid("copies", "with the server network every copy would listen on the same port; use the private network to run several")
 	}
 	seen, seenTarget := map[int]bool{}, map[int]bool{}
 	for _, p := range s.Ports {
@@ -237,9 +258,6 @@ func (s *Service) Normalize() error {
 	}
 	if s.SleepAfterMin < 0 || s.SleepAfterMin > 10080 {
 		return Invalid("sleepAfterMin", "between 0 (never sleeps) and 10080 minutes (a week)")
-	}
-	if s.SleepAfterMin > 0 && s.Kind == KindPod {
-		return Invalid("sleepAfterMin", "only a deployment sleeps when idle")
 	}
 	for _, v := range s.Volumes {
 		if v.Source == "" || !strings.HasPrefix(v.Target, "/") {
@@ -310,10 +328,15 @@ func desiredView(s Service) any {
 		Stopped  bool
 		Health   *ServiceHealth
 		Rollout  RolloutPolicy
-		Registry string `json:",omitempty"`
+		Registry string          `json:",omitempty"`
+		Publish  []PublishedPort `json:",omitempty"`
 		Limits   string
 		Sleep    int `json:",omitempty"`
-	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.LimitsKey(), s.SleepAfterMin}
+		// What is said about it, which no copy runs.
+		Login    *Login            `json:",omitempty"`
+		Template string            `json:",omitempty"`
+		With     map[string]string `json:",omitempty"`
+	}{s.SpecHash(), s.Ports, s.Replicas, s.Restart, s.Stopped, s.Health, s.RolloutPolicy, s.Registry, s.Publish, s.LimitsKey(), s.SleepAfterMin, s.Login, s.Template, s.With}
 }
 
 // hostAccess refuses, outside the system workspace, what reaches the server
@@ -336,16 +359,13 @@ func hostAccess(workspaceID, network string, vols []ServiceVolume) error {
 	return nil
 }
 
-// Kinds of workload kept in the services table.
-const KindPod = "pod"
-
-// Update strategies of a deployment.
+// Update strategies of a container.
 const (
 	StrategyRolling  = "rolling"
 	StrategyRecreate = "recreate"
 )
 
-// Network settings of a pod, deployment or job.
+// Network settings of a copy, container or job.
 const (
 	NetworkDefault = "default"
 	NetworkNone    = "none"

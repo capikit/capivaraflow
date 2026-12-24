@@ -8,16 +8,18 @@ import (
 	"time"
 )
 
-// Route sends web requests for a host and path to an application (a
-// service's container port) or to a public app, served by capivaraflow's own
-// HTTP server. A Kubernetes Ingress rule, simplified.
+// Route is one thing whoever receives visitors answers: requests for a host
+// and path passed to a service, an app or the panel, or a port of the server
+// passed whole to a service. Nobody writes one: they are read from the
+// domains (one for each path) and from the containers that publish a port.
 type Route struct {
 	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceId"`
 	ProjectID   string `json:"projectId"`
-	Name        string `json:"name"`
-	// Host is the domain the request asks for (shop.example.com); empty
-	// matches any host, and then Path must not overlap capivaraflow's own pages.
+	// Name says it to people: shop.example.com, shop.example.com/api, or
+	// container/db for a published port.
+	Name string `json:"name"`
+	// Host is the domain the request asks for (shop.example.com).
 	Host string `json:"host,omitempty"`
 	// Path is a prefix: /shop matches /shop and /shop/cart. Default "/".
 	Path string `json:"path"`
@@ -106,8 +108,8 @@ func (r Route) TLSMode() string {
 	return r.TLS
 }
 
-// CertStatus is the state of a route's HTTPS certificate, computed by the
-// server (never stored with the route).
+// CertStatus is the state of a domain's HTTPS certificate, computed by the
+// server (never stored with it).
 type CertStatus struct {
 	// State: off (plain HTTP), manual (capivaraflow's own certificate), disabled
 	// (auto, but automatic HTTPS is not configured), pending (not issued yet),
@@ -121,54 +123,42 @@ type CertStatus struct {
 	NextTry *time.Time `json:"nextTry,omitempty"`
 }
 
-// RouteView is a route with its certificate status, as the API lists it.
-type RouteView struct {
-	Route
-	TLSStatus *CertStatus `json:"tlsStatus,omitempty"`
-	// Workspace is the workspace's name, in lists across workspaces.
-	Workspace string `json:"workspace,omitempty"`
-}
-
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Normalize fills defaults and validates.
 func (r *Route) Normalize() error {
-	r.Name = strings.ToLower(strings.TrimSpace(r.Name))
-	if !serviceNameRe.MatchString(r.Name) {
-		return Invalid("name", "use lowercase letters, digits and dashes (like shop or api-v2)")
-	}
 	r.Protocol = strings.ToLower(strings.TrimSpace(r.Protocol))
 	switch r.Protocol {
 	case "", ProtocolHTTP:
 		r.Protocol = ""
 		if r.ListenPort != 0 {
-			return Invalid("listenPort", "a port of the server is for tcp routes (protocol: tcp); an http route answers a domain")
+			return Invalid("publish", "a port of the server is published by a container; a domain has none")
 		}
 	case ProtocolTCP:
 		return r.normalizeTCP()
 	default:
-		return Invalid("protocol", "use http (a domain and a path, the default) or tcp (a port of the server)")
+		return Invalid("protocol", "use http or tcp")
 	}
 	r.Host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(r.Host)), ".")
 	// Every route has a domain of its own. A path on capivaraflow's own address
 	// would share the panel's origin: the application's pages could act as
 	// the signed-in person who opens them.
 	if r.Host == "" {
-		return Invalid("host", "a route needs a domain, like shop.example.com")
+		return Invalid("name", "a domain needs a name, like shop.example.com")
 	}
 	name := strings.TrimPrefix(r.Host, "*.")
 	if !hostRe.MatchString(name) || strings.Contains(name, "*") {
-		return Invalid("host", "use a domain name like shop.example.com or *.example.com, without http:// or a port")
+		return Invalid("name", "use a domain name like shop.example.com or *.example.com, without http:// or a port")
 	}
 	if r.Wildcard() && !strings.Contains(name, ".") {
-		return Invalid("host", "a wildcard covers names under a domain of yours, like *.example.com; name each local address (shop.localhost)")
+		return Invalid("name", "a wildcard covers names under a domain of yours, like *.example.com; name each local address (shop.localhost)")
 	}
 	r.Path = strings.TrimSpace(r.Path)
 	if r.Path == "" {
 		r.Path = "/"
 	}
 	if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, "?#* ") {
-		return Invalid("path", "the path starts with / and has no spaces, ? or #")
+		return Invalid("to", "a path starts with / and has no spaces, ? or #")
 	}
 	if len(r.Path) > 1 {
 		r.Path = strings.TrimSuffix(r.Path, "/")
@@ -191,22 +181,22 @@ func (r *Route) Normalize() error {
 	switch {
 	case r.Panel:
 		if r.Path != "/" {
-			return Invalid("path", "the panel's route takes all of its domain (path /)")
+			return Invalid("to", "the panel takes all of its domain, not a path of it")
 		}
 		if r.Service != "" || r.App != "" || len(r.Split) > 0 {
-			return Invalid("panel", "a route goes to the panel, to an application or to an app: choose one")
+			return Invalid("to", "a path leads to the panel, a container or an app: choose one")
 		}
 		r.Port, r.StripPath = 0, false
 	case len(r.Split) > 0 && (r.Service != "" || r.App != ""):
-		return Invalid("split", "a route either splits its traffic between services or goes to one service or app")
+		return Invalid("to", "a path shares its traffic between containers or leads to one thing")
 	case len(r.Split) > 0:
 		r.Port, r.App = 0, ""
 	case r.Service != "" && r.App != "":
-		return Invalid("service", "a route goes to an application or to an app, not both")
+		return Invalid("to", "a path leads to a container or to an app, not both")
 	case r.Service == "" && r.App == "":
-		return Invalid("service", "choose the application or the app this route goes to")
-	case r.Service != "" && (r.Port < 1 || r.Port > 65535):
-		return Invalid("port", "the port the application listens on inside its containers, from 1 to 65535")
+		return Invalid("to", "say what it leads to")
+	case r.Port < 0 || r.Port > 65535: // 0: the service's first
+		return Invalid("to", "a port goes from 1 to 65535")
 	case r.App != "":
 		r.Port, r.StripPath = 0, false
 	}
@@ -220,33 +210,33 @@ func (r *Route) normalizeSplit() error {
 		return nil
 	}
 	if len(r.Split) == 1 {
-		return Invalid("split", "a split needs two services or more; send a route to one service with service and port")
+		return Invalid("to", "to share the traffic name two containers or more; for one, write only its name")
 	}
 	if len(r.Split) > 10 {
-		return Invalid("split", "a route splits its traffic between 10 services at most")
+		return Invalid("to", "a path shares its traffic between 10 containers at most")
 	}
 	seen, total := map[string]bool{}, 0
 	for i := range r.Split {
 		b := &r.Split[i]
 		b.Service = strings.TrimSpace(b.Service)
 		if b.Service == "" {
-			return Invalid("split", "each part of a split names its service")
+			return Invalid("to", "each part of the traffic names its container")
 		}
 		key := fmt.Sprintf("%s:%d", b.Service, b.Port)
 		if seen[key] {
-			return Invalid("split", "the split names "+b.Service+" twice")
+			return Invalid("to", b.Service+" is there twice")
 		}
 		seen[key] = true
 		if b.Port < 0 || b.Port > 65535 {
-			return Invalid("split", "a port goes from 1 to 65535")
+			return Invalid("to", "a port goes from 1 to 65535")
 		}
 		if b.Weight < 0 || b.Weight > 1000 {
-			return Invalid("split", "a weight goes from 0 (no traffic) to 1000")
+			return Invalid("to", "a part of the traffic goes from 0 (none) to 1000")
 		}
 		total += b.Weight
 	}
 	if total == 0 {
-		return Invalid("split", "at least one service of the split needs a weight above 0")
+		return Invalid("to", "at least one container needs a part above 0")
 	}
 	return nil
 }
@@ -262,35 +252,33 @@ const (
 	ProtocolTCP  = "tcp"
 )
 
+// Door is what a visitor came in through: the domain, or the container that
+// publishes the port. The log and the firewalls know a route by it.
+func (r Route) Door() string {
+	if r.TCP() {
+		return r.Name
+	}
+	return r.Host
+}
+
+// ValidServiceName reports whether name may name a container or a service.
+func ValidServiceName(name string) bool { return serviceNameRe.MatchString(name) }
+
 // TCP says the route passes a server port to a service (no HTTP).
 func (r Route) TCP() bool { return r.Protocol == ProtocolTCP }
 
-// normalizeTCP checks a tcp route: a port of the server and one service's
-// port, nothing about domains.
+// normalizeTCP checks a published port: one of the server and one of a
+// container, nothing about domains.
 func (r *Route) normalizeTCP() error {
-	r.Host, r.Path = strings.TrimSpace(r.Host), strings.TrimSpace(r.Path)
-	if r.Host != "" || (r.Path != "" && r.Path != "/") {
-		return Invalid("host", "a tcp route has a port of the server, not a domain or a path")
-	}
-	r.Host, r.Path = "", ""
-	if r.ListenPort < 1 || r.ListenPort > 65535 {
-		return Invalid("listenPort", "the port of the server people connect to, from 1 to 65535")
-	}
-	r.Service = strings.TrimSpace(r.Service)
+	r.Host, r.Path, r.TLS = "", "", ""
 	switch {
-	case r.Panel || r.App != "" || len(r.Split) > 0:
-		return Invalid("service", "a tcp route goes to one service")
-	case r.Service == "":
-		return Invalid("service", "choose the service this route goes to")
-	case r.Port < 1 || r.Port > 65535:
-		return Invalid("port", "the service's port, from 1 to 65535")
-	case r.StripPath:
-		return Invalid("stripPath", "a tcp route has no path")
+	case r.ListenPort < 1 || r.ListenPort > 65535 || r.Port < 1 || r.Port > 65535:
+		return Invalid("publish", "a port goes from 1 to 65535")
+	case r.Service == "" || r.Panel || r.App != "" || len(r.Split) > 0 || r.StripPath:
+		return Invalid("publish", "a published port leads to one container")
 	}
-	r.TLS = ""
 	return nil
 }
 
-// TCPPath is what a tcp route keeps in place of a path, so no two routes
-// take the same port of the server.
+// TCPPath is what the log of a published port has in place of a path.
 func TCPPath(port int) string { return "tcp:" + strconv.Itoa(port) }

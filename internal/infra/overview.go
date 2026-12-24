@@ -49,8 +49,8 @@ type Problem struct {
 type Summary struct {
 	Kinds      map[string]Tally `json:"kinds"`
 	Containers Tally            `json:"containers"`
-	// Failed lists what does not work, a deployment's pods left out (their
-	// deployment is listed).
+	// Failed lists what does not work, a container's copies left out (their
+	// container is listed).
 	Failed []Problem `json:"failed"`
 	// Unavailable names the kinds this server cannot list (no container
 	// engine, no router...).
@@ -103,7 +103,7 @@ func (m *Manager) Summary(ctx context.Context, ws string) (Summary, error) {
 	return out, nil
 }
 
-// Containers lists every container of the workspace: pods, job runs and
+// Containers lists every container of the workspace: copies, job runs and
 // the containers workflow steps start.
 func (m *Manager) Containers(ctx context.Context, ws string) ([]container.Info, error) {
 	if m.Engine == nil {

@@ -198,24 +198,24 @@ func TestOnlyTheSignedListIsOfficial(t *testing.T) {
 func TestLedger(t *testing.T) {
 	files := fstest.MapFS{"bird/module.yaml": say("bird", "1.0.0"), "versions.json": {Data: []byte("{}")}, "bird/testdata/x.json": {Data: []byte("{}")}}
 	var l Ledger
-	if _, _, err := Pack(files, l); err == nil {
+	if _, _, err := Pack(files, nil, l); err == nil {
 		t.Error("packed what is not in the ledger")
 	}
-	if got, err := l.Note(files); err != nil || len(got) != 1 || l.Serial != 1 {
+	if got, err := l.Note(files, nil); err != nil || len(got) != 1 || l.Serial != 1 {
 		t.Fatalf("%v %v", got, err)
 	}
-	if got, err := l.Note(files); err != nil || len(got) != 0 || l.Serial != 1 {
+	if got, err := l.Note(files, nil); err != nil || len(got) != 0 || l.Serial != 1 {
 		t.Fatalf("nothing changed: %v %v", got, err)
 	}
 	files["bird/more.js"] = &fstest.MapFile{Data: []byte("// new")}
-	if _, err := l.Note(files); err == nil || !strings.Contains(err.Error(), "new version") {
+	if _, err := l.Note(files, nil); err == nil || !strings.Contains(err.Error(), "new version") {
 		t.Fatalf("a published version changed: %v", err)
 	}
 	files["bird/module.yaml"] = say("bird", "1.0.1")
-	if _, err := l.Note(files); err != nil || l.Serial != 2 || len(l.Modules["bird"]) != 2 || l.Modules["bird"][0].Version != "1.0.1" {
+	if _, err := l.Note(files, nil); err != nil || l.Serial != 2 || len(l.Modules["bird"]) != 2 || l.Modules["bird"][0].Version != "1.0.1" {
 		t.Fatalf("%+v %v", l, err)
 	}
-	c, packages, err := Pack(files, l)
+	c, packages, err := Pack(files, nil, l)
 	if err != nil || len(packages) != 1 || c.Modules[0].Shown["more.js"] != "" {
 		t.Fatalf("%+v %v", c, err)
 	}
@@ -223,7 +223,7 @@ func TestLedger(t *testing.T) {
 		t.Errorf("the package is not the module: %v", err)
 	}
 	files["cat/module.yaml"] = say("bird", "1.0.0")
-	if _, err := l.Note(files); err == nil {
+	if _, err := l.Note(files, nil); err == nil {
 		t.Error("a folder with another module's name")
 	}
 }

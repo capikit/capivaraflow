@@ -14,7 +14,7 @@ import (
 	"capivaraflow/internal/domain"
 )
 
-// TCP routes: a port of the server whose connections are passed whole to a
+// Published ports: a port of the server whose connections are passed whole to a
 // service's port, for databases and other programs that do not speak HTTP.
 // Every connection is recorded in the access log (method TCP, the bytes
 // both ways, how long it lasted; status 502 when the service could not be
@@ -115,11 +115,11 @@ func (r *Router) syncTCP() {
 		return
 	}
 	if r.tcp == nil {
-		r.tcp = map[string]*tcpListener{}
+		r.tcp = map[int]*tcpListener{}
 	}
-	want := map[string]domain.Route{}
+	want := map[int]domain.Route{}
 	for _, rt := range r.tcpRoutes {
-		want[rt.WorkspaceID+"/"+rt.Name] = rt
+		want[rt.ListenPort] = rt
 	}
 	for id, l := range r.tcp {
 		rt, ok := want[id]
@@ -144,7 +144,7 @@ func (r *Router) syncTCP() {
 			r.tcp[id] = l
 		}
 		if !r.tcpPorts.Allows(rt.ListenPort) {
-			l.err = fmt.Sprintf("port %d is outside the ports tcp routes may take on this server (%s; routes.tcp_ports)", rt.ListenPort, r.tcpPorts)
+			l.err = fmt.Sprintf("port %d is outside the ports containers may publish on this server (%s; routes.tcp_ports)", rt.ListenPort, r.tcpPorts)
 			continue
 		}
 		ln, err := net.Listen("tcp", net.JoinHostPort(r.tcpHost, strconv.Itoa(rt.ListenPort)))
@@ -157,15 +157,15 @@ func (r *Router) syncTCP() {
 	}
 }
 
-// TCPState is how a tcp route's port is doing: open (with how many
+// TCPState is how a published port is doing: open (with how many
 // connections) or why it is not.
-func (r *Router) TCPState(workspaceID, name string) (open bool, conns int64, problem string) {
+func (r *Router) TCPState(port int) (open bool, conns int64, problem string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	l := r.tcp[workspaceID+"/"+name]
+	l := r.tcp[port]
 	if l == nil {
 		if r.tcpCtx == nil {
-			return false, 0, "tcp routes are not served by this process"
+			return false, 0, "published ports are not served by this process"
 		}
 		return false, 0, "not open yet"
 	}
@@ -187,7 +187,7 @@ func temporaryAccept(err error) bool {
 	return false
 }
 
-func (r *Router) acceptTCP(ctx context.Context, id string, rt domain.Route, l *tcpListener, ln net.Listener) {
+func (r *Router) acceptTCP(ctx context.Context, id int, rt domain.Route, l *tcpListener, ln net.Listener) {
 	var wait time.Duration
 	for {
 		c, err := ln.Accept()
@@ -217,7 +217,7 @@ func (r *Router) acceptTCP(ctx context.Context, id string, rt domain.Route, l *t
 			r.mu.Unlock()
 			ln.Close()
 			if r.log != nil {
-				r.log.Warn("tcp route stopped taking connections", "route", id, "port", rt.ListenPort, "err", err)
+				r.log.Warn("published port stopped taking connections", "container", rt.Service, "port", rt.ListenPort, "err", err)
 			}
 			return
 		}
@@ -247,7 +247,7 @@ func (r *Router) passTCP(ctx context.Context, rt domain.Route, c net.Conn, gone 
 	// A tcp connection has no proxy header: who connects is the visitor.
 	blocked := r.refused(rt, c.RemoteAddr().String(), "")
 	if !blocked {
-		// Long enough for a sleeping deployment to wake; one that is not
+		// Long enough for a sleeping container to wake; one that is not
 		// being woken is answered by the orchestrator within seconds.
 		dctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		up, err = dial.DialService(dctx, rt.WorkspaceID, rt.Service, rt.Port)
@@ -293,7 +293,7 @@ func (r *Router) passTCP(ctx context.Context, rt domain.Route, c net.Conn, gone 
 	if h, _, err := net.SplitHostPort(ip); err == nil {
 		ip = h
 	}
-	access.add(domain.RouteAccess{WorkspaceID: rt.WorkspaceID, Route: rt.Name, At: start, Method: "TCP",
+	access.add(domain.RouteAccess{WorkspaceID: rt.WorkspaceID, Route: domain.AccessKey(rt.Door()), At: start, Method: "TCP",
 		Path: domain.TCPPath(rt.ListenPort), Status: status, DurationMs: time.Since(start).Milliseconds(),
 		Bytes: in + out, IP: ip, Service: rt.Service})
 }

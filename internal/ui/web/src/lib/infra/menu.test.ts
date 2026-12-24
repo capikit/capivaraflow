@@ -4,7 +4,7 @@ import { fits, grouped, phase, quickActions, actionIcon } from './menu.js';
 import type { Resource } from './kinds.js';
 
 const res = (state: string, reason?: string, extra: Partial<Resource> = {}): Resource =>
-	({ kind: 'deployment', name: 'web', status: { state, reason }, ...extra }) as Resource;
+	({ kind: 'container', name: 'web', status: { state, reason }, ...extra }) as Resource;
 
 describe('resource menu', () => {
 	test('phase reads paused, stopped, busy and running', () => {
@@ -18,14 +18,14 @@ describe('resource menu', () => {
 
 	test('only the actions that fit the state', () => {
 		const names = (r: Resource) =>
-			['start', 'stop', 'pause', 'resume', 'shell', 'restart', 'logs'].filter((n) => fits('deployment', { name: n }, r));
+			['start', 'stop', 'pause', 'resume', 'shell', 'restart', 'logs'].filter((n) => fits('container', { name: n }, r));
 		expect(names(res('ready'))).toEqual(['stop', 'pause', 'shell', 'restart', 'logs']);
 		expect(names(res('progressing', 'Paused'))).toEqual(['stop', 'resume', 'logs']);
 		expect(names(res('stopped', undefined, { stopped: true }))).toEqual(['start', 'logs']);
-		// a pod that ended by itself runs again with restart, not start
+		// one that ended by itself runs again with restart, not start
 		expect(names(res('stopped', 'Completed'))).toEqual(['restart', 'logs']);
-		// 0 replicas: neither (Edit changes it)
-		expect(names(res('stopped', undefined, { replicas: 0 }))).toEqual(['logs']);
+		// 0 copies: neither (Edit changes it)
+		expect(names(res('stopped', undefined, { copies: 0 }))).toEqual(['logs']);
 		// a failed one can be restarted, not entered
 		expect(names(res('failed'))).toEqual(['stop', 'pause', 'restart', 'logs']);
 		// a job's stop is for a run going on
@@ -33,11 +33,10 @@ describe('resource menu', () => {
 		expect(fits('job', { name: 'stop' }, { ...res('progressing'), kind: 'job' })).toBe(true);
 	});
 
-	test("a deployment's pod is operated through its deployment", () => {
-		const pod = { ...res('ready'), kind: 'pod', meta: { owner: 'deployment/web' } };
-		for (const n of ['start', 'stop', 'restart', 'rollback', 'attach', 'detach']) expect(fits('pod', { name: n }, pod)).toBe(false);
-		expect(fits('pod', { name: 'logs' }, pod)).toBe(true);
-		expect(fits('pod', { name: 'shell' }, pod)).toBe(true);
+	test("a container's own service goes to a workflow with its container", () => {
+		const service = { ...res('ready'), kind: 'service', meta: { owner: 'container/web' } };
+		for (const n of ['attach', 'detach']) expect(fits('service', { name: n }, service)).toBe(false);
+		expect(fits('service', { name: 'request' }, service)).toBe(true);
 	});
 
 	test('attach what nobody owns, detach what a workflow owns', () => {
@@ -55,7 +54,7 @@ describe('resource menu', () => {
 	});
 
 	test('quick actions and icons', () => {
-		expect(quickActions('deployment')).toEqual(['logs', 'shell']);
+		expect(quickActions('container')).toEqual(['logs', 'shell']);
 		expect(quickActions('secret')).toEqual([]);
 		expect(actionIcon('pause')).not.toBe(actionIcon('nothing-known'));
 	});

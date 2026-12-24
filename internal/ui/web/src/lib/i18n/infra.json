@@ -7,21 +7,13 @@
     "um Dockerfile",
     "un Dockerfile"
   ],
-  "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain": [
-    "um domínio deste workspace: as rotas dele podem usá-lo e todo nome abaixo dele, e nenhum outro workspace pode; a primeira rota salva reserva o seu domínio",
-    "un dominio de este workspace: sus rutas pueden usarlo y todo nombre debajo de él, y ningún otro workspace puede; la primera ruta guardada reserva su dominio"
-  ],
-  "a folder that outlives the pods that use it": [
-    "uma pasta que dura mais que os pods que a usam",
-    "una carpeta que dura más que los pods que la usan"
-  ],
   "a folder with what is in it": [
     "uma pasta com o que há dentro",
     "una carpeta con lo que contiene"
   ],
-  "a private network: pods on it reach each other by name and the internet; default always exists": [
-    "uma rede privada: os pods nela se acham pelo nome e chegam à internet; a default sempre existe",
-    "una red privada: los pods en ella se encuentran por nombre y llegan a internet; default siempre existe"
+  "a private network: containers on it reach each other by name and the internet; default always exists": [
+    "uma rede privada: os contêineres nela se acham pelo nome e chegam à internet; a default sempre existe",
+    "una red privada: los contenedores en ella se encuentran por nombre y llegan a internet; default siempre existe"
   ],
   "a recipe (a Dockerfile or capivaraflow's YAML) that makes the image local/NAME:latest": [
     "uma receita (um Dockerfile ou o YAML do capivaraflow) que gera a imagem local/NOME:latest",
@@ -42,10 +34,6 @@
   "also those kept for later": [
     "também as guardadas para depois",
     "también las guardadas para después"
-  ],
-  "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)": [
-    "um endereço de fora (domínio, subdomínio ou caminho) que leva a um service ou app, ou uma porta do servidor repassada a um service (tcp)",
-    "una dirección de afuera (dominio, subdominio o ruta) que lleva a un service o app, o un puerto del servidor pasado a un service (tcp)"
   ],
   "an image kept on the server; creating one pulls it (the name is what to pull: nginx:1.27-alpine)": [
     "uma imagem guardada no servidor; criar uma a baixa (o nome é o que baixar: nginx:1.27-alpine)",
@@ -83,10 +71,6 @@
     "gerar a imagem agora",
     "generar la imagen ahora"
   ],
-  "checks: {readiness, liveness, startup}, each {path, port} or {command}": [
-    "verificações: {readiness, liveness, startup}, cada uma {path, port} ou {command}",
-    "comprobaciones: {readiness, liveness, startup}, cada una {path, port} o {command}"
-  ],
   "Comes with": [
     "Vem com",
     "Viene con"
@@ -103,10 +87,6 @@
     "Cópias",
     "Copias"
   ],
-  "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name": [
-    "cópias de um pod mantidas no ar e trocadas aos poucos a cada mudança; vem com um service de mesmo nome",
-    "copias de un pod mantenidas en marcha y reemplazadas de a poco en cada cambio; viene con un service del mismo nombre"
-  ],
   "CPU limit (0.5 is half a core)": [
     "limite de CPU (0.5 é meio núcleo)",
     "límite de CPU (0.5 es medio núcleo)"
@@ -122,14 +102,6 @@
   "Dockerfile": [
     "Dockerfile",
     "Dockerfile"
-  ],
-  "Domain": [
-    "Domínio",
-    "Dominio"
-  ],
-  "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any": [
-    "domínio ou subdomínio (loja.exemplo.com, *.exemplo.com, api.localhost); vazio: qualquer um",
-    "dominio o subdominio (tienda.ejemplo.com, *.ejemplo.com, api.localhost); vacío: cualquiera"
   ],
   "Entrypoint": [
     "Entrypoint",
@@ -158,10 +130,6 @@
   "Follow": [
     "Acompanhar",
     "Seguir"
-  ],
-  "freeze its pods: every process stops where it is until resume (checks wait meanwhile)": [
-    "congelar os pods: cada processo para onde está até retomar (as verificações esperam)",
-    "congelar sus pods: cada proceso se detiene donde está hasta reanudar (las comprobaciones esperan)"
   ],
   "GET (default), POST...": [
     "GET (padrão), POST...",
@@ -211,10 +179,6 @@
     "Quantos",
     "Cuántos"
   ],
-  "how many copies (default 1)": [
-    "quantas cópias (padrão 1)",
-    "cuántas copias (predeterminado 1)"
-  ],
   "how many more times a failed run is tried": [
     "quantas vezes mais uma execução que falhou é tentada",
     "cuántas veces más se intenta una ejecución fallida"
@@ -239,10 +203,6 @@
     "quantas execuções guardar (50)",
     "cuántas ejecuciones guardar (50)"
   ],
-  "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)": [
-    "http (um domínio e um caminho, o padrão) ou tcp (uma porta do servidor, para bancos de dados e outros programas)",
-    "http (un dominio y una ruta, por defecto) o tcp (un puerto del servidor, para bases de datos y otros programas)"
-  ],
   "HTTPS": [
     "HTTPS",
     "HTTPS"
@@ -255,17 +215,9 @@
     "Imagem",
     "Imagen"
   ],
-  "in this pod (default: the first ready one)": [
-    "neste pod (padrão: o primeiro pronto)",
-    "en este pod (predeterminado: el primero listo)"
-  ],
   "its own files cannot be written; volumes and tmpfs can": [
     "os próprios arquivos não podem ser alterados; volumes e tmpfs podem",
     "sus propios archivos no se pueden escribir; los volúmenes y tmpfs sí"
-  ],
-  "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods": [
-    "as portas dele: 80, ou {port: 80, targetPort: 8080} para chegar a outra porta dos pods",
-    "sus puertos: 80, o {port: 80, targetPort: 8080} para llegar a otro puerto de los pods"
   ],
   "its runs": [
     "suas execuções",
@@ -274,14 +226,6 @@
   "its versions": [
     "suas versões",
     "sus versiones"
-  ],
-  "keep every copy stopped": [
-    "manter todas as cópias paradas",
-    "mantener todas las copias detenidas"
-  ],
-  "keep it stopped": [
-    "manter parado",
-    "mantenerlo detenido"
   ],
   "keep printing new lines": [
     "continuar mostrando as linhas novas",
@@ -307,10 +251,6 @@
     "Últimas linhas",
     "Últimas líneas"
   ],
-  "let paused pods go on from where they stopped": [
-    "deixar os pods pausados seguirem de onde pararam",
-    "dejar que los pods pausados sigan desde donde se detuvieron"
-  ],
   "list a folder": [
     "listar uma pasta",
     "listar una carpeta"
@@ -335,10 +275,6 @@
     "Método",
     "Método"
   ],
-  "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)": [
-    "mais contêineres no mesmo pod, alcançados por localhost: [{name, image, command, env, volumes, once}]; once: roda até o fim antes do contêiner principal (prepara dados), senão roda ao lado dele (se terminar, o pod termina)",
-    "más contenedores en el mismo pod, alcanzados por localhost: [{name, image, command, env, volumes, once}]; once: corre hasta el final antes del contenedor principal (prepara datos), si no corre a su lado (si termina, el pod termina)"
-  ],
   "More hosts": [
     "Mais hosts",
     "Más hosts"
@@ -351,10 +287,6 @@
     "Servidores de nomes",
     "Servidores de nombres"
   ],
-  "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered": [
-    "servidores de nomes a consultar no lugar dos do workspace (1.1.1.1); os nomes dos outros pods deixam de ser respondidos",
-    "servidores de nombres a consultar en lugar de los del workspace (1.1.1.1); los nombres de otros pods dejan de responderse"
-  ],
   "Network": [
     "Rede",
     "Red"
@@ -363,10 +295,6 @@
     "Novo nome",
     "Nuevo nombre"
   ],
-  "one container kept running (or run until it ends); a deployment's pods are listed here too": [
-    "um contêiner mantido no ar (ou executado até terminar); os pods de um deployment também aparecem aqui",
-    "un contenedor mantenido en marcha (o ejecutado hasta que termine); los pods de un deployment también aparecen aquí"
-  ],
   "only paths that start with this": [
     "só caminhos que começam com isto",
     "solo rutas que empiezan con esto"
@@ -374,10 +302,6 @@
   "only these answers: a class (5xx, 4xx) or a code (404)": [
     "só estas respostas: uma classe (5xx, 4xx) ou um código (404)",
     "solo estas respuestas: una clase (5xx, 4xx) o un código (404)"
-  ],
-  "only this pod": [
-    "só este pod",
-    "solo este pod"
   ],
   "open a terminal in it": [
     "abrir um terminal nele",
@@ -391,17 +315,9 @@
     "Caminho",
     "Ruta"
   ],
-  "path prefix (default /)": [
-    "prefixo do caminho (padrão /)",
-    "prefijo de la ruta (predeterminado /)"
-  ],
   "Paused": [
     "Pausado",
     "Pausado"
-  ],
-  "Pod": [
-    "Pod",
-    "Pod"
   ],
   "Port": [
     "Porta",
@@ -410,14 +326,6 @@
   "Ports": [
     "Portas",
     "Puertos"
-  ],
-  "ports it listens on (8080); its service reaches them by name": [
-    "portas em que escuta (8080); o service dele as alcança pelo nome",
-    "puertos en los que escucha (8080); su service los alcanza por nombre"
-  ],
-  "Protocol": [
-    "Protocolo",
-    "Protocolo"
   ],
   "reach one of its ports from this machine": [
     "alcançar uma das portas dele a partir desta máquina",
@@ -447,29 +355,9 @@
     "remover imagens que nada usa",
     "eliminar imágenes que nada usa"
   ],
-  "Remove the path": [
-    "Remover o caminho",
-    "Quitar la ruta"
-  ],
-  "remove the path before passing the request on": [
-    "remover o caminho antes de repassar a requisição",
-    "quitar la ruta antes de pasar la solicitud"
-  ],
-  "replace its pods with new ones": [
-    "trocar os pods dele por novos",
-    "reemplazar sus pods por nuevos"
-  ],
-  "requests, errors, bytes and time of each route": [
-    "requisições, erros, bytes e tempo de cada rota",
-    "solicitudes, errores, bytes y tiempo de cada ruta"
-  ],
   "Restart": [
     "Reiniciar",
     "Reiniciar"
-  ],
-  "restart it when it ends: always (default), on-failure or never": [
-    "reiniciar quando terminar: always (padrão), on-failure ou never",
-    "reiniciarlo cuando termine: always (predeterminado), on-failure o never"
   ],
   "Retries": [
     "Tentativas",
@@ -515,10 +403,6 @@
     "enviar uma requisição HTTP a ele por dentro e mostrar a resposta",
     "enviarle una solicitud HTTP desde dentro y mostrar la respuesta"
   ],
-  "Server port": [
-    "Porta do servidor",
-    "Puerto del servidor"
-  ],
   "show its output (follow to keep watching)": [
     "mostrar a saída dele (acompanhar para continuar vendo)",
     "mostrar su salida (seguir para continuar viendo)"
@@ -543,9 +427,9 @@
     "iniciar uma execução agora",
     "iniciar una ejecución ahora"
   ],
-  "start it again (sets stopped: false)": [
-    "iniciar de novo (define stopped: false)",
-    "iniciarlo de nuevo (define stopped: false)"
+  "turn it on again, as it was": [
+    "ligar de novo, como estava",
+    "encenderlo de nuevo, como estaba"
   ],
   "stop a run": [
     "parar uma execução",
@@ -555,9 +439,9 @@
     "parar uma execução depois desse tempo (3600)",
     "detener una ejecución después de este tiempo (3600)"
   ],
-  "stop it (sets stopped: true)": [
-    "parar (define stopped: true)",
-    "detenerlo (define stopped: true)"
+  "turn it off: it uses no memory or processor and nobody reaches it; its volumes stay, and start turns it on again": [
+    "desligar: não usa memória nem processador e ninguém chega a ele; os volumes ficam, e Ligar traz de volta",
+    "apagarlo: no usa memoria ni procesador y nadie llega a él; sus volúmenes se quedan, y Encender lo trae de vuelta"
   ],
   "Stop signal": [
     "Sinal de parada",
@@ -575,10 +459,6 @@
     "tomar de volta do fluxo: ele continua rodando, alterado à mão daqui em diante, e o passo sai do rascunho do fluxo",
     "recuperarlo de su flujo: sigue funcionando, cambiado a mano desde ahora, y su paso sale del borrador del flujo"
   ],
-  "tcp: the port of the server people connect to": [
-    "tcp: a porta do servidor à qual as pessoas se conectam",
-    "tcp: el puerto del servidor al que la gente se conecta"
-  ],
   "the command": [
     "o comando",
     "el comando"
@@ -586,10 +466,6 @@
   "the command, replacing the image's": [
     "o comando, no lugar do da imagem",
     "el comando, en lugar del de la imagen"
-  ],
-  "the deployment or pod it comes with (deployment/api); only services that come with one": [
-    "o deployment ou pod com que ele vem (deployment/api); só services que vêm com um",
-    "el deployment o pod con el que viene (deployment/api); solo services que vienen con uno"
   ],
   "the file": [
     "o arquivo",
@@ -614,10 +490,6 @@
   "the image to run (nginx:1.27-alpine, or one built here)": [
     "a imagem a executar (nginx:1.27-alpine, ou uma gerada aqui)",
     "la imagen a ejecutar (nginx:1.27-alpine, o una generada aquí)"
-  ],
-  "the labels of the deployments and pods it reaches (app=web)": [
-    "os rótulos dos deployments e pods que ele alcança (app=web)",
-    "las etiquetas de los deployments y pods que alcanza (app=web)"
   ],
   "the last build's output": [
     "a saída do último build",
@@ -679,10 +551,6 @@
     "o sinal: SIGHUP, HUP ou 1",
     "la señal: SIGHUP, HUP o 1"
   ],
-  "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels": [
-    "o nome fixo pelo qual os pods são alcançados (http://api:8080 dentro do workspace); todo deployment e pod com portas tem um, e um seu alcança todo deployment e pod com certos rótulos",
-    "el nombre fijo por el que se llega a los pods (http://api:8080 dentro del workspace); todo deployment y pod con puertos tiene uno, y uno propio alcanza todo deployment y pod con ciertas etiquetas"
-  ],
   "the user it runs as (1000, 1000:1000 or a name of the image)": [
     "o usuário com que roda (1000, 1000:1000 ou um nome da imagem)",
     "el usuario con que se ejecuta (1000, 1000:1000 o un nombre de la imagen)"
@@ -715,13 +583,13 @@
     "Usuário",
     "Usuario"
   ],
-  "values and files that are not secret, shared by pods as variables or files": [
-    "valores e arquivos que não são secretos, usados pelos pods como variáveis ou arquivos",
-    "valores y archivos que no son secretos, usados por los pods como variables o archivos"
+  "values and files that are not secret, shared by containers as variables or files": [
+    "valores e arquivos que não são secretos, usados pelos contêineres como variáveis ou arquivos",
+    "valores y archivos que no son secretos, usados por los contenedores como variables o archivos"
   ],
-  "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value": [
-    "valores guardados criptografados (senhas, chaves), entregues aos pods como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
-    "valores guardados cifrados (contraseñas, claves), entregados a los pods como variables o archivos; se muestran por clave, nunca por valor"
+  "values kept encrypted (passwords, keys), given to containers as variables or files; shown by key, never by value": [
+    "valores guardados criptografados (senhas, chaves), entregues aos contêineres como variáveis ou arquivos; mostrados pela chave, nunca pelo valor",
+    "valores guardados cifrados (contraseñas, claves), entregados a los contenedores como variables o archivos; se muestran por clave, nunca por valor"
   ],
   "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})": [
     "variáveis: NOME=valor, ou uma chave de um secret ou config ({secret: db, key: password})",
@@ -735,10 +603,6 @@
     "Volumes",
     "Volúmenes"
   ],
-  "volumes to mount: name:/path or name:/path:ro": [
-    "volumes a montar: nome:/caminho ou nome:/caminho:ro",
-    "volúmenes a montar: nombre:/ruta o nombre:/ruta:ro"
-  ],
   "what happened to it lately": [
     "o que aconteceu com ele recentemente",
     "lo que le pasó últimamente"
@@ -750,10 +614,6 @@
   "When a run is still going": [
     "Se uma execução ainda está rodando",
     "Si una ejecución sigue en curso"
-  ],
-  "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services": [
-    "para onde vai: {service, port}, {app}, {panel: true} para as páginas do próprio capivaraflow, ou {split: [{service, port, weight}, …]} para dividir o tráfego entre services",
-    "a dónde va: {service, port}, {app}, {panel: true} para las páginas del propio capivaraflow, o {split: [{service, port, weight}, …]} para repartir el tráfico entre services"
   ],
   "With what is inside": [
     "Com o que há dentro",
@@ -802,10 +662,6 @@
   "Sleep when idle (min)": [
     "Dormir sem uso (min)",
     "Dormir sin uso (min)"
-  ],
-  "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other": [
-    "minutos sem conexão depois dos quais ela dorme (nenhuma cópia) até a próxima acordá-la; 0: nunca. Conta o que chega por rotas, etapas e portas encaminhadas, não contêineres conversando entre si",
-    "minutos sin conexión tras los cuales duerme (ninguna copia) hasta que la siguiente la despierte; 0: nunca. Cuenta lo que llega por rutas, pasos y puertos reenviados, no los contenedores que hablan entre sí"
   ],
   "read its host names and published lists again now": [
     "ler de novo agora os nomes e as listas publicadas",
@@ -871,14 +727,6 @@
     "enforce (recusar) ou observe (não recusar nada e registrar o que seria recusado, para testar uma regra antes)",
     "enforce (rechazar) u observe (no rechazar nada y registrar lo que se rechazaría, para probar una regla antes)"
   ],
-  "Routes": [
-    "Rotas",
-    "Rutas"
-  ],
-  "the routes it covers, by name; empty: every route of the workspace": [
-    "as rotas que ele cobre, pelo nome; vazio: todas as rotas do workspace",
-    "las rutas que cubre, por nombre; vacío: todas las rutas del espacio de trabajo"
-  ],
   "Must come through": [
     "Precisa vir por",
     "Debe venir por"
@@ -887,8 +735,196 @@
     "a conexão em si precisa vir destes (um proxy na frente do servidor); endereços, faixas ou nomes de listas de endereços; vazio: de qualquer lugar",
     "la conexión en sí debe venir de estos (un proxy delante del servidor); direcciones, rangos o nombres de listas de direcciones; vacío: de cualquier lugar"
   ],
-  "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
-    "quem pode chegar às rotas do workspace: pelo endereço do visitante e por onde a conexão vem. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
-    "quién puede llegar a las rutas del espacio de trabajo: por la dirección del visitante y por dónde viene la conexión. Nunca cubre las páginas del propio capivaraflow ni el puerto de gestión"
+  "Copy": [
+    "Cópia",
+    "Copia"
+  ],
+  "a folder that outlives the containers that use it": [
+    "uma pasta que continua existindo depois dos contêineres que a usam",
+    "una carpeta que sigue existiendo después de los contenedores que la usan"
+  ],
+  "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it": [
+    "um programa mantido rodando, em uma ou mais cópias trocadas aos poucos a cada mudança; os outros chegam a ele por NOME:PORTA, e um domínio leva as pessoas até ele",
+    "un programa que se mantiene en marcha, en una o más copias reemplazadas de a poco en cada cambio; los demás llegan a él por NOMBRE:PUERTO, y un dominio lleva a las personas hasta él"
+  ],
+  "folders kept when it is replaced: name:/path, name:/path:ro, or only /path (or {path, sizeMb}) for a volume of its own": [
+    "pastas mantidas quando ele é trocado: nome:/caminho, nome:/caminho:ro, ou só /caminho (ou {path, sizeMb}) para um volume só dele",
+    "carpetas que se mantienen al reemplazarlo: nombre:/ruta, nombre:/ruta:ro, o solo /ruta (o {path, sizeMb}) para un volumen propio"
+  ],
+  "freeze its copies: every process stops where it is until resume (checks wait meanwhile)": [
+    "congela as cópias: cada processo para onde está até retomar (as verificações esperam)",
+    "congela las copias: cada proceso se detiene donde está hasta reanudar (las comprobaciones esperan)"
+  ],
+  "how many run at once (1)": [
+    "quantas rodam ao mesmo tempo (1)",
+    "cuántas corren a la vez (1)"
+  ],
+  "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}": [
+    "como saber que funciona: um caminho (/health), ou verificações {readiness, liveness, startup}, cada uma {path, port} ou {command}",
+    "cómo saber que funciona: una ruta (/health), o comprobaciones {readiness, liveness, startup}, cada una {path, port} o {command}"
+  ],
+  "in this copy (default: the first ready one)": [
+    "nesta cópia (padrão: a primeira pronta)",
+    "en esta copia (por defecto: la primera lista)"
+  ],
+  "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the containers": [
+    "as portas dele: 80, ou {port: 80, targetPort: 8080} para alcançar outra porta dos contêineres",
+    "sus puertos: 80, o {port: 80, targetPort: 8080} para alcanzar otro puerto de los contenedores"
+  ],
+  "keep it turned off: no memory or processor, its volumes stay": [
+    "mantê-lo desligado: sem usar memória nem processador, os volumes ficam",
+    "mantenerlo apagado: sin usar memoria ni procesador, los volúmenes quedan"
+  ],
+  "let paused copies go on from where they stopped": [
+    "deixa as cópias pausadas continuarem de onde pararam",
+    "deja que las copias pausadas sigan desde donde se detuvieron"
+  ],
+  "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other": [
+    "minutos sem conexão até ele dormir (nenhuma cópia), e a próxima o acorda; 0: nunca. Conta o que vem de fora, dos passos e das portas encaminhadas, não contêineres falando entre si",
+    "minutos sin conexión hasta que duerme (sin copias), y la próxima lo despierta; 0: nunca. Cuenta lo que llega de fuera, de los pasos y de los puertos reenviados, no contenedores hablando entre sí"
+  ],
+  "more containers beside it, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the copy)": [
+    "mais contêineres ao lado dele, alcançados em localhost: [{name, image, command, env, volumes, once}]; once: roda até o fim antes do principal (prepara dados), senão roda ao lado (se ele termina, a cópia termina)",
+    "más contenedores a su lado, accesibles en localhost: [{name, image, command, env, volumes, once}]; once: corre hasta el final antes del principal (prepara datos), si no corre a su lado (si termina, la copia termina)"
+  ],
+  "name servers to ask instead of the workspace's (1.1.1.1); names of other containers are then not answered": [
+    "servidores de nomes a consultar no lugar dos do workspace (1.1.1.1); os nomes dos outros contêineres deixam de responder",
+    "servidores de nombres a consultar en lugar de los del workspace (1.1.1.1); los nombres de otros contenedores dejan de responder"
+  ],
+  "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)": [
+    "um nome para vários contêineres: alcança todo contêiner com certos rótulos; um contêiner com porta já tem o seu (http://api:8080 dentro do workspace)",
+    "un nombre para varios contenedores: alcanza todo contenedor con ciertas etiquetas; un contenedor con puerto ya tiene el suyo (http://api:8080 dentro del workspace)"
+  ],
+  "only this copy": [
+    "só esta cópia",
+    "solo esta copia"
+  ],
+  "replace its copies with new ones": [
+    "troca as cópias por novas",
+    "reemplaza las copias por nuevas"
+  ],
+  "start it again when it ends: always (default), on-failure or never": [
+    "iniciar de novo quando terminar: always (padrão), on-failure ou never",
+    "iniciarlo de nuevo cuando termina: always (por defecto), on-failure o never"
+  ],
+  "the container it comes with (container/api); only services that come with one": [
+    "o contêiner com que ele vem (container/api); só nos services que vêm com um",
+    "el contenedor con el que viene (container/api); solo en los services que vienen con uno"
+  ],
+  "the labels of the containers it reaches (app=web)": [
+    "os rótulos dos contêineres que ele alcança (app=web)",
+    "las etiquetas de los contenedores que alcanza (app=web)"
+  ],
+  "the port the program listens on (8080), or a list; others reach it at NAME:PORT": [
+    "a porta em que o programa escuta (8080), ou uma lista; os outros chegam a ele por NOME:PORTA",
+    "el puerto en el que escucha el programa (8080), o una lista; los demás llegan a él por NOMBRE:PUERTO"
+  ],
+  "who came in through its published ports, newest first": [
+    "quem entrou pelas portas publicadas, do mais novo ao mais antigo",
+    "quién entró por los puertos publicados, del más nuevo al más antiguo"
+  ],
+  "Published port": [
+    "Porta publicada",
+    "Puerto publicado"
+  ],
+  "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none": [
+    "uma porta do servidor que leva até ele, para programas de fora que não são um navegador: 5432, ou 15432:5432 (servidor:contêiner); vazio: nenhuma",
+    "un puerto del servidor que lleva hasta él, para programas de fuera que no son un navegador: 5432, o 15432:5432 (servidor:contenedor); vacío: ninguno"
+  ],
+  "requests, errors, bytes and time of each domain": [
+    "requisições, erros, bytes e tempo de cada domínio",
+    "solicitudes, errores, bytes y tiempo de cada dominio"
+  ],
+  "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later": [
+    "o contêiner ou app para onde ele leva, pelo nome (site), ou um para cada caminho ({/: site, /api: api}); vazio: guardado para depois",
+    "el contenedor o app al que lleva, por nombre (site), o uno para cada ruta ({/: site, /api: api}); vacío: guardado para después"
+  ],
+  "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it": [
+    "um endereço na internet: para onde leva e quem pode entrar; o workspace que usa um domínio é dono de todos os nomes abaixo dele",
+    "una dirección en internet: adónde lleva y quién puede entrar; el espacio de trabajo que usa un dominio es dueño de todos los nombres debajo de él"
+  ],
+  "Containers": [
+    "Contêineres",
+    "Contenedores"
+  ],
+  "the containers whose published ports it covers": [
+    "os contêineres cujas portas publicadas ele cobre",
+    "los contenedores cuyos puertos publicados cubre"
+  ],
+  "Domains": [
+    "Domínios",
+    "Dominios"
+  ],
+  "the domains it covers (shop.example.com, or shop.example.com/admin for one path); with no domains and no containers it covers everything": [
+    "os domínios que ele cobre (loja.exemplo.com, ou loja.exemplo.com/admin para um caminho); sem domínios nem contêineres, cobre tudo",
+    "los dominios que cubre (tienda.ejemplo.com, o tienda.ejemplo.com/admin para una ruta); sin dominios ni contenedores, lo cubre todo"
+  ],
+  "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port": [
+    "quem pode entrar de fora, para vários domínios e portas publicadas de uma vez: pelo endereço do visitante e por onde a conexão chega. Nunca cobre as páginas do próprio capivaraflow nem a porta de gerenciamento",
+    "quién puede entrar desde fuera, para varios dominios y puertos publicados a la vez: por la dirección del visitante y por dónde llega la conexión. Nunca cubre las páginas del propio capivaraflow ni su puerto de gestión"
+  ],
+  "the ready structures a container can be made from": [
+    "os modelos prontos com que um contêiner pode ser criado",
+    "las estructuras listas con las que se puede crear un contenedor"
+  ],
+  "Disk (MB)": [
+    "Disco (MB)",
+    "Disco (MB)"
+  ],
+  "how much each volume of its own may hold, in MB (0: no limit)": [
+    "quanto cabe em cada volume próprio dele, em MB (0: sem limite)",
+    "cuánto cabe en cada volumen propio, en MB (0: sin límite)"
+  ],
+  "How to open it": [
+    "Como abrir",
+    "Cómo abrirlo"
+  ],
+  "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it": [
+    "como abrir o que ele roda, para que passos de fluxos e outros contêineres o usem pelo nome: {type: postgres, user, database, secret, key}; os modelos escrevem isto",
+    "cómo abrir lo que ejecuta, para que los pasos de flujos y otros contenedores lo usen por su nombre: {type: postgres, user, database, secret, key}; las plantillas lo escriben"
+  ],
+  "Template": [
+    "Modelo",
+    "Plantilla"
+  ],
+  "a ready structure that fills in what is left out: postgres, mariadb, wordpress… (capi container templates lists them); what it writes is then the container's own": [
+    "uma estrutura pronta que preenche o que ficou em branco: postgres, mariadb, wordpress… (capi container templates lista todas); o que ela escreve passa a ser do contêiner",
+    "una estructura lista que rellena lo que falta: postgres, mariadb, wordpress… (capi container templates las lista); lo que escribe pasa a ser del contenedor"
+  ],
+  "Uses": [
+    "Usa",
+    "Usa"
+  ],
+  "what the template asks for: database=db, the container that is its database": [
+    "o que o modelo pede: database=db, o contêiner que é o banco dele",
+    "lo que pide la plantilla: database=db, el contenedor que es su base de datos"
+  ],
+  "whether it works: the path a visitor takes (domain, HTTPS, firewall, copies), and where it breaks the cause and what solves it": [
+    "se funciona: o caminho que um visitante faz (domínio, HTTPS, firewall, cópias) e, onde ele quebra, a causa e o que resolve",
+    "si funciona: el camino que hace un visitante (dominio, HTTPS, firewall, copias) y, donde se rompe, la causa y lo que lo resuelve"
+  ],
+  "a MySQL database, with its files kept and a password made for it": [
+    "um banco MySQL, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos MySQL, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "a PostgreSQL database, with its files kept and a password made for it": [
+    "um banco PostgreSQL, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos PostgreSQL, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "a MariaDB database, with its files kept and a password made for it": [
+    "um banco MariaDB, com os arquivos guardados e uma senha criada para ele",
+    "una base de datos MariaDB, con sus archivos guardados y una contraseña creada para ella"
+  ],
+  "values kept in memory and on disk, for caches and queues; with a password made for it": [
+    "valores guardados na memória e no disco, para caches e filas; com uma senha criada para ele",
+    "valores guardados en memoria y en disco, para cachés y colas; con una contraseña creada para él"
+  ],
+  "a WordPress site, with its files kept; it asks for the container that is its database": [
+    "um site WordPress, com os arquivos guardados; ele pede o contêiner que é o banco dele",
+    "un sitio WordPress, con sus archivos guardados; pide el contenedor que es su base de datos"
+  ],
+  "the container that is its MariaDB or MySQL database": [
+    "o contêiner que é o banco MariaDB ou MySQL dele",
+    "el contenedor que es su base de datos MariaDB o MySQL"
   ]
 }

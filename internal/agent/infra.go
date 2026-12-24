@@ -237,6 +237,10 @@ func (r *run) infraWrite(touchesSecret bool, do func(ctx context.Context, opt in
 			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 				Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Via: "assistant"})
 		}
+		if o.MadeSecret != "" {
+			_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
+				Action: "infra.secret." + infra.ActCreated, Target: o.MadeSecret, TargetName: o.MadeSecret, Via: "assistant"})
+		}
 	}
 	if err != nil {
 		return map[string]any{"results": out}, err
@@ -344,7 +348,7 @@ func (r *run) editInfra(in map[string]any) (any, error) {
 		return nil, err
 	}
 	if len(change) != 1 {
-		return nil, errors.New("changes holds the fields to change, as YAML (replicas: 3)")
+		return nil, errors.New("changes holds the fields to change, as YAML (copies: 3)")
 	}
 	k := resource.KindOf(kind)
 	return r.infraWrite(k != nil && k.Name == "secret", func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {
@@ -478,19 +482,18 @@ func kindEnum() map[string]any {
 
 // InfraGuide is how infrastructure YAML is written, for tool descriptions.
 const InfraGuide = `A resource is flat YAML: kind, name, optional project and labels, then its fields. Example:
-kind: deployment
+kind: container
 name: api
 image: ghcr.io/me/api:1.2
-replicas: 2
-ports: [8080]
+port: 8080
+copies: 2
 env:
   LOG_LEVEL: info
   DB_PASSWORD: {secret: db, key: password}
-volumes: ["data:/var/lib/app"]
+volumes: [/var/lib/app]
 ---
-kind: route
-name: api
-host: api.example.com
-to: {service: api, port: 8080}
-A deployment or pod with ports gets a service of the same name; a route reaches it. Volumes, secrets, configs and networks are created first (they are never made by mistake). Changing replicas or the image is changing that field.
-Infrastructure a workflow owns is a step: infra.<kind> (infra.deployment, infra.route, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it (and deletes what a removed step declared; volumes and secrets are kept with no owner); edit and delete by hand are refused for it. infra.action does an action during a run (restart a deployment after image.build). attach hands an existing resource to a workflow, detach takes it back.`
+kind: domain
+name: api.example.com
+to: api
+Other containers reach it at NAME:PORT; a domain leads people to it (to: the name of a container or an app, or {/: site, /api: api}); publish: 5432 on the container opens a port of the server for programs that are not a browser. A volume given by path only is made with the container; volumes with a name, secrets, configs and networks are created first (they are never made by mistake). Changing copies or the image is changing that field.
+Infrastructure a workflow owns is a step: infra.<kind> (infra.container, infra.domain, infra.volume…) whose "resource" setting is the YAML above without its kind. Publishing the workflow creates or updates it; what a removed step declared is never deleted: it stays as it is, with no owner, until delete_infra (or infra_action stop turns a container off); edit and delete by hand are refused for it. infra.action does an action during a run (restart a container after image.build). attach hands an existing resource to a workflow, detach takes it back.`

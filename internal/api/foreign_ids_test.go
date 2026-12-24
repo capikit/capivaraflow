@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"image"
@@ -107,19 +106,25 @@ func (f *ctlFixture) tenant(t *testing.T, name string, u *domain.User) *tenant {
 	// Infrastructure goes by name, unique within its workspace.
 	for kind, spec := range map[string]map[string]any{
 		"secret": {"data": map[string]any{"k": name}}, "config": {"data": map[string]any{"k": name}}, "volume": {}, "network": {},
-		"route": {"host": name + ".localhost", "to": map[string]any{"app": app}},
+		"domain": {"to": "app/" + name + "-app"},
 	} {
-		if code, b := x.call(t, f.server, "POST", "/infra/"+kind, map[string]any{"name": name + "-" + kind, "spec": spec}); code >= 300 {
+		if code, b := x.call(t, f.server, "POST", "/infra/"+kind, map[string]any{"name": objectName(name, kind), "spec": spec}); code >= 300 {
 			t.Fatalf("%s: %d %s", kind, code, b)
 		}
 	}
 	x.ids["/volumes/{vol}"] = name + "-volume"
-	for _, kind := range []string{domain.KindPod, ""} { // a pod and a deployment
-		if _, _, err := f.st.SaveService(ctx, domain.Service{Kind: kind, WorkspaceID: ws.ID, Name: name + "-" + cmp.Or(kind, "deployment"), Image: "example.com/app:1", Network: "default", Replicas: 1, Restart: "always", Stopped: true}); err != nil {
-			t.Fatal(err)
-		}
+	if _, _, err := f.st.SaveService(ctx, domain.Service{WorkspaceID: ws.ID, Name: name + "-container", Image: "example.com/app:1", Network: "default", Replicas: 1, Restart: "always", Stopped: true}); err != nil {
+		t.Fatal(err)
 	}
 	return x
+}
+
+// objectName is the name of a tenant's resource of a kind.
+func objectName(tenant, kind string) string {
+	if kind == "domain" {
+		return tenant + ".localhost"
+	}
+	return tenant + "-" + kind
 }
 
 // call asks for a path of the tenant's own workspace.
@@ -184,12 +189,12 @@ func TestObjectsStayInTheirWorkspace(t *testing.T) {
 		}
 		var tries []string
 		if strings.HasPrefix(path, "/infra/{kind}/") {
-			for kind, action := range map[string]string{"secret": "detach", "config": "detach", "volume": "files", "network": "detach", "route": "check", "pod": "restart", "deployment": "restart"} {
-				// Only pods and deployments have what runs inside.
+			for kind, action := range map[string]string{"secret": "detach", "config": "detach", "volume": "files", "network": "detach", "domain": "check", "container": "restart"} {
+				// Only containers have what runs inside.
 				if inside := path[strings.LastIndex(path, "/"):]; (inside == "/logs" || inside == "/exec" || inside == "/shell" || inside == "/port-forward") && action != "restart" {
 					continue
 				}
-				tries = append(tries, strings.NewReplacer("{kind}", kind, "{name}", "theirs-"+kind, "{action}", action).Replace(path))
+				tries = append(tries, strings.NewReplacer("{kind}", kind, "{name}", objectName("theirs", kind), "{action}", action).Replace(path))
 			}
 		} else {
 			params := pathParam.FindAllString(path, -1)
@@ -245,7 +250,7 @@ func snapshot(t *testing.T, f *ctlFixture, x *tenant) string {
 	t.Helper()
 	var all strings.Builder
 	for _, p := range []string{"/projects", "/credentials", "/providers", "/workflows", "/executions", "/apps", "/rooms", "/rooms/" + x.ids["/rooms/{rid}"], "/tables",
-		"/tables/" + x.ids["/tables/{table}"] + "/rows", "/media", "/members", "/infra/secret", "/infra/config", "/infra/volume", "/infra/network", "/infra/route", "/infra/pod", "/infra/deployment"} {
+		"/tables/" + x.ids["/tables/{table}"] + "/rows", "/media", "/members", "/infra/secret", "/infra/config", "/infra/volume", "/infra/network", "/infra/domain", "/infra/container"} {
 		code, b := x.call(t, f.server, "GET", p, nil)
 		if code != http.StatusOK || !strings.Contains(string(b), x.secret) && p != "/members" {
 			t.Fatalf("GET %s: %d %s", p, code, b)
@@ -276,7 +281,7 @@ func TestReferencesStayInTheirWorkspace(t *testing.T) {
 		{"POST", "/rooms", map[string]any{"name": "x", "workflowId": theirs.ids["/workflows/{id}"]}},
 		{"POST", room + "/participants", map[string]any{"name": "x", "providerId": theirs.ids["/providers/{id}"], "model": "m"}},
 		{"POST", "/projects/" + mine.ids["/projects/{pid}"] + "/folders", map[string]any{"name": "x", "parentId": theirs.ids["/folders/{fid}"]}},
-		{"POST", "/infra/route", map[string]any{"name": "x", "spec": map[string]any{"host": "x.localhost", "to": map[string]any{"app": "theirs-app"}}}},
+		{"POST", "/infra/domain", map[string]any{"name": "x.localhost", "spec": map[string]any{"to": "app/theirs-app"}}},
 	} {
 		if code, b := mine.call(t, f.server, c.method, c.path, c.body); code < 400 || code >= 500 {
 			t.Errorf("%s %s %v answered %d %.200s", c.method, c.path, c.body, code, b)

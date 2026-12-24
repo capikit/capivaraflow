@@ -14,11 +14,11 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// Services. Every pod and deployment with ports comes with one of its own
+// Services. Every container with ports comes with one of its own
 // name (kept by the orchestrator, changed through its owner). A service of
-// one's own is kept in the generic table and reaches every deployment and
-// pod whose labels include its match: two deployments labelled app=web
-// share its traffic by their ready pods, and moving the label from one
+// one's own is kept in the generic table and reaches every container
+// whose labels include its match: two containers labelled app=web
+// share its traffic by their ready copies, and moving the label from one
 // version to the next switches it at once.
 
 const maxServicePorts = 20
@@ -49,20 +49,17 @@ func labelsMatch(match, labels map[string]string) bool {
 	return true
 }
 
-// workloadLabels are the labels of a workspace's pods and deployments, by
-// "kind/name".
+// workloadLabels are the labels of a workspace's containers, by name.
 func (m *Desk) workloadLabels(ctx context.Context, ws string) map[string]map[string]string {
 	out := map[string]map[string]string{}
-	for _, kind := range []string{"pod", "deployment"} {
-		rows, _ := m.records.Rows(ctx, ws, kind)
-		for _, r := range rows {
-			out[kind+"/"+r.Name] = r.Labels
-		}
+	rows, _ := m.records.Rows(ctx, ws, "container")
+	for _, r := range rows {
+		out[r.Name] = r.Labels
 	}
 	return out
 }
 
-// matching lists the pods and deployments a label service reaches.
+// matching lists the containers a label service reaches.
 func (m *Desk) matching(ctx context.Context, ws string, match map[string]string) ([]domain.Service, error) {
 	if m.orch == nil {
 		return nil, desk.ErrUnavailable
@@ -74,14 +71,14 @@ func (m *Desk) matching(ctx context.Context, ws string, match map[string]string)
 	labels := m.workloadLabels(ctx, ws)
 	var out []domain.Service
 	for _, s := range all {
-		if labelsMatch(match, labels[workloadKind(s)+"/"+s.Name]) {
+		if labelsMatch(match, labels[s.Name]) {
 			out = append(out, s)
 		}
 	}
 	return out, nil
 }
 
-// targetPort is the pods' port a label service's port leads to.
+// targetPort is the containers' port a label service's port leads to.
 func targetPort(spec resource.ServiceSpec, port int) (int, error) {
 	if len(spec.Ports) == 0 {
 		return 0, domain.Invalid("port", "the service has no ports")
@@ -100,14 +97,17 @@ func targetPort(spec resource.ServiceSpec, port int) (int, error) {
 	return 0, domain.Invalid("port", fmt.Sprintf("the service has no port %d", port))
 }
 
-// DialService connects to a port of a service: the one a pod or deployment
+// DialService connects to a port of a service: the one a container
 // comes with, or one of one's own, which picks among the workloads it
-// reaches by their ready pods. Routes go through it.
+// reaches by their ready copies. Port 0 is its first. Domains go through it.
 func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.Conn, error) {
 	if m.orch == nil {
 		return nil, desk.ErrUnavailable
 	}
-	if _, err := m.orch.Get(ctx, ws, name); err == nil {
+	if s, err := m.orch.Get(ctx, ws, name); err == nil {
+		if port == 0 && len(s.Ports) > 0 {
+			port = s.Ports[0].Target
+		}
 		return m.orch.DialService(ctx, ws, name, port)
 	}
 	_, spec, ok := m.labelService(ctx, ws, name)
@@ -122,7 +122,7 @@ func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.
 	if err != nil {
 		return nil, err
 	}
-	// Ready pods weigh: a workload with three gets three times the share.
+	// Ready copies weigh: a workload with three gets three times the share.
 	type cand struct {
 		name  string
 		ready int
@@ -141,7 +141,7 @@ func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.
 		}
 	}
 	if total == 0 {
-		return nil, fmt.Errorf("no pod that service %s reaches is ready", name)
+		return nil, fmt.Errorf("no container that service %s reaches is ready", name)
 	}
 	n := rand.IntN(total)
 	first := 0
@@ -164,14 +164,14 @@ func (m *Desk) DialService(ctx context.Context, ws, name string, port int) (net.
 	return nil, last
 }
 
-// ServiceAliases are the names a workload's new pods are found by in their
+// ServiceAliases are the names a container's new copies are found by in their
 // network beyond their own: the services of one's own that reach it.
 func (m *Desk) ServiceAliases(ctx context.Context, s domain.Service) []string {
 	rows, err := m.records.Rows(ctx, s.WorkspaceID, "service")
 	if err != nil || len(rows) == 0 {
 		return nil
 	}
-	labels := m.workloadLabels(ctx, s.WorkspaceID)[workloadKind(s)+"/"+s.Name]
+	labels := m.workloadLabels(ctx, s.WorkspaceID)[s.Name]
 	var out []string
 	for _, r := range rows {
 		var spec resource.ServiceSpec
@@ -224,7 +224,7 @@ func (k serviceKind) Get(ctx context.Context, ws, name string) (resource.Object,
 	return o, nil
 }
 
-// labelServiceStatus: ready when some pod it reaches is ready.
+// labelServiceStatus: ready when some container it reaches is ready.
 func (m *Desk) labelServiceStatus(ctx context.Context, ws, name string, spec resource.ServiceSpec) *resource.Status {
 	list, _ := m.matching(ctx, ws, spec.Match)
 	ready, asleep, by := 0, 0, []string{}
@@ -234,7 +234,7 @@ func (m *Desk) labelServiceStatus(ctx context.Context, ws, name string, spec res
 		if os.Asleep {
 			asleep++
 		}
-		by = append(by, workloadKind(s)+"/"+s.Name)
+		by = append(by, ref(s))
 	}
 	ports := make([]string, 0, len(spec.Ports))
 	for _, p := range spec.Ports {
@@ -246,13 +246,13 @@ func (m *Desk) labelServiceStatus(ctx context.Context, ws, name string, spec res
 	switch {
 	case len(list) == 0:
 		st.State, st.Reason = resource.StateProgressing, "NothingMatches"
-		st.Message = "no deployment or pod has the labels " + labelText(spec.Match)
+		st.Message = "no container has the labels " + labelText(spec.Match)
 	case ready == 0 && asleep > 0:
 		st.State, st.Reason = resource.StateIdle, "Asleep"
 		st.Summary = strings.Join(ports, ", ") + " (asleep: a connection wakes it)"
 	case ready == 0:
-		st.State, st.Reason = resource.StateProgressing, "NoReadyPods"
-		st.Message = "no pod of " + strings.Join(by, ", ") + " is ready to answer"
+		st.State, st.Reason = resource.StateProgressing, "NoReadyCopies"
+		st.Message = "no copy of " + strings.Join(by, ", ") + " is ready to answer"
 	}
 	return st
 }
@@ -275,10 +275,10 @@ func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, c
 		return err
 	}
 	if spec.Selector != "" {
-		return domain.Invalid("selector", "selector belongs to the service a deployment or pod comes with; yours chooses its pods with match (app: web)")
+		return domain.Invalid("selector", "selector belongs to the service a container comes with; yours chooses its containers with match (app: web)")
 	}
 	if len(spec.Match) == 0 {
-		return domain.Invalid("match", "say which labels the deployments and pods it reaches have (match: {app: web})")
+		return domain.Invalid("match", "say which labels the containers it reaches have (match: {app: web})")
 	}
 	if err := resource.ValidLabels(spec.Match); err != nil {
 		return domain.Invalid("match", err.Error())
@@ -306,7 +306,7 @@ func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, c
 		return desk.ErrUnavailable
 	}
 	if s, err := k.m.orch.Get(ctx, ws, obj.Name); err == nil {
-		return domain.Invalid("name", fmt.Sprintf("service %s comes with %s/%s: change it there, or give yours another name", obj.Name, workloadKind(s), s.Name))
+		return domain.Invalid("name", fmt.Sprintf("service %s comes with %s: change it there, or give yours another name", obj.Name, ref(s)))
 	}
 	if opt.DryRun {
 		_, err := k.m.records.ProjectRef(ctx, ws, obj.Project)
@@ -319,10 +319,9 @@ func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, c
 	return err
 }
 
-// serviceName reports whether name may name a service (and a route's target).
+// serviceName reports whether name may name a service (and what a domain leads to).
 func serviceName(name string) bool {
-	err := (&domain.Route{Name: name, Host: "x.example.com", Service: "x", Port: 1}).Normalize()
-	return err == nil
+	return domain.ValidServiceName(name)
 }
 
 func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
@@ -332,13 +331,13 @@ func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object,
 	if _, _, ok := k.m.labelService(ctx, ws, obj.Name); !ok {
 		return fmt.Errorf("%w: service %q", domain.ErrNotFound, obj.Name)
 	}
-	routes, err := k.m.routes().RoutesTo(ctx, ws, obj.Name)
+	routes, err := k.m.routes().LeadingTo(ctx, ws, "service", obj.Name)
 	if err != nil {
 		return err
 	}
 	var by []string
 	for _, name := range routes {
-		if ref := "route/" + name; !desk.Dropped(ctx, ref) {
+		if ref := "domain/" + name; !desk.Dropped(ctx, ref) {
 			by = append(by, ref)
 		}
 	}
@@ -364,7 +363,46 @@ func (k serviceKind) Act(ctx context.Context, ws string, obj *resource.Object, a
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
-// ServicePort finds the port a route reaches a service on: the one given,
+// ServiceKind is what a name others reach means: a container, a service of
+// one's own, or nothing.
+func (m *Desk) ServiceKind(ctx context.Context, ws, name string) string {
+	if m.orch == nil {
+		return ""
+	}
+	if s, err := m.orch.Get(ctx, ws, name); err == nil && s.Name == name {
+		return "container"
+	}
+	if _, _, ok := m.labelService(ctx, ws, name); ok {
+		return "service"
+	}
+	for _, kind := range []string{"container", "service"} {
+		if desk.IsPlanned(ctx, kind, name) {
+			return kind
+		}
+	}
+	return ""
+}
+
+// Published are the ports containers publish, in one workspace or in all.
+func (m *Desk) Published(ctx context.Context, ws string) ([]domain.Route, error) {
+	if m.orch == nil {
+		return nil, nil
+	}
+	list, err := m.orch.List(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Route
+	for _, s := range list {
+		for _, p := range s.Publish {
+			out = append(out, domain.Route{ID: s.ID, WorkspaceID: s.WorkspaceID, ProjectID: s.ProjectID, Name: ref(s),
+				Protocol: domain.ProtocolTCP, ListenPort: p.Server, Service: s.Name, Port: p.Port})
+		}
+	}
+	return out, nil
+}
+
+// ServicePort finds the port a domain reaches a service on: the one given,
 // checked, or the service's first.
 func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int, error) {
 	if m.orch == nil {
@@ -382,10 +420,10 @@ func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int,
 	} else if pp, ok := desk.PlannedPorts(ctx, name); ok {
 		ports = pp
 	} else {
-		return 0, domain.Invalid("to", fmt.Sprintf("there is no service %q; a pod or deployment with ports makes one, or create one that matches labels", name))
+		return 0, domain.Invalid("to", fmt.Sprintf("there is no container %q", name))
 	}
 	if len(ports) == 0 {
-		return 0, domain.Invalid("to", fmt.Sprintf("service %s has no ports", name))
+		return 0, domain.Invalid("to", fmt.Sprintf("the container %s says no port: set the one its program listens on (port: 8080)", name))
 	}
 	if port == 0 {
 		return ports[0], nil
@@ -395,10 +433,10 @@ func (m *Desk) ServicePort(ctx context.Context, ws, name string, port int) (int,
 			return port, nil
 		}
 	}
-	return 0, domain.Invalid("to", fmt.Sprintf("service %s has no port %d", name, port))
+	return 0, domain.Invalid("to", fmt.Sprintf("%s has no port %d", name, port))
 }
 
-// Answering is how many ready pods a service has (one asleep counts: a
+// Answering is how many ready copies a service has (one asleep counts: a
 // request wakes it), and whether there is such a service.
 func (m *Desk) Answering(ctx context.Context, ws, name string) (int, bool) {
 	if m.orch == nil {

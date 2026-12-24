@@ -227,6 +227,9 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	}
 	if st.svc.SpecHash() != svc.SpecHash() {
 		st.failures, st.nextTry = 0, time.Time{} // a new spec deserves a fresh try
+		for i := range st.replicas {
+			st.replicas[i].Current = false // seen running what was asked before
+		}
 		if ok && st.sleep.asleep {
 			// An update wakes a sleeping one: its rollout needs copies to
 			// prove the new definition (asleep, it would fail and be undone).
@@ -328,21 +331,30 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if err != nil {
 			return fmt.Errorf("restart %s: %w", c.Name, err)
 		}
+		if !killed && len(st.replicas) == 0 && c.StartedAt != nil && c.StartedAt.Before(o.started) {
+			// The first look since this server began: the copy went down
+			// with the one before, which is no fault of its program.
+			o.events.Normal(o.obj(st), domain.ReasonRestarted, "Started copy %s again, now that the server is back", c.Name)
+			running++
+			continue
+		}
 		o.mu.Lock()
 		delete(st.killed, c.ID)
 		st.restarts++
 		st.failures++
 		st.lastRestart = time.Now()
 		st.nextTry = time.Now().Add(backoff(st.failures))
-		st.lastError = fmt.Sprintf("replica %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
+		st.lastError = fmt.Sprintf("copy %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
 		if killed {
 			st.healthRestarts++
-			st.lastError = fmt.Sprintf("replica %s was restarted: its %s", c.Name, reason)
+			st.lastError = fmt.Sprintf("copy %s was restarted: its %s", c.Name, reason)
 		}
-		if st.failures >= 3 {
-			st.lastError = fmt.Sprintf("replicas keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
+		if c.OutOfMemory {
+			st.lastError = fmt.Sprintf("copy %s ran out of memory (exit code %d) and was restarted", c.Name, c.ExitCode)
+		} else if st.failures >= 3 {
+			st.lastError = fmt.Sprintf("copies keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
 			if killed {
-				st.lastError = fmt.Sprintf("replicas keep failing their checks (%d restarts in a row; last: %s)", st.failures, reason)
+				st.lastError = fmt.Sprintf("copies keep failing their checks (%d restarts in a row; last: %s)", st.failures, reason)
 			}
 		}
 		o.mu.Unlock()
@@ -401,7 +413,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			}
 			info, err := o.eng.Run(ctx, spec)
 			if err != nil {
-				return fmt.Errorf("start replica: %w", err)
+				return fmt.Errorf("start copy: %w", err)
 			}
 			current = append(current, info)
 			running++
@@ -484,7 +496,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			st.failures = 0
 		}
 	case desired > 0 && st.lastError == "" && len(current) >= desired && runningLongEnough(list, hash) >= desired:
-		st.lastError = "replicas run but do not pass the readiness check"
+		st.lastError = "copies run but do not pass the readiness check"
 		if why != "" {
 			st.lastError += ": " + why
 		}
@@ -538,7 +550,7 @@ func (o *Orchestrator) syncPorts(st *state) {
 	defer o.mu.Unlock()
 	want := map[int]domain.ServicePort{}
 	for _, p := range st.svc.Ports {
-		if p.Port > 0 { // 0: reached through routes and the service name only
+		if p.Port > 0 { // 0: reached through domains and the service name only
 			want[p.Port] = p
 		}
 	}
@@ -637,7 +649,7 @@ func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.
 		ids = starting // better than refusing while the first replica warms up
 	}
 	if len(ids) == 0 {
-		return nil, errors.New("no replica is running")
+		return nil, errors.New("no copy is running")
 	}
 	start := int(st.rr.Add(1))
 	var last error
@@ -788,7 +800,7 @@ func (o *Orchestrator) RemoveReplica(ctx context.Context, workspaceID, service, 
 			return err
 		}
 	}
-	return fmt.Errorf("%w: %s has no replica %q", domain.ErrNotFound, service, replica)
+	return fmt.Errorf("%w: %s has no copy %q", domain.ErrNotFound, service, replica)
 }
 
 // Status reports the observed state of a service.
@@ -815,7 +827,10 @@ func (o *Orchestrator) Status(svc domain.Service) domain.ServiceStatus {
 	s.Rollout = rolloutStatus(st, svc)
 	s.Replicas = append(s.Replicas, st.replicas...)
 	hash := svc.SpecHash()
-	for _, r := range st.replicas {
+	for i := range s.Replicas {
+		r := &s.Replicas[i]
+		// Until a pass sees the new definition, no copy runs it.
+		r.Current = r.Current && st.svc.SpecHash() == hash
 		if r.Current && r.Ready {
 			s.Ready++
 		}
@@ -853,7 +868,7 @@ func (o *Orchestrator) WaitReady(ctx context.Context, svc domain.Service) (domai
 			if s.LastError != "" {
 				return s, fmt.Errorf("service %s is not ready: %s", svc.Name, s.LastError)
 			}
-			return s, fmt.Errorf("service %s is not ready yet (%d of %d replicas)", svc.Name, s.Ready, s.Desired)
+			return s, fmt.Errorf("service %s is not ready yet (%d of %d copies)", svc.Name, s.Ready, s.Desired)
 		case <-time.After(300 * time.Millisecond):
 			o.Kick()
 		}
@@ -885,8 +900,8 @@ func (o *Orchestrator) Logs(ctx context.Context, svc domain.Service, tail int) (
 }
 
 // DialService connects to a container port of one of a service's replicas,
-// preferring ready ones. Routes use it, so a service need not publish a
-// port on the server to be reachable through a route.
+// preferring ready ones. Domains use it, so a service need not publish a
+// port on the server to be reachable through a domain.
 func (o *Orchestrator) DialService(ctx context.Context, workspaceID, name string, port int) (net.Conn, error) {
 	svc, err := o.store.Service(ctx, workspaceID, name)
 	if err != nil {

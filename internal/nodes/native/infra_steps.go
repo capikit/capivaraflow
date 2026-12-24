@@ -10,17 +10,17 @@ import (
 	"capivaraflow/internal/nodes"
 )
 
-// Infrastructure in a workflow. A declaring step ("infra.deployment",
-// "infra.route"...) holds one resource as YAML: publishing the workflow
-// creates or updates it, and removing the step and publishing again
-// deletes it (volumes and secrets are kept, with no owner). The resource
-// is then the workflow's: changed only through it, operated anywhere. When
-// a run reaches the step, it passes on the resource's state. The action
-// step does what is not a change of fields during a run: restart a
-// deployment after a build, run a job, roll back.
+// Infrastructure in a workflow. A declaring step ("infra.container",
+// "infra.domain"...) holds one resource as YAML: publishing the workflow
+// creates or updates it; removing the step deletes nothing (the resource
+// stays, with no owner). While the step is there the resource is the
+// workflow's: changed only through it, operated anywhere. When a run
+// reaches the step, it passes on the resource's state. The action step
+// does what is not a change of fields during a run: restart a container
+// after a build, run a job, roll back.
 
 // infraIcons are the steps' icons, by kind.
-var infraIcons = map[string]string{"deployment": "layers", "pod": "box", "service": "share-2", "route": "globe", "job": "play",
+var infraIcons = map[string]string{"container": "box", "service": "share-2", "domain": "globe", "job": "play",
 	"volume": "hard-drive", "secret": "key-round", "config": "file-cog", "network": "network"}
 
 func infraSteps() []nodes.Node {
@@ -41,25 +41,25 @@ func declareStep(k resource.Kind) nodes.Node {
 		}
 	}
 	example := map[string]string{
-		"deployment": "name: api\nimage: ghcr.io/me/api:1.2\nreplicas: 2\nports: [8080]",
-		"pod":        "name: worker\nimage: ghcr.io/me/worker:1\nrestart: on-failure",
-		"service":    "name: web\nmatch: {app: web}\nports: [80]",
-		"route":      "name: api\nhost: api.example.com\nto: {service: api, port: 8080}",
-		"job":        "name: backup\nimage: alpine:3\ncommand: [sh, -c, \"tar czf /backup/x.tgz /data\"]\nschedule: \"0 3 * * *\"",
-		"volume":     "name: data\nsizeMb: 2048",
-		"secret":     "name: db",
-		"config":     "name: nginx\ndata:\n  LOG_LEVEL: info",
-		"network":    "name: backend",
+		"container": "name: api\nimage: ghcr.io/me/api:1.2\nport: 8080\ncopies: 2",
+		"service":   "name: web\nmatch: {app: web}\nports: [80]",
+		"domain":    "name: api.example.com\nto: api",
+		"job":       "name: backup\nimage: alpine:3\ncommand: [sh, -c, \"tar czf /backup/x.tgz /data\"]\nschedule: \"0 3 * * *\"",
+		"volume":    "name: data\nsizeMb: 2048",
+		"secret":    "name: db",
+		"config":    "name: nginx\ndata:\n  LOG_LEVEL: info",
+		"network":   "name: backend",
 	}[k.Name]
-	desc := "Declares a resource of this workflow: publishing the workflow creates or updates it, and removing this step deletes it."
-	if k.Name == "volume" || k.Name == "secret" {
-		desc = "Declares a resource of this workflow: publishing the workflow creates or updates it; removing this step keeps it, with no owner (data is never deleted with a workflow)."
-	}
+	desc := "Declares a resource of this workflow: publishing the workflow creates or updates it. Removing this step deletes nothing: the resource stays as it is, with no owner, until somebody deletes it."
 	hint := fmt.Sprintf("Declares one %s as YAML in %q (no kind: line): %s. Fields: %s. Publishing the workflow applies it; the resource is then managed by this workflow (edit it here). "+
-		"When a run reaches the step it outputs the resource's state {kind,name,state,reason,summary}. Example %q: %q.",
+		"When a run reaches the step it outputs the resource's state {kind,name,state,reason,summary} (a container: host, port, secret too; a domain: url). Example %q: %q.",
 		k.Name, "resource", k.Help, strings.Join(fields, ", "), "resource", example)
+	if k.Name == "container" {
+		hint += " A ready structure takes few lines: name: shop-db, template: postgres (it writes the image, port, volume and a password of its own); " +
+			"a step that queries it then says connection: container/shop-db, and one that uses it as its database says with: {database: shop-db}."
+	}
 	if k.Name == "secret" {
-		hint += " A secret's values are never written in a workflow: set them with `capi infra secret edit NAME --data KEY=VALUE` or on the Infrastructure page."
+		hint += " A secret's values are never written in a workflow: set them with `capi secret edit NAME --data KEY=VALUE` or on the Infrastructure page."
 	}
 	return define(nodes.Descriptor{
 		Type: "infra." + k.Name, DisplayName: k.Title, Category: "infra", Layer: "infra", Icon: infraIcons[k.Name], Risk: nodes.RiskRead, Check: true,
@@ -90,8 +90,31 @@ func declareStep(k resource.Kind) nodes.Node {
 		if o.Status != nil {
 			item["state"], item["reason"], item["message"], item["summary"] = o.Status.State, o.Status.Reason, o.Status.Message, o.Status.Summary
 		}
+		reachedAt(item, o)
 		return nodes.Result{"main": {item}}, nil
 	})
+}
+
+// reachedAt adds to what a step passes on how the resource is reached: a
+// container's name on the workspace's network and its port, where its
+// password is (never the password), a domain's address.
+func reachedAt(item domain.Item, o resource.Object) {
+	switch o.Kind {
+	case "domain":
+		item["url"] = "https://" + o.Name
+	case "container":
+		var cs resource.ContainerSpec
+		if resource.DecodeSpec(o, &cs) != nil {
+			return
+		}
+		item["host"] = o.Name
+		if len(cs.Port) > 0 {
+			item["port"] = cs.Port[0].Port
+		}
+		if cs.Login != nil && cs.Login.Secret != "" {
+			item["secret"] = map[string]any{"name": cs.Login.Secret, "key": cs.Login.Key}
+		}
+	}
 }
 
 // stepActions are the actions a running workflow may do: calls, not
@@ -124,18 +147,18 @@ func infraAction() nodes.Node {
 	return define(nodes.Descriptor{
 		Type: "infra.action", DisplayName: "Infrastructure action", Category: "infra", Layer: "infra", Icon: "zap", Risk: nodes.RiskWrite,
 		RiskBy:      &nodes.RiskBy{Param: "action", Values: risks},
-		Description: "Does an action of a resource during a run: restart a deployment after a new image is built, roll it back, run a job, read its events.",
+		Description: "Does an action of a resource during a run: restart a container after a new image is built, roll it back, run a job, read its events.",
 		Params: []nodes.ParamSpec{
-			{Name: "kind", Label: "Kind", Type: nodes.TOptions, Options: kinds, Default: "deployment", NoExpr: true},
+			{Name: "kind", Label: "Kind", Type: nodes.TOptions, Options: kinds, Default: "container", NoExpr: true},
 			{Name: "name", Label: "Name", Type: nodes.TString, Required: true, Placeholder: "api"},
 			{Name: "action", Label: "Action", Type: nodes.TString, Required: true, Placeholder: "restart",
 				Description: "restart, rollback, stop, start, run (a job), revisions, events… (capi explain infrastructure lists each kind's actions)"},
 			{Name: "args", Label: "Arguments", Type: nodes.TJSON, Placeholder: `{"revision": 2}`},
 		},
-		AgentHints: `Does one action of a resource, once per input item: {"kind":"deployment","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
-			`rolling back: {"kind":"deployment","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
-			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the deployment that runs local/api:latest. ` +
-			`To change fields (image, replicas), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
+		AgentHints: `Does one action of a resource, once per input item: {"kind":"container","name":"api","action":"restart"}; a job: {"kind":"job","name":"backup","action":"run"}; ` +
+			`rolling back: {"kind":"container","name":"api","action":"rollback","args":{"revision":3}}. Output: the action's answer. ` +
+			`Usual CI: trigger.git -> git.fetch -> image.build (local/api) -> infra.action restart of the container that runs local/api:latest. ` +
+			`To change fields (image, copies), edit the declaring step and publish, or use the infra tools: actions never change fields.`,
 	}, func(c nodes.Context) (nodes.Result, error) {
 		in, err := c.Infra()
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -219,18 +220,15 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 	if c.remote != nil {
 		return c.remote.credential()
 	}
+	if name, ok := strings.CutPrefix(c.node.Credential, domain.ContainerConnection); ok {
+		return c.containerLogin(name)
+	}
 	cred, err := c.eng.store.Credential(c.ctx, c.ex.WorkspaceID, c.node.Credential)
 	if err != nil {
 		return "", nil, fmt.Errorf("credential %s not found", c.node.Credential)
 	}
 	if len(c.desc.Credentials) > 0 {
-		allowed := false
-		for _, t := range c.desc.Credentials {
-			if t == cred.Type {
-				allowed = true
-			}
-		}
-		if !allowed {
+		if !slices.Contains(c.desc.Credentials, cred.Type) {
 			return "", nil, fmt.Errorf("credential %q has type %s, but this node accepts %v", cred.Name, cred.Type, c.desc.Credentials)
 		}
 	}
@@ -244,6 +242,23 @@ func (c *nodeContext) Credential() (string, map[string]any, error) {
 		}
 	}
 	return cred.Type, data, nil
+}
+
+// containerLogin opens a container of the workspace by its name, as its
+// login says (a database made from a template has one).
+func (c *nodeContext) containerLogin(name string) (string, map[string]any, error) {
+	in, err := c.Infra()
+	if err != nil {
+		return "", nil, err
+	}
+	typ, data, err := in.Login(c.ctx, c.ex.WorkspaceID, name)
+	if err != nil {
+		return "", nil, err
+	}
+	if !slices.Contains(c.desc.Credentials, typ) {
+		return "", nil, fmt.Errorf("the container %q is opened as %s, but this step accepts %s", name, typ, strings.Join(c.desc.Credentials, ", "))
+	}
+	return typ, data, nil
 }
 
 func (c *nodeContext) Log(format string, args ...any) {

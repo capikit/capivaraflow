@@ -16,7 +16,7 @@ import (
 // the REST API, MCP and the assistant; the CLI flags are the same names in
 // dashes (memoryMb is --memory-mb).
 
-// Container is what pods, deployments and jobs run.
+// Container is what containers and jobs run.
 type Container struct {
 	Image string `json:"image"`
 	// Registry names the registry connection to pull the image with;
@@ -26,7 +26,8 @@ type Container struct {
 	// Env: a value, or a key of a secret or config.
 	Env   map[string]EnvVar `json:"env,omitempty"`
 	Files []File            `json:"files,omitempty"`
-	// Volumes: "data:/var/lib/data" or {volume, path, readOnly}.
+	// Volumes: "data:/var/lib/data" or {volume, path, readOnly}; with no
+	// name ("/var/lib/data", {path, sizeMb}) one of its own is made.
 	Volumes []Mount `json:"volumes,omitempty"`
 	// Network is a network of the workspace: default (the default), the
 	// name of one made with kind: network, none (no network) or host (the
@@ -42,13 +43,13 @@ type Container struct {
 	LogMaxFiles    int    `json:"logMaxFiles,omitempty"`
 	// How it runs: entrypoint, user, workDir, readOnly, tmpfs, dns, hosts.
 	domain.Runtime
-	// Helpers are more containers of the pod (or run).
+	// Helpers are more containers beside it.
 	Helpers []Helper `json:"helpers,omitempty"`
 }
 
-// Helper is one more container of a pod: the same network (localhost),
+// Helper is one more container beside the main one: the same network (localhost),
 // the volumes it names. once: it runs to the end before the main
-// container; otherwise beside it, and its end ends the pod.
+// container; otherwise beside it, and its end ends the copy.
 type Helper struct {
 	Name    string            `json:"name"`
 	Image   string            `json:"image"`
@@ -58,30 +59,32 @@ type Helper struct {
 	Once    bool              `json:"once,omitempty"`
 }
 
-// Serving is what a pod and a deployment add: ports to be reached on and
-// health checks.
-type Serving struct {
-	// Ports the container listens on: 8080 or {port: 8080, name: http}.
-	// The pod's or deployment's service reaches them by name.
-	Ports  []Port  `json:"ports,omitempty"`
-	Health *Health `json:"health,omitempty"`
-}
-
-// PodSpec: one container kept by capivaraflow.
-type PodSpec struct {
+// ContainerSpec: a program kept running, in one or more copies, replaced a
+// few at a time on every change.
+type ContainerSpec struct {
+	// Template is a ready structure that fills in the fields left out
+	// (postgres), and With what it asks for ({database: db}).
+	Template string            `json:"template,omitempty"`
+	With     map[string]string `json:"with,omitempty"`
 	Container
-	Serving
+	// DiskMB is how much the volumes of its own may hold, each.
+	DiskMB int64 `json:"diskMb,omitempty"`
+	// Login says how to open what it runs: {type: postgres, user, database,
+	// secret, key}. Templates write it.
+	Login *Login `json:"login,omitempty"`
+	// Port is where the program listens: 8080, {port: 8080, name: http}, or
+	// a list of them (the first is the main one). Others reach it at
+	// NAME:PORT.
+	Port   Ports   `json:"port,omitempty"`
+	Health *Health `json:"health,omitempty"`
+	// Publish: ports of the server that lead to it, for programs outside
+	// that are not a browser: 5432, or "15432:5432" (server:container).
+	Publish Published `json:"publish,omitempty"`
+	// Copies: how many run at once (1).
+	Copies  *int `json:"copies,omitempty"`
+	Stopped bool `json:"stopped,omitempty"`
 	// Restart: always (default), on-failure or never.
 	Restart string `json:"restart,omitempty"`
-	Stopped bool   `json:"stopped,omitempty"`
-}
-
-// DeploymentSpec: copies of a pod, replaced a few at a time.
-type DeploymentSpec struct {
-	Container
-	Serving
-	Replicas *int `json:"replicas,omitempty"`
-	Stopped  bool `json:"stopped,omitempty"`
 	// Strategy: rolling (default; new copies before old ones go) or
 	// recreate (old ones go first, for a volume only one may use).
 	Strategy string `json:"strategy,omitempty"`
@@ -94,54 +97,40 @@ type DeploymentSpec struct {
 	SleepAfterMin int `json:"sleepAfterMin,omitempty"`
 }
 
-// ServiceSpec: a stable name for the pods of a deployment or pod.
+// Ports are the ports a container listens on: written alone when there is
+// one, as a list when there are more.
+type Ports []Port
+
+// MarshalJSON writes one port alone.
+func (p Ports) MarshalJSON() ([]byte, error) {
+	if len(p) == 1 {
+		return json.Marshal(p[0])
+	}
+	return json.Marshal([]Port(p))
+}
+
+// UnmarshalJSON reads one port or a list.
+func (p *Ports) UnmarshalJSON(b []byte) error {
+	if b = bytes.TrimSpace(b); len(b) > 0 && b[0] == '[' {
+		return json.Unmarshal(b, (*[]Port)(p))
+	}
+	var one Port
+	if err := json.Unmarshal(b, &one); err != nil {
+		return err
+	}
+	*p = Ports{one}
+	return nil
+}
+
+// ServiceSpec: a stable name for the copies of a container.
 type ServiceSpec struct {
-	// Selector: the deployment or pod it comes with ("deployment/api"),
-	// for the service every deployment and pod with ports has.
+	// Selector: the container it comes with ("container/api"), for the
+	// service every container with ports has.
 	Selector string `json:"selector,omitempty"`
-	// Match: for a service of one's own, the labels of the deployments and
-	// pods it reaches (app: web reaches every one labelled app=web).
+	// Match: for a service of one's own, the labels of the containers it
+	// reaches (app: web reaches every one labelled app=web).
 	Match map[string]string `json:"match,omitempty"`
 	Ports []Port            `json:"ports,omitempty"`
-}
-
-// RouteSpec: an address outside reaches a service or app through.
-type RouteSpec struct {
-	// Host: domain or subdomain (shop.example.com, *.example.com,
-	// api.localhost); empty answers on any host.
-	Host string `json:"host,omitempty"`
-	// Path is a prefix (/shop matches /shop/cart); default /.
-	Path string      `json:"path,omitempty"`
-	To   RouteTarget `json:"to"`
-	// StripPath removes Path before the request goes on.
-	StripPath bool `json:"stripPath,omitempty"`
-	// TLS: auto (a certificate is fetched for the host), manual or off.
-	TLS string `json:"tls,omitempty"`
-	// Protocol: http (default) or tcp, which passes ListenPort, a port of
-	// the server, to the service's port.
-	Protocol   string `json:"protocol,omitempty"`
-	ListenPort int    `json:"listenPort,omitempty"`
-}
-
-// DomainSpec: a domain has no fields; its name is the domain.
-type DomainSpec struct{}
-
-// SplitTarget is one service of a route that splits its traffic: it gets
-// weight parts of the requests (90 and 10 send nine in ten to the first).
-type SplitTarget struct {
-	Service string `json:"service"`
-	Port    int    `json:"port,omitempty"`
-	Weight  int    `json:"weight"`
-}
-
-// RouteTarget is a service and port, services sharing the traffic, an app,
-// or capivaraflow's panel.
-type RouteTarget struct {
-	Service string        `json:"service,omitempty"`
-	Port    int           `json:"port,omitempty"`
-	Split   []SplitTarget `json:"split,omitempty"`
-	App     string        `json:"app,omitempty"`
-	Panel   bool          `json:"panel,omitempty"`
 }
 
 // JobSpec: a container run to the end, by hand, on a schedule or from a
@@ -161,7 +150,7 @@ type JobSpec struct {
 	HistoryLimit int    `json:"historyLimit,omitempty"`
 }
 
-// VolumeSpec: a folder that outlives the pods that use it.
+// VolumeSpec: a folder that outlives the containers that use it.
 type VolumeSpec struct {
 	// SizeMB: the most it may hold (0: no limit).
 	SizeMB int64 `json:"sizeMb,omitempty"`
@@ -181,7 +170,7 @@ type ConfigSpec struct {
 }
 
 // NetworkSpec: a private network of the workspace. Pods on it reach each
-// other by name; pods on other networks do not see them.
+// other by name; containers on other networks do not see them.
 type NetworkSpec struct{}
 
 // AddressesSpec: a named list of addresses for firewalls. What is typed in
@@ -194,11 +183,14 @@ type AddressesSpec struct {
 	RefreshMin int      `json:"refreshMin,omitempty"`
 }
 
-// FirewallSpec: who may reach the workspace's routes. Entries of through,
+// FirewallSpec: who may come in from outside. Entries of through,
 // allow and deny are an address, a range or the name of an addresses list.
 type FirewallSpec struct {
-	// Routes it covers; empty: every route of the workspace.
-	Routes []string `json:"routes,omitempty"`
+	// Domains it covers (shop.example.com, or shop.example.com/admin for one
+	// of its paths) and Containers whose published ports it covers; both
+	// empty: everything that comes in from outside.
+	Domains    []string `json:"domains,omitempty"`
+	Containers []string `json:"containers,omitempty"`
 	// Through: the connection must come from these (a proxy in front).
 	Through []string `json:"through,omitempty"`
 	// Allow: visitors let in; empty: everyone not denied.
@@ -304,7 +296,13 @@ type Mount struct {
 	HostPath string `json:"hostPath,omitempty"`
 	Path     string `json:"path"`
 	ReadOnly bool   `json:"readOnly,omitempty"`
+	// SizeMB is the most a volume of its own may hold, when it is made.
+	SizeMB int64 `json:"sizeMb,omitempty"`
 }
+
+// Own reports whether the mount names no volume: the container has one of
+// its own there.
+func (m Mount) Own() bool { return m.Volume == "" && m.HostPath == "" }
 
 // MarshalJSON writes the short form, "volume:/path" (":ro" when read-only;
 // a host folder starts with /).
@@ -312,6 +310,10 @@ func (m Mount) MarshalJSON() ([]byte, error) {
 	src := m.Volume
 	if m.HostPath != "" {
 		src = m.HostPath
+	}
+	if m.Own() {
+		type raw Mount
+		return json.Marshal(raw(m))
 	}
 	s := src + ":" + m.Path
 	if m.ReadOnly {
@@ -349,9 +351,12 @@ func (m *Mount) UnmarshalJSON(b []byte) error {
 // ParseMount reads "name:/path[:ro]" ("/server/folder:/path" for a server
 // folder).
 func ParseMount(s string) (Mount, error) {
-	parts := strings.Split(strings.TrimSpace(s), ":")
+	if s = strings.TrimSpace(s); strings.HasPrefix(s, "/") && !strings.Contains(s, ":") {
+		return Mount{Path: s}, nil
+	}
+	parts := strings.Split(s, ":")
 	if len(parts) < 2 || len(parts) > 3 || parts[0] == "" || parts[1] == "" {
-		return Mount{}, domain.Invalid("volumes", fmt.Sprintf("%q: write name:/path or name:/path:ro", s))
+		return Mount{}, domain.Invalid("volumes", fmt.Sprintf("%q: write name:/path, name:/path:ro, or only /path for a volume of its own", s))
 	}
 	m := Mount{Path: parts[1]}
 	if strings.HasPrefix(parts[0], "/") {
@@ -374,6 +379,9 @@ func (m Mount) String() string {
 	if m.HostPath != "" {
 		src = m.HostPath
 	}
+	if m.Own() {
+		return m.Path
+	}
 	s := src + ":" + m.Path
 	if m.ReadOnly {
 		s += ":ro"
@@ -385,7 +393,7 @@ func (m Mount) String() string {
 type Port struct {
 	Port int    `json:"port"`
 	Name string `json:"name,omitempty"`
-	// TargetPort is the pods' port a service's port leads to (default: the
+	// TargetPort is the containers' port a service's port leads to (default: the
 	// same number). Only services of one's own have it.
 	TargetPort int `json:"targetPort,omitempty"`
 }
@@ -436,12 +444,48 @@ func (p *Port) UnmarshalJSON(b []byte) error {
 }
 
 // Health holds the checks: startup gates the others until it passes once,
-// readiness decides which pods take traffic, liveness restarts a pod that
+// readiness decides which copies take traffic, liveness restarts a copy that
 // stopped working.
 type Health struct {
 	Startup   *Probe `json:"startup,omitempty"`
 	Readiness *Probe `json:"readiness,omitempty"`
 	Liveness  *Probe `json:"liveness,omitempty"`
+}
+
+// UnmarshalJSON also reads the short forms of a readiness check: "/health",
+// or {path, port} with no name of a check.
+func (h *Health) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) > 0 && b[0] == '"' {
+		var path string
+		if err := json.Unmarshal(b, &path); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(path, "/") {
+			return fmt.Errorf("health is a path to ask for, like /health, or {readiness, liveness, startup}")
+		}
+		*h = Health{Readiness: &Probe{Path: path}}
+		return nil
+	}
+	type raw Health
+	var r struct {
+		raw
+		Path string `json:"path"`
+		Port int    `json:"port"`
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&r); err != nil {
+		return fmt.Errorf("health is a path (/health) or {readiness, liveness, startup}: %w", err)
+	}
+	*h = Health(r.raw)
+	if r.Path != "" || r.Port != 0 {
+		if h.Readiness != nil {
+			return fmt.Errorf("path and port are short for readiness: give one of them")
+		}
+		h.Readiness = &Probe{Path: r.Path, Port: r.Port}
+	}
+	return nil
 }
 
 // Probe is one check: http (path, port), tcp (port) or exec (command).

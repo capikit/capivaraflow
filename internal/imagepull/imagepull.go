@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +44,9 @@ func Ensure(ctx context.Context, rec *events.Recorder, eng container.Engine, obj
 		rec.Normal(obj, domain.ReasonPulled, "Pulled image %s in %s", image, time.Since(start).Round(100*time.Millisecond))
 	}
 	if err != nil {
+		if strings.HasPrefix(err.Error(), "image "+image) {
+			return Reported{err}
+		}
 		return Reported{fmt.Errorf("image %s: %w", image, err)}
 	}
 	return nil

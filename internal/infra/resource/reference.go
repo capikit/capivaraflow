@@ -14,32 +14,32 @@ func Reference() string {
 Every resource is a small YAML document: kind, name, an optional project and
 labels, then its fields. Several resources go in one file separated by ---.
 
-  kind: deployment
+  kind: container
   name: api
   image: ghcr.io/me/api:1.2
-  replicas: 2
-  ports: [8080]
+  port: 8080
+  copies: 2
   env:
     LOG_LEVEL: info
     DB_PASSWORD: {secret: db, key: password}
-  volumes: ["data:/var/lib/app"]        # volume:path[:ro]
+  volumes: [/var/lib/app]        # a volume of its own, or name:/path[:ro]
   ---
-  kind: route
-  name: api
-  host: api.example.com
-  to: {service: api, port: 8080}
+  kind: domain
+  name: api.example.com
+  to: api
 
   capi apply -f api.yaml      create or update (fields left out keep their value)
   capi diff -f api.yaml       what apply would change, changing nothing
   capi export --kind infra    everything, as one file (secrets without values)
 
-The same verbs work for every kind: capi infra <kind> list|show|create|edit|delete.
-Changing replicas or the image is changing that field (capi infra deployment edit
-api --replicas 3); there is no other command for it, so apply never undoes
-an edit. A deployment or pod with ports gets a service of the same name; a
-route is the only way in from outside. Volumes, secrets, configs and networks
-are created first: using one that does not exist is an error. A Kubernetes
-style file (metadata.name, spec:) is read too.
+The same verbs work for every kind: capi <kind> list|show|create|edit|delete (container, domain, job, volume, secret), capi infra <kind> for the others.
+Changing the copies or the image is changing that field (capi container
+edit api --copies 3); there is no other command for it, so apply never undoes
+an edit. Other containers reach one at NAME:PORT; a domain leads people to
+one from outside, and publish: 5432 opens a port of the server for programs
+that are not a browser. Secrets, configs, networks and volumes given by name are created
+first: using one that does not exist is an error. A Kubernetes style file
+(metadata.name, spec:) is read too.
 `)
 	for _, k := range Kinds() {
 		b.WriteString("\n" + KindReference(k))

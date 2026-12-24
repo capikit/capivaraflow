@@ -15,7 +15,7 @@ func TestInfraRowReleasedCov(t *testing.T) {
 	}
 }
 
-// A path is not fetched: the assistant is pointed at the route check.
+// A path is not fetched: the assistant is pointed at the check of a domain.
 func TestFetchURLPathCov(t *testing.T) {
 	r := &run{ctx: context.Background()}
 	if _, err := r.fetchURL(map[string]any{"url": "/api/v1/health"}); err == nil || !strings.Contains(err.Error(), "infra_action") {

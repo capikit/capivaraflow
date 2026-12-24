@@ -88,7 +88,7 @@ func TestContainerExecCommandCov(t *testing.T) {
 		mu.Unlock()
 		sendEvents(w, map[string]any{"stream": "stdout", "text": "hello\n"}, map[string]any{"exitCode": 0})
 	})
-	out, _, err := run(t, "infra", "containers", "exec", "web-1", "-e", "A=1", "--", "echo", "hello")
+	out, _, err := run(t, "infra", "running", "exec", "web-1", "-e", "A=1", "--", "echo", "hello")
 	if err != nil || out != "hello\n" {
 		t.Fatalf("exec: %q %v", out, err)
 	}
@@ -97,13 +97,13 @@ func TestContainerExecCommandCov(t *testing.T) {
 	if env, _ := got["env"].(map[string]any); env["A"] != "1" {
 		t.Fatalf("body: %v", got)
 	}
-	if _, _, err := run(t, "infra", "containers", "exec", "missing", "--", "true"); err == nil {
+	if _, _, err := run(t, "infra", "running", "exec", "missing", "--", "true"); err == nil {
 		t.Fatal("an unknown container")
 	}
 }
 
 func TestPodCpCov(t *testing.T) {
-	// A tar of pack/a.txt, as the pod would send it.
+	// A tar of pack/a.txt, as the copy would send it.
 	var archive bytes.Buffer
 	tw := tar.NewWriter(&archive)
 	tw.WriteHeader(&tar.Header{Name: "pack/", Typeflag: tar.TypeDir, Mode: 0o755})
@@ -121,37 +121,37 @@ func TestPodCpCov(t *testing.T) {
 		bodies = append(bodies, body)
 		mu.Unlock()
 		switch r.URL.Path {
-		case "/api/v1/workspaces/w/infra/pod/api/exec":
+		case "/api/v1/workspaces/w/infra/container/api/exec":
 			if _, ok := body["stdin"]; ok {
 				sendEvents(w, map[string]any{"exitCode": 0})
 				return
 			}
 			// Split in lines, as base64 prints it.
 			sendEvents(w, map[string]any{"stream": "stdout", "text": encoded[:10] + "\n" + encoded[10:] + "\n"}, map[string]any{"exitCode": 0})
-		case "/api/v1/workspaces/w/infra/pod/garbled/exec":
+		case "/api/v1/workspaces/w/infra/container/garbled/exec":
 			sendEvents(w, map[string]any{"stream": "stdout", "text": "not base64 !!"}, map[string]any{"exitCode": 0})
 		default:
-			sendEvents(w, map[string]any{"error": "no such pod"})
+			sendEvents(w, map[string]any{"error": "no such copy"})
 		}
 	})
 
 	dst := t.TempDir()
-	if _, _, err := run(t, "infra", "pod", "cp", "api:/app/pack", dst); err != nil {
+	if _, _, err := run(t, "container", "cp", "api:/app/pack", dst); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dst, "pack", "a.txt")); err != nil || string(b) != "hi" {
 		t.Fatalf("copied out: %q %v", b, err)
 	}
-	if _, _, err := run(t, "infra", "pod", "cp", "garbled:/x", dst); err == nil || !strings.Contains(err.Error(), "not readable") {
+	if _, _, err := run(t, "container", "cp", "garbled:/x", dst); err == nil || !strings.Contains(err.Error(), "not readable") {
 		t.Fatalf("garbled: %v", err)
 	}
-	if _, _, err := run(t, "infra", "pod", "cp", "gone:/x", dst); err == nil || err.Error() != "no such pod" {
-		t.Fatalf("out of a missing pod: %v", err)
+	if _, _, err := run(t, "container", "cp", "gone:/x", dst); err == nil || err.Error() != "no such copy" {
+		t.Fatalf("out of a missing copy: %v", err)
 	}
 
 	src := filepath.Join(t.TempDir(), "conf.txt")
 	os.WriteFile(src, []byte("value"), 0o644)
-	if _, _, err := run(t, "infra", "pod", "cp", src, "api:/etc/app"); err != nil {
+	if _, _, err := run(t, "container", "cp", src, "api:/etc/app"); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -169,8 +169,8 @@ func TestPodCpCov(t *testing.T) {
 	if b, _ := io.ReadAll(tr); string(b) != "value" {
 		t.Fatalf("sent content: %q", b)
 	}
-	if _, _, err := run(t, "infra", "pod", "cp", src, "gone:/etc/app"); err == nil || err.Error() != "no such pod" {
-		t.Fatalf("into a missing pod: %v", err)
+	if _, _, err := run(t, "container", "cp", src, "gone:/etc/app"); err == nil || err.Error() != "no such copy" {
+		t.Fatalf("into a missing copy: %v", err)
 	}
 }
 
@@ -179,18 +179,18 @@ func TestApplyInfraRefusedCov(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
-		io.WriteString(w, `{"error":{"message":"route/a: the domain is taken"},"results":[{"kind":"route","name":"a","action":"created"}]}`)
+		io.WriteString(w, `{"error":{"message":"domain/a.example.com: already used"},"results":[{"kind":"domain","name":"a.example.com","action":"created"}]}`)
 	}))
 	defer srv.Close()
 	c, err := NewClient(Settings{Server: srv.URL, Token: "tok", Workspace: "w"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Apply(context.Background(), c, []byte("kind: route\nname: a\n"), false, false)
-	if err == nil || !strings.Contains(err.Error(), "the domain is taken") {
+	res, err := Apply(context.Background(), c, []byte("kind: domain\nname: a.example.com\n"), false, false)
+	if err == nil || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("error: %v", err)
 	}
-	if res.Kind != "infra" || res.Message != "route/a created" {
+	if res.Kind != "infra" || res.Message != "domain/a.example.com created" {
 		t.Fatalf("result: %+v", res)
 	}
 }

@@ -19,8 +19,8 @@ import (
 )
 
 func TestLineDiff(t *testing.T) {
-	got := strings.Join(lineDiff("a: 1\nreplicas: 2\nc: 3\n", "a: 1\nreplicas: 1\nc: 3\nd: 4\n"), "|")
-	want := "  a: 1|- replicas: 2|+ replicas: 1|  c: 3|+ d: 4"
+	got := strings.Join(lineDiff("a: 1\ncopies: 2\nc: 3\n", "a: 1\ncopies: 1\nc: 3\nd: 4\n"), "|")
+	want := "  a: 1|- copies: 2|+ copies: 1|  c: 3|+ d: 4"
 	if got != want {
 		t.Fatalf("got %q", got)
 	}
@@ -247,7 +247,7 @@ func answered(t *testing.T, a *Agent, wf string, ans Answer, tool func() (any, e
 	}
 }
 
-var created = []infra.Outcome{{Kind: "deployment", Name: "api", Action: infra.ActCreated,
+var created = []infra.Outcome{{Kind: "container", Name: "api", Action: infra.ActCreated,
 	Changes: []resource.Change{{Field: "image", After: "api:1"}}}}
 
 func TestInfraKinds(t *testing.T) {
@@ -261,7 +261,7 @@ func TestInfraKinds(t *testing.T) {
 		t.Fatalf("one: %v %v", one, err)
 	}
 	if _, err := r.infraKinds(map[string]any{"kind": "teapot"}); err == nil || !strings.Contains(err.Error(), `unknown kind "teapot"`) ||
-		!strings.Contains(err.Error(), "deployment") {
+		!strings.Contains(err.Error(), "container") {
 		t.Fatalf("unknown: %v", err)
 	}
 }
@@ -285,11 +285,11 @@ func TestInfraRow(t *testing.T) {
 	if len(bare) != 2 || bare["kind"] != "volume" || bare["name"] != "data" {
 		t.Fatalf("bare: %v", bare)
 	}
-	row := InfraRow(resource.Object{Kind: "pod", Name: "api-1", Project: "p1",
+	row := InfraRow(resource.Object{Kind: "container", Name: "api-1", Project: "p1",
 		Status: &resource.Status{State: resource.StateFailed, Summary: "0/1", Reason: "CrashLoop", Message: "it keeps stopping"},
-		Meta:   &resource.Meta{Owner: "deployment/api", ManagedBy: &resource.Managed{Workflow: "wf", WorkflowName: "Deploy", Node: "n"}}})
-	want := map[string]any{"kind": "pod", "name": "api-1", "project": "p1", "state": "failed", "summary": "0/1",
-		"reason": "CrashLoop", "message": "it keeps stopping", "owner": "deployment/api", "managedBy": "Deploy"}
+		Meta:   &resource.Meta{Owner: "container/api", ManagedBy: &resource.Managed{Workflow: "wf", WorkflowName: "Deploy", Node: "n"}}})
+	want := map[string]any{"kind": "container", "name": "api-1", "project": "p1", "state": "failed", "summary": "0/1",
+		"reason": "CrashLoop", "message": "it keeps stopping", "owner": "container/api", "managedBy": "Deploy"}
 	if fmt.Sprint(row) != fmt.Sprint(want) {
 		t.Fatalf("row %v, want %v", row, want)
 	}
@@ -304,9 +304,9 @@ func TestListInfra(t *testing.T) {
 	f := &fakeInfra{
 		lists: map[string][]resource.Object{
 			"volume": {{Kind: "volume", Name: "data"}},
-			"route":  {{Kind: "route", Name: "shop"}, {Kind: "route", Name: "api"}},
+			"domain": {{Kind: "domain", Name: "shop.example.com"}, {Kind: "domain", Name: "api.example.com"}},
 		},
-		errs: map[string]error{"pod": infra.ErrUnavailable, "deployment": infra.ErrUnavailable},
+		errs: map[string]error{"container": infra.ErrUnavailable, "job": infra.ErrUnavailable},
 	}
 	r, _ := e.run(f, domain.AgentAsk)
 	out, err := r.listInfra(map[string]any{})
@@ -319,12 +319,12 @@ func TestListInfra(t *testing.T) {
 	if n := len(f.called()); n != len(resource.KindNames()) {
 		t.Fatalf("listed %d kinds: %v", n, f.called())
 	}
-	out, err = r.listInfra(map[string]any{"kind": "route"})
+	out, err = r.listInfra(map[string]any{"kind": "domain"})
 	if err != nil || len(out.(map[string]any)["resources"].([]map[string]any)) != 2 {
 		t.Fatalf("one kind: %v %v", out, err)
 	}
 	// Asked for one kind, unavailable is an answer.
-	if _, err := r.listInfra(map[string]any{"kind": "pod"}); !errors.Is(err, infra.ErrUnavailable) {
+	if _, err := r.listInfra(map[string]any{"kind": "container"}); !errors.Is(err, infra.ErrUnavailable) {
 		t.Fatalf("one unavailable kind: %v", err)
 	}
 	f.errs["volume"] = errors.New("disk on fire")
@@ -335,23 +335,23 @@ func TestListInfra(t *testing.T) {
 
 func TestGetInfra(t *testing.T) {
 	e := newInfraEnv(t)
-	f := &fakeInfra{obj: resource.Object{Kind: "deployment", Name: "api", Spec: map[string]any{"image": "api:1.2", "replicas": 2},
+	f := &fakeInfra{obj: resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "api:1.2", "copies": 2},
 		Status: &resource.Status{State: resource.StateReady}, Meta: &resource.Meta{CreatedBy: "u"}}}
 	r, _ := e.run(f, domain.AgentAsk)
-	out, err := r.getInfra(map[string]any{"kind": "deployment", "name": "api"})
+	out, err := r.getInfra(map[string]any{"kind": "container", "name": "api"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := out.(map[string]any)
 	y := m["yaml"].(string)
-	if !strings.Contains(y, "image: api:1.2") || !strings.Contains(y, "replicas: 2") || strings.Contains(y, "status") || strings.Contains(y, "meta") {
+	if !strings.Contains(y, "image: api:1.2") || !strings.Contains(y, "copies: 2") || strings.Contains(y, "status") || strings.Contains(y, "meta") {
 		t.Fatalf("yaml %q", y)
 	}
 	if m["status"].(*resource.Status).State != "ready" || m["meta"].(*resource.Meta).CreatedBy != "u" {
 		t.Fatalf("status/meta: %v", m)
 	}
 	f.getErr = domain.ErrNotFound
-	if _, err := r.getInfra(map[string]any{"kind": "deployment", "name": "x"}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := r.getInfra(map[string]any{"kind": "container", "name": "x"}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 }
@@ -382,14 +382,14 @@ func TestInfraUsesTheWorkflowsProject(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: created}
 	r, _ := e.run(f, domain.AgentAuto)
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: route\nname: shop\nhost: shop.example.com\nto: { app: shop }\n"}); err != nil {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: domain\nname: shop.example.com\nto: app/shop\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.project != e.proj {
 		t.Fatalf("project %q, want %q", f.project, e.proj)
 	}
 	r.wfID = ""
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: route\nname: shop\n"}); err != nil {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: domain\nname: shop.example.com\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.project != "" {
@@ -403,11 +403,11 @@ func TestApplyInfraAsks(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: []infra.Outcome{
 		{Kind: "volume", Name: "data", Action: infra.ActUnchanged},
-		{Kind: "deployment", Name: "api", Action: infra.ActUpdated, Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}},
-		{Kind: "route", Name: "api", Action: infra.ActCreated},
+		{Kind: "container", Name: "api", Action: infra.ActUpdated, Changes: []resource.Change{{Field: "copies", Before: 1, After: 3}}},
+		{Kind: "domain", Name: "api.example.com", Action: infra.ActCreated},
 	}}
 	r, a := e.run(f, domain.AgentAsk)
-	yaml := "kind: volume\nname: data\n---\nkind: deployment\nname: api\nreplicas: 3\n---\nkind: route\nname: api\n"
+	yaml := "kind: volume\nname: data\n---\nkind: container\nname: api\ncopies: 3\n---\nkind: domain\nname: api.example.com\n"
 	out, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) { return r.applyInfra(map[string]any{"yaml": yaml}) })
 	if err != nil {
 		t.Fatal(err)
@@ -415,11 +415,11 @@ func TestApplyInfraAsks(t *testing.T) {
 	if asked == nil {
 		t.Fatal("nobody was asked")
 	}
-	if sum := asked["summary"].(string); sum != "updated deployment api; created route api" {
+	if sum := asked["summary"].(string); sum != "updated container api; created domain api.example.com" {
 		t.Fatalf("summary %q", sum)
 	}
 	diff := strings.Join(asked["diff"].([]string), "|")
-	if !strings.Contains(diff, "updated deployment/api|  ") || !strings.Contains(diff, "replicas") || !strings.Contains(diff, "created route/api") ||
+	if !strings.Contains(diff, "updated container/api|  ") || !strings.Contains(diff, "copies") || !strings.Contains(diff, "created domain/api.example.com") ||
 		strings.Contains(diff, "volume") {
 		t.Fatalf("diff %q", diff)
 	}
@@ -453,7 +453,7 @@ func TestApplyInfraAsks(t *testing.T) {
 		}
 		acts = append(acts, ev.Action+" "+ev.Target)
 	}
-	if got := strings.Join(acts, ","); !strings.Contains(got, "infra.deployment.updated api") || !strings.Contains(got, "infra.route.created api") || len(acts) != 2 {
+	if got := strings.Join(acts, ","); !strings.Contains(got, "infra.container.updated api") || !strings.Contains(got, "infra.domain.created api.example.com") || len(acts) != 2 {
 		t.Fatalf("audit %v", acts)
 	}
 }
@@ -477,13 +477,13 @@ func TestApplyInfraRefused(t *testing.T) {
 	f := &fakeInfra{outcomes: created}
 	r, a := e.run(f, domain.AgentAsk)
 	_, err, asked := answered(t, a, e.wf, Answer{Message: "not on friday"}, func() (any, error) {
-		return r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"})
+		return r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"})
 	})
 	if asked == nil || err == nil || !strings.Contains(err.Error(), "did not allow") || !strings.Contains(err.Error(), "Their feedback: not on friday") {
 		t.Fatalf("err %v, asked %v", err, asked)
 	}
 	_, err, _ = answered(t, a, e.wf, Answer{}, func() (any, error) {
-		return r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"})
+		return r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"})
 	})
 	if err == nil || strings.Contains(err.Error(), "feedback") {
 		t.Fatalf("plain refusal: %v", err)
@@ -523,7 +523,7 @@ func TestApplyInfraAutoMode(t *testing.T) {
 	f := &fakeInfra{outcomes: created}
 	r, a := e.run(f, domain.AgentAuto)
 	_, err, asked := answered(t, a, e.wf, Answer{}, func() (any, error) {
-		return r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"})
+		return r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"})
 	})
 	if err != nil || asked != nil || f.real == nil {
 		t.Fatalf("err %v, asked %v, made %v", err, asked, f.real != nil)
@@ -533,7 +533,7 @@ func TestApplyInfraAutoMode(t *testing.T) {
 // A change that gives a container a secret is asked about even in auto
 // mode, and only the yes of someone who manages secrets applies it.
 func TestApplyInfraAsksBeforeGivingASecret(t *testing.T) {
-	const file = "kind: deployment\nname: db\nimage: postgres:17\nenv:\n  POSTGRES_PASSWORD: { secret: main-db, key: password }\n"
+	const file = "kind: container\nname: db\nimage: postgres:17\nenv:\n  POSTGRES_PASSWORD: { secret: main-db, key: password }\n"
 	e := newInfraEnv(t)
 	for _, c := range []struct {
 		name    string
@@ -599,7 +599,7 @@ func TestCreateInfraOneDocument(t *testing.T) {
 	if _, err := r.createInfra(map[string]any{"yaml": ": : :"}); err == nil {
 		t.Fatal("bad yaml accepted")
 	}
-	out, err := r.createInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"})
+	out, err := r.createInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"})
 	if err != nil || strings.Join(f.called(), ",") != "create dry=true,create dry=false" {
 		t.Fatalf("err %v, calls %v", err, f.called())
 	}
@@ -610,23 +610,23 @@ func TestCreateInfraOneDocument(t *testing.T) {
 
 func TestEditInfra(t *testing.T) {
 	e := newInfraEnv(t)
-	f := &fakeInfra{outcomes: []infra.Outcome{{Kind: "deployment", Name: "api", Action: infra.ActUpdated,
-		Changes: []resource.Change{{Field: "replicas", Before: 1, After: 3}}}}}
+	f := &fakeInfra{outcomes: []infra.Outcome{{Kind: "container", Name: "api", Action: infra.ActUpdated,
+		Changes: []resource.Change{{Field: "copies", Before: 1, After: 3}}}}}
 	r, a := e.run(f, domain.AgentAsk)
 	_, err, asked := answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
-		return r.editInfra(map[string]any{"kind": "deployment", "name": "api", "changes": "kind: deployment\nreplicas: 3\n"})
+		return r.editInfra(map[string]any{"kind": "container", "name": "api", "changes": "kind: container\ncopies: 3\n"})
 	})
 	if err != nil || asked == nil {
 		t.Fatalf("err %v, asked %v", err, asked)
 	}
-	if f.change.Spec["replicas"] != 3 || !strings.Contains(strings.Join(f.called(), ","), "edit deployment/api dry=false") {
+	if f.change.Spec["copies"] != 3 || !strings.Contains(strings.Join(f.called(), ","), "edit container/api dry=false") {
 		t.Fatalf("change %v, calls %v", f.change.Spec, f.called())
 	}
-	if _, err := r.editInfra(map[string]any{"kind": "deployment", "name": "api", "changes": "kind: a\n---\nkind: b\n"}); err == nil ||
+	if _, err := r.editInfra(map[string]any{"kind": "container", "name": "api", "changes": "kind: a\n---\nkind: b\n"}); err == nil ||
 		!strings.Contains(err.Error(), "fields to change") {
 		t.Fatalf("two documents: %v", err)
 	}
-	if _, err := r.editInfra(map[string]any{"kind": "deployment", "name": "api", "changes": ""}); err == nil {
+	if _, err := r.editInfra(map[string]any{"kind": "container", "name": "api", "changes": ""}); err == nil {
 		t.Fatal("no changes accepted")
 	}
 	// A secret's values are changed only with an owner's or admin's yes.
@@ -671,16 +671,16 @@ func TestInfraWriteErrors(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: created, dryErr: errors.New("image: required")}
 	r, _ := e.run(f, domain.AgentAuto)
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\n"}); err == nil || err.Error() != "image: required" {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"}); err == nil || err.Error() != "image: required" {
 		t.Fatalf("dry run: %v", err)
 	}
 	// Still refused once secrets are allowed.
 	f.need = []string{"db"}
-	if _, err := r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\n"}); err == nil || err.Error() != "image: required" {
+	if _, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"}); err == nil || err.Error() != "image: required" {
 		t.Fatalf("dry run with secrets: %v", err)
 	}
-	f.need, f.dryErr, f.err = nil, nil, errors.New("route/api: host taken")
-	out, err := r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\n"})
+	f.need, f.dryErr, f.err = nil, nil, errors.New("domain/api.example.com: already used")
+	out, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"})
 	if err == nil || out.(map[string]any)["results"] == nil {
 		t.Fatalf("real error: %v %v", out, err)
 	}
@@ -693,7 +693,7 @@ func TestDiffInfra(t *testing.T) {
 	e := newInfraEnv(t)
 	f := &fakeInfra{outcomes: created}
 	r, _ := e.run(f, domain.AgentPlan) // a diff changes nothing: plan mode may
-	out, err := r.diffInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"})
+	out, err := r.diffInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"})
 	if err != nil || len(out.(map[string]any)["results"].([]infra.Outcome)) != 1 {
 		t.Fatalf("diff %v %v", out, err)
 	}
@@ -720,13 +720,13 @@ func TestInfraAction(t *testing.T) {
 	f.actErr = nil
 	// A read action runs without asking.
 	out, err, asked := answered(t, a, e.wf, Answer{}, func() (any, error) {
-		return r.infraAction(map[string]any{"kind": "deployment", "name": "api", "action": "logs", "args": map[string]any{"tail": 5}})
+		return r.infraAction(map[string]any{"kind": "container", "name": "api", "action": "logs", "args": map[string]any{"tail": 5}})
 	})
 	if err != nil || asked != nil || out.(map[string]any)["ok"] != true || f.actArgs["tail"] != 5 || f.actOpt.UserID != e.user.ID {
 		t.Fatalf("read: %v %v %v %+v", out, err, asked, f.actOpt)
 	}
 	for _, act := range []string{"shell", "port-forward"} {
-		if _, err := r.infraAction(map[string]any{"kind": "deployment", "name": "api", "action": act}); err == nil || !strings.Contains(err.Error(), "terminal or a local port") {
+		if _, err := r.infraAction(map[string]any{"kind": "container", "name": "api", "action": act}); err == nil || !strings.Contains(err.Error(), "terminal or a local port") {
 			t.Fatalf("%s: %v", act, err)
 		}
 	}
@@ -754,16 +754,16 @@ func TestInfraAction(t *testing.T) {
 	}
 	// Refused, or failed: nothing audited.
 	_, err, _ = answered(t, a, e.wf, Answer{}, func() (any, error) {
-		return r.infraAction(map[string]any{"kind": "deployment", "name": "api", "action": "restart"})
+		return r.infraAction(map[string]any{"kind": "container", "name": "api", "action": "restart"})
 	})
 	if err == nil || !strings.Contains(err.Error(), "did not allow") {
 		t.Fatalf("refused: %v", err)
 	}
-	f.actErr = errors.New("no pods")
+	f.actErr = errors.New("no copies")
 	_, err, _ = answered(t, a, e.wf, Answer{Approved: true}, func() (any, error) {
-		return r.infraAction(map[string]any{"kind": "deployment", "name": "api", "action": "restart"})
+		return r.infraAction(map[string]any{"kind": "container", "name": "api", "action": "restart"})
 	})
-	if err == nil || err.Error() != "no pods" {
+	if err == nil || err.Error() != "no copies" {
 		t.Fatalf("failed: %v", err)
 	}
 	if evs, _ := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "infra.", Limit: 10}); len(evs) != 2 {
@@ -834,21 +834,21 @@ func TestInfraWriteStoppedWhileAsking(t *testing.T) {
 		f := &fakeInfra{outcomes: created, need: need}
 		r, _ := e.run(f, domain.AgentAsk)
 		r.ctx = ctx
-		if _, err := r.applyInfra(map[string]any{"yaml": "kind: deployment\nname: api\n"}); !errors.Is(err, context.Canceled) || f.real != nil {
+		if _, err := r.applyInfra(map[string]any{"yaml": "kind: container\nname: api\n"}); !errors.Is(err, context.Canceled) || f.real != nil {
 			t.Fatalf("secrets %v: err %v, made %v", need, err, f.real != nil)
 		}
 	}
 }
 
 // refusingDelete passes the dry run and refuses the real delete, the way
-// the server refuses a pod's own service: nothing came of it.
+// the server refuses a copy's own service: nothing came of it.
 type refusingDelete struct{ *fakeInfra }
 
 func (f refusingDelete) Delete(ctx context.Context, ws, kind, name string, opt infra.Opts) (infra.Outcome, error) {
 	if opt.DryRun {
 		return f.fakeInfra.Delete(ctx, ws, kind, name, opt)
 	}
-	return infra.Outcome{}, errors.New("service \"shop\" belongs to deployment/shop and goes away with it")
+	return infra.Outcome{}, errors.New("service \"shop\" belongs to container/shop and goes away with it")
 }
 
 // A refused change leaves no empty entry ("infra..") in the audit log.
@@ -862,5 +862,28 @@ func TestRefusedDeleteIsNotAudited(t *testing.T) {
 	evs, err := e.st.ListAudit(context.Background(), domain.AuditQuery{WorkspaceID: e.ws, ActionPrefix: "infra.", Limit: 10})
 	if err != nil || len(evs) != 0 {
 		t.Fatalf("audit: %+v %v", evs, err)
+	}
+}
+
+// loginInfra lists a database, which a step opens by its name, and a
+// container nobody can open.
+type loginInfra struct{ Infra }
+
+func (loginInfra) List(context.Context, string, string, string) ([]resource.Object, error) {
+	return []resource.Object{
+		{Kind: "container", Name: "shop-db", Spec: map[string]any{"login": map[string]any{"type": "postgres"}}},
+		{Kind: "container", Name: "site", Spec: map[string]any{}},
+	}, nil
+}
+
+func TestAssistantSeesContainersAStepOpens(t *testing.T) {
+	r, _ := newInfraEnv(t).run(loginInfra{}, "")
+	out, err := r.listCredentials(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := out.(map[string]any)["credentials"].([]map[string]any)
+	if len(list) != 1 || list[0]["id"] != "container/shop-db" || list[0]["type"] != "postgres" {
+		t.Errorf("credentials: %v", list)
 	}
 }

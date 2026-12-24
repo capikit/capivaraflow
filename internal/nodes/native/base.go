@@ -50,7 +50,7 @@ func All() []nodes.Node {
 		emailSend(), emailRead(), emailTrigger(), redisRun(), mongoRun(),
 		ctrContainer(), ctrImage(), jobNode(), gitFetch(), imageBuild(),
 		dockerContainer(), dockerExec(), dockerImage(), dockerNetwork(), dockerVolume(),
-	}, append(tableNodes(), sshModules()...)...), append(sqlNodes(), append(infraSteps(), intentSteps()...)...)...)
+	}, append(tableNodes(), sshModules()...)...), append(sqlNodes(), infraSteps()...)...)
 }
 
 // Credentials returns the credential types used by native nodes.

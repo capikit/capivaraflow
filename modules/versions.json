@@ -1,5 +1,5 @@
 {
-  "serial": 1,
+  "serial": 2,
   "modules": {
     "airtable": [
       {
@@ -319,5 +319,6 @@
         "digest": "b9967efabcc87e11d3e0c63e9ca9e4d0dd71eb25260549fe51793560e519d6e6"
       }
     ]
-  }
+  },
+  "templates": "44557f8d380fa512bb2175a47674cffd8ccfa59767c72cfe9cedd6408e9203ec"
 }

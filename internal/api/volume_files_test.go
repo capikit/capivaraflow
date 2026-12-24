@@ -136,7 +136,7 @@ func TestVolumeFilesAPI(t *testing.T) {
 	}
 }
 
-// capi infra volume cp and volume file do what the API does.
+// capi volume cp and volume file do what the API does.
 func TestVolumeFilesCLI(t *testing.T) {
 	f := ctlServer(t)
 	f.api.Infra.Engine = folderVolumes{dir: t.TempDir()}
@@ -147,41 +147,41 @@ func TestVolumeFilesCLI(t *testing.T) {
 	os.WriteFile(filepath.Join(local, "pack", "sfx", "boom.wav"), []byte("WAV"), 0o644)
 	os.WriteFile(filepath.Join(local, "hero.yaml"), []byte("name: hero"), 0o644)
 
-	capiFails(t, "not found", "infra", "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
-	capiOK(t, "infra", "volume", "create", "assets")
-	capiOK(t, "infra", "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
-	capiOK(t, "infra", "volume", "cp", filepath.Join(local, "pack"), "assets:")
-	if out := capiOK(t, "infra", "volume", "file", "list", "assets"); !strings.Contains(out, "chars") || !strings.Contains(out, "pack") {
+	capiFails(t, "not found", "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
+	capiOK(t, "volume", "create", "assets")
+	capiOK(t, "volume", "cp", filepath.Join(local, "hero.yaml"), "assets:chars/hero.yaml")
+	capiOK(t, "volume", "cp", filepath.Join(local, "pack"), "assets:")
+	if out := capiOK(t, "volume", "file", "list", "assets"); !strings.Contains(out, "chars") || !strings.Contains(out, "pack") {
 		t.Fatalf("files:\n%s", out)
 	}
-	if out := capiOK(t, "infra", "volume", "file", "list", "assets", "pack/sfx"); !strings.Contains(out, "boom.wav") {
+	if out := capiOK(t, "volume", "file", "list", "assets", "pack/sfx"); !strings.Contains(out, "boom.wav") {
 		t.Fatalf("files sfx:\n%s", out)
 	}
-	if out := capiOK(t, "infra", "volume", "file", "show", "assets", "pack/sfx/boom.wav"); out != "WAV" {
+	if out := capiOK(t, "volume", "file", "show", "assets", "pack/sfx/boom.wav"); out != "WAV" {
 		t.Fatalf("read: %q", out)
 	}
-	capiOK(t, "infra", "volume", "file", "write", "assets", "notes.txt", "--content", "hello")
+	capiOK(t, "volume", "file", "write", "assets", "notes.txt", "--content", "hello")
 	// Download a folder into an existing one, and a file to a new name.
 	back := t.TempDir()
-	capiOK(t, "infra", "volume", "cp", "assets:pack", back)
+	capiOK(t, "volume", "cp", "assets:pack", back)
 	if b, _ := os.ReadFile(filepath.Join(back, "pack", "sfx", "boom.wav")); string(b) != "WAV" {
 		t.Fatalf("downloaded %q", b)
 	}
-	capiOK(t, "infra", "volume", "cp", "assets:/chars/hero.yaml", filepath.Join(back, "h.yaml"))
+	capiOK(t, "volume", "cp", "assets:/chars/hero.yaml", filepath.Join(back, "h.yaml"))
 	if b, _ := os.ReadFile(filepath.Join(back, "h.yaml")); string(b) != "name: hero" {
 		t.Fatalf("downloaded %q", b)
 	}
-	capiFails(t, "", "infra", "volume", "cp", local, back)
-	capiFails(t, "", "infra", "volume", "file", "delete", "assets", "pack")          // it asks first
-	capiFails(t, "", "infra", "volume", "file", "delete", "assets", "pack", "--yes") // a folder with files in it
-	capiOK(t, "infra", "volume", "file", "delete", "assets", "pack", "--recursive", "--yes")
-	capiOK(t, "infra", "volume", "file", "write", "assets", "notes.txt", "--content", "hello")
-	if out := capiOK(t, "infra", "volume", "file", "show", "assets", "notes.txt"); !strings.Contains(out, "hello") {
+	capiFails(t, "", "volume", "cp", local, back)
+	capiFails(t, "", "volume", "file", "delete", "assets", "pack")          // it asks first
+	capiFails(t, "", "volume", "file", "delete", "assets", "pack", "--yes") // a folder with files in it
+	capiOK(t, "volume", "file", "delete", "assets", "pack", "--recursive", "--yes")
+	capiOK(t, "volume", "file", "write", "assets", "notes.txt", "--content", "hello")
+	if out := capiOK(t, "volume", "file", "show", "assets", "notes.txt"); !strings.Contains(out, "hello") {
 		t.Errorf("show: %s", out)
 	}
-	capiOK(t, "infra", "volume", "file", "rm", "assets", "notes.txt", "--dry-run")
-	capiOK(t, "infra", "volume", "file", "rm", "assets", "chars/hero.yaml", "--yes")
-	if out := capiOK(t, "infra", "volume", "file", "list", "assets", "-o", "json"); !strings.Contains(out, `"chars"`) || strings.Contains(out, "pack") {
+	capiOK(t, "volume", "file", "rm", "assets", "notes.txt", "--dry-run")
+	capiOK(t, "volume", "file", "rm", "assets", "chars/hero.yaml", "--yes")
+	if out := capiOK(t, "volume", "file", "list", "assets", "-o", "json"); !strings.Contains(out, `"chars"`) || strings.Contains(out, "pack") {
 		t.Fatalf("after remove:\n%s", out)
 	}
 }

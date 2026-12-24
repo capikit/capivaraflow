@@ -84,7 +84,7 @@ func TestEventsLifecycle(t *testing.T) {
 
 	svc.Replicas = 2
 	applied, _, _ = o.Apply(ctx, svc)
-	if e := waitEvent(t, rec, applied, domain.ReasonScaledUp); e.Message != "Scaled up from 1 to 2 replicas" {
+	if e := waitEvent(t, rec, applied, domain.ReasonScaledUp); e.Message != "Scaled up from 1 to 2 copies" {
 		t.Fatalf("scaled: %+v", e)
 	}
 	waitFor(t, "two ready replicas", func() bool { return o.Status(applied).Ready == 2 })

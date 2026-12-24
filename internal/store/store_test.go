@@ -229,33 +229,10 @@ func TestSettingsProvidersAndWorkflowBits(t *testing.T) {
 	}
 }
 
-func TestRoutesAndVolumes(t *testing.T) {
+func TestVolumesAndProjects(t *testing.T) {
 	ctx := context.Background()
 	st := newStore(t)
 	_, ws := seed(t, st)
-	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws.ID, Name: "Bad Name!"}); err == nil {
-		t.Fatal("an invalid route must be refused")
-	}
-	rt, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws.ID, Name: "shop", Host: "shop.example.test", Service: "web", Port: 80})
-	must(t, err)
-	again, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws.ID, Name: "shop", Host: "shop.example.test", Path: "/", Service: "web", Port: 8080})
-	if err != nil || again.ID != rt.ID || again.Port != 8080 {
-		t.Fatalf("replace: %+v %v", again, err)
-	}
-	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws.ID, Name: "copy", Host: "shop.example.test", Service: "web", Port: 80}); err == nil {
-		t.Fatal("two routes cannot answer the same host and path")
-	}
-	if got, err := st.Route(ctx, ws.ID, "shop"); err != nil || got.ID != rt.ID {
-		t.Fatalf("route by name: %v %v", got, err)
-	}
-	if all, err := st.Routes(ctx, ""); err != nil || len(all) != 1 {
-		t.Fatalf("routes: %v %v", all, err)
-	}
-	must(t, st.DeleteRoute(ctx, ws.ID, rt.ID))
-	if err := st.DeleteRoute(ctx, ws.ID, rt.ID); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("deleting twice: %v", err)
-	}
-
 	must(t, st.ClaimVolumes(ctx, ws.ID, []string{"data", "/srv/host-path", ""}))
 	if names, _ := st.Volumes(ctx, ws.ID); len(names) != 1 || names[0] != "data" {
 		t.Fatalf("host paths are not volumes: %v", names)
@@ -269,13 +246,13 @@ func TestRoutesAndVolumes(t *testing.T) {
 	p := &domain.Project{WorkspaceID: ws.ID, Name: "Data"}
 	must(t, st.CreateProject(ctx, p))
 	must(t, st.SetProject(ctx, "volume", ws.ID, "data", p.ID))
-	// Projects count volume, secret and config resources.
-	for _, kind := range []string{"volume", "secret", "config"} {
+	// Projects count volume, domain, secret and config resources.
+	for _, kind := range []string{"volume", "secret", "config", "domain"} {
 		if _, _, err := st.SaveInfraResource(ctx, InfraResource{WorkspaceID: ws.ID, ProjectID: p.ID, Kind: kind, Name: "in-" + kind, Spec: []byte("{}")}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if c, err := st.CountInProject(ctx, ws.ID, p.ID); err != nil || c.Volumes != 1 || c.Other != 2 || c.Infra() != 3 {
+	if c, err := st.CountInProject(ctx, ws.ID, p.ID); err != nil || c.Volumes != 1 || c.Domains != 1 || c.Other != 2 || c.Infra() != 4 {
 		t.Fatalf("counts: %+v %v", c, err)
 	}
 	must(t, st.SetProject(ctx, "volume", ws.ID, "data", ""))
@@ -315,14 +292,10 @@ func TestClosedDatabase(t *testing.T) {
 	_, errs["Setting"] = st.Setting(ctx, "a")
 	_, errs["ListProviders"] = st.ListProviders(ctx, ws.ID)
 	errs["UpdateProvider"] = st.UpdateProvider(ctx, domain.LLMProvider{ID: "p", WorkspaceID: ws.ID})
-	_, errs["Routes"] = st.Routes(ctx, ws.ID)
-	_, errs["Route"] = st.Route(ctx, ws.ID, "shop")
-	_, errs["SaveRoute"] = st.SaveRoute(ctx, domain.Route{WorkspaceID: ws.ID, Name: "shop", Host: "a.example.test", Service: "web", Port: 80})
 	errs["ClaimVolumes"] = st.ClaimVolumes(ctx, ws.ID, []string{"v"})
 	_, errs["VolumeEntries"] = st.VolumeEntries(ctx, ws.ID)
 	errs["SetProject"] = st.SetProject(ctx, "app", ws.ID, "x", "")
 	_, _, errs["MigrationStatus"] = st.MigrationStatus(ctx)
-	errs["DeleteRoute"] = st.DeleteRoute(ctx, ws.ID, "x")
 	_, errs["CountInProject"] = st.CountInProject(ctx, ws.ID, "p")
 	errs["PurgeExpiredSessions"] = st.PurgeExpiredSessions(ctx)
 	errs["ForgetVolume"] = st.ForgetVolume(ctx, ws.ID, "v")

@@ -146,13 +146,13 @@ export type AgentMode = 'plan' | 'ask' | 'auto';
 export interface ServerEvent { type: string; data: any; at: string }
 
 export interface Project { id: string; workspaceId: string; name: string; description: string; createdAt: string; updatedAt: string }
-/** A project with what it holds; infra counts applications, routes, jobs, volumes and images together. */
+/** A project with what it holds; infra counts containers, domains, jobs, volumes and images together. */
 export interface ProjectSummary extends Project {
 	workflows: number; folders: number; tables: number; apps: number; infra: number;
-	applications: number; routes: number; jobs: number; volumes: number; images: number;
+	containers: number; domains: number; jobs: number; volumes: number; images: number;
 }
 export interface Folder { id: string; projectId: string; parentId: string; name: string; createdAt: string }
-export interface ProjectCounts { workflows: number; tables: number; apps: number; infra: number; applications: number; routes: number; jobs: number; volumes: number; images: number }
+export interface ProjectCounts { workflows: number; tables: number; apps: number; infra: number; containers: number; domains: number; jobs: number; volumes: number; images: number }
 export interface ProjectView { project: Project; folders: Folder[]; workflows: WorkflowSummary[]; counts?: ProjectCounts }
 export interface LogLine { time: string; message: string }
 export interface AuditEvent {

@@ -6,7 +6,7 @@ import "time"
 const (
 	EventKindApplication = "application"
 	EventKindJob         = "job"
-	EventKindRoute       = "route"
+	EventKindDomain      = "domain"
 	// EventKindImage events are about a server image (shared by every
 	// workspace, so recorded in each one with infrastructure).
 	EventKindImage = "image"

@@ -16,7 +16,7 @@ import (
 	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
 
-// What a pod asks for reaches runc: files, folders in memory, users, limits
+// What a copy asks for reaches runc: files, folders in memory, users, limits
 // of what the program may do.
 func TestOCISpec(t *testing.T) {
 	cfg := initConfig{Args: []string{"/app"}, Env: []string{"A=b"}, WorkDir: "srv", UID: 7, GID: 8, ReadOnly: true,

@@ -1,28 +1,26 @@
-// Package gateway receives visitors: the domains a workspace owns and the
-// routes under them. It keeps only its own records; which copies of a service
-// answer it asks (Services), and it knows nothing of how one runs.
+// Package gateway receives visitors: the domains, where each leads, and the
+// ports containers publish. It keeps only the domains; which copies of a
+// container answer, and which ports it publishes, it asks (Services), and it
+// knows nothing of how one runs.
 package gateway
 
 import (
 	"context"
-	"net"
+	"fmt"
+	"strings"
 	"time"
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/routing"
 	"capivaraflow/internal/store"
 )
 
 type domainKind struct{ d *Desk }
-type routeKind struct{ d *Desk }
 
-// Store keeps the routes and the log of their requests.
+// Store keeps the log of who came in.
 type Store interface {
-	Routes(ctx context.Context, ws string) ([]domain.Route, error)
-	Route(ctx context.Context, ws, ref string) (domain.Route, error)
-	SaveRoute(ctx context.Context, rt domain.Route) (domain.Route, error)
-	DeleteRoute(ctx context.Context, ws, id string) error
 	DeleteRouteAccess(ctx context.Context, ws, name string) error
 	RouteAccess(ctx context.Context, ws string, q domain.RouteAccessQuery) ([]domain.RouteAccess, error)
 	RouteUsage(ctx context.Context, ws string, since time.Time) ([]domain.RouteUsage, error)
@@ -30,86 +28,169 @@ type Store interface {
 
 // Services is what the gateway asks of whoever keeps the services running.
 type Services interface {
+	// ServiceKind is what a name others reach means: "container", "service"
+	// (one of one's own) or "" when nothing has it.
+	ServiceKind(ctx context.Context, ws, name string) string
+	// Published are the ports containers publish, as routes ("": of every
+	// workspace).
+	Published(ctx context.Context, ws string) ([]domain.Route, error)
 	// ServicePort is the port a service is reached on: the one given,
 	// checked, or its first.
 	ServicePort(ctx context.Context, ws, name string, port int) (int, error)
 	// Answering is how many copies of a service can take a request (one
 	// asleep counts: a request wakes it), and whether there is such a service.
 	Answering(ctx context.Context, ws, name string) (int, bool)
-	// DialService connects to a copy that answers.
-	DialService(ctx context.Context, ws, name string, port int) (net.Conn, error)
 }
 
 // Config is what the gateway works with.
 type Config struct {
 	Store  Store
-	Router *routing.Router // nil: routes are stored and serve nothing
-	// TCPPorts are the server ports tcp routes may take (none: no tcp routes).
+	Router *routing.Router // nil: domains are stored and serve nothing
+	// TCPPorts are the server ports containers may publish (none: no port).
 	TCPPorts routing.TCPPorts
 	// Services is nil when the server runs no containers.
-	Services    Services
-	WakeTimeout time.Duration // how long a service asleep may take to answer
+	Services Services
 	// App finds a low-code app of the workspace.
 	App func(ctx context.Context, ws, ref string) (domain.App, error)
-	// Events reads what happened to a route.
+	// Events reads what happened to a domain.
 	Events func(ctx context.Context, ws, kind, name string, q domain.InfraEventQuery) ([]domain.InfraEvent, error)
+	// CheckAddresses refuses an entry of allow or deny that is no address
+	// and no list; GuardChanged tells whoever keeps the door that a domain's
+	// rules changed; Guarded is what those rules did (nil: nothing yet).
+	CheckAddresses func(ctx context.Context, ws, field string, entries []string) error
+	GuardChanged   func(ctx context.Context) error
+	Guarded        func(ws, name string) any
 }
 
-// Desk answers for the domains and the routes.
+// Desk answers for the domains.
 type Desk struct {
-	records     desk.Records
-	store       Store
-	router      *routing.Router
-	tcpPorts    routing.TCPPorts
-	services    Services
-	wakeTimeout time.Duration
-	app         func(ctx context.Context, ws, ref string) (domain.App, error)
-	events      func(ctx context.Context, ws, kind, name string, q domain.InfraEventQuery) ([]domain.InfraEvent, error)
+	records  desk.Records
+	store    Store
+	router   *routing.Router
+	tcpPorts routing.TCPPorts
+	services Services
+	app      func(ctx context.Context, ws, ref string) (domain.App, error)
+	events   func(ctx context.Context, ws, kind, name string, q domain.InfraEventQuery) ([]domain.InfraEvent, error)
+
+	checkAddresses func(ctx context.Context, ws, field string, entries []string) error
+	guardChanged   func(ctx context.Context) error
+	guarded        func(ws, name string) any
 }
 
 // New builds the desk; st holds the generic table, of which it opens only
 // its own kind.
 func New(st *store.Store, c Config) *Desk {
 	return &Desk{records: desk.NewRecords(st, "domain"), store: c.Store, router: c.Router, tcpPorts: c.TCPPorts,
-		services: c.Services, wakeTimeout: c.WakeTimeout, app: c.App, events: c.Events}
+		services: c.Services, app: c.App, events: c.Events,
+		checkAddresses: c.CheckAddresses, guardChanged: c.GuardChanged, guarded: c.Guarded}
 }
-
-// Routes answers for the kind route.
-func (g *Desk) Routes() desk.Ops { return routeKind{g} }
 
 // Domains answers for the kind domain.
 func (g *Desk) Domains() desk.Ops { return domainKind{g} }
 
-// DryRemove: a domain in use says so in a dry run too.
-func (domainKind) DryRemove() {}
-
-// HasRoute says whether the workspace has a route of that name.
-func (g *Desk) HasRoute(ctx context.Context, ws, name string) bool {
-	_, err := g.store.Route(ctx, ws, name)
-	return err == nil
+// Rule is who may come in at a domain, as the domain says it.
+type Rule struct {
+	Workspace, Domain string
+	Allow, Deny       []string
 }
 
-// RoutesTo names the routes of a workspace that lead to a service.
-func (g *Desk) RoutesTo(ctx context.Context, ws, service string) ([]string, error) {
-	routes, err := g.store.Routes(ctx, ws)
+// Rules are the domains that let in or refuse somebody.
+func (g *Desk) Rules(ctx context.Context) ([]Rule, error) {
+	rows, err := g.records.Everywhere(ctx, "domain")
 	if err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, rt := range routes {
-		for _, b := range rt.Backends() {
-			if b.Service == service {
-				out = append(out, rt.Name)
-				break
-			}
+	var out []Rule
+	for _, r := range rows {
+		if s := specOf(r); len(s.Allow)+len(s.Deny) > 0 {
+			out = append(out, Rule{Workspace: r.WorkspaceID, Domain: r.Name, Allow: s.Allow, Deny: s.Deny})
 		}
 	}
 	return out, nil
 }
 
-func (g *Desk) servicePort(ctx context.Context, ws, name string, port int) (int, error) {
-	if g.services == nil {
-		return 0, desk.ErrUnavailable
+// Has says whether the workspace has the domain, or that path of it
+// (shop.example.com/admin).
+func (g *Desk) Has(ctx context.Context, ws, name string) bool {
+	host, path, sub := strings.Cut(name, "/")
+	r, err := g.records.Row(ctx, ws, "domain", host)
+	if err != nil {
+		return false
 	}
-	return g.services.ServicePort(ctx, ws, name, port)
+	if !sub {
+		return true
+	}
+	for _, p := range specOf(r).To {
+		if p.Path == "/"+path {
+			return true
+		}
+	}
+	return false
+}
+
+// LeadingTo names the domains of a workspace that lead to a container, a
+// service of one's own or an app.
+func (g *Desk) LeadingTo(ctx context.Context, ws, kind, name string) ([]string, error) {
+	rows, err := g.records.Rows(ctx, ws, "domain")
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range rows {
+		found := false
+		for _, p := range specOf(r).To {
+			for _, t := range p.Targets {
+				found = found || (t.Kind == kind && t.Name == name)
+			}
+		}
+		if found {
+			out = append(out, r.Name)
+		}
+	}
+	return out, nil
+}
+
+// PanelDomain is the domain that leads to capivaraflow's own pages ("":
+// none yet).
+func (g *Desk) PanelDomain(ctx context.Context) (string, error) {
+	rows, err := g.records.Rows(ctx, domain.SystemWorkspaceID, "domain")
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rows {
+		if specOf(r).panel() {
+			return r.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// SeedPanel makes that domain, from the configuration of a new server.
+func (g *Desk) SeedPanel(ctx context.Context, host string) error {
+	host = strings.ToLower(strings.TrimSpace(host))
+	rows, err := g.records.Everywhere(ctx, "domain")
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.Name == host {
+			return fmt.Errorf("%w: %s is a domain of a workspace", domain.ErrConflict, host)
+		}
+	}
+	spec := resource.DomainSpec{To: resource.DomainTo{{Path: "/", Targets: []resource.Target{{Kind: resource.TargetPanel}}}}}
+	_, err = g.records.Save(ctx, domain.SystemWorkspaceID, resource.Object{Kind: "domain", Name: host}, spec, nil, "", desk.Opts{})
+	return err
+}
+
+// Everywhere lists the domains of every workspace, with the workspace's id.
+func (g *Desk) Everywhere(ctx context.Context) ([]resource.Object, []string, error) {
+	rows, err := g.records.Everywhere(ctx, "domain")
+	if err != nil {
+		return nil, nil, err
+	}
+	objs, ws := make([]resource.Object, len(rows)), make([]string, len(rows))
+	for i, r := range rows {
+		objs[i], ws[i] = g.domainObject(ctx, r), r.WorkspaceID
+	}
+	return objs, ws, nil
 }

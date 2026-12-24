@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
 	"capivaraflow/internal/infra/resource"
 )
@@ -28,11 +27,11 @@ func (f fixedResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.A
 // checked, applied from one file, shown with what they hold and what they
 // refused, and gone when deleted. The guard follows every change.
 func TestFirewallAndAddresses(t *testing.T) {
-	m, st := setup(t)
+	m, _ := setup(t)
 	ctx := context.Background()
 	ws := "ws"
 	m.Firewall = firewall.NewGuard(&firewall.Keeper{Resolver: fixedResolver{"home.example.org": "203.0.113.7"}, Dir: t.TempDir()})
-	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80}); err != nil {
+	if _, err := m.Create(ctx, ws, newDomain("shop.example.com", nil), Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	obj := func(kind, name string, spec map[string]any) resource.Object {
@@ -47,10 +46,11 @@ func TestFirewallAndAddresses(t *testing.T) {
 		"a bad url":                obj("addresses", "a", map[string]any{"urls": []any{"ftp://x/list"}}),
 		"a refresh too often":      obj("addresses", "a", map[string]any{"cidrs": []any{"10.0.0.1"}, "refreshMin": 1}),
 		"a name that is a range":   obj("addresses", "10.0.0.1", map[string]any{"cidrs": []any{"10.0.0.1"}}),
-		"a firewall without rules": obj("firewall", "f", map[string]any{"routes": []any{"shop"}}),
+		"a firewall without rules": obj("firewall", "f", map[string]any{"domains": []any{"shop.example.com"}}),
 		"a mode":                   obj("firewall", "f", map[string]any{"deny": []any{"10.0.0.1"}, "mode": "audit"}),
 		"a list that is not there": obj("firewall", "f", map[string]any{"allow": []any{"nobody"}}),
-		"a route that is not":      obj("firewall", "f", map[string]any{"deny": []any{"10.0.0.1"}, "routes": []any{"nope"}}),
+		"a domain that is not":     obj("firewall", "f", map[string]any{"deny": []any{"10.0.0.1"}, "domains": []any{"nope.example.com"}}),
+		"a container that is not":  obj("firewall", "f", map[string]any{"deny": []any{"10.0.0.1"}, "containers": []any{"nope"}}),
 	} {
 		if _, err := m.Create(ctx, ws, o, Opts{}); err == nil {
 			t.Errorf("%s was accepted", what)
@@ -60,7 +60,7 @@ func TestFirewallAndAddresses(t *testing.T) {
 	// One file with the list and the firewall that names it: the dry run
 	// knows the list it would make.
 	file := []resource.Object{
-		obj("firewall", "staff", map[string]any{"routes": []any{"shop"}, "allow": []any{"home", "10.0.0.0/8"}, "deny": []any{"10.6.6.6"}}),
+		obj("firewall", "staff", map[string]any{"domains": []any{"shop.example.com"}, "allow": []any{"home", "10.0.0.0/8"}, "deny": []any{"10.6.6.6"}}),
 		obj("addresses", "home", map[string]any{"cidrs": []any{"198.51.100.4"}, "hostnames": []any{"home.example.org"}, "refreshMin": 30}),
 	}
 	if _, err := m.Diff(ctx, ws, file); err != nil {
@@ -74,14 +74,14 @@ func TestFirewallAndAddresses(t *testing.T) {
 	}
 	m.Firewall.Keeper.Refresh(ctx, true)
 
-	refuses := func(addr string) bool { return m.Firewall.Refuses(ws, "shop", addr+":1", "") }
+	refuses := func(addr string) bool { return m.Firewall.Refuses(ws, "shop.example.com", addr+":1", "") }
 	for addr, want := range map[string]bool{"198.51.100.4": false, "203.0.113.7": false, "10.1.1.1": false, "10.6.6.6": true, "192.0.2.9": true} {
 		if got := refuses(addr); got != want {
 			t.Errorf("%s refused = %v, want %v", addr, got, want)
 		}
 	}
-	if m.Firewall.Refuses("other", "shop", "192.0.2.9:1", "") || m.Firewall.Refuses(ws, "blog", "192.0.2.9:1", "") {
-		t.Fatal("the firewall reached beyond its workspace or its routes")
+	if m.Firewall.Refuses("other", "shop.example.com", "192.0.2.9:1", "") || m.Firewall.Refuses(ws, "blog.example.com", "192.0.2.9:1", "") {
+		t.Fatal("the firewall reached beyond its workspace or its domains")
 	}
 
 	home, err := m.Get(ctx, ws, "addresses", "home")
@@ -93,10 +93,10 @@ func TestFirewallAndAddresses(t *testing.T) {
 	}
 	fw, _ := m.Get(ctx, ws, "firewall", "staff")
 	stats := fw.Status.Details.(firewall.Stats)
-	if fw.Status.State != resource.StateReady || stats.Refused != 2 || stats.Passed != 3 || !strings.Contains(fw.Status.Summary, "guards shop; refused 2") {
+	if fw.Status.State != resource.StateReady || stats.Refused != 2 || stats.Passed != 3 || !strings.Contains(fw.Status.Summary, "guards shop.example.com; refused 2") {
 		t.Fatalf("the firewall: %+v", fw.Status)
 	}
-	if !strings.HasPrefix(fw.Status.Message, "latest: refused 192.0.2.9 on shop (its address is not allowed)") && !strings.HasPrefix(fw.Status.Message, "latest: refused 10.6.6.6 on shop (its address is denied)") {
+	if !strings.HasPrefix(fw.Status.Message, "latest: refused 192.0.2.9 on shop.example.com (its address is not allowed)") && !strings.HasPrefix(fw.Status.Message, "latest: refused 10.6.6.6 on shop.example.com (its address is denied)") {
 		t.Fatalf("the latest refusals: %q", fw.Status.Message)
 	}
 	if fmt.Sprint(fw.Spec["mode"]) != "<nil>" {
@@ -112,7 +112,7 @@ func TestFirewallAndAddresses(t *testing.T) {
 	}
 	fw, _ = m.Get(ctx, ws, "firewall", "staff")
 	if fw.Status.State != resource.StateIdle || fw.Status.Reason != "Observing" || fw.Status.Details.(firewall.Stats).Observed != 1 ||
-		!strings.HasPrefix(fw.Status.Message, "latest: would refuse 192.0.2.9 on shop") {
+		!strings.HasPrefix(fw.Status.Message, "latest: would refuse 192.0.2.9 on shop.example.com") {
 		t.Fatalf("observing: %+v", fw.Status)
 	}
 	if _, err := m.Edit(ctx, ws, "firewall", "staff", resource.Object{Spec: map[string]any{"mode": "enforce"}}, Opts{}); err != nil {
@@ -136,25 +136,24 @@ func TestFirewallAndAddresses(t *testing.T) {
 		t.Fatalf("after a failed refresh: %+v", home.Status)
 	}
 
-	// A route it names is deleted: the firewall says so instead of looking
-	// ready, and is fine again when the route is back.
-	shop, _ := st.Route(ctx, ws, "shop")
-	if err := st.DeleteRoute(ctx, ws, shop.ID); err != nil {
+	// A domain it names is deleted: the firewall says so instead of looking
+	// ready, and is fine again when the domain is back.
+	if _, err := m.Delete(ctx, ws, "domain", "shop.example.com", Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	fw, _ = m.Get(ctx, ws, "firewall", "staff")
-	if fw.Status.State != resource.StateFailed || fw.Status.Reason != "MissingRoutes" || !strings.Contains(fw.Status.Message, "shop") {
-		t.Fatalf("a firewall whose route is gone: %+v", fw.Status)
+	if fw.Status.State != resource.StateFailed || fw.Status.Reason != "MissingDoors" || !strings.Contains(fw.Status.Message, "shop") {
+		t.Fatalf("a firewall whose domain is gone: %+v", fw.Status)
 	}
-	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: "shop", Host: "shop.example.com", Path: "/", Service: "web", Port: 80}); err != nil {
+	if _, err := m.Create(ctx, ws, newDomain("shop.example.com", nil), Opts{}); err != nil {
 		t.Fatal(err)
 	}
 	if fw, _ = m.Get(ctx, ws, "firewall", "staff"); fw.Status.State != resource.StateReady {
-		t.Fatalf("with the route back: %+v", fw.Status)
+		t.Fatalf("with the domain back: %+v", fw.Status)
 	}
 
 	// A list in use stays; once the firewall is gone both can go, and the
-	// route is open again.
+	// domain is open again.
 	if _, err := m.Delete(ctx, ws, "addresses", "home", Opts{}); err == nil || !strings.Contains(err.Error(), "firewall/staff") {
 		t.Fatalf("deleting a list in use: %v", err)
 	}
@@ -186,7 +185,7 @@ func TestFirewallAndAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	l, _ := m.List(ctx, ws, "firewall", "")
-	if len(l) != 1 || l[0].Status.Reason != "Observing" || !strings.Contains(l[0].Status.Summary, "every route") {
+	if len(l) != 1 || l[0].Status.Reason != "Observing" || !strings.Contains(l[0].Status.Summary, "everything that comes in") {
 		t.Fatalf("without a guard: %+v", l)
 	}
 	if a, _ := m.List(ctx, ws, "addresses", ""); len(a) != 1 || a[0].Status.Summary != "1 address or range" {

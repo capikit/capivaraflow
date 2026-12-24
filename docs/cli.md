@@ -355,7 +355,7 @@ Invites follow the same rule: making one needs a person (Settings in the panel, 
 `capi admin invite` lists them and `capi admin invite delete ID` cancels one.
 
 `GET /api/v1/routes` lists the routes of every workspace, capivaraflow's own (the
-system workspace, which holds the panel's route) included; instance administrators only.
+system workspace, which holds the panel's domain) included; instance administrators only.
 
 ## Parity: panel action, REST endpoint, command
 
@@ -399,7 +399,7 @@ same verbs over `/infra/{kind}`.
 | CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi table import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `capi app [show]`, `capi apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `capi app delete` |
-| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi infra <kind> edit NAME --project NAME`, `project:` in a file |
+| apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app link [create\|delete]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
@@ -419,9 +419,9 @@ the formats and every block (`internal/manifest/resources.go`).
 
 ## Infrastructure files
 
-Infrastructure is described in documents that start with `kind:` (pod, deployment,
-service, route, domain, firewall, addresses, job, volume, secret, config, network, image,
-build): flat objects with
+Infrastructure is described in documents that start with `kind:` (container, domain,
+job, volume, secret; service, config, network, addresses, firewall, image, build): flat
+objects with
 `kind`, `name`, optional `project` and `labels`, then the kind's fields. The full model,
 a complete example and the merge rules are in [infrastructure.md](infrastructure.md);
 `capi explain infrastructure` prints every kind's fields and actions. `capi apply -f`
@@ -430,28 +430,29 @@ page, MCP and the assistant take): each resource is created or has the file's fi
 merged in, fields the file leaves out keep their value, and applying the same file again
 changes nothing. `capi diff -f` shows what would change. `project:` (a project's name)
 puts a new resource in that project and moves an existing one there; a file without it
-leaves an existing one where it is. A route with a host takes `tls: auto | manual | off`
-(default `auto`); `capi infra route show NAME` shows its certificate state (`status.details.tls`).
+leaves an existing one where it is. A domain takes `tls: auto | manual | off`
+(default `auto`); `capi domain show NAME` shows how its certificate is.
 
 ### Health checks, stopping and logs
 
-Pods and deployments take health checks; pods, deployments and jobs take stop and log
-settings (all optional; empty means the defaults):
+Containers take health checks; containers and jobs take stop and log settings (all
+optional; empty means the defaults). `health: /ready` is short for a readiness check on
+the container's port:
 
 ```yaml
-kind: deployment
+kind: container
 name: api
 image: ghcr.io/me/api:2
-ports: [8080]
+port: 8080
 health:
   startup:                        # the other checks wait until it passes once;
-    command: [cat, /tmp/started]  # after failureThreshold failures the pod restarts
+    command: [cat, /tmp/started]  # after failureThreshold failures the copy restarts
     periodSec: 2
     failureThreshold: 30
-  readiness:      # failing pods get no traffic
+  readiness:      # failing copies get no traffic
     path: /ready  # http (path, port) | tcp (port) | exec (command)
     port: 8080
-  liveness:                   # a failing pod is restarted
+  liveness:                   # a failing copy is restarted
     type: tcp
     port: 8080
     initialDelaySec: 10  # defaults: 0, period 5, timeout 3, failures 3
@@ -459,9 +460,9 @@ stopSignal: SIGQUIT      # default: the image's STOPSIGNAL, else SIGTERM
 stopTimeoutSec: 30       # grace period before the kill (default 10)
 logMaxSizeMb: 20         # log rotation (default 10 MB x 3 files)
 logMaxFiles: 5
-progressDeadlineSec: 600  # an update fails when no new pod gets ready for this long
+progressDeadlineSec: 600  # an update fails when no new copy gets ready for this long
 autoRollback: false       # default true: a failed update goes back to the last
-                              # revision that completed
+                              # version that worked
 sleepAfterMin: 30         # no copies after 30 minutes without a connection; the next
                               # one wakes it (0, the default: never sleeps)
 ```
@@ -484,7 +485,7 @@ historyLimit: 100   # runs kept (default 50)
 
 - `retries`: a run that fails (non-zero exit, time limit, image or start error) is
   tried again after 10s, 20s, 40s… (doubling, at most 5 minutes). A run stopped by hand
-  is not. Each attempt is its own run (`capi infra job runs NAME`, the Runs window). Stopping a
+  is not. Each attempt is its own run (`capi job runs NAME`, the Runs window). Stopping a
   run that waits for its next attempt cancels the retry.
 - `concurrency` applies to scheduled runs only: `skip` drops the new run, `queue`
   starts it when the current one ends (at most one waits), `replace` stops the runs in
@@ -493,10 +494,10 @@ historyLimit: 100   # runs kept (default 50)
 ### Secrets and configs
 
 Secrets and configs are resources of their own (`kind: secret`, `kind: config`, each
-with `data: {KEY: value}`), given to pods, deployments and jobs as variables or files:
+with `data: {KEY: value}`), given to containers and jobs as variables or files:
 
 ```yaml
-kind: deployment
+kind: container
 name: api
 image: ghcr.io/me/api:1
 env:
@@ -516,7 +517,7 @@ files:
 - The values are read when a container starts; the definition, `export`, the API and
   the audit log hold only names. A secret's values are write-only: `show` and `export`
   list its keys, never its values.
-- Changing a secret or config, or the env and files, replaces a deployment's pods one by
+- Changing a secret or config, or the env and files, replaces a container's copies one by
   one (jobs use the new value on their next run).
 - Only owners and admins (who manage secrets) can make a workload read a secret it did
   not read; editors can change one that keeps its references. A secret, config, volume or
@@ -526,8 +527,8 @@ files:
 ### Private images
 
 An image from a private registry needs only a *Container registry* connection
-(`dockerRegistry`: server, username, password or token) in the workspace. Pods,
-deployments, jobs and builds then pull from that registry with its login by themselves.
+(`dockerRegistry`: server, username, password or token) in the workspace. Containers,
+jobs and builds then pull from that registry with its login by themselves.
 The connection's server is matched to the image's registry host: an empty server,
 `docker.io`, `index.docker.io` and `registry-1.docker.io` all mean the default public
 registry, a port is part of the host (`localhost:5000`), and a scheme or path is ignored.
@@ -536,46 +537,52 @@ connection for the image's registry, since a login is never sent to another one.
 
 ## Infrastructure from the terminal
 
-Every kind has its own group with the same verbs, made from the catalog
-(`internal/ctl/resources.go`); `capi infra <kind> --help` lists a kind's fields and actions.
+Every kind has the same verbs, made from the catalog (`internal/ctl/resources.go`). The
+everyday kinds are one word away (`capi container`, `domain`, `job`, `volume`, `secret`);
+the others are under `capi infra <kind>` (`service`, `config`, `network`, `addresses`,
+`firewall`, `image`, `build`). `--help` lists a kind's fields and actions.
 See [infrastructure.md](infrastructure.md) for the full picture.
 
 | Command | Does |
 |---|---|
-| `capi infra <kind> list` | the kind's resources with their state and summary; `--project NAME\|none`, `-o yaml\|json` |
-| `capi infra <kind> show NAME` | its state, reason and details, then its file; `-o yaml` is the file alone |
-| `capi infra <kind> create NAME` | from flags (one per field: `--image`, `--replicas`, `--memory-mb`…), `--set PATH=VALUE`, `--label K=V`, `--project`, or `-f FILE`; `--dry-run` |
-| `capi infra <kind> edit NAME` | change only the fields given (the others keep their value); with none, opens `$EDITOR`; `--dry-run` shows the changes |
-| `capi infra <kind> delete NAME` | delete it (refused while in use); `-y`, `--dry-run` |
-| `capi infra pod\|deployment logs NAME` | every pod's output, marked with its name; `-f`, `--tail`, `--pod` |
-| `capi infra pod\|deployment exec NAME -- CMD...` | run a command in a pod and exit with its code; `-it`, `-e`, `-u`, `-w`, `--pod` |
-| `capi infra pod\|deployment shell NAME` | a terminal in a pod (audited, closed after 30 minutes idle) |
-| `capi infra pod\|deployment cp SRC DST` | copy files in or out of a pod (`NAME:PATH`) |
-| `capi infra pod\|deployment\|service port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server |
-| `capi infra pod\|deployment\|service request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`) |
-| `capi infra pod\|deployment restart\|stop\|start NAME` | replace its pods; stop and start set `stopped` |
-| `capi infra pod\|deployment pause\|resume NAME` | freeze its pods where they are, and let them go on (`--pod`) |
-| `capi infra pod\|deployment signal NAME --signal HUP` | send a signal to its program (`--pod`) |
-| `capi infra deployment revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
-| `capi infra route check NAME` | a request through the route as a visitor would (`--path`); for a tcp route, a connection to its service |
-| `capi infra route create db --protocol tcp --listen-port 30432 --set to.service=postgres --set to.port=5432` | a port of the server that leads to a service (within `routes.tcp_ports`) |
-| `capi infra route logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
-| `capi infra route usage` | requests, errors, bytes and time of each route (`--since`, default 24h) |
-| `capi infra <kind> attach NAME --workflow WF`, `capi infra <kind> detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; pod, deployment, service, route, job, volume, secret, config, network |
+| `capi container run NAME` | make a container and wait until it works, or say why it does not (`--detach` leaves at once); `--image`, `--port`, `--copies`, `--env`, `--volumes`…, or `--template postgres` |
+| `capi container templates` | the ready structures a container can start from |
+| `capi container show NAME`, `capi domain show NAME` | the path a visitor takes to it and, where it breaks, the reason, the cause and the command that solves it; then its fields |
+| `capi <kind> list` | the kind's resources with their state and summary; `--project NAME\|none`, `-o yaml\|json` |
+| `capi <kind> show NAME` | its state, reason and details, then its file; `-o yaml` is the file alone |
+| `capi <kind> create NAME` | from flags (one per field), `--set PATH=VALUE`, `--label K=V`, `--project`, or `-f FILE`; `--dry-run` |
+| `capi <kind> edit NAME` | change only the fields given (the others keep their value); with none, opens `$EDITOR`; `--dry-run` shows the changes |
+| `capi <kind> delete NAME` | delete it (refused while in use; a container says which domains lead to it); `-y`, `--dry-run` |
+| `capi container logs NAME` | every copy's output, marked with its name; `-f`, `--tail`, `--copy` |
+| `capi container exec NAME -- CMD...` | run a command in a copy and exit with its code; `-it`, `-e`, `-u`, `-w`, `--copy` |
+| `capi container shell NAME` | a terminal in a copy (audited, closed after 30 minutes idle) |
+| `capi container cp SRC DST` | copy files in or out of a copy (`NAME:PATH`) |
+| `capi container port-forward NAME [LOCAL:]PORT` | a local port that reaches it through the server (`capi infra service` too) |
+| `capi container request NAME` | an HTTP request from inside (`--path`, `--method`, `--body`, `--port`; `capi infra service` too) |
+| `capi container stop\|start NAME` | turn it off (no memory or processor, its volumes stay) and on again |
+| `capi container restart NAME` | replace its copies |
+| `capi container pause\|resume NAME` | freeze its copies where they are, and let them go on (`--copy`) |
+| `capi container signal NAME --signal HUP` | send a signal to its program (`--copy`) |
+| `capi container revisions\|rollback NAME` | its versions; go back to one (`--revision N`, default the one before) |
+| `capi container visits NAME` | who came in through its published ports |
+| `capi domain create NAME --to TARGET` | an address that leads to a container or app; a path for each with `--to /=site --to /api=api`; with no `--to` it is kept for later; `--allow`, `--deny`, `--tls` |
+| `capi domain check NAME` | a request through it as a visitor would (`--path`) |
+| `capi domain logs NAME` | the requests that came in through it, newest first (`--since 1h`, `--status 5xx`, `--path /api`, `--limit`) |
+| `capi domain usage` | requests, errors, bytes and time of each domain (`--since`, default 24h) |
+| `capi <kind> attach NAME --workflow WF`, `capi <kind> detach NAME` | hand a resource to a workflow (a step in its draft) or take it back; container, domain, job, volume, secret, config, network, service |
 | `capi infra orphans` | what workflows let go (kept with no owner) |
-| `capi infra firewall create staff --routes admin --allow office --mode observe` | who may reach routes: `--routes` (none: every route of the workspace), `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
-| `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
-| `capi infra domain create\|list\|delete NAME` | claim a domain for the workspace; its routes; give it up when no route uses it |
-| `capi infra job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
-| `capi infra volume file list VOLUME [FOLDER]`, `capi infra volume file show\|write\|delete VOLUME PATH` | list a folder; show, write (`--content`) or delete a file (a folder with `--recursive`; asks first unless `--yes`) |
-| `capi infra volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
+| `capi infra firewall create staff --domains admin.example.com --allow office --mode observe` | who may come in, for many domains (`--domains`) or published ports (`--containers`) at once (neither: all of them): `--allow`, `--deny`, `--through` (the proxy the connection must come from); `observe` refuses nothing and records what it would refuse, `enforce` refuses |
+| `capi infra addresses create office --cidrs 203.0.113.7 --hostnames home.example.org` | a named list of addresses for domains and firewalls: typed in (`--cidrs`), from host names (`--hostnames`) or from an address that publishes a list (`--urls`), read again every `--refresh-min` minutes (60); `capi infra addresses refresh NAME` reads it now |
+| `capi job run\|runs\|stop\|logs NAME` | start a run; its runs; stop runs (`--run`); a run's output |
+| `capi volume file list VOLUME [FOLDER]`, `capi volume file show\|write\|delete VOLUME PATH` | list a folder; show, write (`--content`) or delete a file (a folder with `--recursive`; asks first unless `--yes`) |
+| `capi volume cp SRC DST` | copy files into a volume or out of it (`VOLUME:PATH`); up to `containers.volume_upload_max_mb` |
 | `capi infra image tag NAME --as NEW`, `capi infra image prune` | another name for an image; remove images nothing uses (`--all`) |
 | `capi infra image build -t NAME [FOLDER]` | build `local/NAME` from a folder of this machine (`Dockerfile`, `-f`, `--recipe`, `--build-arg`, `--no-cache`); up to `containers.build_context_max_mb` |
 | `capi infra build run\|stop\|logs NAME` | build a `build` resource now, stop it, its last output |
-| `capi infra <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
-| `capi infra`, `capi infra status` | the overview: each kind counted by state, the containers, and what does not work and why (`GET /infra/summary`; `-o json`) |
+| `capi <kind> events NAME`, `capi infra events` | what happened to one resource; the workspace's events (`-w` keeps watching) |
+| `capi infra`, `capi infra status` | the overview: each kind counted by state, and what does not work and why (`GET /infra/summary`; `-o json`) |
 | `capi infra top` | CPU and memory of each running container (`GET /infra/usage`) |
-| `capi infra container` | every container, workflow steps' included; `logs`, `exec`, `stop`, `start`, `delete`, `top` |
+| `capi infra running` | what runs now: the copies of containers, job runs and steps of workflows; `logs`, `exec`, `stop`, `start`, `delete` |
 
 ## Workflow files
 

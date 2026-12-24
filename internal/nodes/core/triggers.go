@@ -71,7 +71,7 @@ func triggers() []nodes.Node {
 			},
 			AgentHints: `Production URL: /webhook/<path> (published + active); test URL: /webhook-test/<path>. The secret is required. ` +
 				`Output item: {"provider","event": push|tag|pull_request,"repository":"owner/name","url","cloneUrl","ref","branch","tag","commit","before","message","author","sender","number","title","action","baseBranch","payload": the host's own body}. ` +
-				`Usual CI: trigger.git -> git.fetch (the code into a volume) -> image.build or job.run (tests) -> infra.action (restart the deployment that runs the tag).`,
+				`Usual CI: trigger.git -> git.fetch (the code into a volume) -> image.build or job.run (tests) -> infra.action (restart the container that runs the tag).`,
 		}, passTrigger),
 		define(nodes.Descriptor{
 			Type: "trigger.called", DisplayName: "When called by another workflow", Category: "trigger", Icon: "corner-down-right", Kind: nodes.KindTrigger,

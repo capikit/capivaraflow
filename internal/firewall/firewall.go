@@ -1,12 +1,13 @@
-// Package firewall decides who may reach a workspace's routes.
+// Package firewall decides who may come in to what a workspace
+// serves.
 //
 // Nothing here is fixed in code. A firewall is a resource a workspace
-// declares (kind: firewall): which of its routes it covers and which
+// declares (kind: firewall): which of its domains and published ports it covers and which
 // addresses may come in. The addresses are literals or the names of lists
 // (kind: addresses) that keep themselves current: typed in, resolved from
 // host names, or fetched from an address that publishes them.
 //
-// It works where capivaraflow answers for the routes, not in the system's
+// It works where capivaraflow answers for the domains, not in the system's
 // packet filter: it needs no root, cannot clash with rules somebody else
 // keeps there, and never covers the management port, so a wrong rule closes
 // a site, not the way back in to fix it.
@@ -32,8 +33,11 @@ const (
 type Rule struct {
 	Workspace string
 	Name      string
-	// Routes it covers, by name; empty: every route of the workspace.
-	Routes []string
+	// Doors it covers: a domain (shop.example.com), one of its paths
+	// (shop.example.com/admin; shop.example.com/ is what no other path of it
+	// answers), or container/NAME for the ports a container publishes;
+	// empty: every one of the workspace.
+	Doors []string
 	// Through: the connection itself must come from one of these (a proxy
 	// in front of the server). Empty: from anywhere.
 	Through []string
@@ -84,10 +88,11 @@ type Verdict struct {
 
 // Hit is one connection a firewall refused or, observing, would have.
 type Hit struct {
-	At      time.Time `json:"at"`
-	Route   string    `json:"route"`
-	Address string    `json:"address"`
-	Why     string    `json:"why"`
+	At time.Time `json:"at"`
+	// Route is what it came in through, as in Rule.Doors.
+	Route   string `json:"route"`
+	Address string `json:"address"`
+	Why     string `json:"why"`
 	// Observed: it was let through, the firewall only observes.
 	Observed bool `json:"observed,omitempty"`
 }
@@ -145,9 +150,9 @@ func (t *Table) Compile(rules []Rule, lists Lists) {
 	by := map[string][]*compiled{}
 	for _, r := range rules {
 		c := &compiled{rule: r, limitsThrough: len(r.Through) > 0, limitsAllow: len(r.Allow) > 0}
-		if len(r.Routes) > 0 {
+		if len(r.Doors) > 0 {
 			c.routes = map[string]bool{}
-			for _, n := range r.Routes {
+			for _, n := range r.Doors {
 				c.routes[n] = true
 			}
 		}
@@ -190,7 +195,8 @@ func (t *Table) Check(workspace, route, visitor, peer string) Verdict {
 	v, p := parseAddr(visitor), parseAddr(peer)
 	var out Verdict
 	for _, c := range cs {
-		if c.routes != nil && !c.routes[route] {
+		host, _, _ := strings.Cut(route, "/")
+		if c.routes != nil && !c.routes[route] && !c.routes[host] && !(route == host && c.routes[host+"/"]) {
 			continue
 		}
 		why := c.refuses(v, p)
@@ -272,13 +278,33 @@ type Guard struct {
 	mu    sync.Mutex
 	rules []Rule
 	// shut: what is declared could not be read, so nothing is known to be
-	// allowed. Every route is refused until a Load.
+	// allowed. Everybody is refused until a Load.
 	shut atomic.Bool
+	// rescue reads what is declared again, for as long as it takes.
+	rescue func() error
 }
 
 // Shut refuses everything until the next Load: the answer when the
 // declared firewalls could not be read, instead of serving without them.
 func (g *Guard) Shut() { g.shut.Store(true) }
+
+// SetRescue says how to go on when what is declared cannot be read after a
+// change; Rescue is that, or nil before the server has started.
+func (g *Guard) SetRescue(again func() error) {
+	g.mu.Lock()
+	g.rescue = again
+	g.mu.Unlock()
+}
+
+// Rescue is what SetRescue was given.
+func (g *Guard) Rescue() func() error {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.rescue
+}
 
 // Refuses is the table's answer, or yes to everything while shut.
 func (g *Guard) Refuses(workspace, route, visitor, peer string) bool {
@@ -326,7 +352,7 @@ func (g *Guard) recompile() {
 	g.Compile(rules, g.Keeper.Get)
 }
 
-// Refuses is Check for callers that only need the answer (the routes).
+// Refuses is Check for callers that only need the answer (the router).
 func (t *Table) Refuses(workspace, route, visitor, peer string) bool {
 	return t.Check(workspace, route, visitor, peer).Refused
 }

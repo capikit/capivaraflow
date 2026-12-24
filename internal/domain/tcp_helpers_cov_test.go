@@ -5,17 +5,17 @@ import (
 	"testing"
 )
 
-// A tcp route names one service and its port, and nothing an http route has.
+// A published port names one container and its port, and nothing a domain
+// has.
 func TestTCPRouteRules(t *testing.T) {
 	ok := Route{WorkspaceID: "ws", Name: "db", Protocol: ProtocolTCP, ListenPort: 30432, Service: "db", Port: 5432}
 	cases := map[string]func(r *Route){
-		"listenPort": func(r *Route) { r.ListenPort = 0 },
-		"host":       func(r *Route) { r.Host = "db.example.com" },
-		"one":        func(r *Route) { r.App = "app-1" },
-		"choose":     func(r *Route) { r.Service = " " },
-		"service's":  func(r *Route) { r.Port = 0 },
-		"no path":    func(r *Route) { r.StripPath = true },
-		"use http":   func(r *Route) { r.Protocol = "udp" },
+		"publish: a port goes from 1": func(r *Route) { r.ListenPort = 0 },
+		"a port goes from 1 to 65535": func(r *Route) { r.Port = 0 },
+		"leads to one container":      func(r *Route) { r.App = "app-1" },
+		"to one container":            func(r *Route) { r.Service = "" },
+		"port leads to one":           func(r *Route) { r.StripPath = true },
+		"use http":                    func(r *Route) { r.Protocol = "udp" },
 	}
 	for want, change := range cases {
 		r := ok

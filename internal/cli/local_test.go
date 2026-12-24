@@ -11,7 +11,7 @@ func TestCommandSections(t *testing.T) {
 	root := newRoot()
 	for _, path := range []string{
 		"workflow list", "workflow execution logs", "workflow assistant ask", "table row",
-		"app media upload", "infra deployment create", "infra route list", "infra status", "room say",
+		"app media upload", "container run", "domain list", "infra status", "room say",
 		"workspace connection list", "workspace provider models", "admin module",
 		"workspace member", "admin user", "admin update", "local install", "local run", "local start",
 		"local user create", "local config init", "local recover", "local keygen", "local update",
@@ -22,7 +22,7 @@ func TestCommandSections(t *testing.T) {
 		}
 	}
 	// The older top-level forms are gone.
-	for _, path := range []string{"server", "install", "workflows", "pod", "update", "ctl", "serve", "user"} {
+	for _, path := range []string{"server", "install", "workflows", "update", "ctl", "serve", "user"} {
 		if c, _, _ := root.Find(strings.Fields(path)); c != nil && c != root {
 			t.Errorf("capi %s still answers", path)
 		}

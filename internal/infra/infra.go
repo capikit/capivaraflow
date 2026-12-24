@@ -1,7 +1,7 @@
 // Package infra is the one place that changes infrastructure resources
-// (applications, routes, jobs): the REST API, YAML files, the MCP endpoint
+// (containers, domains, jobs): the REST API, YAML files, the MCP endpoint
 // and the assistant all go through it, so the checks and side effects
-// (default project, route targets, schedule and route reloads) are the same.
+// (default project, what a domain leads to, schedules and reloads) are the same.
 package infra
 
 import (
@@ -17,6 +17,7 @@ import (
 	"capivaraflow/internal/infra/access"
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/gateway"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/routing"
@@ -28,26 +29,25 @@ import (
 var ErrUnavailable = desk.ErrUnavailable
 
 // Manager changes infrastructure resources. Orch and Jobs are nil when
-// containers are unavailable; routes to apps still work then.
+// containers are unavailable; domains that lead to apps still work then.
 type Manager struct {
 	Store  *store.Store
 	Orch   *orchestrator.Orchestrator
 	Jobs   *jobs.Runner
 	Routes *routing.Router
-	// Firewall is the guard of the routes (nil: firewalls are stored and do nothing).
+	// Firewall is the guard of the ways in (nil: firewalls are stored and do nothing).
 	Firewall *firewall.Guard
-	// TCPPorts are the server ports tcp routes may take (none: no tcp
-	// routes).
+	// TCPPorts are the server ports containers may publish (none: no port).
 	TCPPorts routing.TCPPorts
 	// Builder builds images; nil when the server cannot build them.
 	Builder supply.ImageBuilder
-	// Config checks the secrets and configs pods and jobs read, and the
+	// Config checks the secrets and configs copies and jobs read, and the
 	// registry logins; nil refuses every reference.
 	Config *runconfig.Resolver
 	// Vault seals secrets; nil refuses them.
 	Vault Vault
 
-	// Recorder keeps the event history of applications, jobs and routes;
+	// Recorder keeps the event history of applications, jobs and domains;
 	// nil lists none.
 	Recorder *events.Recorder
 
@@ -59,6 +59,12 @@ type Manager struct {
 	// VolumeUploadMax is the largest file one upload writes into a volume
 	// (bytes; 0 means DefaultVolumeUploadMax).
 	VolumeUploadMax int64
+	// Templates are the ready structures containers are made from
+	// (templates.go); nil: none.
+	Templates TemplateFiles
+	// LookupHost asks the internet's names for a domain (nil: this
+	// machine's resolver).
+	LookupHost func(ctx context.Context, host string) ([]string, error)
 	// BuildContextMax caps an uploaded build context, sent and unpacked
 	// (bytes; 0 means DefaultBuildContextMax).
 	BuildContextMax int64
@@ -75,8 +81,8 @@ func (m *Manager) Supply() *supply.Desk {
 		GC: m.ImageGC, VolumeUploadMax: m.VolumeUploadMax, BuildContextMax: m.BuildContextMax, State: &m.supplied})
 }
 
-// Workloads is the part that keeps the containers running: pods,
-// deployments, services, jobs and the secrets and configs they read. The
+// Workloads is the part that keeps the containers running: copies,
+// containers, services, jobs and the secrets and configs they read. The
 // parts it asks are given as functions: they ask it too.
 func (m *Manager) Workloads() *workload.Desk {
 	return workload.New(m.Store, workload.Config{Store: m.Store, Orch: m.Orch, Jobs: m.Jobs, Engine: m.Engine, Refs: m.Config, Vault: m.Vault, Events: m.Recorder,
@@ -105,29 +111,58 @@ type QuotaView = workload.QuotaView
 // Vault seals a secret's values.
 type Vault = workload.Vault
 
-// gateway is the part that receives visitors: domains and routes.
+// gateway is the part that receives visitors: the domains, and the ports
+// containers publish.
 func (m *Manager) gateway() *gateway.Desk {
-	w := m.Workloads()
-	c := gateway.Config{Store: m.Store, Router: m.Routes, TCPPorts: m.TCPPorts, WakeTimeout: orchestrator.WakeTimeout,
-		App: m.Store.App, Events: m.ObjectEvents}
+	c := gateway.Config{Store: m.Store, Router: m.Routes, TCPPorts: m.TCPPorts, App: m.Store.App, Events: m.ObjectEvents,
+		CheckAddresses: func(ctx context.Context, ws, field string, entries []string) error {
+			return m.access().CheckEntries(ctx, ws, field, entries)
+		},
+		GuardChanged: func(ctx context.Context) error { return m.access().Reload(ctx) },
+		Guarded: func(ws, name string) any {
+			if m.Firewall != nil {
+				if st, ok := m.Firewall.Stats(ws, "domain/"+name); ok {
+					return st
+				}
+			}
+			return nil
+		}}
 	if m.Orch != nil {
-		c.Services = w
+		c.Services = m.Workloads()
 	}
 	return gateway.New(m.Store, c)
 }
 
-// RouteViews adds each route's HTTPS certificate status, for the API, the
-// CLI and the interface.
-func (m *Manager) RouteViews(list []domain.Route) []domain.RouteView {
-	if m == nil {
-		return gateway.Views(nil, list)
-	}
-	return gateway.Views(m.Routes, list)
+// AllDomains lists the domains of every workspace, with the workspace's id.
+func (m *Manager) AllDomains(ctx context.Context) ([]resource.Object, []string, error) {
+	return m.gateway().Everywhere(ctx)
+}
+
+// WaysIn lists everything that answers from outside: each path of each
+// domain and each published port. The router reads it (routing.Source).
+func (m *Manager) WaysIn() routing.Source { return waysIn{m} }
+
+type waysIn struct{ m *Manager }
+
+func (w waysIn) Routes(ctx context.Context, ws string) ([]domain.Route, error) {
+	return w.m.gateway().Routes(ctx, ws)
 }
 
 // access is the part that keeps who may come in.
 func (m *Manager) access() *access.Desk {
-	return access.New(m.Store, m.Firewall, m.gateway().HasRoute)
+	return access.New(m.Store, m.Firewall, access.Doors{
+		HasDomain: func(ctx context.Context, ws, name string) bool { return m.gateway().Has(ctx, ws, name) },
+		HasContainer: func(ctx context.Context, ws, name string) bool {
+			return m.Workloads().ServiceKind(ctx, ws, name) == "container"
+		},
+		Rules: func(ctx context.Context) ([]firewall.Rule, error) {
+			list, err := m.gateway().Rules(ctx)
+			out := make([]firewall.Rule, 0, len(list))
+			for _, r := range list {
+				out = append(out, firewall.Rule{Workspace: r.Workspace, Name: "domain/" + r.Domain, Doors: []string{r.Domain}, Allow: r.Allow, Deny: r.Deny})
+			}
+			return out, err
+		}})
 }
 
 // LoadFirewall gives the guard what is declared, at the start of the server

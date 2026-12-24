@@ -22,6 +22,8 @@ import (
 	"capivaraflow/internal/container/containertest"
 	"capivaraflow/internal/crypto"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra"
+	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/runconfig"
 )
@@ -110,7 +112,7 @@ func TestResourceCRUD(t *testing.T) {
 	s := restServer(t)
 
 	code, body := s.restDo(t, "GET", "/infra/kinds", s.viewer, "")
-	restWant(t, code, body, 200, `"name":"deployment"`, `"name":"volume"`, `"actions"`)
+	restWant(t, code, body, 200, `"name":"container"`, `"name":"volume"`, `"actions"`)
 
 	// Unknown kinds are refused on every route.
 	code, body = s.restDo(t, "GET", "/infra/gadgets", s.admin, "")
@@ -275,9 +277,9 @@ func TestResourceActions(t *testing.T) {
 
 	code, body = s.restDo(t, "POST", "/infra/volume/files/actions/explode", s.editor, "")
 	restWant(t, code, body, 400, "explode")
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/actions/shell", s.admin, "")
+	code, body = s.restDo(t, "POST", "/infra/container/web/actions/shell", s.admin, "")
 	restWant(t, code, body, 400, "opens a connection", "WebSocket")
-	code, body = s.restDo(t, "POST", "/infra/pod/web/actions/port-forward", s.admin, "")
+	code, body = s.restDo(t, "POST", "/infra/container/web/actions/port-forward", s.admin, "")
 	restWant(t, code, body, 400, "opens a connection")
 	code, body = s.restDo(t, "POST", "/infra/image/actions/tag", s.admin, "")
 	restWant(t, code, body, 400, "tag needs a name")
@@ -339,38 +341,38 @@ func TestResourceAuditArgs(t *testing.T) {
 	}
 }
 
-// Logs follow only pods and deployments; port-forward reaches only pods,
-// deployments and services; exec, shell and port-forward need a pod.
+// Logs follow only containers; port-forward reaches only copies,
+// containers and services; exec, shell and port-forward need a copy.
 func TestResourceStreamsRefused(t *testing.T) {
 	s := restServer(t)
 	code, body := s.restDo(t, "GET", "/infra/job/nightly/logs", s.viewer, "")
-	restWant(t, code, body, 400, "logs to follow come from pods and deployments")
+	restWant(t, code, body, 400, "logs to follow come from containers")
 	// No orchestrator here: the error says so in the body.
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/logs?tail=99999", s.viewer, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/logs?tail=99999", s.viewer, "")
 	if code != 404 && !strings.Contains(body, "error:") {
 		t.Fatalf("logs of nothing: %d %s", code, body)
 	}
 
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/exec", s.viewer, `{"cmd":["ls"]}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/exec", s.viewer, `{"cmd":["ls"]}`)
 	restWant(t, code, body, 403)
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/exec", s.editor, `{"cmd":["ls"]}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/exec", s.editor, `{"cmd":["ls"]}`)
 	if code < 400 {
 		t.Fatalf("exec in nothing: %d %s", code, body)
 	}
 
 	code, body = s.restDo(t, "GET", "/infra/volume/data/port-forward?port=80", s.editor, "")
-	restWant(t, code, body, 400, "port-forward reaches pods, deployments and services")
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/port-forward", s.editor, "")
+	restWant(t, code, body, 400, "port-forward reaches containers and services")
+	code, body = s.restDo(t, "GET", "/infra/container/web/port-forward", s.editor, "")
 	restWant(t, code, body, 400, "give the port")
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/port-forward?port=70000", s.editor, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/port-forward?port=70000", s.editor, "")
 	restWant(t, code, body, 400, "give the port")
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/port-forward?port=80", s.viewer, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/port-forward?port=80", s.viewer, "")
 	restWant(t, code, body, 403)
-	code, body = s.restDo(t, "GET", "/infra/pod/web-1/port-forward?port=80", s.editor, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web-1/port-forward?port=80", s.editor, "")
 	if code < 400 {
 		t.Fatalf("port-forward to nothing: %d %s", code, body)
 	}
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/shell", s.editor, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/shell", s.editor, "")
 	if code < 400 {
 		t.Fatalf("shell in nothing: %d %s", code, body)
 	}
@@ -380,7 +382,7 @@ func TestResourceStreamsRefused(t *testing.T) {
 	if _, err := s.st.CreateAPIKey(context.Background(), s.ctlFixture.admin.ID, "reader", token[:10], hash, []string{"api"}, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"/infra/deployment/web/shell", "/infra/deployment/web/port-forward?port=80"} {
+	for _, p := range []string{"/infra/container/web/shell", "/infra/container/web/port-forward?port=80"} {
 		code, body = s.restDo(t, "GET", p, token, "")
 		restWant(t, code, body, 403, "read-only")
 	}
@@ -485,22 +487,22 @@ func TestResourceErrorMapping(t *testing.T) {
 	}
 }
 
-// Every workspace's routes, for instance administrators only.
-func TestResourceAdminRoutes(t *testing.T) {
+// Every workspace's domains, for instance administrators only.
+func TestAdminDomains(t *testing.T) {
 	s := restServer(t)
 	ctx := context.Background()
 	other, err := s.st.CreateWorkspace(ctx, "Second", s.editorUser.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, ws := range []string{s.ws, other.ID} {
-		if _, err := s.st.SaveRoute(ctx, domain.Route{WorkspaceID: ws, Name: fmt.Sprintf("r%d", i), Host: fmt.Sprintf("h%d.example.com", i), Path: "/", App: "shop"}); err != nil {
+	for name, ws := range map[string]string{"shop.example.com": s.ws, "shop.example.org": other.ID} {
+		if _, err := s.api.Infra.Create(ctx, ws, resource.Object{Kind: "domain", Name: name}, infra.Opts{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	code, out, _ := doReq(t, "GET", s.server+"/api/v1/routes", s.editor, nil)
+	code, out, _ := doReq(t, "GET", s.server+"/api/v1/domains", s.editor, nil)
 	restWant(t, code, out, 403, "only instance administrators")
-	code, out, _ = doReq(t, "GET", s.server+"/api/v1/routes", s.admin, nil)
+	code, out, _ = doReq(t, "GET", s.server+"/api/v1/domains", s.admin, nil)
 	restWant(t, code, out, 200, `"workspace":"Main"`, `"workspace":"Second"`)
 }
 
@@ -510,7 +512,7 @@ func (s *restSetup) restDial(ctx context.Context, path, token string) (*websocke
 	return websocket.Dial(ctx, addr, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
 }
 
-// A deployment on the built-in engine: its logs (last lines and followed),
+// A container on the built-in engine: its logs (last lines and followed),
 // a command run in it, a terminal and a port reached through a tunnel.
 func TestResourceWorkloads(t *testing.T) {
 	eng := containertest.Engine(t)
@@ -525,39 +527,48 @@ func TestResourceWorkloads(t *testing.T) {
 	s.api.Infra.Orch, s.api.Infra.Engine = o, eng
 	s.api.Containers, s.api.Orchestrator = eng, o
 
-	code, body := s.restDo(t, "POST", "/infra/deployment", s.editor, `{"name":"web","image":"`+containertest.Image+`","ports":["8080"]}`)
+	code, body := s.restDo(t, "POST", "/infra/container", s.editor, `{"name":"web","image":"`+containertest.Image+`","port":["8080"]}`)
 	restWant(t, code, body, 200, `"action":"created"`)
-	pod := ""
+	which := ""
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		code, body = s.restDo(t, "GET", "/infra/pods", s.viewer, "")
-		var pods []map[string]any
-		_ = json.Unmarshal([]byte(body), &pods)
-		for _, p := range pods {
-			if st, _ := p["status"].(map[string]any); st != nil && st["state"] == "ready" {
-				pod, _ = p["name"].(string)
+		code, body = s.restDo(t, "GET", "/infra/container/web", s.viewer, "")
+		var web struct {
+			Status struct {
+				Details struct {
+					Replicas []struct {
+						Name  string
+						Ready bool
+					}
+				}
 			}
 		}
-		if pod != "" {
+		_ = json.Unmarshal([]byte(body), &web)
+		for _, r := range web.Status.Details.Replicas {
+			if r.Ready {
+				which = r.Name
+			}
+		}
+		if which != "" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no ready pod: %d %s", code, body)
+			t.Fatalf("no ready copy: %d %s", code, body)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 
-	// The last lines, of the deployment and of its pod.
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/logs?tail=10", s.viewer, "")
+	// The last lines, of the container and of its copy.
+	code, body = s.restDo(t, "GET", "/infra/container/web/logs?tail=10", s.viewer, "")
 	restWant(t, code, body, 200, "listening")
-	code, body = s.restDo(t, "GET", "/infra/pod/"+pod+"/logs", s.viewer, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/logs?copy="+which, s.viewer, "")
 	restWant(t, code, body, 200, "listening")
-	code, body = s.restDo(t, "GET", "/infra/deployment/ghost/logs", s.viewer, "")
+	code, body = s.restDo(t, "GET", "/infra/container/ghost/logs", s.viewer, "")
 	restWant(t, code, body, 404)
 
 	// Following: the lines come, then the client leaves.
 	fctx, fcancel := context.WithCancel(ctx)
-	req, _ := http.NewRequestWithContext(fctx, "GET", s.restURL("/infra/deployment/web/logs?follow=1"), nil)
+	req, _ := http.NewRequestWithContext(fctx, "GET", s.restURL("/infra/container/web/logs?follow=1"), nil)
 	req.Header.Set("Authorization", "Bearer "+s.viewer)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -572,20 +583,20 @@ func TestResourceWorkloads(t *testing.T) {
 	res.Body.Close()
 
 	// A command, as JSON lines.
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/exec", s.editor, `{"cmd":["/bin/app","echo","hi"]}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/exec", s.editor, `{"cmd":["/bin/app","echo","hi"]}`)
 	restWant(t, code, body, 200, `"stdout"`, "out: hi", `"exitCode":0`)
-	code, body = s.restDo(t, "POST", "/infra/pod/"+pod+"/exec", s.editor, `{"cmd":[]}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/exec?copy="+which, s.editor, `{"cmd":[]}`)
 	restWant(t, code, body, 400, "give the command")
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/exec?pod=nope", s.editor, `{"cmd":["ls"]}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/exec?copy=nope", s.editor, `{"cmd":["ls"]}`)
 	if code < 400 {
-		t.Fatalf("exec in a missing pod: %d %s", code, body)
+		t.Fatalf("exec in a missing copy: %d %s", code, body)
 	}
-	if evs := s.restAudit(t, "infra.deployment.exec"); len(evs) != 1 {
+	if evs := s.restAudit(t, "infra.container.exec"); len(evs) != 1 {
 		t.Fatalf("exec audit: %+v", evs)
 	}
 
 	// A terminal.
-	conn, _, err := s.restDial(ctx, "/infra/deployment/web/shell", s.editor)
+	conn, _, err := s.restDial(ctx, "/infra/container/web/shell", s.editor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,13 +626,13 @@ func TestResourceWorkloads(t *testing.T) {
 	if exit != 3 || !strings.Contains(screen.String(), "terminal: true 30x90") || !strings.Contains(screen.String(), "got: typed") {
 		t.Fatalf("terminal: %d %q", exit, screen.String())
 	}
-	if _, res, err := s.restDial(ctx, "/infra/deployment/ghost/shell", s.editor); err == nil || res == nil || res.StatusCode != 404 {
+	if _, res, err := s.restDial(ctx, "/infra/container/ghost/shell", s.editor); err == nil || res == nil || res.StatusCode != 404 {
 		t.Fatalf("a terminal in nothing: %v %v", res, err)
 	}
 
 	// A tunnel to the port: what the program writes comes back, of the
-	// deployment, its pod and its service.
-	for _, p := range []string{"/infra/deployment/web", "/infra/pod/" + pod, "/infra/service/web"} {
+	// container and its service.
+	for _, p := range []string{"/infra/container/web", "/infra/service/web"} {
 		conn, res, err := s.restDial(ctx, p+"/port-forward?port=8080", s.editor)
 		if err != nil {
 			t.Fatalf("%s: %v %v", p, res, err)
@@ -640,13 +651,13 @@ func TestResourceWorkloads(t *testing.T) {
 			t.Fatalf("%s: tunnel answered %q", p, got)
 		}
 	}
-	if evs := s.restAudit(t, "infra.pod.port-forward"); len(evs) != 1 {
+	if evs := s.restAudit(t, "infra.container.port-forward"); len(evs) != 1 {
 		t.Fatalf("port-forward audit: %+v", evs)
 	}
-	code, body = s.restDo(t, "GET", "/infra/deployment/ghost/port-forward?port=8080", s.editor, "")
+	code, body = s.restDo(t, "GET", "/infra/container/ghost/port-forward?port=8080", s.editor, "")
 	restWant(t, code, body, 404)
 	// Not a WebSocket: the tunnel is refused after the target answered.
-	code, body = s.restDo(t, "GET", "/infra/deployment/web/port-forward?port=8080", s.editor, "")
+	code, body = s.restDo(t, "GET", "/infra/container/web/port-forward?port=8080", s.editor, "")
 	if code < 400 {
 		t.Fatalf("a plain GET to a tunnel: %d %s", code, body)
 	}
@@ -664,11 +675,11 @@ func TestResourceWorkloads(t *testing.T) {
 	}
 
 	// Actions that answer in JSON.
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/actions/revisions", s.viewer, "")
+	code, body = s.restDo(t, "POST", "/infra/container/web/actions/revisions", s.viewer, "")
 	restWant(t, code, body, 200)
-	code, body = s.restDo(t, "POST", "/infra/deployment/web/actions/request", s.editor, `{"args":{"path":"/","body":"secret text"}}`)
+	code, body = s.restDo(t, "POST", "/infra/container/web/actions/request", s.editor, `{"args":{"path":"/","body":"secret text"}}`)
 	if code == 200 {
-		evs := s.restAudit(t, "infra.deployment.request")
+		evs := s.restAudit(t, "infra.container.request")
 		if len(evs) != 1 || strings.Contains(fmt.Sprint(evs[0].Details), "secret text") {
 			t.Fatalf("request audit: %+v", evs)
 		}
@@ -706,24 +717,24 @@ func TestResourceServerErrors(t *testing.T) {
 		t.Fatalf("name %q", got)
 	}
 
-	// Every route of the instance, with the database gone.
+	// Every domain of the instance, with the database gone.
 	s.st.Close()
-	code, out, _ := doReq(t, "GET", s.server+"/api/v1/routes", s.admin, nil)
+	code, out, _ := doReq(t, "GET", s.server+"/api/v1/domains", s.admin, nil)
 	if code < 400 {
-		t.Fatalf("routes without a database: %d %s", code, out)
+		t.Fatalf("domains without a database: %d %s", code, out)
 	}
 }
 
-// listAllRoutes with a store that fails after authentication: the routes,
+// listAllDomains with a store that fails after authentication: the domains,
 // then the workspace names.
-func TestResourceAdminRoutesStoreErrors(t *testing.T) {
+func TestAdminDomainsStoreErrors(t *testing.T) {
 	s := restServer(t)
 	admin := s.ctlFixture.admin
 	call := func() *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/api/v1/routes", nil)
+		r := httptest.NewRequest("GET", "/api/v1/domains", nil)
 		r = r.WithContext(context.WithValue(r.Context(), ctxUser, admin))
 		rec := httptest.NewRecorder()
-		s.api.listAllRoutes(rec, r)
+		s.api.listAllDomains(rec, r)
 		return rec
 	}
 	if rec := call(); rec.Code != 200 {
@@ -736,10 +747,10 @@ func TestResourceAdminRoutesStoreErrors(t *testing.T) {
 	if rec := call(); rec.Code != 500 {
 		t.Fatalf("no workspaces table: %d %s", rec.Code, rec.Body)
 	}
-	if _, err := s.st.DB().ExecContext(ctx, "DROP TABLE routes"); err != nil {
+	if _, err := s.st.DB().ExecContext(ctx, "DROP TABLE infra_resources"); err != nil {
 		t.Skipf("cannot break the store: %v", err)
 	}
 	if rec := call(); rec.Code != 500 {
-		t.Fatalf("no routes table: %d %s", rec.Code, rec.Body)
+		t.Fatalf("no table of resources: %d %s", rec.Code, rec.Body)
 	}
 }

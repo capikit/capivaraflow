@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"capivaraflow/internal/agent"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
+	"capivaraflow/internal/infra"
 	"capivaraflow/internal/llm"
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/store"
@@ -341,54 +343,72 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Message  string `json:"message"`
 		Activate *bool  `json:"activate"`
+		// TurnOff names containers no step declares any more, to turn off
+		// instead of leaving them running.
+		TurnOff []string `json:"turnOff"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in)
-	v, err := s.publishWorkflow(r, &wf, in.Message, in.Activate == nil || *in.Activate)
+	v, left, err := s.publishWorkflow(r, &wf, in.Message, in.Activate == nil || *in.Activate, in.TurnOff...)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.redactVersion(v), "workflow": s.redactWorkflow(wf)})
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.redactVersion(v), "workflow": s.redactWorkflow(wf), "released": nonNil(left)})
 }
 
 // publishWorkflow snapshots the draft as a new version and, when asked,
-// activates its triggers.
-func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message string, activate bool) (domain.WorkflowVersion, error) {
+// activates its triggers. left are the resources its steps no longer
+// declare, which stay; the containers turnOff names among them are turned
+// off.
+func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message string, activate bool, turnOff ...string) (v domain.WorkflowVersion, left []infra.Outcome, err error) {
 	if len(wf.Graph.Nodes) == 0 {
-		return domain.WorkflowVersion{}, domain.Invalid("graph", "an empty workflow cannot be published")
+		return v, nil, domain.Invalid("graph", "an empty workflow cannot be published")
 	}
 	if err := wf.Graph.Validate(); err != nil {
-		return domain.WorkflowVersion{}, err
+		return v, nil, err
 	}
 	for _, n := range wf.Graph.Nodes {
 		node, ok := s.Engine.Registry().Get(n.Type)
 		if !ok {
 			if reg := s.Engine.Registry(); nodes.Retired(n.Type) || reg.ShelvedModule(n.Type) != "" {
-				return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, reg.UnknownType(n.Type)))
+				return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, reg.UnknownType(n.Type)))
 			}
-			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
+			return v, nil, domain.Invalid("graph", fmt.Sprintf("node %q uses an unknown type %s", n.Name, n.Type))
 		}
 		// A setting the step cannot read, or code that does not parse, would
 		// run "successfully" without doing what was asked: refuse it here.
 		if probs := nodes.CheckParams(node.Descriptor(), n.Params); len(probs) > 0 && !n.Disabled {
-			return domain.WorkflowVersion{}, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
+			return v, nil, domain.Invalid("graph", fmt.Sprintf("step %q: %s", n.Name, strings.Join(probs, "; ")))
 		}
 	}
 	// Its infrastructure first: checked whole, then applied; a workflow
 	// whose resources cannot be made is not published.
 	if _, err := s.declareInfra(r, *wf, true); err != nil {
-		return domain.WorkflowVersion{}, err
+		return v, nil, err
 	}
-	if _, err := s.declareInfra(r, *wf, false); err != nil {
-		return domain.WorkflowVersion{}, err
-	}
-	v, err := s.Store.PublishWorkflow(r.Context(), *wf, message, userFrom(r).ID)
+	out, err := s.declareInfra(r, *wf, false)
 	if err != nil {
-		return v, err
+		return v, nil, err
+	}
+	for _, o := range out {
+		if o.Action != infra.ActReleased {
+			continue
+		}
+		left = append(left, o)
+		if o.Kind == "container" && slices.Contains(turnOff, o.Name) {
+			if err := s.Infra.TurnOff(infraCtx(r), wsID(r), wfRef(*wf), o.Name, s.infraOpts(r, false)); err != nil {
+				return v, left, err
+			}
+			s.auditOutcome(r, infra.Outcome{Kind: o.Kind, Name: o.Name, Action: "stop"}, "workflow")
+		}
+	}
+	v, err = s.Store.PublishWorkflow(r.Context(), *wf, message, userFrom(r).ID)
+	if err != nil {
+		return v, left, err
 	}
 	if activate {
 		if err := s.Store.SetWorkflowActive(r.Context(), wf.ID, true); err != nil {
-			return v, err
+			return v, left, err
 		}
 		wf.Active = true
 	}
@@ -397,7 +417,7 @@ func (s *Server) publishWorkflow(r *http.Request, wf *domain.Workflow, message s
 	wf.PublishedVersionID = &v.ID
 	wf.PublishedRevision = wf.Revision
 	s.Bus.Publish(eventbus.WorkflowTopic(wf.ID), "workflow.published", map[string]any{"version": s.redactVersion(v), "active": wf.Active, "revision": wf.Revision})
-	return v, nil
+	return v, left, nil
 }
 
 func (s *Server) activate(w http.ResponseWriter, r *http.Request) {

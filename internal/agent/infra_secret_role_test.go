@@ -33,7 +33,7 @@ func TestEditorCannotProbeSecrets(t *testing.T) {
 		t.Fatalf("the infrastructure was asked: %v", calls)
 	}
 	// Other documents are still diffed, but without the right to secrets.
-	if _, err := r.diffInfra(map[string]any{"yaml": "kind: deployment\nname: api\nimage: api:1\n"}); err != nil {
+	if _, err := r.diffInfra(map[string]any{"yaml": "kind: container\nname: api\nimage: api:1\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if f.diffCtx == nil || infra.SecretsAllowed(f.diffCtx) {

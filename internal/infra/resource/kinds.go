@@ -10,8 +10,8 @@ import (
 // Kind describes one kind of resource: its fields and what can be done to
 // it. Every interface is built from this list.
 type Kind struct {
-	Name  string `json:"name"`  // deployment
-	Title string `json:"title"` // Deployment
+	Name  string `json:"name"`  // container
+	Title string `json:"title"` // Container
 	Help  string `json:"help"`
 	// Verbs are the common verbs the kind takes (list and show always).
 	Create bool `json:"create"`
@@ -37,7 +37,8 @@ type Field struct {
 	// Label is the field's name in forms (set from labels).
 	Label string `json:"label,omitempty"`
 	// Type: string, int, number, bool, strings (a list of text), map (text
-	// to text), or object (anything else: a file says it best).
+	// to text), target (what a domain leads to: a name, or a map), or object
+	// (anything else: a file says it best).
 	Type string   `json:"type"`
 	Help string   `json:"help"`
 	Enum []string `json:"enum,omitempty"`
@@ -45,18 +46,24 @@ type Field struct {
 	Required bool `json:"required,omitempty"`
 	// WriteOnly fields are never shown back (a secret's data).
 	WriteOnly bool `json:"writeOnly,omitempty"`
+	// Whole fields are replaced by a change, never merged key by key (where
+	// a domain leads).
+	Whole bool `json:"whole,omitempty"`
 	// Section groups a form's fields: general, run, storage, network,
 	// health, limits, rollout or runs.
 	Section string `json:"section,omitempty"`
 }
 
-// sections places the fields of pods, deployments and jobs in a form;
+// sections places the fields of containers and jobs in a form;
 // every other field is in general.
 var sections = map[string]string{
 	"command": "run", "env": "run", "files": "run", "entrypoint": "run", "user": "run", "workDir": "run",
 	"readOnly": "storage", "tmpfs": "storage", "dns": "network", "hosts": "network", "helpers": "helpers",
-	"volumes": "storage",
-	"network": "network", "ports": "network",
+	"volumes":  "storage",
+	"diskMb":   "storage",
+	"login":    "network",
+	"network":  "network",
+	"publish":  "network",
 	"health":   "health",
 	"memoryMb": "limits", "cpus": "limits", "stopSignal": "limits", "stopTimeoutSec": "limits",
 	"logMaxSizeMb": "limits", "logMaxFiles": "limits",
@@ -66,11 +73,12 @@ var sections = map[string]string{
 
 // labels name fields and arguments in forms.
 var labels = map[string]string{
+	"template": "Template", "with": "Uses", "diskMb": "Disk (MB)", "login": "How to open it",
 	"image": "Image", "registry": "Registry login", "command": "Command", "env": "Environment variables",
-	"files": "Files", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
+	"files": "Files", "publish": "Published port", "volumes": "Volumes", "network": "Network", "memoryMb": "Memory (MB)", "cpus": "CPUs",
 	"stopSignal": "Stop signal", "stopTimeoutSec": "Time to stop (s)", "logMaxSizeMb": "Log size (MB)",
 	"logMaxFiles": "Log files kept", "ports": "Ports", "health": "Health checks", "restart": "Restart",
-	"stopped": "Stopped", "replicas": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
+	"stopped": "Stopped", "copies": "Copies", "entrypoint": "Entrypoint", "user": "User", "workDir": "Working folder",
 	"readOnly": "Read-only files", "tmpfs": "Folders in memory", "dns": "Name servers", "hosts": "More hosts", "helpers": "Helpers", "strategy": "Update strategy",
 	"progressDeadlineSec": "Update deadline (s)", "sleepAfterMin": "Sleep when idle (min)", "autoRollback": "Go back when an update fails",
 	"selector": "Comes with", "match": "Reaches labels", "host": "Domain", "path": "Path", "since": "Since", "status": "Answer", "limit": "How many", "workflow": "Workflow", "signal": "Signal", "to": "Goes to", "stripPath": "Remove the path", "protocol": "Protocol", "listenPort": "Server port",
@@ -80,7 +88,7 @@ var labels = map[string]string{
 	"context": "Build folder", "args": "Build arguments",
 	// arguments of actions
 	"all": "All", "as": "New name", "body": "Body", "content": "Content", "encoding": "Encoding", "follow": "Follow",
-	"method": "Method", "noCache": "Without cache", "pod": "Pod", "port": "Port", "recursive": "With what is inside",
+	"method": "Method", "noCache": "Without cache", "copy": "Copy", "port": "Port", "recursive": "With what is inside",
 	"revision": "Version", "run": "Run", "tail": "Last lines",
 }
 
@@ -97,7 +105,7 @@ func labelled(fs []Field) []Field {
 
 // declarable are the kinds a workflow step can declare (see infra's
 // managed.go): they all take attach and detach.
-var declarable = []string{"deployment", "pod", "service", "route", "job", "volume", "secret", "config", "network"}
+var declarable = []string{"container", "service", "domain", "job", "volume", "secret", "config", "network"}
 
 // ownerActions hand a resource to a workflow and take it back.
 var ownerActions = []Action{
@@ -119,7 +127,7 @@ func init() {
 		for i, f := range labelled(k.Fields) {
 			f.Section = "general"
 			// Only kinds that run containers have more than one section.
-			if s, ok := sections[f.Name]; ok && (k.Name == "pod" || k.Name == "deployment" || k.Name == "job") {
+			if s, ok := sections[f.Name]; ok && (k.Name == "container" || k.Name == "job") {
 				f.Section = s
 			}
 			fields[i] = f
@@ -194,7 +202,7 @@ var containerFields = []Field{
 	{Name: "command", Type: "strings", Help: "the command, replacing the image's"},
 	{Name: "env", Type: "map", Help: "variables: NAME=value, or a key of a secret or config ({secret: db, key: password})"},
 	{Name: "files", Type: "object", Help: "files written before it starts: {path, content} or {path, secret|config, key}"},
-	{Name: "volumes", Type: "strings", Help: "volumes to mount: name:/path or name:/path:ro"},
+	{Name: "volumes", Type: "strings", Help: "folders kept when it is replaced: name:/path, name:/path:ro, or only /path (or {path, sizeMb}) for a volume of its own"},
 	{Name: "network", Type: "string", Help: "the network: default, a network's name, or none"},
 	{Name: "memoryMb", Type: "int", Help: "memory limit in MB"},
 	{Name: "cpus", Type: "number", Help: "CPU limit (0.5 is half a core)"},
@@ -207,14 +215,9 @@ var containerFields = []Field{
 	{Name: "workDir", Type: "string", Help: "the folder it starts in (/app)"},
 	{Name: "readOnly", Type: "bool", Help: "its own files cannot be written; volumes and tmpfs can"},
 	{Name: "tmpfs", Type: "object", Help: "folders in memory, empty at every start: [{target: /tmp, sizeMb: 64}]"},
-	{Name: "dns", Type: "strings", Help: "name servers to ask instead of the workspace's (1.1.1.1); names of other pods are then not answered"},
+	{Name: "dns", Type: "strings", Help: "name servers to ask instead of the workspace's (1.1.1.1); names of other containers are then not answered"},
 	{Name: "hosts", Type: "map", Help: "more names and their addresses: db.local=10.0.0.5"},
-	{Name: "helpers", Type: "object", Help: "more containers in the same pod, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the pod)"},
-}
-
-var servingFields = []Field{
-	{Name: "ports", Type: "strings", Help: "ports it listens on (8080); its service reaches them by name"},
-	{Name: "health", Type: "object", Help: "checks: {readiness, liveness, startup}, each {path, port} or {command}"},
+	{Name: "helpers", Type: "object", Help: "more containers beside it, reached on localhost: [{name, image, command, env, volumes, once}]; once: runs to the end before the main container (prepares data), otherwise beside it (its end ends the copy)"},
 }
 
 func pick(list []Action, names ...string) []Action {
@@ -242,31 +245,31 @@ var accessArgs = []Field{
 	{Name: "limit", Type: "int", Help: "how many requests (default 100, at most 1000)"},
 }
 
-var podActions = []Action{
+var containerActions = []Action{
 	{Name: "logs", Mode: ModeStream, Help: "show its output (follow to keep watching)", Args: []Field{
 		{Name: "follow", Type: "bool", Help: "keep printing new lines"},
 		{Name: "tail", Type: "int", Help: "how many of the last lines (default 200)"},
-		{Name: "pod", Type: "string", Help: "only this pod"},
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "exec", Mode: ModeCall, Write: true, Help: "run a command in it and show the output", Args: []Field{
 		{Name: "command", Type: "strings", Help: "the command", Required: true},
-		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+		{Name: "copy", Type: "string", Help: "in this copy (default: the first ready one)"},
 	}},
 	{Name: "shell", Mode: ModeTerminal, Write: true, Help: "open a terminal in it", Args: []Field{
-		{Name: "pod", Type: "string", Help: "in this pod (default: the first ready one)"},
+		{Name: "copy", Type: "string", Help: "in this copy (default: the first ready one)"},
 	}},
-	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its pods with new ones"},
-	{Name: "stop", Mode: ModeCall, Write: true, Help: "stop it (sets stopped: true)"},
-	{Name: "start", Mode: ModeCall, Write: true, Help: "start it again (sets stopped: false)"},
-	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its pods: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
-		{Name: "pod", Type: "string", Help: "only this pod"},
+	{Name: "restart", Mode: ModeCall, Write: true, Help: "replace its copies with new ones"},
+	{Name: "stop", Mode: ModeCall, Write: true, Help: "turn it off: it uses no memory or processor and nobody reaches it; its volumes stay, and start turns it on again"},
+	{Name: "start", Mode: ModeCall, Write: true, Help: "turn it on again, as it was"},
+	{Name: "pause", Mode: ModeCall, Write: true, Help: "freeze its copies: every process stops where it is until resume (checks wait meanwhile)", Args: []Field{
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
-	{Name: "resume", Mode: ModeCall, Write: true, Help: "let paused pods go on from where they stopped", Args: []Field{
-		{Name: "pod", Type: "string", Help: "only this pod"},
+	{Name: "resume", Mode: ModeCall, Write: true, Help: "let paused copies go on from where they stopped", Args: []Field{
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "signal", Mode: ModeCall, Write: true, Help: "send a signal to its program (SIGHUP to reload, SIGUSR1…)", Args: []Field{
 		{Name: "signal", Type: "string", Help: "the signal: SIGHUP, HUP or 1", Required: true},
-		{Name: "pod", Type: "string", Help: "only this pod"},
+		{Name: "copy", Type: "string", Help: "only this copy"},
 	}},
 	{Name: "port-forward", Mode: ModeTunnel, Write: true, Help: "reach one of its ports from this machine", Args: []Field{
 		{Name: "port", Type: "int", Help: "the port (default: the first)"},
@@ -280,74 +283,71 @@ var podActions = []Action{
 	{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
 }
 
+const whyHelp = "whether it works: the path a visitor takes (domain, HTTPS, firewall, copies), and where it breaks the cause and what solves it"
+
 var kinds = []*Kind{
 	{
-		Name: "pod", Title: "Pod", Create: true, Edit: true, Delete: true,
-		Help: "one container kept running (or run until it ends); a deployment's pods are listed here too",
-		Fields: with(with(containerFields, servingFields...),
-			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "restart it when it ends: always (default), on-failure or never"},
-			Field{Name: "stopped", Type: "bool", Help: "keep it stopped"},
-		),
-		Actions: podActions,
-		spec:    reflect.TypeFor[PodSpec](),
-	},
-	{
-		Name: "deployment", Title: "Deployment", Create: true, Edit: true, Delete: true,
-		Help: "copies of a pod kept running and replaced a few at a time on every change; comes with a service of the same name",
-		Fields: with(with(containerFields, servingFields...),
-			Field{Name: "replicas", Type: "int", Help: "how many copies (default 1)"},
-			Field{Name: "stopped", Type: "bool", Help: "keep every copy stopped"},
+		Name: "container", Title: "Container", Create: true, Edit: true, Delete: true,
+		Help: "a program kept running, in one or more copies replaced a few at a time on every change; others reach it at NAME:PORT, and a domain leads people to it",
+		Fields: append(with([]Field{
+			{Name: "template", Type: "string", Help: "a ready structure that fills in what is left out: postgres, mariadb, wordpress… (capi container templates lists them); what it writes is then the container's own"},
+			{Name: "with", Type: "map", Whole: true, Help: "what the template asks for: database=db, the container that is its database"},
+		}, containerFields...),
+			Field{Name: "diskMb", Type: "int", Help: "how much each volume of its own may hold, in MB (0: no limit)"},
+			Field{Name: "login", Type: "object", Whole: true, Help: "how to open what it runs, so workflow steps and other containers use it by its name: {type: postgres, user, database, secret, key}; templates write it"},
+			Field{Name: "port", Type: "strings", Help: "the port the program listens on (8080), or a list; others reach it at NAME:PORT"},
+			Field{Name: "publish", Type: "strings", Help: "a port of the server that leads to it, for programs outside that are not a browser: 5432, or 15432:5432 (server:container); empty: none"},
+			Field{Name: "health", Type: "object", Help: "how to tell that it works: a path (/health), or checks {readiness, liveness, startup}, each {path, port} or {command}"},
+			Field{Name: "copies", Type: "int", Help: "how many run at once (1)"},
+			Field{Name: "stopped", Type: "bool", Help: "keep it turned off: no memory or processor, its volumes stay"},
+			Field{Name: "restart", Type: "string", Enum: []string{"always", "on-failure", "never"}, Help: "start it again when it ends: always (default), on-failure or never"},
 			Field{Name: "strategy", Type: "string", Enum: []string{"rolling", "recreate"}, Help: "rolling (new copies first) or recreate (old ones go first)"},
 			Field{Name: "progressDeadlineSec", Type: "int", Help: "an update fails when no new copy is ready for this long (600)"},
 			Field{Name: "autoRollback", Type: "bool", Help: "go back to the last version that worked when an update fails (true)"},
-			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes through routes, steps and forwarded ports, not containers talking to each other"},
+			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
-		Actions: append(append([]Action{}, podActions...),
+		Actions: append(append([]Action{}, containerActions...),
+			Action{Name: "why", Mode: ModeCall, Help: whyHelp},
+			Action{Name: "templates", Mode: ModeCall, Scope: ScopeKind, Help: "the ready structures a container can be made from"},
+			Action{Name: "visits", Mode: ModeCall, Help: "who came in through its published ports, newest first", Args: accessArgs},
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
 			Action{Name: "rollback", Mode: ModeCall, Write: true, Help: "go back to a version", Args: []Field{
 				{Name: "revision", Type: "int", Help: "the version (default: the one before)"},
 			}},
 		),
-		spec: reflect.TypeFor[DeploymentSpec](),
+		spec: reflect.TypeFor[ContainerSpec](),
 	},
 	{
 		Name: "service", Title: "Service", Create: true, Edit: true, Delete: true,
-		Help: "the stable name pods are reached by (http://api:8080 inside the workspace); every deployment and pod with ports has one, and one of your own reaches every deployment and pod with some labels",
+		Help: "one name for several containers: it reaches every container with some labels; a container with a port has one of its own (http://api:8080 inside the workspace)",
 		Fields: []Field{
-			{Name: "match", Type: "map", Help: "the labels of the deployments and pods it reaches (app=web)"},
-			{Name: "ports", Type: "strings", Help: "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the pods"},
-			{Name: "selector", Type: "string", Help: "the deployment or pod it comes with (deployment/api); only services that come with one"},
+			{Name: "match", Type: "map", Help: "the labels of the containers it reaches (app=web)"},
+			{Name: "ports", Type: "strings", Help: "its ports: 80, or {port: 80, targetPort: 8080} to reach another port of the containers"},
+			{Name: "selector", Type: "string", Help: "the container it comes with (container/api); only services that come with one"},
 		},
-		Actions: pick(podActions, "port-forward", "request", "events"),
+		Actions: pick(containerActions, "port-forward", "request", "events"),
 		spec:    reflect.TypeFor[ServiceSpec](),
 	},
 	{
-		Name: "route", Title: "Route", Create: true, Edit: true, Delete: true,
-		Help: "an address from outside (domain, subdomain or path) that reaches a service or an app, or a port of the server passed to a service (tcp)",
+		Name: "domain", Title: "Domain", Create: true, Edit: true, Delete: true, DomainNames: true,
+		Help: "an address on the internet: where it leads and who may come in; the workspace that uses a domain owns every name under it",
 		Fields: []Field{
-			{Name: "host", Type: "string", Help: "domain or subdomain (shop.example.com, *.example.com, api.localhost); empty: any"},
-			{Name: "path", Type: "string", Help: "path prefix (default /)"},
-			{Name: "to", Type: "object", Help: "where it goes: {service, port}, {app}, {panel: true} for capivaraflow's own pages, or {split: [{service, port, weight}, …]} to share the traffic between services", Required: true},
-			{Name: "stripPath", Type: "bool", Help: "remove the path before passing the request on"},
+			{Name: "to", Type: "target", Whole: true, Help: "the container or app it leads to, by name (site), or one for each path ({/: site, /api: api}); empty: kept for later"},
+			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
+			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
 			{Name: "tls", Type: "string", Enum: []string{"auto", "manual", "off"}, Help: "HTTPS: auto (a certificate is fetched), manual or off"},
-			{Name: "protocol", Type: "string", Enum: []string{"http", "tcp"}, Help: "http (a domain and a path, the default) or tcp (a port of the server, for databases and other programs)"},
-			{Name: "listenPort", Type: "int", Help: "tcp: the port of the server people connect to"},
 		},
 		Actions: []Action{
 			{Name: "check", Mode: ModeCall, Help: "send a request through it and show the answer", Args: []Field{
 				{Name: "path", Type: "string", Help: "the path to try"},
 			}},
+			{Name: "why", Mode: ModeCall, Help: whyHelp},
 			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
 			{Name: "logs", Mode: ModeCall, Help: "the requests that came in through it, newest first", Args: accessArgs},
-			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each route", Args: []Field{
+			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each domain", Args: []Field{
 				{Name: "since", Type: "string", Help: "how far back: 1h, 24h, 7d (default 24h)"},
 			}},
 		},
-		spec: reflect.TypeFor[RouteSpec](),
-	},
-	{
-		Name: "domain", Title: "Domain", Create: true, Delete: true, DomainNames: true,
-		Help: "a domain this workspace owns: its routes may use it and every name under it, and no other workspace can; a route's first save claims its domain",
 		spec: reflect.TypeFor[DomainSpec](),
 	},
 	{
@@ -378,7 +378,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "volume", Title: "Volume", Create: true, Edit: true, Delete: true,
-		Help: "a folder that outlives the pods that use it",
+		Help: "a folder that outlives the containers that use it",
 		Fields: []Field{
 			{Name: "sizeMb", Type: "int", Help: "the most it may hold in MB (0: no limit); over it, what writes to the volume stops until it fits"},
 		},
@@ -402,7 +402,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "secret", Title: "Secret", Create: true, Edit: true, Delete: true,
-		Help: "values kept encrypted (passwords, keys), given to pods as variables or files; shown by key, never by value",
+		Help: "values kept encrypted (passwords, keys), given to containers as variables or files; shown by key, never by value",
 		Fields: []Field{
 			{Name: "data", Type: "map", Help: "KEY=value pairs", WriteOnly: true},
 			{Name: "generate", Type: "strings", Help: "keys that get a random value (32 letters and digits) while they have none: a password nobody has to choose, see or write down"},
@@ -411,7 +411,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "config", Title: "Config", Create: true, Edit: true, Delete: true,
-		Help: "values and files that are not secret, shared by pods as variables or files",
+		Help: "values and files that are not secret, shared by containers as variables or files",
 		Fields: []Field{
 			{Name: "data", Type: "map", Help: "KEY=value pairs (a value can be a whole file)"},
 		},
@@ -419,7 +419,7 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "network", Title: "Network", Create: true, Delete: true,
-		Help:   "a private network: pods on it reach each other by name and the internet; default always exists",
+		Help:   "a private network: containers on it reach each other by name and the internet; default always exists",
 		Fields: []Field{},
 		spec:   reflect.TypeFor[NetworkSpec](),
 	},
@@ -439,9 +439,10 @@ var kinds = []*Kind{
 	},
 	{
 		Name: "firewall", Title: "Firewall", Create: true, Edit: true, Delete: true,
-		Help: "who may reach the workspace's routes: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port",
+		Help: "who may come in from outside, for many domains and published ports at once: by the visitor's address and by where the connection comes from. It never covers capivaraflow's own pages or its management port",
 		Fields: []Field{
-			{Name: "routes", Type: "strings", Label: "Routes", Help: "the routes it covers, by name; empty: every route of the workspace"},
+			{Name: "domains", Type: "strings", Label: "Domains", Help: "the domains it covers (shop.example.com, or shop.example.com/admin for one path); with no domains and no containers it covers everything"},
+			{Name: "containers", Type: "strings", Label: "Containers", Help: "the containers whose published ports it covers"},
 			{Name: "through", Type: "strings", Label: "Must come through", Help: "the connection itself must come from these (a proxy in front of the server); addresses, ranges or names of addresses lists; empty: from anywhere"},
 			{Name: "allow", Type: "strings", Label: "Allowed visitors", Help: "visitors let in; addresses, ranges or names of addresses lists; empty: everyone not denied"},
 			{Name: "deny", Type: "strings", Label: "Denied visitors", Help: "visitors refused, whatever is allowed; addresses, ranges or names of addresses lists"},
@@ -479,6 +480,21 @@ var kinds = []*Kind{
 	},
 }
 
+// everyday are the kinds most people need; the rest is for finer control.
+var everyday = []string{"container", "domain", "job", "volume", "secret"}
+
+// Everyday reports whether a kind is one of those most people need.
+func Everyday(kind string) bool { return slices.Contains(everyday, kind) }
+
+// Command is how the command line names a kind: "capi container", and "capi
+// infra network" for one most people never need.
+func Command(kind string) string {
+	if Everyday(kind) {
+		return "capi " + kind
+	}
+	return "capi infra " + kind
+}
+
 // Kinds lists every kind, in the order the interface shows them.
 func Kinds() []Kind {
 	out := make([]Kind, len(kinds))
@@ -486,6 +502,20 @@ func Kinds() []Kind {
 		out[i] = *k
 	}
 	return out
+}
+
+// gone are kinds of before, and how what they did is written now.
+var gone = map[string]string{
+	"pod":        "a pod is a container now: write kind: container (one copy is the default)",
+	"route":      "where an address leads is said by the domain now: write kind: domain, name: shop.example.com, to: site (a port of the server is the container's publish)",
+	"deployment": "a deployment is a container now: write kind: container, and copies instead of replicas",
+}
+
+// Gone says how to write what a kind of before did ("" when the name never
+// was one).
+func Gone(name string) string {
+	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), "s")
+	return gone[name]
 }
 
 // KindNames lists the kinds' names.

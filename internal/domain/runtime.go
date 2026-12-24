@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Runtime is how a pod's container runs, past image and command: the
+// Runtime is how a copy runs, past image and command: the
 // entrypoint, user and folder it starts with, whether its own files can be
 // written, folders in memory, name servers and more hosts. Every field is
 // optional; empty keeps what the image says.
@@ -32,7 +32,7 @@ type Runtime struct {
 	Hosts map[string]string `json:"hosts,omitempty"`
 }
 
-// TmpfsMount is a folder in memory, counted in the pod's memory.
+// TmpfsMount is a folder in memory, counted in the copy's memory.
 type TmpfsMount struct {
 	Target string `json:"target"`
 	SizeMB int64  `json:"sizeMb,omitempty"`

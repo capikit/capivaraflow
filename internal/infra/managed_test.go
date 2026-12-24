@@ -36,7 +36,7 @@ func actions(out []Outcome) string {
 }
 
 // A workflow's steps declare its infrastructure: publishing applies it,
-// dropping a step removes it (volumes and secrets are kept, with no owner),
+// dropping a step deletes nothing (it stays, with no owner),
 // and nobody else changes what it manages.
 func managedManager(t *testing.T) *Manager {
 	t.Helper()
@@ -55,8 +55,8 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 		declStep("volume", "Data", "name: data"),
 		declStep("secret", "DB", "name: db"),
 		declStep("config", "Settings", "name: cfg\ndata: {LOG: info}"),
-		declStep("deployment", "API", "name: api\nimage: nginx:1\nports: [8080]\nvolumes: ['data:/data']"),
-		declStep("route", "Way in", "name: api\nhost: api.localhost\nto: {service: api, port: 8080}"),
+		declStep("container", "API", "name: api\nimage: nginx:1\nport: [8080]\nvolumes: ['data:/data']"),
+		declStep("domain", "Way in", "name: api.localhost\nto: api"),
 		{ID: "off", Type: NodePrefix + "network", Name: "Off", Disabled: true, Params: map[string]any{}},
 		{ID: "x", Type: "core.set", Name: "Other step"},
 	}
@@ -68,7 +68,7 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	ref := WorkflowRef{ID: wf.ID, Name: wf.Name}
 
 	out, err := m.Declare(ctx, ws, ref, decl, Opts{DryRun: true})
-	if err != nil || actions(out) != "volume/data=created secret/db=created config/cfg=created deployment/api=created route/api=created" {
+	if err != nil || actions(out) != "volume/data=created secret/db=created config/cfg=created container/api=created domain/api.localhost=created" {
 		t.Fatalf("plan: %s %v", actions(out), err)
 	}
 	if _, err := m.Get(ctx, ws, "volume", "data"); !errors.Is(err, domain.ErrNotFound) {
@@ -77,11 +77,11 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	if out, err := m.Declare(ctx, ws, ref, decl, Opts{}); err != nil {
 		t.Fatalf("declare: %s %v", actions(out), err)
 	}
-	api, err := m.Get(ctx, ws, "deployment", "api")
+	api, err := m.Get(ctx, ws, "container", "api")
 	if err != nil || api.Meta.ManagedBy == nil || api.Meta.ManagedBy.Workflow != wf.ID || api.Meta.ManagedBy.WorkflowName != "Shop" || api.Meta.ManagedBy.Node != "API" {
 		t.Fatalf("managed: %+v %v", api.Meta, err)
 	}
-	if out, _ := m.Declare(ctx, ws, ref, decl, Opts{}); !strings.Contains(actions(out), "deployment/api=unchanged") {
+	if out, _ := m.Declare(ctx, ws, ref, decl, Opts{}); !strings.Contains(actions(out), "container/api=unchanged") {
 		t.Fatalf("again: %s", actions(out))
 	}
 	managed, _ := m.Managed(ctx, ws, wf.ID)
@@ -90,10 +90,10 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	}
 
 	// By hand: refused, except a secret's values.
-	if _, err := m.Edit(ctx, ws, "deployment", "api", resource.Object{Spec: map[string]any{"replicas": 3}}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `the workflow "Shop"`) {
+	if _, err := m.Edit(ctx, ws, "container", "api", resource.Object{Spec: map[string]any{"copies": 3}}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `the workflow "Shop"`) {
 		t.Fatalf("edit by hand: %v", err)
 	}
-	if _, err := m.Delete(ctx, ws, "route", "api", Opts{}); !errors.Is(err, domain.ErrConflict) {
+	if _, err := m.Delete(ctx, ws, "domain", "api.localhost", Opts{}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("delete by hand: %v", err)
 	}
 	if _, err := m.Edit(ctx, ws, "secret", "db", resource.Object{Spec: map[string]any{"data": map[string]any{"password": "s3cret"}}}, Opts{}); err != nil {
@@ -106,7 +106,7 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	// Another workflow cannot declare them; nor what was made by hand.
 	other := newWorkflow(t, m, ws, "Other")
 	oref := WorkflowRef{ID: other.ID, Name: other.Name}
-	if _, err := m.Declare(ctx, ws, oref, []Declared{{Node: "x", Object: resource.Object{Kind: "deployment", Name: "api", Spec: map[string]any{"image": "nginx:1"}}}}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `"Shop"`) {
+	if _, err := m.Declare(ctx, ws, oref, []Declared{{Node: "x", Object: resource.Object{Kind: "container", Name: "api", Spec: map[string]any{"image": "nginx:1"}}}}, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), `"Shop"`) {
 		t.Fatalf("another's: %v", err)
 	}
 	if _, err := m.Create(ctx, ws, resource.Object{Kind: "config", Name: "hand", Spec: map[string]any{"data": map[string]any{"A": "1"}}}, Opts{}); err != nil {
@@ -116,19 +116,26 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 		t.Fatalf("made by hand: %v", err)
 	}
 	if _, err := m.Declare(ctx, ws, oref, []Declared{{Node: "x", Object: resource.Object{Kind: "service", Name: "api"}}}, Opts{DryRun: true}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "comes with") {
-		t.Fatalf("a deployment's service: %v", err)
+		t.Fatalf("a container's service: %v", err)
 	}
 	if _, err := m.Declare(ctx, ws, oref, []Declared{{Node: "x", Object: resource.Object{Kind: "image", Name: "nginx:1"}}}, Opts{DryRun: true}); err == nil {
 		t.Fatal("an image declared")
 	}
 
-	// Steps dropped: the route goes, the volume and secret stay with no owner.
+	// Steps dropped: everything stays, with no owner.
 	out, err = m.Declare(ctx, ws, ref, decl[2:4], Opts{})
-	if err != nil || !strings.Contains(actions(out), "route/api=deleted") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
+	if err != nil || !strings.Contains(actions(out), "domain/api.localhost=released") || !strings.Contains(actions(out), "secret/db=released") || !strings.Contains(actions(out), "volume/data=released") {
 		t.Fatalf("dropped: %s %v", actions(out), err)
 	}
-	if _, err := m.Get(ctx, ws, "route", "api"); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatal("the route stayed")
+	if d, err := m.Get(ctx, ws, "domain", "api.localhost"); err != nil || d.Status.Reason == "LeadsNowhere" {
+		t.Fatalf("the domain went with its step: %+v %v", d, err)
+	}
+	// The step comes back: it is the workflow's again.
+	if out, err := m.Declare(ctx, ws, ref, decl[2:], Opts{}); err != nil || !strings.Contains(actions(out), "domain/api.localhost=unchanged") {
+		t.Fatalf("its step came back: %s %v", actions(out), err)
+	}
+	if d, _ := m.Get(ctx, ws, "domain", "api.localhost"); d.Meta.ManagedBy == nil || d.Meta.ReleasedFrom != "" {
+		t.Fatalf("not taken back: %+v", d.Meta)
 	}
 	orphans, _ := m.Orphans(ctx, ws)
 	if len(orphans) != 2 || orphans[0].Meta.ReleasedFrom != "Shop" || orphans[0].Meta.ManagedBy != nil {
@@ -143,10 +150,10 @@ func TestWorkflowDeclaresInfrastructure(t *testing.T) {
 	}
 
 	// Deleting the workflow: keep (no owner) or delete.
-	if out, err := m.Release(ctx, ws, ref, false, Opts{DryRun: true}); err != nil || actions(out) != "config/cfg=released deployment/api=released" {
+	if out, err := m.Release(ctx, ws, ref, false, Opts{DryRun: true}); err != nil || actions(out) != "config/cfg=released container/api=released domain/api.localhost=released" {
 		t.Fatalf("keep plan: %s %v", actions(out), err)
 	}
-	if out, err := m.Release(ctx, ws, ref, true, Opts{}); err != nil || actions(out) != "deployment/api=deleted config/cfg=deleted" {
+	if out, err := m.Release(ctx, ws, ref, true, Opts{}); err != nil || actions(out) != "domain/api.localhost=deleted container/api=deleted config/cfg=deleted" {
 		t.Fatalf("delete: %s %v", actions(out), err)
 	}
 	if managed, _ = m.Managed(ctx, ws, wf.ID); len(managed) != 0 {
@@ -234,14 +241,14 @@ func TestDeclarationsAreChecked(t *testing.T) {
 			t.Errorf("%v: %v, want %q", c.steps[0].Params, err, c.want)
 		}
 	}
-	if kinds := strings.Join(DeclarableKinds(), ","); kinds != "pod,deployment,service,route,job,volume,secret,config,network" {
+	if kinds := strings.Join(DeclarableKinds(), ","); kinds != "container,service,domain,job,volume,secret,config,network" {
 		t.Fatalf("kinds: %s", kinds)
 	}
 }
 
 // Deleting a workflow's resources is all or nothing: a config another
-// deployment still uses stops it before anything goes; one used only by
-// the workflow's own deployment goes with it.
+// container still uses stops it before anything goes; one used only by
+// the workflow's own container goes with it.
 func TestReleaseIsAllOrNothing(t *testing.T) {
 	m := managedManager(t)
 	ctx := context.Background()
@@ -251,20 +258,20 @@ func TestReleaseIsAllOrNothing(t *testing.T) {
 	decl := []Declared{
 		{Node: "A", Object: resource.Object{Kind: "config", Name: "a", Spec: map[string]any{"data": map[string]any{"K": "1"}}}},
 		{Node: "B", Object: resource.Object{Kind: "config", Name: "b", Spec: map[string]any{"data": map[string]any{"K": "1"}}}},
-		{Node: "Web", Object: resource.Object{Kind: "deployment", Name: "web", Spec: map[string]any{"image": "nginx:1", "env": map[string]any{"K": map[string]any{"config": "a", "key": "K"}}}}},
+		{Node: "Web", Object: resource.Object{Kind: "container", Name: "web", Spec: map[string]any{"image": "nginx:1", "env": map[string]any{"K": map[string]any{"config": "a", "key": "K"}}}}},
 	}
 	if out, err := m.Declare(ctx, ws, ref, decl, Opts{}); err != nil {
 		t.Fatalf("declare: %s %v", actions(out), err)
 	}
-	// Its own deployment uses a: the plan deletes both.
+	// Its own container uses a: the plan deletes both.
 	if out, err := m.Release(ctx, ws, ref, true, Opts{DryRun: true}); err != nil || !strings.Contains(actions(out), "config/a=deleted") {
 		t.Fatalf("own user: %s %v", actions(out), err)
 	}
-	// Someone else's deployment uses b: nothing is deleted.
-	if _, err := m.Create(ctx, ws, resource.Object{Kind: "deployment", Name: "other", Spec: map[string]any{"image": "nginx:1", "env": map[string]any{"K": map[string]any{"config": "b", "key": "K"}}}}, Opts{}); err != nil {
+	// Someone else's container uses b: nothing is deleted.
+	if _, err := m.Create(ctx, ws, resource.Object{Kind: "container", Name: "other", Spec: map[string]any{"image": "nginx:1", "env": map[string]any{"K": map[string]any{"config": "b", "key": "K"}}}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Release(ctx, ws, ref, true, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "deployment/other") {
+	if _, err := m.Release(ctx, ws, ref, true, Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "container/other") {
 		t.Fatalf("used elsewhere: %v", err)
 	}
 	for _, n := range []string{"a", "b"} {
@@ -272,7 +279,7 @@ func TestReleaseIsAllOrNothing(t *testing.T) {
 			t.Fatalf("config %s went: %v", n, err)
 		}
 	}
-	if _, err := m.Get(ctx, ws, "deployment", "web"); err != nil {
+	if _, err := m.Get(ctx, ws, "container", "web"); err != nil {
 		t.Fatalf("web went: %v", err)
 	}
 	// Keeping them always works.

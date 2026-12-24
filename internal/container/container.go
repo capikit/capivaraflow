@@ -247,6 +247,9 @@ type Info struct {
 	// Limited says whether memory/CPU limits are enforced (cgroups).
 	Limited bool   `json:"limited"`
 	Note    string `json:"note,omitempty"`
+	// OutOfMemory: the system ended a program of it for reaching the memory
+	// limit, in its last run.
+	OutOfMemory bool `json:"outOfMemory,omitempty"`
 	// StopSignal is the signal Stop sends first ("SIGTERM", "SIGQUIT"…).
 	StopSignal string `json:"stopSignal,omitempty"`
 }
@@ -411,6 +414,12 @@ type Controller interface {
 	SetLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error
 }
 
+// Listener is an engine that tells the TCP ports the programs of a running
+// container listen on.
+type Listener interface {
+	Listening(ctx context.Context, id string) ([]int, error)
+}
+
 // StatePaused is the state of a frozen container.
 const StatePaused = "paused"
 
@@ -443,4 +452,9 @@ func HelpersOf(hs []domain.Helper) []Helper {
 		out = append(out, e)
 	}
 	return out
+}
+
+// PortReader is an engine that tells the TCP ports an image declares.
+type PortReader interface {
+	ImagePorts(ctx context.Context, image string, auth Auth) ([]int, error)
 }

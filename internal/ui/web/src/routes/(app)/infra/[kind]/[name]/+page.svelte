@@ -3,7 +3,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { ArrowRight, Globe, Pencil, RotateCcw, ScrollText, Server, SquareTerminal } from '@lucide/svelte';
+	import { Pencil, RotateCcw, ScrollText, Server, SquareTerminal } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { wsPath } from '#lib/session.svelte.js';
 	import { t, tn, relTime } from '#lib/i18n/index.svelte.js';
@@ -27,11 +27,12 @@
 	import VolumeFilesDialog from '#lib/infra/VolumeFilesDialog.svelte';
 	import AccessLog from '#lib/infra/AccessLog.svelte';
 	import { fail } from '#lib/infra/actions.js';
-	import { buildChain, chained, type Chain, type Lists } from '#lib/infra/chain.js';
+	import WhyPanel from '#lib/infra/WhyPanel.svelte';
+	import { reasonLabel, statusLine } from '#lib/infra/said.js';
+	import { copiesOf, type Why } from '#lib/infra/why.js';
 	import { writable } from '#lib/infra/access.js';
 	import {
 		kindPath,
-		resourceHref,
 		sectionsOf,
 		show,
 		stateLabel,
@@ -42,8 +43,8 @@
 		type Resource
 	} from '#lib/infra/kinds.js';
 
-	// One resource: its state and why, the way in from outside (route →
-	// service → deployment → pods), its fields, what happened to it, its
+	// One resource: whether it works and, when not, the cause and what solves
+	// it; the path from outside; its copies, its fields, what happened to it, its
 	// versions and its file; with the same actions as its row in the list.
 	interface InfraEvent {
 		id: string;
@@ -72,7 +73,7 @@
 	let kind = $state<Kind | null>(null);
 	let res = $state<Resource | null>(null);
 	let missing = $state(false);
-	let chain = $state<Chain | null>(null);
+	let why = $state<Why | null>(null);
 	let events = $state<InfraEvent[] | null>(null);
 	let versions = $state<Version[] | null>(null);
 	let open = $state<number | null>(null);
@@ -84,27 +85,19 @@
 	let shell = $state({ open: false, title: '', path: '' });
 	let files = $state({ open: false, volume: '' });
 
-	// A status reason in words; a code the interface does not know shows as it is.
-	const reasonLabel = (r: string) => {
-		const key = `infra.reason.${r}`;
-		const said = t(key);
-		return said === key ? r : said;
-	};
 	const has = (a: string) => !!kind?.actions?.some((x) => x.name === a);
 	const request = $derived(kind?.actions?.find((a) => a.name === 'request' || a.name === 'check') ?? null);
-	// Jobs and builds show their output through the logs action (a route's
+	// Jobs and builds show their output through the logs action (a domain's
 	// logs are its Access tab).
 	const logsAction = $derived(
 		kindName === 'job' || kindName === 'build' ? (kind?.actions?.find((a) => a.name === 'logs') ?? null) : null
 	);
 
 	// Each load is numbered: an answer for a resource the page has left (a
-	// link of the chain was clicked) is dropped, one load runs at a time,
-	// the chain (four lists) is refreshed every third time, and an error is
+	// link was clicked) is dropped, one load runs at a time, and an error is
 	// said once rather than at every refresh.
 	let loading = 0;
 	let busy = false;
-	let ticks = 0;
 	let failing = false;
 	async function load(force = false) {
 		if (busy && !force) return;
@@ -126,10 +119,10 @@
 			if (stale()) return;
 			res = got;
 			missing = false;
-			if (force || chain === null || ticks++ % 3 === 0) {
-				const c = await chainOf(kindName, got);
+			if (has('why')) {
+				const w = await call<Why>('why').catch(() => null);
 				if (stale()) return;
-				chain = c;
+				why = w;
 			}
 			if (tab === 'events' && has('events')) {
 				const ev = await call<InfraEvent[]>('events');
@@ -150,15 +143,6 @@
 		}
 	}
 
-	/** The way in, from the lists of routes, services, deployments and pods. */
-	async function chainOf(k: string, r: Resource): Promise<Chain | null> {
-		if (!chained.has(k)) return null;
-		const [route, service, deployment, pod] = await Promise.all(
-			['route', 'service', 'deployment', 'pod'].map((x) => api.get<Resource[]>(wsPath(kindPath(x))).catch(() => [] as Resource[]))
-		);
-		return buildChain(k, r, { route, service, deployment, pod } satisfies Lists);
-	}
-
 	async function call<T>(a: string, args?: Record<string, unknown>): Promise<T> {
 		const out = await api.post<{ result?: T } | T>(wsPath(kindPath(kindName, name) + `/actions/${a}`), { args: args ?? {} });
 		return ((out as { result?: T })?.result ?? out) as T;
@@ -175,7 +159,7 @@
 		untrack(() => {
 			kind = null;
 			res = null;
-			chain = null;
+			why = null;
 			events = null;
 			versions = null;
 			tab = 'overview';
@@ -212,28 +196,10 @@
 	);
 	const sections = $derived(kind ? sectionsOf(kind) : []);
 	const title = $derived(`${kindName}/${name}`);
+	const copies = $derived(kindName === 'container' && res ? copiesOf(res) : []);
 </script>
 
 <svelte:head><title>{name} · {t('Infrastructure')} · capivaraflow</title></svelte:head>
-
-{#snippet link(k: string, r: Resource | undefined, label: string, current: boolean)}
-	{#if r}
-		<a
-			href={resourceHref(k, r.name)}
-			class="flex min-w-0 flex-col gap-1 rounded-lg border bg-card px-3 py-2 hover:bg-muted/50 data-[current=true]:border-primary data-[current=true]:ring-1 data-[current=true]:ring-primary"
-			data-current={current}
-		>
-			<span class="text-xs text-muted-foreground first-letter:uppercase">{label}</span>
-			<span class="truncate text-sm font-medium">{r.name}</span>
-			<StateDot tone={tone(r.status)} label={r.status?.summary || t(stateLabel[r.status?.state ?? 'unknown'])} />
-		</a>
-	{:else}
-		<div class="flex flex-col gap-1 rounded-lg border border-dashed px-3 py-2 text-muted-foreground">
-			<span class="text-xs first-letter:uppercase">{label}</span>
-			<span class="text-sm">{t('infra.chain.none')}</span>
-		</div>
-	{/if}
-{/snippet}
 
 <div class="h-full overflow-y-auto">
 	<div class="page-frame">
@@ -261,7 +227,7 @@
 					{#if kind.edit && writable(res)}
 						<Button size="sm" onclick={() => (dialog = true)}><Pencil />{t('Edit')}</Button>
 					{/if}
-					{#if has('logs') && (kindName === 'pod' || kindName === 'deployment')}
+					{#if has('logs') && kindName === 'container'}
 						<Button variant="outline" size="sm" onclick={() => (logs = { open: true, title, path: kindPath(kindName, name) + '/logs' })}>
 							<ScrollText />{t('infra.action.logs')}
 						</Button>
@@ -285,7 +251,7 @@
 						{kind}
 						resource={res}
 						label
-						shown={['edit', 'shell', ...(has('logs') && (kindName === 'pod' || kindName === 'deployment' || logsAction) ? ['logs'] : []), ...(request ? [request.name] : [])]}
+						shown={['edit', 'shell', ...(has('logs') && (kindName === 'container' || logsAction) ? ['logs'] : []), ...(request ? [request.name] : [])]}
 						deleted={() => goto(`/infra/${kindName}`)}
 						onedit={() => (dialog = true)}
 						onaction={(_, a) => (action = { open: true, action: a })}
@@ -307,56 +273,30 @@
 		{:else if !res || !kind}
 			<Skeleton class="mt-8 h-48 rounded-xl" />
 		{:else}
-			{#if res.status?.state === 'failed' || res.status?.message}
+			{#if !why && (res.status?.state === 'failed' || res.status?.message)}
 				<Alert.Root class="mt-6" variant={res.status?.state === 'failed' ? 'destructive' : 'default'}>
 					<Alert.Title>{res.status?.reason ? reasonLabel(res.status.reason) : t(stateLabel[res.status?.state ?? 'unknown'])}</Alert.Title>
 					<Alert.Description>{res.status?.message}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
-			{#if chain}
-				<section class="mt-6" aria-labelledby="chain-title">
-					<h2 id="chain-title" class="mb-2 flex items-center gap-2 text-sm font-medium"><Globe class="size-4" />{t('infra.chain.title')}</h2>
-					<div class="flex flex-col gap-2 md:flex-row md:items-stretch">
-						<div class="flex min-w-0 flex-1 flex-col gap-2">
-							{#if chain.routes.length}
-								{#each chain.routes as r (r.name)}{@render link('route', r, t('kind.route'), kindName === 'route' && r.name === name)}{/each}
-							{:else}
-								{@render link('route', undefined, t('kind.route'), false)}
-							{/if}
-						</div>
-						<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
-						<div class="flex min-w-0 flex-1 flex-col">
-							{#if chain.app}
-								<div class="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2">
-									<span class="text-xs text-muted-foreground">{t('App')}</span>
-									<span class="truncate text-sm font-medium">{chain.app}</span>
-								</div>
-							{:else}
-								<div class="flex flex-col gap-2">
-									{#each chain.services as sv (sv.name)}{@render link('service', sv, t('kind.service'), kindName === 'service' && sv.name === name)}{:else}
-										{@render link('service', undefined, t('kind.service'), false)}
-									{/each}
-								</div>
-							{/if}
-						</div>
-						{#if !chain.app}
-							<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
-							<div class="flex min-w-0 flex-1 flex-col gap-2">
-								{#each chain.workloads as w (w.kind + w.resource.name)}
-									{@render link(w.kind, w.resource, t(`kind.${w.kind}`), kindName === w.kind && w.resource.name === name)}
-								{:else}
-									{@render link('deployment', undefined, t('kind.deployment'), false)}
-								{/each}
-							</div>
-							<ArrowRight class="hidden size-4 shrink-0 self-center text-muted-foreground md:block" />
-							<div class="flex min-w-0 flex-1 flex-col gap-2">
-								{#each chain.pods as p (p.name)}{@render link('pod', p, t('kind.pod'), kindName === 'pod' && p.name === name)}{:else}
-									{@render link('pod', undefined, t('kind.pod'), false)}
-								{/each}
-							</div>
-						{/if}
-					</div>
+			{#if why}<WhyPanel {why} onedit={() => (dialog = true)} done={() => load(true)} />{/if}
+
+			{#if copies.length}
+				<section class="mt-6" aria-labelledby="copies-title">
+					<h2 id="copies-title" class="mb-2 text-sm font-medium">{t('Copies')}</h2>
+					<ul class="divide-y rounded-xl border bg-card text-sm">
+						{#each copies as c (c.id)}
+							<li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+								<span class="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere]">{c.name}</span>
+								{#if c.startedAt}<span class="text-xs text-muted-foreground">{t('infra.copy.since', { when: relTime(c.startedAt) })}</span>{/if}
+								<StateDot
+									tone={c.ready ? 'ok' : c.state !== 'running' ? (c.exitCode ? 'bad' : 'off') : c.check === 'unhealthy' ? 'bad' : 'busy'}
+									label={c.ready ? t('Ready') : c.state !== 'running' ? t('Exited ({code})', { code: c.exitCode }) : t('Starting')}
+								/>
+							</li>
+						{/each}
+					</ul>
 				</section>
 			{/if}
 
@@ -364,7 +304,7 @@
 				<div class="-mx-4 overflow-x-auto px-4 pb-1.5 sm:mx-0 sm:px-0">
 					<Tabs.List variant="line">
 						<Tabs.Trigger value="overview">{t('Details')}</Tabs.Trigger>
-						{#if has('logs') && kindName === 'route'}<Tabs.Trigger value="access">{t('infra.access')}</Tabs.Trigger>{/if}
+						{#if has('logs') && kindName === 'domain'}<Tabs.Trigger value="access">{t('infra.access')}</Tabs.Trigger>{/if}
 						{#if has('events')}<Tabs.Trigger value="events">{t('infra.action.events')}</Tabs.Trigger>{/if}
 						{#if has('revisions')}<Tabs.Trigger value="versions">{t('infra.action.revisions')}</Tabs.Trigger>{/if}
 						<Tabs.Trigger value="yaml">YAML</Tabs.Trigger>
@@ -372,8 +312,8 @@
 				</div>
 
 				<Tabs.Content value="overview" class="mt-5">
-					{#if res.status?.summary}
-						<p class="mb-4 text-sm text-muted-foreground">{res.status.summary}</p>
+					{#if !why && statusLine(res.status)}
+						<p class="mb-4 text-sm text-muted-foreground">{statusLine(res.status)}</p>
 					{/if}
 					{#if !fields.length}
 						<p class="text-sm text-muted-foreground">{t('infra.fields.none')}</p>
@@ -397,9 +337,9 @@
 					{/if}
 				</Tabs.Content>
 
-				{#if has('logs') && kindName === 'route'}
+				{#if has('logs') && kindName === 'domain'}
 					<Tabs.Content value="access" class="mt-5">
-						<AccessLog route={name} active={tab === 'access'} />
+						<AccessLog domain={name} active={tab === 'access'} />
 					</Tabs.Content>
 				{/if}
 

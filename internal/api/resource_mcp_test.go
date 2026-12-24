@@ -57,10 +57,10 @@ func TestMCPInfraTools(t *testing.T) {
 
 	// infra_kinds: all, one (by any spelling), an unknown one.
 	out, err := mcp("infra_kinds", map[string]any{})
-	restHas(t, out, err, `"deployment"`, `"volume"`)
+	restHas(t, out, err, `"container"`, `"volume"`)
 	out, err = mcp("infra_kinds", map[string]any{"kind": "Volumes"})
 	restHas(t, out, err, `"name": "volume"`, `"write"`)
-	if strings.Contains(out, `"name": "deployment"`) {
+	if strings.Contains(out, `"name": "container"`) {
 		t.Fatalf("one kind: %s", out)
 	}
 	out, err = mcp("infra_kinds", map[string]any{"kind": "gizmo"})

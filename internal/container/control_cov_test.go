@@ -148,12 +148,12 @@ type lines []string
 
 func (l *lines) write(stream, text string) { *l = append(*l, stream+": "+text) }
 
-// The pod's log names the helper, and one that ends stops the pod.
+// The copy's log names the helper, and one that ends stops the copy.
 func TestHelperLog(t *testing.T) {
 	var l lines
 	prefixed{&l, "[side] "}.write("stdout", "hello")
 	if code := helperEnded("side", 0, &l); code != 1 {
-		t.Fatalf("a helper that ended well stops the pod with 1, got %d", code)
+		t.Fatalf("a helper that ended well stops the copy with 1, got %d", code)
 	}
 	if code := helperEnded("side", 3, &l); code != 3 {
 		t.Fatalf("helper code: %d", code)

@@ -136,7 +136,7 @@ type Agent struct {
 	publicURL string
 	data      *userdata.Store // the workspaces' tables; nil: none
 	media     MediaLister
-	infra     Infra // applications, routes and jobs; nil: none
+	infra     Infra // containers, domains and jobs; nil: none
 	// remote is the link to the assistant process; nil: turns run here.
 	remote *Assistants
 }

@@ -15,11 +15,10 @@ import (
 )
 
 // Managed resources: a workflow declares infrastructure with one step per
-// resource ("infra.deployment", "infra.route"...). Publishing the workflow
+// resource ("infra.container", "infra.domain"...). Publishing the workflow
 // makes the workspace match: what its steps declare is created or updated,
-// and what it declared before and no longer does is deleted, except volumes
-// and secrets, which hold data and are only let go (they then have no
-// owner). A managed resource changes only through its workflow; attach
+// and what it declared before and no longer does is let go: it keeps
+// running with no owner until a person deletes it. A managed resource changes only through its workflow; attach
 // hands an existing resource to a workflow (adding its step to the draft)
 // and detach takes it back (removing the step).
 
@@ -48,7 +47,7 @@ const NodeParam = "resource"
 // keptKinds hold data and are never deleted with their workflow.
 func keptKind(kind string) bool { return kind == "volume" || kind == "secret" }
 
-// ActReleased: a workflow stopped declaring a volume or secret, which stays.
+// ActReleased: a workflow stopped declaring a resource, which stays.
 const ActReleased = "released"
 
 // WorkflowRef names the workflow that declares resources.
@@ -69,46 +68,12 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 	var out []Declared
 	seen := map[string]string{}
 	for _, n := range g.Nodes {
-		if in, ok := resource.IntentOf(n.Type); ok && !n.Disabled {
-			// An intent step declares several resources at once.
-			objs, err := in.Expand(n.Params)
-			if err != nil {
-				return nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, err))
-			}
-			for _, o := range objs {
-				ref := o.Kind + "/" + o.Name
-				if other, dup := seen[ref]; dup {
-					return nil, domain.Invalid("graph", fmt.Sprintf("steps %q and %q both declare %s", other, n.Name, ref))
-				}
-				seen[ref] = n.Name
-				out = append(out, Declared{Node: n.Name, Object: o})
-			}
-			continue
-		}
-		kind, ok := strings.CutPrefix(n.Type, NodePrefix)
-		if !ok || n.Disabled || !declarableKind(kind) {
-			continue
-		}
-		text, _ := n.Params[NodeParam].(string)
-		if strings.TrimSpace(text) == "" {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q declares no %s: write it in YAML (name: …)", n.Name, kind))
-		}
-		objs, err := resource.DecodeAs([]byte(text), kind)
+		o, ok, err := declaredBy(n)
 		if err != nil {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q: %v", n.Name, err))
+			return nil, domain.Invalid("graph", fmt.Sprintf("step %q %v", n.Name, err))
 		}
-		if len(objs) != 1 || objs[0].Kind != kind {
-			return nil, domain.Invalid("graph", fmt.Sprintf("step %q declares exactly one %s", n.Name, kind))
-		}
-		o := objs[0]
-		// Values only written (a secret's) never live in a workflow: its
-		// graph, versions and exports are read by every member.
-		if k := resource.KindOf(kind); k != nil {
-			for _, f := range k.Fields {
-				if _, ok := o.Spec[f.Name]; ok && f.WriteOnly {
-					return nil, domain.Invalid("graph", fmt.Sprintf("step %q: a %s's %s is never written in a workflow; set it with capi %s edit %s or on the Infrastructure page", n.Name, kind, f.Name, kind, o.Name))
-				}
-			}
+		if !ok {
+			continue
 		}
 		ref := o.Kind + "/" + o.Name
 		if other, dup := seen[ref]; dup {
@@ -120,11 +85,83 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 	return out, nil
 }
 
+// declaredBy reads the resource a step declares; false when it declares
+// none. Its error completes the sentence "step X …".
+func declaredBy(n domain.Node) (resource.Object, bool, error) {
+	kind, ok := strings.CutPrefix(n.Type, NodePrefix)
+	if !ok || n.Disabled || !declarableKind(kind) {
+		return resource.Object{}, false, nil
+	}
+	text, _ := n.Params[NodeParam].(string)
+	if strings.TrimSpace(text) == "" {
+		return resource.Object{}, false, fmt.Errorf("declares no %s: write it in YAML (name: …)", kind)
+	}
+	objs, err := resource.DecodeAs([]byte(text), kind)
+	if err != nil {
+		return resource.Object{}, false, fmt.Errorf("has a %s that cannot be read: %w", kind, err)
+	}
+	if len(objs) != 1 || objs[0].Kind != kind {
+		return resource.Object{}, false, fmt.Errorf("declares exactly one %s", kind)
+	}
+	o := objs[0]
+	if k := resource.KindOf(kind); k != nil {
+		o.Name = k.CleanName(o.Name)
+	}
+	// Values only written (a secret's) never live in a workflow: its
+	// graph, versions and exports are read by every member.
+	if k := resource.KindOf(kind); k != nil {
+		for _, f := range k.Fields {
+			if _, ok := o.Spec[f.Name]; ok && f.WriteOnly {
+				return resource.Object{}, false, fmt.Errorf("holds a %s's %s, which is never written in a workflow; set it with %s edit %s or on the Infrastructure page", kind, f.Name, resource.Command(kind), o.Name)
+			}
+		}
+	}
+	return o, true, nil
+}
+
+// Doubt is something in a step's resource that publishing would refuse.
+type Doubt struct {
+	Step    string
+	Field   string // "" when it is about the whole resource
+	Message string
+}
+
+// Doubts reads what the steps of a graph declare the way publishing does,
+// down to every field's name and type, without asking the workspace.
+func Doubts(g domain.Graph) []Doubt {
+	var out []Doubt
+	for _, n := range g.Nodes {
+		o, ok, err := declaredBy(n)
+		if err != nil {
+			out = append(out, Doubt{Step: n.Name, Message: err.Error()})
+			continue
+		}
+		if !ok {
+			continue
+		}
+		err = resource.DecodeSpec(o, resource.KindOf(o.Kind).NewSpec())
+		var bad *domain.ValidationError
+		if errors.As(err, &bad) {
+			out = append(out, Doubt{Step: n.Name, Field: bad.Field, Message: bad.Field + ": " + bad.Message})
+		} else if err != nil {
+			out = append(out, Doubt{Step: n.Name, Message: err.Error()})
+		}
+	}
+	return out
+}
+
 // Declare makes the workspace's infrastructure match what a workflow's
-// steps declare (opt.DryRun: say what it would do). Resources are applied
-// first, then what the workflow no longer declares is removed, routes
-// before what they lead to.
+// steps declare (opt.DryRun: say what it would do). What the workflow no
+// longer declares is let go: it stays as it is, with no owner, until
+// somebody deletes it.
 func (m *Manager) Declare(ctx context.Context, ws string, wf WorkflowRef, decl []Declared, opt Opts) ([]Outcome, error) {
+	return m.declare(ctx, ws, wf, decl, false, opt)
+}
+
+// declare is Declare; deleteGone deletes what is no longer declared (volumes
+// and secrets, which hold data, are let go all the same), domains before
+// what they lead to.
+func (m *Manager) declare(ctx context.Context, ws string, wf WorkflowRef, decl []Declared, deleteGone bool, opt Opts) ([]Outcome, error) {
 	opt.Workflow = wf.ID
 	if opt.DryRun {
 		// What it would delete is gone for the checks that follow.
@@ -165,7 +202,7 @@ func (m *Manager) Declare(ctx context.Context, ws string, wf WorkflowRef, decl [
 	}
 	sort.SliceStable(gone, func(i, j int) bool { return applyOrder(gone[i].Kind) > applyOrder(gone[j].Kind) })
 	for _, r := range gone {
-		o, err := m.letGo(ctx, ws, wf, r, opt)
+		o, err := m.letGo(ctx, ws, wf, r, deleteGone, opt)
 		if err != nil {
 			return out, fmt.Errorf("%s/%s: %w", r.Kind, r.Name, err)
 		}
@@ -193,23 +230,29 @@ func (m *Manager) declarable(ctx context.Context, ws string, wf WorkflowRef, o r
 		return nil
 	case cur.Meta.Owner != "":
 		return fmt.Errorf("%w: %s %q comes with %s; declare that instead", domain.ErrConflict, o.Kind, o.Name, cur.Meta.Owner)
+	case cur.Meta.ManagedBy == nil && cur.Meta.ReleasedFrom == wf.Name && wf.Name != "":
+		return nil // its own step came back
 	case cur.Meta.ManagedBy == nil:
-		return fmt.Errorf("%w: %s %q already exists and no workflow manages it: attach it to %q first (capi %s attach %s --workflow %q) or give the step another name",
-			domain.ErrConflict, o.Kind, o.Name, wf.Name, o.Kind, o.Name, wf.Name)
+		return fmt.Errorf("%w: %s %q already exists and no workflow manages it: attach it to %q first (%s attach %s --workflow %q) or give the step another name",
+			domain.ErrConflict, o.Kind, o.Name, wf.Name, resource.Command(o.Kind), o.Name, wf.Name)
 	case cur.Meta.ManagedBy.Workflow != wf.ID:
 		return fmt.Errorf("%w: %s %q is managed by the workflow %q", domain.ErrConflict, o.Kind, o.Name, m.workflowName(ctx, ws, cur.Meta.ManagedBy.Workflow))
 	}
 	return nil
 }
 
-// letGo removes a resource its workflow no longer declares, or lets a
-// volume or secret go (it stays, with no owner).
-func (m *Manager) letGo(ctx context.Context, ws string, wf WorkflowRef, r store.InfraResource, opt Opts) (Outcome, error) {
+// letGo leaves a resource its workflow no longer declares with no owner, or
+// deletes it (never a volume or a secret).
+func (m *Manager) letGo(ctx context.Context, ws string, wf WorkflowRef, r store.InfraResource, deleteIt bool, opt Opts) (Outcome, error) {
 	k := resource.KindOf(r.Kind)
 	if k == nil {
 		return Outcome{}, domain.Invalid("kind", "unknown kind "+r.Kind)
 	}
-	if keptKind(r.Kind) {
+	if !deleteIt || keptKind(r.Kind) {
+		// A container on a server with no engine cannot be looked at: it stays.
+		if _, err := m.Get(ctx, ws, r.Kind, r.Name); errors.Is(err, domain.ErrNotFound) {
+			return m.forget(ctx, ws, *k, r.Name, opt), nil
+		}
 		if !opt.DryRun {
 			if err := m.Store.SetInfraOwner(ctx, ws, r.Kind, r.Name, "", "", wf.Name); err != nil {
 				return Outcome{}, err
@@ -222,22 +265,26 @@ func (m *Manager) letGo(ctx context.Context, ws string, wf WorkflowRef, r store.
 		desk.Drop(ctx, r.Kind, r.Name)
 	}
 	if errors.Is(err, domain.ErrNotFound) {
-		// Gone already: forget that the workflow had it.
-		if !opt.DryRun {
-			_ = m.Store.DeleteInfraResource(ctx, ws, r.Kind, r.Name)
-		}
-		return desk.Done(*k, resource.Object{Kind: r.Kind, Name: r.Name}, ActDeleted, nil, opt), nil
+		return m.forget(ctx, ws, *k, r.Name, opt), nil
 	}
 	return o, err
 }
 
+// forget drops what is known of a resource that is gone already.
+func (m *Manager) forget(ctx context.Context, ws string, k resource.Kind, name string, opt Opts) Outcome {
+	if !opt.DryRun {
+		_ = m.Store.DeleteInfraResource(ctx, ws, k.Name, name)
+	}
+	return desk.Done(k, resource.Object{Kind: k.Name, Name: name}, ActDeleted, nil, opt)
+}
+
 func released(k resource.Kind, name string, opt Opts) Outcome {
-	verb := "is kept, with no owner"
+	verb := "stays as it is, with no owner"
 	if opt.DryRun {
-		verb = "would be kept, with no owner"
+		verb = "would stay as it is, with no owner"
 	}
 	return Outcome{Kind: k.Name, Name: name, Action: ActReleased, DryRun: opt.DryRun,
-		Message: fmt.Sprintf("%s %q %s (a workflow never deletes data)", k.Name, name, verb)}
+		Message: fmt.Sprintf("%s %q %s (%s delete %s deletes it)", k.Name, name, verb, resource.Command(k.Name), name)}
 }
 
 // Release lets every resource of a deleted workflow go (keep) or deletes
@@ -267,11 +314,20 @@ func (m *Manager) Release(ctx context.Context, ws string, wf WorkflowRef, delete
 	if !opt.DryRun {
 		dry := opt
 		dry.DryRun = true
-		if out, err := m.Declare(ctx, ws, wf, nil, dry); err != nil {
+		if out, err := m.declare(ctx, ws, wf, nil, true, dry); err != nil {
 			return out, err
 		}
 	}
-	return m.Declare(ctx, ws, wf, nil, opt)
+	return m.declare(ctx, ws, wf, nil, true, opt)
+}
+
+// TurnOff stops a container a workflow has let go. It still counts as the
+// one nobody has taken since: turning it off came with letting it go.
+func (m *Manager) TurnOff(ctx context.Context, ws string, wf WorkflowRef, name string, opt Opts) error {
+	if _, err := m.Act(ctx, ws, "container", name, "stop", nil, opt); err != nil {
+		return err
+	}
+	return m.Store.SetInfraOwner(ctx, ws, "container", name, "", "", wf.Name)
 }
 
 // Managed lists what a workflow declares.
@@ -368,14 +424,6 @@ func (m *Manager) Detach(ctx context.Context, ws, kind, name string, opt Opts) (
 		return mb.WorkflowName, nil
 	}
 	if wf, err := m.Store.Workflow(ctx, ws, mb.Workflow); err == nil {
-		// What an intent step declares comes as a set: one piece cannot
-		// leave while the step stays, or the next publish would fight it.
-		for _, n := range wf.Graph.Nodes {
-			if in, ok := resource.IntentOf(n.Type); ok && n.Name == mb.Node {
-				return "", fmt.Errorf("%w: %s %q comes with the step %q (%s) of the workflow %q: remove that step and publish, or change it there",
-					domain.ErrConflict, kind, name, n.Name, in.Title, mb.WorkflowName)
-			}
-		}
 		g := wf.Graph.Clone()
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n domain.Node) bool {
 			if n.Type != NodePrefix+kind {

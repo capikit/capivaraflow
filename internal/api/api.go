@@ -68,7 +68,7 @@ type Deps struct {
 	Orchestrator *orchestrator.Orchestrator
 	// Rooms runs the agent rooms (nil: not available).
 	Rooms *room.Service
-	// Infra changes applications, routes and jobs.
+	// Infra changes containers, domains and jobs.
 	Infra *infra.Manager
 	// Modules installs and removes node modules.
 	Modules *modules.Manager
@@ -235,7 +235,7 @@ func (s *Server) Handler() http.Handler {
 			r.Patch("/users/{uid}", s.personOrOwnKey(s.updateUser))
 			r.Post("/users/{uid}/password", s.signedIn(s.setUserPassword))
 			r.Post("/users/{uid}/signout", s.personOrOwnKey(s.signOutUser))
-			r.Get("/routes", s.listAllRoutes)
+			r.Get("/domains", s.listAllDomains)
 			r.Get("/invites", s.listInvites)
 			r.Post("/invites", s.signedIn(s.createInvite))
 			r.Delete("/invites/{id}", s.deleteInvite)
@@ -773,7 +773,7 @@ func (s *Server) realIP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, port, err := net.SplitHostPort(r.RemoteAddr)
 		if domain.Peer(r.Context()) == "" {
-			// Kept for the routes' firewalls (through: the proxy in front).
+			// Kept for the firewalls (through: the proxy in front).
 			r = r.WithContext(domain.WithPeer(r.Context(), r.RemoteAddr))
 		}
 		if _, internal := internalFrom(r); err == nil && !internal && s.trustedPeer(net.ParseIP(host)) {
@@ -795,10 +795,10 @@ func (s *Server) realIP(next http.Handler) http.Handler {
 	})
 }
 
-// RealIP is realIP for handlers in front of the API's (routes).
+// RealIP is realIP for handlers in front of the API's (the domains).
 func (s *Server) RealIP(next http.Handler) http.Handler { return s.realIP(next) }
 
-// PageHeaders gives a page served outside Handler (an app at its route's
+// PageHeaders gives a page served outside Handler (an app at its domain's
 // address) the security headers of the panel's own.
 func (s *Server) PageHeaders(next http.Handler) http.Handler {
 	return s.transportSecurity(securityHeaders(next))

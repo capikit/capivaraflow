@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +164,15 @@ func TestMigrationLockElsewhere(t *testing.T) {
 	unlock()
 	if _, err := st.Migrate(ctx); err != nil {
 		t.Error(err)
+	}
+	// Times come back as exact as they were written, from any time zone.
+	at := time.Date(2030, 1, 2, 3, 4, 5, 678901000, time.FixedZone("", -3*60*60))
+	id := "exact-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if _, err := st.db.NewInsert().Model(&agentTurnRow{ID: id, WorkspaceID: "w", ConversationID: "c", UserID: "u", Status: "done", StartedAt: at}).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got agentTurnRow
+	if err := st.db.NewSelect().Model(&got).Where("id = ?", id).Scan(ctx); err != nil || !got.StartedAt.Equal(at) {
+		t.Errorf("%v came back as %v (%v)", at, got.StartedAt, err)
 	}
 }

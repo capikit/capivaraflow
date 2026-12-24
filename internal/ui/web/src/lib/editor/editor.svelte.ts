@@ -444,7 +444,9 @@ export class Editor {
 		this.flushMoves();
 		await this.save();
 		if (this.unsaved) return;
-		if (this.graph.nodes.some((n) => n.type.startsWith('infra.') && n.type !== 'infra.action' && !n.disabled)) {
+		// Published before: a step taken out since may have declared something.
+		const declares = (n: { type: string; disabled?: boolean }) => !n.disabled && n.type !== 'infra.action' && /^(infra|run)\./.test(n.type);
+		if (this.wf?.publishedVersionId || this.graph.nodes.some(declares)) {
 			try {
 				const plan = await api.post<{ results: Outcome[] }>(this.path('/infra/plan'), {});
 				if (plan.results.some((o) => o.action !== 'unchanged')) {
@@ -459,10 +461,11 @@ export class Editor {
 		await this.publishNow();
 	}
 
-	async publishNow() {
+	/** turnOff: containers with no step any more, to turn off instead of leaving on. */
+	async publishNow(turnOff: string[] = []) {
 		this.publishing = true;
 		try {
-			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), {});
+			const res = await api.post<{ version: { number: number }; workflow: Workflow }>(this.path('/publish'), turnOff.length ? { turnOff } : {});
 			if (this.wf) {
 				this.wf.publishedVersionId = res.workflow.publishedVersionId;
 				this.wf.active = res.workflow.active;

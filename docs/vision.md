@@ -7,7 +7,7 @@ by an AI assistant on a visual canvas:
 |---|---|---|
 | **Process** | business rules and integrations: react to events, move data, notify people | n8n, Zapier, Node-RED |
 | **Development** | build real application interfaces, assembled by the AI from prebuilt blocks | Appsmith, Retool, Budibase |
-| **Infrastructure** | containers, servers, networks, jobs and deployments, integrating with these tools and replacing part of their work | Ansible, Docker, k3s, Jenkins |
+| **Infrastructure** | containers, servers, networks, domains and jobs, integrating with these tools and replacing part of their work | Ansible, Docker, k3s, Jenkins |
 
 **Why it exists.** With AI, many people stopped believing in their own role in
 building software. capivaraflow is a place where people and AI build and maintain things
@@ -70,14 +70,13 @@ The three pillars exist (version 0.1.55). Details are in the page of each area.
   modules); logic, data, HTTP, e-mail, AI, table and database steps; integrations as
   modules ([modules.md](modules.md)); the assistant with subagents and several
   providers, on every screen, and agent rooms ([agent.md](agent.md)).
-- **Infrastructure:** a built-in container engine (no Docker needed) and a small
-  Kubernetes-like model on one server: pods, deployments, services, routes with
-  HTTPS, jobs, volumes, secrets, configs, networks, images, builds, firewalls and
-  addresses lists ([infrastructure.md](infrastructure.md)); workflows that own the
-  resources their steps declare; intent steps (`run.api`, `run.site`, `run.database`,
-  `run.task`); SSH command and idempotent SSH steps, Docker hosts, and Jenkins and AWX as modules.
+- **Infrastructure:** a built-in container engine (no Docker needed) and a model as
+  simple as docker's and looked after as Kubernetes: containers in one or more copies,
+  domains with HTTPS that lead to them, jobs, volumes, secrets, templates for databases
+  and sites, and finer kinds for who needs them ([infrastructure.md](infrastructure.md));
+  workflows that own the resources their steps declare; SSH command and idempotent SSH steps, Docker hosts, and Jenkins and AWX as modules.
 - **Development:** low-code apps made of blocks, bound to the workspace's tables and
-  workflows, served at `/apps/<id>` or at a route's address, with a visual editor.
+  workflows, served at `/apps/<id>` or at a domain's address, with a visual editor.
 
 ## Pillar 1: Process workflows
 
@@ -94,14 +93,14 @@ Keep growing the integration catalogue without hand-writing every node:
 Built before the app builder (decision 1 below), and numbered 3 as in
 [AGENTS.md](../AGENTS.md).
 
-**Where it stands (2026-12-23):** the built-in layer is a small, Kubernetes-like model
-on one server: pods, deployments, services, routes, jobs, volumes, secrets, configs,
-networks, images, builds, firewalls and addresses lists, each a flat YAML resource with
-the same verbs everywhere (`capi infra <kind> <verb>`, `capi apply`/`diff`, REST, MCP,
-the assistant, the page), on the built-in container engine. Resources owned by
-workflows, routes as the one way in with an access log, pods with helper containers,
-deployments that sleep when idle and intent steps are built too. See
-[infrastructure.md](infrastructure.md).
+**Where it stands (2026-12-24):** the built-in layer runs on one server, on the built-in
+container engine: containers (kept running in one or more copies), domains (where an
+address leads and who may come in), jobs, volumes and secrets, and the finer kinds
+(service, config, network, addresses, firewall, image, build), each a flat YAML resource
+with the same verbs everywhere (`capi <kind> <verb>`, `capi apply`/`diff`, REST, MCP, the
+assistant, the page). Resources owned by workflows, templates, an access log, helper
+containers, containers that sleep when idle, and the path to what is wrong with its cause
+and solution are built too. See [infrastructure.md](infrastructure.md).
 
 What follows is the original direction. Where the built version differs:
 
@@ -113,7 +112,7 @@ What follows is the original direction. Where the built version differs:
 - The idempotent server modules are the `ssh.*` steps (file, line, package, service,
   user, cron, firewall), written as shell programs sent over SSH. They honour check
   runs.
-- The reconciler is `internal/orchestrator`, for pods and deployments.
+- The reconciler is `internal/orchestrator`, for containers.
 - The reverse proxy is capivaraflow's own (`internal/routing`), with automatic HTTPS.
 - The server's service is installed by `capi local install` (below).
 - Other machines (`capivaraflow agent`, WireGuard) are on hold.
@@ -204,7 +203,7 @@ through SSH to the host. See [development.md](development.md) and
 ### New first-class object: App
 
 An **App** is a set of pages plus data sources and actions. It is stored as a JSON
-spec and served by capivaraflow at `/apps/<id>`, or at the address of a route. This is
+spec and served by capivaraflow at `/apps/<id>`, or at the address of a domain. This is
 built; the paragraphs below are the original plan, and these parts differ today:
 
 - the blocks are a fixed catalogue (numbers, charts, tables, forms, buttons…;

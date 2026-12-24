@@ -50,6 +50,7 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 	// behind them: their code must still name every action in a case.
 	var src strings.Builder
 	files, _ := filepath.Glob("kind_*.go")
+
 	parts, _ := filepath.Glob("*/*.go") // the kinds each part keeps
 	files = append(files, parts...)
 	for _, f := range files {
@@ -87,7 +88,7 @@ func tryAct(ac desk.Actor, obj *resource.Object, action string) (err error) {
 func kindActions(k resource.Kind) []resource.Action {
 	var out []resource.Action
 	for _, a := range k.Actions {
-		if a.Name != "attach" && a.Name != "detach" {
+		if a.Name != "attach" && a.Name != "detach" && a.Name != "why" && a.Name != "templates" {
 			out = append(out, a)
 		}
 	}

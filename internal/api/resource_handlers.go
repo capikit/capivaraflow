@@ -23,7 +23,7 @@ import (
 )
 
 // The infrastructure API: one set of routes for every kind of resource
-// (pod, deployment, service, route, domain, job, volume, secret, config, network,
+// (container, service, domain, job, volume, secret, config, network,
 // image, build), all through infra.Manager's verbs. The kinds' catalog
 // (GET /infra/kinds) says what each kind has.
 
@@ -103,6 +103,10 @@ func (s *Server) auditOutcome(r *http.Request, o infra.Outcome, via string) {
 		details["fields"] = fields
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "infra." + o.Kind + "." + o.Action, Target: o.Name, TargetName: o.Name, Details: details})
+	if o.MadeSecret != "" {
+		s.auditEvent(r, domain.AuditEvent{Action: "infra.secret." + infra.ActCreated, Target: o.MadeSecret, TargetName: o.MadeSecret,
+			Details: map[string]any{"via": via, "for": o.Kind + "/" + o.Name}})
+	}
 }
 
 func (s *Server) listKinds(w http.ResponseWriter, r *http.Request) {
@@ -301,14 +305,14 @@ func auditArgs(args map[string]any) map[string]any {
 }
 
 // followResourceLogs streams logs as text lines until the client leaves
-// (?follow=1), or answers the last ones (?tail=N, ?pod=name).
+// (?follow=1), or answers the last ones (?tail=N, ?copy=name).
 func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
 	if !ok {
 		return
 	}
-	if k.Name != "pod" && k.Name != "deployment" {
-		s.fail(w, r, domain.Invalid("kind", "logs to follow come from pods and deployments; a job's are its runs' (action logs)"))
+	if k.Name != "container" {
+		s.fail(w, r, domain.Invalid("kind", "logs to follow come from containers; a job's are its runs' (action logs)"))
 		return
 	}
 	q := r.URL.Query()
@@ -327,7 +331,7 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
-	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), k.Name, resourceName(r), q.Get("pod"), tail, follow, w, flush)
+	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), resourceName(r), q.Get("copy"), tail, follow, w, flush)
 	if err != nil && ctx.Err() == nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			s.fail(w, r, err)
@@ -337,14 +341,14 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// resourceExec runs a command in a pod (of a pod or deployment) and
+// resourceExec runs a command in a copy of a container and
 // streams its output as JSON lines; the body is as for containers.
 func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
 	if !ok || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	id, err := s.Infra.Workloads().PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
+	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -352,13 +356,13 @@ func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	s.execInto(w, r, id, k.Name, resourceName(r))
 }
 
-// resourceShell opens a terminal in a pod (WebSocket; see shellInto).
+// resourceShell opens a terminal in a copy (WebSocket; see shellInto).
 func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
 	if !ok || readOnlyKey(w, r) || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	id, err := s.Infra.Workloads().PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
+	id, err := s.Infra.Workloads().CopyContainer(r.Context(), wsID(r), resourceName(r), r.URL.Query().Get("copy"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -369,8 +373,8 @@ func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) {
 // portForwardIdle closes a tunnel nothing went through for this long.
 const portForwardIdle = 30 * time.Minute
 
-// resourcePortForward is one TCP connection to a port of a pod,
-// deployment or service, carried over a WebSocket as binary messages
+// resourcePortForward is one TCP connection to a port of a
+// container or service, carried over a WebSocket as binary messages
 // (?port=8080). capi opens one per connection it accepts on this machine.
 func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.resourceKind(w, r)
@@ -378,9 +382,9 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch k.Name {
-	case "pod", "deployment", "service":
+	case "container", "service":
 	default:
-		s.fail(w, r, domain.Invalid("kind", "port-forward reaches pods, deployments and services"))
+		s.fail(w, r, domain.Invalid("kind", "port-forward reaches containers and services"))
 		return
 	}
 	port, _ := strconv.Atoi(r.URL.Query().Get("port"))
@@ -389,11 +393,6 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := resourceName(r)
-	if k.Name == "pod" {
-		if o, err := s.Infra.Get(r.Context(), wsID(r), "pod", name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
-			_, name, _ = strings.Cut(o.Meta.Owner, "/")
-		}
-	}
 	target, err := s.Infra.Workloads().Dial(r.Context(), wsID(r), name, port)
 	if err != nil {
 		s.fail(w, r, err)

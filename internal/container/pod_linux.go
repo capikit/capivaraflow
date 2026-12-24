@@ -197,7 +197,7 @@ func (p program) wait() int {
 // container ends: the pod ends too, with the helper's code (1 when it ended
 // well), after the main container had a moment to stop.
 func helperEnded(name string, code int, logf lineWriter) int {
-	logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s ended (exit code %d); the pod stops", name, code))
+	logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s ended (exit code %d); the container stops with it", name, code))
 	if code == 0 {
 		code = 1
 	}

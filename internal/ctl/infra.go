@@ -22,23 +22,11 @@ import (
 
 // InfraCommand builds `capi infra`: what concerns the infrastructure as a
 // whole (events, use of CPU and memory) and the containers workflows start.
-// Each kind has its own group (capi infra deployment, capi infra route…).
+// tree.go puts the finer kinds under it.
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "infra",
-		Short: "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
-		Long: `Each kind of infrastructure has its own commands with the same verbs:
-capi infra pod, deployment, service, route, domain, job, volume, secret, config, network,
-addresses, firewall, image, build (list, show, create, edit, delete, and their actions).
-Files: capi apply -f, capi diff -f, capi export --kind KIND.
-
-capi infra has what concerns all of them.`,
-		Example: `  capi infra
-  capi infra status -o json
-  capi infra events --kind deployment --warnings
-  capi infra top
-  capi infra container
-  capi infra orphans`,
+		Use:          "infra",
+		Short:        "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
 		Annotations:  annotations,
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
@@ -102,11 +90,11 @@ func containersCmd() *cobra.Command {
 	var output string
 	var all bool
 	cmd := &cobra.Command{
-		Use:     "container",
-		Aliases: []string{"containers", "ps"},
-		Short:   "List containers (applications, jobs, code steps)",
-		Example: `  capi infra container
-  capi infra container --all -o json`,
+		Use:     "running",
+		Aliases: []string{"ps"},
+		Short:   "List what is running now: the copies of containers, job runs and steps of workflows",
+		Example: `  capi infra running
+  capi infra running --all -o json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := connect()
@@ -157,7 +145,7 @@ func ownerOf(ct containerInfo) string {
 	}
 	switch {
 	case ct.Labels["io.capivaraflow.service"] != "":
-		return "pod " + owner
+		return "copy " + owner
 	case ct.Labels["io.capivaraflow.job"] != "":
 		return "job " + owner
 	case ct.Labels["io.capivaraflow.workflow"] != "":
@@ -171,7 +159,7 @@ func containerLogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "logs CONTAINER",
 		Short:   "Show what a container wrote",
-		Example: `  capi infra container logs web-1a2b --tail 50`,
+		Example: `  capi infra running logs web-1a2b --tail 50`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -211,10 +199,10 @@ print what it writes. The command exits with the command's exit code. Input
 piped to capivaraflow is passed to the command. With -it the command gets a
 terminal joined to this one, as a shell or an editor needs (keys go as they
 are typed; closed after 30 minutes with nothing typed).`,
-		Example: `  capi infra container exec web-1a2b -- ls -la /app
-  capi infra container exec db-9f3c -u postgres -- psql -c 'select 1'
-  echo 'print(1+1)' | capi infra container exec tools-1 -- python3 -
-  capi infra container exec -it web-1a2b -- sh`,
+		Example: `  capi infra running exec web-1a2b -- ls -la /app
+  capi infra running exec db-9f3c -u postgres -- psql -c 'select 1'
+  echo 'print(1+1)' | capi infra running exec tools-1 -- python3 -
+  capi infra running exec -it web-1a2b -- sh`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -327,7 +315,7 @@ func imageBuildCmd() *cobra.Command {
 		Long: `Build an image on the server from a folder of this machine (the build
 context, sent as an archive). The folder needs a Dockerfile, or pass one with
 -f; --recipe takes capivaraflow's YAML recipe instead (see "capi explain
-image"). The image is named local/NAME; pods, deployments and jobs use it so.
+image"). The image is named local/NAME; containers and jobs use it so.
 
 A .dockerignore in the folder leaves out the files it lists.`,
 		Example: `  capi infra image build -t video-tools ./video

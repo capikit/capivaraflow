@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/llm"
+	"capivaraflow/internal/orchestrator"
 )
 
 // infraWorkflow saves a workflow whose steps declare a config and a volume.
@@ -137,7 +139,7 @@ func TestWorkflowInfraStoreErrors(t *testing.T) {
 func TestWorkflowResourcesInfraState(t *testing.T) {
 	s := restServer(t)
 	wf := infraWorkflow(t, s, "Shop", domain.Node{ID: "a", Type: "infra.action", Name: "Restart",
-		Params: map[string]any{"kind": "deployment", "name": "ghost", "action": "restart"}})
+		Params: map[string]any{"kind": "container", "name": "ghost", "action": "restart"}})
 	code, body := s.restDo(t, "POST", "/workflows/"+wf.ID+"/publish", s.editor, `{}`)
 	restWant(t, code, body, 200)
 	code, body = s.restDo(t, "GET", "/workflows/"+wf.ID+"/resources", s.viewer, "")
@@ -152,7 +154,7 @@ func TestWorkflowResourcesInfraState(t *testing.T) {
 	for _, it := range res.Infra {
 		seen[it.Kind+"/"+it.Name] = it
 	}
-	if !seen["config/cfg-shop"].Exists || !seen["volume/data-shop"].Exists || seen["deployment/ghost"].Exists {
+	if !seen["config/cfg-shop"].Exists || !seen["volume/data-shop"].Exists || seen["container/ghost"].Exists {
 		t.Fatalf("infra = %+v", res.Infra)
 	}
 	stated := false
@@ -162,6 +164,44 @@ func TestWorkflowResourcesInfraState(t *testing.T) {
 	if !stated {
 		t.Fatalf("no state for any resource: %+v", res.Infra)
 	}
+}
+
+// A container whose step is gone goes on running, with no owner; the
+// publish turns it off when asked to, and never deletes it.
+func TestPublishLeavesWhatLostItsStep(t *testing.T) {
+	s := restServer(t)
+	s.api.Infra.Orch = orchestrator.New(s.st, nil, s.api.Log)
+	ctx := context.Background()
+	step := func(name string) domain.Node {
+		return domain.Node{ID: name, Type: "infra.container", Name: name, Params: map[string]any{"resource": "name: " + name + "\nimage: nginx:1"}}
+	}
+	wf := infraWorkflow(t, s, "Shop", step("keep-on"), step("turn-off"))
+	path := "/workflows/" + wf.ID
+	code, body := s.restDo(t, "POST", path+"/publish", s.editor, `{}`)
+	restWant(t, code, body, 200, `"released":[]`)
+
+	cur, err := s.st.Workflow(ctx, s.ws, wf.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := cur.Graph.Clone()
+	g.Nodes = slices.DeleteFunc(g.Nodes, func(n domain.Node) bool { return n.Type == "infra.container" })
+	if _, err := s.st.SaveWorkflowGraph(ctx, wf.ID, cur.Revision, g); err != nil {
+		t.Fatal(err)
+	}
+	code, body = s.restDo(t, "POST", path+"/infra/plan", s.viewer, "")
+	restWant(t, code, body, 200, `"action":"released"`, "would stay as it is, with no owner")
+	// Naming one that still has a step, or another's, turns nothing off.
+	code, body = s.restDo(t, "POST", path+"/publish", s.editor, `{"turnOff":["turn-off","cfg-shop","elsewhere"]}`)
+	restWant(t, code, body, 200, `"name":"keep-on"`, `"name":"turn-off"`)
+
+	code, body = s.restDo(t, "GET", "/infra/container/keep-on", s.viewer, "")
+	restWant(t, code, body, 200, `"releasedFrom":"Shop"`)
+	if strings.Contains(body, `"state":"stopped"`) || strings.Contains(body, `"state":"off"`) {
+		t.Fatalf("turned off without being asked: %s", body)
+	}
+	code, body = s.restDo(t, "GET", "/infra/container/turn-off", s.viewer, "")
+	restWant(t, code, body, 200, `"releasedFrom":"Shop"`, `"state":"stopped"`)
 }
 
 // The MCP tools delete a workflow with its resources and explain the
@@ -182,9 +222,9 @@ func TestMCPDeleteWorkflowWithResources(t *testing.T) {
 	code, body = s.restDo(t, "GET", "/infra/volume/data-shop", s.viewer, "")
 	restWant(t, code, body, 200)
 
-	for _, topic := range []string{"infra", "routes", "jobs"} {
+	for _, topic := range []string{"infra", "domains", "jobs"} {
 		out, err = mcp("explain", map[string]any{"topic": topic})
-		restHas(t, out, err, "(kind: route)")
+		restHas(t, out, err, "(kind: domain)")
 	}
 }
 
@@ -224,7 +264,7 @@ func TestRealIPExported(t *testing.T) {
 		if seen != c.want {
 			t.Errorf("peer %s: got %s, want %s", c.peer, seen, c.want)
 		}
-		// The connection's own address is kept for the routes' firewalls.
+		// The connection's own address is kept for the firewalls.
 		if peer != c.peer {
 			t.Errorf("peer kept: %q, want %q", peer, c.peer)
 		}

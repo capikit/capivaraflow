@@ -21,16 +21,16 @@ func (c *Certs) notify(host string, err error) {
 	}
 }
 
-// UseEvents makes the router record certificate events on the routes of
-// each host. Call it before SetTLS.
+// UseEvents makes the router record certificate events on their
+// domains. Call it before SetTLS.
 func (r *Router) UseEvents(rec *events.Recorder) {
 	r.mu.Lock()
 	r.events = rec
 	r.mu.Unlock()
 }
 
-// certResult records a certificate result on every route of the host
-// with automatic HTTPS.
+// certResult records a certificate result on the domain that has
+// automatic HTTPS.
 func (r *Router) certResult(host string, err error) {
 	r.mu.RLock()
 	rec := r.events
@@ -38,14 +38,15 @@ func (r *Router) certResult(host string, err error) {
 	for _, rt := range r.routes {
 		if rt.Host == host && rt.TLSMode() == domain.TLSAuto {
 			list = append(list, rt)
+			break // the paths of one domain share its certificate
 		}
 	}
 	r.mu.RUnlock()
 	for _, rt := range list {
 		if err != nil {
-			rec.Warning(events.ForRoute(rt), domain.ReasonCertFailed, "Certificate for %s failed: %v", host, err)
+			rec.Warning(events.ForDomain(rt), domain.ReasonCertFailed, "Certificate for %s failed: %v", host, err)
 		} else {
-			rec.Normal(events.ForRoute(rt), domain.ReasonCertIssued, "Certificate issued for %s", host)
+			rec.Normal(events.ForDomain(rt), domain.ReasonCertIssued, "Certificate issued for %s", host)
 		}
 	}
 }

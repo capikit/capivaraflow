@@ -175,7 +175,7 @@ func mcpTools() []mcpTool {
 			Description: "Creates one resource from YAML; refused when the name exists. " + agent.InfraGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"yaml": str("The resource"), "dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "yaml")},
 		{Name: "edit_infra", Title: "Change fields of a resource", Annotations: write, write: true,
-			Description: "Changes the given fields of a resource; the others keep their values (null removes one). Changing replicas or the image is changing that field.",
+			Description: "Changes the given fields of a resource; the others keep their values (null removes one). Changing copies or the image is changing that field.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": map[string]any{"type": "string", "enum": resource.KindNames()}, "name": str("Its name"), "changes": str("The fields to change, as YAML"),
 				"dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "kind", "name", "changes")},
 		{Name: "delete_infra", Title: "Delete a resource", Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true}, write: true,
@@ -191,33 +191,33 @@ func mcpTools() []mcpTool {
 			Description: "What apply_infra would change, field by field, without changing anything.",
 			InputSchema: obj(withWorkspace(map[string]any{"yaml": str("One or more resources")}), "yaml")},
 		{Name: "infra_action", Title: "Run an action of a resource", Annotations: write, write: true,
-			Description: "Runs an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside a pod or service: the way to test it), run and runs (a job), check (a route), files/read/write/remove (a volume), tag and prune (images)… infra_kinds lists each kind's actions and arguments.",
+			Description: "Runs an action of a resource: logs, exec, restart, stop, start, rollback, revisions, events, request (an HTTP request from inside a copy or service: the way to test it), run and runs (a job), check (a domain: a request through it), files/read/write/remove (a volume), tag and prune (images)… infra_kinds lists each kind's actions and arguments.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": map[string]any{"type": "string", "enum": resource.KindNames()}, "name": str("The resource; empty for an action of the whole kind"), "action": str("The action"),
 				"args": map[string]any{"type": "object", "description": "The action's arguments"}, "dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "kind", "action")},
 		{Name: "infra_overview", Title: "Overview of the infrastructure", Annotations: read,
 			Description: "Every kind counted by state (ok, busy, bad, off), the containers, and the resources that failed with their reason: the first look before digging into one kind.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "infra_events", Title: "Recent infrastructure events", Annotations: read,
-			Description: "The workspace's latest infrastructure events (newest first): what started, failed, restarted or was rolled back, anywhere. Narrow with kind (deployment, pod, job, route, image) and warnings.",
+			Description: "The workspace's latest infrastructure events (newest first): what started, failed, restarted or was rolled back, anywhere. Narrow with kind (container, job, domain, image) and warnings.",
 			InputSchema: obj(withWorkspace(map[string]any{
-				"kind":     str("Only this kind: deployment, pod, job, route or image"),
+				"kind":     str("Only this kind: container, job, domain or image"),
 				"warnings": map[string]any{"type": "boolean", "description": "Only warnings"},
 				"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "How many; default 50"},
 			}))},
 		{Name: "list_containers", Title: "List containers", Annotations: read,
-			Description: "Every container of the workspace (pods, job runs and the containers workflow steps start) with its state and, when the server measures it, CPU and memory.",
+			Description: "Everything running in the workspace (the copies of containers, job runs and the containers workflow steps start) with its state and, when the server measures it, CPU and memory.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "container_logs", Title: "Read a container's logs", Annotations: read,
-			Description: "The last lines a container wrote. For a pod or deployment, infra_action logs joins all its containers.",
+			Description: "The last lines one running copy wrote. infra_action logs joins the copies of a container.",
 			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "tail": map[string]any{"type": "integer", "minimum": 1, "maximum": 5000, "description": "How many lines; default 300"}}), "container")},
 		{Name: "container_action", Title: "Stop, start or remove a container", Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true}, write: true,
-			Description: "Stops, starts or removes one container. A pod's container is put back by its pod or deployment: change those with infra_action instead.",
+			Description: "Stops, starts or removes one running copy. A container puts its copies back: change the container with infra_action instead.",
 			InputSchema: obj(withWorkspace(map[string]any{"container": str("Container id or name"), "action": map[string]any{"type": "string", "enum": []string{"stop", "start", "remove"}}}), "container", "action")},
 		{Name: "get_quota", Title: "Read the workspace's quota", Annotations: read,
 			Description: "The workspace's quota (memory, CPUs, copies) and how much of it is in use. Check it before scaling up. Only an instance administrator changes it.",
 			InputSchema: obj(withWorkspace(map[string]any{}))},
 		{Name: "plan_workflow", Title: "Show what publishing a workflow changes in the infrastructure", Annotations: read,
-			Description: "What publishing the workflow's draft would create, update or delete in the infrastructure its steps declare (and what would be left with no owner), without changing anything.",
+			Description: "What publishing the workflow's draft would create or update in the infrastructure its steps declare, and what would be left running with no owner, without changing anything.",
 			InputSchema: obj(withWorkspace(map[string]any{"workflow": str("Workflow name or id")}), "workflow")},
 		{Name: "explain", Title: "Explain the workflow format or a step type", Annotations: read,
 			Description: `Reference: topic "workflow" for the YAML format, "app" and "table" for those files, "infrastructure" for infrastructure files, "types" for every step type, or a type such as "http.request" for its settings and an example.`,
@@ -860,6 +860,9 @@ func (s *Server) mcpTool(r *http.Request, name string, a map[string]any) (string
 		if res.Published != nil {
 			fmt.Fprintf(&b, ", published as version %d and active", res.Published.Number)
 		}
+		for _, o := range res.Released {
+			b.WriteString("\n" + o.Message)
+		}
 		return b.String(), nil
 	case "run_workflow":
 		wf, err := c.findWorkflow(argString(a, "workflow"))
@@ -1051,7 +1054,7 @@ func (c *mcpCaller) explain(topic string) (string, error) {
 		return manifest.AppReference, nil
 	case "table", "tables":
 		return manifest.TableReference, nil
-	case "application", "applications", "route", "routes", "job", "jobs", "image", "images", "infra", "infrastructure":
+	case "container", "containers", "domain", "domains", "job", "jobs", "image", "images", "infra", "infrastructure":
 		return resource.Reference(), nil
 	}
 	var ds []nodes.Descriptor
