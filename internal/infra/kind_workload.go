@@ -20,7 +20,6 @@ import (
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/runconfig"
-	"capivaraflow/internal/store"
 )
 
 // Pods and deployments are kept by the orchestrator, one row each in the
@@ -169,7 +168,7 @@ func (m *Manager) workloadObjects(ctx context.Context, ws, kind string) ([]resou
 	if err != nil {
 		return nil, err
 	}
-	vols := m.volumeNames(ctx, ws)
+	vols := m.Supply().VolumeNames(ctx, ws)
 	out := make([]resource.Object, 0, len(list))
 	for _, s := range list {
 		out = append(out, m.workloadObject(ctx, s, vols))
@@ -209,24 +208,11 @@ func (m *Manager) replicaPods(ctx context.Context, d domain.Service) []resource.
 	return out
 }
 
-// volumeNames maps the workspace's volume folders to their names.
-func (m *Manager) volumeNames(ctx context.Context, ws string) map[string]string {
-	out := map[string]string{}
-	list, err := m.Store.InfraResources(ctx, ws, "volume")
-	if err != nil {
-		return out
-	}
-	for _, v := range list {
-		out[v.Ref] = v.Name
-	}
-	return out
-}
-
 // workloadObject turns a stored pod or deployment into its object, with
 // its status.
 func (m *Manager) workloadObject(ctx context.Context, s domain.Service, vols map[string]string) resource.Object {
 	if vols == nil {
-		vols = m.volumeNames(ctx, s.WorkspaceID)
+		vols = m.Supply().VolumeNames(ctx, s.WorkspaceID)
 	}
 	o := resource.Object{Kind: workloadKind(s), Name: s.Name, Project: m.ProjectName(ctx, s.WorkspaceID, s.ProjectID),
 		Spec: resource.EncodeSpec(workloadSpec(s, vols)),
@@ -427,9 +413,9 @@ func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount
 			out = append(out, domain.ServiceVolume{Source: v.HostPath, Target: v.Path, ReadOnly: v.ReadOnly})
 			continue
 		}
-		r, err := m.Store.InfraResource(ctx, ws, "volume", v.Volume)
+		ref, err := m.Supply().VolumeRef(ctx, ws, v.Volume)
 		if _, ok := desk.Planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
-			r, err = store.InfraResource{Ref: v.Volume}, nil // the dry run would have made it
+			ref, err = v.Volume, nil // the dry run would have made it
 		}
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi infra volume create %s)", v.Volume, v.Volume))
@@ -437,7 +423,7 @@ func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, domain.ServiceVolume{Source: r.Ref, Target: v.Path, ReadOnly: v.ReadOnly})
+		out = append(out, domain.ServiceVolume{Source: ref, Target: v.Path, ReadOnly: v.ReadOnly})
 	}
 	return out, nil
 }
@@ -507,7 +493,7 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 	}
 	p.network = n
 	if n != domain.NetworkDefault && n != domain.NetworkNone && n != domain.NetworkHost {
-		_, err := m.Store.InfraResource(ctx, ws, "network", n)
+		err := m.Supply().HasNetwork(ctx, ws, n)
 		if errors.Is(err, domain.ErrNotFound) && desk.IsPlanned(ctx, "network", n) {
 			err = nil // the dry run would have made it
 		}
@@ -1033,7 +1019,7 @@ func (m *Manager) revisionList(ctx context.Context, ws string, s domain.Service)
 	if err != nil {
 		return nil, err
 	}
-	vols := m.volumeNames(ctx, ws)
+	vols := m.Supply().VolumeNames(ctx, ws)
 	names := map[string]string{}
 	out := make([]Version, 0, len(revs))
 	for _, r := range revs {

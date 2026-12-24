@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"capivaraflow/internal/infra/supply"
 	"context"
 	"errors"
 	"slices"
@@ -55,9 +56,9 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	eng := &fakeEngine{disk: container.DiskStat{Used: 90, Avail: 10}}
-	m.Engine, m.ImageGC = eng, ImageGC{HighPercent: 85, LowPercent: 80}
+	m.Engine, m.ImageGC = eng, supply.ImageGC{HighPercent: 85, LowPercent: 80}
 
-	res, err := m.PruneImages(ctx, false)
+	res, err := m.Supply().PruneImages(ctx, false)
 	if err != nil || len(res.Removed) != 1 {
 		t.Fatalf("prune: %+v %v", res, err)
 	}
@@ -77,11 +78,11 @@ func TestPruneKeepsReferencedImages(t *testing.T) {
 		}
 	}
 
-	if _, err := m.PruneImages(ctx, true); err != nil || !eng.prune.All || eng.prune.MinAge != 0 {
+	if _, err := m.Supply().PruneImages(ctx, true); err != nil || !eng.prune.All || eng.prune.MinAge != 0 {
 		t.Errorf("manual prune: %+v %v", eng.prune, err)
 	}
 	m.Engine = nil
-	if _, err := m.PruneImages(ctx, true); !errors.Is(err, ErrNoImageGC) {
+	if _, err := m.Supply().PruneImages(ctx, true); !errors.Is(err, supply.ErrNoImageGC) {
 		t.Errorf("without the built-in engine: %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-package infra
+package supply
 
 import (
 	"context"
@@ -36,9 +36,9 @@ const DefaultBuildContextMax int64 = 1 << 30
 
 // BuildContextLimit is the most an uploaded build context may weigh, sent
 // and once unpacked.
-func (m *Manager) BuildContextLimit() int64 {
-	if m != nil && m.BuildContextMax > 0 {
-		return m.BuildContextMax
+func (d *Desk) BuildContextLimit() int64 {
+	if d.contextMax > 0 {
+		return d.contextMax
 	}
 	return DefaultBuildContextMax
 }
@@ -59,9 +59,9 @@ type VolumeEntry struct {
 }
 
 // VolumeUploadLimit is the largest file one upload may write.
-func (m *Manager) VolumeUploadLimit() int64 {
-	if m.VolumeUploadMax > 0 {
-		return m.VolumeUploadMax
+func (d *Desk) VolumeUploadLimit() int64 {
+	if d.uploadMax > 0 {
+		return d.uploadMax
 	}
 	return DefaultVolumeUploadMax
 }
@@ -93,15 +93,15 @@ func CleanVolumePath(p string, root bool) (string, error) {
 // volumeRoot opens a volume of the workspace (by name); a volume the
 // workspace has not got is not found. create makes its folder when no
 // container made it yet.
-func (m *Manager) volumeRoot(ctx context.Context, ws, name string, create bool) (*os.Root, error) {
-	if m.Engine == nil {
+func (d *Desk) volumeRoot(ctx context.Context, ws, name string, create bool) (*os.Root, error) {
+	if d.engine == nil {
 		return nil, fmt.Errorf("%w: containers are not available on this server", domain.ErrInvalid)
 	}
-	vr, ok := m.Engine.(container.VolumeRoots)
+	vr, ok := d.engine.(container.VolumeRoots)
 	if !ok {
 		return nil, ErrVolumeFilesUnsupported
 	}
-	res, err := m.Store.InfraResource(ctx, ws, "volume", name)
+	res, err := d.records.Row(ctx, ws, "volume", name)
 	if err != nil {
 		return nil, err
 	}
@@ -126,14 +126,14 @@ func notFound(err error) error {
 // ListVolumeFiles lists a folder of a volume: folders first, then files,
 // each by name. A volume the workspace owns but no container made yet is
 // empty.
-func (m *Manager) ListVolumeFiles(ctx context.Context, ws, volume, dir string) ([]VolumeEntry, error) {
+func (d *Desk) ListVolumeFiles(ctx context.Context, ws, volume, dir string) ([]VolumeEntry, error) {
 	rel, err := CleanVolumePath(dir, true)
 	if err != nil {
 		return nil, err
 	}
-	root, err := m.volumeRoot(ctx, ws, volume, false)
+	root, err := d.volumeRoot(ctx, ws, volume, false)
 	if errors.Is(err, domain.ErrNotFound) && rel == "." {
-		if _, e := m.Store.InfraResource(ctx, ws, "volume", volume); e == nil {
+		if _, e := d.records.Row(ctx, ws, "volume", volume); e == nil {
 			return []VolumeEntry{}, nil
 		}
 	}
@@ -179,12 +179,12 @@ func (m *Manager) ListVolumeFiles(ctx context.Context, ws, volume, dir string) (
 
 // OpenVolumeFile opens a regular file of a volume for reading; the caller
 // closes it.
-func (m *Manager) OpenVolumeFile(ctx context.Context, ws, volume, p string) (*os.File, fs.FileInfo, error) {
+func (d *Desk) OpenVolumeFile(ctx context.Context, ws, volume, p string) (*os.File, fs.FileInfo, error) {
 	rel, err := CleanVolumePath(p, false)
 	if err != nil {
 		return nil, nil, err
 	}
-	root, err := m.volumeRoot(ctx, ws, volume, false)
+	root, err := d.volumeRoot(ctx, ws, volume, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -217,12 +217,12 @@ func (m *Manager) OpenVolumeFile(ctx context.Context, ws, volume, p string) (*os
 // the missing folders on the way. The file is written aside and renamed
 // into place, so a failed or too large upload leaves the old one intact.
 // It returns the bytes written.
-func (m *Manager) WriteVolumeFile(ctx context.Context, ws, volume, p string, body io.Reader) (int64, error) {
+func (d *Desk) WriteVolumeFile(ctx context.Context, ws, volume, p string, body io.Reader) (int64, error) {
 	rel, err := CleanVolumePath(p, false)
 	if err != nil {
 		return 0, err
 	}
-	root, err := m.volumeRoot(ctx, ws, volume, true)
+	root, err := d.volumeRoot(ctx, ws, volume, true)
 	if err != nil {
 		return 0, err
 	}
@@ -242,8 +242,8 @@ func (m *Manager) WriteVolumeFile(ctx context.Context, ws, volume, p string, bod
 	if err != nil {
 		return 0, notFound(err)
 	}
-	limit := m.VolumeUploadLimit()
-	room, err := m.volumeRoom(ctx, ws, volume)
+	limit := d.VolumeUploadLimit()
+	room, err := d.volumeRoom(ctx, ws, volume)
 	if err != nil {
 		f.Close()
 		_ = root.Remove(tmp)
@@ -272,12 +272,12 @@ func (m *Manager) WriteVolumeFile(ctx context.Context, ws, volume, p string, bod
 // RemoveVolumePath deletes a file of a volume, or a folder and everything
 // in it when recursive is set. The volume itself is deleted with
 // DELETE /volumes/{vol}, not here.
-func (m *Manager) RemoveVolumePath(ctx context.Context, ws, volume, p string, recursive bool) error {
+func (d *Desk) RemoveVolumePath(ctx context.Context, ws, volume, p string, recursive bool) error {
 	rel, err := CleanVolumePath(p, false)
 	if err != nil {
 		return err
 	}
-	root, err := m.volumeRoot(ctx, ws, volume, false)
+	root, err := d.volumeRoot(ctx, ws, volume, false)
 	if err != nil {
 		return err
 	}

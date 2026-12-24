@@ -69,16 +69,6 @@ func (m *Manager) checkSecrets(ctx context.Context, ws string, before, after []s
 	return m.Config.Check(ctx, ws, c)
 }
 
-// checkRegistry verifies an explicit registry connection: it exists, is a
-// container registry login and is for the image's registry (a login is
-// never sent to another registry). Empty needs no check: the pull picks
-// the connection for the image's registry by itself.
 func (m *Manager) checkRegistry(ctx context.Context, ws, image, name string) error {
-	if name == "" {
-		return nil
-	}
-	if m.Config == nil {
-		return domain.Invalid("registry", "connections are unavailable on this server")
-	}
-	return m.Config.CheckRegistry(ctx, ws, image, name)
+	return runconfig.CheckRegistry(ctx, m.Config, ws, image, name)
 }

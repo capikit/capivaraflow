@@ -106,6 +106,14 @@ func (r Records) Row(ctx context.Context, ws, kind, name string) (store.InfraRes
 	return r.store.InfraResource(ctx, ws, kind, name)
 }
 
+// ByRef finds a record by what it refers to (the engine's name of a volume).
+func (r Records) ByRef(ctx context.Context, kind, ref string) (store.InfraResource, error) {
+	if err := r.own(kind); err != nil {
+		return store.InfraResource{}, err
+	}
+	return r.store.InfraResourceByRef(ctx, kind, ref)
+}
+
 // Delete removes one record.
 func (r Records) Delete(ctx context.Context, ws, kind, name string) error {
 	if err := r.own(kind); err != nil {

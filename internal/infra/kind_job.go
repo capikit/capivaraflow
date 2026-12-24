@@ -17,7 +17,7 @@ type jobKind struct{ m *Manager }
 
 func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]string) resource.Object {
 	if vols == nil {
-		vols = m.volumeNames(ctx, j.WorkspaceID)
+		vols = m.Supply().VolumeNames(ctx, j.WorkspaceID)
 	}
 	spec := resource.JobSpec{Container: containerOut(j.Image, j.Registry, j.Command, j.Env, j.SecretEnv, j.Files, j.Volumes, j.Network, j.MemoryMB, j.CPUs, j.Lifecycle, vols),
 		Schedule: j.Schedule, Paused: j.Paused, Retries: j.Retries}
@@ -70,7 +70,7 @@ func (k jobKind) List(ctx context.Context, ws string) ([]resource.Object, error)
 	if err != nil {
 		return nil, err
 	}
-	vols := k.m.volumeNames(ctx, ws)
+	vols := k.m.Supply().VolumeNames(ctx, ws)
 	out := make([]resource.Object, 0, len(list))
 	for _, j := range list {
 		out = append(out, k.m.jobObject(ctx, j, vols))

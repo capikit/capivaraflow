@@ -5,6 +5,7 @@
 package infra
 
 import (
+	"capivaraflow/internal/infra/supply"
 	"context"
 	"fmt"
 	"time"
@@ -39,14 +40,12 @@ type Manager struct {
 	// routes).
 	TCPPorts routing.TCPPorts
 	// Builder builds images; nil when the server cannot build them.
-	Builder ImageBuilder
+	Builder supply.ImageBuilder
 	// Config checks the secrets and configs pods and jobs read, and the
 	// registry logins; nil refuses every reference.
 	Config *runconfig.Resolver
 	// Vault seals secrets; nil refuses them.
 	Vault Vault
-
-	builds builds
 
 	// Recorder keeps the event history of applications, jobs and routes;
 	// nil lists none.
@@ -56,14 +55,24 @@ type Manager struct {
 	// containers are unavailable.
 	Engine container.Engine
 	// ImageGC is the automatic image collection policy.
-	ImageGC ImageGC
+	ImageGC supply.ImageGC
 	// VolumeUploadMax is the largest file one upload writes into a volume
 	// (bytes; 0 means DefaultVolumeUploadMax).
 	VolumeUploadMax int64
 	// BuildContextMax caps an uploaded build context, sent and unpacked
 	// (bytes; 0 means DefaultBuildContextMax).
 	BuildContextMax int64
-	imageGC         imageGCState
+	supplied        supply.State
+}
+
+// Supply is the part that has what containers are made of: images, volumes
+// and networks.
+func (m *Manager) Supply() *supply.Desk {
+	if m == nil { // a server with no infrastructure still has its limits
+		return supply.New(nil, supply.Config{})
+	}
+	return supply.New(m.Store, supply.Config{Store: m.Store, Users: m, Engine: m.Engine, Builder: m.Builder, Logins: m.Config, Events: m.Recorder,
+		GC: m.ImageGC, VolumeUploadMax: m.VolumeUploadMax, BuildContextMax: m.BuildContextMax, State: &m.supplied})
 }
 
 // gateway is the part that receives visitors: domains and routes.

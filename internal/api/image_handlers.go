@@ -49,7 +49,7 @@ func (s *Server) buildUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit := s.Infra.BuildContextLimit()
+	limit := s.Infra.Supply().BuildContextLimit()
 	// The context plus room for the form's other fields (Dockerfile, args).
 	r.Body = http.MaxBytesReader(w, r.Body, limit+8<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {

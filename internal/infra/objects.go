@@ -56,13 +56,13 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	case "job":
 		return jobKind{m}, k, nil
 	case "volume":
-		return volumeKind{m}, k, nil
+		return m.Supply().VolumeOps(), k, nil
 	case "secret":
 		return secretKind{m}, k, nil
 	case "config":
 		return configKind{m}, k, nil
 	case "network":
-		return networkKind{m}, k, nil
+		return m.Supply().NetworkOps(), k, nil
 	case "addresses":
 		return m.access().Addresses(), k, nil
 	case "firewall":
@@ -70,9 +70,9 @@ func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	case "domain":
 		return m.gateway().Domains(), k, nil
 	case "image":
-		return imageKind{m}, k, nil
+		return m.Supply().ImageOps(), k, nil
 	case "build":
-		return buildKind{m}, k, nil
+		return m.Supply().BuildOps(), k, nil
 	}
 	return nil, nil, fmt.Errorf("kind %q has no implementation", k.Name)
 }
@@ -686,8 +686,6 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 	return resource.EncodeYAML(objs...)
 }
 
-func (volumeKind) DryRemove()  {}
 func (secretKind) DryRemove()  {}
 func (configKind) DryRemove()  {}
-func (networkKind) DryRemove() {}
 func (serviceKind) DryRemove() {}

@@ -1,6 +1,8 @@
 package infra
 
 import (
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/supply"
 	"context"
 	"errors"
 	"fmt"
@@ -238,7 +240,7 @@ func TestImageActions(t *testing.T) {
 	if res, err := m.Act(ctx, "ws", "image", "", "prune", nil, Opts{Admin: true, DryRun: true}); err != nil || !strings.Contains(fmt.Sprint(res), "would be removed") {
 		t.Fatalf("dry prune: %v %v", res, err)
 	}
-	if _, err := m.Act(ctx, "ws", "image", "", "prune", nil, Opts{Admin: true}); !errors.Is(err, ErrNoImageGC) {
+	if _, err := m.Act(ctx, "ws", "image", "", "prune", nil, Opts{Admin: true}); !errors.Is(err, supply.ErrNoImageGC) {
 		t.Fatalf("prune on an engine that cannot: %v", err)
 	}
 	gc := &fakeEngine{}
@@ -251,7 +253,7 @@ func TestImageActions(t *testing.T) {
 	if _, err := m.Act(ctx, "ws", "image", "nginx:1", "tag", map[string]any{"as": "x:1"}, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "cannot tag") {
 		t.Fatalf("engine without tags: %v", err)
 	}
-	if _, err := (imageKind{m}).Act(ctx, "ws", &resource.Object{Name: "nginx:1"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.Supply().ImageOps().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "nginx:1"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 }
@@ -262,14 +264,14 @@ type slowBuilder struct {
 	err     error
 }
 
-func (b *slowBuilder) BuildImage(ctx context.Context, _ domain.ImageBuild, _ bool, log func(string)) (BuildOutcome, error) {
+func (b *slowBuilder) BuildImage(ctx context.Context, _ domain.ImageBuild, _ bool, log func(string)) (supply.BuildOutcome, error) {
 	log("step 1")
 	select {
 	case <-b.release:
 	case <-ctx.Done():
-		return BuildOutcome{}, ctx.Err()
+		return supply.BuildOutcome{}, ctx.Err()
 	}
-	return BuildOutcome{ImageID: "sha256:abc", Steps: 2, Cached: 1}, b.err
+	return supply.BuildOutcome{ImageID: "sha256:abc", Steps: 2, Cached: 1}, b.err
 }
 
 func waitBuild(t *testing.T, m *Manager, name, state string) resource.Object {
@@ -322,10 +324,10 @@ func TestBuildsWithoutBuilder(t *testing.T) {
 	if r, _ := res.(map[string]any); err != nil || r["output"] != "" {
 		t.Fatalf("logs: %v %v", res, err)
 	}
-	if _, err := (buildKind{m}).Act(ctx, "ws", &resource.Object{Name: "gone"}, "logs", nil, Opts{}); err == nil {
+	if _, err := m.Supply().BuildOps().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "gone"}, "logs", nil, Opts{}); err == nil {
 		t.Fatal("logs of a missing build")
 	}
-	if _, err := (buildKind{m}).Act(ctx, "ws", &resource.Object{Name: "tools"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.Supply().BuildOps().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "tools"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 

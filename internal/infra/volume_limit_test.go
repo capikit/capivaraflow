@@ -33,14 +33,14 @@ func TestVolumeSizeLimits(t *testing.T) {
 	if _, err := m.Edit(ctx, "ws", "volume", "v", resource.Object{Spec: map[string]any{"sizeMb": 1}}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	m.StartVolumeLimits(ctx)
+	m.Supply().StartVolumeLimits(ctx)
 	disk := domain.VolumeDisk("ws", "v")
 	got, err := e.limits(ctx)
 	if err != nil || len(got) != 1 || got[disk] != (container.VolumeLimit{Name: "v", SizeMB: 1}) {
 		t.Fatalf("%v, %v", got, err)
 	}
 	put := func(vol string, n int) error {
-		_, err := m.WriteVolumeFile(ctx, "ws", vol, "a.bin", strings.NewReader(strings.Repeat("x", n)))
+		_, err := m.Supply().WriteVolumeFile(ctx, "ws", vol, "a.bin", strings.NewReader(strings.Repeat("x", n)))
 		return err
 	}
 	if err := put("v", 1<<20); err != nil {

@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"capivaraflow/internal/infra/supply"
 	"context"
 	"errors"
 	"io"
@@ -50,21 +51,21 @@ func volumeSetup(t *testing.T) (*Manager, string) {
 func TestVolumeFilesRoundTrip(t *testing.T) {
 	m, _ := volumeSetup(t)
 	ctx := context.Background()
-	n, err := m.WriteVolumeFile(ctx, "ws", "assets", "chars/hero.yaml", strings.NewReader("name: hero\n"))
+	n, err := m.Supply().WriteVolumeFile(ctx, "ws", "assets", "chars/hero.yaml", strings.NewReader("name: hero\n"))
 	if err != nil || n != 11 {
 		t.Fatalf("write: %d %v", n, err)
 	}
-	if _, err := m.WriteVolumeFile(ctx, "ws", "assets", "music.ogg", strings.NewReader("OGG")); err != nil {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "assets", "music.ogg", strings.NewReader("OGG")); err != nil {
 		t.Fatal(err)
 	}
-	list, err := m.ListVolumeFiles(ctx, "ws", "assets", "")
+	list, err := m.Supply().ListVolumeFiles(ctx, "ws", "assets", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(list) != 2 || list[0].Name != "chars" || !list[0].Dir || list[1].Name != "music.ogg" || list[1].Size != 3 {
 		t.Fatalf("list: %+v", list)
 	}
-	f, fi, err := m.OpenVolumeFile(ctx, "ws", "assets", "chars/hero.yaml")
+	f, fi, err := m.Supply().OpenVolumeFile(ctx, "ws", "assets", "chars/hero.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,19 +75,19 @@ func TestVolumeFilesRoundTrip(t *testing.T) {
 		t.Fatalf("read %q", b)
 	}
 	// Uploading again replaces the file.
-	m.WriteVolumeFile(ctx, "ws", "assets", "music.ogg", strings.NewReader("OGG2"))
-	if list, _ := m.ListVolumeFiles(ctx, "ws", "assets", "."); list[1].Size != 4 {
+	m.Supply().WriteVolumeFile(ctx, "ws", "assets", "music.ogg", strings.NewReader("OGG2"))
+	if list, _ := m.Supply().ListVolumeFiles(ctx, "ws", "assets", "."); list[1].Size != 4 {
 		t.Fatalf("after replace: %+v", list)
 	}
 	// The upload claimed the volume for the workspace: another one cannot
 	// see it nor write to it.
-	if _, err := m.ListVolumeFiles(ctx, "other", "assets", ""); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := m.Supply().ListVolumeFiles(ctx, "other", "assets", ""); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("other workspace listed: %v", err)
 	}
-	if _, err := m.WriteVolumeFile(ctx, "other", "assets", "x", strings.NewReader("x")); err == nil {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "other", "assets", "x", strings.NewReader("x")); err == nil {
 		t.Fatal("other workspace wrote into the volume")
 	}
-	if _, _, err := m.OpenVolumeFile(ctx, "ws", "assets", "chars"); !errors.Is(err, domain.ErrInvalid) {
+	if _, _, err := m.Supply().OpenVolumeFile(ctx, "ws", "assets", "chars"); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("opened a folder as a file: %v", err)
 	}
 }
@@ -94,7 +95,7 @@ func TestVolumeFilesRoundTrip(t *testing.T) {
 func TestVolumeFilesStayInside(t *testing.T) {
 	m, dir := volumeSetup(t)
 	ctx := context.Background()
-	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "ok.txt", strings.NewReader("ok")); err != nil {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "ok.txt", strings.NewReader("ok")); err != nil {
 		t.Fatal(err)
 	}
 	secret := filepath.Join(dir, "secret")
@@ -103,38 +104,38 @@ func TestVolumeFilesStayInside(t *testing.T) {
 	os.Symlink(dir, filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "up"))
 
 	for _, p := range []string{"../secret", "/etc/passwd", "a/../../secret", "..", "../../", "a/.."} {
-		if _, err := m.WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("write %q: %v, want invalid", p, err)
 		}
-		if _, _, err := m.OpenVolumeFile(ctx, "ws", "v", p); !errors.Is(err, domain.ErrInvalid) {
+		if _, _, err := m.Supply().OpenVolumeFile(ctx, "ws", "v", p); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("open %q: %v, want invalid", p, err)
 		}
-		if err := m.RemoveVolumePath(ctx, "ws", "v", p, true); !errors.Is(err, domain.ErrInvalid) {
+		if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", p, true); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("remove %q: %v, want invalid", p, err)
 		}
-		if _, err := m.ListVolumeFiles(ctx, "ws", "v", p); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", p); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("list %q: %v, want invalid", p, err)
 		}
 	}
 	// Links a container left in the volume lead nowhere outside it.
-	if f, _, err := m.OpenVolumeFile(ctx, "ws", "v", "link"); err == nil {
+	if f, _, err := m.Supply().OpenVolumeFile(ctx, "ws", "v", "link"); err == nil {
 		f.Close()
 		t.Fatal("followed a link out of the volume")
 	}
-	if _, err := m.ListVolumeFiles(ctx, "ws", "v", "up"); err == nil {
+	if _, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", "up"); err == nil {
 		t.Fatal("listed a folder outside the volume")
 	}
-	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "up/secret", strings.NewReader("x")); err == nil {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "up/secret", strings.NewReader("x")); err == nil {
 		t.Fatal("wrote through a link out of the volume")
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "up/secret", false); err == nil {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "up/secret", false); err == nil {
 		t.Fatal("deleted through a link out of the volume")
 	}
 	if b, _ := os.ReadFile(secret); string(b) != "nope" {
 		t.Fatalf("secret changed: %q", b)
 	}
 	// Deleting the link removes the link, not what it points at.
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "up", false); err != nil {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "up", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); err != nil {
@@ -146,20 +147,20 @@ func TestVolumeUploadLimit(t *testing.T) {
 	m, dir := volumeSetup(t)
 	m.VolumeUploadMax = 10
 	ctx := context.Background()
-	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "a.bin", strings.NewReader("0123456789")); err != nil {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "a.bin", strings.NewReader("0123456789")); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
-	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "a.bin", strings.NewReader("0123456789X")); !errors.Is(err, ErrVolumeFileTooLarge) {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "a.bin", strings.NewReader("0123456789X")); !errors.Is(err, supply.ErrVolumeFileTooLarge) {
 		t.Fatalf("over the limit: %v", err)
 	}
 	// The old file is intact and nothing was left aside.
 	if b, _ := os.ReadFile(filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "a.bin")); string(b) != "0123456789" {
 		t.Fatalf("file now %q", b)
 	}
-	if list, _ := m.ListVolumeFiles(ctx, "ws", "v", ""); len(list) != 1 {
+	if list, _ := m.Supply().ListVolumeFiles(ctx, "ws", "v", ""); len(list) != 1 {
 		t.Fatalf("left behind: %+v", list)
 	}
-	if (&Manager{}).VolumeUploadLimit() != DefaultVolumeUploadMax {
+	if (&Manager{}).Supply().VolumeUploadLimit() != supply.DefaultVolumeUploadMax {
 		t.Fatal("default limit")
 	}
 }
@@ -168,26 +169,26 @@ func TestVolumeRemove(t *testing.T) {
 	m, _ := volumeSetup(t)
 	ctx := context.Background()
 	for _, p := range []string{"out/a.png", "out/b/c.png", "keep.txt"} {
-		if _, err := m.WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); err != nil {
+		if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", p, strings.NewReader("x")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "out", false); !errors.Is(err, domain.ErrInvalid) {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "out", false); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("folder without recursive: %v", err)
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "out", true); err != nil {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "out", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "keep.txt", false); err != nil {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "keep.txt", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "keep.txt", false); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "keep.txt", false); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("missing file: %v", err)
 	}
-	if err := m.RemoveVolumePath(ctx, "ws", "v", "", true); !errors.Is(err, domain.ErrInvalid) {
+	if err := m.Supply().RemoveVolumePath(ctx, "ws", "v", "", true); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("the volume root: %v", err)
 	}
-	if list, err := m.ListVolumeFiles(ctx, "ws", "v", ""); err != nil || len(list) != 0 {
+	if list, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", ""); err != nil || len(list) != 0 {
 		t.Fatalf("after remove: %+v %v", list, err)
 	}
 }
@@ -197,15 +198,15 @@ func TestVolumeFilesNeedBuiltInEngine(t *testing.T) {
 	ctx := context.Background()
 	st.EnsureVolumes(ctx, "ws", []string{"v"})
 	m.Engine = dockerLike{}
-	if _, err := m.ListVolumeFiles(ctx, "ws", "v", ""); !errors.Is(err, ErrVolumeFilesUnsupported) {
+	if _, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", ""); !errors.Is(err, supply.ErrVolumeFilesUnsupported) {
 		t.Fatalf("docker: %v", err)
 	}
-	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "a", strings.NewReader("x")); !errors.Is(err, ErrVolumeFilesUnsupported) {
+	if _, err := m.Supply().WriteVolumeFile(ctx, "ws", "v", "a", strings.NewReader("x")); !errors.Is(err, supply.ErrVolumeFilesUnsupported) {
 		t.Fatalf("docker write: %v", err)
 	}
 	// A claimed volume no container made yet is empty.
 	m.Engine = volumeEngine{dir: t.TempDir()}
-	if list, err := m.ListVolumeFiles(ctx, "ws", "v", ""); err != nil || len(list) != 0 {
+	if list, err := m.Supply().ListVolumeFiles(ctx, "ws", "v", ""); err != nil || len(list) != 0 {
 		t.Fatalf("unmade volume: %+v %v", list, err)
 	}
 }

@@ -1,22 +1,17 @@
 package infra
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
-	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
@@ -24,7 +19,7 @@ import (
 	"capivaraflow/internal/store"
 )
 
-// Volumes, secrets, configs and networks are kept in the generic table.
+// Secrets and configs are kept in the generic table.
 
 // Vault seals a secret's values.
 type Vault interface {
@@ -38,14 +33,12 @@ const (
 	maxSourceBytes = 1 << 20
 )
 
-type volumeKind struct{ m *Manager }
 type secretKind struct{ m *Manager }
 type configKind struct{ m *Manager }
-type networkKind struct{ m *Manager }
 
 // keptHere are the kinds of the generic table this package keeps itself: the
 // other parts (access) open the table for their own.
-var keptHere = []string{"pod", "deployment", "job", "service", "volume", "secret", "config", "network", "image", "build"}
+var keptHere = []string{"pod", "deployment", "job", "service", "secret", "config"}
 
 func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store, keptHere...) }
 
@@ -105,60 +98,8 @@ func withHelperVolumes(vols []domain.ServiceVolume, hs []domain.Helper) []domain
 	return out
 }
 
-// Volumes.
-
-// volumeDisk is the folder a new volume of the workspace gets.
-func volumeDisk(ws, name string) string { return domain.VolumeDisk(ws, name) }
-
-func (k volumeKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "volume")
-	if err != nil {
-		return nil, err
-	}
-	sizes := map[string]container.VolumeInfo{}
-	if vs, ok := k.m.Engine.(container.VolumeStore); ok {
-		if list, err := vs.Volumes(ctx); err == nil {
-			for _, v := range list {
-				sizes[v.Name] = v
-			}
-		}
-	}
-	used, _ := k.m.volumeUsers(ctx, ws)
-	out := make([]resource.Object, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, k.object(ctx, r, sizes, used))
-	}
-	return out, nil
-}
-
-func (k volumeKind) object(ctx context.Context, r store.InfraResource, sizes map[string]container.VolumeInfo, used map[string][]string) resource.Object {
-	o := k.m.rowObject(ctx, r)
-	var spec resource.VolumeSpec
-	_ = json.Unmarshal(r.Spec, &spec)
-	details := map[string]any{"usedBy": used[r.Ref]}
-	if used[r.Ref] == nil {
-		details["usedBy"] = []string{}
-	}
-	o.Status = &resource.Status{State: resource.StateIdle, Summary: "empty", Details: details}
-	if len(used[r.Ref]) > 0 {
-		o.Status.State = resource.StateReady
-	}
-	if v, ok := sizes[r.Ref]; ok && v.SizeMB >= 0 {
-		details["sizeMb"] = v.SizeMB
-		o.Status.Summary = fmt.Sprintf("%.1f MB", v.SizeMB)
-		if spec.SizeMB > 0 {
-			o.Status.Summary += fmt.Sprintf(" of %d MB", spec.SizeMB)
-			if v.SizeMB > float64(spec.SizeMB) {
-				o.Status.State, o.Status.Reason = resource.StateFailed, "Full"
-				o.Status.Message = fmt.Sprintf("it holds %.1f MB, more than its %d MB", v.SizeMB, spec.SizeMB)
-			}
-		}
-	}
-	return o
-}
-
-// volumeUsers maps volume folders to who mounts them.
-func (m *Manager) volumeUsers(ctx context.Context, ws string) (map[string][]string, error) {
+// MountingVolumes maps volume folders to who mounts them.
+func (m *Manager) MountingVolumes(ctx context.Context, ws string) (map[string][]string, error) {
 	out := map[string][]string{}
 	add := func(who string, vols []domain.ServiceVolume) {
 		for _, v := range vols {
@@ -180,137 +121,29 @@ func (m *Manager) volumeUsers(ctx context.Context, ws string) (map[string][]stri
 	return out, err
 }
 
-func (k volumeKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "volume", name)
-	if err != nil {
-		return resource.Object{}, err
-	}
-	sizes := map[string]container.VolumeInfo{}
-	if vs, ok := k.m.Engine.(container.VolumeStore); ok {
-		if list, err := vs.Volumes(ctx); err == nil {
-			for _, v := range list {
-				sizes[v.Name] = v
-			}
-		}
-	}
-	used, _ := k.m.volumeUsers(ctx, ws)
-	return k.object(ctx, r, sizes, used), nil
+// UsingNetwork lists the pods, deployments and jobs on a network.
+func (m *Manager) UsingNetwork(ctx context.Context, ws, name string) ([]string, error) {
+	return m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
 }
 
-func (k volumeKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
-	var spec resource.VolumeSpec
-	if err := resource.DecodeSpec(obj, &spec); err != nil {
-		return err
-	}
-	if spec.SizeMB < 0 {
-		return domain.Invalid("sizeMb", "0 (no limit) or more")
-	}
-	ref, err := k.m.Store.VolumeRef(ctx, ws, obj.Name)
+// ImagesInUse is every image an application or job of any workspace names,
+// and the workspaces that have some.
+func (m *Manager) ImagesInUse(ctx context.Context) (images, workspaces []string, err error) {
+	svcs, err := m.Store.Services(ctx, "", "")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	if cur != nil {
-		ref = ""
-	} else if _, err := k.m.Store.InfraResourceByRef(ctx, "volume", ref); err == nil {
-		return fmt.Errorf("%w: volume %q exists", domain.ErrConflict, obj.Name)
+	for _, s := range svcs {
+		images, workspaces = append(images, s.Image), append(workspaces, s.WorkspaceID)
 	}
-	if opt.DryRun {
-		_, err = k.m.ProjectRef(ctx, ws, obj.Project)
-		return err
-	}
-	_, err = k.m.saveRow(ctx, ws, obj, spec, nil, ref, opt)
-	return err
-}
-
-func (k volumeKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	r, err := k.m.row(ctx, ws, "volume", obj.Name)
+	jobs, err := m.Store.Jobs(ctx, "")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	used, err := k.m.volumeUsers(ctx, ws)
-	if err != nil {
-		return err
+	for _, j := range jobs {
+		images, workspaces = append(images, j.Image), append(workspaces, j.WorkspaceID)
 	}
-	if by := used[r.Ref]; len(by) > 0 {
-		return desk.InUse("volume", obj.Name, by)
-	}
-	if opt.DryRun {
-		return nil
-	}
-	if vs, ok := k.m.Engine.(container.VolumeStore); ok {
-		err := vs.RemoveVolume(ctx, r.Ref)
-		if errors.Is(err, container.ErrVolumeInUse) {
-			return fmt.Errorf("%w: %s", domain.ErrConflict, err.Error())
-		}
-		if err != nil && !errors.Is(err, container.ErrNotFound) {
-			return err
-		}
-	}
-	_ = k.m.Store.ForgetVolume(ctx, ws, r.Ref)
-	return k.m.Store.DeleteInfraResource(ctx, ws, "volume", obj.Name)
-}
-
-func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
-	p := desk.ArgString(args, "path")
-	switch action {
-	case "files":
-		return k.m.ListVolumeFiles(ctx, ws, obj.Name, p)
-	case "read":
-		f, info, err := k.m.OpenVolumeFile(ctx, ws, obj.Name, p)
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		enc := desk.ArgString(args, "encoding")
-		if enc != "" && enc != "text" && enc != "base64" {
-			return nil, domain.Invalid("encoding", "encoding is text or base64")
-		}
-		const max = 256 << 10
-		buf := make([]byte, max)
-		n, err := io.ReadFull(f, buf)
-		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-			return nil, err
-		}
-		data := buf[:n]
-		out := map[string]any{"path": p, "size": info.Size(), "truncated": info.Size() > int64(n)}
-		// A file that is not text comes as base64 (asked, or found).
-		if enc == "base64" || (enc == "" && !utf8.Valid(data)) {
-			out["content"], out["encoding"] = base64.StdEncoding.EncodeToString(data), "base64"
-		} else {
-			out["content"], out["encoding"] = string(data), "text"
-		}
-		return out, nil
-	case "write":
-		if opt.DryRun {
-			return map[string]any{"message": "would write " + p}, nil
-		}
-		content := []byte(desk.ArgString(args, "content"))
-		switch desk.ArgString(args, "encoding") {
-		case "", "text":
-		case "base64":
-			raw, err := base64.StdEncoding.DecodeString(string(content))
-			if err != nil {
-				return nil, domain.Invalid("content", "content is not base64: "+err.Error())
-			}
-			content = raw
-		default:
-			return nil, domain.Invalid("encoding", "encoding is text or base64")
-		}
-		n, err := k.m.WriteVolumeFile(ctx, ws, obj.Name, p, bytes.NewReader(content))
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"path": p, "size": n}, nil
-	case "remove":
-		if opt.DryRun {
-			return map[string]any{"message": "would remove " + p}, nil
-		}
-		if err := k.m.RemoveVolumePath(ctx, ws, obj.Name, p, desk.ArgBool(args, "recursive")); err != nil {
-			return nil, err
-		}
-		return map[string]any{"message": "removed " + p}, nil
-	}
-	return nil, domain.Invalid("action", "unknown action "+action)
+	return images, workspaces, nil
 }
 
 // Secrets and configs.
@@ -351,8 +184,11 @@ func (m *Manager) secretData(ctx context.Context, r store.InfraResource) (map[st
 // Source reads a secret or config for the pods that use it
 // (runconfig.Sources).
 func (m *Manager) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
+	if kind != "secret" && kind != "config" {
+		return runconfig.Source{}, fmt.Errorf("%w: a %s holds no values to read", domain.ErrNotFound, kind)
+	}
 	r, err := m.row(ctx, ws, kind, name)
-	if o, ok := desk.Planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) && (kind == "secret" || kind == "config") {
+	if o, ok := desk.Planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) {
 		// The dry run would have made it: its keys are known, and no
 		// value is needed, since nothing starts.
 		data := map[string]string{}
@@ -673,92 +509,6 @@ func (m *Manager) kickOrch() {
 	if m.Orch != nil {
 		m.Orch.Kick()
 	}
-}
-
-// Networks: default always exists; others are made by hand.
-
-func (k networkKind) object(ctx context.Context, ws string, r store.InfraResource) resource.Object {
-	o := k.m.rowObject(ctx, r)
-	name := r.Name
-	users, _ := k.m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
-	if users == nil {
-		users = []string{}
-	}
-	engineName := container.NetworkFor(name, ws)
-	details := map[string]any{"usedBy": users}
-	o.Status = &resource.Status{State: resource.StateIdle, Summary: fmt.Sprintf("%d using it", len(users))}
-	if sn, ok := k.m.Engine.(interface{ NetworkSubnet(string) string }); ok {
-		if subnet := sn.NetworkSubnet(engineName); subnet != "" {
-			details["subnet"] = subnet
-			o.Status.Summary = subnet + ", " + o.Status.Summary
-		}
-	}
-	if len(users) > 0 {
-		o.Status.State = resource.StateReady
-	}
-	o.Status.Details = details
-	return o
-}
-
-func (k networkKind) defaultNetwork(ctx context.Context, ws string) resource.Object {
-	return k.object(ctx, ws, store.InfraResource{WorkspaceID: ws, Kind: "network", Name: domain.NetworkDefault, Spec: json.RawMessage("{}")})
-}
-
-func (k networkKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "network")
-	if err != nil {
-		return nil, err
-	}
-	out := []resource.Object{k.defaultNetwork(ctx, ws)}
-	for _, r := range rows {
-		out = append(out, k.object(ctx, ws, r))
-	}
-	return out, nil
-}
-
-func (k networkKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
-	if name == domain.NetworkDefault {
-		return k.defaultNetwork(ctx, ws), nil
-	}
-	r, err := k.m.row(ctx, ws, "network", name)
-	if err != nil {
-		return resource.Object{}, err
-	}
-	return k.object(ctx, ws, r), nil
-}
-
-func (k networkKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
-	switch obj.Name {
-	case domain.NetworkDefault, domain.NetworkNone, domain.NetworkHost, "private", "isolated":
-		return domain.Invalid("name", obj.Name+" is a name the networks setting already uses; pick another")
-	}
-	if _, err := domain.NormalizeNetwork(obj.Name); err != nil {
-		return domain.Invalid("name", "a network's name is up to 32 lowercase letters, digits and dashes")
-	}
-	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
-		return err
-	}
-	_, err := k.m.saveRow(ctx, ws, obj, resource.NetworkSpec{}, nil, container.NetworkFor(obj.Name, ws), opt)
-	return err
-}
-
-func (k networkKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	if obj.Name == domain.NetworkDefault {
-		return domain.Invalid("name", "the default network always exists")
-	}
-	name := obj.Name
-	by, err := k.m.users(ctx, ws, func(n string, _ []domain.ServiceVolume, _ []string) bool { return n == name })
-	if err != nil {
-		return err
-	}
-	if len(by) > 0 {
-		return desk.InUse("network", name, by)
-	}
-	if opt.DryRun {
-		return nil
-	}
-	return k.m.Store.DeleteInfraResource(ctx, ws, "network", name)
 }
 
 // keyCount is the summary of a secret or config: "1 key", "3 keys".

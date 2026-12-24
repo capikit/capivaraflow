@@ -695,7 +695,7 @@ func TestWorkloadContainerRoundTrip(t *testing.T) {
 	if _, err := m.Create(ctx, "system", resource.Object{Kind: "network", Name: "backnet"}, Opts{}); err != nil {
 		t.Fatal(err)
 	}
-	ref := volumeDisk("system", "data")
+	ref := domain.VolumeDisk("system", "data")
 	env := map[string]string{"PLAIN": "v"}
 	secretEnv := map[string]domain.SecretRef{"PASS": {Secret: "db", Key: "pw"}, "MODE": {Config: "web", Key: "mode"}}
 	files := []domain.ConfigFile{{Path: "/etc/a", Content: "x", Mode: "0600"}, {Path: "/etc/b", Secret: "db", Key: "pw"}}
@@ -838,7 +838,7 @@ func TestWorkloadStoreErrors(t *testing.T) {
 	if _, err := (podKind{m}).Get(ctx, "ws", "x"); err == nil {
 		t.Error("pod get on a closed store")
 	}
-	if names := m.volumeNames(ctx, "ws"); len(names) != 0 {
+	if names := m.Supply().VolumeNames(ctx, "ws"); len(names) != 0 {
 		t.Errorf("volume names: %v", names)
 	}
 	if _, err := m.containerIn(ctx, "ws", resource.Container{Volumes: []resource.Mount{{Volume: "data", Path: "/data"}}}); err == nil || errors.Is(err, domain.ErrNotFound) {
