@@ -2,6 +2,7 @@ package ui
 
 import (
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -68,6 +69,35 @@ func TestServeAppMarksThePage(t *testing.T) {
 	s.ServeApp(w, httptest.NewRequest("GET", "/favicon.svg", nil), "a", "/")
 	if strings.Contains(w.Body.String(), "capivaraflow-app") || w.Code != 200 {
 		t.Fatalf("a build file was replaced by the page: %d", w.Code)
+	}
+}
+
+// An app for everyone has its own name and description in the page, for
+// search engines and link previews; any other app says nothing.
+func TestServeAppSaysWhatItIs(t *testing.T) {
+	s, err := newSPA(fstest.MapFS{"index.html": {Data: []byte("<html><head><title>capivaraflow</title></head></html>")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.About = func(_ context.Context, id string) (string, string) {
+		if id != "open" {
+			return "", ""
+		}
+		return "Shop <1>", `The "best" $1`
+	}
+	page := func(id string) string {
+		w := httptest.NewRecorder()
+		s.ServeApp(w, httptest.NewRequest("GET", "/", nil), id, "/")
+		return w.Body.String()
+	}
+	got := page("open")
+	for _, want := range []string{"<title>Shop &lt;1&gt;</title>", `name="description" content="The &#34;best&#34; $1"`, `og:title`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	if got := page("members"); !strings.Contains(got, "<title>capivaraflow</title>") || strings.Contains(got, "og:") {
+		t.Errorf("an app for members: %s", got)
 	}
 }
 

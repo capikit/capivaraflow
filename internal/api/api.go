@@ -790,6 +790,12 @@ func (s *Server) realIP(next http.Handler) http.Handler {
 // RealIP is realIP for handlers in front of the API's (routes).
 func (s *Server) RealIP(next http.Handler) http.Handler { return s.realIP(next) }
 
+// PageHeaders gives a page served outside Handler (an app at its route's
+// address) the security headers of the panel's own.
+func (s *Server) PageHeaders(next http.Handler) http.Handler {
+	return s.transportSecurity(securityHeaders(next))
+}
+
 func clientIP(r *http.Request) string {
 	host := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(host); err == nil {

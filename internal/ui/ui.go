@@ -4,6 +4,7 @@ package ui
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -31,6 +32,9 @@ type SPA struct {
 	built    time.Time
 	// index is the page every address of the interface gets.
 	index []byte
+	// About names an app and says what it is about, for its page; empty when
+	// it is not for everyone.
+	About func(ctx context.Context, appID string) (name, description string)
 	// csp is the Content-Security-Policy of the interface's page.
 	csp string
 }
@@ -161,11 +165,29 @@ func (s *SPA) ServeApp(w http.ResponseWriter, r *http.Request, appID, base strin
 	}
 	note := `<meta name="capivaraflow-app" content="` + html.EscapeString(appID) + `" data-base="` + html.EscapeString(base) + `">`
 	out := bytes.Replace(s.index, []byte("<head>"), []byte("<head>"+note), 1)
+	if s.About != nil {
+		if name, description := s.About(r.Context(), appID); name != "" {
+			out = titleRE.ReplaceAllLiteral(out, []byte(aboutApp(name, description)))
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	s.policy(w)
 	_, _ = w.Write(out)
+}
+
+var titleRE = regexp.MustCompile(`<title>[^<]*</title>`)
+
+// aboutApp is what search engines and link previews, which do not run the
+// page, show of an app.
+func aboutApp(name, description string) string {
+	name, description = html.EscapeString(name), html.EscapeString(description)
+	head := `<title>` + name + `</title><meta property="og:title" content="` + name + `">`
+	if description != "" {
+		head += `<meta name="description" content="` + description + `"><meta property="og:description" content="` + description + `">`
+	}
+	return head
 }
 
 func (s *SPA) policy(w http.ResponseWriter) {

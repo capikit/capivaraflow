@@ -79,6 +79,7 @@ func TestRouter(t *testing.T) {
 	// in and out reach capivaraflow there; the rest of the API still does not.
 	for path, want := range map[string]int{
 		"/api/v1/auth/login": http.StatusOK, "/api/v1/auth/logout": http.StatusOK,
+		"/api/v1/apps/site/view": http.StatusOK, "/api/v1/apps/site/../other": http.StatusNotFound, "/apps/site/..": http.StatusNotFound,
 		"/api/v1/auth/me": http.StatusNotFound, "/api/v1/workspaces": http.StatusNotFound,
 	} {
 		w = httptest.NewRecorder()
