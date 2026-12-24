@@ -78,6 +78,9 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	if n := appNotes(out); len(n) > 0 {
 		res["look"] = n
 	}
+	if left := r.docsLeft(); left != "" {
+		res["documentationLeft"] = left
+	}
 	return res, nil
 }
 

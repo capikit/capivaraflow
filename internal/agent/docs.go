@@ -145,7 +145,69 @@ func (r *run) productDocs(in map[string]any) (any, error) {
 	if n > len(parts) {
 		return nil, fmt.Errorf("page %q has %d parts", name, len(parts))
 	}
+	r.noteRead(name, docSections(parts[n-1]))
 	return map[string]any{"page": name, "part": n, "parts": len(parts), "text": parts[n-1]}, nil
+}
+
+// noteRead remembers which sections of a page this turn has read.
+func (r *run) noteRead(page string, sections []string) {
+	r.docsMu.Lock()
+	defer r.docsMu.Unlock()
+	if r.docsRead == nil {
+		r.docsRead = map[string]map[string]bool{}
+	}
+	if r.docsRead[page] == nil {
+		r.docsRead[page] = map[string]bool{}
+	}
+	for _, s := range sections {
+		r.docsRead[page][s] = true
+	}
+}
+
+// docsLeft says how much of the documentation for users this turn has read,
+// when it is writing from it: models stop after a few pages and call the
+// result complete. Empty when it read none, or all.
+func (r *run) docsLeft() string {
+	r.docsMu.Lock()
+	defer r.docsMu.Unlock()
+	if len(r.docsRead) == 0 {
+		return ""
+	}
+	pages := docPages()
+	names := make([]string, 0, len(userDocs))
+	for n := range userDocs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var none, some []string
+	for _, n := range names {
+		all := docSections(pages[n])
+		read, ok := r.docsRead[n]
+		if !ok {
+			none = append(none, n)
+			continue
+		}
+		var left []string
+		for _, s := range all {
+			if !read[s] {
+				left = append(left, s)
+			}
+		}
+		if len(left) > 0 {
+			some = append(some, fmt.Sprintf("%s (%d of %d sections read; left: %s)", n, len(all)-len(left), len(all), strings.Join(left, "; ")))
+		}
+	}
+	if len(none)+len(some) == 0 {
+		return ""
+	}
+	out := "If the person asked for the complete documentation, it is not finished: go on with product_docs and save_app_page, and do not say it is complete before this list is empty."
+	if len(none) > 0 {
+		out += " Pages not read: " + strings.Join(none, ", ") + "."
+	}
+	if len(some) > 0 {
+		out += " Read in part: " + strings.Join(some, ", ") + "."
+	}
+	return out
 }
 
 // listProjects lists the workspace's projects and what each holds.

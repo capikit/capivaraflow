@@ -76,3 +76,35 @@ func TestAppNotes(t *testing.T) {
 		t.Errorf("%d notes, want 12 and how many more", len(n))
 	}
 }
+
+// The answer to a save counts what is left to read, until nothing is.
+func TestDocsLeft(t *testing.T) {
+	r := &run{}
+	if got := r.docsLeft(); got != "" {
+		t.Errorf("nothing was read: %q", got)
+	}
+	read := func(in map[string]any) {
+		t.Helper()
+		if _, err := r.productDocs(in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(map[string]any{}) // the list is not reading
+	if got := r.docsLeft(); got != "" {
+		t.Errorf("only the list was read: %q", got)
+	}
+	secs := docSections(docPages()["cli"])
+	read(map[string]any{"page": "cli", "section": secs[0]})
+	got := r.docsLeft()
+	if !strings.Contains(got, "Pages not read: agent, infrastructure") || !strings.Contains(got, "cli (1 of") || strings.Contains(got, "left: "+secs[0]) {
+		t.Errorf("got %q", got)
+	}
+	for name := range userDocs {
+		for i := range docParts(docPages()[name]) {
+			read(map[string]any{"page": name, "part": float64(i + 1)})
+		}
+	}
+	if got := r.docsLeft(); got != "" {
+		t.Errorf("everything was read: %q", got)
+	}
+}
