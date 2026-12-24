@@ -98,3 +98,45 @@ func child(c *cobra.Command, w string) *cobra.Command {
 	}
 	return nil
 }
+
+// Every example in a command's help can be typed as it is: the command is
+// there and takes the flags shown.
+func TestHelpExamplesExist(t *testing.T) {
+	root := newRoot()
+	seen := 0
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, line := range strings.Split(c.Example, "\n") {
+			i := strings.Index(line, "capi ")
+			if i < 0 {
+				continue
+			}
+			line, _, _ = strings.Cut(line[i:], "  #")
+			line, _, _ = strings.Cut(line, " | ")
+			words := strings.Fields(regexp.MustCompile(`"[^"]*"|'[^']*'`).ReplaceAllString(line, "x"))[1:]
+			found, _, err := root.Find(words)
+			if err != nil || found == root {
+				t.Errorf("help of %q: %s: no such command", c.CommandPath(), line)
+				continue
+			}
+			seen++
+			found.InitDefaultHelpFlag()
+			for _, w := range words {
+				if w == "--" || w == "&&" {
+					break
+				}
+				name, _, _ := strings.Cut(strings.TrimLeft(w, "-"), "=")
+				if strings.HasPrefix(w, "--") && found.Flags().Lookup(name) == nil && found.InheritedFlags().Lookup(name) == nil {
+					t.Errorf("help of %q: %s: no flag --%s", c.CommandPath(), line, name)
+				}
+			}
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+	if seen < 100 {
+		t.Fatalf("only %d examples found", seen)
+	}
+}

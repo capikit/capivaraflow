@@ -60,8 +60,8 @@ capi infra alone shows the overview; status, events, top, orphans and containers
 concern all of them.`
 	infra.Example = `  capi infra
   capi infra deployment list
-  capi infra deployment create api --image nginx:1.27-alpine --replicas 2 --port 80
-  capi infra route create site --host app.example.com --service api
+  capi infra deployment create api --image nginx:1.27-alpine --replicas 2 --ports 80
+  capi infra route create site --host app.example.com --set to.service=api --set to.port=80
   capi infra events --kind deployment --warnings
   capi infra top`
 	for _, k := range resource.Kinds() {

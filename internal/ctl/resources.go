@@ -330,7 +330,7 @@ func kindWriteCmd(k resource.Kind, verb string) *cobra.Command {
 		cmd.Long = `Changes only the fields given (flags, --set or a file with just those fields);
 the others keep their values. With no change given, in a terminal, it opens
 the resource in your editor ($EDITOR) and saves what you change.`
-		cmd.Example = fmt.Sprintf("  capi %s edit NAME --%s ...\n  capi %s edit NAME --set some.field=value\n  capi %s edit NAME", k.Name, resource.FlagName(k.Fields[0].Name), k.Name, k.Name)
+		cmd.Example = fmt.Sprintf("  capi infra %s edit NAME --%s ...\n  capi infra %s edit NAME --set some.field=value\n  capi infra %s edit NAME", k.Name, resource.FlagName(k.Fields[0].Name), k.Name, k.Name)
 		if k.Name == "deployment" {
 			cmd.Example = "  capi infra deployment edit api --replicas 5\n  capi infra deployment edit api --image ghcr.io/me/api:1.3\n  capi infra deployment edit api --env LOG_LEVEL=debug\n  capi infra deployment edit api"
 		}
@@ -714,7 +714,7 @@ func logsCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	var follow bool
 	var tail int
 	var pod string
-	cmd.Example = fmt.Sprintf("  capi %s logs api\n  capi %s logs api -f\n  capi %s logs api --tail 50 --pod api-1a2b", k.Name, k.Name, k.Name)
+	cmd.Example = fmt.Sprintf("  capi infra %s logs api\n  capi infra %s logs api -f\n  capi infra %s logs api --tail 50 --pod api-1a2b", k.Name, k.Name, k.Name)
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "keep printing new lines")
 	cmd.Flags().IntVar(&tail, "tail", 200, "how many of the last lines")
 	cmd.Flags().StringVar(&pod, "pod", "", "only this pod")
@@ -756,7 +756,7 @@ func execCmd2(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 prints what it writes; capi ends with the command's exit code. Input piped to
 capi is given to the command. With -it the command gets a terminal joined to
 this one (the same as capi ` + k.Name + ` shell NAME -- COMMAND).`
-	cmd.Example = fmt.Sprintf("  capi %s exec api -- ls -la /app\n  echo 'select 1' | capi %s exec db -- psql -U postgres\n  capi %s exec -it api -- sh", k.Name, k.Name, k.Name)
+	cmd.Example = fmt.Sprintf("  capi infra %s exec api -- ls -la /app\n  echo 'select 1' | capi infra %s exec db -- psql -U postgres\n  capi infra %s exec -it api -- sh", k.Name, k.Name, k.Name)
 	cmd.Flags().StringVar(&pod, "pod", "", "in this pod")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.Flags().StringVarP(&workDir, "workdir", "w", "", "folder to run in")
@@ -815,7 +815,7 @@ func shellCmd(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 	cmd.Long = `Opens a terminal in a pod: bash where the image has it, else sh, or the
 command after "--". It needs a role that may change the workspace, is
 recorded in the activity log, and closes after 30 minutes with nothing typed.`
-	cmd.Example = fmt.Sprintf("  capi %s shell api\n  capi %s shell db -u postgres -- psql", k.Name, k.Name)
+	cmd.Example = fmt.Sprintf("  capi infra %s shell api\n  capi infra %s shell db -u postgres -- psql", k.Name, k.Name)
 	cmd.Flags().StringVar(&pod, "pod", "", "in this pod (default: the first ready one)")
 	cmd.Flags().StringVarP(&user, "user", "u", "", "user to run as")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -843,7 +843,7 @@ func portForwardCmd(k resource.Kind, cmd *cobra.Command) *cobra.Command {
 through an authenticated tunnel (the same rights as editing it). Each
 connection goes to a ready pod; if pods are replaced, new connections reach
 the new ones. Stop it with Ctrl+C.`
-	cmd.Example = fmt.Sprintf("  capi %s port-forward api 8080          # localhost:8080 -> api:8080\n  capi %s port-forward api 9000:8080     # localhost:9000 -> api:8080", k.Name, k.Name)
+	cmd.Example = fmt.Sprintf("  capi infra %s port-forward api 8080          # localhost:8080 -> api:8080\n  capi infra %s port-forward api 9000:8080     # localhost:9000 -> api:8080", k.Name, k.Name)
 	cmd.Flags().StringVar(&address, "address", "127.0.0.1", "the local address to listen on")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		local, remote, ok := strings.Cut(args[1], ":")
@@ -952,7 +952,7 @@ func podCpCmd(k resource.Kind) *cobra.Command {
 NAME:PATH. It uses tar and base64 inside the pod (most images have them) and
 copies up to 16 MB at a time. Files in a pod are lost when it is replaced:
 keep data in a volume (capi infra volume cp).`,
-		Example: fmt.Sprintf("  capi %s cp api:/app/config.json .\n  capi %s cp ./fixtures api:/tmp/fixtures", k.Name, k.Name),
+		Example: fmt.Sprintf("  capi infra %s cp api:/app/config.json .\n  capi infra %s cp ./fixtures api:/tmp/fixtures", k.Name, k.Name),
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
