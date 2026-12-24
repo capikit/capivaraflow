@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -45,14 +46,28 @@ func (c *Client) Releases(ctx context.Context) ([]Release, error) {
 		PublishedAt time.Time `json:"published_at"`
 		Draft       bool      `json:"draft"`
 		Prerelease  bool      `json:"prerelease"`
+		Assets      []struct {
+			Name string `json:"name"`
+		} `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&list); err != nil {
+		return nil, err
+	}
+	k, err := c.key()
+	if err != nil {
 		return nil, err
 	}
 	out := []Release{}
 	for _, r := range list {
 		if r.Draft || r.Prerelease || !Valid(r.Tag) {
 			continue
+		}
+		if k != nil && !slices.ContainsFunc(r.Assets, func(a struct {
+			Name string `json:"name"`
+		}) bool {
+			return a.Name == SignatureFile
+		}) {
+			continue // not signed (yet): it would be refused
 		}
 		out = append(out, Release{Version: r.Tag, Name: r.Name, Notes: r.Body, URL: r.URL, PublishedAt: r.PublishedAt})
 	}

@@ -173,6 +173,8 @@ update:
   check: true
   # GitHub repository releases come from
   repository: iagobragadasilva/capivaraflow
+  # the minisign public key releases must be signed with, when update.repository is not the official one (whose key comes in the binary). Empty: that repository's releases are not signed
+  public_key: ""
   # set by the installer: where the app asks the root updater for a version
   request_file: ""
   # a mirror or GitHub Enterprise serving the same paths can stand in

@@ -441,6 +441,7 @@ administrator approves it (or chose automatic updates, below):
    runs `capi local recover --request FILE --restart capivaraflow.service`.
 4. That command accepts only a small regular file (no symlinks) holding a release
    version newer than the installed one, downloads the binary for this platform, checks
+   the signature of the release's sums (see "Signing a release" below) and
    its SHA-256 against `SHA256SUMS` and that it reports the version, keeps the binary it
    replaces as `capivaraflow.previous`, replaces it atomically and restarts capivaraflow.
    Containers keep running. The restart cuts nothing short: the old server first lets
@@ -550,6 +551,16 @@ Nobody commits to `main`. The path of a change:
 `dist/release/capi_linux_amd64` and `capi_linux_arm64`, plus `SHA256SUMS`: releases
 are Linux only, where capivaraflow runs as a service. No C toolchain is needed; other targets
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
+
+Signing a release (its owner, on their own machine): after GitHub publishes it,
+`make sign-release VERSION=v1.2.3` builds the same version again, goes on only when the
+files are byte for byte the published ones (the build is reproducible: `-trimpath`, the
+compiler named in `go.mod`, and a web build named after its files), signs `SHA256SUMS`
+and uploads `SHA256SUMS.minisig`. Servers are offered the release from then on. The key is
+made once with `go run ./scripts/release-sign new`: the public half goes in
+`internal/update/release.pub`, the private one stays encrypted in the user's configuration
+folder (`CAPIVARAFLOW_RELEASE_KEY` for another place). While `release.pub` is empty nothing
+asks for signatures.
 
 GitHub Actions:
 - every action is named by its full commit, with its version in a comment, so what runs is

@@ -32,6 +32,12 @@ Updates (see [development.md](development.md#updates)):
   symlinks, files over 128 bytes, non-release versions and versions not newer than the
   installed one (no downgrades to vulnerable releases), and never echoes the content.
 - The repository and download URLs come from the root-owned config only.
+- Releases are signed, from the first version that carries the key on: `SHA256SUMS.minisig`
+  is a minisign signature of the sums and the version, checked with the public key inside
+  the running binary (`internal/update/sign.go`). A release without it, or signed by
+  another key, is neither offered nor installed. The private key is encrypted and stays
+  with the release owner, never on GitHub. Another repository's key goes in
+  `update.public_key`.
 - Each binary is checked against the release's `SHA256SUMS` and must report the
   requested version before it replaces the old one atomically.
 - Every request is in the audit log (`instance.update`).

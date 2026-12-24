@@ -492,7 +492,7 @@ func (a *App) updates(ctx context.Context) *update.Checker {
 	if !a.Cfg.UpdateCheck {
 		return nil
 	}
-	k := &update.Checker{Client: &update.Client{Repository: a.Cfg.UpdateRepository,
+	k := &update.Checker{Client: &update.Client{Repository: a.Cfg.UpdateRepository, Key: a.Cfg.UpdatePublicKey,
 		API: a.Cfg.UpdateAPIURL, Download: a.Cfg.UpdateDownloadURL}, Current: Version,
 		RequestFile: a.Cfg.UpdateRequestFile, Every: 12 * time.Hour}
 	go func() {
