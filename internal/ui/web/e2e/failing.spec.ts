@@ -55,6 +55,21 @@ for (const mode of ['light', 'dark'] as const) {
 		await noSidewaysScroll(page);
 		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/failing-editor-${path}.png` });
 
+		// A trigger that cannot look for news has no run to show.
+		await page.route(new RegExp(`${base}/${id}$`), async (route) => {
+			const answer = await route.fetch();
+			const body = await answer.json();
+			if (body.failing) body.failing = { runs: 5, check: true, since: nextTry, lastAt: nextTry, error: 'The mailbox refused the password' };
+			await route.fulfill({ response: answer, json: body });
+		});
+		await page.reload();
+		const news = page.getByRole('status').filter({ hasText: 'Could not check for news 5 times in a row' });
+		await expect(news).toContainText('refused the password');
+		await expect(news.getByRole('button', { name: 'See the run' })).toHaveCount(0);
+		await noSidewaysScroll(page);
+		if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/failing-news-${path}.png` });
+		await page.unroute(new RegExp(`${base}/${id}$`));
+
 		// Repaired and tested: nothing left to say.
 		const draft = await (await page.request.get(`${base}/${id}`, { headers: H })).json();
 		const saved = await page.request.put(`${base}/${id}/graph`, { headers: H, data: { revision: draft.revision, graph: graph(false) } });

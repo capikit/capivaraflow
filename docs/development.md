@@ -574,7 +574,8 @@ Signing a release (its owner, on their own machine): after GitHub publishes it,
 `make sign-release VERSION=v1.2.3` builds the same version again, goes on only when the
 files are byte for byte the published ones (the build is reproducible: `-trimpath`,
 `-buildvcs=false`, the compiler named in `go.mod`, and a web build named after its files), signs `SHA256SUMS`
-and uploads `SHA256SUMS.minisig`. Servers are offered the release from then on. The key is
+and uploads `SHA256SUMS.minisig`. Until then the release is a pre-release on GitHub; signing
+makes it the latest one, which servers are offered and `deploy/install.sh` takes. The key is
 made once with `go run ./scripts/release-sign new`: the public half goes in
 `internal/update/release.pub`, the private one stays encrypted in the user's configuration
 folder (`CAPIVARAFLOW_RELEASE_KEY` for another place). A server

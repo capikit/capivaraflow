@@ -14,7 +14,7 @@ Only the latest release. Until 1.0 there are no fixes for older versions: update
 
 ## Checking a release
 
-From v0.1.72 on, releases are signed with a key kept outside GitHub. A server that runs v0.1.72 or later checks the signature by itself before it installs an update.
+From v0.1.72 on, releases are signed with a key kept outside GitHub. A server that runs v0.1.72 or later checks the signature by itself before it installs an update, and so does the installer (`deploy/install.sh`).
 
 To check a download by hand, use [minisign](https://jedisct1.github.io/minisign/) in the folder with the release's files:
 

@@ -38,6 +38,10 @@ Updates (see [development.md](development.md#updates)):
   another key, is neither offered nor installed. The private key is encrypted and stays
   with the release owner, never on GitHub. Another repository's key goes in
   `update.public_key`.
+- `deploy/install.sh` checks the same signature before the first install, with minisign or
+  openssl 3, and stops when it cannot (`--skip-signature` does without). A new release is a
+  pre-release until it is signed, so "latest" is always a signed one. A mirror of another
+  repository gives its key in `CAPIVARAFLOW_PUBLIC_KEY`.
 - Each binary is checked against the release's `SHA256SUMS` and must report the
   requested version before it replaces the old one atomically.
 - Every request is in the audit log (`instance.update`).

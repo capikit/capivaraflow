@@ -285,6 +285,7 @@ type workflowSummary struct {
 	LastRunAt          *time.Time `json:"lastRunAt,omitempty"`
 	Failing            *struct {
 		Runs    int        `json:"runs"`
+		Check   bool       `json:"check,omitempty"`
 		Error   string     `json:"error,omitempty"`
 		NextTry *time.Time `json:"nextTry,omitempty"`
 	} `json:"failing,omitempty"`
@@ -359,7 +360,9 @@ func listCmd() *cobra.Command {
 						if w.LastRunAt != nil {
 							last = w.LastStatus + " " + ago(*w.LastRunAt)
 						}
-						if w.Failing != nil {
+						if w.Failing != nil && w.Failing.Check {
+							last += fmt.Sprintf(", %d failed checks for news", w.Failing.Runs)
+						} else if w.Failing != nil {
 							last += fmt.Sprintf(" (%d in a row)", w.Failing.Runs)
 							if w.Failing.NextTry != nil {
 								last += ", next try " + w.Failing.NextTry.Local().Format("15:04")

@@ -27,9 +27,12 @@ set -eu
 REPO="${CAPIVARAFLOW_REPO:-iagobragadasilva/capivaraflow}"
 # Releases come from GitHub; a mirror serving the same paths can stand in.
 DOWNLOAD_URL="${CAPIVARAFLOW_DOWNLOAD_URL:-https://github.com}"
+# The minisign key the releases are signed with (internal/update/release.pub). A
+# repository of your own signs with its own key.
+PUBLIC_KEY="${CAPIVARAFLOW_PUBLIC_KEY:-RWRH0Eni+ZDSEqqxHVeIroK9xtEjSWrQAhrn5Y8QIsWYdCJcASfAj2Rw}"
 UNIT=/etc/systemd/system/capivaraflow.service
 
-BINARY="" VERSION=latest SERVER=0 UNINSTALL=0 TMP="" PREFIX="" LINK=""
+BINARY="" VERSION=latest SERVER=0 UNINSTALL=0 SKIP_SIGNATURE=0 TMP="" PREFIX="" LINK=""
 SERVICE_ARGS=""
 
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
@@ -47,6 +50,8 @@ Install or upgrade capivaraflow. Without options only the binary is installed
 
   --version VERSION   release to install (default: the latest)
   --binary PATH       install this binary instead of downloading a release
+  --skip-signature    do not check who signed the release (versions before 0.1.72 have no
+                      signature); its checksum is still checked
   --server            also install the service (needs root and systemd); the same as
                       running "sudo capi local install" afterwards
   --uninstall         remove the binary; on a server, use "sudo capi local uninstall"
@@ -76,8 +81,55 @@ sha256() {
 	else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
+# signed FILE SIGNATURE: FILE carries this Ed25519 signature (64 bytes) of PUBLIC_KEY.
+signed() {
+	openssl pkeyutl -verify -pubin -keyform DER -inkey "$TMP/key.der" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1
+}
+
+# check_signature: SHA256SUMS was signed with PUBLIC_KEY, for this version. A
+# minisign signature is four lines: a comment, the signature in base64 (2 bytes
+# saying how, 8 of key id, 64 of signature), a trusted comment, and the
+# signature of those 64 bytes and that comment.
+check_signature() {
+	sums="$TMP/SHA256SUMS" sig="$TMP/SHA256SUMS.minisig"
+	fetch "$1/SHA256SUMS.minisig" "$sig" ||
+		die "this release is not signed, so it was not installed. Versions before 0.1.72 have no signature: to install one, add --skip-signature."
+	bad="the release's signature is not from capivaraflow's key; nothing was changed."
+	comment="$(sed -n '3s/^trusted comment: //p' "$sig")"
+	if command -v minisign >/dev/null; then
+		minisign -Vqm "$sums" -x "$sig" -P "$PUBLIC_KEY" >/dev/null 2>&1 || die "$bad"
+	elif openssl pkeyutl -help 2>&1 | grep -q -e '-rawin'; then
+		{
+			printf '\060\052\060\005\006\003\053\145\160\003\041\000'
+			echo "$PUBLIC_KEY" | openssl base64 -d -A | tail -c 32
+		} >"$TMP/key.der"
+		sed -n 2p "$sig" | openssl base64 -d -A >"$TMP/sig"
+		sed -n 4p "$sig" | openssl base64 -d -A >"$TMP/sig.comment"
+		tail -c 64 "$TMP/sig" >"$TMP/sig.sums"
+		{ cat "$TMP/sig.sums"; printf '%s' "$comment"; } >"$TMP/commented"
+		case "$(head -c 2 "$TMP/sig")" in
+		ED) openssl dgst -blake2b512 -binary "$sums" >"$TMP/message" || die "$bad" ;;
+		Ed) cp "$sums" "$TMP/message" ;;
+		*) die "$bad" ;;
+		esac
+		signed "$TMP/message" "$TMP/sig.sums" && signed "$TMP/commented" "$TMP/sig.comment" || die "$bad"
+	else
+		die "this machine cannot check the release's signature. Install openssl 3 or minisign and run this again, or add --skip-signature to do without."
+	fi
+	# The comment ties the signature to one version, so another release (or
+	# another signed file) is not taken for it.
+	case "$comment" in
+	"capivaraflow v"*) ;;
+	*) die "$bad" ;;
+	esac
+	if [ "$VERSION" != latest ] && [ "$comment" != "capivaraflow v${VERSION#v}" ]; then
+		die "the signature belongs to another release ($comment); nothing was changed."
+	fi
+	say "Signature checked: $comment"
+}
+
 # download_release fetches the binary for this machine and checks its SHA-256
-# against the release's SHA256SUMS. Sets BINARY.
+# against the release's SHA256SUMS, and who signed them. Sets BINARY.
 download_release() {
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
@@ -94,6 +146,7 @@ download_release() {
 	say "Downloading $asset ($VERSION) from $DOWNLOAD_URL/$REPO"
 	fetch "$base/$asset" "$TMP/$asset" || die "could not download $base/$asset"
 	fetch "$base/SHA256SUMS" "$TMP/SHA256SUMS" || die "could not download $base/SHA256SUMS"
+	[ "$SKIP_SIGNATURE" -eq 1 ] || check_signature "$base"
 	want="$(awk -v a="$asset" '{ f = $2; sub(/^\*/, "", f); if (f == a) print $1 }' "$TMP/SHA256SUMS")"
 	[ -n "$want" ] && [ "$want" = "$(sha256 "$TMP/$asset")" ] ||
 		die "the downloaded binary does not match the release checksum; nothing was changed."
@@ -157,6 +210,7 @@ main() {
 		case "$1" in
 		--version) VERSION="${2:?}"; shift ;;
 		--binary) BINARY="${2:?}"; shift ;;
+		--skip-signature) SKIP_SIGNATURE=1 ;;
 		--server) SERVER=1 ;;
 		--uninstall) UNINSTALL=1 ;;
 		--address | --port) SERVICE_ARGS="$SERVICE_ARGS $1 ${2:?}"; SERVER=1; shift ;;

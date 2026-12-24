@@ -19,9 +19,9 @@
 					<li class="min-w-0">
 						<a
 							class="font-medium break-words underline underline-offset-2"
-							href="/workflow/{w.id}?execution={w.failing?.executionId}">{w.name}</a
+							href="/workflow/{w.id}{w.failing?.executionId ? `?execution=${w.failing.executionId}` : ''}">{w.name}</a
 						>:
-						{t('failing.times', { n: w.failing?.runs ?? 0 })}{#if w.failing?.nextTry}, {t('failing.next', {
+						{t(w.failing?.check ? 'failing.checks' : 'failing.times', { n: w.failing?.runs ?? 0 })}{#if w.failing?.nextTry}, {t('failing.next', {
 								time: relTime(w.failing.nextTry)
 							})}{/if}
 					</li>

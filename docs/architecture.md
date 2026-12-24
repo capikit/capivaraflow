@@ -264,6 +264,10 @@ Steps that steer the run itself reach the engine through the optional interface
     while its schedule waits) in `GET /workflows`, `GET /workflows/{id}` and the MCP tool
     `list_workflows`. The panel says it on the Automations page and in the editor, and
     `capi workflow list` in the last run. To be told elsewhere, choose an error workflow.
+  A trigger that cannot look for news (`trigger.feed`, `trigger.email`, a module's) starts
+  no run to count: `scheduler/checks.go` counts its checks in memory and, after three in a
+  row over at least two minutes, the workflow has the same `failing`, with `check: true`
+  and the connection's values taken out of the message.
 
 Workflows are **deterministic once built**: the engine runs the published graph
 exactly as configured, with no AI involved unless a step is an explicit AI node. The
