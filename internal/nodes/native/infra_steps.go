@@ -11,12 +11,13 @@ import (
 )
 
 // Infrastructure in a workflow. A declaring step ("infra.container",
-// "infra.route"...) holds one resource as YAML: publishing the workflow
+// "infra.domain"...) holds one resource as YAML: publishing the workflow
 // creates or updates it; removing the step deletes nothing (the resource
-// stays, with no owner). While the step is there the resource is the workflow's: changed only through it, operated anywhere. When
-// a run reaches the step, it passes on the resource's state. The action
-// step does what is not a change of fields during a run: restart a
-// container after a build, run a job, roll back.
+// stays, with no owner). While the step is there the resource is the
+// workflow's: changed only through it, operated anywhere. When a run
+// reaches the step, it passes on the resource's state. The action step
+// does what is not a change of fields during a run: restart a container
+// after a build, run a job, roll back.
 
 // infraIcons are the steps' icons, by kind.
 var infraIcons = map[string]string{"container": "box", "service": "share-2", "domain": "globe", "job": "play",

@@ -82,12 +82,12 @@ through guarded clients calls `netguard.AllowLoopbackForTests()` from a `_test.g
 (see `internal/llm/outbound_test.go`), and a test of the refusals uses `netguard.Swap`.
 Production defaults are never changed for tests.
 
-Automatic HTTPS for routes (certificates from Let's Encrypt or another ACME CA for each
-route domain; see [architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)):
+Automatic HTTPS (certificates from Let's Encrypt or another ACME CA for each domain;
+see [architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)):
 
 ```yaml
-http_addr: ":80"               # ACME HTTP-01, redirects to HTTPS, routes with tls: off
-https_addr: ":443"             # routes over HTTPS (both are the default once acme.enabled is set)
+http_addr: ":80"               # ACME HTTP-01, redirects to HTTPS, domains with tls: off
+https_addr: ":443"             # domains over HTTPS (both are the default once acme.enabled is set)
 public_host: flow.example.com  # optional: capivaraflow's own pages on the public listeners
 acme:
   enabled: true           # accepts the CA's subscriber agreement
@@ -96,14 +96,14 @@ acme:
   directory: https://acme-staging-v02.api.letsencrypt.org/directory
 ```
 
-Point each route's domain (DNS A/AAAA) to the server and open ports 80 and 443. Ports
+Point each domain (DNS A/AAAA) to the server and open ports 80 and 443. Ports
 below 1024 need `CAP_NET_BIND_SERVICE` (the installer's `--public-ports`), or use high
 ports behind a port forward. `--http-addr` and `--https-addr` (or `CAPIVARAFLOW_HTTP_ADDR`,
 `CAPIVARAFLOW_HTTPS_ADDR`) set the listeners from the command line. With `public_host`
 behind HTTPS, requests for it get Secure cookies by themselves while `secure_cookies` is
 left unset; set `secure_cookies: true` for every address, or `false` if `public_host` is
-plain HTTP. The routes' certificate state is on the
-*Routes* tab and in `capi infra route show NAME` (`status.details.tls`).
+plain HTTP. How each certificate is shows on the domain's page and in
+`capi domain show NAME`.
 
 | Setting | Default |
 |---|---|
@@ -117,7 +117,7 @@ plain HTTP. The routes' certificate state is on the
 | Uploads into volumes | `containers.volume_upload_max_mb` (512): largest file one upload writes into a volume |
 | Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
-| Management port and routes | `routes.own_port` (`auto`): whether routes also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
+| Management port and domains | `routes.own_port` (`auto`): whether domains also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
 | Roles | `roles.assistant` (`together`) and `roles.worker` (`process`, with `roles.worker_memory_mb`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |
 | Stopping | `exec.drain_timeout` (10m): how long a stop waits for running executions and assistant answers |
 | Extra Code languages | `code_runtimes` list in the config file (see [architecture.md](architecture.md#execution-engine)) |
@@ -246,7 +246,7 @@ capi="../../../../../dist/capi"
 $capi apply -f orders.yaml && $capi table import orders orders.csv
 $capi workspace connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
-$capi apply -f fw.yaml        # after the stack's routes exist
+$capi apply -f fw.yaml        # after the stack's domains exist
 # 4. The pictures (1280 px wide, dark theme), written to docs/images.
 cd .. && SHOT_EMAIL=ana@harbor.example SHOT_PASSWORD=... node shots.mjs
 ```
@@ -380,7 +380,7 @@ checkout it uses the build next to it (`dist/capi`). It is POSIX `sh`, and runs 
   `NoNewPrivileges`, since the setuid helpers `newuidmap`/`newgidmap` give containers
   their users (as with rootless Podman).
 - `--public-ports` adds `AmbientCapabilities=CAP_NET_BIND_SERVICE` to the unit, so the
-  service (still the `capivaraflow` user) can listen on :80 and :443 for routes with
+  service (still the `capivaraflow` user) can listen on :80 and :443 for domains with
   automatic HTTPS (`http_addr`, `https_addr`). Without it the line stays commented; once
   granted it is kept on later runs. The capability is inherited by processes capivaraflow
   starts, so a container with `network: host` could also bind low ports.

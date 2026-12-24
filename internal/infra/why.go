@@ -40,18 +40,19 @@ type Why struct {
 type Stop struct {
 	// What: domain, https, firewall, port, copies, app or panel.
 	What string `json:"what"`
-	// State: ok, failed, off (turned off by somebody) or note (works, and
-	// there is something to know).
+	// State: ok, failed, starting, off (turned off by somebody) or note
+	// (works, and there is something to know).
 	State string `json:"state"`
 	Said
 }
 
 // States of a stop.
 const (
-	stopOK     = "ok"
-	stopFailed = "failed"
-	stopOff    = "off"
-	stopNote   = "note"
+	stopOK       = "ok"
+	stopFailed   = "failed"
+	stopStarting = "starting"
+	stopOff      = "off"
+	stopNote     = "note"
 )
 
 // Said is a sentence: in English, and as a code with its words, so that a
@@ -150,7 +151,7 @@ func said(code string, pairs ...string) *Said { s := say(code, pairs...); return
 
 func (w *Why) stop(what, state string, s Said) {
 	w.Path = append(w.Path, Stop{What: what, State: state, Said: s})
-	if state == stopFailed || state == stopOff {
+	if state != stopOK && state != stopNote {
 		w.Works = false
 	}
 }
@@ -369,7 +370,9 @@ func (m *Manager) copies(ctx context.Context, ws string, o resource.Object, w *W
 	}
 	w.Reason = reason(o, st, port, lines)
 	w.Cause, w.Solve = m.cause(ctx, ws, o, cs, st, port, listens, seen)
-	if w.Cause == nil {
+	if w.Cause == nil && w.Reason.Code == "reason.starting" {
+		w.Path[len(w.Path)-1].State = stopStarting // nothing went wrong so far
+	} else if w.Cause == nil {
 		w.Lines = lines
 	}
 }

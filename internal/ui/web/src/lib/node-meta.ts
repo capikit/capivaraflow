@@ -11,6 +11,7 @@ import {
 import type { Component } from 'svelte';
 import type { GraphNode, NodeType } from './types';
 import { tn } from './i18n/index.svelte.js';
+import { declared } from './infra/declared';
 
 const icons: Record<string, Component<any>> = {
 	'arrow-up-down': ArrowUpDown, 'circle-dashed': CircleDashed, clock: Clock, code: Code, filter: Filter,
@@ -161,6 +162,11 @@ export function summary(t: NodeType | undefined, n: GraphNode, tr: (k: string, v
 			const op = t?.params.find((x) => x.name === 'operation')?.options?.find((o) => o.value === (p.operation ?? 'removePrefix'));
 			return [op ? tn(op.label) : '', p.find ? `"${short(p.find, 30)}" → ${p.field ?? 'text'}` : `→ ${p.field ?? 'text'}`].filter(Boolean);
 		}
+	}
+	// An infrastructure step: the resource it declares.
+	if (n.type.startsWith('infra.') && n.type !== 'infra.action') {
+		const lines = declared(p.resource);
+		if (lines.length) return lines.map((l) => short(l, 60));
 	}
 	// A module trigger: where the service calls it.
 	if (t?.webhook === 'module') return [tr('hook.summary')];

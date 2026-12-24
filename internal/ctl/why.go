@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -43,8 +44,8 @@ func (w whyAnswer) text() string {
 	state := "works"
 	if !w.Works {
 		state = "NOT WORKING"
-		if last := len(w.Path) - 1; last >= 0 && w.Path[last].State == "off" {
-			state = "OFF"
+		if last := len(w.Path) - 1; last >= 0 {
+			state = cmp.Or(map[string]string{"off": "OFF", "starting": "starting"}[w.Path[last].State], state)
 		}
 	}
 	fmt.Fprintf(&b, "%s    %s    %s\n\n", w.Name, state, w.Summary)
@@ -54,7 +55,7 @@ func (w whyAnswer) text() string {
 	}
 	width = min(width, 60)
 	for _, s := range w.Path {
-		mark := map[string]string{"ok": "ok", "failed": "FAILED", "off": "OFF"}[s.State]
+		mark := map[string]string{"ok": "ok", "failed": "FAILED", "off": "OFF", "starting": "starting"}[s.State]
 		line := fmt.Sprintf("  %-9s  %-*s  %s", stopNames[s.What], width, s.Text, mark)
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}

@@ -8,7 +8,7 @@ Written for engineers and AI agents who are new to the project. Start with
 | [vision.md](vision.md) | you need the product direction: the three pillars, how each was planned and where it stands |
 | [roadmap.md](roadmap.md) | you pick the next piece of work: the direction, what is left and what is done |
 | [architecture.md](architecture.md) | you need the big picture: packages, data model, execution flow |
-| [infrastructure.md](infrastructure.md) | you work on pods, deployments, routes, jobs, volumes, secrets, firewalls or any other infrastructure kind, or on the intent steps |
+| [infrastructure.md](infrastructure.md) | you work on containers, domains, jobs, volumes, secrets, firewalls or any other infrastructure kind |
 | [development.md](development.md) | you set up, run, test, migrate or release |
 | [cli.md](cli.md) | you use or change `capi`, or write workflow, app and table YAML files |
 | [conventions.md](conventions.md) | you write code, UI text or commits |

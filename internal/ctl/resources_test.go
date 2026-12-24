@@ -509,6 +509,9 @@ func TestWhyIsShownPlainly(t *testing.T) {
 	if got != want {
 		t.Errorf("said:\n%s\nwant:\n%s", got, want)
 	}
+	if got := answer(`{"name":"site","works":false,"summary":"0/1 ready","path":[{"what":"copies","state":"starting","text":"site: 0 of 1"}]}`); !strings.HasPrefix(got, "site    starting    0/1 ready\n") {
+		t.Errorf("starting: %q", got)
+	}
 	if got := answer(`{"name":"site","works":true,"summary":"1/1","path":[]}`); got != "site    works    1/1\n\n" {
 		t.Errorf("works: %q", got)
 	}

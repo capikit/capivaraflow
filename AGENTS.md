@@ -16,7 +16,7 @@ automations on a visual canvas. It aims to centralise three kinds of work in one
 
 1. **Process workflows**: business rules and integrations (send a message when X happens).
 2. **Application development**: the AI assembles real interfaces from prebuilt blocks.
-3. **Infrastructure**: containers, servers, networks, deployments.
+3. **Infrastructure**: containers, domains, servers, networks.
 
 Pillar 1 is implemented. Integrations beyond the built-in core come as node modules
 (a `module.yaml` per product: the official ones in `modules/` are downloaded when an administrator installs them and checked against a signed list (catalog.go, choice.go); changing one means a new `version` and `make modules`, community ones are
@@ -24,17 +24,20 @@ installed at run time once an administrator allows them; a product's own API is 
 system is built in; see [docs/modules.md](docs/modules.md)), so the
 binary does not grow with every product. Pillar 2 has started with low-code Apps: pages of blocks
 (numbers, charts, tables, forms, buttons) bound to the workspace's tables and workflows,
-served at `/apps/<id>` to members or to anyone (a route gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page, a small
-Kubernetes-like model where everything is a flat YAML resource of a kind: pods,
-deployments (copies kept running with health checks and rolling updates, each with a
-service of the same name), routes (the only way in from outside: a domain or path to a
-service or an app), jobs (run to completion, on a schedule or from a workflow), volumes,
-secrets, configs, networks, firewalls (who may reach the routes, with addresses lists that keep themselves current), images and builds, all with the same verbs
-(`capi infra <kind> list|show|create|edit|delete`, `capi apply`/`diff`; see
-[docs/infrastructure.md](docs/infrastructure.md)), on a built-in container engine (no Docker or root needed: private networks with
+served at `/apps/<id>` to members or to anyone (a domain gives one an address of one's choice). Projects group a workspace's workflows, tables, apps and infrastructure (names stay unique per workspace, so moving between projects changes nothing that refers to them); the panel shows one project or all of them. Pillar 3 (infrastructure) is its own layer on the Infrastructure page, as simple as docker and
+looked after as Kubernetes. Everything is a flat YAML resource of a kind. The everyday ones:
+containers (a program kept running in one or more copies, with health checks and rolling
+updates; it knows nothing of the internet), domains (where an address leads and who may come
+in), jobs (run to completion, on a schedule or from a workflow), volumes and secrets. For finer
+control: services, configs, networks, firewalls and addresses lists that keep themselves
+current, images and builds. All have the same verbs (`capi container|domain|job|volume|secret`,
+`capi infra <kind>` for the others; `capi apply`/`diff`; see
+[docs/infrastructure.md](docs/infrastructure.md)). Templates (`templates/`, outside the binary)
+fill in what a database or a site needs, and `capi container show` follows the path to a container and
+names what is wrong and what solves it. It runs on a built-in container engine (no Docker or root needed: private networks with
 names and internet run on an embedded network stack, and images are built from a
 Dockerfile or a YAML recipe), plus idempotent Container and Docker nodes, a Code block that
-runs many languages in containers, plus SSH nodes (Jenkins and AWX are modules). Above the kinds, intent steps (`run.api`, `run.site`, `run.database`, `run.task`) say what is wanted in a few settings and declare the resources that do it. Nothing is switched on by
+runs many languages in containers, plus SSH nodes (Jenkins and AWX are modules). There is no kind pod, deployment or route: do not bring them back. Nothing is switched on by
 server flags: code always runs in containers, commands on a host go through SSH, and Docker
 is an integration reached through a Docker host connection. The vision and how each pillar will be built are in
 [docs/vision.md](docs/vision.md), and the plan is in [docs/roadmap.md](docs/roadmap.md).
@@ -144,18 +147,18 @@ is an integration reached through a Docker host connection. The vision and how e
 - Binary details:
   - Go with `CGO_ENABLED=0`, frontend embedded;
   - one binary, several roles (`server`, `worker`, `assistant`): they run together in
-    one process by default and may run apart as deployments of the `system` workspace;
+    one process by default and may run apart as containers of the `system` workspace;
     a role reaches another through an interface, never through shared memory. Today
     the assistant's model loop may run as a process of its own (`roles.assistant:
     process`; `internal/agent/turn.go` is the interface, `remote.go` the link) and
     so may the workers' steps that only compute (`roles.worker: process`;
     `internal/engine/remote.go`); the run itself and every other step stay in the
-    server, and running a role as a deployment is not built yet; see the direction in
+    server, and running a role as a container is not built yet; see the direction in
     [docs/roadmap.md](docs/roadmap.md#direction-2026-12-21);
   - the core keeps the embedded SQLite database: capivaraflow never runs a database,
     cache or key-value store for itself;
-  - the panel and its API answer on capivaraflow's own port, apart from routes, so a
-    broken route never locks the administrator out;
+  - the panel and its API answer on capivaraflow's own port, apart from domains, so a
+    wrong domain never locks the administrator out;
   - the CLI uses **cobra + viper**.
 - The schema is **bun migrations in Go**, in `internal/store/migrations`, one per file
   `<YYYYMMDDHHMMSS>_<what>.go`, working on SQLite, Postgres and MySQL. The first files
@@ -168,11 +171,9 @@ is an integration reached through a Docker host connection. The vision and how e
 - **Stored data is kept.** A change to the schema, to the stored format of workflows,
   steps, apps or executions, to configuration keys or to data files must keep working
   with what servers already hold (a migration, or reading the old form). Prefer
-  additions; ask the owner before a change that cannot keep old data. Recorded
-  exception: the infrastructure redesign (pods, deployments, services, routes, jobs,
-  volumes, secrets, configs, networks, images) does not keep the old infrastructure
-  data: existing infrastructure resources may be wiped on that update. Workflows,
-  tables, apps and executions are kept.
+  additions; ask the owner before a change that cannot keep old data. When a stored
+  form changes, the migration converts it (`20261224000001_containers_and_domains.go` turned
+  pods, deployments and routes into containers and domains).
 - Every user-visible string goes through i18n with **en, pt-BR and es** entries
   (`internal/ui/web/src/lib/i18n/dict.ts`).
 - **Documentation moves with the code.** A change that alters what people see or do (a
@@ -243,17 +244,17 @@ internal/mailbox        reads a mailbox over IMAP (go-imap, go-message): newest,
 internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
 internal/runc           the official runc binary inside capivaraflow's: version, sums, unpacking into the data folder; upstream/: a go.mod of its own that only names the version, for Dependabot
-internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks, isolation by runc; no Docker) and Docker; runc_linux.go: how a pod's init calls runc; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks, isolation by runc; no Docker) and Docker; runc_linux.go: how a copy's init calls runc; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the copy's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
 internal/oci            image pulls (through go-containerregistry) and layered image store (import, unpack, commit); access.go: which workspaces may use each stored image
 internal/build          image build plans from a Dockerfile or capivaraflow's YAML recipe (run by container.Native.Build)
-internal/orchestrator   keeps pods and deployments (stored as services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision; sleep.go: deployments that sleep when nobody reaches them and wake on the next connection
-internal/routing        routes: proxies a host (exact, wildcard or .localhost) and path to a service, shares traffic among services (split) or sends it to an app; accesslog.go: every request of a route, written in batches; tcp.go: tcp routes (a server port within routes.tcp_ports passed to a service, each connection logged); public :80/:443 listeners with automatic HTTPS (ACME)
-internal/firewall       who may reach a workspace's routes: firewalls (through, allow, deny, observe) compiled into a table the routes ask, and addresses lists typed in, resolved from host names or fetched from a published list, refreshed and kept on disk
+internal/orchestrator   keeps containers (stored as services; a copy is a replica) in their desired state (copies, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision; sleep.go: containers that sleep when nobody reaches them and wake on the next connection
+internal/routing        where a request goes: a host (exact, wildcard or .localhost) and path to a service, shared among services or sent to an app; accesslog.go: every request of a domain, written in batches; tcp.go: published ports (a server port within routes.tcp_ports passed to a container, each connection logged); public :80/:443 listeners with automatic HTTPS (ACME)
+internal/firewall       who may come in: a domain's allow and deny, and firewalls (through, allow, deny, observe), compiled into a table the router asks, and addresses lists typed in, resolved from host names or fetched from a published list, refreshed and kept on disk
 internal/dnscert        HTTPS on a private network: a name at a DNS service (DuckDNS, deSEC) pointed at the server and a wildcard certificate proved through DNS (ACME DNS-01); internal/app/dnscert.go wires it (one port for HTTP and HTTPS)
 internal/jobs           jobs: containers run to completion, on demand, on a cron schedule or from a workflow; retry.go: retries with back-off; concurrency.go: overlapping scheduled runs (skip, queue, replace)
-internal/runconfig      configuration and secrets of pods, deployments and jobs: env and files from secret and config resources, resolved at container start; registry.go: the registry connection (login) each image pull uses
-internal/events         event history of infrastructure resources (deployments, pods, jobs, routes…) (Kubernetes-style: type, reason, merged count), coalesced and written in batches
-internal/infra          the one place that changes infrastructure (API, CLI, YAML files, MCP, the assistant): Manager with List/Get/Create/Edit/Delete/Apply/Diff/Act/Export over the catalog; kind_*.go: one implementation per kind (workloads, services including those that reach pods by labels, routes and jobs, domains and which workspace owns each, the generic store of volumes/secrets/configs/networks, firewalls and addresses lists (kind_firewall.go), images and builds); resource/: the catalog of kinds (kinds.go), objects, merge, diff and the reference; projects.go: which project a resource is in; managed.go: infrastructure a workflow owns (its infra.<kind> steps applied on publish, attach/detach, what a deleted workflow lets go); plan.go: what a dry run would make or delete, so a file or a workflow can refer to its own resources; resource/intent.go: the intents and the resources each becomes
+internal/runconfig      configuration and secrets of containers and jobs: env and files from secret and config resources, resolved at container start; registry.go: the registry connection (login) each image pull uses
+internal/events         event history of infrastructure resources (containers, jobs, domains…) (Kubernetes-style: type, reason, merged count), coalesced and written in batches
+internal/infra          the one place that changes infrastructure (API, CLI, YAML files, MCP, the assistant): Manager with List/Get/Create/Edit/Delete/Apply/Diff/Act/Export over the catalog; objects.go: the front desk, which sends each kind to the part that has it; resource/: the catalog of kinds (kinds.go), objects, merge, diff and the reference; template.go: what a template file is; templates.go: filling in a new container from one; why.go: the path to a container or from a domain, the cause and what solves it; projects.go: which project a resource is in; managed.go: infrastructure a workflow owns (its infra.<kind> steps applied on publish, attach/detach, what a step taken out or a deleted workflow lets go)
 internal/infra/{supply,workload,gateway,access}   the four parts behind Manager (docs/architecture.md, "The four parts"); infra/desk is what they share
 internal/parts          the test that keeps the parts apart: a part that reaches another it may not use fails it
 internal/docker         Docker Engine API client (containers, images, networks, volumes, exec)

@@ -2166,6 +2166,7 @@ export const dict: Record<string, [string, string, string]> = {
 	"infra.stop.panel": ["Panel", "Painel", "Panel"],
 	"infra.stop.state.ok": ["OK", "OK", "OK"],
 	"infra.stop.state.failed": ["Failed", "Falhou", "Falló"],
+	"infra.stop.state.starting": ["Starting", "Iniciando", "Iniciando"],
 	"infra.stop.state.off": ["Off", "Desligado", "Apagado"],
 	"infra.trouble": ["It does not work", "Não funciona", "No funciona"],
 	"infra.lines": ["The last lines it wrote", "As últimas linhas que ele escreveu", "Las últimas líneas que escribió"],

@@ -29,7 +29,7 @@
 		app: AppWindow,
 		panel: LayoutDashboard
 	};
-	const tones = { ok: 'ok', failed: 'bad', off: 'off' } as const;
+	const tones = { ok: 'ok', failed: 'bad', starting: 'busy', off: 'off' } as const;
 
 	/** A sentence of the server in the reader's language; one this page does
 	 * not know (a newer server) is shown as it came. */
@@ -81,7 +81,7 @@
 							{say(s)}
 						</span>
 						{#if s.state !== 'note'}
-							<span class="pt-0.5"><StateDot tone={tones[s.state]} label={t(`infra.stop.state.${s.state}`)} /></span>
+							<span class="flex h-5 items-center"><StateDot tone={tones[s.state]} label={t(`infra.stop.state.${s.state}`)} /></span>
 						{/if}
 					</li>
 				{/each}

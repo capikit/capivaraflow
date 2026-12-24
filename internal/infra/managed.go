@@ -17,9 +17,8 @@ import (
 // Managed resources: a workflow declares infrastructure with one step per
 // resource ("infra.container", "infra.domain"...). Publishing the workflow
 // makes the workspace match: what its steps declare is created or updated,
-// and what it declared before and no longer does is deleted, except volumes
-// and secrets, which hold data and are only let go (they then have no
-// owner). A managed resource changes only through its workflow; attach
+// and what it declared before and no longer does is let go: it keeps
+// running with no owner until a person deletes it. A managed resource changes only through its workflow; attach
 // hands an existing resource to a workflow (adding its step to the draft)
 // and detach takes it back (removing the step).
 

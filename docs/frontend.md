@@ -44,8 +44,8 @@ src/
     (app)/workflow/[id]/   the editor (header breadcrumb: project / folders / workflow)
     (app)/data/            Data: tables grouped by project, then folder ("No project" last), of the project chosen in the sidebar, rows of the chosen table (?table=)
     (app)/infra/           Infrastructure overview: a card per kind (counts and states), what failed first (an old ?tab= goes to /infra/<kind>)
-    (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus Containers
-    (app)/infra/[kind]/[name]/  one resource: state and reason, the way in (route → service → deployment or pod → pods), its fields by section, events, versions (with going back) and its YAML; the same actions as its row
+    (app)/infra/[kind]/    Infrastructure: one list per kind from GET /infra/kinds, plus what runs now
+    (app)/infra/[kind]/[name]/  one resource: its state, the path to it with the cause and a button for what solves it (a container or a domain), its copies, its fields by section, a domain's requests, events, versions (with going back) and its YAML; the same actions as its row
     (app)/apps/            Apps: the list; apps/[slug]/edit is the app editor
     (app)/rooms/           Rooms: the list; rooms/[id] is one room
     (app)/executions/ (shown as "History"), credentials/ (shown as "Connections"),
@@ -509,8 +509,8 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 - `routes/invite/[token]` is the page an invited person opens; `lib/invites/InvitesPanel.svelte`
   (Settings, administrators) makes and cancels invites;
 - the system workspace shows as "System" in the workspace switcher (administrators) and
-  its Infrastructure page explains what it is; only there the route form offers
-  "capivaraflow's panel" as a target;
+  its Infrastructure page explains what it is; only there a domain may lead
+  to capivaraflow's panel;
 - rail links are sized to the rail (`grid-cols-[minmax(0,1fr)]`): a tooltip is placed against its trigger's box, so a trigger wider than what is visible throws the tooltip far away;
 - one action, one button: a list's "New …" button is hidden while its empty state
   already offers the same action;
@@ -550,7 +550,8 @@ Older links with a `#` (`#updates`, `#profile`…) open the tab that holds the s
 in the address; `/infra` shows it as the overview (`InfraOverview`: every kind's list
 fetched, refreshed every 12 seconds, summed up per kind), an old `?tab=` link goes to
 `/infra/<kind>`, and an unknown kind goes to `/infra`. The page loads the catalog (`GET /infra/kinds`) and shows
-one list per kind plus *Containers*; nothing in it is written per kind (see
+one list per kind plus what runs now; the catalog says what each shows, and only containers
+and domains have pieces of their own (below; see
 [infrastructure.md](infrastructure.md)). `InfraNav` is its menu: the kinds grouped by
 what they are for, each with an icon (`lib/infra/sections.ts`; a kind it does not know
 goes under *Other*), a column of links from `md` up and a grouped `Select` below it. `lib/infra/kinds.ts` holds the types of kinds,
@@ -558,11 +559,18 @@ actions and objects and the small conversions the panels need (tested with `bun 
 `KindPanel` lists a kind's resources with state, summary and project; each row has a
 menu with *Edit*, the kind's actions, *Copy name* and *Delete*, and actions of the whole
 kind (image prune) are buttons above the list. `ResourceDialog` creates and edits: a
-centered dialog with a YAML editor, where *Review changes* sends a dry run and shows a
-table of field, now and after before *Save* (or *Create*). `ActionDialog` asks for an
+centered dialog where *Review changes* sends a dry run and shows a table of field, now and
+after before *Save* (or *Create*). What it edits is `ResourceForm` (the fields in tabs by
+section, or YAML), which `StepResourceDialog` puts in the step of a workflow too; in it,
+`TemplatePicker` (`templates.ts`) offers an image or a template for a new container, and
+`TargetField` (`target.ts`) picks where a domain goes. `WhyPanel` (`why.ts`) draws the answer
+of the action `why`: the path stop by stop, then the reason, the cause and a button for what
+solves it (do an action, change a field, open the form, or go to the other resource). The
+server's sentences come as a code with its words (`why.<code>` in `dict.ts`; a Go test keeps
+both the same), and a state's reason as `infra.reason.<Reason>` (`said.ts`). `ActionDialog` asks for an
 action's arguments and shows its answer; `LogsDialog` follows a stream action (logs);
 `VolumeFilesDialog` browses a volume's folders, downloads files and, for editors, uploads
-(button or drop) and deletes them. `TerminalDialog` is a terminal in a pod
+(button or drop) and deletes them. `TerminalDialog` is a terminal in a copy of a container
 (`GET /infra/{kind}/{name}/shell`) or a container (`GET /containers/{id}/shell`): an
 xterm.js screen joined by a WebSocket that lives only while the window is open, for people
 who may edit. `ContainersPanel` lists every container, workflow steps' included. Shared

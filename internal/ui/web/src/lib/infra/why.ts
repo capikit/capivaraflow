@@ -13,7 +13,7 @@ export interface Said {
 
 export interface Stop extends Said {
 	what: 'domain' | 'https' | 'firewall' | 'port' | 'copies' | 'app' | 'panel';
-	state: 'ok' | 'failed' | 'off' | 'note';
+	state: 'ok' | 'failed' | 'starting' | 'off' | 'note';
 }
 
 export interface Solve extends Said {

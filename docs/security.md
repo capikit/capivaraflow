@@ -96,10 +96,10 @@ capivaraflow never ships a shared client.
   and their bodies are never logged. Connecting and disconnecting are audited
   (`credential.oauth.connect`, `credential.oauth.disconnect`).
 
-### Secrets in pods, deployments and jobs
+### Secrets in containers and jobs
 
 Secrets are their own infrastructure resource (`kind: secret`, see
-[infrastructure.md](infrastructure.md)); pods, deployments and jobs take a variable or a
+[infrastructure.md](infrastructure.md)); containers and jobs take a variable or a
 file from one of its keys (`internal/runconfig`, see [architecture.md](architecture.md#configuration-and-secrets-internalrunconfig)):
 - a secret's `data` is sealed by the vault and write-only: the API, `show`, `export`, MCP
   and the assistant list its keys, never its values, and diffs show a changed value as
@@ -251,22 +251,22 @@ capivaraflow's own port (`address:port`, 127.0.0.1:7731 by default) is the manag
 plane: the panel and its API. It listens only inside the machine unless `address` is
 changed, and is reached through an SSH tunnel or, when the panel has a domain
 (`public_host`), through the public ports. On this port the panel answers at the
-machine's own addresses without asking the routes, so no route can take it away; with
-public ports set (`http_addr`, `https_addr`) routes do not answer on it at all
+machine's own addresses without asking the domains, so no domain can take it away; with
+public ports set (`http_addr`, `https_addr`) domains do not answer on it at all
 (`routes.own_port: auto`). Keep it closed to the internet: who may reach it is a
-firewall rule, not a route.
+rule of the system's firewall, not a domain.
 
-### Firewalls of the routes
+### Who may come in
 
-A workspace's firewalls (`internal/firewall`, [infrastructure.md](infrastructure.md#who-may-come-in-firewalls-and-addresses-lists))
-are checked where a route is served, before the application or app is reached, on HTTP
-and tcp routes alike.
+A domain's `allow` and `deny` and a workspace's firewalls (`internal/firewall`, [infrastructure.md](infrastructure.md#who-may-come-in-allow-deny-and-firewalls))
+are checked where a request is served, before the application or app is reached, on domains
+and published ports alike.
 
 - The visitor's address is the one `realIP` settled on: `X-Forwarded-For` is believed
   only from `trusted_proxies`. The connection's own address is kept beside it for
   `through`, so "only by way of the proxy" cannot be met by sending a header.
-- Rules and lists are per workspace; a firewall never sees another workspace's routes.
-- Firewalls that cannot be read when the server starts shut every route until they
+- Rules and lists are per workspace; a firewall never sees another workspace's domains.
+- Firewalls that cannot be read when the server starts shut every domain and port until they
   are (fail closed); saves are loaded one at a time, so the newest rules are the ones
   in force.
 - An address that cannot be read is outside every list. A list that does not exist
@@ -392,15 +392,15 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   capivaraflow's own listener, `X-Forwarded-Proto: https` from a trusted proxy (the same
   trust as `X-Forwarded-For`; anyone else's header is ignored), or with `secure_cookies`
   on. Never on plain HTTP, so an install reached only over HTTP is not locked out.
-- **Routes and the panel**: every route has a domain, so no application shares the
-  panel's origin (routes on a path of capivaraflow's own address were removed). An application behind a route never receives or sets the
-  `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
+- **Domains and the panel**: no application shares the panel's origin (nothing runs on a
+  path of capivaraflow's own address). An application behind a domain never receives or sets the
+  `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a domain's address
   may ask a member to sign in there: the session cookie it gets is of that address alone, where
   only the app's own data, signing in and signing out exist, and it is dropped again if the
   address is later pointed at an application. Its page carries the same security headers as
   the panel's, and a path with `..` in it is a 404 there. The page names the app and its
   description, for search engines and link previews, only when anyone may open it.
-  A workspace cannot route an address of capivaraflow itself (an IP,
+  A workspace cannot use an address of capivaraflow itself (an IP,
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 
@@ -437,9 +437,9 @@ outbound:
   allow: [127.0.0.1/32, 192.168.1.20, jenkins.lan]
 ```
 
-Containers on private networks (deployments, pods, jobs, builds and code steps) follow the
+Containers on private networks (containers, jobs, builds and code steps) follow the
 same table. For them, the served ports also answer at a private address of the server, so
-an application can call a route by its public name inside a home or office network.
+an application can call a domain by its public name inside a home or office network.
 Containers of an external Docker engine use Docker's own network.
 
 What goes through the guard: the HTTP Request step (any host that is not the name of a
@@ -457,7 +457,7 @@ capivaraflow's behalf, past the check. A refusal names the key that opens it, e.
 
 Not guarded, on purpose: what the server's own configuration names (`db.dsn`,
 `docker_host`, `acme.directory`, `update.*`, the DNS services of the DNS certificate),
-health checks and routes to the workspace's own services (the private network), and
+health checks and requests to the workspace's own services (the private network), and
 a Docker host connection to a `unix://` socket, whose access is granted by the operating
 system's file permissions. The Codex CLI, Claude Code CLI, Antigravity CLI and OpenCode providers run as separate programs
 and make their own connections.
@@ -483,17 +483,17 @@ Servers that worked before may need one of these settings:
 - Servers that reach the internet only through an HTTP proxy: guarded clients no longer
   use it.
 
-## Automatic HTTPS for routes (ACME)
+## Automatic HTTPS (ACME)
 
-`acme.enabled` makes capivaraflow request certificates for route domains
+`acme.enabled` makes capivaraflow request certificates for domains
 ([architecture.md](architecture.md#public-listeners-and-automatic-https-routingpublicgo-routingacmego)).
 The choices that matter for safety:
 
-- **Only configured names.** The host policy allows exactly the hosts of routes with
+- **Only configured names.** The host policy allows exactly the domains with
   `tls: auto` and `public_host`. A TLS handshake or an HTTP-01 request for any other
   name is refused before the CA is contacted, so nobody can make the server request
-  certificates (and burn its rate limits) by sending arbitrary SNI. A route's host is
-  set by workspace editors; host + path is unique on the server.
+  certificates (and burn its rate limits) by sending arbitrary SNI. A domain is
+  set by workspace editors and is unique on the server.
 - **Keys at rest.** The CA account key and certificate private keys live in
   `data_dir/acme` (0700/0600), each file sealed by the vault with its own data key
   (scope `system:acme`), so backups of the data directory leak no private key without
@@ -502,10 +502,10 @@ The choices that matter for safety:
   `acme.email` is an optional contact. Try a new setup on the staging CA
   (`acme.directory`) first: failed validations are retried with a growing delay (5 min
   up to 12 h) to stay within the production limits.
-- **Public listeners serve only routes.** On `https_addr`/`http_addr` capivaraflow's own
+- **Public listeners serve only domains.** On `https_addr`/`http_addr` capivaraflow's own
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
-- **Redirects** from HTTP to HTTPS use 308. Applications behind routes get no HSTS header
+- **Redirects** from HTTP to HTTPS use 308. Applications behind domains get no HSTS header
   from capivaraflow (they can send their own); capivaraflow's own pages and apps do, as below.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
@@ -532,7 +532,7 @@ certificate. Settings → Server → *Domain and HTTPS* (`capi admin https`,
   address, follows that address when it changes, and proves the name to the CA with a
   TXT record (ACME DNS-01). Only outgoing HTTPS and DNS are needed: nothing has to be
   reachable from the internet.
-- One certificate covers the name and `*.name`, so routes and apps can use names like
+- One certificate covers the name and `*.name`, so domains and apps can use names like
   `shop.my-home.duckdns.org` without another request. It is renewed when a third of its
   life is left; failures back off from 5 minutes to 12 hours.
 - capivaraflow's own port answers both HTTP and HTTPS (the first byte of a connection tells
@@ -570,7 +570,7 @@ Workspace roles and their actions (`domain/user.go`):
 
 Every route under `/api/v1/workspaces/{ws}` is wrapped in `s.need(action, …)`.
 
-Workspace quotas (CPUs, memory and replicas for its pods, deployments and jobs) are set
+Workspace quotas (CPUs, memory and copies for its containers and jobs) are set
 only by instance administrators, so a workspace's owner cannot raise its own cap. An
 administrator sets the quota of any workspace, member or not, from the panel or with a
 `capi` key that is not read-only (never through MCP).
@@ -583,10 +583,9 @@ together, one adds the other as a member. What they share is the machine and the
 server's addresses, so addresses are handed out without leaking who has what:
 
 - an app has no public name: it opens at `/apps/<id>`, and its short name (slug) is
-  unique only inside its workspace. A route gives it an address of the owner's choice;
-- a route's address belongs to one workspace (`infra.Manager.routeFree`): another
-  workspace cannot take a domain already routed, nor, on capivaraflow's own address, a path
-  that contains or sits inside one already taken. The refusal does not say whose it is;
+  unique only inside its workspace. A domain gives it an address of the owner's choice;
+- a domain belongs to one workspace: another workspace cannot take one already used, nor
+  a name under it. The refusal does not say whose it is;
 - every route that names a thing by id or name (`/workflows/{id}/versions`,
   `/infra/{kind}/{name}`, …) loads that thing scoped to the workspace of the URL first, and answers 404 when it
   belongs to another one: being a member of `{ws}` says nothing about `{id}`. A test
@@ -600,39 +599,38 @@ server's addresses, so addresses are handed out without leaking who has what:
 **The system workspace** (`domain.SystemWorkspaceID`, "system") is capivaraflow's own, as
 `kube-system` is a cluster's: it has no members, every instance administrator is its
 owner (`Store.MemberRole`), and nobody else sees it. It holds what serves the whole
-server. The panel's domain is its `panel` route (`to: { panel: true }`, only valid
-there): `public_host` in the configuration only seeds that route the first time, and
-from then on the route wins. The panel's own port keeps answering whatever the routes
-say, so a wrong route never locks the administrator out. `GET /api/v1/routes` lists
-the routes of every workspace, for administrators.
+server. The panel's domain is one of its domains (`to: panel`, only valid
+there): `public_host` in the configuration only seeds it the first time, and
+from then on the domain wins. The panel's own port keeps answering whatever the domains
+say, so a wrong one never locks the administrator out. `GET /api/v1/routes` lists
+where the domains of every workspace lead, for administrators.
 
-**Domains belong to one workspace.** A route's first save claims its registrable
-domain for its workspace (`internal/infra/gateway/domains.go`), and from then on another
-workspace's route under that domain, or a claim that overlaps it, is refused, so one
+**Domains belong to one workspace.** The first workspace that uses a domain owns its
+registrable name and every name under it (`internal/infra/gateway/domains.go`), and from then
+on another workspace's domain under it, or one that overlaps it, is refused, so one
 family member cannot take over another's addresses (or catch their traffic with a
 wildcard). Under the panel's own domain and under `localhost` only exact names are
-claimed. Nobody but the system workspace can claim the panel's address, the panel's
+taken. Nobody but the system workspace can take the panel's address, the panel's
 domain, a public suffix (`golang.org/x/net/publicsuffix`) or an address of the server.
-Claims are checked under one lock, so two workspaces saving at once cannot both win.
+They are checked under one lock, so two workspaces saving at once cannot both win.
 
-**The access log** of routes stores visitors' addresses and browsers (personal data) for
-`routes.access_log_days` (14 by default), readable only by the route's workspace,
-deleted with the route. The address comes from `X-Forwarded-For` only when the
+**The access log** of domains stores visitors' addresses and browsers (personal data) for
+`routes.access_log_days` (14 by default), readable only by the domain's workspace,
+deleted with the domain. The address comes from `X-Forwarded-For` only when the
 connection comes from one of `trusted_proxies`; fields are cut to fixed sizes, the query
 string is never stored (it may hold tokens), and a full queue drops entries instead of
 holding requests.
 
-**TCP routes** open ports of the server, so they are kept to a range the administrator
-chooses (`routes.tcp_ports`, `30000-30999` by default; empty turns them off) and a port
-belongs to one route of the whole server. A tcp route reaches only a service of its own
-workspace, through the same path as every other call (`DialService`), and each
+**Published ports** (`publish`) open ports of the server, so they are kept to a range the
+administrator chooses (`routes.tcp_ports`, `30000-30999` by default; empty turns them off)
+and a port belongs to one container of the whole server. It reaches only that container, through the same path as every other call (`DialService`), and each
 connection is in the access log with the visitor's address.
 
-**Helper containers** run inside their pod's namespaces and cgroup, with the same
+**Helper containers** run inside the namespaces and cgroup of their copy, with the same
 hardening as the main container (capabilities, system call filter, no new privileges)
 applied before their program starts; they mount only the volumes of their own
 workspace (a server folder only in the system workspace), and their images are pulled
-and checked like the pod's. **Pause, signal and live limits** act only on pods of the
+and checked like the main one's. **Pause, signal and live limits** act only on containers of the
 caller's workspace and are audited like every action.
 
 **Infrastructure a workflow owns** is changed only through that workflow: publishing
@@ -640,7 +638,8 @@ needs `edit` on the workspace (the same role that edits the resources by hand), 
 every declaration in a dry run before the first change, and audits each change with
 `via: workflow`. A workflow cannot take what is not its own: a resource made by hand
 must be attached first (an audited, explicit action), another workflow's is refused, and
-images, builds, domains, firewalls and addresses lists are never declared. Deleting a workflow deletes its
+images, builds, firewalls and addresses lists are never declared. A domain a step declares
+follows the same ownership rules as one made by hand. Deleting a workflow deletes its
 resources only when asked, all or nothing, and never deletes volumes or secrets. A
 secret step holds only the secret's name and keys: its values are set apart (they are
 never in a workflow's graph, its versions or its export).
@@ -706,7 +705,7 @@ it), how (`via`: ui, api-key, assistant), from where (IP), what (`action`), on w
 - infrastructure: every create, change and delete of a resource and every action that
   changes something (`infra.<kind>.<action>`, by people, keys and the assistant), exec,
   port-forward and file writes in volumes;
-- terminals opened in pods and containers (`infra.<kind>.shell`, `infra.container.shell`: who, which one, the
+- terminals opened in containers (`infra.<kind>.shell`, `infra.container.shell`: who, which one, the
   command and user asked for; what is typed is not recorded). A terminal needs the edit
   role, is refused to read-only keys and to pages of another origin, and closes after
   30 minutes with nothing typed;
@@ -764,7 +763,7 @@ the step's *Logs* tab.
   - kernel files are hidden (`/proc/kcore`, `/proc/keys`, timers, `/sys/firmware`…)
     or read-only (`/proc/sys`, `/proc/sysrq-trigger`…), and a host `/sys` shown to
     host-network containers is read-only.
-  - the first process a container sees (init, which holds the pod together) has the
+  - the first process a container sees (init, which holds the copy together) has the
     server's view of files, so it is closed to the container: its files, memory and
     environment cannot be opened from inside.
   Treat container code as code run by the capivaraflow user with a reduced kernel surface,
@@ -778,7 +777,7 @@ the step's *Logs* tab.
 - Volumes are per workspace: the engine's name for one carries the workspace's key
   (`domain.VolumeDisk`), so two workspaces' volumes of the same name never meet, also
   for containers a workflow step starts.
-- Files of a volume reached through the API (`/volumes/{vol}/files`, `capi infra volume cp`,
+- Files of a volume reached through the API (`/volumes/{vol}/files`, `capi volume cp`,
   the volume actions): viewers list and download, editors upload and delete, and only in
   volumes of their workspace (a volume the workspace has not got is not found). Every path
   goes through an `os.Root` opened on the volume: absolute paths and `..` are refused,

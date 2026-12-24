@@ -149,6 +149,16 @@ func TestWhyOfOtherTargets(t *testing.T) {
 	}
 }
 
+// One that only began to start is not said to have failed.
+func TestWhyOfOneThatIsStarting(t *testing.T) {
+	m, make := whyManager(t)
+	make(objOf("container", "site", map[string]any{"image": "nginx:1", "port": 80}))
+	w, err := m.Why(context.Background(), "ws", "container", "site")
+	if err != nil || w.Works || walk(w) != "domain=note copies=starting" || w.Reason == nil || w.Reason.Code != "reason.starting" {
+		t.Errorf("%s: %+v %v", walk(w), w.Reason, err)
+	}
+}
+
 // A cause is named when the state shows it, and only then.
 func TestWhyNamesWhatItSees(t *testing.T) {
 	m, make := whyManager(t)
