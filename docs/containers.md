@@ -36,11 +36,14 @@ A container carries what it usually needs:
 - `copies` (1): how many run at once.
 - `port`: where the program listens. Others reach it at `NAME:PORT`; empty: what the image
   declares, when it declares one.
+- `publish`: a port of the server that leads to it, for programs outside that are not a
+  browser. Empty: none.
 - `volumes`: files to keep, `NAME:/path`, or `{path, sizeMb}` for one of its own.
 - `template`: a ready structure that fills in the fields (below).
 
 The service this makes belongs to the container: shown inside it, changed and deleted
-with it. With no domain leading to it, a container is private.
+with it. With no domain leading to it and nothing published, a container is
+private.
 
 A domain has:
 
@@ -187,8 +190,9 @@ them.
 - A path taken off before the request goes on, and traffic shared between versions: the
   long form of a path, `{to: api, stripPath: true}` and `{to: {api: 90, api-next: 10}}`.
 - capivaraflow's own pages at a domain: `to: panel`.
-- A port of the server passed to a container, for a program that is not a site: a kind of
-  its own, advanced: `kind: port`, `port: 5432`, `to: db`. The firewall covers it too.
+- A port of the server passed to a container, for a program that is not a site: a field of
+  the container, as docker's `-p`: `publish: 5432` (or `"15432:5432"`). Empty, the usual
+  case: nothing outside reaches it. The firewall covers it too.
 - The log of requests, the usage and the check: actions of the domain.
 - Who owns a domain: as today, the first workspace to use it, and no other can.
 
@@ -197,8 +201,8 @@ them.
 The engine, the loop that keeps copies running and the router stay as they are: what
 changes is what people write and see. In this order, on one branch, released whole:
 
-1. The kinds `container`, `domain` (with `to` and `allow`) and `port` over what is stored
-   today; `pod`, `deployment` and `route` go from the API.
+1. The kinds `container` (with `publish`) and `domain` (with `to` and `allow`) over what is
+   stored today; `pod`, `deployment` and `route` go from the API.
 2. The conversion of what is stored, tested with a copy of a server of the version before.
 3. The commands, the MCP tools and the assistant.
 4. The step of workflows, and leaving a container running when its step goes.
