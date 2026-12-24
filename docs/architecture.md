@@ -290,7 +290,9 @@ services) through `container.Engine`. Two implementations, picked by `container_
 
 - **Built-in** (`container.Native`, Linux): needs no Docker, root or other software,
   the way k3s embeds its runtime. `internal/oci` pulls images from any OCI/Docker
-  registry (token or basic auth, digests verified, paths confined to the layer). Each
+  registry through go-containerregistry (token or basic auth, digests verified; never without
+  HTTPS except on this machine, manifests of at most 4 MB) and unpacks them itself (paths
+  confined to the layer). Each
   layer is stored once, by diff ID, in its own directory (`layers/<id>/fs`) and shared by
   every image that uses it; a pull only fetches layers it does not have, and removing the
   last image of a layer frees it. Images stored before layers were shared keep their

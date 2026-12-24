@@ -19,7 +19,11 @@ func TestRefusedPullIsUnauthorized(t *testing.T) {
 	} {
 		srv := httptest.NewServer(h)
 		ref := Reference{Registry: strings.TrimPrefix(srv.URL, "http://"), Repository: "me/app", Tag: "1"}
-		_, _, err := newClient(ref, Auth{}).manifest(context.Background())
+		c, err := newClient(ref, Auth{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.manifest(context.Background())
 		srv.Close()
 		if !errors.Is(err, ErrUnauthorized) {
 			t.Errorf("%s: %v is not ErrUnauthorized", name, err)

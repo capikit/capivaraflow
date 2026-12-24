@@ -178,9 +178,11 @@ func (s *Store) Pull(ctx context.Context, name string, auth Auth, progress Progr
 }
 
 func (s *Store) pull(ctx context.Context, ref Reference, auth Auth, progress Progress) (Image, error) {
-
-	c := newClient(ref, auth)
-	m, _, err := c.manifest(ctx)
+	c, err := newClient(ref, auth)
+	if err != nil {
+		return Image{}, err
+	}
+	m, err := c.manifest(ctx)
 	if err != nil {
 		return Image{}, err
 	}

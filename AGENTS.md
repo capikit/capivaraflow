@@ -243,7 +243,7 @@ internal/media          the workspaces' pictures for apps: uploads checked by th
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
 internal/runc           the official runc binary inside capivaraflow's: version, sums, unpacking into the data folder; upstream/: a go.mod of its own that only names the version, for Dependabot
 internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks, isolation by runc; no Docker) and Docker; runc_linux.go: how a pod's init calls runc; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
-internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
+internal/oci            image pulls (through go-containerregistry) and layered image store (import, unpack, commit); access.go: which workspaces may use each stored image
 internal/build          image build plans from a Dockerfile or capivaraflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps pods and deployments (stored as services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision; sleep.go: deployments that sleep when nobody reaches them and wake on the next connection
 internal/routing        routes: proxies a host (exact, wildcard or .localhost) and path to a service, shares traffic among services (split) or sends it to an app; accesslog.go: every request of a route, written in batches; tcp.go: tcp routes (a server port within routes.tcp_ports passed to a service, each connection logged); public :80/:443 listeners with automatic HTTPS (ACME)
@@ -272,7 +272,7 @@ modules/                official node modules, embedded in the binary (one folde
 deploy/install.sh       installs the binary (/opt/capivaraflow/bin as root, ~/.capivaraflow/bin as a user); --server then runs `capi local install` (also `capi local install`)
 internal/service        `capi local`: installs capivaraflow as a systemd service under /opt/capivaraflow (user, units, the socket unit that keeps the ports open across restarts, master key; idempotent) and starts/stops/uninstalls it
 .github/workflows       CI (tests on pull requests and on main), Security (gitleaks and scripts/check-private.sh on every pull request and push) and releases (Linux amd64/arm64 binaries when main gets a new VERSION)
-scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total)
+scripts/                check-private.sh: personal and server data in a change's added lines and commit messages; covercheck/: the coverage rule (changed statements and the total); pack/: compresses what the binary embeds
 internal/ui/web/screenshots  the README screenshots: seed/ (made-up data of a demo workspace) and shots.mjs, which takes docs/images from a demo server
 internal/ui/web/e2e     browser tests (Playwright): serve.sh starts a throwaway server, auth.setup.ts signs in once, specs run on a desktop and a phone project
 docs/                   documentation for humans and agents

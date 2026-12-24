@@ -1,6 +1,6 @@
 // Package oci pulls container images from OCI/Docker registries and keeps
-// them as unpacked root filesystems for the built-in container runtime. It
-// uses only the standard library, so capivaraflow needs no Docker to run images.
+// them as unpacked root filesystems for the built-in container runtime, with no
+// Docker. Talking to registries is go-containerregistry's part.
 package oci
 
 import (
@@ -86,13 +86,6 @@ func (r Reference) Short() string {
 		s += "@" + r.Digest
 	}
 	return s
-}
-
-func (r Reference) ref() string {
-	if r.Digest != "" {
-		return r.Digest
-	}
-	return r.Tag
 }
 
 // RegistryHost gives the registry an image comes from, in the form

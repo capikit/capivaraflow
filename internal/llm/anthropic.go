@@ -14,7 +14,8 @@ import (
 
 // Anthropic talks to Claude through the official Go SDK.
 type Anthropic struct {
-	client       anthropic.Client
+	messages     anthropic.BetaMessageService
+	models       anthropic.ModelService
 	defaultModel string
 }
 
@@ -23,7 +24,7 @@ func NewAnthropic(apiKey, baseURL, defaultModel string) *Anthropic {
 	// The assistant retries with its own waits and tells the user, so the
 	// SDK's silent retries are off.
 	// Its connections pass the outbound guard: the base URL is configurable.
-	opts := []option.RequestOption{option.WithMaxRetries(0), option.WithHTTPClient(netguard.Client(0))}
+	opts := []option.RequestOption{option.WithEnvironmentProduction(), option.WithMaxRetries(0), option.WithHTTPClient(netguard.Client(0))}
 	if apiKey != "" {
 		opts = append(opts, option.WithAPIKey(apiKey))
 	}
@@ -33,7 +34,9 @@ func NewAnthropic(apiKey, baseURL, defaultModel string) *Anthropic {
 	if defaultModel == "" {
 		defaultModel = "claude-opus-5-5"
 	}
-	return &Anthropic{client: anthropic.NewClient(opts...), defaultModel: defaultModel}
+	// Only the two services used here: anthropic.Client holds every service of
+	// the API, and the binary would carry them all (some 12 MB).
+	return &Anthropic{messages: anthropic.NewBetaMessageService(opts...), models: anthropic.NewModelService(opts...), defaultModel: defaultModel}
 }
 
 func (a *Anthropic) Kind() string         { return "anthropic" }
@@ -41,7 +44,7 @@ func (a *Anthropic) DefaultModel() string { return a.defaultModel }
 
 // Models lists available Claude models.
 func (a *Anthropic) Models(ctx context.Context) ([]string, error) {
-	page, err := a.client.Models.List(ctx, anthropic.ModelListParams{})
+	page, err := a.models.List(ctx, anthropic.ModelListParams{})
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +124,7 @@ func (a *Anthropic) Stream(ctx context.Context, req Request, onEvent func(Event)
 		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
 	}
 
-	stream := a.client.Beta.Messages.NewStreaming(ctx, params)
+	stream := a.messages.NewStreaming(ctx, params)
 	msg := anthropic.BetaMessage{}
 	for stream.Next() {
 		ev := stream.Current()
