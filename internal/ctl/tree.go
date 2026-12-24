@@ -198,6 +198,8 @@ func normalize(c *cobra.Command) {
 			sub.Aliases = append(sub.Aliases, "ls")
 		case "delete":
 			sub.Aliases = append(sub.Aliases, "rm")
+		case "show":
+			sub.Aliases = append(sub.Aliases, "get")
 		}
 		normalize(sub)
 	}

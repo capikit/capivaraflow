@@ -65,7 +65,7 @@ func TestCommandTree(t *testing.T) {
 				}
 				seen[n] = true
 			}
-			for verb, short := range map[string]string{"list": "ls", "delete": "rm"} {
+			for verb, short := range map[string]string{"list": "ls", "delete": "rm", "show": "get"} {
 				if s.Name() == verb && !s.HasAlias(short) {
 					t.Errorf("%s does not answer to %s", s.CommandPath(), short)
 				}

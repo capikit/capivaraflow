@@ -21,7 +21,7 @@ controls servers. **Every command says what it acts on**:
 
 Every group uses the same verbs: the group alone lists (also `list`, `ls`), and its
 subcommands are `show` (also `get`), `create`, `edit`, `rename`, `delete` (also `rm`) and
-the group's own actions. `-o table|json|yaml` chooses the output, `-f FILE` reads a file
+the group's own actions. The short forms work everywhere the verb exists. `-o table|json|yaml` chooses the output, `-f FILE` reads a file
 (`-` for standard input) and `--yes` skips the question before a deletion or an update.
 
 Only `capi local ...` reads the server's config file and takes its flags
