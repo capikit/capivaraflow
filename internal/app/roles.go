@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,6 +110,9 @@ func (a *App) runRoleProcess(ctx context.Context, exe, role, sock string) error 
 	}
 	for _, p := range servedPorts(a.Cfg) {
 		args = append(args, "--outbound-served", fmt.Sprintf("%d-%d", p.From, p.To))
+	}
+	if role == "worker" {
+		args = append(args, "--memory", strconv.Itoa(a.Cfg.WorkerMemoryMB))
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Env = roleEnv(os.Environ())

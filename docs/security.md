@@ -38,6 +38,10 @@ Updates (see [development.md](development.md#updates)):
   another key, is neither offered nor installed. The private key is encrypted and stays
   with the release owner, never on GitHub. Another repository's key goes in
   `update.public_key`.
+- `deploy/install.sh` checks the same signature before the first install, with minisign or
+  openssl 3, and stops when it cannot (`--skip-signature` does without). A new release is a
+  pre-release until it is signed, so "latest" is always a signed one. A mirror of another
+  repository gives its key in `CAPIVARAFLOW_PUBLIC_KEY`.
 - Each binary is checked against the release's `SHA256SUMS` and must report the
   requested version before it replaces the old one atomically.
 - Every request is in the audit log (`instance.update`).
@@ -293,7 +297,7 @@ own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentr
 
 ## The worker process
 
-With `roles.worker: process` the steps that only compute run in a process of their
+With `roles.worker: process`, the default, the steps that only compute run in a process of their
 own (see [architecture.md](architecture.md#the-worker-role-engineremotego-approlesgo)).
 It is started and reached exactly like the assistant process: a socket of mode 0600 in
 `data_dir/run`, no `CAPIVARAFLOW_*` environment and no provider key from the
@@ -302,7 +306,8 @@ connection, that connection's values for that step, in memory only. It cannot st
 anything or start another step: it answers the server, which does. A step whose
 worker went away while running it is never run again in the server: its retries wait
 for the worker to be back (a minute at most) or fail, so what took the worker down
-does not get to try the same on the panel.
+does not get to try the same on the panel. Its memory is bounded
+(`roles.worker_memory_mb`), so one workspace's script cannot take the machine's.
 
 ## Hardening of the HTTP surface
 

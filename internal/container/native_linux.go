@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -48,6 +49,11 @@ type Native struct {
 	ctrs map[string]*native
 
 	sizes sizeCache // volume sizes measured from inside the namespace
+
+	// volumeLimits answers the most each volume may hold; stopping are the
+	// containers being stopped for going over it (volume_limit_linux.go).
+	volumeLimits atomic.Pointer[func(context.Context) (map[string]VolumeLimit, error)]
+	stopping     sync.Map
 
 	usage usageSampler
 	gcMu  sync.Mutex // one image collection at a time
@@ -233,6 +239,9 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		if _, err := signals.Parse(s.StopSignal); err != nil {
 			return nil, fmt.Errorf("stop signal: %w", err)
 		}
+	}
+	if err := n.VolumesFull(ctx, s); err != nil {
+		return nil, err
 	}
 	var img oci.Image
 	var err error
@@ -570,6 +579,9 @@ func (n *Native) Start(ctx context.Context, id string) error {
 	}
 	if n.snapshot(c).Running() {
 		return nil
+	}
+	if err := n.VolumesFull(ctx, c.Spec); err != nil {
+		return err
 	}
 	return n.start(c)
 }

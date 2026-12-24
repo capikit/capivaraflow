@@ -623,9 +623,9 @@
     "a saída do último build",
     "la salida del último build"
   ],
-  "the most it may hold in MB (0: no limit)": [
-    "o máximo que pode guardar em MB (0: sem limite)",
-    "lo máximo que puede guardar en MB (0: sin límite)"
+  "the most it may hold in MB (0: no limit); over it, what writes to the volume stops until it fits": [
+    "o máximo que ele pode guardar, em MB (0: sem limite); acima disso, quem grava no volume para até caber de novo",
+    "lo máximo que puede guardar, en MB (0: sin límite); por encima, lo que escribe en el volumen se detiene hasta que quepa"
   ],
   "the network: default, a network's name, or none": [
     "a rede: default, o nome de uma rede, ou none",

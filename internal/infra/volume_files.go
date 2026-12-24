@@ -243,12 +243,21 @@ func (m *Manager) WriteVolumeFile(ctx context.Context, ws, volume, p string, bod
 		return 0, notFound(err)
 	}
 	limit := m.VolumeUploadLimit()
-	n, err := io.Copy(f, io.LimitReader(body, limit+1))
+	room, err := m.volumeRoom(ctx, ws, volume)
+	if err != nil {
+		f.Close()
+		_ = root.Remove(tmp)
+		return 0, err
+	}
+	n, err := io.Copy(f, io.LimitReader(body, min(limit, room)+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil && n > limit {
 		err = ErrVolumeFileTooLarge
+	}
+	if err == nil && n > room {
+		err = domain.Invalid("file", fmt.Sprintf("it does not fit: the volume has room for %d MB more", room>>20))
 	}
 	if err == nil {
 		err = root.Rename(tmp, rel)

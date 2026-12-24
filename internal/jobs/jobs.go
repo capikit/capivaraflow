@@ -396,7 +396,13 @@ func (r *Runner) execute(j domain.Job, ch *chain, run domain.JobRun, extra map[s
 	case werr != nil:
 		return finish("error", -1, werr.Error(), b.String())
 	case code != 0:
-		return finish("error", code, fmt.Sprintf("exited with code %d", code), b.String())
+		why := fmt.Sprintf("exited with code %d", code)
+		if vl, ok := r.eng.(container.VolumeLimiter); ok {
+			if err := vl.VolumesFull(context.Background(), spec); err != nil {
+				why = "stopped: " + err.Error()
+			}
+		}
+		return finish("error", code, why, b.String())
 	}
 	return finish("success", 0, "", b.String())
 }

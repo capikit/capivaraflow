@@ -242,7 +242,7 @@ Planned: **mcp**, tools from external MCP servers as steps. See [roadmap.md](roa
 
 ## Steps a worker process can run
 
-With the setting `roles.worker: process` the steps that only compute run in a process
+With the setting `roles.worker: process` (the default) the steps that only compute run in a process
 of their own. Which ones is the `portable` list in `internal/engine/remote.go`
 (`engine.Portable`): the data-shaping steps, `core.code` in JavaScript, and
 `http.request` to a host outside the workspace. Every other step runs in the server,

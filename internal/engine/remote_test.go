@@ -128,9 +128,36 @@ func TestPortableStepsRunInTheWorkerProcess(t *testing.T) {
 		t.Fatalf("a step too large to copy went to the worker (%d runs)", ran.Load())
 	}
 	drop()
+	defer engine.SetWorkerStartWait(50 * time.Millisecond)()
 	check(run(t, eng, &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: ordersGraph(t)}))
 	if ran.Load() != 3 {
 		t.Fatalf("a worker that left still ran steps (%d runs)", ran.Load())
+	}
+}
+
+// Numbers are written the same in the worker process and in the server.
+func TestNumbersInTheWorkerProcess(t *testing.T) {
+	eng, _ := setup(t)
+	texts := func() any {
+		res := run(t, eng, &domain.Execution{WorkspaceID: "ws", WorkflowID: "wf", Mode: domain.ModeManual, Graph: graph(t, []domain.PatchOp{
+			{Op: "add_node", ID: "t", Type: "trigger.manual", Name: "Start"},
+			{Op: "add_node", ID: "c", Type: "core.code", Name: "Order", Params: map[string]any{"code": "return {total: 1500000, price: 1234567.5, big: 1e21, small: 0.25}"}},
+			{Op: "add_node", ID: "s", Type: "core.set", Name: "Text", Params: map[string]any{
+				"fields": []any{map[string]any{"name": "text", "value": "{{ $json.total }} {{ $json.price }} {{ $json.big }} {{ $json.small }} {{ $('Order').first().json.total }}"}}}},
+			{Op: "connect", Source: "t", Target: "c"}, {Op: "connect", Source: "c", Target: "s"},
+		})})
+		if res.Status != domain.StatusSuccess {
+			t.Fatal(res.Error)
+		}
+		return runsOf(res, "s")[0].Output["main"][0]["text"]
+	}
+	want := "1500000 1234567.5 1e+21 0.25 1500000"
+	if got := texts(); got != want {
+		t.Errorf("in the server: %v", got)
+	}
+	workerLink(t, eng)
+	if got := texts(); got != want {
+		t.Errorf("in the worker: %v", got)
 	}
 }
 

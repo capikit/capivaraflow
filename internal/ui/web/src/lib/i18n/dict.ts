@@ -46,6 +46,7 @@ export const dict: Record<string, [string, string, string]> = {
 	'failing.many': ['{n} automations keep failing', '{n} automações continuam falhando', '{n} automatizaciones siguen fallando'],
 	'failing.more': ['And {n} more.', 'E mais {n}.', 'Y {n} más.'],
 	'failing.times': ['Failed {n} times in a row', 'Falhou {n} vezes seguidas', 'Falló {n} veces seguidas'],
+	'failing.checks': ['Could not check for news {n} times in a row', 'Não conseguiu procurar novidades {n} vezes seguidas', 'No pudo buscar novedades {n} veces seguidas'],
 	'failing.next': ['next try {time}', 'próxima tentativa {time}', 'próximo intento {time}'],
 	'failing.help': ['While it keeps failing, a schedule waits longer between tries, one hour at most. A run that works, a test included, puts it back to normal.', 'Enquanto continuar falhando, o agendamento espera mais entre as tentativas, no máximo uma hora. Uma execução que dê certo, mesmo de teste, volta ao ritmo normal.', 'Mientras siga fallando, la programación espera más entre intentos, una hora como máximo. Una ejecución que funcione, incluso de prueba, la devuelve al ritmo normal.'],
 	'failing.see': ['See the run', 'Ver a execução', 'Ver la ejecución'],

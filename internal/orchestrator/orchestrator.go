@@ -236,6 +236,9 @@ func (o *Orchestrator) stateOf(svc domain.Service) *state {
 	return st
 }
 
+// volumeFullWait is how often a replica stopped for a full volume tries again.
+var volumeFullWait = 5 * time.Second
+
 func backoff(failures int) time.Duration {
 	d := time.Duration(1<<min(failures, 6)) * time.Second // 2s … 64s
 	if d > time.Minute {
@@ -312,7 +315,16 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if !retry || time.Now().Before(st.nextTry) {
 			continue
 		}
-		if err := o.eng.Start(ctx, c.ID); err != nil {
+		err := o.eng.Start(ctx, c.ID)
+		if errors.Is(err, container.ErrVolumeFull) {
+			// Not a crash: it waits for the volume to fit again.
+			o.mu.Lock()
+			st.failures, st.nextTry, st.lastError = 0, time.Now().Add(volumeFullWait), err.Error()
+			o.mu.Unlock()
+			o.noteError(st, err)
+			continue
+		}
+		if err != nil {
 			return fmt.Errorf("restart %s: %w", c.Name, err)
 		}
 		o.mu.Lock()

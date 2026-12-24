@@ -609,6 +609,7 @@ func (e *Engine) callNode(ctx context.Context, ex *domain.Execution, node domain
 				err = errWorkerGone
 				break
 			}
+			e.workers.starting(ctx)
 			out, ran, err = e.workers.run(nc)
 			if lost && !ran {
 				ran, err = true, errWorkerGone

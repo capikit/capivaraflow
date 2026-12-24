@@ -17,8 +17,11 @@ type Failing struct {
 	Runs        int       `json:"runs"` // failed runs in a row
 	Since       time.Time `json:"since"`
 	LastAt      time.Time `json:"lastAt"`
-	ExecutionID string    `json:"executionId"` // the last one
+	ExecutionID string    `json:"executionId,omitempty"` // the last one
 	Error       string    `json:"error,omitempty"`
+	// Check: what fails is looking for news (a feed, a mailbox, a module's
+	// trigger), so there were no runs.
+	Check bool `json:"check,omitempty"`
 	// NextTry is set while a schedule waits longer than usual because of it.
 	NextTry *time.Time `json:"nextTry,omitempty"`
 }

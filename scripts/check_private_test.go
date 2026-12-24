@@ -27,6 +27,7 @@ func TestCheckPrivate(t *testing.T) {
 		{"the same address elsewhere in a message", "hello", "ci: ask " + support, false},
 		{"the same address signed by another", "hello", "ci: bump\n\nSigned-off-by: Ana <" + support + ">", false},
 		{"the same address in a file", "Signed-off-by: dependabot[bot] <" + support + ">", "docs: hello", false},
+		{"an address after an escaped null", `printf '\060\000'` + "\nana" + at + "shop.io", "docs: hello", false},
 		{"another address beside the signature", "hello", "ci: ana" + at + "shop.io\n\nSigned-off-by: dependabot[bot] <" + support + ">", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -45,10 +45,8 @@ func (s *Server) listWorkflows(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []store.WorkflowSummary{}
 	}
-	for _, wf := range list {
-		if wf.Failing != nil {
-			wf.Failing.NextTry = s.Scheduler.NextTry(r.Context(), wf.ID)
-		}
+	for i, wf := range list {
+		list[i].Failing = s.failing(r, wf.ID, wf.Active, wf.Failing)
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -92,6 +90,19 @@ func (s *Server) createWorkflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, s.redactWorkflow(*wf))
 }
 
+// failing adds what only the scheduler knows to a workflow's failed runs:
+// when its schedule tries again, or that its checks for news fail.
+func (s *Server) failing(r *http.Request, id string, active bool, runs *store.Failing) *store.Failing {
+	if runs != nil {
+		runs.NextTry = s.Scheduler.NextTry(r.Context(), id)
+		return runs
+	}
+	if !active {
+		return nil
+	}
+	return s.Scheduler.ChecksFailing(id)
+}
+
 func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	wf, ok := s.loadWorkflow(w, r)
 	if !ok {
@@ -101,10 +112,7 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 		domain.Workflow
 		// Failing is set while the published version keeps failing.
 		Failing *store.Failing `json:"failing,omitempty"`
-	}{Workflow: s.redactWorkflow(wf), Failing: s.Store.FailingOf(r.Context(), wf.ID, wf.Active, wf.PublishedVersionID)}
-	if out.Failing != nil {
-		out.Failing.NextTry = s.Scheduler.NextTry(r.Context(), wf.ID)
-	}
+	}{Workflow: s.redactWorkflow(wf), Failing: s.failing(r, wf.ID, wf.Active, s.Store.FailingOf(r.Context(), wf.ID, wf.Active, wf.PublishedVersionID))}
 	writeJSON(w, http.StatusOK, out)
 }
 

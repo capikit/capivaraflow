@@ -67,12 +67,16 @@ func roleCmd() *cobra.Command {
 			return agent.RunAssistant(ctx, c, log)
 		},
 	}
+	var memoryMB int
 	worker := &cobra.Command{
 		Use:         "worker",
 		Short:       "The workers' computing steps: connects to the server's socket and runs the steps it is given",
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{noConfig: "1"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := limitMemory(memoryMB); err != nil {
+				return fmt.Errorf("limiting this process's memory: %w", err)
+			}
 			ctx, stop, c, log, err := connect(cmd)
 			if err != nil {
 				return err
@@ -90,6 +94,7 @@ func roleCmd() *cobra.Command {
 		c.Flags().BoolVar(&allowPrivate, "outbound-allow-private", false, "as outbound.allow_private in the server's configuration")
 		c.Flags().StringArrayVar(&served, "outbound-served", nil, "ports the server serves to anyone, FROM-TO")
 	}
+	worker.Flags().IntVar(&memoryMB, "memory", 0, "the most memory this process may take, in MB (0: no limit)")
 	cmd.AddCommand(assistant, worker)
 	return cmd
 }

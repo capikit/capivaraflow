@@ -380,7 +380,7 @@ var kinds = []*Kind{
 		Name: "volume", Title: "Volume", Create: true, Edit: true, Delete: true,
 		Help: "a folder that outlives the pods that use it",
 		Fields: []Field{
-			{Name: "sizeMb", Type: "int", Help: "the most it may hold in MB (0: no limit)"},
+			{Name: "sizeMb", Type: "int", Help: "the most it may hold in MB (0: no limit); over it, what writes to the volume stops until it fits"},
 		},
 		Actions: []Action{
 			{Name: "files", Mode: ModeCall, Help: "list a folder", Args: []Field{{Name: "path", Type: "string", Help: "the folder (default /)"}}},

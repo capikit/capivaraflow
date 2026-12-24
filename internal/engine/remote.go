@@ -108,7 +108,7 @@ type (
 )
 
 // errWorkerGone ends a step whose worker process went away.
-var errWorkerGone = errors.New("the worker process stopped while running this step")
+var errWorkerGone = errors.New("the worker process stopped while running this step (a script or its data may have needed more memory than roles.worker_memory_mb gives)")
 
 // --- the server's side -------------------------------------------------------
 
@@ -117,6 +117,7 @@ type Workers struct {
 	log   *slog.Logger
 	mu    sync.Mutex
 	link  *rolelink.Wire
+	left  time.Time // when the last one went away (or, before the first, when this began)
 	steps map[string]*remoteStep
 	seq   atomic.Uint64
 }
@@ -127,7 +128,7 @@ type remoteStep struct {
 }
 
 func NewWorkers(log *slog.Logger) *Workers {
-	return &Workers{log: log, steps: map[string]*remoteStep{}}
+	return &Workers{log: log, steps: map[string]*remoteStep{}, left: time.Now()}
 }
 
 // SetWorkers makes the engine hand portable steps to the worker process
@@ -217,7 +218,7 @@ func (s *Workers) attach(c net.Conn) {
 	c.Close()
 	s.mu.Lock()
 	if s.link == w {
-		s.link = nil
+		s.link, s.left = nil, time.Now()
 	}
 	s.mu.Unlock()
 	s.log.Warn("the worker process went away")
@@ -263,7 +264,7 @@ func (s *Workers) run(nc *nodeContext) (out nodes.Result, started bool, err erro
 		if d.Error != "" {
 			return nil, true, errors.New(d.Error)
 		}
-		return d.Out, true, nil
+		return integers(d.Out), true, nil
 	case <-nc.ctx.Done():
 		w.Send(rolelink.Frame{Op: "stop", Turn: id})
 		return nil, true, nc.ctx.Err()
@@ -380,6 +381,32 @@ func doneBody(d wireStepDone) json.RawMessage {
 	return b
 }
 
+// integers gives whole numbers back the type they had: JSON makes every
+// number a float, which is written and compared another way.
+func integers[M ~map[string][]domain.Item](ports M) M {
+	for _, items := range ports {
+		for i, it := range items {
+			items[i], _ = script.Normalize(it).(map[string]any)
+		}
+	}
+	return ports
+}
+
+// starting waits for a worker process that is about to connect: one that
+// just ended, or the first. When none has been there for a while the steps
+// do not wait.
+func (s *Workers) starting(ctx context.Context) {
+	s.mu.Lock()
+	wait := time.Until(s.left.Add(workerStartWait))
+	if s.link != nil {
+		wait = 0
+	}
+	s.mu.Unlock()
+	if wait > 0 {
+		s.back(ctx, wait)
+	}
+}
+
 // back waits for a worker process to be connected again, up to d.
 func (s *Workers) back(ctx context.Context, d time.Duration) bool {
 	for until := time.Now().Add(d); ; {
@@ -401,6 +428,9 @@ func (s *Workers) back(ctx context.Context, d time.Duration) bool {
 // back after it went away under that same step.
 var workerBackWait = time.Minute
 
+// workerStartWait is how long a step waits for one that is starting.
+var workerStartWait = 5 * time.Second
+
 // runStep executes one step in the worker process.
 func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *slog.Logger, step wireStep,
 	credential func() (string, map[string]any, error)) wireStepDone {
@@ -413,7 +443,7 @@ func runStep(ctx context.Context, reg *nodes.Registry, js *script.Engine, log *s
 	eng := New(reg, js, nil, eventbus.New(), nil, nil, Options{EnvVars: step.EnvVars}, log)
 	logs := &logBuffer{}
 	nc := &nodeContext{ctx: ctx, eng: eng, ex: &step.Execution, node: step.Node, desc: typ.Descriptor(),
-		in: step.In, outputs: step.Outputs, logs: logs, remote: &remoteContext{links: step.Links, credential: credential}}
+		in: integers(step.In), outputs: integers(step.Outputs), logs: logs, remote: &remoteContext{links: step.Links, credential: credential}}
 	out, err := safeExecute(typ, nc)
 	d := wireStepDone{Out: out, Logs: logs.lines()}
 	if err != nil {

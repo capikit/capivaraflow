@@ -158,7 +158,9 @@ roles:
   # where the assistant's model loop runs: together (inside the server) or process (a process of its own that the server starts and restarts; a turn it cannot take runs in the server): together | process
   assistant: together
   # where the steps of workflows that only compute run (shaping data, JavaScript code, HTTP calls to outside addresses): together (inside the server) or process (a process of its own that the server starts and restarts, so a script that eats memory does not take the server down); every other step, and all of them when that process is away, runs in the server: together | process
-  worker: together
+  worker: process
+  # the most memory the process of roles.worker may take, in MB (0: no limit); past it that process ends and is started again, and the steps it was running fail. Linux only
+  worker_memory_mb: 1024
 
 # Outbound connections that workflows, containers, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md
 outbound:

@@ -36,4 +36,6 @@ echo "They are the same."
 cd "$root"
 go run ./scripts/release-sign sign "$v" "$work/SHA256SUMS"
 gh release upload "$v" "$work/SHA256SUMS.minisig" --clobber
+# From now on it is the latest one, which the installer takes.
+case "$v" in *-*) ;; *) gh release edit "$v" --prerelease=false --latest ;; esac
 echo "$v is signed: servers can install it."

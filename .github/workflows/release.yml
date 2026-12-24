@@ -110,6 +110,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          flags=(--target "$GITHUB_SHA" --generate-notes --title "$TAG")
-          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          # A pre-release until its owner signs it (scripts/sign-release.sh), so
+          # "latest" is always a version the installer and servers accept.
+          flags=(--target "$GITHUB_SHA" --generate-notes --title "$TAG" --prerelease)
           gh release create "$TAG" "${flags[@]}" dist/release/capi_* dist/release/SHA256SUMS dist/release/THIRD_PARTY_NOTICES.txt

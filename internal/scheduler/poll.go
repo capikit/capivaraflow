@@ -69,8 +69,10 @@ func (s *Scheduler) pollFeed(aw store.ActiveWorkflow, n domain.Node) {
 	f, err := core.FetchFeed(ctx, url)
 	if err != nil {
 		s.log.Warn("feed check failed", "workflow", aw.Workflow.ID, "node", n.Name, "error", err)
+		s.checked(aw.Workflow.ID, n.ID, err, nil)
 		return
 	}
+	s.checked(aw.Workflow.ID, n.ID, nil, nil)
 	var seen []string
 	firstCheck := state == nil || state["url"] != url
 	if !firstCheck {
@@ -121,11 +123,12 @@ func (s *Scheduler) pollModule(aw store.ActiveWorkflow, n domain.Node) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	var cred map[string]any
 	fail := func(what string, err error) {
+		s.checked(aw.Workflow.ID, n.ID, err, cred)
 		s.log.Warn("trigger: "+what, "type", n.Type, "workflow", aw.Workflow.ID, "node", n.Name, "error", err)
 		time.Sleep(pollPause) // not every tick while it fails
 	}
-	var cred map[string]any
 	var err error
 	if n.Credential != "" {
 		if cred, err = s.Secrets(ctx, aw.Workflow.WorkspaceID, n.Credential); err != nil {
@@ -147,6 +150,7 @@ func (s *Scheduler) pollModule(aw store.ActiveWorkflow, n domain.Node) {
 		fail("check", err)
 		return
 	}
+	s.checked(aw.Workflow.ID, n.ID, nil, nil)
 	for _, x := range news {
 		if x.State != nil {
 			// Saved before the run is queued: an event may be missed in a
@@ -185,10 +189,13 @@ func (s *Scheduler) pollEmail(aw store.ActiveWorkflow, n domain.Node) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	var cred map[string]any
 	warn := func(what string, err error) {
+		s.checked(aw.Workflow.ID, n.ID, err, cred)
 		s.log.Warn("mailbox trigger: "+what, "workflow", aw.Workflow.ID, "node", n.Name, "error", err)
 	}
-	cred, err := s.Secrets(ctx, aw.Workflow.WorkspaceID, n.Credential)
+	var err error
+	cred, err = s.Secrets(ctx, aw.Workflow.WorkspaceID, n.Credential)
 	if err != nil {
 		warn("connection", err)
 		return
@@ -215,6 +222,7 @@ func (s *Scheduler) pollEmail(aw store.ActiveWorkflow, n domain.Node) {
 			warn("first check", err)
 			return
 		}
+		s.checked(aw.Workflow.ID, n.ID, nil, nil)
 		save(res.Validity, res.LastUID)
 		return
 	}
@@ -224,6 +232,7 @@ func (s *Scheduler) pollEmail(aw store.ActiveWorkflow, n domain.Node) {
 		warn("check", err)
 		return
 	}
+	s.checked(aw.Workflow.ID, n.ID, nil, nil)
 	if res.Validity != uint32(numParam(state, "validity", 0)) {
 		// The server renumbered the folder: start again from where it is now.
 		save(res.Validity, res.LastUID)

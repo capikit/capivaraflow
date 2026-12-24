@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -118,11 +119,20 @@ func treeBytes(ctx context.Context, dir string) (size int64, complete bool) {
 				complete = false
 				return ctx.Err()
 			}
-			size += fi.Size()
+			size += onDisk(fi)
 		}
 		return ctx.Err()
 	})
 	return size, complete
+}
+
+// onDisk is the room a file takes: a file with holes takes less than its
+// length.
+func onDisk(fi fs.FileInfo) int64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return min(fi.Size(), st.Blocks*512)
+	}
+	return fi.Size()
 }
 
 // RemoveVolume deletes a named volume and its files, unless a container mounts it.

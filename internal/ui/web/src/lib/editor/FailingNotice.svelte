@@ -34,13 +34,15 @@
 		<TriangleAlert class="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
 		<div class="min-w-0 flex-1 py-0.5">
 			<p>
-				<span class="font-medium text-destructive">{t('failing.times', { n: failing.runs })}</span>{#if failing.nextTry},
+				<span class="font-medium text-destructive">{t(failing.check ? 'failing.checks' : 'failing.times', { n: failing.runs })}</span>{#if failing.nextTry},
 					{t('failing.next', { time: relTime(failing.nextTry) })}{/if}.
 				{#if failing.error}<span class="line-clamp-2 break-words sm:inline">{failing.error}</span>{/if}
 			</p>
 			{#if failing.nextTry}<p class="text-muted-foreground max-sm:hidden">{t('failing.help')}</p>{/if}
 		</div>
-		<Button variant="outline" size="sm" onclick={() => failing && ed.showExecution(failing.executionId)}>{t('failing.see')}</Button>
+		{#if failing.executionId}
+			<Button variant="outline" size="sm" onclick={() => failing?.executionId && ed.showExecution(failing.executionId)}>{t('failing.see')}</Button>
+		{/if}
 		<Button variant="ghost" size="icon-sm" onclick={() => (closed = true)} aria-label={t('Close')}><X /></Button>
 	</div>
 {/if}

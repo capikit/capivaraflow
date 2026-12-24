@@ -27,3 +27,11 @@ func SetWorkerBackWaitForTest(d time.Duration) func() {
 	workerBackWait = d
 	return func() { workerBackWait = old }
 }
+
+// SetWorkerStartWait changes how long steps wait for a worker process that
+// is starting.
+func SetWorkerStartWait(d time.Duration) func() {
+	old := workerStartWait
+	workerStartWait = d
+	return func() { workerStartWait = old }
+}

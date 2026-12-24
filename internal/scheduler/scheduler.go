@@ -98,6 +98,10 @@ type Scheduler struct {
 	asks map[string]map[string]bool
 	// timed: the schedules of each active workflow.
 	timed map[string][]timed
+	// asking: the steps of each active workflow that look for news, and
+	// checks: how those that fail are failing (store.Failing).
+	asking map[string][]string
+	checks sync.Map
 }
 
 // ModuleHook is an active workflow that starts from a module trigger's
@@ -149,6 +153,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	mods := map[string]ModuleHook{}
 	asks := map[string]map[string]bool{}
 	schedules := map[string][]timed{}
+	asking := map[string][]string{}
 	jobs := 0
 	for _, aw := range active {
 		for _, n := range aw.Version.Graph.Nodes {
@@ -177,6 +182,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 					asks[n.Type] = map[string]bool{}
 				}
 				asks[n.Type][aw.Workflow.ID] = true
+				asking[aw.Workflow.ID] = append(asking[aw.Workflow.ID], n.ID)
 				jobs++
 				continue
 			}
@@ -244,6 +250,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				aw, n := aw, n
 				d := time.Duration(int(minutes)) * time.Minute
 				c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, false), d: d}, cron.FuncJob(func() { s.pollEmail(aw, n) }))
+				asking[aw.Workflow.ID] = append(asking[aw.Workflow.ID], n.ID)
 				go s.pollEmail(aw, n) // note where the folder is now, without waiting a whole interval
 				jobs++
 			case "trigger.feed":
@@ -254,6 +261,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				aw, n := aw, n
 				d := time.Duration(int(minutes)) * time.Minute
 				c.Schedule(every{from: s.anchor(ctx, aw.Workflow.ID, n.ID, d, false), d: d}, cron.FuncJob(func() { s.pollFeed(aw, n) }))
+				asking[aw.Workflow.ID] = append(asking[aw.Workflow.ID], n.ID)
 				jobs++
 			}
 		}
@@ -261,7 +269,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	c.Start()
 	s.mu.Lock()
 	old := s.cron
-	s.cron, s.hooks, s.forms, s.jobs, s.mods, s.asks, s.timed = c, hooks, forms, jobs, mods, asks, schedules
+	s.cron, s.hooks, s.forms, s.jobs, s.mods, s.asks, s.timed, s.asking = c, hooks, forms, jobs, mods, asks, schedules, asking
 	s.mu.Unlock()
 	if old != nil {
 		old.Stop()

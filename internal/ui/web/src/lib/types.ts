@@ -29,7 +29,7 @@ export interface Workflow {
 	failing?: Failing;
 }
 /** A published version whose runs keep failing; nextTry while its schedule waits longer because of it. */
-export interface Failing { runs: number; since: string; lastAt: string; executionId: string; error?: string; nextTry?: string }
+export interface Failing { runs: number; since: string; lastAt: string; executionId?: string; error?: string; nextTry?: string; /** What fails is looking for news (a feed, a mailbox): there were no runs. */ check?: boolean }
 export interface WorkflowSummary {
 	id: string; projectId: string; folderId: string; name: string; description: string; active: boolean; publishedVersionId: string | null;
 	nodeCount: number; nodeTypes: string[]; updatedAt: string; lastStatus?: string; lastRunAt?: string; failing?: Failing;
