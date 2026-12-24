@@ -14,6 +14,9 @@
 // cloud metadata address, fe80::/10), multicast and broadcast, also in their
 // IPv4-mapped IPv6 forms. Refused unless outbound.allow_private is on:
 // private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10).
+// The server's own public addresses are refused too, except on the ports it
+// serves to everyone (its own, the routes'): Config.Served.
+// Containers on private networks follow the same policy (CheckContainer).
 // Addresses in outbound.allow (CIDR ranges, single addresses or host names)
 // are always allowed, whatever the range: that is how an administrator opens
 // a model server on localhost or a Jenkins on the LAN.
@@ -26,6 +29,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,7 +47,15 @@ type Config struct {
 	// Lookup resolves host names; nil uses the system resolver. Tests set it
 	// to make a name resolve to a chosen address.
 	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// Served are the ports of this server that anyone may reach: the
+	// panel's and the routes'. The rest of its addresses stays closed.
+	Served []Ports
+	// Own lists this server's addresses; nil asks the system. Tests set it.
+	Own func() []netip.Addr
 }
+
+// Ports is a range of ports, both ends included.
+type Ports struct{ From, To uint16 }
 
 // policy is a parsed Config.
 type policy struct {
@@ -51,6 +63,8 @@ type policy struct {
 	prefixes     []netip.Prefix
 	hosts        map[string]bool
 	lookup       func(ctx context.Context, host string) ([]netip.Addr, error)
+	served       []Ports
+	own          func() []netip.Addr
 
 	mu    sync.Mutex
 	cache map[string]hostAddrs // resolved addresses of the allowed host names
@@ -107,7 +121,11 @@ func mustParse(c Config) *policy {
 }
 
 func parse(c Config) (*policy, error) {
-	p := &policy{allowPrivate: c.AllowPrivate, hosts: map[string]bool{}, lookup: c.Lookup, cache: map[string]hostAddrs{}}
+	p := &policy{allowPrivate: c.AllowPrivate, hosts: map[string]bool{}, lookup: c.Lookup, cache: map[string]hostAddrs{},
+		served: c.Served, own: c.Own}
+	if p.own == nil {
+		p.own = systemAddrs
+	}
 	for _, v := range c.Allow {
 		v = strings.TrimSpace(v)
 		if v == "" {
@@ -202,16 +220,73 @@ func kind(a netip.Addr) (k string, always bool) {
 	return "", false
 }
 
-// Check reports whether the current policy lets a connection go to addr.
-// host is the name that was asked for, used in the message and matched
+// Check reports whether the current policy lets a connection go to addr
+// (address and port). host is the name that was asked for, used in the message and matched
 // against the host names of outbound.allow.
-func Check(ctx context.Context, host string, addr netip.Addr) error {
+func Check(ctx context.Context, host string, addr netip.AddrPort) error {
 	return current.Load().check(ctx, host, addr)
 }
 
-func (p *policy) check(ctx context.Context, host string, addr netip.Addr) error {
-	addr = addr.Unmap()
+// CheckContainer is Check for a connection a container makes from its private
+// network. Its own routes stay within reach by their public names, also where
+// those lead to a private address of this server.
+func CheckContainer(ctx context.Context, network string, addr netip.AddrPort) error {
+	p := current.Load()
+	if network == "tcp" && p.isServed(addr.Port()) && p.isOwn(addr.Addr().Unmap()) {
+		return nil
+	}
+	return p.check(ctx, "", addr)
+}
+
+func (p *policy) isServed(port uint16) bool {
+	for _, r := range p.served {
+		if port >= r.From && port <= r.To {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *policy) isOwn(addr netip.Addr) bool { return slices.Contains(p.own(), addr) }
+
+// ownFor is how long the server's addresses are remembered.
+const ownFor = 10 * time.Second
+
+var ownCache struct {
+	sync.Mutex
+	addrs []netip.Addr
+	at    time.Time
+}
+
+// systemAddrs are the addresses of this machine's interfaces.
+func systemAddrs() []netip.Addr {
+	ownCache.Lock()
+	defer ownCache.Unlock()
+	if time.Since(ownCache.at) < ownFor {
+		return ownCache.addrs
+	}
+	list, err := net.InterfaceAddrs()
+	if err != nil {
+		return ownCache.addrs // the last known ones
+	}
+	addrs := make([]netip.Addr, 0, len(list))
+	for _, a := range list {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(n.IP); ok {
+				addrs = append(addrs, ip.Unmap())
+			}
+		}
+	}
+	ownCache.addrs, ownCache.at = addrs, time.Now()
+	return addrs
+}
+
+func (p *policy) check(ctx context.Context, host string, ap netip.AddrPort) error {
+	addr := ap.Addr().Unmap()
 	k, always := kind(addr)
+	if k == "" && !p.isServed(ap.Port()) && p.isOwn(addr) {
+		k, always = "this server's own", true
+	}
 	if k == "" {
 		return nil
 	}
@@ -278,7 +353,7 @@ func control(ctx context.Context, host string) func(network, address string, _ s
 		if err != nil {
 			return fmt.Errorf("outbound connection to %s is blocked: not an address", address)
 		}
-		return Check(ctx, host, ap.Addr())
+		return Check(ctx, host, ap)
 	}
 }
 
@@ -317,12 +392,13 @@ func dial(ctx context.Context, timeout time.Duration, network, addr string) (net
 			return nil, err
 		}
 	}
+	pn, _ := net.DefaultResolver.LookupPort(ctx, network, port) // a wrong one fails when dialling
 	var firstErr error
 	for _, ip := range ips {
 		if (network == "tcp4" || network == "udp4") && !ip.Unmap().Is4() || (network == "tcp6" || network == "udp6") && ip.Unmap().Is4() {
 			continue
 		}
-		if err := p.check(ctx, host, ip); err != nil {
+		if err := p.check(ctx, host, netip.AddrPortFrom(ip, uint16(pn))); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}

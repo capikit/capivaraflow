@@ -79,7 +79,7 @@ func TestCreateListRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, aside, err := Restore(p, data, vols)
+	_, aside, err := Restore(p, data, vols, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestVolumesPackedByTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(vols, "pg", "unreadable"), "changed")
-	if _, _, err := Restore(filepath.Join(m.Dir, info.Name), data, vols); err != nil {
+	if _, _, err := Restore(filepath.Join(m.Dir, info.Name), data, vols, nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(vols, "pg", "base", "PG_VERSION")); err != nil || string(b) != "17\n" {

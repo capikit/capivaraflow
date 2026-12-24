@@ -295,11 +295,6 @@ func (m *Manager) addPacked(ctx context.Context, tw *tar.Writer, name string) er
 		pw.CloseWithError(err)
 		done <- err
 	}()
-	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "volumes/" + name + "/", Mode: 0o700}); err != nil {
-		pr.CloseWithError(err)
-		<-done
-		return err
-	}
 	tr := tar.NewReader(pr)
 	for {
 		hdr, err := tr.Next()
@@ -310,7 +305,8 @@ func (m *Manager) addPacked(ctx context.Context, tw *tar.Writer, name string) er
 			err = ctx.Err()
 		}
 		if err == nil {
-			hdr.Name = "volumes/" + name + "/" + hdr.Name
+			// "./" is the volume's own folder.
+			hdr.Name = "volumes/" + name + "/" + strings.TrimPrefix(hdr.Name, "./")
 			if err = tw.WriteHeader(hdr); err == nil && hdr.Typeflag == tar.TypeReg {
 				_, err = io.Copy(tw, tr)
 			}

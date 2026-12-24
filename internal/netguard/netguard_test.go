@@ -40,14 +40,14 @@ func TestClassify(t *testing.T) {
 		{"fd00::1", "private"},
 		{"100.64.0.1", "private"},
 	} {
-		err := Check(ctx, "", netip.MustParseAddr(c.ip))
+		err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr(c.ip), 443))
 		var b *BlockedError
 		if !errors.As(err, &b) || b.Kind != c.kind {
 			t.Errorf("%s: got %v, want %s", c.ip, err, c.kind)
 		}
 	}
 	for _, ip := range []string{"1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", "203.0.113.5"} {
-		if err := Check(ctx, "", netip.MustParseAddr(ip)); err != nil {
+		if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr(ip), 443)); err != nil {
 			t.Errorf("%s refused: %v", ip, err)
 		}
 	}
@@ -56,11 +56,11 @@ func TestClassify(t *testing.T) {
 func TestMessagesNameTheKey(t *testing.T) {
 	restore := Swap(Config{})
 	defer restore()
-	err := Check(context.Background(), "", netip.MustParseAddr("192.168.0.10"))
+	err := Check(context.Background(), "", netip.AddrPortFrom(netip.MustParseAddr("192.168.0.10"), 443))
 	if err == nil || !strings.Contains(err.Error(), "blocked") || !strings.Contains(err.Error(), "outbound.allow_private") {
 		t.Fatalf("private: %v", err)
 	}
-	err = Check(context.Background(), "localhost", netip.MustParseAddr("127.0.0.1"))
+	err = Check(context.Background(), "localhost", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), 443))
 	if err == nil || !strings.Contains(err.Error(), "outbound.allow") || strings.Contains(err.Error(), "allow_private") || !strings.Contains(err.Error(), "localhost") {
 		t.Fatalf("loopback: %v", err)
 	}
@@ -69,13 +69,13 @@ func TestMessagesNameTheKey(t *testing.T) {
 func TestAllowPrivateAndAllowList(t *testing.T) {
 	ctx := context.Background()
 	restore := Swap(Config{AllowPrivate: true})
-	if err := Check(ctx, "", netip.MustParseAddr("10.0.0.5")); err != nil {
+	if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr("10.0.0.5"), 443)); err != nil {
 		t.Errorf("allow_private: %v", err)
 	}
-	if err := Check(ctx, "", netip.MustParseAddr("127.0.0.1")); err == nil {
+	if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), 443)); err == nil {
 		t.Error("allow_private must not open loopback")
 	}
-	if err := Check(ctx, "", netip.MustParseAddr("169.254.169.254")); err == nil {
+	if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr("169.254.169.254"), 443)); err == nil {
 		t.Error("allow_private must not open the metadata address")
 	}
 	restore()
@@ -89,12 +89,12 @@ func TestAllowPrivateAndAllowList(t *testing.T) {
 		}})
 	defer restore()
 	for _, ip := range []string{"192.168.10.7", "127.0.0.1", "::ffff:127.0.0.1", "10.9.9.9"} {
-		if err := Check(ctx, "", netip.MustParseAddr(ip)); err != nil {
+		if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr(ip), 443)); err != nil {
 			t.Errorf("%s should be allowed: %v", ip, err)
 		}
 	}
 	for _, ip := range []string{"192.168.11.7", "127.0.0.2", "10.9.9.8"} {
-		if err := Check(ctx, "", netip.MustParseAddr(ip)); err == nil {
+		if err := Check(ctx, "", netip.AddrPortFrom(netip.MustParseAddr(ip), 443)); err == nil {
 			t.Errorf("%s should be refused", ip)
 		}
 	}
@@ -236,3 +236,51 @@ func TestRedirectToLoopbackIsRefused(t *testing.T) {
 }
 
 func itoa(p uint16) string { return strconv.Itoa(int(p)) }
+
+// The server's own public address is closed but for the ports it serves to
+// everyone; the administrator can open it, and containers reach the routes
+// even where the server has a private address.
+func TestOwnAddresses(t *testing.T) {
+	ctx := context.Background()
+	own := func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("203.0.113.5"), netip.MustParseAddr("192.168.1.10")}
+	}
+	cfg := Config{Own: own, Served: []Ports{{443, 443}, {30000, 30999}}}
+	defer Swap(cfg)()
+	at := netip.MustParseAddrPort
+	for _, c := range []struct {
+		network, to     string
+		step, container bool
+	}{
+		{"tcp", "203.0.113.5:443", true, true},
+		{"tcp", "203.0.113.5:30500", true, true},
+		{"tcp", "203.0.113.5:5432", false, false},
+		{"tcp", "[::ffff:203.0.113.5]:22", false, false},
+		{"udp", "203.0.113.5:53", false, false},
+		{"tcp", "203.0.113.6:5432", true, true}, // another machine
+		{"tcp", "192.168.1.10:443", false, true},
+		{"udp", "192.168.1.10:443", false, false},
+		{"tcp", "192.168.1.10:5432", false, false},
+		{"tcp", "192.168.1.20:443", false, false},
+		{"tcp", "127.0.0.1:443", false, false},
+		{"tcp", "169.254.169.254:80", false, false},
+	} {
+		if err := Check(ctx, "", at(c.to)); (err == nil) != c.step {
+			t.Errorf("a step to %s: %v", c.to, err)
+		}
+		if err := CheckContainer(ctx, c.network, at(c.to)); (err == nil) != c.container {
+			t.Errorf("a container to %s %s: %v", c.network, c.to, err)
+		}
+	}
+	if err := Check(ctx, "", at("203.0.113.5:22")); !IsBlocked(err) || !strings.Contains(err.Error(), "outbound.allow") {
+		t.Errorf("the refusal names the key: %v", err)
+	}
+	cfg.Allow = []string{"203.0.113.5"}
+	defer Swap(cfg)()
+	if err := Check(ctx, "", at("203.0.113.5:22")); err != nil {
+		t.Errorf("opened by the administrator: %v", err)
+	}
+	if len(systemAddrs()) == 0 || &systemAddrs()[0] != &systemAddrs()[0] {
+		t.Error("the machine's addresses are read once and remembered")
+	}
+}

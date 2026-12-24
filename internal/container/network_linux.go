@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"capivaraflow/internal/netguard"
+
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/link/fdbased"
@@ -274,7 +276,9 @@ func (v *vnet) elsewhere(ip netip.Addr) bool {
 }
 
 // blocked are destinations a container may not reach through the server:
-// the server's loopback and link-local addresses (cloud metadata).
+// the server's loopback and link-local addresses (cloud metadata), whatever
+// the configuration says. The rest of the outside follows the outbound policy
+// (netguard.CheckContainer).
 func blocked(ip netip.Addr) bool {
 	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() || !ip.Is4()
 }
@@ -296,6 +300,9 @@ func (v *vnet) handleTCP(r *tcp.ForwarderRequest) {
 		}
 		out, err = gonet.DialContextTCP(ctx, v.st, tcpip.FullAddress{Addr: dst.Addr(), Port: dst.Port()}, ipv4.ProtocolNumber)
 	default:
+		if err = netguard.CheckContainer(ctx, "tcp", dst); err != nil {
+			break
+		}
 		var d net.Dialer
 		out, err = d.DialContext(ctx, "tcp4", dst.String())
 	}
@@ -336,6 +343,8 @@ func (v *vnet) handleUDP(r *udp.ForwarderRequest) bool {
 			return true
 		}
 		peer = nic
+	case !toDNS && netguard.CheckContainer(context.Background(), "udp", dst) != nil:
+		return true
 	}
 	if v.udpFlows.Add(1) > maxUDPFlows {
 		v.udpFlows.Add(-1)

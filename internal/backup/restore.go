@@ -16,15 +16,36 @@ import (
 // Restore puts a backup back into dataDir. The server must be stopped. What
 // the backup replaces is moved to dataDir/before-restore-<time> first (not
 // deleted), and that folder is returned. Volumes the backup does not hold are
-// left as they are.
-func Restore(file, dataDir, volumesDir string) (*Manifest, string, error) {
+// left as they are. The whole file is read before anything is touched, so a
+// damaged backup changes nothing. vols, when not nil, handles the volumes.
+func Restore(file, dataDir, volumesDir string, vols VolumeTools) (*Manifest, string, error) {
 	man, err := ReadManifest(file)
 	if err != nil {
 		return nil, "", err
 	}
-	aside := filepath.Join(dataDir, "before-restore-"+time.Now().Format("20060102-150405"))
-	if err := os.MkdirAll(aside, 0o700); err != nil {
+	for _, v := range man.Volumes {
+		if v == "" || v == "." || v == ".." || strings.ContainsAny(v, `/\`) {
+			return man, "", fmt.Errorf("unsafe volume name in backup: %q", v)
+		}
+	}
+	if err := verify(file); err != nil {
+		return man, "", fmt.Errorf("the backup is damaged, nothing was changed: %w", err)
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return man, "", err
+	}
+	// A folder of its own for each restore, also within the same second.
+	stamp := filepath.Join(dataDir, "before-restore-"+time.Now().Format("20060102-150405"))
+	aside := stamp
+	for i := 2; ; i++ {
+		err := os.Mkdir(aside, 0o700)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return man, "", err
+		}
+		aside = fmt.Sprintf("%s-%d", stamp, i)
 	}
 	move := func(src, dst string) error {
 		if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
@@ -34,6 +55,18 @@ func Restore(file, dataDir, volumesDir string) (*Manifest, string, error) {
 			return err
 		}
 		return os.Rename(src, dst)
+	}
+	moveVolume := move
+	if vols != nil {
+		moveVolume = func(src, dst string) error {
+			if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+				return err
+			}
+			return vols.Move(src, dst)
+		}
 	}
 	var targets []string
 	if man.Database == "included" {
@@ -48,15 +81,107 @@ func Restore(file, dataDir, volumesDir string) (*Manifest, string, error) {
 	}
 	if volumesDir != "" {
 		for _, v := range man.Volumes {
-			if err := move(filepath.Join(volumesDir, v), filepath.Join(aside, "volumes", v)); err != nil {
+			if err := moveVolume(filepath.Join(volumesDir, v), filepath.Join(aside, "volumes", v)); err != nil {
 				return man, aside, fmt.Errorf("moving the current volume %s aside: %w", v, err)
 			}
 		}
 	}
-	if err := extract(file, dataDir, volumesDir); err != nil {
+	if err := extract(file, dataDir, volumesDir, vols); err != nil {
 		return man, aside, err
 	}
 	return man, aside, nil
+}
+
+// VolumeTools moves and writes volumes whose files belong to users that only
+// exist inside containers, which the server's own user cannot do by itself
+// (container.VolumeRestorer).
+type VolumeTools interface {
+	Move(src, dst string) error
+	// Unpack writes a tar archive (names relative to the volume) into dir.
+	Unpack(dir string, archive io.Reader) error
+}
+
+// verify reads a backup to its end: a truncated or corrupt one fails here.
+func verify(file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	tr := tar.NewReader(gz)
+	for {
+		if _, err := tr.Next(); err == io.EOF {
+			break
+		} else if err != nil {
+			return err
+		}
+		if _, err := io.Copy(io.Discard, tr); err != nil {
+			return err
+		}
+	}
+	_, err = io.Copy(io.Discard, gz) // up to the checksum
+	return err
+}
+
+// volumeStream hands a volume's entries to VolumeTools as an archive.
+type volumeStream struct {
+	name string
+	tw   *tar.Writer
+	pw   *io.PipeWriter
+	done chan error
+}
+
+func openVolume(vols VolumeTools, volumesDir, name string) (*volumeStream, error) {
+	dir := filepath.Join(volumesDir, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	pr, pw := io.Pipe()
+	s := &volumeStream{name: name, tw: tar.NewWriter(pw), pw: pw, done: make(chan error, 1)}
+	go func() {
+		err := vols.Unpack(dir, pr)
+		if err != nil {
+			pr.CloseWithError(err)
+		} else {
+			pr.Close()
+		}
+		s.done <- err
+	}()
+	return s, nil
+}
+
+func (s *volumeStream) add(rel string, hdr *tar.Header, body io.Reader) error {
+	h := *hdr
+	h.Name = rel
+	if h.Typeflag == tar.TypeDir {
+		h.Name += "/"
+		if rel == "." && h.ModTime.Unix() <= 0 {
+			// Backups of 0.1.65 and before did not hold the volume's own
+			// folder, only a placeholder: it stays as volumes are made.
+			return nil
+		}
+	}
+	if err := s.tw.WriteHeader(&h); err != nil {
+		return err
+	}
+	_, err := io.Copy(s.tw, body)
+	return err
+}
+
+// close ends the archive and says how writing the volume went.
+func (s *volumeStream) close() error {
+	err := errors.Join(s.tw.Close(), s.pw.Close())
+	if uerr := <-s.done; uerr != nil {
+		err = uerr // the cause of any broken pipe
+	}
+	if err != nil {
+		return fmt.Errorf("restoring volume %s: %w", s.name, err)
+	}
+	return nil
 }
 
 // destination maps an archive entry to where it goes, or "" to skip it.
@@ -103,7 +228,7 @@ func split(dst, dataDir, volumesDir string) (base, rel string, err error) {
 // directory or of each volume, so no entry, and no link the archive made
 // earlier, can lead a write outside them (volumes/v/l -> /etc followed by
 // volumes/v/l/passwd is refused).
-func extract(file, dataDir, volumesDir string) error {
+func extract(file, dataDir, volumesDir string, vols VolumeTools) (err error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return err
@@ -133,6 +258,20 @@ func extract(file, dataDir, volumesDir string) error {
 		roots[base] = r
 		return r, nil
 	}
+	var vol *volumeStream
+	endVolume := func() error {
+		if vol == nil {
+			return nil
+		}
+		v := vol
+		vol = nil
+		return v.close()
+	}
+	defer func() {
+		if cerr := endVolume(); err == nil {
+			err = cerr
+		}
+	}()
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -152,6 +291,20 @@ func extract(file, dataDir, volumesDir string) error {
 		base, rel, err := split(dst, dataDir, volumesDir)
 		if err != nil {
 			return err
+		}
+		if vols != nil && base != dataDir {
+			if name := filepath.Base(base); vol == nil || vol.name != name {
+				if err := endVolume(); err != nil {
+					return err
+				}
+				if vol, err = openVolume(vols, volumesDir, name); err != nil {
+					return err
+				}
+			}
+			if err := vol.add(filepath.ToSlash(rel), hdr, tr); err != nil {
+				return err
+			}
+			continue
 		}
 		root, err := open(base)
 		if err != nil {

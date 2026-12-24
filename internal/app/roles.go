@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -105,6 +106,9 @@ func (a *App) runRoleProcess(ctx context.Context, exe, role, sock string) error 
 	}
 	if a.Cfg.OutboundAllowPrivate {
 		args = append(args, "--outbound-allow-private")
+	}
+	for _, p := range servedPorts(a.Cfg) {
+		args = append(args, "--outbound-served", fmt.Sprintf("%d-%d", p.From, p.To))
 	}
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Env = roleEnv(os.Environ())

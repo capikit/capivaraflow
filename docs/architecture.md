@@ -373,7 +373,8 @@ services) through `container.Engine`. Two implementations, picked by `container_
       else from the server's resolvers;
     - carries outbound traffic through ordinary sockets of the capivaraflow process, with no
       bridge, veth or iptables; the server's loopback and link-local addresses (cloud
-      metadata) are refused.
+      metadata) are refused, and the rest follows
+      the outbound policy (`netguard.CheckContainer`).
     Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
   **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
@@ -1116,8 +1117,9 @@ k3s etcd snapshot: `manifest.json` first, then a consistent copy of the SQLite d
 `acme/`, `modules/` and, with the built-in engine, the named volumes. The engine archives
 each volume itself (`Native.PackVolume`, a helper inside the containers' user namespace):
 a database keeps its files closed to every user but its own, the server's included.
-Owners in the archive are the container's; a restore writes the files as the server's
-user (root inside containers) and does not set owners yet. Images are left out
+Owners in the archive are the container's, and a restore gives them back
+(`container.VolumeRestorer`, a helper in the same namespace; where containers have a
+single user, files belong to it). Images are left out
 (they are pulled or built again) and so is the master key: secrets stay sealed by it.
 With Postgres or MySQL the manifest says `database: external` and that database is
 backed up with its own tools. Backups run in the background, one at a time, written to
@@ -1127,7 +1129,8 @@ and the retention (newest N, at most D days; the newest backup always stays) are
 Backups, `PUT /backups/settings`, `capi admin backup settings`), they are kept as an
 instance setting, and `backup.schedule` / `backup.keep` in the configuration are only
 what a new server starts with. Restoring is offline
-(`capi local restore FILE`): it refuses while the server answers, moves what it
+(`capi local restore FILE`, as the server's user): it refuses while the server answers,
+reads the whole file first (a damaged one changes nothing), moves what it
 replaces to `data_dir/before-restore-<time>` and extracts, refusing paths that leave the
 data directory and never following symlinks.
 

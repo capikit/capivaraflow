@@ -56,6 +56,18 @@ func (*Native) NetworkSubnet(string) string { return "" }
 // ImageStore is nil outside Linux.
 func (*Native) ImageStore() *oci.Store { return nil }
 
+// VolumeRestorer needs the built-in engine.
+type VolumeRestorer struct{}
+
+// NewVolumeRestorer is nil outside Linux.
+func NewVolumeRestorer() *VolumeRestorer { return nil }
+
+// Move is never called: there is no restorer here.
+func (*VolumeRestorer) Move(string, string) error { return ErrUnsupported }
+
+// Unpack is never called: there is no restorer here.
+func (*VolumeRestorer) Unpack(string, io.Reader) error { return ErrUnsupported }
+
 // PackVolume is not available without the built-in engine.
 func (n *Native) PackVolume(context.Context, string, io.Writer) error { return ErrUnsupported }
 

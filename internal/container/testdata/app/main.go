@@ -134,6 +134,15 @@ func main() {
 		buf := make([]byte, 256)
 		n, _ := c.Read(buf)
 		fmt.Print(string(buf[:n]))
+	case "try": // try <host:port>: get, once
+		c, err := net.DialTimeout("tcp", os.Args[2], 3*time.Second)
+		if err != nil {
+			fmt.Println("error:", err)
+			return
+		}
+		buf := make([]byte, 256)
+		n, _ := c.Read(buf)
+		fmt.Print(string(buf[:n]))
 	case "resolve": // resolve <name>
 		ips, err := net.LookupHost(os.Args[2])
 		if err != nil {
