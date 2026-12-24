@@ -134,12 +134,11 @@ func (s *Service) Approve(ctx context.Context, user domain.User, room domain.Roo
 		return domain.RoomTask{}, err
 	}
 	a := *assignee
-	if !s.claimWorkflow(t.WorkflowID, t.ID) {
+	saved := make(chan struct{})
+	if !s.claimOrQueue(queuedTask{user: user, room: room, task: t, assignee: a, saved: saved}) {
 		// Another task works on this workflow: this one waits its turn.
+		defer close(saved)
 		t.State = domain.TaskQueued
-		s.mu.Lock()
-		s.queue[t.WorkflowID] = append(s.queue[t.WorkflowID], queuedTask{user: user, room: room, task: t, assignee: a})
-		s.mu.Unlock()
 		if err := s.Store.UpdateRoomTask(ctx, t); err != nil {
 			return domain.RoomTask{}, err
 		}
@@ -158,20 +157,26 @@ type queuedTask struct {
 	room     domain.Room
 	task     domain.RoomTask
 	assignee domain.RoomParticipant
+	// saved is closed once the task is stored as queued: its turn may come
+	// before that.
+	saved chan struct{}
 }
 
-// claimWorkflow makes taskID the one task working on a workflow, unless
-// another already is.
-func (s *Service) claimWorkflow(workflowID, taskID string) bool {
+// claimOrQueue makes a task the one working on its workflow, or, when
+// another already is, the last one waiting for it. Both are one step: the
+// other task may be finishing right now.
+func (s *Service) claimOrQueue(q queuedTask) bool {
+	workflowID := q.task.WorkflowID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.working == nil {
 		s.working, s.queue = map[string]string{}, map[string][]queuedTask{}
 	}
-	if cur, ok := s.working[workflowID]; ok && cur != taskID {
+	if cur, ok := s.working[workflowID]; ok && cur != q.task.ID {
+		s.queue[workflowID] = append(s.queue[workflowID], q)
 		return false
 	}
-	s.working[workflowID] = taskID
+	s.working[workflowID] = q.task.ID
 	return true
 }
 
@@ -190,6 +195,7 @@ func (s *Service) releaseWorkflow(workflowID string) {
 		s.queue[workflowID] = q[1:]
 		s.working[workflowID] = next.task.ID
 		s.mu.Unlock()
+		<-next.saved
 		ctx := context.Background()
 		cur, err := s.Store.RoomTask(ctx, next.room.ID, next.task.ID)
 		if err != nil || cur.State != domain.TaskQueued {
@@ -223,8 +229,17 @@ func (s *Service) Queued(taskID string) bool {
 // startTask runs an approved task through the task runner.
 func (s *Service) startTask(ctx context.Context, user domain.User, room domain.Room, t domain.RoomTask, a domain.RoomParticipant) (domain.RoomTask, error) {
 	t.State = domain.TaskRunning
+	// A task may finish before it is stored as running: its result waits,
+	// or it would be written over.
+	saved := make(chan struct{})
+	defer close(saved)
 	conv, err := s.Tasks.Run(ctx, TaskRun{User: user, Room: room, Task: t, Assignee: a, WorkflowID: t.WorkflowID},
-		func(text string, err error) { s.finishTask(room, t, a, text, err) })
+		func(text string, err error) {
+			go func() {
+				<-saved
+				s.finishTask(room, t, a, text, err)
+			}()
+		})
 	if err != nil {
 		return t, err
 	}

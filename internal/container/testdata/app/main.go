@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -143,6 +144,42 @@ func main() {
 		buf := make([]byte, 256)
 		n, _ := c.Read(buf)
 		fmt.Print(string(buf[:n]))
+	case "eat": // eat <MB>: takes that much memory and holds it
+		mb, _ := strconv.Atoi(os.Args[2])
+		var held [][]byte
+		for range mb {
+			b := make([]byte, 1<<20)
+			for i := 0; i < len(b); i += 4096 {
+				b[i] = 1
+			}
+			held = append(held, b)
+		}
+		fmt.Println("ate", len(held))
+	case "burn": // burn: keeps every CPU it gets busy
+		for range runtime.NumCPU() {
+			go func() {
+				for {
+				}
+			}()
+		}
+		fmt.Println("ready")
+		for {
+			time.Sleep(time.Hour)
+		}
+	case "spawn": // spawn <n>: starts n processes that stay, and says how many it could
+		n, _ := strconv.Atoi(os.Args[2])
+		made := 0
+		for range n {
+			if exec.Command("/proc/self/exe", "trap", "10", "0").Start() != nil {
+				break
+			}
+			made++
+		}
+		fmt.Println("started", made)
+		fmt.Println("ready")
+		for {
+			time.Sleep(time.Hour)
+		}
 	case "resolve": // resolve <name>
 		ips, err := net.LookupHost(os.Args[2])
 		if err != nil {

@@ -645,17 +645,70 @@ func TestWorkflowTasksQueue(t *testing.T) {
 		t.Fatalf("started %v", s)
 	}
 	run.finish(t1.ID)
-	deadline := time.Now().Add(3 * time.Second)
-	for len(run.started()) < 2 {
+	f.waitTask(t, t2.ID, domain.TaskRunning)
+	if s := run.started(); len(s) != 2 {
+		t.Fatalf("started %v", s)
+	}
+	run.finish(t2.ID)
+	f.waitTask(t, t2.ID, domain.TaskDone)
+}
+
+// waitTask waits until a task is stored in a state.
+func (f *fixture) waitTask(t *testing.T, id, state string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		cur, err := f.st.RoomTask(context.Background(), f.room.ID, id)
+		if err == nil && cur.State == state {
+			return
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("the queued task did not start")
+			t.Fatalf("the task is %s, want %s (%v)", cur.State, state, err)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if cur, _ := f.st.RoomTask(ctx, f.room.ID, t2.ID); cur.State != domain.TaskRunning {
-		t.Fatalf("task 2 is %s", cur.State)
+}
+
+// hastyRunner has each task done before Run returns.
+type hastyRunner struct{ fakeRunner }
+
+func (r *hastyRunner) Run(_ context.Context, _ room.TaskRun, done func(string, error)) (string, error) {
+	done("did it", nil)
+	return "conv", nil
+}
+
+// However fast tasks finish, each ends as done and the next gets its turn.
+func TestTasksThatFinishAtOnce(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	wf := &domain.Workflow{WorkspaceID: f.ws.ID, Name: "Orders", CreatedBy: f.user.ID}
+	if err := f.st.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
 	}
-	run.finish(t2.ID)
+	f.room.WorkflowID = wf.ID
+	f.svc.Tasks = &hastyRunner{}
+	var ids []string
+	for range 12 {
+		task, err := f.svc.CreateTask(ctx, f.st, f.user, f.room, room.NewTask{AssigneeID: f.astr.ID, Scope: "Add a retry"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, task.ID)
+	}
+	var all sync.WaitGroup
+	for _, id := range ids {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			if _, err := f.svc.Approve(ctx, f.user, f.room, id); err != nil {
+				t.Errorf("approve: %v", err)
+			}
+		}()
+	}
+	all.Wait()
+	for _, id := range ids {
+		f.waitTask(t, id, domain.TaskDone)
+	}
 }
 
 // Agents of a workflow room read a summary of the workflow, without

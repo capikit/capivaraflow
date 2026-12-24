@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +50,9 @@ func TestLiveLimitsAndPause(t *testing.T) {
 	}
 
 	if err := eng.Pause(ctx, id); err != nil {
+		if strings.Contains(os.Getenv("CAPIVARAFLOW_TEST_REQUIRE"), "limits") {
+			t.Fatal(err)
+		}
 		t.Logf("no cgroups here, pause not tried: %v", err)
 		return
 	}

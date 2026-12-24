@@ -263,7 +263,8 @@ answer after a quiet time, which takes as long as the program takes to start.
 whole machine: the server gives it a default limit (`containers.default_memory_mb`:
 `auto`, the machine's memory less a reserve for the server of 15% and at least 512 MB;
 `off`; or megabytes), so a program that leaks is stopped and restarted alone instead of
-taking the server down with it. Its own `memoryMb` always wins.
+taking the server down with it. It may use as much swap again. Its own `memoryMb` always
+wins, and then it uses no swap.
 
 `capi infra` keeps what concerns all of them: `status` (every kind counted by state, and
 what does not work), `events`, `top` (CPU and memory), `containers` (every container,
@@ -292,6 +293,8 @@ keys, never the values, and a diff shows a changed value as `(hidden)`.
   the workspace's network and shows the answer: the way to test a service that has no
   route yet, and what the assistant uses to check its own work.
 - `capi infra route check api --path /` sends a request through the route as a visitor would.
+  For a route to an app it answers what someone who is not signed in gets: 200 for a public
+  app, 401 (with what to change) for one that asks visitors to sign in.
 
 ## REST API
 

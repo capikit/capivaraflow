@@ -82,8 +82,14 @@ func (r *run) storeApp(a domain.App, action string) (any, error) {
 	if n := appNotes(out); len(n) > 0 {
 		res["look"] = n
 	}
-	if left := r.docsLeft(); left != "" {
-		res["documentationLeft"] = left
+	var left []string
+	for _, s := range []string{r.docsLeft(), r.docsThin(out)} {
+		if s != "" {
+			left = append(left, s)
+		}
+	}
+	if len(left) > 0 {
+		res["documentationLeft"] = strings.Join(left, " ")
 	}
 	return res, nil
 }

@@ -119,7 +119,13 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Test (with coverage)
         if: env.FULL == 'true'
+        env:
+          CAPIVARAFLOW_TEST_REQUIRE: engine # skipping the tests with containers is a failure here
         run: go test -coverpkg=./... -coverprofile=cover.out ./...
+      # Memory, CPU and process limits, on cgroups of their own.
+      - name: Test the limits of containers
+        if: env.FULL == 'true'
+        run: make limits
       # The rule in AGENTS.md: a change covers at least 85% of the statements it
       # adds or edits, and the total never falls below .coverage-baseline.
       - name: Check coverage
@@ -132,7 +138,7 @@ jobs:
           fi
       - name: Test concurrency (race detector)
         if: env.FULL == 'true'
-        run: go test -race ./internal/agent ./internal/engine ./internal/orchestrator
+        run: go test -race ./internal/agent ./internal/engine ./internal/orchestrator ./internal/room
       - name: Check the installer
         if: env.FULL == 'true'
         run: sh -n deploy/install.sh && shellcheck -S warning deploy/install.sh

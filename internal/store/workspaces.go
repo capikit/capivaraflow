@@ -175,8 +175,7 @@ func (s *Store) UpsertMember(ctx context.Context, workspaceID, userID string, ro
 
 // RemoveMember removes a member.
 func (s *Store) RemoveMember(ctx context.Context, workspaceID, userID string) error {
-	_, err := s.db.NewDelete().Model((*memberRow)(nil)).Where("workspace_id = ? AND user_id = ?", workspaceID, userID).Exec(ctx)
-	return err
+	return deleteOne(ctx, s.db.NewDelete().Model((*memberRow)(nil)).Where("workspace_id = ? AND user_id = ?", workspaceID, userID))
 }
 
 // AllWorkspaces lists every workspace, oldest first (server-side jobs such

@@ -131,6 +131,9 @@ func restartUnit(ctx context.Context, unit string) error {
 	return nil
 }
 
+// healthWait is how long a new version has to answer.
+var healthWait = 2 * time.Minute
+
 // settle restarts the service on the new binary and makes sure it came up;
 // if it did not, the binary that was replaced goes back and runs again.
 func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, unit, health string, res *update.Result, show *updateProgress) error {
@@ -154,7 +157,7 @@ func (c *cli) settle(ctx context.Context, cfg *config.Config, self, version, uni
 		show.step("Waiting for %s to answer", version)
 		// asked on this machine: the certificate is for the public name
 		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-		err = update.WaitHealthy(ctx, client, health, version, 2*time.Minute)
+		err = update.WaitHealthy(ctx, client, health, version, healthWait)
 	}
 	if err == nil {
 		show.done()

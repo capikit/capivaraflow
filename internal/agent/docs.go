@@ -270,3 +270,45 @@ func (r *run) projectID(in map[string]any) (string, error) {
 	}
 	return "", fmt.Errorf("no project %q in this workspace: see list_projects, or make it with create_project", ref)
 }
+
+// How much of what was read a page should hold: a sixth (the documentation
+// says a lot that a reader of a site does not need), and never asked for
+// more than fullPage characters.
+const (
+	thinShare = 6
+	fullPage  = 6000
+)
+
+// docsThin names the pages of an app that hold a summary of the
+// documentation page they are about, counting only what this turn read of it.
+func (r *run) docsThin(a domain.App) string {
+	r.docsMu.Lock()
+	defer r.docsMu.Unlock()
+	pages := docPages()
+	var thin []string
+	for _, p := range a.Pages {
+		sections, ok := r.docsRead[p.Path]
+		if !ok || !userDocs[p.Path] {
+			continue
+		}
+		read := 0
+		for title := range sections {
+			text, _ := docSection(pages[p.Path], title)
+			read += len(text)
+		}
+		written := 0
+		for _, b := range p.AllBlocks() {
+			if words(b) {
+				t, _ := b.Props["text"].(string)
+				written += len(t)
+			}
+		}
+		if want := min(read/thinShare, fullPage); written < want {
+			thin = append(thin, fmt.Sprintf("/%s (%d characters, from %d read: at least %d)", p.Path, written, read, want))
+		}
+	}
+	if len(thin) == 0 {
+		return ""
+	}
+	return "Written as a summary, not in full: " + strings.Join(thin, ", ") + ". Save each again with save_app_page: every section the reader needs, with its steps, tables, commands and examples."
+}

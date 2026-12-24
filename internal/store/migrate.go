@@ -15,10 +15,16 @@ func (s *Store) Migrate(ctx context.Context) ([]string, error) {
 	if err := m.Init(ctx); err != nil {
 		return nil, fmt.Errorf("init migrations: %w", err)
 	}
-	if err := m.Lock(ctx); err != nil {
+	unlock, err := s.lockMigrations(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("lock migrations: %w", err)
 	}
-	defer m.Unlock(ctx) //nolint:errcheck
+	defer unlock()
+	// Releases until 0.1.67 kept the lock as a row, which a server stopped
+	// in the middle left behind.
+	if err := m.Unlock(ctx); err != nil {
+		return nil, fmt.Errorf("lock migrations: %w", err)
+	}
 	if err := refuseOldSchema(ctx, m); err != nil {
 		return nil, err
 	}
@@ -31,6 +37,27 @@ func (s *Store) Migrate(ctx context.Context) ([]string, error) {
 		names = append(names, mg.String())
 	}
 	return names, nil
+}
+
+// NewerMigrations are the migrations in the database that this version does
+// not know: a newer release made them, and this one was put back after it.
+func (s *Store) NewerMigrations(ctx context.Context) ([]string, error) {
+	m := migrate.NewMigrator(s.db, migrations.Migrations)
+	applied, err := m.AppliedMigrations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, mg := range migrations.Migrations.Sorted() {
+		known[mg.Name] = true
+	}
+	var newer []string
+	for _, mg := range applied {
+		if !known[mg.Name] {
+			newer = append(newer, mg.Name)
+		}
+	}
+	return newer, nil
 }
 
 // MigrationStatus lists applied and pending migrations.

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -74,7 +75,7 @@ func newCgroups(log *slog.Logger) *cgroups {
 	}
 	available, _ := os.ReadFile(filepath.Join(self, "cgroup.controllers"))
 	for _, c := range []string{"memory", "cpu", "pids"} {
-		if strings.Contains(" "+string(available)+" ", " "+c+" ") {
+		if slices.Contains(strings.Fields(string(available)), c) {
 			_ = os.WriteFile(filepath.Join(self, "cgroup.subtree_control"), []byte("+"+c), 0o644)
 		}
 	}
@@ -135,12 +136,8 @@ func (cg *cgroups) limit(dir string, s Spec) {
 			cg.log.Debug("cgroup limit", "file", file, "error", err)
 		}
 	}
-	if s.MemoryMB > 0 {
-		write("memory.max", strconv.FormatInt(s.MemoryMB<<20, 10))
-		write("memory.swap.max", "0")
-	} else {
-		write("memory.max", cg.memoryMax(0)) // the server's default; swap is left alone
-	}
+	write("memory.max", cg.memoryMax(s.MemoryMB))
+	write("memory.swap.max", cg.swapMax(s.MemoryMB))
 	if s.CPUs > 0 {
 		write("cpu.max", fmt.Sprintf("%d 100000", int64(s.CPUs*100000)))
 	}
@@ -161,6 +158,17 @@ func (cg *cgroups) memoryMax(memoryMB int64) string {
 		return "max"
 	}
 	return strconv.FormatInt(memoryMB<<20, 10)
+}
+
+// swapMax is what goes into memory.swap.max: none for a container with a
+// limit of its own, which is a promise of memory; as much again as the
+// server's default for one that lives by it, so it cannot fill the swap the
+// others need; "max" when there is no limit at all.
+func (cg *cgroups) swapMax(memoryMB int64) string {
+	if memoryMB > 0 {
+		return "0"
+	}
+	return cg.memoryMax(0)
 }
 
 func (cg *cgroups) remove(id string) {

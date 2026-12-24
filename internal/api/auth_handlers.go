@@ -489,7 +489,12 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := chi.URLParam(r, "userId")
-	if cur, err := s.Store.MemberRole(r.Context(), wsID(r), target); err == nil && cur == domain.RoleOwner {
+	cur, err := s.Store.MemberRole(r.Context(), wsID(r), target)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if cur == domain.RoleOwner {
 		s.fail(w, r, domain.Invalid("role", "the owner's role cannot be changed"))
 		return
 	}

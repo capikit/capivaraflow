@@ -2,7 +2,7 @@ WEB     := internal/ui/web
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X capivaraflow/internal/app.Version=$(VERSION)
 
-.PHONY: build web backend release dev dev-web test cover e2e check clean
+.PHONY: build web backend release dev dev-web test cover limits e2e check clean
 
 build: web backend ## frontend + single binary in dist/capi
 
@@ -43,6 +43,11 @@ cover:
 	go run ./scripts/covercheck -profile cover.out -base origin/main
 
 # Browser tests on a throwaway server built from this tree.
+# The container tests that need cgroups (memory, CPU and process limits, pause):
+# they run here for real, and fail where a machine cannot run them.
+limits:
+	CAPIVARAFLOW_TEST_REQUIRE="engine limits" go test -count=1 -exec $(CURDIR)/scripts/with-cgroup.sh ./internal/container ./internal/orchestrator -run '^(TestLimitsHoldEachApplication|TestControls|TestLiveLimitsAndPause)$$'
+
 e2e: build
 	cd $(WEB) && CAPI_BIN=$(CURDIR)/dist/capi bunx playwright test
 

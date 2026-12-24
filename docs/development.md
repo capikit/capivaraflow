@@ -139,6 +139,7 @@ go test ./...                   # all
 go test -race ./internal/agent  # the agent runs goroutines; use -race when touching it
 make check                      # tests + go vet + svelte-check
 make cover                      # the coverage rule against origin/main
+make limits                     # memory, CPU and process limits on real cgroups
 make e2e                        # browser tests on a throwaway server
 ```
 
@@ -154,6 +155,16 @@ its rules and of its main path, so a later change cannot bring a solved problem 
 - **End-to-end tests of the API** start the real HTTP handlers on a temporary database
   and drive them as a client would (`internal/api`: `ctlServer`, `restServer`; `resource_*_test.go` drive the infrastructure through REST, `capi` and MCP), or
   run the assistant with a scripted model (`internal/agent`: `setup`).
+- **Tests with real containers** skip where the machine cannot run them. In CI they must
+  run: `CAPIVARAFLOW_TEST_REQUIRE` names what may not be missing (`engine`: containers;
+  `limits`: cgroups). Limits need the test program alone in a cgroup of its own, which
+  `scripts/with-cgroup.sh` gives it (`make limits`).
+- **What belongs to a workspace stays there.** `internal/api/foreign_ids_test.go` makes one
+  object of each kind in two workspaces and asks for one's under the other, on every route
+  of the reference. A route with a new kind of object fails it until `tenant()` makes one.
+- **Updates** are tried on a database an earlier release wrote
+  (`internal/store/testdata/v0.1.45.sql`, made-up data, `upgrade_test.go`): a migration
+  that loses something fails there.
 - **Browser tests** (`internal/ui/web/e2e`, Playwright) walk through a screen on a
   desktop (1280 px) and a phone (390 px). A bug people could see gets one that repeats
   what they did; name the version in a comment (`// v0.1.41: ...`).
@@ -265,6 +276,10 @@ records each in `bun_migrations`; the server applies pending ones when it starts
 - **Each migration runs in a transaction** (`createTables` does it for new tables):
   one that fails leaves nothing behind. MySQL commits DDL on its own, so there a
   failure may leave part of it.
+- **One server migrates at a time.** The lock (`migrate_lock.go`) belongs to the process (the
+  data folder, on SQLite) or to its connection (Postgres, MySQL), so a server stopped in the
+  middle does not keep the next one from starting. An older version put back on a newer
+  database works, as migrations only add, and says so in the log.
 - **Row types and migrations must agree.** `internal/store/schema_test.go` migrates an
   empty database and fails when a row type has a column no migration made, or the
   other way round. A new table also adds its row type to `rowModels` there.

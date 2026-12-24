@@ -317,7 +317,20 @@ func (m *Manager) CheckRoute(ctx context.Context, ws, name, path string) (Check,
 		return c, nil
 	}
 	if rt.App != "" {
-		c.Status, c.Note = http.StatusOK, "capivaraflow serves the app "+rt.App+" at this address"
+		a, err := m.Store.App(ctx, ws, rt.App)
+		if err != nil {
+			c.Status, c.Note = http.StatusNotFound, "the app "+rt.App+" does not exist"
+			return c, nil
+		}
+		// What a visitor who is not signed in gets.
+		switch a.Access {
+		case domain.AppPublic:
+			c.Status, c.Note = http.StatusOK, "capivaraflow serves the app "+rt.App+" at this address, open to anyone"
+		case domain.AppRestricted:
+			c.Status, c.Note = http.StatusUnauthorized, "capivaraflow serves the app "+rt.App+" at this address, but only members and people with a personal link can open it: set the app's access to public to open it to anyone"
+		default:
+			c.Status, c.Note = http.StatusUnauthorized, "capivaraflow serves the app "+rt.App+" at this address, but visitors are asked to sign in: set the app's access to public to open it to anyone"
+		}
 		return c, nil
 	}
 	if m.Routes == nil {

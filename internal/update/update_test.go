@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -149,5 +150,34 @@ func TestInstallRejectsTamperedBinary(t *testing.T) {
 func TestAssetNameIsCapi(t *testing.T) {
 	if got := AssetName("linux", "amd64"); got != "capi_linux_amd64" {
 		t.Fatalf("asset: %s", got)
+	}
+}
+
+// The copy comes first: without it nothing is asked for.
+func TestRequestWithBackup(t *testing.T) {
+	ctx := context.Background()
+	k := &Checker{Client: &Client{}, Current: "v1.1.0", RequestFile: filepath.Join(t.TempDir(), "update", "request")}
+	calls := 0
+	bad := func(context.Context) (string, error) { calls++; return "", errors.New("disk full") }
+	if name, err := k.RequestWithBackup(ctx, "v1.2.0", bad); err == nil || name != "" || !strings.Contains(err.Error(), "disk full") || !strings.Contains(err.Error(), "nothing was installed") {
+		t.Errorf("a failed backup: %q %v", name, err)
+	}
+	if _, err := os.Stat(k.RequestFile); !os.IsNotExist(err) {
+		t.Error("the version was asked for without a backup")
+	}
+	if _, err := k.RequestWithBackup(ctx, "v1.0.0", bad); err == nil || calls != 1 {
+		t.Errorf("a version that cannot be installed made a backup: %v, %d", err, calls)
+	}
+	good := func(context.Context) (string, error) {
+		if _, err := os.Stat(k.RequestFile); err == nil {
+			t.Error("the request came before the backup")
+		}
+		return "b.tar.gz", nil
+	}
+	if name, err := k.RequestWithBackup(ctx, "v1.2.0", good); err != nil || name != "b.tar.gz" {
+		t.Errorf("%q %v", name, err)
+	}
+	if b, _ := os.ReadFile(k.RequestFile); strings.TrimSpace(string(b)) != "v1.2.0" {
+		t.Errorf("request: %q", b)
 	}
 }

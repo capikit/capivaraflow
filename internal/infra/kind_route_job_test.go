@@ -66,10 +66,28 @@ func TestRouteToApp(t *testing.T) {
 		t.Fatalf("path: %+v %+v", got.Spec, got.Status)
 	}
 
-	// Actions: check answers for the app; events list none.
-	res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart"}, Opts{})
-	if c, ok := res.(Check); err != nil || !ok || c.Status != 200 || c.URL != "http://shop.localhost/shop/cart" {
-		t.Fatalf("check: %+v %v", res, err)
+	// Actions: check answers what a visitor who is not signed in gets, by
+	// the app's access; events list none.
+	app, err := st.App(ctx, "ws", "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for access, want := range map[string]struct {
+		status int
+		note   string
+	}{
+		domain.AppInternal:   {401, "asked to sign in"},
+		domain.AppRestricted: {401, "personal link"},
+		domain.AppPublic:     {200, "open to anyone"},
+	} {
+		app.Access = access
+		if app, err = st.SaveApp(ctx, app); err != nil {
+			t.Fatal(err)
+		}
+		res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart"}, Opts{})
+		if c, ok := res.(Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
+			t.Fatalf("check of an app that is %s: %+v %v", access, res, err)
+		}
 	}
 	if _, err := m.Act(ctx, "ws", "route", "site", "events", nil, Opts{}); err != nil {
 		t.Fatalf("events: %v", err)
@@ -85,6 +103,9 @@ func TestRouteToApp(t *testing.T) {
 	}
 	if list, _ := m.List(ctx, "ws", "route", ""); len(list) != 1 || list[0].Status.Reason != "NoApp" {
 		t.Fatalf("app gone: %+v", list)
+	}
+	if c, err := m.CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
+		t.Fatalf("check without the app: %+v %v", c, err)
 	}
 
 	out, err = m.Delete(ctx, "ws", "route", "site", Opts{})
