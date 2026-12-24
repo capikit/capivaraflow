@@ -75,7 +75,7 @@ func (c *Client) waitUpdated(ctx context.Context, want string, since time.Time, 
 			}
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s did not answer in time; see Settings > Updates in the panel, or the capivaraflow-update service on the server", want)
+			return fmt.Errorf("%s did not answer in time; see Settings > Server > Updates in the panel, or the capivaraflow-update service on the server", want)
 		}
 		select {
 		case <-ctx.Done():

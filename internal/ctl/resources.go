@@ -116,13 +116,16 @@ capi apply -f / capi diff -f / capi export --kind %s. Fields: capi explain %s`, 
 		root.AddCommand(kindDeleteCmd(k))
 	}
 	for _, a := range k.Actions {
+		if k.Name == "volume" && volumeFileVerbs[a.Name] != "" {
+			continue // capi infra volume file
+		}
 		root.AddCommand(actionCmd(k, a))
 	}
 	switch k.Name {
 	case "pod", "deployment":
 		root.AddCommand(podCpCmd(k))
 	case "volume":
-		root.AddCommand(volumeCpCmd())
+		root.AddCommand(volumeCpCmd(), volumeFileCmd(k))
 	case "image":
 		root.AddCommand(imageBuildCmd())
 	}

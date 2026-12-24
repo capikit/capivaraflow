@@ -20,11 +20,11 @@ type usageReport struct {
 	} `json:"containers"`
 }
 
-// topCmd builds "infra top" and "infra containers top": what the running
+// topCmd builds "infra top" and "infra container top": what the running
 // containers use now, like "kubectl top". CPU is in percent of one core.
 func topCmd() *cobra.Command {
 	var output string
-	what, example := "container", "  capi infra top\n  capi infra containers top -o json"
+	what, example := "container", "  capi infra top\n  capi infra container top -o json"
 	cmd := &cobra.Command{
 		Use:     "top",
 		Short:   "Show the CPU and memory each running " + what + " uses",

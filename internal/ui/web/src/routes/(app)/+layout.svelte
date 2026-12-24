@@ -23,7 +23,6 @@
 		PanelLeftOpen,
 		UserRound,
 		Building2,
-		Users,
 		Compass,
 		MessagesSquare
 	} from '@lucide/svelte';
@@ -205,7 +204,6 @@
 		{ id: 'workspace', href: '/settings/workspace', label: 'Workspace', icon: Building2 },
 		...(session.user?.isAdmin
 			? [
-					{ id: 'users', href: '/settings/users', label: 'Users', icon: Users },
 					{ id: 'server', href: '/settings/server', label: 'settings.tab.server', icon: Server }
 				]
 			: [])

@@ -35,7 +35,8 @@ src/
                            button and kept per browser; only the width animates, icons keep a
                            fixed inset. Tooltips say what each section is for (nav.*.d). The
                            avatar in the top bar opens the account menu: the Settings tabs
-                           (my account, workspace, and for administrators users and server),
+                           (my account, workspace, and for administrators the server; each says
+                           on top who it concerns, the same split as capi workspace and capi admin),
                            the theme (the only switch for it outside Settings), language, the
                            tour, sign out. Phones: top bar and bottom bar. The editors render full screen
     (app)/+page.svelte     home: "describe an automation" box (several lines; Enter sends on a keyboard, makes a new line on a touch screen), the list with "New workflow", projects with "New project"

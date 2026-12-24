@@ -238,16 +238,16 @@ func TestResourceCLIStoreKinds(t *testing.T) {
 	cliHas(t, capiOK(t, "infra", "volume", "create", "assets", "--size-mb", "64"), "volume/assets created")
 	capiFails(t, "whole number", "infra", "volume", "create", "bad", "--size-mb", "lots")
 	cliHas(t, capiOK(t, "infra", "volume", "show", "assets"), "volume/assets", "sizeMb: 64")
-	cliHas(t, capiOK(t, "infra", "volume", "write", "assets", "--path", "notes.txt", "--content", "hello", "--dry-run"), "")
-	capiOK(t, "infra", "volume", "write", "assets", "--path", "notes.txt", "--content", "hello")
-	if out := capiOK(t, "infra", "volume", "read", "assets", "--path", "notes.txt"); out != "hello" {
+	cliHas(t, capiOK(t, "infra", "volume", "file", "write", "assets", "notes.txt", "--content", "hello", "--dry-run"), "")
+	capiOK(t, "infra", "volume", "file", "write", "assets", "notes.txt", "--content", "hello")
+	if out := capiOK(t, "infra", "volume", "file", "show", "assets", "notes.txt"); out != "hello" {
 		t.Fatalf("read: %q", out)
 	}
-	cliHas(t, capiOK(t, "infra", "volume", "files", "assets"), "notes.txt")
-	cliHas(t, capiOK(t, "infra", "volume", "files", "assets", "-o", "json"), `"notes.txt"`)
-	capiOK(t, "infra", "volume", "remove", "assets", "--path", "notes.txt")
-	capiFails(t, "", "infra", "volume", "read", "assets", "--path", "notes.txt")
-	capiFails(t, "", "infra", "volume", "remove", "assets", "--path", "x", "--recursive=maybe")
+	cliHas(t, capiOK(t, "infra", "volume", "file", "list", "assets"), "notes.txt")
+	cliHas(t, capiOK(t, "infra", "volume", "file", "list", "assets", "-o", "json"), `"notes.txt"`)
+	capiOK(t, "infra", "volume", "file", "delete", "assets", "notes.txt", "--yes")
+	capiFails(t, "", "infra", "volume", "file", "show", "assets", "notes.txt")
+	capiFails(t, "", "infra", "volume", "file", "delete", "assets", "x", "--yes", "--recursive=maybe")
 
 	// Routes: an object flag (JSON), a bool flag, an enum, and check.
 	capiOK(t, "apply", "-f", cliWrite(t, dir, "app.yaml", "app: Shop\nslug: shop\naccess: public\npages:\n  - title: Home\n    blocks: []\n"))

@@ -16,9 +16,11 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"capivaraflow/internal/infra/resource"
 )
 
-// Files of volumes: `capi infra volume files`, `cp` and `remove`,
+// Files of volumes: `capi infra volume file` and `capi infra volume cp`,
 // through GET/PUT/DELETE /workspaces/{ws}/volumes/{vol}/files.
 
 type volumeEntry struct {
@@ -88,6 +90,60 @@ func isVolumeDir(ctx context.Context, c *Client, ref volumeRef) (bool, error) {
 		return false, nil
 	}
 	return false, err
+}
+
+// volumeFileVerbs are the volume's actions on its files and the verb each
+// has under `capi infra volume file`: "delete" beside "volume delete", which
+// takes the whole volume, would be easy to mistake for each other.
+var volumeFileVerbs = map[string]string{"files": "list", "read": "show", "write": "write", "remove": "delete"}
+
+// volumeFileCmd groups the files of a volume: list, show, write, delete.
+func volumeFileCmd(k resource.Kind) *cobra.Command {
+	root := &cobra.Command{
+		Use:     "file",
+		Aliases: []string{"files"},
+		Short:   "The files in a volume: list a folder, show, write and delete a file",
+		Long: `Files and folders inside a volume. "capi infra volume delete" deletes the whole
+volume; "capi infra volume file delete" one file or folder in it. To copy files
+between this machine and a volume: capi infra volume cp.`,
+		Example: `  capi infra volume file list assets
+  capi infra volume file list assets audio
+  capi infra volume file show assets notes.txt
+  capi infra volume file write assets notes.txt --content "hello"
+  capi infra volume file delete assets audio --recursive`,
+	}
+	for _, a := range k.Actions {
+		verb := volumeFileVerbs[a.Name]
+		if verb == "" {
+			continue
+		}
+		cmd := actionCmd(k, a)
+		cmd.Use, cmd.Args = verb+" VOLUME PATH", cobra.ExactArgs(2)
+		if verb == "list" {
+			cmd.Use, cmd.Args = verb+" VOLUME [FOLDER]", cobra.RangeArgs(1, 2)
+		}
+		cmd.Flags().MarkHidden("path") // the second argument
+		var yes bool
+		if verb == "delete" {
+			cmd.Flags().BoolVar(&yes, "yes", false, "do not ask")
+		}
+		run := cmd.RunE
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 2 {
+				if err := cmd.Flags().Set("path", args[1]); err != nil {
+					return err
+				}
+			}
+			if dry, _ := cmd.Flags().GetBool("dry-run"); verb == "delete" && !dry {
+				if err := confirmDelete(yes, "file or folder", args[0]+":"+args[1]); err != nil {
+					return err
+				}
+			}
+			return run(cmd, args[:1])
+		}
+		root.AddCommand(cmd)
+	}
+	return root
 }
 
 func volumeCpCmd() *cobra.Command {

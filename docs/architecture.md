@@ -390,14 +390,14 @@ services) through `container.Engine`. Two implementations, picked by `container_
     Containers keep their address across capivaraflow restarts; init keeps `eth0` open and
     hands it over again when the container is adopted.
   **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
-  `capi infra <kind> exec`, `capi infra containers exec`):
+  `capi infra <kind> exec`, `capi infra container exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
   `ctl.sock`; init has runc start it in the container (`runc exec`) as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
   **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` or `/infra/{kind}/{name}/shell` over a WebSocket,
-  `capi infra <kind> shell`, `capi infra containers exec -it`, the Terminal item of the
+  `capi infra <kind> shell`, `capi infra container exec -it`, the Terminal item of the
   Infrastructure page): runc makes a pseudo-terminal inside the container and starts the
   command as the leader of a new session with it as its controlling one; init hands the
   other end to the engine over `ctl.sock`. A shell has job control
@@ -946,7 +946,7 @@ lists who mounts it, and it can be deleted only when nothing does.
 
 Files go in and out of a volume without a workflow (inputs for jobs in; their
 results out) through the volume's actions (`files`, `read`,
-`write`, `remove`), `capi infra volume cp` and the page's *Files* window, over
+`write`, `remove`; `capi infra volume file` in the terminal), `capi infra volume cp` and the page's *Files* window, over
 `/workspaces/{ws}/volumes/{vol}/files` (list, download, upload, delete). The handlers
 validate and audit (`infra.volume.file.write`, `infra.volume.file.delete`);
 `infra.Manager` (`volume_files.go`) does the work on an `os.Root` that the engine opens on

@@ -26,7 +26,7 @@ func (c *cli) backupCmd() *cobra.Command {
 	restore := &cobra.Command{
 		Use:   "restore FILE",
 		Short: "Put a backup back into data_dir (capivaraflow must be stopped)",
-		Long: `Restores a backup made by capivaraflow (Settings > Backups, or capi admin backup):
+		Long: `Restores a backup made by capivaraflow (Settings > Server > Backups, or capi admin backup):
 the database (SQLite), the workspaces' tables, the named volumes it holds,
 certificates and installed modules.
 

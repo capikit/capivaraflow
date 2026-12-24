@@ -586,7 +586,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				scope = "mcp"
 			}
 			if !key.Allows(scope) {
-				writeError(w, http.StatusForbidden, "scope", fmt.Sprintf("this API key cannot be used for %s; create one with that access in Settings > API keys", scopeName(scope)))
+				writeError(w, http.StatusForbidden, "scope", fmt.Sprintf("this API key cannot be used for %s; create one with that access in Settings > My account > API keys", scopeName(scope)))
 				return
 			}
 			if key.ReadOnly && r.Method != http.MethodGet && r.Method != http.MethodHead {

@@ -540,7 +540,7 @@ func (a *App) updates(ctx context.Context) *update.Checker {
 }
 
 // autoUpdates installs new releases on its own when an administrator chose
-// so (Settings > Updates, or update.auto in the configuration). It takes the
+// so (Settings > Server > Updates, or update.auto in the configuration). It takes the
 // panel's path: a backup, then the request the root updater acts on. Nil
 // when update checks are off.
 func (a *App) autoUpdates(ctx context.Context, k *update.Checker) *update.Auto {

@@ -29,5 +29,33 @@ test('settings tabs have their own address', async ({ page }) => {
 	await page.getByRole('tab', { name: 'My account' }).click();
 	await expect(page).toHaveURL(/\/settings$/);
 	await page.goto('/settings/users');
-	await expect(page.getByRole('tab', { name: 'Users' })).toHaveAttribute('aria-selected', 'true');
+	await expect(page).toHaveURL(/\/settings\/server#users$/);
+	await expect(page.getByRole('tab', { name: 'Server' })).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeInViewport();
+});
+
+// Each tab says who it concerns, the same split as the command line.
+test('each settings tab says who it concerns', async ({ page }) => {
+	for (const width of [1280, 390])
+		for (const theme of ['dark', 'light'] as const) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.emulateMedia({ colorScheme: theme });
+			await page.goto('/settings');
+			await page.evaluate((v) => localStorage.setItem('mode-watcher-mode', v), theme);
+			for (const [path, says] of [
+				['', 'Only for you'],
+				['/workspace', 'Only for the workspace'],
+				['/server', 'For the whole server']
+			]) {
+				await page.goto('/settings' + path);
+				await expect(page.getByText(says)).toBeVisible();
+				expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+				if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/settings${path.replace('/', '-')}-${theme}-${width}.png` });
+			}
+			await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Modules' }).click();
+			await expect(page.getByRole('heading', { name: 'Modules', exact: true })).toBeInViewport();
+			await page.goto('/settings/workspace');
+			await page.getByRole('link', { name: 'Open connections' }).click();
+			await expect(page).toHaveURL(/\/credentials/);
+		}
 });

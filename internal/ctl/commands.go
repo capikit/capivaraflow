@@ -68,7 +68,7 @@ single command with --context NAME.
 
 It shows a code and opens the panel in the browser: check the code and press
 Authorize there, and the terminal gets its own API key (revocable in
-Settings > API keys). Without a browser here, open the address it prints on any
+Settings > My account > API keys). Without a browser here, open the address it prints on any
 device. Logging in again to a saved server replaces its key.
 
 On the server itself no login is needed: capi reads the server's
@@ -219,7 +219,7 @@ func logoutCmd() *cobra.Command {
 		Short: "Forget a context (without a name, the current one)",
 		Long: `Forgets a saved context: its server address and API key are removed from
 ctl.yaml. The API key itself still works until it is deleted in the panel
-(Settings > API keys). The context "local" (this machine's server) is not saved
+(Settings > My account > API keys). The context "local" (this machine's server) is not saved
 and cannot be forgotten.`,
 		Example: `  capi logout
   capi logout staging`,

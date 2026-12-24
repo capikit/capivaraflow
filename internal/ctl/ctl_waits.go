@@ -25,17 +25,17 @@ type wait struct {
 func waitsCmd() *cobra.Command {
 	var output, execution string
 	cmd := &cobra.Command{
-		Use:     "waits",
-		Aliases: []string{"wait", "approvals"},
+		Use:     "wait",
+		Aliases: []string{"waits", "approvals"},
 		Short:   "List paused runs (approvals, waits for a call or a date); approve, reject or resume them",
 		Long: `Runs pause at "Ask for approval" and "Wait" steps. Approvals are answered on
 the run's approval page ({{ $execution.approvalUrl }}) or here; a wait for a
 call is resumed by its address ({{ $execution.resumeUrl }}) or here, and a
 timed wait can be ended early with resume.`,
-		Example: `  capi workflow execution waits
-  capi workflow execution waits approve 0193b1... -m "ok, go ahead"
-  capi workflow execution waits reject 0193b1... -m "too expensive"
-  capi workflow execution waits resume 0193b1... --data code=123`,
+		Example: `  capi workflow execution wait
+  capi workflow execution wait approve 0193b1... -m "ok, go ahead"
+  capi workflow execution wait reject 0193b1... -m "too expensive"
+  capi workflow execution wait resume 0193b1... --data code=123`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()

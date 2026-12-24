@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -22,24 +23,20 @@ func HelpGroups() []*cobra.Group {
 	return []*cobra.Group{
 		{ID: GroupContext, Title: "Servers (which server a command acts on: capi status):"},
 		{ID: GroupWork, Title: "Work (the sections of the panel):"},
-		{ID: GroupAccount, Title: "Settings, workspace and administration:"},
+		{ID: GroupAccount, Title: "Your keys, the workspace and the server:"},
 		{ID: GroupFiles, Title: "Files and reference (any section):"},
 		{ID: GroupServer, Title: "This machine (runs here, not through a context):"},
 	}
 }
 
 // Commands builds the client commands of capi, grouped like the panel:
-// workflow, table, app, infra and room, then settings, workspace and admin,
+// workflow, table, app, infra and room, then workspace (what belongs to one
+// workspace) and admin (what is the whole server's),
 // each with the same verbs (list, show, create, edit, delete), and a few
 // that take files of any section (apply, diff, export, explain).
 // annotations marks them as not needing the server's config file.
 func Commands(annotations map[string]string) []*cobra.Command {
 	cur := topLevel()
-	group := func(name, short string, subs ...*cobra.Command) *cobra.Command {
-		g := &cobra.Command{Use: name, Short: short, Args: cobra.NoArgs}
-		g.AddCommand(subs...)
-		return g
-	}
 
 	workflow := rename(cur["workflows"], "workflow")
 	workflow.Short = "Workflows: list, create, edit, run and publish them; their executions and assistant"
@@ -56,7 +53,7 @@ and its own actions): capi infra pod, deployment, service, route, domain, job, v
 secret, config, network, addresses, firewall, image, build. Files: capi apply -f, capi diff -f,
 capi export --kind KIND.
 
-capi infra alone shows the overview; status, events, top, orphans and containers
+capi infra alone shows the overview; status, events, top, orphans and container
 concern all of them.`
 	infra.Example = `  capi infra
   capi infra deployment list
@@ -68,16 +65,15 @@ concern all of them.`
 		infra.AddCommand(cur[k.Name])
 	}
 	room := rename(cur["rooms"], "room")
-	settings := group("settings", "Settings: connections (saved credentials), AI providers and node modules",
-		rename(cur["connections"], "connection", "connections"),
-		rename(cur["providers"], "provider", "providers"),
-		rename(cur["modules"], "module", "modules"))
 	ws := cur["workspace"]
-	singular(ws, "members", "keys", "projects", "folders")
+	ws.AddCommand(
+		rename(cur["connections"], "connection", "connections"),
+		rename(cur["providers"], "provider", "providers"))
+	singular(ws, "members", "projects", "folders")
 	admin := cur["admin"]
 	singular(admin, "users", "invites", "backups", "manifests")
-	admin.Short = "Administer the server through its API: update it, accounts, invites, backups, HTTPS, manifests"
-	admin.AddCommand(cur["update"])
+	admin.Short = "Administer the server through its API: update it, accounts, invites, backups, HTTPS, modules, manifests"
+	admin.AddCommand(cur["update"], rename(cur["modules"], "module", "modules"))
 
 	out := []*cobra.Command{}
 	add := func(id string, cmds ...*cobra.Command) {
@@ -88,7 +84,7 @@ concern all of them.`
 	}
 	add(GroupContext, cur["login"], cur["logout"], cur["use"], cur["status"])
 	add(GroupWork, workflow, table, app, infra, room)
-	add(GroupAccount, settings, ws, admin)
+	add(GroupAccount, rename(cur["keys"], "key", "keys"), ws, admin)
 	add(GroupFiles, cur["apply"], cur["diff"], cur["export"], cur["explain"], cur["api"])
 
 	for _, c := range out {
@@ -120,15 +116,15 @@ func topLevel() map[string]*cobra.Command {
 	ws := workspacesCmd()
 	ws.Use = "workspace"
 	ws.Aliases = []string{"workspaces", "ws"}
-	ws.Short = "Your workspaces, and the members, API keys, projects, folders and activity log of the one in use"
-	ws.AddCommand(membersCmd(), keysCmd(), projectsCmd(), foldersCmd(), auditCmd())
+	ws.Short = "Your workspaces, and the connections, AI providers, members, projects, folders and activity log of the one in use"
+	ws.AddCommand(membersCmd(), projectsCmd(), foldersCmd(), auditCmd())
 
 	admin := &cobra.Command{Use: "admin", Short: "Administer the server through its API: accounts, invites, backups, HTTPS, manifests"}
 	admin.AddCommand(usersCmd(), invitesCmd(), backupsCmd(), httpsCmd(), manifestsCmd())
 
 	all := []*cobra.Command{loginCmd(), logoutCmd(), useCmd(), statusCmd(), updateCmd(),
 		workflows, executions, assistant, roomsCmd(), tablesCmd(), lowCodeAppsCmd(), mediaCmd(),
-		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), ws, admin,
+		connectionsCmd(), providersCmd(), modulesCmd(), InfraCommand(nil), ws, admin, keysCmd(),
 		applyCmd(), diffCmd(), named(exportCmd(), "export"), explainCmd(), apiCmd()}
 	all = append(all, KindCommands()...)
 	out := map[string]*cobra.Command{}
@@ -194,6 +190,17 @@ func normalize(c *cobra.Command) {
 			}
 		case "rm":
 			named(sub, "delete", "rm")
+		case "ls":
+			named(sub, "list", "ls")
+		}
+		// The short forms people type out of habit work everywhere.
+		switch sub.Name() {
+		case "list":
+			sub.Aliases = append(sub.Aliases, "ls")
+		case "delete":
+			sub.Aliases = append(sub.Aliases, "rm")
+		case "show":
+			sub.Aliases = append(sub.Aliases, "get")
 		}
 		normalize(sub)
 	}
@@ -209,6 +216,22 @@ func normalize(c *cobra.Command) {
 		c.AddCommand(list)
 	}
 	dedupe(c)
+	if c.HasSubCommands() {
+		// "capi table row insert --set ..." would only hear that --set is
+		// unknown: say that the word before it is not a command.
+		c.SetFlagErrorFunc(func(at *cobra.Command, err error) error {
+			if words := at.Flags().Args(); at.HasSubCommands() && len(words) > 0 {
+				var has []string
+				for _, s := range at.Commands() {
+					if s.IsAvailableCommand() {
+						has = append(has, s.Name())
+					}
+				}
+				return fmt.Errorf("unknown command %q for %q (it has: %s)", words[0], at.CommandPath(), strings.Join(has, ", "))
+			}
+			return err
+		})
+	}
 }
 
 func hasChild(c *cobra.Command, name string) bool {

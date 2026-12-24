@@ -32,7 +32,7 @@ variables and flags (in that order of precedence, flags first).
 	}
 	var output string
 	show := &cobra.Command{
-		Use:   "show",
+		Use: "show", Aliases: []string{"get"},
 		Short: "Print the settings in effect, with secrets hidden",
 		Example: `  capi local config show
   capi local config show -o env     # as CAPIVARAFLOW_* variables, for an environment file`,

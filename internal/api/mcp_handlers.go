@@ -285,7 +285,7 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !key.Allows("mcp") {
-		writeError(w, http.StatusForbidden, "scope", "this API key has no MCP access; create one with it in Settings > API keys")
+		writeError(w, http.StatusForbidden, "scope", "this API key has no MCP access; create one with it in Settings > My account > API keys")
 		return
 	}
 	// Every client may read JSON, which is all this endpoint answers; simple

@@ -23,14 +23,14 @@ The first time the agent uses it, it signs in through your browser (**MCP sign-i
 4. The browser goes back to the agent, which collects its key. Nothing is copied by hand
    and the key never passes through the model.
 
-The agent's key shows in Settings > API keys as "<agent name> (MCP sign-in)", bound to the
+The agent's key shows in Settings > My account > API keys as "<agent name> (MCP sign-in)", bound to the
 workspace you chose. Delete it there to end the agent's access at once.
 
 ### With a key instead
 
 Agents that cannot sign in through a browser (a server, a CI job) use a key made by hand:
 
-1. In Settings > API keys, create a key with access **AI agents (MCP)**. Tick
+1. In Settings > My account > API keys, create a key with access **AI agents (MCP)**. Tick
    **Read-only** if the agent should only look.
 2. Add an HTTP MCP server to the agent with the address `https://<server>/mcp` and the
    header `Authorization: Bearer <key>`. For example, in Claude Code:
@@ -103,7 +103,7 @@ metadata names, since it checks that they match.
 
 **Tokens.** The access token is an API key like any other: stored hashed, scope `mcp`
 only (never `api`), read-only if you chose so, bound to one workspace, and listed in
-Settings > API keys. It works for **one hour**; the agent then uses its refresh token,
+Settings > My account > API keys. It works for **one hour**; the agent then uses its refresh token,
 which gives the same key a new secret and replaces the refresh token itself. A refresh
 token not used for 30 days expires, and the key goes with it.
 
