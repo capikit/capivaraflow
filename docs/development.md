@@ -470,8 +470,8 @@ From any machine, `capi admin update` asks the server of the current context to 
 above (after a question naming the target; `capi admin update list` shows the releases it can
 install). On the server's machine, for recovery with the server down: `capi local recover`
 prints the installed and latest release; `sudo capi local recover --install latest`
-installs it over this machine's binary. `capi self-update` replaces only the capi of a
-machine that is not a server.
+installs it over this machine's binary. `capi local update` updates
+this machine: its server the same way, or, when it runs none, the capi file.
 It prints each step as it runs (latest release, checksums, download, SHA-256, a trial
 run of the new binary, the replacement, and with `--restart` the restart and the health
 check): on a terminal the download is a bar redrawn in place with its speed, elsewhere

@@ -37,7 +37,7 @@ func ThisMachine() Machine {
 		m.Executable = exe
 		// A server installed for everyone keeps its data beside its binary.
 		// A person's own ~/.capivaraflow/data does not make the machine a
-		// server: self-update replaces the file and that server picks the new
+		// server: capi local update replaces the file and that server picks the new
 		// version up when it is started again.
 		if strings.HasPrefix(exe, "/opt/") {
 			m.DataDirs = append(m.DataDirs, filepath.Join(filepath.Dir(filepath.Dir(exe)), "data"))

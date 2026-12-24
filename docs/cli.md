@@ -5,18 +5,17 @@ controls servers. **Every command says what it acts on**:
 
 - most commands act on **the server of the current context** (a saved login, below), through
   its REST API, from any machine;
-- `capi self-update` and `capi local ...` act on **this machine**, and never through a
-  context.
+- `capi local ...` acts on **this machine**, and never through a context.
 
 `capi --help` shows the commands under these headings:
 
 | Heading | Commands | Acts on |
 |---|---|---|
-| Servers | `login`, `logout`, `use`, `status`, `self-update` (this machine's capi) | contexts; a server's REST API; this machine's capi file |
+| Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
 | Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `data` (`table`), `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Settings, workspace and administration | `settings` (`connection`, `provider`, `module`), `workspace` (`member`, `key`, `project`, `folder`, `quota`, `audit`), `admin` (`update`, `user`, `invite`, `backup`, `https`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
-| This machine | `local`: the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
+| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
 `capi version` prints this capi's version and the server's.
 
@@ -74,7 +73,7 @@ Reading prints nothing extra, and with `-o json` or `-o yaml` nothing but the da
 **Version warning.** A server tells signed-in callers its version (the
 `X-Capivaraflow-Version` header on authenticated `/api/v1` answers; anonymous callers never
 get it). When this capi is older than the server, a command prints, once:
-`Warning: your capi is vX and the server is vY. Run: capi self-update` (never with
+`Warning: your capi is vX and the server is vY. Run: capi local update` (never with
 `-o json`/`yaml`). `capi version` prints this capi's version on the first line and, when there
 is a context, its server's version on the second.
 
@@ -127,7 +126,7 @@ root or as the service's user: `sudo capi ...`). The key is listed in Settings >
 as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
 `ctl_file: false`.
 
-## Updates: `capi admin update` (a server) and `capi self-update` (this machine)
+## Updates: `capi admin update` (a server) and `capi local update` (this machine)
 
 The client and the server are the same release, so they stay compatible; the CLI only
 warns when it is older than the server.
@@ -157,7 +156,7 @@ Backing up and asking for v0.1.29...
 backup: capivaraflow-2026-12-17T10-00-00-update.tar.gz
 Installing and restarting; waiting for v0.1.29 to answer...
 The server runs v0.1.29.
-This machine's capi is v0.1.28, older than the server now: capi self-update
+This machine's capi is v0.1.28, older than the server now: capi local update
 ```
 
 `--yes` skips the question; without a terminal and without `--yes` it refuses. The server
@@ -167,7 +166,7 @@ lets running work finish); if it does not come up, the
 server puts the previous binary back and the command says so. Only newer published releases
 are accepted. It needs an instance administrator's API key that is not read-only, and a
 server installed as a service. Afterwards, when this machine's capi is older and this
-machine is not a server, it suggests `capi self-update`.
+machine is not a server, it suggests `capi local update`.
 
 Before it restarts, the server lets running executions and assistant answers finish (up
 to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
@@ -177,15 +176,20 @@ update --now`** restarts at once and cuts them; on a server that is already rest
 (an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the
 server's machine the same is `sudo capi local restart --now`.
 
-**`capi self-update`, `capi self-update VERSION`, `capi self-update list`** act on **only this
-machine's capi file**, and talk to no server: they download the release from GitHub
-releases, check its SHA-256 and that it runs, and replace the running executable (symlinks
-resolved), keeping the old one as `.previous`. When the file is not writable by you, it
-says so (`sudo capi self-update`, or reinstall with `deploy/install.sh`); it never asks for
-more rights by itself.
+**`capi local update`, `capi local update VERSION`, `capi local update list`** act on **this
+machine**, whatever the current context is (a `--context` is refused):
 
-On **a machine that runs a server** self-update refuses with "This machine is a server: use
-capi admin update (backs up and restarts safely)." The machine counts as a server when the running
+- on a computer that only has the command, it downloads the release from GitHub releases,
+  checks its SHA-256 and that it runs, and replaces the running executable (symlinks
+  resolved), keeping the old one as `.previous`. When the file is not writable by you, it
+  says so (`sudo capi local update`, or reinstall with `deploy/install.sh`); it never asks for
+  more rights by itself;
+- on a machine that runs a server, it updates that server through its API, as `capi admin
+  update` does: the question (`--yes`), the backup, the restart (`--now`, `--timeout`) and
+  the way back. It reads the server's key, so there it is `sudo capi local update`. With the
+  server down it points to `capi local recover`.
+
+The machine counts as a server when the running
 binary is the service's (`/opt/capivaraflow/bin/capi`), a `capivaraflow.service`
 unit is installed (`/etc/systemd/system`, `/lib/systemd/system`, `/usr/lib/systemd/system`),
 or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
@@ -197,6 +201,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 
 | Command | Does |
 |---|---|
+| `capi local update [VERSION]`, `capi local update list [--all]` | this machine's capi, or its server when it runs one (above) |
 | `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
 | `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
 | `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service; `restart --now` does not wait for running work, also when a restart is already waiting |
@@ -225,7 +230,6 @@ leave out the leading `capi`.
 | `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
 | `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
-| `self-update [VERSION]`, `self-update list [--all]` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
 | `--context NAME` | global flag: one command against another context, without switching | |
 
@@ -367,7 +371,7 @@ same verbs over `/infra/{kind}`.
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `capi workspace key`; create/revoke: panel only |
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
-| updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi self-update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
+| updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |

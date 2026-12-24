@@ -89,7 +89,7 @@ func warnVersion(server string) {
 		return
 	}
 	warnedVersion = true
-	fmt.Fprintf(stderr, "Warning: your capi is %s and the server is %s. Run: capi self-update\n", Version, server)
+	fmt.Fprintf(stderr, "Warning: your capi is %s and the server is %s. Run: capi local update\n", Version, server)
 }
 
 // olderThan reports whether release version a is older than b; builds that

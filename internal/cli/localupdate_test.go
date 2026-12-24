@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,12 +13,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"capivaraflow/internal/update"
 )
 
-// A machine that runs a server refuses self-update, whatever marks it.
-func TestSelfUpdateRefusesOnAServer(t *testing.T) {
+// On a machine that runs a server, whatever marks it, the server is updated
+// and the file on the disk is left to it.
+func TestLocalUpdateOnAServer(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "bin", "capi")
 	base := update.Machine{Executable: exe, ServiceBinary: filepath.Join(dir, "opt", "capivaraflow"),
@@ -34,17 +35,39 @@ func TestSelfUpdateRefusesOnAServer(t *testing.T) {
 	os.MkdirAll(db.DataDirs[0], 0o700)
 	os.WriteFile(filepath.Join(db.DataDirs[0], "capivaraflow.db"), nil, 0o600)
 	for name, m := range map[string]update.Machine{"unit": unit, "service binary": service, "data_dir": db} {
-		su := &selfUpdate{machine: func() update.Machine { return m }, current: "v1.0.0",
+		var got string
+		su := &localUpdate{machine: func() update.Machine { return m }, current: "v1.0.0",
 			executable: func() (string, error) { t.Fatal("looked at the executable"); return "", nil },
-			client:     func() *update.Client { t.Fatal("went to GitHub"); return nil }}
-		err := su.run(context.Background(), "")
-		if !errors.Is(err, errServerMachine) || !strings.Contains(err.Error(), "This machine is a server: use capi admin update (backs up and restarts safely).") {
-			t.Errorf("%s: %v", name, err)
+			client:     func() *update.Client { t.Fatal("went to GitHub"); return nil },
+			server: func(_ context.Context, version string, yes, now bool, timeout time.Duration) error {
+				got = fmt.Sprint(version, yes, now, timeout)
+				return nil
+			},
+			serverList: func(_ context.Context, output string, all bool) error { got = fmt.Sprint(output, all); return nil }}
+		for args, want := range map[string]string{"v1.2.0 --yes --now --timeout 1m": "v1.2.0true true 1m0s", "list --all": "tabletrue"} {
+			cmd := su.command()
+			cmd.SetArgs(strings.Fields(args))
+			if err := cmd.Execute(); err != nil || strings.ReplaceAll(got, " ", "") != strings.ReplaceAll(want, " ", "") {
+				t.Errorf("%s, %s: %q %v", name, args, got, err)
+			}
 		}
 	}
 }
 
-func TestSelfUpdateInstalls(t *testing.T) {
+// It never leaves the machine: the server of a context has its own command.
+func TestLocalUpdateRefusesAContext(t *testing.T) {
+	for _, args := range []string{"local update --context prod", "local update list --context prod"} {
+		root := newRoot()
+		root.SetArgs(strings.Fields(args))
+		root.SetErr(io.Discard)
+		if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "capi admin update --context prod") {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	newRoot() // the flag starts empty again
+}
+
+func TestLocalUpdateInstalls(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell script as the binary")
 	}
@@ -65,7 +88,7 @@ func TestSelfUpdateInstalls(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "capi")
 	os.WriteFile(target, []byte("old"), 0o755)
-	su := &selfUpdate{machine: func() update.Machine { return update.Machine{Executable: target} }, current: "v1.1.0",
+	su := &localUpdate{machine: func() update.Machine { return update.Machine{Executable: target} }, current: "v1.1.0",
 		executable: func() (string, error) { return target, nil },
 		client:     func() *update.Client { return &update.Client{Repository: "o/r", API: srv.URL, Download: srv.URL} }}
 	if err := su.run(context.Background(), ""); err != nil {
@@ -85,7 +108,7 @@ func TestSelfUpdateInstalls(t *testing.T) {
 		os.Chmod(ro, 0o555)
 		defer os.Chmod(ro, 0o755)
 		su.executable = func() (string, error) { return filepath.Join(ro, "capi"), nil }
-		if err := su.run(context.Background(), "v1.2.0"); err == nil || !strings.Contains(err.Error(), "sudo capi self-update") {
+		if err := su.run(context.Background(), "v1.2.0"); err == nil || !strings.Contains(err.Error(), "sudo capi local update") {
 			t.Fatalf("read-only folder: %v", err)
 		}
 	}
@@ -134,11 +157,14 @@ func TestRootCommands(t *testing.T) {
 			seen[n] = true
 		}
 	}
-	for _, path := range []string{"login", "logout", "use", "status", "admin update", "admin update list", "self-update", "self-update list",
+	for _, path := range []string{"login", "logout", "use", "status", "admin update", "admin update list", "local update", "local update list",
 		"local install", "local recover", "version"} {
 		if c, rest, err := root.Find(strings.Fields(path)); err != nil || len(rest) > 0 || c == root {
 			t.Errorf("capi %s: not found", path)
 		}
+	}
+	if c, _, err := root.Find([]string{"self-update"}); err == nil && c != root {
+		t.Error("capi self-update is capi local update now")
 	}
 	if root.PersistentFlags().Lookup("context") == nil {
 		t.Error("no --context flag")

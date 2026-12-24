@@ -38,7 +38,7 @@ func newRoot() *cobra.Command {
 			"every context and which one is current with \"capi status\", switch with \"capi use NAME\",\n" +
 			"or add --context NAME to one command. A command that changes something prints its\n" +
 			"target first: → NAME (address).\n\n" +
-			"\"capi admin update\" updates that server; \"capi self-update\" updates only this machine's capi.\n" +
+			"\"capi admin update\" updates that server; \"capi local update\" updates this machine.\n" +
 			"\"capi local\" acts on this machine's own server (install, start, config), not through a context.",
 		SilenceUsage: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
@@ -66,9 +66,7 @@ func newRoot() *cobra.Command {
 	root.AddGroup(ctl.HelpGroups()...)
 	client := map[string]string{noConfig: "1"}
 	root.AddCommand(ctl.Commands(client)...)
-	selfUpdate := c.selfUpdateCmd()
-	selfUpdate.GroupID, selfUpdate.Annotations = ctl.GroupContext, client
-	root.AddCommand(selfUpdate, c.localCmd(serverFlags, serveFlags), versionCmd())
+	root.AddCommand(c.localCmd(serverFlags, serveFlags), versionCmd())
 
 	return root
 }
@@ -85,7 +83,7 @@ func (c *cli) localCmd(serverFlags, serveFlags *pflag.FlagSet) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "local",
 		GroupID: ctl.GroupServer,
-		Short:   "THIS machine's server: install it as a service, start and stop it, its config, accounts, keys and recovery",
+		Short:   "THIS machine: update its capi or its server; install the server as a service, start and stop it, its config, accounts, keys and recovery",
 		Long: `Commands that act on THIS machine: they run where the server runs and read its
 configuration (flags > CAPIVARAFLOW_* environment > config file > defaults), not
 through a context. To control a server, this one included, use the other commands:
@@ -94,7 +92,8 @@ through a context. To control a server, this one included, use the other command
 install, uninstall, start, stop, restart, enable, disable, status and logs manage the
 systemd service under /opt/capivaraflow; run starts the server in the foreground
 (without systemd, in a container image).`,
-		Example: `  sudo capi local install --public-ports
+		Example: `  capi local update                            # this machine, not a context's server
+  sudo capi local install --public-ports
   sudo capi local user create --email ana@example.com --admin
   sudo capi local config validate && sudo capi local restart
   capi local logs -f
@@ -111,6 +110,9 @@ systemd service under /opt/capivaraflow; run starts the server in the foreground
 	recover := c.updateCmd()
 	recover.Use = "recover"
 	cmd.AddCommand(run, c.migrateCmd(), c.configCmd(), users, keygenCmd(), c.rotateKeyCmd(), recover, restore, roleCmd())
+	own := c.localUpdateCmd()
+	own.Annotations = map[string]string{noConfig: "1"}
+	cmd.AddCommand(own)
 	for _, sub := range serviceCmd().Commands() {
 		sub.Annotations = map[string]string{noConfig: "1"}
 		cmd.AddCommand(sub)
