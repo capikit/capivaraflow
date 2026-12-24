@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"capivaraflow/internal/netguard"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -81,6 +83,12 @@ func (o *OpenAICompat) pickedModel(ctx context.Context) string {
 func (o *OpenAICompat) listed() bool { return Hosted(o.kind) }
 
 func (o *OpenAICompat) Kind() string { return o.kind }
+
+// account tells one key from another without holding the key.
+func (o *OpenAICompat) account() string {
+	sum := sha256.Sum256([]byte(o.baseURL + "\n" + o.apiKey))
+	return o.kind + ":" + hex.EncodeToString(sum[:8])
+}
 
 // DefaultModel returns the configured model or the first one available.
 func (o *OpenAICompat) DefaultModel() string { return o.defaultModel }
@@ -394,7 +402,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("%s: %w", o.kind, err)
 	}
-	out := &Response{Message: Message{Role: "assistant"}, Usage: usage}
+	out := &Response{Message: Message{Role: "assistant"}, Model: model, Usage: usage}
 	if text.Len() > 0 {
 		out.Message.Parts = append(out.Message.Parts, Part{Type: "text", Text: text.String()})
 	}

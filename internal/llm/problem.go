@@ -67,6 +67,7 @@ const (
 	ProblemOverloaded = "overloaded" // the provider is busy
 	ProblemServer     = "server"     // the provider failed
 	ProblemSilent     = "silent"     // accepted, then nothing
+	ProblemTooLarge   = "too_large"  // more than the plan takes in one request
 	ProblemNetwork    = "network"    // could not reach it
 	ProblemRequest    = "request"    // it refused what was sent
 )
@@ -81,6 +82,9 @@ func Problem(err error) string {
 	var st *StallError
 	if errors.As(err, &se) || errors.As(err, &st) {
 		return ProblemSilent
+	}
+	if _, large := TooLarge(err); large {
+		return ProblemTooLarge
 	}
 	if errors.Is(err, ErrNoModel) {
 		return ProblemNoModel
@@ -99,10 +103,13 @@ func Problem(err error) string {
 		status = ae.StatusCode
 	}
 	msg := strings.ToLower(err.Error())
+	if he != nil {
+		msg = strings.ToLower(he.Body)
+	}
 	switch {
 	case status == 401:
 		return ProblemAuth
-	case status == 402 || (status == 429 && (strings.Contains(msg, "quota") || strings.Contains(msg, "billing") || strings.Contains(msg, "credit"))):
+	case status == 402 || (status == 429 && !perMinute.MatchString(msg) && (strings.Contains(msg, "quota") || strings.Contains(msg, "billing") || strings.Contains(msg, "credit"))):
 		return ProblemQuota
 	case status == 403:
 		return ProblemAccess

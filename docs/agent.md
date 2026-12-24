@@ -41,7 +41,14 @@ The round button in the corner of every screen (the dock, see
    A step that no model of the list began to answer (`llm.SilentError`, a hosted queue
    that is full) is asked again too, up to three times (`maxSilent`).
    In a list of models (`a, b, c`) one that is not there for the account (HTTP 404) gives
-   its place to the next, like one that is busy.
+   its place to the next, like one that is busy. A hosted model that is not the last of
+   the list has one minute to begin; one that was busy or silent is asked after the
+   others for three minutes, so the next steps do not wait for it again
+   (`internal/llm/models.go`, `limits.go`). The message records the model that answered.
+   A request larger than the account's plan takes in a minute (a small free plan:
+   `llm.TooLarge`) goes to the next model of the list or, when there is none, is made
+   smaller and sent again (`tighten`, up to three times; `agent.retry`, reason
+   `smaller`). The limit is remembered for 30 minutes per key and model, in memory.
    A list or object sent as JSON text that does not parse comes back saying where it
    breaks, instead of a type error the model would answer with the same text.
 3. Every step (text, thinking, tool call, tool result) is persisted as `llm.Part`s and
@@ -69,14 +76,15 @@ and summaries always run in the server. See
 | `apply_patch` | change the graph through domain patch operations, validated server-side (unknown parameters are refused with the list of real ones, retry and continue-on-error written as parameters are moved to the step, and a new `table.update` without conditions needs `all`; a list or object a model sends as JSON text in quotes is read as the value, for every tool whose schema asks for an array or an object); also adds canvas notes (`add_note` with `around` frames a part of the workflow, which the prompt asks for in workflows of more than about six steps) |
 | `set_workflow_info` | rename, describe |
 | `pin_data` | pin sample output on a node (for example, a webhook trigger) |
-| `run_workflow`, `get_execution` | test and inspect |
+| `run_workflow` | test the workflow |
+| `list_executions`, `get_execution` | past runs, of one workflow (by name or id) or of all, with the error of those that failed; then one run: each step's status and error, or the items one step received and produced |
 | `list_workflows` | find existing workflows (and which are callable) to reuse with `flow.call`; the query matches any of its words, accents aside, best match first |
 | `list_media` | see the pictures uploaded for apps and get their addresses |
 | `list_tables`, `query_table` | see the workspace's data tables and check what a workflow stored |
 | `create_table` | create a data table in the project of the workflow being built (blocked in plan mode; audited); `table.insert`/`table.upsert` can also create it |
 | `product_docs` | capivaraflow's own documentation, the pages of `docs/` that come inside the binary (`docs/embed.go`): the list of pages; a short page whole; a long page as its sections, read one at a time (`section`) or in parts of about 16 000 characters (`internal/agent/docs.go`). The prompt tells the assistant to read it before explaining capivaraflow or writing about it, one subject at a time (read a section, save that page of the site, then the next), never everything first |
 | `list_projects`, `create_project` | see the workspace's projects and make one (nothing happens when the name exists); `save_app` and `create_table` take `project` (a name), infrastructure YAML takes `project: NAME` |
-| `list_apps`, `get_app`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`; the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
+| `list_apps`, `get_app`, `app_guide`, `save_app` | read and build low-code apps from blocks (`save_app` is blocked in plan mode). The block reference is `domain.AppGuide`, read with `app_guide` when an app is going to be written (it is long, so it does not travel with every request); the prompt tells the assistant to keep data in tables and screens in apps, never HTML from a Code step |
 | `run_workflow` with `check: true` | a check run: nothing changes, no approval is asked, and the result carries `plan` (what each infrastructure step would do, which steps were skipped) |
 | `infra_overview`, `infra_events`, `list_containers`, `container_logs`, `container_action`, `get_quota` | the overview of the infrastructure (every kind by state, what failed and why), recent events, the containers with their CPU and memory, a container's logs, stopping, starting or removing one (approved like any change, blocked in plan mode, audited) and the quota (`internal/agent/infra_overview.go`) |
 | `infra_kinds`, `list_infra`, `get_infra`, `create_infra`, `edit_infra`, `delete_infra`, `apply_infra`, `diff_infra`, `infra_action` | see and change the workspace's infrastructure resources (pods, deployments, routes, jobs, volumes, secrets, configs… see [infrastructure.md](infrastructure.md)) through `internal/infra.Manager`, the same path as the API and `capi` (`internal/agent/infra.go`). Every write is first checked with a dry run, does nothing when nothing changes, and otherwise asks the user to approve the field changes (an `infra` interaction) unless the conversation is in auto mode; a change that makes containers read a secret they did not read, or that writes a secret, is asked about in every mode and needs an owner's or admin's approval. Actions that change something (`restart`, `run`…) are approved the same way (with `dry_run` they only check, and need no approval); shell and port-forward are not offered (they need a terminal), `request` (an HTTP request from inside a pod or service) is how the assistant tests what it built. Writes are blocked in plan mode. What it creates without a `project:` goes into the project of the workflow being built; `list_infra` shows each resource's project and takes `project` to list one, and marks what a workflow owns (`managedBy`) or let go (`noOwner`). Infrastructure that belongs to a workflow is built by placing steps in it (applied when the workflow is published) rather than created directly: an intent step when one fits (`run.api`, `run.site`, `run.database`, `run.task`: a few settings, the resources follow), else `infra.<kind>` steps; `infra_action` with `attach` hands an existing resource to a workflow |
@@ -141,8 +149,8 @@ a restricted tool list. Several delegations in one model response run in paralle
 | Role | Tools | Use |
 |---|---|---|
 | researcher | search_node_types, get_node_type, get_workflow, list_credentials, list_workflows, list_tables, list_media, query_table, list_apps, get_app, infra_kinds, list_infra, get_infra, infra_overview, fetch_url | learn an unknown API; read only |
-| tester | get_workflow, search_node_types, get_node_type, apply_patch, pin_data, run_workflow, get_execution, list_credentials, list_tables, list_media, query_table, list_apps, get_app, save_app, list_infra, get_infra, infra_action, infra_overview, infra_events, list_containers, container_logs | test-and-fix cycles |
-| reviewer | get_workflow, get_node_type, get_execution, list_credentials | risk review before finishing |
+| tester | get_workflow, search_node_types, get_node_type, apply_patch, pin_data, run_workflow, list_executions, get_execution, list_credentials, list_tables, list_media, query_table, list_apps, get_app, app_guide, save_app, list_infra, get_infra, infra_action, infra_overview, infra_events, list_containers, container_logs | test-and-fix cycles |
+| reviewer | get_workflow, get_node_type, list_executions, get_execution, list_credentials | risk review before finishing |
 
 The lists are `subRoles` in `internal/agent/subagents.go`.
 
@@ -165,22 +173,27 @@ needs a key or a base URL, a model hint, and its **access**:
 settings screen and the model picker show the two groups apart, and provider creation
 validates against the catalog. A new kind is added there first.
 
-## Small local models (compact mode)
+## Small models and small plans (compact mode)
 
 Before each run the assistant asks self-hosted servers how large the model's context
 window is: llama.cpp answers `/props` (also through its model router), Ollama answers
 `/api/show` (`num_ctx`, 4096 when the model sets none). Cloud APIs are not asked. Below
-24,576 tokens the run is compact (`internal/agent/compact.go`):
+24,576 tokens the run is compact (`internal/agent/compact.go`). So is a run on a hosted
+model whose plan was seen to refuse larger requests (above). A limit larger than that
+only shortens the history.
 
-- a short prompt instead of the full builder prompt;
-- 13 tools (search and read node types, read and patch the workflow, name it, run it,
-  read an execution, ask the user, list connections, tables, pictures and workflows,
+- a short prompt instead of the full one;
+- in a workflow's editor, 14 tools (search and read node types, read and patch the workflow, name it, run it,
+  list and read executions, ask the user, list connections, tables, pictures and workflows,
   create a table); no infrastructure, apps or subagents;
+- in the workspace assistant, 19 tools (workflows and their runs, tables, apps,
+  projects, documentation, and infrastructure seen and applied as YAML);
 - answers capped at 2048 tokens (a quarter of the window when smaller);
 - tool results cut (old ones hard) and the oldest turns dropped so the conversation fits,
   always restarting at a plain user message. The stored conversation is not changed.
 
-Prompt and tools take about 2,200 tokens instead of about 7,900.
+Prompt and tools take about 10,500 characters (some 2,600 tokens) instead of about
+30,000.
 
 ## Long conversations (summaries)
 
