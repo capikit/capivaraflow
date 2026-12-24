@@ -98,6 +98,11 @@ func (in *Installer) Install(ctx context.Context, self string) error {
 		return err
 	}
 	_ = run(ctx, "systemctl", "enable", "capivaraflow.socket")
+	// deploy/install.sh puts the new binary in place before this runs, so
+	// the files are the same and only the process is of the version before.
+	if pid, _ := strconv.Atoi(show(ctx, "MainPID")); runsAnother(pid, in.Bin()) {
+		in.changed = true
+	}
 	if in.socketChanged {
 		// The ports change hands: the service lets go of them, the socket
 		// unit takes them, and the service gets them back from it.
@@ -189,6 +194,20 @@ func (in *Installer) copyBinary(self string) error {
 	_ = os.Remove(filepath.Join(filepath.Dir(dst), "capivaraflow"))
 	in.changed = true
 	return nil
+}
+
+// runsAnother says whether process pid was started from another file than
+// bin, such as the one bin replaced.
+func runsAnother(pid int, bin string) bool {
+	if pid <= 0 {
+		return false
+	}
+	running, err := os.Stat(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		return false
+	}
+	now, err := os.Stat(bin)
+	return err == nil && !os.SameFile(running, now)
 }
 
 // link puts the command on the PATH, for sudo too (which ignores profile

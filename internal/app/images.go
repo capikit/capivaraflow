@@ -29,9 +29,10 @@ func (b imageBuilder) BuildImage(ctx context.Context, def domain.ImageBuild, noC
 		if err != nil {
 			return infra.BuildOutcome{}, fmt.Errorf("volume %s is not one of this workspace's volumes", c.Volume)
 		}
-		vol, err := b.engine.VolumeDir(res.Ref)
+		// A volume nothing used yet has no folder: it is made now, empty.
+		vol, err := b.engine.EnsureVolume(res.Ref)
 		if err != nil {
-			return infra.BuildOutcome{}, fmt.Errorf("volume %s does not exist yet", c.Volume)
+			return infra.BuildOutcome{}, fmt.Errorf("volume %s: %w", c.Volume, err)
 		}
 		if dir, err = oci.SecureJoin(vol, c.Path); err != nil {
 			return infra.BuildOutcome{}, err

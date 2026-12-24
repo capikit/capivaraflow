@@ -680,6 +680,9 @@ the step's *Logs* tab.
 - There is no step that runs commands on the capivaraflow host: commands go through the SSH
   step, with a connection the user creates (also for `localhost`). Code in any language
   other than JavaScript runs in a container, never on the host.
+- A script or expression has a time limit and a memory limit (`internal/script/memory.go`):
+  it stops with an error when the server's memory grew 512 MB while it ran, or when it
+  asks for more than 64 million characters, bytes or items in one call.
 - Docker steps use a *Docker host* connection, or the local socket when the operating
   system lets the capivaraflow user reach it (the installer's `--docker` adds it to the
   `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it

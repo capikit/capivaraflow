@@ -2,20 +2,28 @@
 // X-Requested-With header the server requires for cookie sessions.
 import { t } from '#lib/i18n/index.svelte.js';
 import { mounted } from '#lib/apps/mount.js';
+import { failures } from '#lib/failures.svelte.js';
 
 export class ApiError extends Error {
-	constructor(public status: number, public code: string, message: string, public field?: string, public body?: any) {
+	constructor(public status: number, public code: string, message: string, public field?: string, public body?: any, public method = '', public path = '') {
 		super(message);
 	}
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-	const res = await fetch('/api/v1' + path, {
-		method,
-		credentials: 'same-origin',
-		headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'capivaraflow' },
-		body: body === undefined ? undefined : JSON.stringify(body)
-	});
+	let res: Response;
+	try {
+		res = await fetch('/api/v1' + path, {
+			method,
+			credentials: 'same-origin',
+			headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'capivaraflow' },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		});
+	} catch {
+		// No answer at all: the network, or a server that is down.
+		throw new ApiError(0, 'offline', t('error.offline'), undefined, undefined, method, path);
+	}
+	if (method === 'GET' && res.ok) failures.answered(path);
 	if (res.status === 204) return undefined as T;
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) {
@@ -28,7 +36,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 		}
 		// The server is about to restart for an update: say so in the person's language.
 		const message = e.code === 'restarting' ? t('error.restarting') : (e.message ?? res.statusText);
-		throw new ApiError(res.status, e.code ?? 'error', message, e.field, data);
+		throw new ApiError(res.status, e.code ?? 'error', message, e.field, data, method, path);
 	}
 	return data as T;
 }

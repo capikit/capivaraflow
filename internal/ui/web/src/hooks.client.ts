@@ -1,4 +1,5 @@
 import type { HandleClientError } from '@sveltejs/kit/hooks';
+import { zoomAllowed } from '#lib/zoom.js';
 import { lockTouchScroll } from '#lib/touch-lock.js';
 
 // Dark is the default theme. The theme library starts anyone who never chose
@@ -26,15 +27,18 @@ export const handleError: HandleClientError = ({ error }) => {
 };
 
 // Safari ignores maximum-scale for pinch gestures: cancel page zoom by hand.
-// The canvas still zooms, since it handles touches itself.
+// The canvas still zooms, since it handles touches itself, and so does a
+// published app's page, which is something to read (lib/zoom.ts).
 if (typeof document !== 'undefined') {
-	const stop = (e: Event) => e.preventDefault();
+	const stop = (e: Event) => {
+		if (!zoomAllowed()) e.preventDefault();
+	};
 	document.addEventListener('gesturestart', stop, { passive: false });
 	document.addEventListener('gesturechange', stop, { passive: false });
 	document.addEventListener(
 		'touchmove',
 		(e) => {
-			if (e.touches.length > 1 && !(e.target as Element)?.closest?.('.svelte-flow')) e.preventDefault();
+			if (e.touches.length > 1 && !zoomAllowed() && !(e.target as Element)?.closest?.('.svelte-flow')) e.preventDefault();
 		},
 		{ passive: false }
 	);

@@ -52,7 +52,8 @@ func CheckPassword(encoded, password string) bool {
 		return false
 	}
 	want, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil {
+	// Only a whole hash is compared: an empty one would match anything.
+	if err != nil || len(want) < 16 || len(salt) < 8 || t < 1 || p < 1 || m > 1<<20 || t > 16 {
 		return false
 	}
 	got := argon2.IDKey([]byte(password), salt, t, m, p, uint32(len(want)))

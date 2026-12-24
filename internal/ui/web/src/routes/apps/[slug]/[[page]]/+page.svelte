@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Tip from '#lib/components/Tip.svelte';
 	import { page } from '$app/state';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { ChevronsUpDown, LogOut, Pencil, RefreshCw } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -16,10 +16,12 @@
 	import { innerLink, provideLinks } from '#lib/apps/links.js';
 	import AppSignIn from '#lib/apps/AppSignIn.svelte';
 	import AskDialogs from '#lib/ask/AskDialogs.svelte';
+	import { allowZoom } from '#lib/zoom.js';
 	import type { PublicApp } from '#lib/types.js';
 
 	// An app as its visitors see it, outside the capivaraflow panel. Internal apps
 	// need a signed-in member (the API sends others to the sign-in page).
+	onMount(allowZoom);
 	let app = $state<PublicApp | null>(null);
 	let missing = $state('');
 	let version = $state(0);

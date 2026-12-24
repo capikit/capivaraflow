@@ -39,6 +39,8 @@
 	import Welcome from '#lib/welcome/Welcome.svelte';
 	import AssistantDock from '#lib/assistant/AssistantDock.svelte';
 	import { welcome, welcomeIfNew } from '#lib/welcome/welcome.svelte.js';
+	import LoadFailed from '#lib/components/LoadFailed.svelte';
+	import { failures } from '#lib/failures.svelte.js';
 	import ProjectScope from '#lib/workspace/ProjectScope.svelte';
 	import { scope, loadScope, setScope } from '#lib/workspace/scope.svelte.js';
 
@@ -290,7 +292,8 @@
 {#if inEditor}
 	<!-- The editor has its own frame; it starts once the session is known. -->
 	{#if session.loaded}
-		<div class="flex h-dvh overflow-hidden">
+		<div class="flex h-dvh flex-col overflow-hidden">
+			<LoadFailed editing />
 			<AssistantDock lift="4rem">
 				{#key session.wsId}
 					{@render children()}
@@ -419,12 +422,13 @@
 					</Tip>
 				</div>
 			{/if}
+			<LoadFailed editing={page.url.pathname.endsWith('/edit')} />
 			<!-- The assistant's dock: its button in the corner, its panel at the right. -->
 			<AssistantDock lift="5.25rem">
 				<main class="min-h-0 flex-1 overflow-hidden">
 					<!-- The frame draws once the user is known; the page follows with the catalogs. -->
 					{#if session.loaded}
-						{#key session.wsId}
+						{#key `${session.wsId} ${failures.round}`}
 							{@render children()}
 						{/key}
 					{/if}

@@ -99,6 +99,11 @@ jobs:
       - name: Check the Linux binary reports its version
         if: steps.version.outputs.new == 'true'
         run: test "$(dist/release/capi_linux_amd64 version)" = "${{ steps.version.outputs.tag }}"
+      - name: Collect the licences of what the binaries contain
+        if: steps.version.outputs.new == 'true'
+        run: |
+          (cd internal/ui/web && bun install --frozen-lockfile)
+          go run ./scripts/licenses > dist/release/THIRD_PARTY_NOTICES.txt
       - name: Publish the release
         if: steps.version.outputs.new == 'true'
         env:
@@ -107,4 +112,4 @@ jobs:
         run: |
           flags=(--target "$GITHUB_SHA" --generate-notes --title "$TAG")
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" "${flags[@]}" dist/release/capi_* dist/release/SHA256SUMS
+          gh release create "$TAG" "${flags[@]}" dist/release/capi_* dist/release/SHA256SUMS dist/release/THIRD_PARTY_NOTICES.txt

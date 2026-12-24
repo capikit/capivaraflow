@@ -124,6 +124,7 @@ func (r *Runner) Start(ctx context.Context) {
 	if err := r.store.FailRunningJobRuns(ctx); err != nil {
 		r.log.Warn("jobs: mark interrupted runs", "error", err)
 	}
+	r.removeLeftovers(ctx)
 	r.cron.Start()
 	go func() {
 		t := time.NewTicker(30 * time.Second)
@@ -138,6 +139,37 @@ func (r *Runner) Start(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// removeLeftovers stops and removes the containers of runs a restart cut:
+// their runs are marked failed, so nothing waits for them any more, and
+// left alone they would go on working beside the next run.
+func (r *Runner) removeLeftovers(ctx context.Context) {
+	list, err := r.eng.List(ctx, map[string]string{container.LabelManaged: "true", container.LabelRole: "job"}, true)
+	if err != nil {
+		r.log.Warn("jobs: containers of interrupted runs", "error", err)
+		return
+	}
+	mine := map[string]bool{}
+	all, err := r.store.Jobs(ctx, "")
+	if err != nil {
+		r.log.Warn("jobs: list", "error", err)
+		return
+	}
+	for _, j := range all {
+		mine[j.ID] = true
+	}
+	for _, c := range list {
+		// Another capivaraflow may use the same container engine.
+		if !mine[c.Labels[LabelJob]] {
+			continue
+		}
+		if err := r.eng.Remove(ctx, c.ID, true); err != nil {
+			r.log.Warn("jobs: remove the container of an interrupted run", "container", c.Name, "error", err)
+			continue
+		}
+		r.log.Info("jobs: removed the container of an interrupted run", "container", c.Name)
+	}
 }
 
 // Sync registers, replaces or removes cron entries to match the stored jobs.
