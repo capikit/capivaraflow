@@ -9,6 +9,7 @@ import (
 
 	"aead.dev/minisign"
 
+	"capivaraflow/internal/modules"
 	"capivaraflow/internal/update"
 )
 
@@ -53,6 +54,27 @@ func TestKeyAndSignature(t *testing.T) {
 	}
 	if err := run([]string{"sign", "latest", sums}, say()); err == nil {
 		t.Error("signed something that is not a version")
+	}
+	list := filepath.Join(dir, "catalog.json")
+	if err := run([]string{"modules", list}, say()); err == nil {
+		t.Error("signed a list that is not there")
+	}
+	for _, bad := range []string{"{", "{}"} {
+		_ = os.WriteFile(list, []byte(bad), 0o644)
+		if err := run([]string{"modules", list}, say()); err == nil {
+			t.Errorf("signed %s", bad)
+		}
+	}
+	_ = os.WriteFile(list, []byte(`{"serial":4,"modules":[{"module":"bird"}]}`), 0o644)
+	if err := run([]string{"modules", list}, say("wrong password")); err == nil {
+		t.Error("signed the list with the wrong password")
+	}
+	if err := run([]string{"modules", list}, say("a long made-up one")); err != nil {
+		t.Fatal(err)
+	}
+	signed, _ := os.ReadFile(filepath.Join(dir, modules.CatalogFile))
+	if c, err := modules.OpenCatalog(k, signed); err != nil || c.Serial != 4 {
+		t.Errorf("%+v %v", c, err)
 	}
 	if err := run(nil, say()); err == nil {
 		t.Error("no command")

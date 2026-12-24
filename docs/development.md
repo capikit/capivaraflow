@@ -582,6 +582,13 @@ that carries the key is neither offered nor able to install a release that is no
 so every release is signed before the servers are updated. Losing the key or its password
 means installing the next version by hand on each server: keep a copy of both.
 
+Publishing the official modules (the same person, with the same key): after a change to
+`modules/` is merged, `make sign-modules` packs the modules of `main`, signs their list and
+uploads both to the `modules` release, which is marked as a pre-release so that it is never
+taken for a version of capivaraflow. It needs no release of capivaraflow. Packages already
+published stay as they are: lists signed before name them. `make sign-release` refuses a
+version whose modules are not published yet, because a server that updates downloads them.
+
 GitHub Actions:
 - every action is named by its full commit, with its version in a comment, so what runs is
   what was reviewed. `.github/dependabot.yml` proposes the newer ones once a month, in one

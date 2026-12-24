@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, MODULES_CHANGED } from './api';
 import type { User, Workspace, NodeType, CredentialType, ModuleInfo, Provider } from './types';
 import { setLocale, setModuleTexts, i18n, tn, type Locale } from './i18n/index.svelte';
 
@@ -67,6 +67,17 @@ export async function loadCatalog() {
 	rawCredentialTypes = ct;
 	session.modules = mods;
 }
+
+// A module came, changed or left while this screen was open. Several streams
+// may tell it at once: the catalog is loaded a single time.
+let reloading: ReturnType<typeof setTimeout> | undefined;
+if (typeof window !== 'undefined')
+	window.addEventListener(MODULES_CHANGED, () => {
+		clearTimeout(reloading);
+		reloading = setTimeout(() => {
+			if (session.user) loadCatalog().catch(() => {});
+		}, 200);
+	});
 
 /** Makes an official module's steps available on this server (administrators). */
 export async function installOfficial(m: ModuleInfo) {

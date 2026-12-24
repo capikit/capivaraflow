@@ -76,7 +76,7 @@ export interface NodeType {
 	/** An example of the item the trigger starts a run with. */
 	sample?: Record<string, unknown>;
 }
-/** A node module: official (it comes with capivaraflow, installed or not) or of the community. */
+/** A node module: official (in the list capivaraflow signs, installed or not) or of the community. */
 export interface ModuleInfo {
 	module: string; version: string; name: string; description?: string; product?: string; license?: string;
 	icon?: string; logo?: string; logoDark?: string; brand?: string;
@@ -86,12 +86,16 @@ export interface ModuleInfo {
 	/** the names of its steps and triggers */
 	adds: string[];
 	source?: string; digest?: string; error?: string;
-	/** official: it comes with capivaraflow and is updated with it */
+	/** official: made and signed by capivaraflow */
 	included?: boolean;
 	/** its steps can be used */
 	installed: boolean;
 	/** written by someone else; nobody at capivaraflow checked it */
 	community?: boolean;
+	/** a newer version to install, and the one from before to go back to */
+	update?: string; previous?: string;
+	/** the capivaraflow it asks for, when this one is too old */
+	needs?: string;
 }
 /** How a connection signs in to an account at the service (it is then authorized in the browser). */
 export interface OAuthSpec { authUrl: string; tokenUrl: string; scopes?: string[]; help?: string }

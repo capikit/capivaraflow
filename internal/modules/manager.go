@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"aead.dev/minisign"
+
 	"capivaraflow/internal/nodes"
 	"capivaraflow/internal/script"
 )
@@ -55,7 +57,7 @@ type Info struct {
 	Credentials []string `json:"credentials"`
 	Source      string   `json:"source,omitempty"`
 	InstalledAt string   `json:"installedAt,omitempty"`
-	Included    bool     `json:"included,omitempty"` // official: it comes with capivaraflow
+	Included    bool     `json:"included,omitempty"` // official: in the list capivaraflow's authors sign
 	// Installed: its steps can be used. An official module waits in the list
 	// until an administrator installs it.
 	Installed bool     `json:"installed"`
@@ -65,7 +67,13 @@ type Info struct {
 	Community bool `json:"community,omitempty"`
 	// Digest names the exact content of the module, whatever its version says.
 	Digest string `json:"digest,omitempty"`
-	Error  string `json:"error,omitempty"` // a module on disk that failed to load
+	// Update is a newer version that can be installed, Previous the one
+	// before this, still on the disk, to go back to.
+	Update   string `json:"update,omitempty"`
+	Previous string `json:"previous,omitempty"`
+	// Needs is the capivaraflow a module that cannot be installed yet asks for.
+	Needs string `json:"needs,omitempty"`
+	Error string `json:"error,omitempty"` // a module on disk that failed to load
 }
 
 type installed struct {
@@ -90,10 +98,14 @@ type Manager struct {
 	// Reserved reports whether a module id is a prefix of capivaraflow's own
 	// step types (http, table...), so a module never mixes with them.
 	Reserved func(module string) bool
-	// Included holds the official modules, which come with capivaraflow, one
-	// folder each. Their names are theirs: no other module is installed with one.
-	Included fs.FS
-	// Choices remembers which official modules are installed. Without it all are.
+	// Source is where official modules are downloaded from (nil: this server
+	// has none), and Key what their list must be signed with. Their names are
+	// theirs: no other module is installed with one.
+	Source Source
+	Key    minisign.PublicKey
+	// Version is this capivaraflow's, for modules that need a newer one.
+	Version string
+	// Choices remembers which official modules should be installed.
 	Choices Choices
 	// InUse counts the active workflows that start with one of these
 	// trigger types. A module whose triggers are in use is not removed,
@@ -103,23 +115,41 @@ type Manager struct {
 	// tests set it, to answer for a service from a local fake.
 	Transport http.RoundTripper
 
-	mu   sync.Mutex
-	mods map[string]*installed
-	bad  map[string]string
+	// installing holds one installation at a time: they download, which mu
+	// must not wait for.
+	installing sync.Mutex
+
+	mu      sync.Mutex
+	mods    map[string]*installed
+	bad     map[string]string
+	list    *Catalog
+	problem string
+	// stamps is the state each folder was loaded in, waiting the changes the
+	// last look saw and did not take yet (watch.go).
+	stamps, waiting map[string]string
 }
 
+// previousDir holds the version of each module before the installed one.
+const previousDir = ".previous"
+
 // LoadAll registers every module found in Dir. A broken module is
-// reported and skipped; the others still load.
+// reported and skipped; the others still load. Nothing is downloaded.
 func (m *Manager) LoadAll() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.mods, m.bad = map[string]*installed{}, map[string]string{}
-	m.loadIncluded()
-	entries, err := os.ReadDir(m.Dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	return m.loadAll()
+}
+
+func (m *Manager) loadAll() error {
+	before := m.mods
+	for _, in := range before {
+		m.Registry.Unshelve(in.types)
 	}
-	if err != nil {
+	m.mods, m.bad, m.list = map[string]*installed{}, map[string]string{}, m.readCatalog()
+	m.stamps, m.waiting = map[string]string{}, nil
+	m.Registry.Pending(m.Source != nil && m.list == nil)
+	entries, err := os.ReadDir(m.Dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	for _, e := range entries {
@@ -127,86 +157,161 @@ func (m *Manager) LoadAll() error {
 			continue
 		}
 		if err := m.load(filepath.Join(m.Dir, e.Name())); err != nil {
-			m.bad[e.Name()] = err.Error()
-			if m.Log != nil {
-				m.Log.Warn("module not loaded", "module", e.Name(), "err", err)
+			if was := before[e.Name()]; was != nil && was.info.Installed {
+				m.mods[e.Name()] = was // still running, as reload leaves it
+				was.info.Error = staleMsg + err.Error()
+				continue
 			}
+			m.bad[e.Name()] = err.Error()
+			m.warn("module not loaded", "module", e.Name(), "err", err)
+		}
+	}
+	if m.list != nil {
+		for i := range m.list.Modules {
+			if c := &m.list.Modules[i]; m.mods[c.Module] == nil {
+				m.offer(c)
+			}
+		}
+	}
+	// What stays installed is never missing in between: a workflow may be
+	// running. Only what is gone leaves the registry.
+	for id, was := range before {
+		if in := m.mods[id]; was.info.Installed && (in == nil || !in.info.Installed) {
+			m.Registry.Unregister(was.types, was.creds)
 		}
 	}
 	return nil
 }
 
-// loadIncluded reads the official modules and registers the installed ones.
-// Callers hold mu.
-func (m *Manager) loadIncluded() {
-	if m.Included == nil {
+// offer shows an official module that is not installed, from what the list
+// says of it. Callers hold mu.
+func (m *Manager) offer(c *CatalogModule) {
+	in, err := m.shownOf(c)
+	v := m.best(c)
+	if v == nil && len(c.Versions) > 0 {
+		// Written for a newer capivaraflow: this one may not even read it.
+		in = &installed{info: Info{Module: c.Module, Name: cmp.Or(in.info.Name, c.Module), Description: in.info.Description, Included: true,
+			Needs: c.Versions[0].Needs, Hosts: []string{}, Nodes: []string{}, Triggers: []string{}, Credentials: []string{}, Adds: []string{}}}
+	} else if err != nil || v == nil {
+		m.bad[c.Module] = fmt.Sprint("the list of official modules cannot be read for it: ", err)
+		m.warn("official module not offered", "module", c.Module, "err", err)
 		return
+	} else {
+		in.info.Version = v.Version
 	}
-	entries, _ := fs.ReadDir(m.Included, ".")
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		sub, err := fs.Sub(m.Included, e.Name())
-		if err == nil {
-			err = m.loadFS(e.Name(), sub, "")
-		}
-		if err != nil {
-			m.bad[e.Name()] = err.Error()
-			if m.Log != nil {
-				m.Log.Warn("official module not loaded", "module", e.Name(), "err", err)
-			}
-		}
-	}
-	m.settle()
+	m.mods[c.Module] = in
+	m.Registry.Shelve(in.nodes, in.info.Name)
 }
 
-// load reads a module directory and registers it. Callers hold mu.
+func (m *Manager) shownOf(c *CatalogModule) (*installed, error) {
+	files := c.shown()
+	man, err := Parse(files["module.yaml"])
+	if err != nil {
+		return &installed{info: Info{Name: man.Name, Description: man.Description}}, err
+	}
+	look, err := readFace(files, man)
+	if err != nil {
+		return &installed{}, err
+	}
+	return m.build(man, nil, look, true), nil
+}
+
+// load reads a module directory and registers it. On an error whatever was
+// registered before stays. Callers hold mu.
 func (m *Manager) load(dir string) error {
+	if m.stamps == nil {
+		m.stamps = map[string]string{}
+	}
+	m.stamps[filepath.Base(dir)] = stampOf(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	return m.loadFS(filepath.Base(dir), root.FS(), dir)
-}
-
-// loadFS registers the module in fsys, whose folder is called name. dir is
-// where it is installed on disk ("" for one that comes with capivaraflow).
-func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
-	man, code, err := readFS(fsys)
+	files, err := readFiles(root.FS())
 	if err != nil {
 		return err
 	}
-	if name != man.Module {
+	var src struct {
+		Source, InstalledAt, Digest string
+		Official                    bool
+	}
+	if b, err := fs.ReadFile(root.FS(), sourceFile); err == nil {
+		_ = json.Unmarshal(b, &src)
+	}
+	man, code, err := readFS(memFS(files))
+	if err != nil {
+		return err
+	}
+	if name := filepath.Base(dir); name != man.Module {
 		return fmt.Errorf("folder %s holds module %s", name, man.Module)
 	}
 	if m.Reserved != nil && m.Reserved(man.Module) {
 		return fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
 	}
-	if dir != "" && m.official(man.Module) {
-		// An official module's name is capivaraflow's: whatever lies on the
-		// disk under it would receive the connections made for the official one.
-		if m.Log != nil {
-			m.Log.Warn("module: ignoring a community module with an official name", "module", man.Module, "version", man.Version)
+	// The list says what is official, never the folder itself.
+	entry, digest := m.list.find(man.Module), digestOf(files)
+	official := entry.lists(digest)
+	if !official {
+		if src.Official && m.list == nil {
+			return errNoList
 		}
-		return nil
-	}
-	if dir != "" {
+		if m.list.officialName(man.Module) {
+			// Whatever else lies on the disk under an official name would
+			// receive the connections made for the official module.
+			return errUnlisted
+		}
 		if err := checkBorrowed(man); err != nil {
 			return err
 		}
 	}
-	look, err := readFace(fsys, man)
+	look, err := readFace(memFS(files), man)
 	if err != nil {
 		return err
 	}
+	in := m.build(man, code, look, official)
+	in.info.Installed = true
+	in.info.Source, in.info.InstalledAt, in.info.Digest = src.Source, src.InstalledAt, digest
+	in.info.Previous = m.previous(man.Module)
+	if official {
+		if v := m.best(entry); v != nil && v.Digest != digest && entry.newer(v.Digest, digest) {
+			in.info.Update = v.Version
+		}
+	}
+	old := m.mods[man.Module]
+	if old != nil && old.info.Installed {
+		if err := m.checkInUse(man.Module, old.info.Triggers, in.info.Triggers); err != nil {
+			return err
+		}
+	}
+	// The new ones first, so a workflow that is running never misses a step.
+	m.Registry.Register(in.nodes...)
+	m.Registry.RegisterCredential(in.credTypes...)
+	if old != nil {
+		m.Registry.Unregister(without(old.types, in.types), without(old.creds, in.creds))
+		m.Registry.Unshelve(old.types)
+	}
+	m.mods[man.Module] = in
+	delete(m.bad, man.Module)
+	return nil
+}
+
+// previous is the version kept from before the installed one, or "".
+func (m *Manager) previous(id string) string {
+	man, _, err := readDir(filepath.Join(m.Dir, previousDir, id))
+	if err != nil {
+		return ""
+	}
+	return man.Version
+}
+
+// build makes the steps, triggers and connection types of a module. code is
+// nil for one that is only shown.
+func (m *Manager) build(man Manifest, code map[string]string, look face, official bool) *installed {
 	man.setLogo(look)
+	man.community = !official
 	in := &installed{info: infoOf(man), face: look}
-	in.info.Included = dir == ""
-	in.info.Community = dir != ""
-	in.info.Installed = dir != ""
-	man.community = dir != ""
+	in.info.Included, in.info.Community = official, !official
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
 		n := &node{m: man, spec: spec, code: code[spec.Script], js: m.JS}
@@ -245,23 +350,8 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 		cs = append(cs, nodes.CredentialType{Name: name, DisplayName: c.DisplayName, Icon: in.info.Icon, Fields: fields, Secret: secret, OAuth: c.OAuth})
 		in.creds = append(in.creds, name)
 	}
-	if old := m.mods[man.Module]; old != nil {
-		m.Registry.Unregister(old.types, old.creds)
-	}
 	in.nodes, in.credTypes = ns, cs
-	if dir != "" { // the official ones wait for settle
-		m.Registry.Register(ns...)
-		m.Registry.RegisterCredential(cs...)
-	}
-	if b, err := fs.ReadFile(fsys, sourceFile); err == nil && dir != "" {
-		var src struct{ Source, InstalledAt, Digest string }
-		if json.Unmarshal(b, &src) == nil {
-			in.info.Source, in.info.InstalledAt, in.info.Digest = src.Source, src.InstalledAt, src.Digest
-		}
-	}
-	m.mods[man.Module] = in
-	delete(m.bad, man.Module)
-	return nil
+	return in
 }
 
 // connect gives a step its clients: through the outbound guard, or the
@@ -388,26 +478,60 @@ func (m *Manager) Remove(id string) error {
 	if !ok && !bad {
 		return fmt.Errorf("module %s is not installed", id)
 	}
-	if in == nil && m.official(id) {
-		return fmt.Errorf("module %s comes with capivaraflow and cannot be removed", id)
-	}
-	if in != nil && in.info.Included {
-		return m.shelve(in)
+	if in != nil && !in.info.Installed {
+		if !bad {
+			return fmt.Errorf("module %s is not installed", id)
+		}
+		in = nil // the folder holds something else under an official name
 	}
 	if in != nil {
+		if in.info.Included {
+			if err := m.removable(in); err != nil {
+				return err
+			}
+		}
 		if err := m.checkInUse(id, in.info.Triggers, nil); err != nil {
 			return err
 		}
 	}
-	if err := os.RemoveAll(filepath.Join(m.Dir, id)); err != nil {
-		return err
+	for _, dir := range []string{id, filepath.Join(previousDir, id)} {
+		if err := os.RemoveAll(filepath.Join(m.Dir, dir)); err != nil {
+			return err
+		}
 	}
-	if in != nil {
-		m.Registry.Unregister(in.types, in.creds)
-	}
-	delete(m.mods, id)
-	delete(m.bad, id)
+	m.forget(id)
 	return nil
+}
+
+// Rollback puts back the version of a module from before its last update.
+// Going back twice returns to the newer one.
+func (m *Manager) Rollback(id string) (Info, error) {
+	m.installing.Lock()
+	defer m.installing.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in := m.mods[id]
+	if in == nil || in.info.Previous == "" {
+		return Info{}, fmt.Errorf("module %s has no previous version here", id)
+	}
+	prev := filepath.Join(m.Dir, previousDir, id)
+	man, _, err := readDir(prev)
+	if err != nil {
+		return Info{}, err
+	}
+	if err := m.checkInUse(id, in.info.Triggers, triggerTypes(man)); err != nil {
+		return Info{}, err
+	}
+	next := filepath.Join(m.Dir, ".rollback-"+id)
+	_ = os.RemoveAll(next)
+	if err := os.Rename(prev, next); err != nil {
+		return Info{}, err
+	}
+	if err := m.swap(next, id); err != nil {
+		_ = os.Rename(next, prev)
+		return Info{}, err
+	}
+	return m.mods[id].info, nil
 }
 
 var (
@@ -464,31 +588,6 @@ func Resolve(source string) (url, sub string, err error) {
 	return fmt.Sprintf("https://codeload.github.com/%s/%s/zip/%s", g[1], g[2], r), strings.Trim(g[3], "/"), nil
 }
 
-// official reports whether a name belongs to an official module: its own, or
-// the first word of a step type it answers to from before modules.
-func (m *Manager) official(id string) bool {
-	if m.Included == nil {
-		return false
-	}
-	if _, err := fs.Stat(m.Included, id+"/module.yaml"); err == nil {
-		return true
-	}
-	entries, _ := fs.ReadDir(m.Included, ".")
-	for _, e := range entries {
-		b, err := fs.ReadFile(m.Included, e.Name()+"/module.yaml")
-		if err != nil {
-			continue
-		}
-		man, _ := Parse(b)
-		for _, name := range man.borrowed() {
-			if first, _, _ := strings.Cut(name, "."); first == id {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // checkBorrowed keeps the names from before modules for official ones.
 func checkBorrowed(man Manifest) error {
 	if len(man.borrowed()) > 0 {
@@ -531,6 +630,8 @@ func (m *Manager) Install(ctx context.Context, source, digest string) (Info, err
 	if p.digest != digest {
 		return Info{}, ErrChanged
 	}
+	m.installing.Lock()
+	defer m.installing.Unlock()
 	return m.install(p, source)
 }
 
@@ -555,6 +656,8 @@ func (m *Manager) InstallArchive(data []byte, sub, source string) (Info, error) 
 	if err != nil {
 		return Info{}, err
 	}
+	m.installing.Lock()
+	defer m.installing.Unlock()
 	return m.install(p, source)
 }
 
@@ -565,8 +668,8 @@ type parcel struct {
 	digest string
 }
 
-// unpack reads the module in an archive and checks it whole.
-func (m *Manager) unpack(data []byte, sub string) (parcel, error) {
+// readParcel reads the module in an archive and checks that it is whole.
+func readParcel(data []byte, sub string) (parcel, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return parcel{}, fmt.Errorf("not a zip archive: %w", err)
@@ -608,21 +711,41 @@ func (m *Manager) unpack(data []byte, sub string) (parcel, error) {
 	if files["module.yaml"] == nil {
 		return parcel{}, fmt.Errorf("no module.yaml in %q of the archive", strings.TrimSuffix(prefix, "/"))
 	}
-	all := memFS(files)
-	man, _, err := readFS(all)
+	man, _, err := readFS(memFS(files))
 	if err != nil {
 		return parcel{}, err
+	}
+	return parcel{man: man, files: files, digest: digestOf(files)}, nil
+}
+
+// unpack reads a community module and refuses what is not a community
+// module's to have.
+func (m *Manager) unpack(data []byte, sub string) (parcel, error) {
+	p, err := readParcel(data, sub)
+	if err != nil {
+		return parcel{}, err
+	}
+	man := p.man
+	m.mu.Lock()
+	list := m.list
+	m.mu.Unlock()
+	if m.Source != nil && list == nil {
+		// Its name could be an official module's.
+		return parcel{}, errNoList
 	}
 	if m.Reserved != nil && m.Reserved(man.Module) {
 		return parcel{}, fmt.Errorf("module name %s is used by capivaraflow's own steps", man.Module)
 	}
-	if m.official(man.Module) {
+	if list.officialName(man.Module) {
 		return parcel{}, fmt.Errorf("%s is the name of an official module; a module from elsewhere needs its own name", man.Module)
 	}
 	if err := checkBorrowed(man); err != nil {
 		return parcel{}, err
 	}
-	return parcel{man: man, files: files, digest: digestOf(files)}, nil
+	if !m.runs(man.Needs) {
+		return parcel{}, fmt.Errorf("module %s needs capivaraflow %s or later", man.Module, man.Needs)
+	}
+	return p, nil
 }
 
 // digestOf is the SHA-256 of a module's files, names included.
@@ -640,7 +763,8 @@ func digestOf(files map[string][]byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// install writes an unpacked module to the disk and loads it.
+// install writes an unpacked module to the disk and loads it. An official one
+// has no source. Callers hold installing.
 func (m *Manager) install(p parcel, source string) (Info, error) {
 	man, files := p.man, p.files
 	if err := os.MkdirAll(m.Dir, 0o700); err != nil {
@@ -660,7 +784,7 @@ func (m *Manager) install(p parcel, source string) (Info, error) {
 			return Info{}, err
 		}
 	}
-	src, _ := json.Marshal(map[string]string{"source": source, "installedAt": time.Now().UTC().Format(time.RFC3339), "digest": p.digest})
+	src, _ := json.Marshal(map[string]any{"source": source, "installedAt": time.Now().UTC().Format(time.RFC3339), "digest": p.digest, "official": source == ""})
 	if err := os.WriteFile(filepath.Join(tmp, sourceFile), src, 0o600); err != nil {
 		return Info{}, err
 	}
@@ -677,26 +801,59 @@ func (m *Manager) install(p parcel, source string) (Info, error) {
 			return Info{}, err
 		}
 	}
-	dst := filepath.Join(m.Dir, man.Module)
+	if err := m.swap(tmp, man.Module); err != nil {
+		return Info{}, err
+	}
+	return m.mods[man.Module].info, nil
+}
+
+// swap puts the module in folder next in the place of the installed one, which
+// is kept as the previous version, and loads it. When it does not load,
+// everything is as before. Callers hold mu.
+func (m *Manager) swap(next, id string) error {
+	dst, prev := filepath.Join(m.Dir, id), filepath.Join(m.Dir, previousDir, id)
+	if err := os.MkdirAll(filepath.Dir(prev), 0o700); err != nil {
+		return err
+	}
+	was := m.mods[id]
 	old := dst + ".old"
 	_ = os.RemoveAll(old)
 	hadOld := os.Rename(dst, old) == nil
-	if err := os.Rename(tmp, dst); err != nil {
+	undo := func() {
 		if hadOld {
 			_ = os.Rename(old, dst)
 		}
-		return Info{}, err
 	}
-	if err := m.load(dst); err != nil {
-		_ = os.RemoveAll(dst)
-		if hadOld {
-			_ = os.Rename(old, dst)
-			_ = m.load(dst)
+	if err := os.Rename(next, dst); err != nil {
+		undo()
+		return err
+	}
+	err := m.load(dst)
+	if err == nil && (m.mods[id] == was || m.mods[id] == nil) {
+		err = fmt.Errorf("module %s is not what the list of official modules says", id)
+	}
+	if err != nil {
+		_ = os.Rename(dst, next)
+		undo()
+		return err
+	}
+	in := m.mods[id]
+	switch {
+	case !hadOld:
+	case was != nil && was.info.Installed && was.info.Error == "" && was.info.Digest == in.info.Digest:
+		_ = os.RemoveAll(old) // the same
+	case was == nil || !was.info.Installed || was.info.Error != "":
+		// Someone put or changed it there and it was never in use: out of the way, not lost.
+		aside := filepath.Join(m.Dir, ".replaced-"+id)
+		_ = os.RemoveAll(aside)
+		_ = os.Rename(old, aside)
+	default:
+		_ = os.RemoveAll(prev)
+		if os.Rename(old, prev) == nil {
+			in.info.Previous = was.info.Version
 		}
-		return Info{}, err
 	}
-	_ = os.RemoveAll(old)
-	return m.mods[man.Module].info, nil
+	return nil
 }
 
 // keep reports whether an archive file belongs in an installed module:

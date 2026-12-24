@@ -22,19 +22,70 @@ and are modules by this rule; what was saved with them keeps working.
 
 ## Official and community modules
 
-**Official modules** live in [`modules/`](../modules) of this repository and come with
-capivaraflow: they are embedded in the binary, covered by the release's signature and
-updated with it (`included` in the list). Each one waits in the list until an
-administrator installs it, from the step picker ("More tools to install") or in
-**Settings → Server → Modules** (`PUT /api/v1/modules/{module}`). Nothing is downloaded, so
-it is instant and works without internet. Removing one puts it back in the list, and is
-refused while a workflow (as drawn or as published) or a connection uses it.
+**Official modules** live in [`modules/`](../modules) of this repository and are not part of
+the program: a server downloads the ones it uses into the `modules` folder of its
+`data_dir` and loads them from there, without a restart. An administrator installs them
+from the step picker ("More tools to install") or in **Settings → Server → Modules**
+(`PUT /api/v1/modules/{module}`). Removing one puts it back in the list, and is refused
+while a workflow (as drawn or as published) or a connection uses it.
 
-A server decides about a module once, the first time it starts with it: installed when
-something saved there already uses its steps or connections, waiting in the list
-otherwise. An update therefore never takes a step away from a workflow, also when a step
-that was built in becomes a module. The choices are the `modules.official` setting
-(`internal/modules/choice.go`), so they are in the backup with everything else.
+What is official is said by a **signed list** (`catalog.signed`): every module, each
+version with the digest of its files, and what the interface shows of one before it is
+installed (its `module.yaml`, logo and translations). It is signed with the key that
+signs the releases; the public half comes in the binary. A server
+
+- looks the list up when it starts and every 12 hours, or when an administrator clicks
+  **Reload modules** (`POST /api/v1/modules/refresh`), and never goes back to an older one;
+- installs a module only when the digest of what it downloaded is in the list, and checks
+  the folder against the list again every time it starts;
+- keeps the list and the modules on its disk, so it works without internet once it has them.
+
+**Versions.** A module has its own version and is updated without updating capivaraflow:
+the list shows **Update to 1.1.0** when there is a newer one (`update`). The version before
+stays on the disk (`previous`), and **Go back** returns to it
+(`POST /api/v1/modules/{module}/rollback`). A module that needs a newer capivaraflow says
+which in `needs:`; an older server is offered the newest version it can run.
+
+**What a server installs by itself.** It decides about a module once, the first time it
+sees it in the list: installed when something saved there already uses its steps or
+connections, waiting in the list otherwise. A server updated from a version that had
+these steps built in downloads them on its first start, before its schedules and triggers
+begin; it waits up to 45 seconds, then starts all the same and keeps trying. Until they
+arrive, only the workflows that use them fail, and the list says why. The choices are the
+`modules.official` setting (`internal/modules/choice.go`); it and the `modules` folder are
+in the backup.
+
+**A server without internet.** Copy the files of the
+[`modules` release](https://github.com/iagobragadasilva/capivaraflow/releases/tag/modules)
+to a folder of the server and name it in the configuration; the signature is checked the
+same way:
+
+```yaml
+modules:
+  source: /srv/capivaraflow-modules
+```
+
+An https address of your own with the same files works too. `modules.public_key` is only
+for a list you sign yourself; an empty `modules.source` leaves the server without
+official modules.
+
+**The modules folder is watched.** What is put, changed or deleted by hand in
+`<data_dir>/modules/<id>/` is in use a few seconds later, without a restart or a click, and
+open editors get the new steps (**Reload modules** does it at once):
+
+- A change is taken when the files stayed the same between two looks (3 seconds apart), so
+  a folder half copied waits. The whole module is checked first; when something is wrong,
+  the version from before keeps running and the list of modules says why.
+- A step that is running ends with the version it started with; the steps after it use the
+  new one.
+- Deleting the folder removes the module. While a workflow or a connection uses it, or an
+  active workflow starts with one of its triggers, it keeps running until the server
+  restarts and the list says so. An edit cannot drop a trigger in use either.
+- A module put there is shown as **Community**, whether or not **Community modules** is on:
+  that switch is about installing from the panel, and whoever writes in the server's own
+  folders already controls it. Files that are not what the signed list says are never
+  shown nor used as official: an official module that was edited is downloaded again (the
+  edited files stay in `.replaced-<id>`), and to change one you give it a name of its own.
 
 A step of a module that is not installed says so: publishing, applying a YAML file and the
 assistant answer which module it needs. A workflow brought from another server can hold
@@ -441,15 +492,23 @@ languages, add `locales/pt-BR.json` and `locales/es.json`, each a list of
 Names, descriptions, labels, help, options and placeholders can be translated. A text
 without a translation shows in English. A module translates only its own texts, never
 capivaraflow's or another official module's. Official modules must have both languages
-(`TestIncludedModulesTranslated`).
+(`TestOfficialModulesTranslated`).
 
 ## Writing one
 
 1. Copy [`modules/exchange-rates`](../modules/exchange-rates) (declarative) or
    [`modules/github`](../modules/github) (declarative plus a script).
-2. Zip the folder, or push it to a GitHub repository, and install it.
-3. Official modules go in `modules/<id>/` of this repository, and these tests keep them
-   honest:
+2. Put the folder in `<data_dir>/modules/` of your server: it is loaded within seconds,
+   again each time you save a file. To share it, push it to a GitHub or GitLab repository,
+   or zip it, and install it from the panel.
+3. Official modules go in `modules/<id>/` of this repository. A published version never
+   changes: after editing one, raise `version` in its `module.yaml` (and set `needs` when it
+   uses something only a newer capivaraflow has) and run `make modules`, which records the
+   digest in `modules/versions.json`; a test fails while that was not done. To try them on
+   a server of your own before they are published, `go run ./scripts/modules dev DIR` signs
+   them with a key made then and prints the two settings to start the server with. They
+   reach the servers when the owner of the releases runs `make sign-modules`
+   ([development.md](development.md)). These tests keep them honest:
    - `go test ./internal/modules` runs **every step** against canned answers: it must build
      its requests and read an answer without an error, call only the module's hosts, and
      send the connection's secret. `modules/<id>/testdata/samples.json` gives a step its

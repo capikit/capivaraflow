@@ -14,6 +14,7 @@ import (
 
 	"capivaraflow/internal/auth"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/modules"
 )
 
 // modulePeople signs people in and calls the API as them ("": with the API key).
@@ -98,6 +99,16 @@ func TestCommunityModules(t *testing.T) {
 	if got := call(admin, "POST", "/modules", accept, 200); got["community"] != true {
 		t.Errorf("installed: %v", got)
 	}
+	// A newer version, and back to the one before.
+	version = "1.0.1"
+	seen = call(admin, "POST", "/modules/preview", src, 200)
+	accept["digest"] = seen["digest"]
+	if got := call(admin, "POST", "/modules", accept, 200); got["previous"] != "1.0.0" {
+		t.Errorf("updated: %v", got)
+	}
+	if got := call(admin, "POST", "/modules/shop/rollback", nil, 200); got["version"] != "1.0.0" || got["community"] != true {
+		t.Errorf("back: %v", got)
+	}
 	// Turning it off keeps what is installed.
 	call(admin, "PUT", "/modules/options", map[string]any{"community": false}, 200)
 	found := false
@@ -135,7 +146,7 @@ func TestOfficialModulesAreInstalled(t *testing.T) {
 	f := hookServer(t)
 	choices := &memChoices{on: map[string]bool{}, used: map[string]int{}}
 	f.api.Modules.Choices = choices
-	if err := f.api.Modules.LoadAll(); err != nil {
+	if err := f.api.Modules.Remove("notion"); err != nil {
 		t.Fatal(err)
 	}
 	session, call := modulePeople(t, f)
@@ -152,6 +163,23 @@ func TestOfficialModulesAreInstalled(t *testing.T) {
 	}
 	if _, ok := reg.Get("notion.queryDatabase"); !ok || !choices.on["notion"] {
 		t.Error("its steps are not there")
+	}
+	call(admin, "POST", "/modules/notion/rollback", nil, 400) // nothing to go back to
+	call(member, "POST", "/modules/notion/rollback", nil, 403)
+	call(member, "POST", "/modules/refresh", nil, 403)
+	files := f.api.Modules.Source.(modules.MemSource)
+	list := files[modules.CatalogFile]
+	delete(files, modules.CatalogFile)
+	call(admin, "POST", "/modules/refresh", nil, 502)
+	if got := call(admin, "GET", "/modules/options", nil, 200); got["problem"] == nil {
+		t.Error("the interface does not hear why")
+	}
+	files[modules.CatalogFile] = list
+	if _, err := f.api.Modules.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(admin, "GET", "/modules/options", nil, 200); got["problem"] != nil {
+		t.Errorf("still a problem: %v", got)
 	}
 	choices.used["notion.integration"] = 2
 	call(admin, "DELETE", "/modules/notion", nil, 400) // in use

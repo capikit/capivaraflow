@@ -4,10 +4,12 @@
 //
 //	go run ./scripts/release-sign new              # once: the key pair
 //	go run ./scripts/release-sign sign VERSION SHA256SUMS
+//	go run ./scripts/release-sign modules catalog.json   # the list of official modules
 package main
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"aead.dev/minisign"
 	"golang.org/x/term"
 
+	"capivaraflow/internal/modules"
 	"capivaraflow/internal/update"
 )
 
@@ -43,8 +46,10 @@ func run(args []string, ask func(string) (string, error)) error {
 		return newKey(path, publicKey, ask)
 	case len(args) == 3 && args[0] == "sign":
 		return sign(path, args[1], args[2], ask)
+	case len(args) == 2 && args[0] == "modules":
+		return signModules(path, args[1], ask)
 	}
-	return errors.New("use: release-sign new | release-sign sign VERSION SHA256SUMS")
+	return errors.New("use: release-sign new | release-sign sign VERSION SHA256SUMS | release-sign modules catalog.json")
 }
 
 func ask(label string) (string, error) {
@@ -103,13 +108,9 @@ func sign(path, version, sumsFile string, ask func(string) (string, error)) erro
 	if err != nil {
 		return err
 	}
-	password, err := ask("Password of the release key")
+	priv, err := open(path, ask)
 	if err != nil {
 		return err
-	}
-	priv, err := minisign.PrivateKeyFromFile(password, path)
-	if err != nil {
-		return fmt.Errorf("the key does not open: %w", err)
 	}
 	sig := minisign.SignWithComments(priv, sums, update.SignedAs(version), "signature of capivaraflow's "+filepath.Base(sumsFile))
 	pub, ok := priv.Public().(minisign.PublicKey)
@@ -124,5 +125,53 @@ func sign(path, version, sumsFile string, ask func(string) (string, error)) erro
 		return err
 	}
 	fmt.Println("Signed:", out)
+	return nil
+}
+
+func open(path string, ask func(string) (string, error)) (minisign.PrivateKey, error) {
+	password, err := ask("Password of the release key")
+	if err != nil {
+		return minisign.PrivateKey{}, err
+	}
+	priv, err := minisign.PrivateKeyFromFile(password, path)
+	if err != nil {
+		return priv, fmt.Errorf("the key does not open: %w", err)
+	}
+	return priv, nil
+}
+
+// signModules signs the list of official modules, next to it.
+func signModules(path, listFile string, ask func(string) (string, error)) error {
+	b, err := os.ReadFile(listFile)
+	if err != nil {
+		return err
+	}
+	var c modules.Catalog
+	if err := json.Unmarshal(b, &c); err != nil {
+		return err
+	}
+	if c.Serial < 1 || len(c.Modules) == 0 {
+		return fmt.Errorf("%s holds no modules", listFile)
+	}
+	priv, err := open(path, ask)
+	if err != nil {
+		return err
+	}
+	signed, err := c.Sign(priv)
+	if err != nil {
+		return err
+	}
+	pub, ok := priv.Public().(minisign.PublicKey)
+	if !ok {
+		return errors.New("the key has no public half")
+	}
+	if _, err := modules.OpenCatalog(pub, signed); err != nil {
+		return err
+	}
+	out := filepath.Join(filepath.Dir(listFile), modules.CatalogFile)
+	if err := os.WriteFile(out, signed, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("Signed: list %d, %d modules\n", c.Serial, len(c.Modules))
 	return nil
 }

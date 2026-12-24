@@ -265,5 +265,5 @@ Not planned now (2026-12-14): capivaraflow runs on one server for one team.
   on the server and browser sign-in elsewhere; backups and offline restore; manifests
   folder; MCP server with browser sign-in; the management port apart from the routes
   (`routes.own_port`); firewalls and addresses lists for routes.
-- **Integrations**: node modules (`module.yaml`), the official ones embedded in the
-  binary ([modules.md](modules.md)).
+- **Integrations**: node modules (`module.yaml`), the official ones downloaded
+  from a signed list ([modules.md](modules.md)).

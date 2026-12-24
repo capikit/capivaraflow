@@ -22,10 +22,9 @@ import (
 func step(t *testing.T, typ string, tr http.RoundTripper) nodes.Node {
 	t.Helper()
 	reg := nodes.NewRegistry()
-	m := &Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second), Included: os.DirFS("../../modules"), Transport: tr}
-	if err := m.LoadAll(); err != nil {
-		t.Fatal(err)
-	}
+	m := &Manager{Dir: t.TempDir(), Registry: reg, JS: script.New(time.Second), Choices: &memChoices{used: map[string]int{typ: 1}}, Transport: tr}
+	official(t, m, os.DirFS("../../modules"))
+	syncNow(t, m)
 	n, ok := reg.Get(typ)
 	if !ok {
 		t.Fatalf("no step %s", typ)
@@ -315,9 +314,10 @@ func TestParseOwnServerAndPoll(t *testing.T) {
 // neither use them nor be called by their first word.
 func TestOldNamesAreOfficial(t *testing.T) {
 	y := "module: %s\nversion: '1'\nname: Chat\nhosts: [a.b]\nnodes:\n  - {type: hook, %sdisplayName: X, description: d, request: {method: GET, url: 'https://a.b'}}\n"
-	m := &Manager{Dir: t.TempDir(), Registry: nodes.NewRegistry(), JS: script.New(time.Second),
-		Included: fstest.MapFS{"chat-app/module.yaml": {Data: []byte(fmt.Sprintf(y, "chat-app", "as: chat.webhook, "))}}}
-	if err := m.LoadAll(); err != nil {
+	m := &Manager{Dir: t.TempDir(), Registry: nodes.NewRegistry(), JS: script.New(time.Second)}
+	official(t, m, fstest.MapFS{"chat-app/module.yaml": {Data: []byte(fmt.Sprintf(y, "chat-app", "as: chat.webhook, "))}})
+	syncNow(t, m)
+	if _, err := m.InstallOfficial(t.Context(), "chat-app"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := m.Registry.Get("chat.webhook"); !ok {

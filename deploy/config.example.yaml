@@ -167,6 +167,13 @@ outbound:
   # CIDR ranges, addresses or host names always allowed, even loopback, e.g. [127.0.0.1/32] for a model server on this machine or [192.168.1.20] for a LAN Jenkins
   allow: []
 
+# Official modules (steps for one tool each), downloaded when they are used; the list of them is signed, and nothing that is not in it is installed as official
+modules:
+  # where official modules are downloaded from: an https address, or the full path of a folder of this server with the same files (a server without internet). Empty: this server has no official modules
+  source: https://github.com/iagobragadasilva/capivaraflow/releases/download/modules
+  # the minisign public key the list of modules must be signed with, for a source of your own. Empty: capivaraflow's, which comes in the binary
+  public_key: ""
+
 # New releases, looked up on GitHub twice a day; an administrator approves each update in Settings, or lets them install at a time of day (update.auto)
 update:
   # look up new releases

@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/modules"
 )
 
@@ -54,6 +55,9 @@ const communitySetting = "modules.community"
 
 type moduleOptions struct {
 	Community bool `json:"community"`
+	// Problem is what went wrong the last time the server looked for
+	// official modules, or "".
+	Problem string `json:"problem,omitempty"`
 }
 
 func (s *Server) communityModules(r *http.Request) bool {
@@ -62,7 +66,11 @@ func (s *Server) communityModules(r *http.Request) bool {
 }
 
 func (s *Server) moduleOptions(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, moduleOptions{Community: s.communityModules(r)})
+	out := moduleOptions{Community: s.communityModules(r)}
+	if s.Modules != nil {
+		out.Problem = s.Modules.Problem()
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // saveModuleOptions allows or stops installing community modules. The ones
@@ -141,24 +149,65 @@ func (s *Server) installModule(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "source": in.Source, "hosts": info.Hosts, "digest": in.Digest}})
-	s.reloadTriggers() // its triggers may be new, or gone
+	s.modulesChanged() // its triggers may be new, or gone
 	writeJSON(w, http.StatusOK, info)
 }
 
-// installOfficial makes the steps of an official module available to the
-// whole instance. It came with this version, so nothing is downloaded.
+// modulesChanged starts and stops the triggers that came and went, and tells
+// every open screen that the steps it can offer changed.
+func (s *Server) modulesChanged() {
+	s.reloadTriggers()
+	s.Bus.Publish(eventbus.ServerTopic, "modules.changed", nil)
+}
+
+// refreshModules reads the modules folder again and looks up the list of
+// official modules, now and not when the server next would.
+func (s *Server) refreshModules(w http.ResponseWriter, r *http.Request) {
+	if !moduleAdmin(w, r) || s.Modules == nil {
+		return
+	}
+	changed := s.Modules.Scan(true)
+	came, err := s.Modules.Sync(r.Context())
+	if changed || came {
+		s.modulesChanged()
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "modules_unreachable", err.Error())
+		return
+	}
+	s.listModules(w, r)
+}
+
+// rollbackModule goes back to the version from before the last update.
+func (s *Server) rollbackModule(w http.ResponseWriter, r *http.Request) {
+	if !moduleAdmin(w, r) || s.Modules == nil {
+		return
+	}
+	info, err := s.Modules.Rollback(chi.URLParam(r, "module"))
+	if err != nil {
+		s.fail(w, r, domain.Invalid("module", err.Error()))
+		return
+	}
+	s.auditEvent(r, domain.AuditEvent{Action: "module.rollback", Target: info.Module, TargetName: info.Name,
+		Details: map[string]any{"version": info.Version, "from": info.Previous}})
+	s.modulesChanged()
+	writeJSON(w, http.StatusOK, info)
+}
+
+// installOfficial downloads an official module, or its newest version, for
+// the whole instance.
 func (s *Server) installOfficial(w http.ResponseWriter, r *http.Request) {
 	if !moduleAdmin(w, r) || s.Modules == nil {
 		return
 	}
-	info, err := s.Modules.InstallOfficial(chi.URLParam(r, "module"))
+	info, err := s.Modules.InstallOfficial(r.Context(), chi.URLParam(r, "module"))
 	if err != nil {
 		s.fail(w, r, domain.Invalid("module", err.Error()))
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.install", Target: info.Module, TargetName: info.Name,
 		Details: map[string]any{"version": info.Version, "official": true}})
-	s.reloadTriggers()
+	s.modulesChanged()
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -174,6 +223,6 @@ func (s *Server) removeModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditEvent(r, domain.AuditEvent{Action: "module.remove", Target: id, TargetName: id})
-	s.reloadTriggers()
+	s.modulesChanged()
 	w.WriteHeader(http.StatusNoContent)
 }

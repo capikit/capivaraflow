@@ -329,6 +329,9 @@ type Registry struct {
 	nodes map[string]Node
 	creds map[string]CredentialType
 	shelf map[string]Shelved // steps of official modules not installed here
+	// pending: the list of official modules did not arrive yet, so an unknown
+	// type may belong to one of them.
+	pending bool
 }
 
 // Shelved is a step of an official module that is not installed.
@@ -362,6 +365,13 @@ func (r *Registry) Unshelve(types []string) {
 	}
 }
 
+// Pending says whether the list of official modules is still to arrive.
+func (r *Registry) Pending(on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.pending = on
+}
+
 // ShelvedModule is the official module that brings typ and is not installed, or "".
 func (r *Registry) ShelvedModule(typ string) string {
 	r.mu.RLock()
@@ -373,6 +383,11 @@ func (r *Registry) ShelvedModule(typ string) string {
 func (r *Registry) UnknownType(typ string) error {
 	if m := r.ShelvedModule(typ); m != "" {
 		return fmt.Errorf("step type %s belongs to the official module %s, which is not installed; an administrator installs it in Settings > Server > Modules", typ, m)
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.pending && !Retired(typ) {
+		return fmt.Errorf("%w; it may belong to an official module: their list was not downloaded yet, see Settings > Server > Modules", UnknownType(typ))
 	}
 	return UnknownType(typ)
 }

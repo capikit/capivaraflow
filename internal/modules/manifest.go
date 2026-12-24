@@ -16,6 +16,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"capivaraflow/internal/nodes"
+	"capivaraflow/internal/update"
 )
 
 // Manifest is a module.yaml.
@@ -31,8 +32,10 @@ type Manifest struct {
 	IconDark string `json:"iconDark,omitempty"`
 	// Brand is the product's logo as a simple-icons slug ("stripe"); the
 	// interface draws it instead of Icon when it has that logo.
-	Brand       string           `json:"brand,omitempty"`
-	License     string           `json:"license,omitempty"`
+	Brand   string `json:"brand,omitempty"`
+	License string `json:"license,omitempty"`
+	// Needs is the oldest capivaraflow that runs this version (0.2.0).
+	Needs       string           `json:"needs,omitempty"`
 	Hosts       []string         `json:"hosts"` // the only hosts it may call; "*.example.com" for subdomains
 	Credentials []CredentialSpec `json:"credentials,omitempty"`
 	Nodes       []NodeSpec       `json:"nodes"`
@@ -131,6 +134,9 @@ func (m *Manifest) check() error {
 	}
 	if m.Version == "" || m.Name == "" {
 		return fmt.Errorf("module %s: version and name are required", m.Module)
+	}
+	if m.Needs != "" && !update.Valid(m.Needs) {
+		return fmt.Errorf("module %s: needs: %q is not a version of capivaraflow, such as 0.2.0", m.Module, m.Needs)
 	}
 	if len(m.Nodes) == 0 && len(m.Triggers) == 0 {
 		return fmt.Errorf("module %s: it declares no nodes", m.Module)

@@ -49,7 +49,9 @@ export const api = {
 	del: <T>(p: string) => request<T>('DELETE', p)
 };
 
-/** Subscribe to a workflow's live events; reconnects automatically. */
+/** Told on every stream, whatever it is about: the steps this server has changed. */
+export const MODULES_CHANGED = 'modules.changed';
+
 /** Listens to a stream of server events. The browser reconnects by itself
  *  after a drop (a phone screen going off, a network change), but what was
  *  published meanwhile is lost: onReopen runs after each reconnection, so
@@ -58,12 +60,17 @@ export function subscribe(path: string, onEvent: (ev: { type: string; data: any 
 	const es = new EventSource('/api/v1' + path);
 	let opened = false;
 	es.onopen = () => {
-		if (opened) onReopen?.();
+		if (opened) {
+			onReopen?.();
+			window.dispatchEvent(new Event(MODULES_CHANGED));
+		}
 		opened = true;
 	};
 	es.onmessage = (m) => {
 		try {
-			onEvent(JSON.parse(m.data));
+			const ev = JSON.parse(m.data);
+			if (ev.type === MODULES_CHANGED) window.dispatchEvent(new Event(MODULES_CHANGED));
+			else onEvent(ev);
 		} catch {
 			/* ignore malformed */
 		}

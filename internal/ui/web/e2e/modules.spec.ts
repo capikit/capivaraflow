@@ -54,7 +54,7 @@ for (const theme of ['dark', 'light'] as const) {
 		await expect(install).toBeDisabled(); // until the person takes it on
 		await dialog.getByRole('checkbox').click();
 		await install.click();
-		await expect(panel.getByText('Community', { exact: true })).toBeVisible();
+		await expect(panel.getByRole('listitem').filter({ hasText: shop.name }).getByText('Community', { exact: true })).toBeVisible();
 		await panel.scrollIntoViewIfNeeded();
 		await noSidewaysScroll(page);
 		await shot('modules');
