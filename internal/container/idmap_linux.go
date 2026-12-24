@@ -194,13 +194,15 @@ func (m *idMap) helperIO(mode, arg string, flags uintptr, timeout time.Duration,
 
 // Helper modes of init (the argument after InitArg).
 const (
-	helperProbe  = "probe:mounts"
-	helperIDs    = "probe:ids"
-	helperRemove = "rm:"
-	helperUnpack = "unpack:"
-	helperChown  = "chown:"
-	helperPack   = "pack:"
-	helperSize   = "size:"
+	helperProbe   = "probe:mounts"
+	helperIDs     = "probe:ids"
+	helperRemove  = "rm:"
+	helperUnpack  = "unpack:"
+	helperChown   = "chown:"
+	helperPack    = "pack:"
+	helperSize    = "size:"
+	helperMove    = "mv:"
+	helperRestore = "restore:"
 )
 
 // probeIDs checks, inside the namespace, that a container user other than

@@ -43,10 +43,7 @@ func packTree(root string, w io.Writer) error {
 			}
 			return err
 		}
-		rel, _ := filepath.Rel(root, p)
-		if rel == "." {
-			return nil
-		}
+		rel, _ := filepath.Rel(root, p) // the volume's own folder is "./"
 		info, err := d.Info()
 		if errors.Is(err, os.ErrNotExist) {
 			return nil

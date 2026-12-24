@@ -20,7 +20,7 @@ func TestVolumeFileFIFORefused(t *testing.T) {
 	if _, err := m.WriteVolumeFile(ctx, "ws", "v", "x", strings.NewReader("x")); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(filepath.Join(dir, "volumes", "v", "pipe"), 0o644); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(dir, "volumes", domain.VolumeDisk("ws", "v"), "pipe"), 0o644); err != nil {
 		t.Skip("no FIFOs here:", err)
 	}
 	done := make(chan error, 1)

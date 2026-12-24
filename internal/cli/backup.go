@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"capivaraflow/internal/backup"
+	"capivaraflow/internal/container"
 )
 
 // backupCmd restores a backup on this machine. Making, listing and
@@ -31,7 +32,8 @@ certificates and installed modules.
 
 Stop capivaraflow first (sudo capi local stop). What the backup replaces is
 moved to data_dir/before-restore-<time>, not deleted, so a restore can be undone
-by moving it back. Volumes the backup does not hold stay as they are.
+by moving it back. The whole file is checked first: a damaged backup changes
+nothing. Files in volumes get back the owners they had inside the containers. Volumes the backup does not hold stay as they are.
 
 Connections and AI keys stay encrypted in the backup: start capivaraflow with the
 same master key it had when the backup was made. With Postgres or MySQL the
@@ -45,6 +47,9 @@ database is not in the backup; restore it with that database's own tools.`,
 			if conn, err := net.DialTimeout("tcp", net.JoinHostPort(cfg.Address, cfg.Port), time.Second); err == nil {
 				conn.Close()
 				return fmt.Errorf("capivaraflow is running on %s:%s: stop it first (sudo capi local stop)", cfg.Address, cfg.Port)
+			}
+			if name := otherOwner(cfg.DataDir); name != "" {
+				return fmt.Errorf("%s belongs to %s, and the server could not read what root restores: run it as that user (sudo -u %s capi local restore FILE)", cfg.DataDir, name, name)
 			}
 			man, err := backup.ReadManifest(args[0])
 			if err != nil {
@@ -68,7 +73,11 @@ database is not in the backup; restore it with that database's own tools.`,
 					return fmt.Errorf("not restored")
 				}
 			}
-			_, aside, err := backup.Restore(args[0], cfg.DataDir, filepath.Join(cfg.DataDir, "containers", "volumes"))
+			var vols backup.VolumeTools
+			if r := container.NewVolumeRestorer(); r != nil {
+				vols = r
+			}
+			_, aside, err := backup.Restore(args[0], cfg.DataDir, filepath.Join(cfg.DataDir, "containers", "volumes"), vols)
 			if err != nil {
 				if aside != "" {
 					return fmt.Errorf("%w (what was there before is in %s)", err, aside)

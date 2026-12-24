@@ -29,12 +29,21 @@ func roleCmd() *cobra.Command {
 	var socket string
 	var allow []string
 	var allowPrivate bool
+	var served []string
 	// connect applies the server's outbound rules and dials its socket.
 	connect := func(cmd *cobra.Command) (context.Context, context.CancelFunc, net.Conn, *slog.Logger, error) {
 		if socket == "" {
 			return nil, nil, nil, nil, fmt.Errorf("--socket is required: the server starts this command")
 		}
-		if err := netguard.Configure(netguard.Config{AllowPrivate: allowPrivate, Allow: allow}); err != nil {
+		var ports []netguard.Ports
+		for _, s := range served {
+			var p netguard.Ports
+			if _, err := fmt.Sscanf(s, "%d-%d", &p.From, &p.To); err != nil {
+				return nil, nil, nil, nil, fmt.Errorf("--outbound-served %q: use a range like 30000-30999", s)
+			}
+			ports = append(ports, p)
+		}
+		if err := netguard.Configure(netguard.Config{AllowPrivate: allowPrivate, Allow: allow, Served: ports}); err != nil {
 			return nil, nil, nil, nil, err
 		}
 		c, err := net.Dial("unix", socket)
@@ -79,6 +88,7 @@ func roleCmd() *cobra.Command {
 		c.Flags().StringVar(&socket, "socket", "", "the server's socket for this role")
 		c.Flags().StringArrayVar(&allow, "outbound-allow", nil, "as outbound.allow in the server's configuration")
 		c.Flags().BoolVar(&allowPrivate, "outbound-allow-private", false, "as outbound.allow_private in the server's configuration")
+		c.Flags().StringArrayVar(&served, "outbound-served", nil, "ports the server serves to anyone, FROM-TO")
 	}
 	cmd.AddCommand(assistant, worker)
 	return cmd

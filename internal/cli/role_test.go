@@ -32,7 +32,7 @@ func TestAssistantRoleCommandConnects(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		cmd := roleCmd()
-		cmd.SetArgs([]string{"assistant", "--socket", sock, "--outbound-allow", "127.0.0.1"})
+		cmd.SetArgs([]string{"assistant", "--socket", sock, "--outbound-allow", "127.0.0.1", "--outbound-served", "443-443"})
 		cmd.SilenceUsage, cmd.SilenceErrors = true, true
 		done <- cmd.Execute()
 	}()
@@ -81,7 +81,7 @@ func TestWorkerRoleCommandConnects(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the role kept running after the server closed its link")
 	}
-	for _, args := range [][]string{{"worker"}, {"worker", "--socket", sock, "--outbound-allow", "not an address"}, {"worker", "--socket", sock + ".none"}} {
+	for _, args := range [][]string{{"worker"}, {"worker", "--socket", sock, "--outbound-allow", "not an address"}, {"worker", "--socket", sock, "--outbound-served", "https"}, {"worker", "--socket", sock + ".none"}} {
 		cmd := roleCmd()
 		cmd.SetArgs(args)
 		cmd.SilenceUsage, cmd.SilenceErrors = true, true

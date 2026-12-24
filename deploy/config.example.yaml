@@ -160,7 +160,7 @@ roles:
   # where the steps of workflows that only compute run (shaping data, JavaScript code, HTTP calls to outside addresses): together (inside the server) or process (a process of its own that the server starts and restarts, so a script that eats memory does not take the server down); every other step, and all of them when that process is away, runs in the server: together | process
   worker: together
 
-# Outbound connections that workflows, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md
+# Outbound connections that workflows, containers, the assistant, providers and connections make (HTTP steps, feeds, models, mail, SSH, databases, Docker hosts). Loopback, link-local (cloud metadata) and multicast addresses are refused unless listed in allow, private ranges unless allow_private is on; see docs/security.md
 outbound:
   # let outbound connections reach private ranges (10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10): servers on the LAN
   allow_private: false

@@ -36,6 +36,13 @@ const Image = "test/app:1"
 // container is removed when the test ends.
 func Engine(t *testing.T) *container.Native {
 	t.Helper()
+	return EngineAt(t, filepath.Join(t.TempDir(), "c"))
+}
+
+// EngineAt is Engine with its folder at root, for tests that look at what an
+// engine leaves there.
+func EngineAt(t *testing.T, root string) *container.Native {
+	t.Helper()
 	dir := t.TempDir()
 	_, here, _, _ := runtime.Caller(0)
 	bin := filepath.Join(dir, "app")
@@ -44,7 +51,7 @@ func Engine(t *testing.T) *container.Native {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	eng, err := container.NewNative(filepath.Join(dir, "c"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	eng, err := container.NewNative(root, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Skipf("built-in engine unavailable: %v", err)
 	}

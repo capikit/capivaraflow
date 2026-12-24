@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"capivaraflow/internal/build"
+
+	"capivaraflow/internal/netguard"
 )
 
 // The test binary doubles as the container init, like capivaraflow's main.
@@ -363,6 +365,80 @@ func TestPrivateNetwork(t *testing.T) {
 	res, _ = n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "resolve", "api"}, Network: "team"})
 	if res.ExitCode == 0 {
 		t.Fatalf("a stopped container still resolves: %+v", res)
+	}
+}
+
+// From a private network a container reaches the network's own containers and
+// the outside, not what else listens on this machine or another network.
+func TestPrivateNetworkStaysOutOfTheServer(t *testing.T) {
+	n := engine(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	l, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("the server\n"))
+			c.Close()
+		}
+	}()
+	port := l.Addr().(*net.TCPAddr).Port
+	var own string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsLoopback() && !ip.IP.IsLinkLocalUnicast() {
+			own = ip.IP.String()
+			break
+		}
+	}
+	if _, err := n.Run(ctx, Spec{Name: "near", Image: "test/app:1", Cmd: []string{"/bin/app", "serve-all", "8080"}, Network: "team"}); err != nil {
+		t.Fatal(err)
+	}
+	near, _ := n.Inspect(ctx, "near")
+	get := func(network, target string) string {
+		t.Helper()
+		res, err := n.RunOnce(ctx, Spec{Image: "test/app:1", Cmd: []string{"/bin/app", "try", target}, Network: network})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Stdout
+	}
+	at := func(ip string) string { return net.JoinHostPort(ip, strconv.Itoa(port)) }
+	gw := near.IP[:strings.LastIndex(near.IP, ".")] + ".1"
+	if out := get("team", near.IP+":8080"); !strings.HasPrefix(out, "hello") {
+		t.Fatalf("its own network: %q", out)
+	}
+	for what, target := range map[string]string{"the gateway": at(gw), "loopback through the gateway": at("127.0.0.1"), "cloud metadata": "169.254.169.254:80"} {
+		if out := get("team", target); !strings.HasPrefix(out, "error") {
+			t.Errorf("%s answered: %q", what, out)
+		}
+	}
+	if out := get("other", near.IP+":8080"); !strings.HasPrefix(out, "error") {
+		t.Errorf("another network answered: %q", out)
+	}
+	if own == "" {
+		t.Skip("this machine has no address besides loopback")
+	}
+	if out := get("team", at(own)); !strings.HasPrefix(out, "error") {
+		t.Errorf("the server's own address answered: %q", out)
+	}
+	// A port the server serves to everyone, and an address the
+	// administrator opened.
+	restore := netguard.Swap(netguard.Config{Served: []netguard.Ports{{From: uint16(port), To: uint16(port)}}})
+	defer restore()
+	if out := get("team", at(own)); out != "the server\n" {
+		t.Errorf("a served port: %q", out)
+	}
+	defer netguard.Swap(netguard.Config{Allow: []string{own}})()
+	if out := get("team", at(own)); out != "the server\n" {
+		t.Errorf("an allowed address: %q", out)
 	}
 }
 

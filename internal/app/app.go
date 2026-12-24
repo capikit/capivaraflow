@@ -148,7 +148,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	// Every outbound connection a workflow, the assistant or a connection
 	// makes passes this policy (loopback, metadata and private ranges are
 	// refused unless the configuration opens them).
-	if err := netguard.Configure(netguard.Config{AllowPrivate: cfg.OutboundAllowPrivate, Allow: cfg.OutboundAllow}); err != nil {
+	if err := netguard.Configure(netguard.Config{AllowPrivate: cfg.OutboundAllowPrivate, Allow: cfg.OutboundAllow, Served: servedPorts(cfg)}); err != nil {
 		return nil, err
 	}
 	st, err := OpenStore(ctx, cfg, log, cfg.AutoMigrate)

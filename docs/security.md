@@ -360,6 +360,7 @@ DNS answer that changes between two lookups and every redirect hop are all cover
 |---|---|---|
 | Loopback (127.0.0.0/8, ::1), unspecified (0.0.0.0/8, ::), link-local (169.254.0.0/16 with the cloud metadata address 169.254.169.254, fe80::/10), multicast and broadcast, also as IPv4-mapped IPv6 (::ffff:127.0.0.1) | refused | `outbound.allow` only |
 | Private ranges: 10/8, 172.16/12, 192.168/16, fc00::/7, 100.64/10 | refused | `outbound.allow_private: true` or `outbound.allow` |
+| The server's own public addresses | only the ports it serves to everyone: capivaraflow's own port, `http_addr`, `https_addr` and `routes.tcp_ports` | `outbound.allow` |
 | Everything else (the internet) | allowed | |
 
 - `outbound.allow_private` (bool, default `false`): opens the private ranges, for servers
@@ -374,6 +375,11 @@ outbound:
   allow_private: false
   allow: [127.0.0.1/32, 192.168.1.20, jenkins.lan]
 ```
+
+Containers on private networks (deployments, pods, jobs, builds and code steps) follow the
+same table. For them, the served ports also answer at a private address of the server, so
+an application can call a route by its public name inside a home or office network.
+Containers of an external Docker engine use Docker's own network.
 
 What goes through the guard: the HTTP Request step (any host that is not the name of a
 service of the workspace, which still goes over the private network), the
@@ -404,6 +410,8 @@ Servers that worked before may need one of these settings:
   `outbound.allow: [127.0.0.1/32, "::1"]` (or `localhost`). Providers are guarded too,
   including those a workspace administrator adds in Settings and the ones from the
   server's environment.
+- **Containers that call the LAN or another service of this server** (a database installed
+  on the machine): the same two settings apply to them.
 - **Servers on the LAN** (Jenkins, AWX, SSH hosts, Docker hosts, databases, mail, a
   registry, a model server): set `outbound.allow_private: true`, or list just those
   addresses in `outbound.allow`.
@@ -725,9 +733,11 @@ the step's *Logs* tab.
   before this record existed, imported archives, and everything on the Docker engine
   (its daemon shares all images) are open to every workspace.
 - On a private network a container reaches the network's own containers (TCP and
-  UDP) and the internet through the capivaraflow process, but never the server's loopback
-  or link-local addresses (cloud metadata), multicast, non-IPv4 destinations, or
-  another capivaraflow network's subnet. Relayed UDP flows expire after 60 idle seconds and
+  UDP) and the internet through the capivaraflow process, by the same rules as workflows
+  (see [outbound connections](#outbound-connections-ssrf-guard)): the LAN and other
+  services of the server need `outbound.allow_private` or `outbound.allow`. The server's
+  loopback and link-local addresses (cloud metadata), multicast, non-IPv4 destinations
+  and another capivaraflow network's subnet stay closed whatever the configuration says. Relayed UDP flows expire after 60 idle seconds and
   are capped per network, so one container cannot hold unbounded flows.
 - Service ports listen on 127.0.0.1 unless marked public (all interfaces). Publishing
   one is a `write` action of the Service node and is audited.
