@@ -171,3 +171,17 @@ func TestDomainTakenMeanwhile(t *testing.T) {
 		t.Fatalf("made over one that is there: %v", err)
 	}
 }
+
+// A file with a kind of before makes nothing, and says what it is now.
+func TestOldKindsMakeNothing(t *testing.T) {
+	m := managedManager(t)
+	ctx := context.Background()
+	_, err := m.Apply(ctx, "ws", []resource.Object{objOf("volume", "files", nil), objOf("firewall", "closed", map[string]any{"routes": []any{"x"}}),
+		objOf("deployment", "site", map[string]any{"image": "nginx:1"})}, Opts{})
+	if err == nil || !strings.Contains(err.Error(), "kind: container") {
+		t.Errorf("%v", err)
+	}
+	if _, err := m.Get(ctx, "ws", "volume", "files"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("the volume was made: %v", err)
+	}
+}

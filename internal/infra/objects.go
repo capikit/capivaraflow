@@ -291,9 +291,12 @@ func merged(cur, change resource.Object) resource.Object {
 func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, opt Opts) ([]Outcome, error) {
 	sorted := append([]resource.Object{}, objs...)
 	for i, o := range sorted {
-		if k := resource.KindOf(o.Kind); k != nil {
-			sorted[i].Kind, sorted[i].Name = k.Name, k.CleanName(o.Name)
+		// Before anything is made: a kind there is not would stop it halfway.
+		_, k, err := m.ops(o.Kind)
+		if err != nil {
+			return nil, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
 		}
+		sorted[i].Kind, sorted[i].Name = k.Name, k.CleanName(o.Name)
 	}
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if a, b := applyOrder(sorted[i].Kind), applyOrder(sorted[j].Kind); a != b {

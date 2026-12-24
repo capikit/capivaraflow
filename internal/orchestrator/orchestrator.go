@@ -331,6 +331,13 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if err != nil {
 			return fmt.Errorf("restart %s: %w", c.Name, err)
 		}
+		if !killed && len(st.replicas) == 0 && c.StartedAt != nil && c.StartedAt.Before(o.started) {
+			// The first look since this server began: the copy went down
+			// with the one before, which is no fault of its program.
+			o.events.Normal(o.obj(st), domain.ReasonRestarted, "Started copy %s again, now that the server is back", c.Name)
+			running++
+			continue
+		}
 		o.mu.Lock()
 		delete(st.killed, c.ID)
 		st.restarts++
