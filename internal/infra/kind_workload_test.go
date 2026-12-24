@@ -191,10 +191,10 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 	if _, err := m.Delete(ctx, ws, "service", "web", opt); err == nil {
 		t.Fatal("a service was deleted by hand")
 	}
-	if err := (serviceKind{m}).save(ctx, ws, resource.Object{}, nil, opt); err == nil {
+	if err := (serviceKind{m}).Save(ctx, ws, resource.Object{}, nil, opt); err == nil {
 		t.Fatal("service save")
 	}
-	if err := (serviceKind{m}).remove(ctx, ws, resource.Object{}, opt); err == nil {
+	if err := (serviceKind{m}).Remove(ctx, ws, resource.Object{}, opt); err == nil {
 		t.Fatal("service remove")
 	}
 	if _, err := m.Act(ctx, ws, "service", "web", "port-forward", nil, opt); err == nil {
@@ -400,7 +400,7 @@ func TestWorkloadPodAndDeploymentLifecycle(t *testing.T) {
 		}
 		return len(names) == 2
 	})
-	if err := (podKind{m}).remove(ctx, ws, resource.Object{Name: "ghost", Meta: &resource.Meta{Owner: "deployment/web"}}, opt); !errors.Is(err, domain.ErrNotFound) {
+	if err := (podKind{m}).Remove(ctx, ws, resource.Object{Name: "ghost", Meta: &resource.Meta{Owner: "deployment/web"}}, opt); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove a missing replica: %v", err)
 	}
 
@@ -579,7 +579,7 @@ func TestWorkloadSaveErrors(t *testing.T) {
 		t.Fatalf("deployment: %+v %+v", d.Spec, d.Status)
 	}
 	// A pod saved over one with an owner is refused.
-	if err := (podKind{m}).save(ctx, ws, resource.Object{Name: "x"}, &resource.Object{Meta: &resource.Meta{Owner: "deployment/d"}}, Opts{}); err == nil {
+	if err := (podKind{m}).Save(ctx, ws, resource.Object{Name: "x"}, &resource.Object{Meta: &resource.Meta{Owner: "deployment/d"}}, Opts{}); err == nil {
 		t.Fatal("saved a deployment's pod")
 	}
 	// Engine-less: logs and containers are unavailable.
@@ -612,10 +612,10 @@ func TestWorkloadWithoutContainers(t *testing.T) {
 			t.Errorf("%s get: %v", kind, err)
 		}
 	}
-	if _, err := (podKind{m}).get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
+	if _, err := (podKind{m}).Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("pod get: %v", err)
 	}
-	if _, err := (serviceKind{m}).get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
+	if _, err := (serviceKind{m}).Get(ctx, "ws", "x"); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("service get: %v", err)
 	}
 	if err := m.saveWorkload(ctx, "ws", "", resource.Object{Name: "x"}, nil, Opts{}); !errors.Is(err, ErrUnavailable) {
@@ -835,7 +835,7 @@ func TestWorkloadStoreErrors(t *testing.T) {
 			t.Errorf("%s list on a closed store", kind)
 		}
 	}
-	if _, err := (podKind{m}).get(ctx, "ws", "x"); err == nil {
+	if _, err := (podKind{m}).Get(ctx, "ws", "x"); err == nil {
 		t.Error("pod get on a closed store")
 	}
 	if names := m.volumeNames(ctx, "ws"); len(names) != 0 {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
@@ -181,7 +182,7 @@ func (m *Manager) ServiceAliases(ctx context.Context, s domain.Service) []string
 	return out
 }
 
-func (k serviceKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k serviceKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	if k.m.Orch == nil {
 		return nil, nil
 	}
@@ -200,7 +201,7 @@ func (k serviceKind) list(ctx context.Context, ws string) ([]resource.Object, er
 		return nil, err
 	}
 	for _, r := range rows {
-		if o, err := k.get(ctx, ws, r.Name); err == nil {
+		if o, err := k.Get(ctx, ws, r.Name); err == nil {
 			out = append(out, o)
 		}
 	}
@@ -208,7 +209,7 @@ func (k serviceKind) list(ctx context.Context, ws string) ([]resource.Object, er
 	return out, nil
 }
 
-func (k serviceKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k serviceKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	if k.m.Orch == nil {
 		return resource.Object{}, ErrUnavailable
 	}
@@ -265,7 +266,7 @@ func labelText(l map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
-func (k serviceKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k serviceKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	if cur != nil && cur.Meta != nil && cur.Meta.Owner != "" {
 		return domain.Invalid("name", "service "+obj.Name+" comes with "+cur.Meta.Owner+": change it there")
 	}
@@ -324,7 +325,7 @@ func serviceName(name string) bool {
 	return err == nil
 }
 
-func (k serviceKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k serviceKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	if obj.Meta != nil && obj.Meta.Owner != "" {
 		return domain.Invalid("kind", "service "+obj.Name+" goes away with "+obj.Meta.Owner)
 	}
@@ -338,14 +339,14 @@ func (k serviceKind) remove(ctx context.Context, ws string, obj resource.Object,
 	var by []string
 	for _, rt := range routes {
 		for _, b := range rt.Backends() {
-			if b.Service == obj.Name && !dropped(ctx, "route/"+rt.Name) {
+			if b.Service == obj.Name && !desk.Dropped(ctx, "route/"+rt.Name) {
 				by = append(by, "route/"+rt.Name)
 				break
 			}
 		}
 	}
 	if len(by) > 0 {
-		return inUse("service", obj.Name, by)
+		return desk.InUse("service", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
@@ -353,7 +354,7 @@ func (k serviceKind) remove(ctx context.Context, ws string, obj resource.Object,
 	return k.m.Store.DeleteInfraResource(ctx, ws, "service", obj.Name)
 }
 
-func (k serviceKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k serviceKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	switch action {
 	case "request":
 		return k.m.Request(ctx, ws, obj.Name, argInt(args, "port"), argString(args, "method"), argString(args, "path"), argString(args, "body"))
@@ -381,7 +382,7 @@ func (m *Manager) servicePort(ctx context.Context, ws, name string, port int) (i
 		for _, p := range spec.Ports {
 			ports = append(ports, p.Port)
 		}
-	} else if pp, ok := plannedPorts(ctx, name); ok {
+	} else if pp, ok := desk.PlannedPorts(ctx, name); ok {
 		ports = pp
 	} else {
 		return 0, domain.Invalid("to", fmt.Sprintf("there is no service %q; a pod or deployment with ports makes one, or create one that matches labels", name))

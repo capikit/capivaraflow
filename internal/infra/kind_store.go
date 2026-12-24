@@ -18,6 +18,7 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/runconfig"
 	"capivaraflow/internal/store"
@@ -42,48 +43,26 @@ type secretKind struct{ m *Manager }
 type configKind struct{ m *Manager }
 type networkKind struct{ m *Manager }
 
-// rowObject turns a row of the generic table into its object.
+// keptHere are the kinds of the generic table this package keeps itself: the
+// other parts (access) open the table for their own.
+var keptHere = []string{"pod", "deployment", "job", "route", "service", "volume", "secret", "config", "network", "domain", "image", "build"}
+
+func (m *Manager) records() desk.Records { return desk.NewRecords(m.Store, keptHere...) }
+
 func (m *Manager) rowObject(ctx context.Context, r store.InfraResource) resource.Object {
-	o := resource.Object{Kind: r.Kind, Name: r.Name, Project: m.ProjectName(ctx, r.WorkspaceID, r.ProjectID), Spec: map[string]any{},
-		Meta: &resource.Meta{CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, CreatedBy: r.CreatedBy}}
-	_ = json.Unmarshal(r.Spec, &o.Spec)
-	applyRow(&o, r)
-	return o
+	return m.records().Object(ctx, r)
 }
 
 func (m *Manager) rows(ctx context.Context, ws, kind string) ([]store.InfraResource, error) {
-	return m.Store.InfraResources(ctx, ws, kind)
+	return m.records().Rows(ctx, ws, kind)
 }
 
 func (m *Manager) row(ctx context.Context, ws, kind, name string) (store.InfraResource, error) {
-	return m.Store.InfraResource(ctx, ws, kind, name)
+	return m.records().Row(ctx, ws, kind, name)
 }
 
-// saveRow stores the generic part of an object.
 func (m *Manager) saveRow(ctx context.Context, ws string, obj resource.Object, spec any, data []byte, ref string, opt Opts) (store.InfraResource, error) {
-	pid, err := m.ProjectRef(ctx, ws, obj.Project)
-	if err != nil {
-		return store.InfraResource{}, err
-	}
-	cur, getErr := m.row(ctx, ws, obj.Kind, obj.Name)
-	exists := getErr == nil
-	if pid, err = m.placeNew(ctx, ws, pid, exists); err != nil {
-		return store.InfraResource{}, err
-	}
-	b, err := json.Marshal(spec)
-	if err != nil {
-		return store.InfraResource{}, err
-	}
-	r := store.InfraResource{WorkspaceID: ws, ProjectID: pid, Kind: obj.Kind, Name: obj.Name, Spec: b, Data: data, Ref: ref,
-		Labels: obj.Labels, CreatedBy: opt.UserID}
-	if exists {
-		r.Owner, r.ManagedWorkflow, r.ManagedNode = cur.Owner, cur.ManagedWorkflow, cur.ManagedNode
-		if data == nil {
-			r.Data = cur.Data
-		}
-	}
-	out, _, err := m.Store.SaveInfraResource(ctx, r)
-	return out, err
+	return m.records().Save(ctx, ws, obj, spec, data, ref, opt)
 }
 
 // users lists the pods, deployments and jobs whose definition uses
@@ -96,7 +75,7 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 			return nil, err
 		}
 		for _, s := range svcs {
-			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !dropped(ctx, ref) {
+			if ref := workloadKind(s) + "/" + s.Name; test(s.Network, withHelperVolumes(s.Volumes, s.Helpers), s.Secrets()) && !desk.Dropped(ctx, ref) {
 				out = append(out, ref)
 			}
 		}
@@ -106,7 +85,7 @@ func (m *Manager) users(ctx context.Context, ws string, test func(network string
 		return nil, err
 	}
 	for _, j := range jobs {
-		if test(j.Network, withHelperVolumes(j.Volumes, j.Helpers), j.Secrets()) && !dropped(ctx, "job/"+j.Name) {
+		if test(j.Network, withHelperVolumes(j.Volumes, j.Helpers), j.Secrets()) && !desk.Dropped(ctx, "job/"+j.Name) {
 			out = append(out, "job/"+j.Name)
 		}
 	}
@@ -126,16 +105,12 @@ func withHelperVolumes(vols []domain.ServiceVolume, hs []domain.Helper) []domain
 	return out
 }
 
-func inUse(kind, name string, by []string) error {
-	return fmt.Errorf("%w: %s %q is used by %s; remove it from them first", domain.ErrConflict, kind, name, strings.Join(by, ", "))
-}
-
 // Volumes.
 
 // volumeDisk is the folder a new volume of the workspace gets.
 func volumeDisk(ws, name string) string { return domain.VolumeDisk(ws, name) }
 
-func (k volumeKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k volumeKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "volume")
 	if err != nil {
 		return nil, err
@@ -205,7 +180,7 @@ func (m *Manager) volumeUsers(ctx context.Context, ws string) (map[string][]stri
 	return out, err
 }
 
-func (k volumeKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k volumeKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	r, err := k.m.row(ctx, ws, "volume", name)
 	if err != nil {
 		return resource.Object{}, err
@@ -222,7 +197,7 @@ func (k volumeKind) get(ctx context.Context, ws, name string) (resource.Object, 
 	return k.object(ctx, r, sizes, used), nil
 }
 
-func (k volumeKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k volumeKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	var spec resource.VolumeSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -247,7 +222,7 @@ func (k volumeKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	return err
 }
 
-func (k volumeKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k volumeKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	r, err := k.m.row(ctx, ws, "volume", obj.Name)
 	if err != nil {
 		return err
@@ -257,7 +232,7 @@ func (k volumeKind) remove(ctx context.Context, ws string, obj resource.Object, 
 		return err
 	}
 	if by := used[r.Ref]; len(by) > 0 {
-		return inUse("volume", obj.Name, by)
+		return desk.InUse("volume", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
@@ -275,7 +250,7 @@ func (k volumeKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	return k.m.Store.DeleteInfraResource(ctx, ws, "volume", obj.Name)
 }
 
-func (k volumeKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k volumeKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	p := argString(args, "path")
 	switch action {
 	case "files":
@@ -377,7 +352,7 @@ func (m *Manager) secretData(ctx context.Context, r store.InfraResource) (map[st
 // (runconfig.Sources).
 func (m *Manager) Source(ctx context.Context, ws, kind, name string) (runconfig.Source, error) {
 	r, err := m.row(ctx, ws, kind, name)
-	if o, ok := planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) && (kind == "secret" || kind == "config") {
+	if o, ok := desk.Planned(ctx, kind, name); ok && errors.Is(err, domain.ErrNotFound) && (kind == "secret" || kind == "config") {
 		// The dry run would have made it: its keys are known, and no
 		// value is needed, since nothing starts.
 		data := map[string]string{}
@@ -430,7 +405,7 @@ func (m *Manager) sourceUsers(ctx context.Context, ws, kind, name string) ([]str
 	})
 }
 
-func (k secretKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k secretKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "secret")
 	if err != nil {
 		return nil, err
@@ -468,7 +443,7 @@ func (k secretKind) object(ctx context.Context, r store.InfraResource) resource.
 	return o
 }
 
-func (k secretKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k secretKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	r, err := k.m.row(ctx, ws, "secret", name)
 	if err != nil {
 		return resource.Object{}, err
@@ -478,7 +453,7 @@ func (k secretKind) get(ctx context.Context, ws, name string) (resource.Object, 
 
 // comparable is a secret's spec with fingerprints instead of values, so a
 // change is seen and reported without a value.
-func (k secretKind) comparable(ctx context.Context, ws string, obj resource.Object) (map[string]any, error) {
+func (k secretKind) Comparable(ctx context.Context, ws string, obj resource.Object) (map[string]any, error) {
 	data, err := k.fullData(ctx, ws, obj)
 	if err != nil {
 		return nil, err
@@ -578,7 +553,7 @@ func (k secretKind) fullData(ctx context.Context, ws string, obj resource.Object
 	return data, nil
 }
 
-func (k secretKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k secretKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	data, err := k.fullData(ctx, ws, obj)
 	if err != nil {
 		return err
@@ -608,13 +583,13 @@ func (k secretKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	return nil
 }
 
-func (k secretKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k secretKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	by, err := k.m.sourceUsers(ctx, ws, "secret", obj.Name)
 	if err != nil {
 		return err
 	}
 	if len(by) > 0 {
-		return inUse("secret", obj.Name, by)
+		return desk.InUse("secret", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
@@ -622,7 +597,7 @@ func (k secretKind) remove(ctx context.Context, ws string, obj resource.Object, 
 	return k.m.Store.DeleteInfraResource(ctx, ws, "secret", obj.Name)
 }
 
-func (k configKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k configKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "config")
 	if err != nil {
 		return nil, err
@@ -651,7 +626,7 @@ func (k configKind) object(ctx context.Context, r store.InfraResource) resource.
 	return o
 }
 
-func (k configKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k configKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	r, err := k.m.row(ctx, ws, "config", name)
 	if err != nil {
 		return resource.Object{}, err
@@ -659,7 +634,7 @@ func (k configKind) get(ctx context.Context, ws, name string) (resource.Object, 
 	return k.object(ctx, r), nil
 }
 
-func (k configKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k configKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	var spec resource.ConfigSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -678,13 +653,13 @@ func (k configKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	return nil
 }
 
-func (k configKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k configKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	by, err := k.m.sourceUsers(ctx, ws, "config", obj.Name)
 	if err != nil {
 		return err
 	}
 	if len(by) > 0 {
-		return inUse("config", obj.Name, by)
+		return desk.InUse("config", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
@@ -729,7 +704,7 @@ func (k networkKind) defaultNetwork(ctx context.Context, ws string) resource.Obj
 	return k.object(ctx, ws, store.InfraResource{WorkspaceID: ws, Kind: "network", Name: domain.NetworkDefault, Spec: json.RawMessage("{}")})
 }
 
-func (k networkKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k networkKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "network")
 	if err != nil {
 		return nil, err
@@ -741,7 +716,7 @@ func (k networkKind) list(ctx context.Context, ws string) ([]resource.Object, er
 	return out, nil
 }
 
-func (k networkKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k networkKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	if name == domain.NetworkDefault {
 		return k.defaultNetwork(ctx, ws), nil
 	}
@@ -752,7 +727,7 @@ func (k networkKind) get(ctx context.Context, ws, name string) (resource.Object,
 	return k.object(ctx, ws, r), nil
 }
 
-func (k networkKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k networkKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	switch obj.Name {
 	case domain.NetworkDefault, domain.NetworkNone, domain.NetworkHost, "private", "isolated":
 		return domain.Invalid("name", obj.Name+" is a name the networks setting already uses; pick another")
@@ -768,7 +743,7 @@ func (k networkKind) save(ctx context.Context, ws string, obj resource.Object, c
 	return err
 }
 
-func (k networkKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k networkKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	if obj.Name == domain.NetworkDefault {
 		return domain.Invalid("name", "the default network always exists")
 	}
@@ -778,7 +753,7 @@ func (k networkKind) remove(ctx context.Context, ws string, obj resource.Object,
 		return err
 	}
 	if len(by) > 0 {
-		return inUse("network", name, by)
+		return desk.InUse("network", name, by)
 	}
 	if opt.DryRun {
 		return nil

@@ -92,7 +92,7 @@ func TestRouteToApp(t *testing.T) {
 	if _, err := m.Act(ctx, "ws", "route", "site", "events", nil, Opts{}); err != nil {
 		t.Fatalf("events: %v", err)
 	}
-	if _, err := (routeKind{m}).act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := (routeKind{m}).Act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestRouteToApp(t *testing.T) {
 	if _, err := m.Get(ctx, "ws", "route", "site"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("still there: %v", err)
 	}
-	if err := (routeKind{m}).remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if err := (routeKind{m}).Remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
 	}
 }
@@ -351,13 +351,13 @@ func TestJobActionsWithoutRunner(t *testing.T) {
 	if res, _ := act("runs", nil, Opts{}); len(res.([]domain.JobRun)) != 2 {
 		t.Fatalf("runs: %v", res)
 	}
-	if _, err := (jobKind{m}).act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := (jobKind{m}).Act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
-	if _, err := (jobKind{m}).act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
+	if _, err := (jobKind{m}).Act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
 		t.Fatal("action on a missing job")
 	}
-	if err := (jobKind{m}).remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
+	if err := (jobKind{m}).Remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
 		t.Fatal("remove a missing job")
 	}
 }

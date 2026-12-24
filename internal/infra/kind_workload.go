@@ -17,6 +17,7 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/runconfig"
 	"capivaraflow/internal/store"
@@ -68,11 +69,11 @@ func (m *Manager) workload(ctx context.Context, ws, kind, name string) (domain.S
 	return s, nil
 }
 
-func (k deploymentKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k deploymentKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	return k.m.workloadObjects(ctx, ws, "deployment")
 }
 
-func (k deploymentKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k deploymentKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	s, err := k.m.workload(ctx, ws, "deployment", name)
 	if err != nil {
 		return resource.Object{}, err
@@ -80,20 +81,20 @@ func (k deploymentKind) get(ctx context.Context, ws, name string) (resource.Obje
 	return k.m.workloadObject(ctx, s, nil), nil
 }
 
-func (k deploymentKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k deploymentKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	return k.m.saveWorkload(ctx, ws, "", obj, cur, opt)
 }
 
-func (k deploymentKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k deploymentKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	return k.m.removeWorkload(ctx, ws, obj.Name)
 }
 
-func (k deploymentKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k deploymentKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	return k.m.workloadAction(ctx, ws, "deployment", obj, action, args, opt)
 }
 
 // Pods: the workspace's own pods, then every deployment's.
-func (k podKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k podKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	own, err := k.m.workloadObjects(ctx, ws, "pod")
 	if err != nil {
 		return nil, err
@@ -108,7 +109,7 @@ func (k podKind) list(ctx context.Context, ws string) ([]resource.Object, error)
 	return own, nil
 }
 
-func (k podKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k podKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	if s, err := k.m.workload(ctx, ws, "pod", name); err == nil {
 		return k.m.workloadObject(ctx, s, nil), nil
 	} else if errors.Is(err, ErrUnavailable) {
@@ -128,7 +129,7 @@ func (k podKind) get(ctx context.Context, ws, name string) (resource.Object, err
 	return resource.Object{}, fmt.Errorf("%w: pod %q", domain.ErrNotFound, name)
 }
 
-func (k podKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k podKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	if cur != nil && cur.Meta != nil && cur.Meta.Owner != "" {
 		return domain.Invalid("name", fmt.Sprintf("pod %s belongs to %s; change the deployment", obj.Name, cur.Meta.Owner))
 	}
@@ -137,7 +138,7 @@ func (k podKind) save(ctx context.Context, ws string, obj resource.Object, cur *
 
 // remove deletes a pod; a deployment's pod is stopped, and the deployment
 // starts another in its place.
-func (k podKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k podKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	if obj.Meta != nil && obj.Meta.Owner != "" {
 		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
 		return k.m.Orch.RemoveReplica(ctx, ws, dep, obj.Name)
@@ -145,7 +146,7 @@ func (k podKind) remove(ctx context.Context, ws string, obj resource.Object, opt
 	return k.m.removeWorkload(ctx, ws, obj.Name)
 }
 
-func (k podKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k podKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	if obj.Meta != nil && obj.Meta.Owner != "" {
 		// A deployment's pod: actions on its one container.
 		_, dep, _ := strings.Cut(obj.Meta.Owner, "/")
@@ -427,7 +428,7 @@ func (m *Manager) mountsIn(ctx context.Context, ws string, list []resource.Mount
 			continue
 		}
 		r, err := m.Store.InfraResource(ctx, ws, "volume", v.Volume)
-		if _, ok := planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
+		if _, ok := desk.Planned(ctx, "volume", v.Volume); ok && errors.Is(err, domain.ErrNotFound) {
 			r, err = store.InfraResource{Ref: v.Volume}, nil // the dry run would have made it
 		}
 		if errors.Is(err, domain.ErrNotFound) {
@@ -507,7 +508,7 @@ func (m *Manager) containerIn(ctx context.Context, ws string, c resource.Contain
 	p.network = n
 	if n != domain.NetworkDefault && n != domain.NetworkNone && n != domain.NetworkHost {
 		_, err := m.Store.InfraResource(ctx, ws, "network", n)
-		if errors.Is(err, domain.ErrNotFound) && isPlanned(ctx, "network", n) {
+		if errors.Is(err, domain.ErrNotFound) && desk.IsPlanned(ctx, "network", n) {
 			err = nil // the dry run would have made it
 		}
 		if errors.Is(err, domain.ErrNotFound) {
@@ -762,7 +763,7 @@ func (m *Manager) podContainers(ctx context.Context, s domain.Service, pod strin
 // named pod's, or the first ready one's.
 func (m *Manager) PodContainer(ctx context.Context, ws, kind, name, pod string) (string, error) {
 	if kind == "pod" && pod == "" {
-		if o, err := (podKind{m}).get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
+		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
 			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
 			kind, name, pod = "deployment", dep, o.Name
 		}
@@ -927,7 +928,7 @@ func (m *Manager) Request(ctx context.Context, ws, name string, port int, method
 // last tail lines and returns.
 func (m *Manager) FollowLogs(ctx context.Context, ws, kind, name, pod string, tail int, follow bool, w io.Writer, flush func()) error {
 	if kind == "pod" {
-		if o, err := (podKind{m}).get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
+		if o, err := (podKind{m}).Get(ctx, ws, name); err == nil && o.Meta != nil && o.Meta.Owner != "" {
 			_, dep, _ := strings.Cut(o.Meta.Owner, "/")
 			kind, name, pod = "deployment", dep, o.Name
 		}

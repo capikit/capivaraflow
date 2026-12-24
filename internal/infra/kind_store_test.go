@@ -12,6 +12,7 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/store"
@@ -418,7 +419,7 @@ func TestVolumeFolderTaken(t *testing.T) {
 		t.Fatalf("folder taken: %v", err)
 	}
 	// A volume removed behind the manager's back is not found.
-	if err := (volumeKind{m}).remove(ctx, "ws", objOf("volume", "gone", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if err := (volumeKind{m}).Remove(ctx, "ws", objOf("volume", "gone", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
 	}
 }
@@ -498,7 +499,7 @@ func TestVolumeFileActions(t *testing.T) {
 	if _, err := act("write", map[string]any{"path": "../x", "content": "x"}, Opts{}); err == nil {
 		t.Fatal("wrote outside")
 	}
-	if _, err := (volumeKind{m}).act(ctx, "ws", &resource.Object{Name: "assets"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := (volumeKind{m}).Act(ctx, "ws", &resource.Object{Name: "assets"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 }
@@ -588,7 +589,7 @@ func TestStoreKindsClosedStore(t *testing.T) {
 		t.Error("volume users on a closed store")
 	}
 	for _, kind := range []string{"secret", "config", "network"} {
-		if err := (map[string]kindOps{"secret": secretKind{m}, "config": configKind{m}, "network": networkKind{m}})[kind].remove(ctx, "ws", objOf(kind, "x", nil), Opts{}); err == nil {
+		if err := (map[string]desk.Ops{"secret": secretKind{m}, "config": configKind{m}, "network": networkKind{m}})[kind].Remove(ctx, "ws", objOf(kind, "x", nil), Opts{}); err == nil {
 			t.Errorf("%s remove on a closed store", kind)
 		}
 	}

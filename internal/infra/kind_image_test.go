@@ -251,7 +251,7 @@ func TestImageActions(t *testing.T) {
 	if _, err := m.Act(ctx, "ws", "image", "nginx:1", "tag", map[string]any{"as": "x:1"}, Opts{}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "cannot tag") {
 		t.Fatalf("engine without tags: %v", err)
 	}
-	if _, err := (imageKind{m}).act(ctx, "ws", &resource.Object{Name: "nginx:1"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := (imageKind{m}).Act(ctx, "ws", &resource.Object{Name: "nginx:1"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 }
@@ -322,10 +322,10 @@ func TestBuildsWithoutBuilder(t *testing.T) {
 	if r, _ := res.(map[string]any); err != nil || r["output"] != "" {
 		t.Fatalf("logs: %v %v", res, err)
 	}
-	if _, err := (buildKind{m}).act(ctx, "ws", &resource.Object{Name: "gone"}, "logs", nil, Opts{}); err == nil {
+	if _, err := (buildKind{m}).Act(ctx, "ws", &resource.Object{Name: "gone"}, "logs", nil, Opts{}); err == nil {
 		t.Fatal("logs of a missing build")
 	}
-	if _, err := (buildKind{m}).act(ctx, "ws", &resource.Object{Name: "tools"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := (buildKind{m}).Act(ctx, "ws", &resource.Object{Name: "tools"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 

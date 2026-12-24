@@ -82,10 +82,10 @@ func TestDomainClaimEdges(t *testing.T) {
 		t.Fatal("route free on a closed store")
 	}
 	k := domainKind{m}
-	if _, err := k.list(ctx, "a"); err == nil {
+	if _, err := k.List(ctx, "a"); err == nil {
 		t.Fatal("list domains on a closed store")
 	}
-	if err := k.remove(ctx, "a", resource.Object{Kind: "domain", Name: "y.example.com"}, Opts{}); err == nil {
+	if err := k.Remove(ctx, "a", resource.Object{Kind: "domain", Name: "y.example.com"}, Opts{}); err == nil {
 		t.Fatal("remove a domain on a closed store")
 	}
 }

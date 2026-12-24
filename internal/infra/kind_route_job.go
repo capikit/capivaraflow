@@ -104,7 +104,7 @@ func (m *Manager) backendStatus(ctx context.Context, rt domain.Route, status *re
 	}
 }
 
-func (k routeKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k routeKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	list, err := k.m.Store.Routes(ctx, ws)
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ func (k routeKind) list(ctx context.Context, ws string) ([]resource.Object, erro
 	return out, nil
 }
 
-func (k routeKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k routeKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	rt, err := k.m.Store.Route(ctx, ws, name)
 	if err != nil || rt.Name != name {
 		return resource.Object{}, fmt.Errorf("%w: route %q", domain.ErrNotFound, name)
@@ -124,7 +124,7 @@ func (k routeKind) get(ctx context.Context, ws, name string) (resource.Object, e
 	return k.m.routeObject(ctx, rt), nil
 }
 
-func (k routeKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k routeKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	var spec resource.RouteSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -166,7 +166,7 @@ func (k routeKind) save(ctx context.Context, ws string, obj resource.Object, cur
 	return err
 }
 
-func (k routeKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k routeKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	rt, err := k.m.Store.Route(ctx, ws, obj.Name)
 	if err != nil {
 		return err
@@ -174,7 +174,7 @@ func (k routeKind) remove(ctx context.Context, ws string, obj resource.Object, o
 	return k.m.DeleteRoute(ctx, ws, rt.ID)
 }
 
-func (k routeKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k routeKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	switch action {
 	case "check":
 		return k.m.CheckRoute(ctx, ws, obj.Name, argString(args, "path"))
@@ -273,7 +273,7 @@ func (m *Manager) jobObject(ctx context.Context, j domain.Job, vols map[string]s
 		Spec: resource.EncodeSpec(spec), Status: status, Meta: &resource.Meta{CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt, CreatedBy: j.CreatedBy}}
 }
 
-func (k jobKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k jobKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	list, err := k.m.Store.Jobs(ctx, ws)
 	if err != nil {
 		return nil, err
@@ -286,7 +286,7 @@ func (k jobKind) list(ctx context.Context, ws string) ([]resource.Object, error)
 	return out, nil
 }
 
-func (k jobKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k jobKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	j, err := k.m.Store.Job(ctx, ws, name)
 	if err != nil || j.Name != name {
 		return resource.Object{}, fmt.Errorf("%w: job %q", domain.ErrNotFound, name)
@@ -294,7 +294,7 @@ func (k jobKind) get(ctx context.Context, ws, name string) (resource.Object, err
 	return k.m.jobObject(ctx, j, nil), nil
 }
 
-func (k jobKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k jobKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	var spec resource.JobSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -327,7 +327,7 @@ func (k jobKind) save(ctx context.Context, ws string, obj resource.Object, cur *
 	return err
 }
 
-func (k jobKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k jobKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	j, err := k.m.Store.Job(ctx, ws, obj.Name)
 	if err != nil {
 		return err
@@ -338,7 +338,7 @@ func (k jobKind) remove(ctx context.Context, ws string, obj resource.Object, opt
 	return k.m.DeleteJob(ctx, ws, j.ID)
 }
 
-func (k jobKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k jobKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
 	j, err := k.m.Store.Job(ctx, ws, obj.Name)
 	if err != nil {
 		return nil, err

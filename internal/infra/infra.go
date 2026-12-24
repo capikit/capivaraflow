@@ -5,19 +5,19 @@
 package infra
 
 import (
-	"capivaraflow/internal/firewall"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"time"
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/events"
+	"capivaraflow/internal/firewall"
+	"capivaraflow/internal/infra/access"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/routing"
@@ -37,7 +37,6 @@ type Manager struct {
 	Routes *routing.Router
 	// Firewall is the guard of the routes (nil: firewalls are stored and do nothing).
 	Firewall *firewall.Guard
-	fwMu     sync.Mutex // one ReloadFirewall at a time
 	// TCPPorts are the server ports tcp routes may take (none: no tcp
 	// routes).
 	TCPPorts routing.TCPPorts
@@ -67,6 +66,20 @@ type Manager struct {
 	// (bytes; 0 means DefaultBuildContextMax).
 	BuildContextMax int64
 	imageGC         imageGCState
+}
+
+// access is the part that keeps who may come in.
+func (m *Manager) access() *access.Desk {
+	return access.New(m.Store, m.Firewall, func(ctx context.Context, ws, name string) bool {
+		_, err := m.Store.Route(ctx, ws, name)
+		return err == nil
+	})
+}
+
+// LoadFirewall gives the guard what is declared, at the start of the server
+// (see access.Desk.Load).
+func (m *Manager) LoadFirewall(ctx context.Context, retry time.Duration, failed func(error)) {
+	m.access().Load(ctx, retry, failed)
 }
 
 // SaveService creates an application or replaces its desired state (by

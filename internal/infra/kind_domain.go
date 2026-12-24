@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/routing"
 )
@@ -201,7 +202,7 @@ func (k domainKind) object(ctx context.Context, ws string, o resource.Object) re
 	return o
 }
 
-func (k domainKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k domainKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	rows, err := k.m.rows(ctx, ws, "domain")
 	if err != nil {
 		return nil, err
@@ -213,7 +214,7 @@ func (k domainKind) list(ctx context.Context, ws string) ([]resource.Object, err
 	return out, nil
 }
 
-func (k domainKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k domainKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	r, err := k.m.row(ctx, ws, "domain", name)
 	if err != nil {
 		return resource.Object{}, err
@@ -221,7 +222,7 @@ func (k domainKind) get(ctx context.Context, ws, name string) (resource.Object, 
 	return k.object(ctx, ws, k.m.rowObject(ctx, r)), nil
 }
 
-func (k domainKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
 	claims.Lock()
 	defer claims.Unlock()
 	if err := k.m.checkClaim(ctx, ws, obj.Name); err != nil {
@@ -235,7 +236,7 @@ func (k domainKind) save(ctx context.Context, ws string, obj resource.Object, cu
 	return err
 }
 
-func (k domainKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k domainKind) Remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
 	routes, err := k.m.domainRoutes(ctx, ws, obj.Name)
 	if err != nil {
 		return err
@@ -257,7 +258,7 @@ func (k domainKind) remove(ctx context.Context, ws string, obj resource.Object, 
 		}
 	}
 	if len(by) > 0 {
-		return inUse("domain", obj.Name, by)
+		return desk.InUse("domain", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil

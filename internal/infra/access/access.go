@@ -1,4 +1,7 @@
-package infra
+// Package access keeps who may come in: a workspace's firewalls and the
+// addresses lists they name. It keeps only its own records; whether a route
+// exists it asks.
+package access
 
 import (
 	"context"
@@ -10,6 +13,7 @@ import (
 
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/store"
 )
@@ -18,51 +22,71 @@ import (
 // rows of the generic table; after every change the guard is loaded again
 // from all of them, the way routes are.
 
-type addressesKind struct{ m *Manager }
-type firewallKind struct{ m *Manager }
+type addressesKind struct{ d *Desk }
+type firewallKind struct{ d *Desk }
 
-// ReloadFirewall gives the guard every workspace's firewalls and lists.
-func (m *Manager) ReloadFirewall(ctx context.Context) error {
-	if m.Firewall == nil {
-		return nil
-	}
-	// One at a time, read and load together: two saves at once must not
-	// leave the older reading loaded last.
-	m.fwMu.Lock()
-	defer m.fwMu.Unlock()
-	lrows, err := m.Store.InfraResourcesOfKind(ctx, "addresses")
-	if err != nil {
-		return err
-	}
-	frows, err := m.Store.InfraResourcesOfKind(ctx, "firewall")
-	if err != nil {
-		return err
-	}
-	lists := make([]firewall.List, 0, len(lrows))
-	for _, r := range lrows {
-		lists = append(lists, listOf(r))
-	}
-	rules := make([]firewall.Rule, 0, len(frows))
-	for _, r := range frows {
-		var s resource.FirewallSpec
-		_ = json.Unmarshal(r.Spec, &s)
-		rules = append(rules, firewall.Rule{Workspace: r.WorkspaceID, Name: r.Name, Routes: s.Routes,
-			Through: s.Through, Allow: s.Allow, Deny: s.Deny, Mode: s.Mode})
-	}
-	m.Firewall.Load(rules, lists)
-	return nil
+// Kinds are the kinds this part keeps.
+var Kinds = []string{"addresses", "firewall"}
+
+// Desk answers for the firewalls and the addresses lists.
+type Desk struct {
+	records desk.Records
+	// guard decides, for the routes (nil: firewalls are stored and do nothing).
+	guard *firewall.Guard
+	// hasRoute says whether a workspace has a route of that name.
+	hasRoute func(ctx context.Context, ws, name string) bool
 }
 
-// LoadFirewall is ReloadFirewall for the start of the server: when the
+// New builds the desk.
+func New(st *store.Store, guard *firewall.Guard, hasRoute func(ctx context.Context, ws, name string) bool) *Desk {
+	return &Desk{records: desk.NewRecords(st, Kinds...), guard: guard, hasRoute: hasRoute}
+}
+
+// Addresses answers for the kind addresses.
+func (d *Desk) Addresses() desk.Ops { return addressesKind{d} }
+
+// Firewalls answers for the kind firewall.
+func (d *Desk) Firewalls() desk.Ops { return firewallKind{d} }
+
+// Reload gives the guard every workspace's firewalls and lists.
+func (d *Desk) Reload(ctx context.Context) error {
+	if d.guard == nil {
+		return nil
+	}
+	return d.guard.Update(func() ([]firewall.Rule, []firewall.List, error) {
+		lrows, err := d.records.Everywhere(ctx, "addresses")
+		if err != nil {
+			return nil, nil, err
+		}
+		frows, err := d.records.Everywhere(ctx, "firewall")
+		if err != nil {
+			return nil, nil, err
+		}
+		lists := make([]firewall.List, 0, len(lrows))
+		for _, r := range lrows {
+			lists = append(lists, listOf(r))
+		}
+		rules := make([]firewall.Rule, 0, len(frows))
+		for _, r := range frows {
+			var s resource.FirewallSpec
+			_ = json.Unmarshal(r.Spec, &s)
+			rules = append(rules, firewall.Rule{Workspace: r.WorkspaceID, Name: r.Name, Routes: s.Routes,
+				Through: s.Through, Allow: s.Allow, Deny: s.Deny, Mode: s.Mode})
+		}
+		return rules, lists, nil
+	})
+}
+
+// Load is Reload for the start of the server: when the
 // declared firewalls cannot be read the routes are refused, not served
 // without them, and the reading is tried again until it works. The
 // management port is never a route, so the panel stays reachable.
-func (m *Manager) LoadFirewall(ctx context.Context, retry time.Duration, failed func(error)) {
-	err := m.ReloadFirewall(ctx)
-	if err == nil || m.Firewall == nil {
+func (d *Desk) Load(ctx context.Context, retry time.Duration, failed func(error)) {
+	err := d.Reload(ctx)
+	if err == nil || d.guard == nil {
 		return
 	}
-	m.Firewall.Shut()
+	d.guard.Shut()
 	failed(err)
 	go func() {
 		for {
@@ -71,7 +95,7 @@ func (m *Manager) LoadFirewall(ctx context.Context, retry time.Duration, failed 
 				return
 			case <-time.After(retry):
 			}
-			if err := m.ReloadFirewall(ctx); err == nil {
+			if err := d.Reload(ctx); err == nil {
 				return
 			}
 		}
@@ -87,8 +111,8 @@ func listOf(r store.InfraResource) firewall.List {
 // --- addresses --------------------------------------------------------------
 
 // listUsers names the firewalls of the workspace that use a list.
-func (m *Manager) listUsers(ctx context.Context, ws, name string) ([]string, error) {
-	rows, err := m.rows(ctx, ws, "firewall")
+func (d *Desk) listUsers(ctx context.Context, ws, name string) ([]string, error) {
+	rows, err := d.records.Rows(ctx, ws, "firewall")
 	if err != nil {
 		return nil, err
 	}
@@ -107,13 +131,13 @@ func (m *Manager) listUsers(ctx context.Context, ws, name string) ([]string, err
 }
 
 func (k addressesKind) object(ctx context.Context, r store.InfraResource) resource.Object {
-	o := k.m.rowObject(ctx, r)
-	users, _ := k.m.listUsers(ctx, r.WorkspaceID, r.Name)
+	o := k.d.records.Object(ctx, r)
+	users, _ := k.d.listUsers(ctx, r.WorkspaceID, r.Name)
 	l := listOf(r)
 	details := map[string]any{"usedBy": users, "addresses": len(l.CIDRs)}
 	o.Status = &resource.Status{State: resource.StateReady, Summary: addressCount(len(l.CIDRs)), Details: details}
-	if k.m.Firewall != nil {
-		if st, ok := k.m.Firewall.Keeper.State(r.WorkspaceID, r.Name); ok {
+	if k.d.guard != nil {
+		if st, ok := k.d.guard.Keeper.State(r.WorkspaceID, r.Name); ok {
 			details["addresses"] = st.Count
 			o.Status.Summary = addressCount(st.Count)
 			if !st.Refreshed.IsZero() {
@@ -138,8 +162,8 @@ func addressCount(n int) string {
 	return fmt.Sprintf("%d addresses or ranges", n)
 }
 
-func (k addressesKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "addresses")
+func (k addressesKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
+	rows, err := k.d.records.Rows(ctx, ws, "addresses")
 	if err != nil {
 		return nil, err
 	}
@@ -150,15 +174,15 @@ func (k addressesKind) list(ctx context.Context, ws string) ([]resource.Object, 
 	return out, nil
 }
 
-func (k addressesKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "addresses", name)
+func (k addressesKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
+	r, err := k.d.records.Row(ctx, ws, "addresses", name)
 	if err != nil {
 		return resource.Object{}, err
 	}
 	return k.object(ctx, r), nil
 }
 
-func (k addressesKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k addressesKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.AddressesSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -175,51 +199,51 @@ func (k addressesKind) save(ctx context.Context, ws string, obj resource.Object,
 		return domain.Invalid("cidrs", "a list needs addresses: cidrs, hostnames or urls")
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err := k.d.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	if _, err := k.m.saveRow(ctx, ws, obj, spec, nil, "", opt); err != nil {
+	if _, err := k.d.records.Save(ctx, ws, obj, spec, nil, "", opt); err != nil {
 		return err
 	}
-	return k.m.ReloadFirewall(ctx)
+	return k.d.Reload(ctx)
 }
 
-func (k addressesKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	by, err := k.m.listUsers(ctx, ws, obj.Name)
+func (k addressesKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
+	by, err := k.d.listUsers(ctx, ws, obj.Name)
 	if err != nil {
 		return err
 	}
 	if len(by) > 0 {
-		return inUse("addresses", obj.Name, by)
+		return desk.InUse("addresses", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
 	}
-	if err := k.m.Store.DeleteInfraResource(ctx, ws, "addresses", obj.Name); err != nil {
+	if err := k.d.records.Delete(ctx, ws, "addresses", obj.Name); err != nil {
 		return err
 	}
-	return k.m.ReloadFirewall(ctx)
+	return k.d.Reload(ctx)
 }
 
-func (k addressesKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k addressesKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	switch action {
 	case "refresh":
 	default:
 		return nil, domain.Invalid("action", "unknown action "+action)
 	}
-	if opt.DryRun || k.m.Firewall == nil {
+	if opt.DryRun || k.d.guard == nil {
 		return map[string]any{"refreshed": false}, nil
 	}
 	// Only this list: the action of one workspace reads nobody else's.
-	k.m.Firewall.Keeper.RefreshOne(ctx, ws, obj.Name)
-	st, _ := k.m.Firewall.Keeper.State(ws, obj.Name)
+	k.d.guard.Keeper.RefreshOne(ctx, ws, obj.Name)
+	st, _ := k.d.guard.Keeper.State(ws, obj.Name)
 	return st, nil
 }
 
 // --- firewall ---------------------------------------------------------------
 
 func (k firewallKind) object(ctx context.Context, r store.InfraResource) resource.Object {
-	o := k.m.rowObject(ctx, r)
+	o := k.d.records.Object(ctx, r)
 	var s resource.FirewallSpec
 	_ = json.Unmarshal(r.Spec, &s)
 	covers := "every route"
@@ -234,7 +258,7 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 	// it guards nothing there, and says so instead of looking ready.
 	var gone []string
 	for _, name := range s.Routes {
-		if _, err := k.m.Store.Route(ctx, r.WorkspaceID, name); err != nil {
+		if !k.d.hasRoute(ctx, r.WorkspaceID, name) {
 			gone = append(gone, name)
 		}
 	}
@@ -242,10 +266,10 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 		o.Status.State, o.Status.Reason = resource.StateFailed, "MissingRoutes"
 		o.Status.Message = "there is no route named " + strings.Join(gone, ", ") + ": take it out of routes, or make the route again"
 	}
-	if k.m.Firewall == nil {
+	if k.d.guard == nil {
 		return o
 	}
-	st, ok := k.m.Firewall.Stats(r.WorkspaceID, r.Name)
+	st, ok := k.d.guard.Stats(r.WorkspaceID, r.Name)
 	if !ok {
 		return o
 	}
@@ -272,8 +296,8 @@ func (k firewallKind) object(ctx context.Context, r store.InfraResource) resourc
 	return o
 }
 
-func (k firewallKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "firewall")
+func (k firewallKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
+	rows, err := k.d.records.Rows(ctx, ws, "firewall")
 	if err != nil {
 		return nil, err
 	}
@@ -284,15 +308,15 @@ func (k firewallKind) list(ctx context.Context, ws string) ([]resource.Object, e
 	return out, nil
 }
 
-func (k firewallKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "firewall", name)
+func (k firewallKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
+	r, err := k.d.records.Row(ctx, ws, "firewall", name)
 	if err != nil {
 		return resource.Object{}, err
 	}
 	return k.object(ctx, r), nil
 }
 
-func (k firewallKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k firewallKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.FirewallSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
@@ -317,33 +341,33 @@ func (k firewallKind) save(ctx context.Context, ws string, obj resource.Object, 
 			if _, ok := firewall.ParseEntry(e); ok {
 				continue
 			}
-			if _, err := k.m.row(ctx, ws, "addresses", e); err != nil && !isPlanned(ctx, "addresses", e) {
+			if _, err := k.d.records.Row(ctx, ws, "addresses", e); err != nil && !desk.IsPlanned(ctx, "addresses", e) {
 				return domain.Invalid(field, fmt.Sprintf("%q is not an address, a range or the name of an addresses list of this workspace", e))
 			}
 		}
 	}
 	sort.Strings(spec.Routes)
 	for _, name := range spec.Routes {
-		if _, err := k.m.Store.Route(ctx, ws, name); err != nil && !isPlanned(ctx, "route", name) {
+		if !k.d.hasRoute(ctx, ws, name) && !desk.IsPlanned(ctx, "route", name) {
 			return domain.Invalid("routes", fmt.Sprintf("there is no route named %q", name))
 		}
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err := k.d.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	if _, err := k.m.saveRow(ctx, ws, obj, spec, nil, "", opt); err != nil {
+	if _, err := k.d.records.Save(ctx, ws, obj, spec, nil, "", opt); err != nil {
 		return err
 	}
-	return k.m.ReloadFirewall(ctx)
+	return k.d.Reload(ctx)
 }
 
-func (k firewallKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k firewallKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	if opt.DryRun {
 		return nil
 	}
-	if err := k.m.Store.DeleteInfraResource(ctx, ws, "firewall", obj.Name); err != nil {
+	if err := k.d.records.Delete(ctx, ws, "firewall", obj.Name); err != nil {
 		return err
 	}
-	return k.m.ReloadFirewall(ctx)
+	return k.d.Reload(ctx)
 }
