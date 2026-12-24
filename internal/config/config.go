@@ -140,6 +140,8 @@ type Config struct {
 	AssistantMode string
 	// WorkerMode: "together" or "process" (the worker role apart).
 	WorkerMode string
+	// WorkerMemoryMB: the most memory the worker process may take (0: no limit).
+	WorkerMemoryMB int
 	// LegalOperator and LegalContact name who runs the server, in its terms
 	// of use and privacy notice.
 	LegalOperator, LegalContact string
@@ -305,6 +307,7 @@ func Load(v *viper.Viper) *Config {
 		BackupSchedule:       strings.TrimSpace(v.GetString("backup.schedule")),
 		AssistantMode:        strings.TrimSpace(v.GetString("roles.assistant")),
 		WorkerMode:           strings.TrimSpace(v.GetString("roles.worker")),
+		WorkerMemoryMB:       v.GetInt("roles.worker_memory_mb"),
 		ManifestsDir:         strings.TrimSpace(v.GetString("manifests.dir")),
 		CtlFile:              v.GetBool("ctl_file"),
 		LegalOperator:        strings.TrimSpace(v.GetString("legal.operator")),

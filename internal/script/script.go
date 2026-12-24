@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -112,6 +114,12 @@ func Stringify(v any) string {
 	case map[string]any, []any:
 		b, _ := json.Marshal(x)
 		return string(b)
+	case float64:
+		// As JavaScript writes it: 1500000, not 1.5e+06.
+		if a := math.Abs(x); a >= 1e-6 && a < 1e21 {
+			return strconv.FormatFloat(x, 'f', -1, 64)
+		}
+		return fmt.Sprint(x)
 	default:
 		return fmt.Sprint(x)
 	}

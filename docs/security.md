@@ -297,7 +297,7 @@ own (see [architecture.md](architecture.md#the-assistant-role-agentturngo-agentr
 
 ## The worker process
 
-With `roles.worker: process` the steps that only compute run in a process of their
+With `roles.worker: process`, the default, the steps that only compute run in a process of their
 own (see [architecture.md](architecture.md#the-worker-role-engineremotego-approlesgo)).
 It is started and reached exactly like the assistant process: a socket of mode 0600 in
 `data_dir/run`, no `CAPIVARAFLOW_*` environment and no provider key from the
@@ -306,7 +306,8 @@ connection, that connection's values for that step, in memory only. It cannot st
 anything or start another step: it answers the server, which does. A step whose
 worker went away while running it is never run again in the server: its retries wait
 for the worker to be back (a minute at most) or fail, so what took the worker down
-does not get to try the same on the panel.
+does not get to try the same on the panel. Its memory is bounded
+(`roles.worker_memory_mb`), so one workspace's script cannot take the machine's.
 
 ## Hardening of the HTTP surface
 

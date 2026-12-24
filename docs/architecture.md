@@ -8,10 +8,10 @@ capivaraflow ships as one Go binary (`CGO_ENABLED=0`). The same process serves:
 - the AI assistant.
 
 Nothing runs as a separate service. Two parts can run in a process of their own, which
-the server itself starts from the same binary and starts again when it ends: the
-assistant's model loop (`roles.assistant: process`) and the workflow steps that only
-compute (`roles.worker: process`). Both are `together` (inside the server) by default;
-see "The worker role" and "The assistant role" below.
+the server itself starts from the same binary and starts again when it ends: the workflow
+steps that only compute (`roles.worker: process`, the default, with a memory limit) and
+the assistant's model loop (`roles.assistant: process`; by default it is `together`,
+inside the server); see "The worker role" and "The assistant role" below.
 
 ```
                     ┌─────────────────────────── capi local run ───────────────────────────┐
@@ -126,7 +126,7 @@ process stops while executions are running, they are marked failed on the next s
 
 ### The worker role (`engine/remote.go`, `app/roles.go`)
 
-With `roles.worker: process` the server starts the same binary in its worker role and
+With `roles.worker: process` (the default) the server starts the same binary in its worker role and
 keeps it running, as it does for the assistant (the wire is shared:
 `internal/rolelink`, one JSON object per line over `data_dir/run/worker.sock`). The
 split is by step, not by run:
@@ -145,9 +145,12 @@ split is by step, not by run:
 
 What this buys: a script that eats memory, or a payload that is too much, takes down
 the worker process, which the server starts again; the panel, the routes and the
-running containers are untouched. Rules:
+running containers are untouched. On Linux the process may take
+`roles.worker_memory_mb` (1024) on top of what it starts with (`cli/limit_linux.go`,
+`RLIMIT_DATA`), and it is the first the kernel ends when the machine runs out. Rules:
 
 - No worker connected, or a step whose data is over 16 MB: the step runs in the server.
+  A worker that is starting, or left a moment ago, is waited for up to five seconds.
 - A worker that goes away ends its steps with "the worker process stopped while running
   this step"; stopping a run stops the step there. The retries of such a step never run
   in the server (the step may be what took the worker down): they wait for the worker to
@@ -155,8 +158,8 @@ running containers are untouched. Rules:
 - An output the link cannot carry (over 64 MB, or holding a number JSON has no form
   for, such as NaN) fails that step with the reason; the worker and the other steps on
   it go on.
-- Values cross as JSON, so a number that was an integer in memory arrives as any stored
-  number does. Retries, pinned data, disabled steps and check runs are decided in the
+- Values cross as JSON; whole numbers get their type back on arrival (`integers`), so a
+  step gives the same result in both places. Retries, pinned data, disabled steps and check runs are decided in the
   server, before a step is sent.
 - A step type joins the list only after checking that it uses nothing of
   `nodes.Context` but parameters, expressions, items, the connection and the log.

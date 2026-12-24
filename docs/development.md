@@ -118,7 +118,7 @@ plain HTTP. The routes' certificate state is on the
 | Build contexts | `containers.build_context_max_mb` (1024): largest build context an image build may upload, and the most its files may add up to once unpacked |
 | Docker engine | `docker_host` (default the local socket), used by `container_engine: docker`; Docker steps use a *Docker host* connection |
 | Management port and routes | `routes.own_port` (`auto`): whether routes also answer on capivaraflow's own port. `auto`: only while no public listener (`http_addr`, `https_addr`) is set, so a server with public ports keeps its own port for the panel alone; `always`; `never`. The panel always answers there at the machine's own addresses |
-| Roles | `roles.assistant` and `roles.worker` (`together`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |
+| Roles | `roles.assistant` (`together`) and `roles.worker` (`process`, with `roles.worker_memory_mb`): `process` runs the assistant's model loop, or the workflow steps that only compute, in a process of its own that the server starts and restarts; what that process cannot take runs in the server |
 | Stopping | `exec.drain_timeout` (10m): how long a stop waits for running executions and assistant answers |
 | Extra Code languages | `code_runtimes` list in the config file (see [architecture.md](architecture.md#execution-engine)) |
 
