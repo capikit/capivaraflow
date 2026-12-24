@@ -283,6 +283,8 @@ var containerActions = []Action{
 	{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
 }
 
+const whyHelp = "whether it works: the path a visitor takes (domain, HTTPS, firewall, copies), and where it breaks the cause and what solves it"
+
 var kinds = []*Kind{
 	{
 		Name: "container", Title: "Container", Create: true, Edit: true, Delete: true,
@@ -305,6 +307,7 @@ var kinds = []*Kind{
 			Field{Name: "sleepAfterMin", Type: "int", Help: "minutes without a connection after which it sleeps (no copies) until the next one wakes it; 0: never. Counts what comes from outside, from steps and from forwarded ports, not containers talking to each other"},
 		),
 		Actions: append(append([]Action{}, containerActions...),
+			Action{Name: "why", Mode: ModeCall, Help: whyHelp},
 			Action{Name: "templates", Mode: ModeCall, Scope: ScopeKind, Help: "the ready structures a container can be made from"},
 			Action{Name: "visits", Mode: ModeCall, Help: "who came in through its published ports, newest first", Args: accessArgs},
 			Action{Name: "revisions", Mode: ModeCall, Help: "its versions"},
@@ -338,6 +341,7 @@ var kinds = []*Kind{
 			{Name: "check", Mode: ModeCall, Help: "send a request through it and show the answer", Args: []Field{
 				{Name: "path", Type: "string", Help: "the path to try"},
 			}},
+			{Name: "why", Mode: ModeCall, Help: whyHelp},
 			{Name: "events", Mode: ModeCall, Help: "what happened to it lately"},
 			{Name: "logs", Mode: ModeCall, Help: "the requests that came in through it, newest first", Args: accessArgs},
 			{Name: "usage", Mode: ModeCall, Scope: ScopeKind, Help: "requests, errors, bytes and time of each domain", Args: []Field{

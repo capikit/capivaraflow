@@ -546,7 +546,11 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 			}
 		}
 	}
-	return desk.Done(*k, cur, ActDeleted, nil, opt), nil
+	out := desk.Done(*k, cur, ActDeleted, nil, opt)
+	if k.Name == "container" {
+		out.Message += m.leading(ctx, ws, name)
+	}
+	return out, nil
 }
 
 // Act does one of a kind's actions to an object (name is empty for an
@@ -570,6 +574,8 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	switch action {
 	case "templates":
 		return m.TemplateList(), nil
+	case "why":
+		return m.Why(ctx, ws, k.Name, name)
 	case "attach":
 		wf, err := m.findWorkflow(ctx, ws, desk.ArgString(args, "workflow"))
 		if err != nil {

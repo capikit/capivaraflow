@@ -247,6 +247,9 @@ type Info struct {
 	// Limited says whether memory/CPU limits are enforced (cgroups).
 	Limited bool   `json:"limited"`
 	Note    string `json:"note,omitempty"`
+	// OutOfMemory: the system ended a program of it for reaching the memory
+	// limit, in its last run.
+	OutOfMemory bool `json:"outOfMemory,omitempty"`
 	// StopSignal is the signal Stop sends first ("SIGTERM", "SIGQUIT"…).
 	StopSignal string `json:"stopSignal,omitempty"`
 }
@@ -409,6 +412,12 @@ type Controller interface {
 	Resume(ctx context.Context, id string) error
 	// SetLimits changes memory (MB) and CPUs while it runs; 0 removes one.
 	SetLimits(ctx context.Context, id string, memoryMB int64, cpus float64) error
+}
+
+// Listener is an engine that tells the TCP ports the programs of a running
+// container listen on.
+type Listener interface {
+	Listening(ctx context.Context, id string) ([]int, error)
 }
 
 // StatePaused is the state of a frozen container.

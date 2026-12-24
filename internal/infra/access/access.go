@@ -428,3 +428,64 @@ func (k firewallKind) Remove(ctx context.Context, ws string, obj resource.Object
 	}
 	return k.d.Reload(ctx)
 }
+
+// Empty is a rule that lets nobody in, and the list with no address that
+// makes it so.
+type Empty struct{ Rule, List string }
+
+// Covering names the rules that limit who comes in at a door (a domain, or
+// container/NAME for the ports it publishes), and the first that lets
+// nobody in for the lists it allows being empty.
+func (d *Desk) Covering(ctx context.Context, ws, door string) (names []string, empty Empty) {
+	rules, err := d.doors.Rules(ctx)
+	if err != nil {
+		return nil, empty
+	}
+	rows, err := d.records.Rows(ctx, ws, "firewall")
+	if err != nil {
+		return nil, empty
+	}
+	for _, r := range rows {
+		var s resource.FirewallSpec
+		_ = json.Unmarshal(r.Spec, &s)
+		rules = append(rules, firewall.Rule{Workspace: ws, Name: "firewall/" + r.Name, Doors: doorsOf(s), Through: s.Through, Allow: s.Allow, Deny: s.Deny, Mode: s.Mode})
+	}
+	for _, r := range rules {
+		if r.Workspace != ws || r.Mode == firewall.ModeObserve || !covers(r.Doors, door) {
+			continue
+		}
+		names = append(names, r.Name)
+		if empty.List == "" {
+			empty = Empty{r.Name, d.emptyList(ws, r.Allow)}
+		}
+		if empty.List == "" {
+			empty = Empty{r.Name, d.emptyList(ws, r.Through)}
+		}
+	}
+	return names, empty
+}
+
+func covers(doors []string, door string) bool {
+	return len(doors) == 0 || slices.ContainsFunc(doors, func(d string) bool {
+		return d == door || (!strings.HasPrefix(d, "container/") && strings.TrimSuffix(d, "/") == door)
+	})
+}
+
+// emptyList is the first of the lists, when none of the entries has any
+// address ("": there is one, or nothing is asked).
+func (d *Desk) emptyList(ws string, entries []string) string {
+	first := ""
+	for _, e := range entries {
+		if d.guard == nil {
+			return ""
+		}
+		st, ok := d.guard.Keeper.State(ws, e)
+		if !ok || st.Count > 0 {
+			return "" // an address, or a list with some
+		}
+		if first == "" {
+			first = e
+		}
+	}
+	return first
+}

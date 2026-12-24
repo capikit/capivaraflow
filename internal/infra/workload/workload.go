@@ -302,6 +302,10 @@ func workloadStatus(s domain.Service, st domain.ServiceStatus) *resource.Status 
 func errorReason(msg string) string {
 	l := strings.ToLower(msg)
 	switch {
+	case strings.Contains(l, "ran out of memory"):
+		return "OutOfMemory"
+	case strings.Contains(l, container.ErrVolumeFull.Error()):
+		return "VolumeFull"
 	case strings.Contains(l, "pull") || strings.Contains(l, "manifest") || strings.Contains(l, "image"):
 		return "ImageError"
 	case strings.Contains(l, "secret") || strings.Contains(l, "config"):

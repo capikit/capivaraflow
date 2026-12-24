@@ -556,9 +556,9 @@ func (n *Native) exited(c *native, ps *os.ProcessState) {
 			code = ps.ExitCode()
 		}
 	}
-	now := time.Now().UTC()
+	now, starved := time.Now().UTC(), n.cg.outOfMemory(c.ID)
 	n.mu.Lock()
-	c.State, c.ExitCode, c.FinishedAt, c.Pid = "exited", code, &now, 0
+	c.State, c.ExitCode, c.FinishedAt, c.Pid, c.OutOfMemory = "exited", code, &now, 0, starved
 	done := c.done
 	n.mu.Unlock()
 	n.runClosers(c)

@@ -62,6 +62,9 @@ type Manager struct {
 	// Templates are the ready structures containers are made from
 	// (templates.go); nil: none.
 	Templates TemplateFiles
+	// LookupHost asks the internet's names for a domain (nil: this
+	// machine's resolver).
+	LookupHost func(ctx context.Context, host string) ([]string, error)
 	// BuildContextMax caps an uploaded build context, sent and unpacked
 	// (bytes; 0 means DefaultBuildContextMax).
 	BuildContextMax int64

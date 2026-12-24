@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -431,7 +432,7 @@ func TestWaitWorks(t *testing.T) {
 		out, err string
 	}{
 		"works":    {[]string{status("progressing", "0/1 ready", "downloading"), status("failed", "", "once"), status("ready", "1/1 ready", "")}, "waiting: 0/1 ready downloading\nit works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
-		"fails":    {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "does not work yet: there is no image x"},
+		"fails":    {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "Cause:     there is no image x\nTo solve:  capi container edit api --image Y"},
 		"slow":     {[]string{status("progressing", "", "starting")}, "waiting: starting\n", "still starting"},
 		"off":      {[]string{status("stopped", "turned off", "")}, "turned off\n", ""},
 		"gone":     {[]string{`{`}, "", "unexpected"},
@@ -445,6 +446,11 @@ func TestWaitWorks(t *testing.T) {
 			n := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
+				if strings.HasSuffix(r.URL.Path, "/actions/why") {
+					io.WriteString(w, `{"name":"api","works":false,"summary":"0/1 ready","path":[{"what":"copies","state":"failed","text":"api: 0 of 1"}],
+						"reason":{"text":"no image"},"cause":{"text":"there is no image x"},"solve":{"text":"choose another","command":"capi container edit api --image Y"}}`)
+					return
+				}
 				io.WriteString(w, c.answers[min(n, len(c.answers)-1)])
 				n++
 			}))
@@ -484,5 +490,33 @@ func TestTemplatesAreShownPlainly(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
+	}
+}
+
+// show follows the path: a mark a stop, then what is wrong and what to do.
+func TestWhyIsShownPlainly(t *testing.T) {
+	answer := func(raw string) string {
+		var v any
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			t.Fatal(err)
+		}
+		return cliStdout(t, func() { _ = printAction("why", v, "") })
+	}
+	got := answer(`{"name":"site","works":false,"summary":"stopped","path":[{"what":"domain","state":"ok","text":"shop.example.com"},{"what":"https","state":"note","text":"off"},{"what":"copies","state":"off","text":"site is turned off"}],
+		"solve":{"text":"make it listen"},"lines":["bye"]}`)
+	want := "site    OFF    stopped\n\n  Domain     shop.example.com    ok\n  HTTPS      off\n  Copies     site is turned off  OFF\n\nTo solve:  make it listen\n\nThe last lines it wrote:\n  bye\n"
+	if got != want {
+		t.Errorf("said:\n%s\nwant:\n%s", got, want)
+	}
+	if got := answer(`{"name":"site","works":true,"summary":"1/1","path":[]}`); got != "site    works    1/1\n\n" {
+		t.Errorf("works: %q", got)
+	}
+	out := cliStdout(t, func() {
+		_ = printAction("stop", map[string]any{"kind": "container", "name": "db", "action": "updated"}, "")
+		_ = printAction("start", map[string]any{"kind": "container", "name": "db", "action": "unchanged"}, "")
+		_ = printOutcomes([]outcome{{Kind: "container", Name: "db", Action: "deleted", Message: `container "db" deleted; x.example.com leads to it`}}, "")
+	})
+	if out != "container/db turned off\ncontainer/db already turned on\ncontainer/db deleted\n  x.example.com leads to it\n" {
+		t.Errorf("said:\n%s", out)
 	}
 }

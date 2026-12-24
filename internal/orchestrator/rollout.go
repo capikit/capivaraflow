@@ -114,10 +114,10 @@ func (o *Orchestrator) checkRollout(ctx context.Context, st *state, observed boo
 		ro.bestReady, ro.progressAt = ready, time.Now()
 	case crashes >= CrashLoopRestarts:
 		ro.state, failed = domain.RolloutFailed, true
-		ro.reason = fmt.Sprintf("revision %d: its replicas kept crashing (%d restarts)", ro.revision, crashes)
+		ro.reason = fmt.Sprintf("version %d: its copies kept crashing (%d restarts)", ro.revision, crashes)
 	case time.Since(ro.progressAt) > svc.Deadline():
 		ro.state, failed = domain.RolloutFailed, true
-		ro.reason = fmt.Sprintf("revision %d: no replica became ready within %s", ro.revision, svc.Deadline())
+		ro.reason = fmt.Sprintf("version %d: no copy became ready within %s", ro.revision, svc.Deadline())
 	}
 	if failed && lastError != "" {
 		ro.reason += " (" + lastError + ")"

@@ -334,15 +334,17 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		st.failures++
 		st.lastRestart = time.Now()
 		st.nextTry = time.Now().Add(backoff(st.failures))
-		st.lastError = fmt.Sprintf("replica %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
+		st.lastError = fmt.Sprintf("copy %s stopped (exit code %d) and was restarted; see the logs", c.Name, c.ExitCode)
 		if killed {
 			st.healthRestarts++
-			st.lastError = fmt.Sprintf("replica %s was restarted: its %s", c.Name, reason)
+			st.lastError = fmt.Sprintf("copy %s was restarted: its %s", c.Name, reason)
 		}
-		if st.failures >= 3 {
-			st.lastError = fmt.Sprintf("replicas keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
+		if c.OutOfMemory {
+			st.lastError = fmt.Sprintf("copy %s ran out of memory (exit code %d) and was restarted", c.Name, c.ExitCode)
+		} else if st.failures >= 3 {
+			st.lastError = fmt.Sprintf("copies keep stopping (last exit code %d, %d restarts in a row); see the logs", c.ExitCode, st.failures)
 			if killed {
-				st.lastError = fmt.Sprintf("replicas keep failing their checks (%d restarts in a row; last: %s)", st.failures, reason)
+				st.lastError = fmt.Sprintf("copies keep failing their checks (%d restarts in a row; last: %s)", st.failures, reason)
 			}
 		}
 		o.mu.Unlock()
@@ -401,7 +403,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			}
 			info, err := o.eng.Run(ctx, spec)
 			if err != nil {
-				return fmt.Errorf("start replica: %w", err)
+				return fmt.Errorf("start copy: %w", err)
 			}
 			current = append(current, info)
 			running++
@@ -484,7 +486,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			st.failures = 0
 		}
 	case desired > 0 && st.lastError == "" && len(current) >= desired && runningLongEnough(list, hash) >= desired:
-		st.lastError = "replicas run but do not pass the readiness check"
+		st.lastError = "copies run but do not pass the readiness check"
 		if why != "" {
 			st.lastError += ": " + why
 		}
@@ -637,7 +639,7 @@ func (o *Orchestrator) dialNow(ctx context.Context, st *state, target int) (net.
 		ids = starting // better than refusing while the first replica warms up
 	}
 	if len(ids) == 0 {
-		return nil, errors.New("no replica is running")
+		return nil, errors.New("no copy is running")
 	}
 	start := int(st.rr.Add(1))
 	var last error
@@ -788,7 +790,7 @@ func (o *Orchestrator) RemoveReplica(ctx context.Context, workspaceID, service, 
 			return err
 		}
 	}
-	return fmt.Errorf("%w: %s has no replica %q", domain.ErrNotFound, service, replica)
+	return fmt.Errorf("%w: %s has no copy %q", domain.ErrNotFound, service, replica)
 }
 
 // Status reports the observed state of a service.
@@ -853,7 +855,7 @@ func (o *Orchestrator) WaitReady(ctx context.Context, svc domain.Service) (domai
 			if s.LastError != "" {
 				return s, fmt.Errorf("service %s is not ready: %s", svc.Name, s.LastError)
 			}
-			return s, fmt.Errorf("service %s is not ready yet (%d of %d replicas)", svc.Name, s.Ready, s.Desired)
+			return s, fmt.Errorf("service %s is not ready yet (%d of %d copies)", svc.Name, s.Ready, s.Desired)
 		case <-time.After(300 * time.Millisecond):
 			o.Kick()
 		}

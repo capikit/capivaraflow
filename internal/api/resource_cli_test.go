@@ -351,7 +351,7 @@ func TestResourceCLIWorkloads(t *testing.T) {
 		return strings.Contains(out, "1/1")
 	})
 	cliHas(t, capiOK(t, "container", "list"), "web", "1/1 ready")
-	cliHas(t, capiOK(t, "container", "show", "web"), "container/web", "State:", "Changed:")
+	cliHas(t, capiOK(t, "container", "show", "web"), "container/web", "works", "Copies", "Changed:")
 	var which string
 	for _, l := range strings.Split(capiOK(t, "infra", "running"), "\n") {
 		if f := strings.Fields(l); len(f) > 0 && strings.HasPrefix(f[0], "web-") {

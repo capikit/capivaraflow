@@ -898,5 +898,9 @@
   "what the template asks for: database=db, the container that is its database": [
     "o que o modelo pede: database=db, o container que é o banco dele",
     "lo que pide la plantilla: database=db, el contenedor que es su base de datos"
+  ],
+  "whether it works: the path a visitor takes (domain, HTTPS, firewall, copies), and where it breaks the cause and what solves it": [
+    "se funciona: o caminho que um visitante faz (domínio, HTTPS, firewall, cópias) e, onde ele quebra, a causa e o que resolve",
+    "si funciona: el camino que hace un visitante (dominio, HTTPS, firewall, copias) y, donde se rompe, la causa y lo que lo resuelve"
   ]
 }

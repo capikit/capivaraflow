@@ -1,0 +1,230 @@
+package infra
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"capivaraflow/internal/domain"
+	"capivaraflow/internal/firewall"
+	"capivaraflow/internal/infra/resource"
+)
+
+// walk is the path as one line: domain=ok firewall=ok copies=off.
+func walk(w Why) string {
+	var out []string
+	for _, s := range w.Path {
+		out = append(out, s.What+"="+s.State)
+	}
+	return strings.Join(out, " ")
+}
+
+func command(w Why) string {
+	if w.Solve == nil {
+		return ""
+	}
+	return w.Solve.Command
+}
+
+func whyManager(t *testing.T) (*Manager, func(o resource.Object)) {
+	t.Helper()
+	m := managedManager(t)
+	m.LookupHost = func(_ context.Context, host string) ([]string, error) {
+		if strings.Contains(host, "unknown") {
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+		}
+		return []string{"192.0.2.1"}, nil
+	}
+	return m, func(o resource.Object) {
+		t.Helper()
+		if _, err := m.Create(AllowSecrets(context.Background()), "ws", o, Opts{}); err != nil {
+			t.Fatalf("%s/%s: %v", o.Kind, o.Name, err)
+		}
+	}
+}
+
+// The path is followed from the domain to what answers, and where it
+// breaks there is a cause and a command.
+func TestWhyFollowsThePath(t *testing.T) {
+	m, make := whyManager(t)
+	m.Firewall = firewall.NewGuard(&firewall.Keeper{Dir: t.TempDir()})
+	ctx := context.Background()
+	make(objOf("container", "off", map[string]any{"image": "nginx:1", "port": 80, "stopped": true}))
+	make(objOf("container", "gone", map[string]any{"image": "nginx:1", "port": 80}))
+	make(objOf("addresses", "nobody", map[string]any{"hostnames": []any{"unknown.example.com"}}))
+	make(objOf("domain", "off.example.com", map[string]any{"to": "off"}))
+	make(objOf("domain", "unknown.example.com", map[string]any{"to": "off", "deny": []any{"192.0.2.9"}}))
+	make(objOf("domain", "gone.example.com", map[string]any{"to": "gone"}))
+	make(objOf("domain", "later.example.com", nil))
+	make(objOf("domain", "shut.example.com", map[string]any{"to": "off", "allow": []any{"nobody"}}))
+	if out, err := m.Delete(ctx, "ws", "container", "gone", Opts{DryRun: true}); err != nil || !strings.Contains(out.Message, "gone.example.com leads to it") {
+		t.Errorf("deleting what a domain leads to: %q %v", out.Message, err)
+	}
+	if _, err := m.Delete(ctx, "ws", "container", "gone", Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ kind, name, path, cause, solve string }{
+		{"domain", "off.example.com", "domain=ok firewall=ok copies=off", "somebody turned the container off off", "capi container start off"},
+		{"domain", "unknown.example.com", "domain=note firewall=ok copies=off", "somebody turned the container off off", "capi container start off"},
+		{"domain", "gone.example.com", "domain=ok firewall=ok copies=failed", "gone was deleted", "capi domain edit gone.example.com --to CONTAINER"},
+		{"domain", "later.example.com", "domain=failed", "nobody said where the domain leads", "capi domain edit later.example.com --to CONTAINER"},
+		{"domain", "shut.example.com", "domain=ok firewall=failed copies=off", "the list nobody has no address", "capi infra addresses edit nobody --cidrs 192.0.2.10"},
+		{"container", "off", "domain=ok firewall=ok domain=ok firewall=failed domain=note firewall=ok copies=off", "the list nobody has no address", "capi infra addresses edit nobody --cidrs 192.0.2.10"},
+	} {
+		w, err := m.Why(ctx, "ws", c.kind, c.name)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		cause := ""
+		if w.Cause != nil {
+			cause = w.Cause.Text
+		}
+		if w.Works || walk(w) != c.path || cause != c.cause || command(w) != c.solve {
+			t.Errorf("%s: works %v\n  %s\n  %s\n  %s", c.name, w.Works, walk(w), cause, command(w))
+		}
+	}
+	if _, err := m.Why(ctx, "ws", "volume", "x"); err == nil {
+		t.Error("a volume has no path")
+	}
+}
+
+// A cause is named when the state shows it, and only then.
+func TestWhyNamesWhatItSees(t *testing.T) {
+	m, make := whyManager(t)
+	ctx := context.Background()
+	make(objOf("container", "db", map[string]any{"image": "postgres:17", "port": 5432, "stopped": true}))
+	spec := resource.ContainerSpec{Container: resource.Container{Image: "example.com/site:9", MemoryMB: 256}, Port: resource.Ports{{Port: 8080}}}
+	using := spec
+	using.Env = map[string]resource.EnvVar{"DB": {Value: "postgres://app@db:5432/shop"}}
+	with := spec
+	with.With = map[string]string{"database": "ghost"}
+	bare := spec
+	bare.MemoryMB = 0
+	for what, c := range map[string]struct {
+		spec                 resource.ContainerSpec
+		problem              string
+		port                 int
+		listens              []int
+		lines                []string
+		reason, cause, solve string
+	}{
+		"volume": {spec, "the volume is full: site-data holds 12 MB of 10 MB; delete files or give it more room (sizeMb)", 0, nil, nil,
+			"", "the volume site-data is full: 12 MB of 10 MB", "capi volume edit site-data --size-mb 20"},
+		"memory": {spec, "copy site-1 ran out of memory (exit code 137) and was restarted", 0, nil, nil,
+			"the program ended (exit code 137) and wrote nothing", "it needed more memory than its limit (256 MB)", "capi container edit site --memory-mb 512"},
+		"memory of the server": {bare, "copy site-1 ran out of memory (exit code 137) and was restarted", 0, nil, nil,
+			"", "it needed more memory than this server gives", "capi container edit site --memory-mb MB"},
+		"no image": {spec, "image example.com/site:9 not found", 0, nil, nil,
+			"image example.com/site:9 not found", "there is no image example.com/site:9 in its registry", "capi container edit site --image IMAGE:VERSION"},
+		"private image": {spec, "image example.com/site:9: registry example.com: 401 Unauthorized: the registry refused access", 0, nil, nil,
+			"", "the registry refused the image", ""},
+		"no secret": {spec, `configuration: there is no secret named "key" in this workspace`, 0, nil, nil,
+			"", `there is no secret named "key"`, "capi secret create key --data KEY=VALUE"},
+		"no key": {spec, `configuration: config "web" has no key "PORT"`, 0, nil, nil,
+			"", `config "web" has no key "PORT"`, "capi infra config edit web --data PORT=VALUE"},
+		"needs one that is off": {using, "copy site-1 stopped (exit code 1) and was restarted", 0, nil, []string{"starting", "connection refused db:5432"},
+			"the program ended (exit code 1): connection refused db:5432", "the container db, which it uses, is turned off", "capi container start db"},
+		"needs one that is gone": {with, "copy site-1 stopped (exit code 1) and was restarted", 0, nil, nil,
+			"", "the container ghost, which it uses, is gone", ""},
+		"unknown": {spec, "copy site-1 stopped (exit code 2) and was restarted", 0, nil, []string{"bad flag"},
+			"the program ended (exit code 2): bad flag", "", ""},
+		"another port": {spec, "", 8080, []int{3000}, nil,
+			"nothing answers on port 8080", "the program listens on port 3000, not on 8080", "capi container edit site --port 3000"},
+		"other ports": {spec, "", 8080, []int{3000, 3001}, nil,
+			"", "the program listens on ports 3000, 3001, not on 8080", "capi container edit site --port PORT"},
+		"an engine that does not tell": {spec, "", 8080, nil, nil, "nothing answers on port 8080", "", ""},
+		"no port at all":               {spec, "", 8080, []int{}, nil, "", "the program listens on no port", ""},
+	} {
+		o := resource.Object{Kind: "container", Name: "site", Status: &resource.Status{State: resource.StateFailed}}
+		st := domain.ServiceStatus{Desired: 1, LastError: c.problem}
+		if r := reason(o, st, c.port, c.lines); c.reason != "" && r.Text != c.reason {
+			t.Errorf("%s: reason %q", what, r.Text)
+		}
+		cause, solve := m.cause(ctx, "ws", o, c.spec, st, c.port, c.listens, map[string]bool{"site": true})
+		said, cmd := "", ""
+		if cause != nil {
+			said = cause.Text
+		}
+		if solve != nil {
+			cmd = solve.Command
+		}
+		if !strings.Contains(said, c.cause) || (c.cause == "") != (said == "") || cmd != c.solve {
+			t.Errorf("%s: cause %q, solved by %q", what, said, cmd)
+		}
+	}
+}
+
+func TestHostInAVariable(t *testing.T) {
+	for v, want := range map[string]string{"db": "db", "db:5432": "db", "http://api:8080/x": "api", "postgres://u:p@db/shop?x=1": "db",
+		"Hello world": "", "": "", "/var/lib": "", "example.com": "", "--flag": ""} {
+		if got := hostIn(v); got != want {
+			t.Errorf("%q: %q, want %q", v, got, want)
+		}
+	}
+}
+
+// With containers running: what the program listens on is read, and one
+// that uses a broken container gets the cause of that one.
+func TestWhyOfRunningContainers(t *testing.T) {
+	m := workloadManager(t)
+	ctx, ws := context.Background(), "ws"
+	mk := func(name string, spec map[string]any) {
+		t.Helper()
+		if _, err := m.Create(ctx, ws, objOf("container", name, serveSpec(spec)), Opts{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("good", nil)
+	mk("wrong", map[string]any{"port": 9999})
+	waitState(t, m, ws, "container", "good", resource.StateReady)
+	var w Why
+	waitFor(t, "the program to listen", 20*time.Second, func() bool {
+		w, _ = m.Why(ctx, ws, "container", "good")
+		return w.Works
+	})
+	if walk(w) != "domain=note copies=ok" {
+		t.Errorf("good: %s", walk(w))
+	}
+	waitFor(t, "the port to be told", 20*time.Second, func() bool {
+		w, _ = m.Why(ctx, ws, "container", "wrong")
+		return !w.Works && command(w) == "capi container edit wrong --port 8080"
+	})
+	mk("lost", map[string]any{"image": "example.invalid/none:1"})
+	mk("uses", map[string]any{"command": []any{"/bin/app", "nothing"}, "env": map[string]any{"API": "http://lost:80"}})
+	waitState(t, m, ws, "container", "lost", resource.StateFailed)
+	waitState(t, m, ws, "container", "uses", resource.StateFailed)
+	w, err := m.Why(ctx, ws, "container", "uses")
+	if err != nil || w.Cause == nil || w.Cause.Code != "cause.needs.broken" || !strings.Contains(w.Cause.Text, "lost") {
+		t.Errorf("uses: %+v %v", w.Cause, err)
+	}
+}
+
+// The panel says every sentence in the reader's language, with the words
+// the server fills in.
+func TestSayingsAreTranslated(t *testing.T) {
+	raw, err := os.ReadFile("../ui/web/src/lib/i18n/dict.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := regexp.MustCompile(`\{\w+\}`)
+	sorted := func(s string) []string { w := words.FindAllString(s, -1); slices.Sort(w); return w }
+	for code, text := range Sayings {
+		line := regexp.MustCompile(`(?m)^\t"why\.` + regexp.QuoteMeta(code) + `": (\[.*\]),$`).FindSubmatch(raw)
+		var said []string
+		if line == nil || json.Unmarshal(line[1], &said) != nil || len(said) != 3 || said[0] != text {
+			t.Errorf("dict.ts has no why.%s, or its English is not the server's", code)
+			continue
+		}
+		for _, s := range said {
+			if !slices.Equal(sorted(s), sorted(text)) {
+				t.Errorf("why.%s: %q does not have the words of %q", code, s, text)
+			}
+		}
+	}
+}

@@ -67,6 +67,9 @@ func printOutcomes(list []outcome, output string) error {
 	}
 	for _, o := range list {
 		fmt.Println(o.line())
+		if _, warning, ok := strings.Cut(o.Message, "; "); ok && o.Action == "deleted" {
+			fmt.Println("  " + warning)
+		}
 		// What a template wrote, one thing per line.
 		if _, filled, ok := strings.Cut(o.Message, " from the template "); ok {
 			name, parts, _ := strings.Cut(filled, ": ")
@@ -219,6 +222,18 @@ func kindShowCmd(k resource.Kind) *cobra.Command {
 				return err
 			case "json":
 				return render("json", o, nil)
+			}
+			if follows(k.Name) {
+				w, err := whyOf(cmd.Context(), c, k.Name, args[0])
+				if err != nil {
+					return err
+				}
+				fmt.Print(w.text())
+				if !w.Works {
+					return nil
+				}
+				o.Status = nil // said above
+				fmt.Println()
 			}
 			describe(o)
 			return nil
@@ -461,6 +476,9 @@ func waitWorks(ctx context.Context, c *Client, kind, name string) error {
 				failing = time.Now()
 			}
 			if time.Since(failing) >= waitFailed {
+				if w, err := whyOf(ctx, c, kind, name); err == nil && !w.Works {
+					return w.notWorking()
+				}
 				return fmt.Errorf("it was made, and does not work yet: %s%s", st.Message, more)
 			}
 		default:
@@ -590,6 +608,16 @@ func kindDeleteCmd(k resource.Kind) *cobra.Command {
 				return err
 			}
 			if !dryRun {
+				if !yes && k.Name == "container" {
+					// The domains it would leave leading nowhere, before asking.
+					var plan outcome
+					if err := c.Do(cmd.Context(), "DELETE", c.resourcePath(k.Name, args[0])+"?dryRun=1", nil, &plan); err != nil {
+						return err
+					}
+					if _, warning, ok := strings.Cut(plan.Message, "; "); ok {
+						fmt.Fprintln(os.Stderr, warning)
+					}
+				}
 				if err := confirmDelete(yes, k.Name, args[0]); err != nil {
 					return err
 				}
@@ -678,12 +706,28 @@ func actionCmd(k resource.Kind, a resource.Action) *cobra.Command {
 // messages, YAML for the rest.
 func printAction(action string, out any, output string) error {
 	if output == "" {
+		if action == "why" {
+			var w whyAnswer
+			b, err := json.Marshal(out)
+			if err == nil {
+				err = json.Unmarshal(b, &w)
+			}
+			fmt.Print(w.text())
+			return err
+		}
 		if m, ok := out.(map[string]any); ok {
 			if text, ok := m["output"].(string); ok && len(m) <= 3 {
 				fmt.Print(text)
 				if text != "" && !strings.HasSuffix(text, "\n") {
 					fmt.Println()
 				}
+				return nil
+			}
+			if what := map[string]string{"start": "turned on", "stop": "turned off"}[action]; what != "" && m["dryRun"] != true && m["name"] != nil {
+				if m["action"] == "unchanged" {
+					what = "already " + what
+				}
+				fmt.Printf("%v/%v %s\n", m["kind"], m["name"], what)
 				return nil
 			}
 			if msg, ok := m["message"].(string); ok && len(m) == 1 {
