@@ -96,9 +96,13 @@ func TestReleasesAreSigned(t *testing.T) {
 	}
 }
 
-// The key in the binary, when there is one, can be read.
+// The official repository's releases are checked with the key in the binary;
+// another repository's only when it has one of its own.
 func TestReleaseKey(t *testing.T) {
-	if _, err := (&Client{}).key(); err != nil {
-		t.Error(err)
+	if k, err := (&Client{}).key(); err != nil || k == nil {
+		t.Errorf("the key in the binary: %v %v", k, err)
+	}
+	if k, err := (&Client{Repository: "o/r"}).key(); err != nil || k != nil {
+		t.Errorf("another repository: %v %v", k, err)
 	}
 }

@@ -20,6 +20,8 @@ backend: runc
 
 # Release binaries for Linux (amd64, arm64), named as the installer and the
 # updater expect (capi_linux_<arch>), plus SHA256SUMS. Run `make web` first.
+# -buildvcs=false: the version's tag is made after GitHub builds it, and Go
+# would write in the binary whether the tag is there (make sign-release compares).
 # Other targets build too: make release PLATFORMS="darwin/arm64 windows/amd64".
 PLATFORMS ?= linux/amd64 linux/arm64
 release: runc
@@ -28,7 +30,7 @@ release: runc
 	for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		name=capi_$${os}_$${arch}$$ext; echo "building $$name"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/release/$$name . || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o dist/release/$$name . || exit 1; \
 		(cd dist/release && sha256sum $$name >> SHA256SUMS); \
 	done
 
