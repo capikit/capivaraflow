@@ -3,48 +3,30 @@ package modules
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-// TestOfficialModuleBrandsDrawn fails when an official module names a logo
-// the interface does not carry (internal/ui/web/src/lib/brands.ts), so it
-// would silently show its plain icon.
-func TestOfficialModuleBrandsDrawn(t *testing.T) {
-	b, err := os.ReadFile("../ui/web/src/lib/brands.ts")
+// Official modules bring their own logo; the ones whose product has none we
+// may use say so here, and show a line icon.
+func TestOfficialModulesBringTheirLogo(t *testing.T) {
+	none := map[string]bool{"exchange-rates": true, "monday": true, "openweather": true, "pipedrive": true}
+	entries, err := os.ReadDir("../../modules")
 	if err != nil {
 		t.Fatal(err)
 	}
-	have := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^\s*([a-z0-9_]+): si[A-Z][A-Za-z0-9]*,?\s*$`).FindAllStringSubmatch(string(b), -1) {
-		have[m[1]] = true
-	}
-	dir := "../../modules"
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	branded := 0
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
-		man, _, err := readDir(filepath.Join(dir, e.Name()))
+		man, _, err := readDir(filepath.Join("../../modules", e.Name()))
 		if err != nil {
 			t.Errorf("%s: %v", e.Name(), err)
 			continue
 		}
-		if man.Brand == "" {
-			continue
+		if isLogo(man.Icon) == none[man.Module] {
+			t.Errorf("%s: icon %q", man.Module, man.Icon)
 		}
-		branded++
-		if !have[man.Brand] {
-			t.Errorf("%s: brand %q has no logo in brands.ts", man.Module, man.Brand)
-		}
-	}
-	if branded == 0 {
-		t.Error("no official module has a brand")
 	}
 }
 

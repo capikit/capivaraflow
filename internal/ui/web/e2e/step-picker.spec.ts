@@ -18,6 +18,7 @@ for (const theme of ['dark', 'light'] as const) {
 		await page.keyboard.press('Tab');
 		const dialog = page.getByRole('dialog');
 		await expect(dialog.getByText('Conditions and loops')).toBeVisible();
+		await expect(dialog.getByRole('option', { name: 'Start the workflow' })).toHaveAttribute('data-selected', '');
 		await noSidewaysScroll(page);
 		await page.waitForTimeout(300);
 		await shot('all');
@@ -27,7 +28,10 @@ for (const theme of ['dark', 'light'] as const) {
 		await expect(dialog.getByRole('heading', { name: 'Slack' })).toBeVisible();
 		await expect(dialog.getByText('Posts a message through an incoming webhook.')).toBeVisible();
 		expect(await dialog.getByRole('option').count()).toBeGreaterThan(4);
-		await expect(dialog.locator('svg[data-brand="Slack"]').first()).toBeVisible();
+		// The logo is the module's own, drawn as a picture and really loaded.
+		const logo = dialog.locator('img[data-logo]').first();
+		await expect(logo).toBeVisible();
+		expect(await logo.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 		await noSidewaysScroll(page);
 		await page.waitForTimeout(300);
 		await shot('slack');
@@ -46,5 +50,17 @@ for (const theme of ['dark', 'light'] as const) {
 		await page.waitForTimeout(150);
 		await dialog.getByRole('combobox').press('Enter');
 		await expect(page.getByText('PostgreSQL: run SQL').first()).toBeVisible();
+
+		// A module speaks the person's language with the texts it brings.
+		await page.evaluate(() => localStorage.setItem('capivaraflow.locale', 'pt-BR'));
+		await page.keyboard.press('Escape');
+		await page.goto(`/workflow/${id}`);
+		await page.waitForTimeout(500);
+		await page.keyboard.press('Tab');
+		await dialog.getByRole('combobox').fill('notion');
+		await dialog.getByRole('combobox').press('Enter');
+		await expect(dialog.getByRole('heading', { name: 'Notion' })).toBeVisible();
+		await page.waitForTimeout(300);
+		await shot('notion');
 	});
 }

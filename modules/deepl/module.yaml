@@ -3,8 +3,8 @@ version: 1.0.0
 name: DeepL
 description: Translates text with DeepL and reads the account's languages and usage.
 product: DeepL
-icon: globe
-brand: deepl
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.deepl.com, api-free.deepl.com]
 credentials:

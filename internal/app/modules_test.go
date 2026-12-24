@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"os"
 	"sort"
 	"strings"
@@ -41,13 +40,10 @@ func TestIncludedModulesLoad(t *testing.T) {
 	}
 }
 
-// moduleTexts is the folder (one JSON file per group of modules) where the interface keeps the pt-BR and es versions of the
-// texts of the modules that come with capivaraflow, keyed by the English text.
-const moduleTexts = "../ui/web/src/lib/i18n/modules"
-
 // Every text a person reads from an included module (step names, help,
 // settings, options, connection fields) has a pt-BR and an es version.
-// Product names read the same everywhere: a text equal to its module's
+// The module brings them itself (locales/), so it needs nothing of the
+// interface. Product names read the same everywhere: a text equal to its module's
 // product or name needs none.
 func TestIncludedModulesTranslated(t *testing.T) {
 	reg := nodes.NewRegistry()
@@ -55,33 +51,10 @@ func TestIncludedModulesTranslated(t *testing.T) {
 	if err := m.LoadAll(); err != nil {
 		t.Fatal(err)
 	}
-	files, err := os.ReadDir(moduleTexts)
-	if err != nil {
-		t.Fatal(err)
-	}
 	tr := map[string][]string{}
-	for _, f := range files {
-		raw, err := os.ReadFile(moduleTexts + "/" + f.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		var part map[string][]string
-		if err := json.Unmarshal(raw, &part); err != nil {
-			t.Fatalf("%s: %v", f.Name(), err)
-		}
-		for k, v := range part {
-			tr[k] = v
-		}
-	}
-	// A text the built-in steps already have needs no second entry.
-	if raw, err := os.ReadFile("../ui/web/src/lib/i18n/nodes.json"); err == nil {
-		var own map[string][]string
-		_ = json.Unmarshal(raw, &own)
-		for k, v := range own {
-			if _, ok := tr[k]; !ok {
-				tr[k] = v
-			}
-		}
+	pt, es := m.Texts("pt-BR"), m.Texts("es")
+	for en := range pt {
+		tr[en] = []string{pt[en], es[en]}
 	}
 	same := map[string]bool{}
 	want := map[string]string{}
@@ -134,6 +107,6 @@ func TestIncludedModulesTranslated(t *testing.T) {
 		if out := os.Getenv("MISSING_TEXTS"); out != "" {
 			_ = os.WriteFile(out, []byte(strings.Join(missing, "\n")), 0o644)
 		}
-		t.Errorf("%d texts of included modules lack [pt-BR, es] versions in %s:\n%s", len(missing), moduleTexts, strings.Join(missing, "\n"))
+		t.Errorf("%d texts of included modules lack [pt-BR, es] versions in their locales/ folder:\n%s", len(missing), strings.Join(missing, "\n"))
 	}
 }

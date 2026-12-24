@@ -3,8 +3,7 @@ version: 1.0.0
 name: Google Calendar
 description: Events of Google Calendar agendas.
 product: Google Calendar
-icon: calendar
-brand: googlecalendar
+icon: icon.svg
 license: Apache-2.0
 hosts: [www.googleapis.com]
 credentials:

@@ -50,6 +50,7 @@ func (n *node) Descriptor() nodes.Descriptor {
 	if d.Product == "" {
 		d.Product = n.m.Name
 	}
+	n.m.dress(&d)
 	if d.Params == nil {
 		d.Params = []nodes.ParamSpec{}
 	}

@@ -3,8 +3,7 @@ version: 1.0.0
 name: Teams
 description: Send and read the messages of Microsoft Teams channels.
 product: Microsoft Teams
-icon: message-square
-brand: microsoft
+icon: icon.svg
 license: Apache-2.0
 hosts: [graph.microsoft.com]
 credentials:

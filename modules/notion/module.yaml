@@ -3,8 +3,8 @@ version: 1.0.0
 name: Notion
 description: Pages and databases of a Notion workspace.
 product: Notion
-icon: file-text
-brand: notion
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.notion.com]
 credentials:

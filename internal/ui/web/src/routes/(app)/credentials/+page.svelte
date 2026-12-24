@@ -7,7 +7,8 @@
 	import { api } from '#lib/api.js';
 	import { session, wsPath, can } from '#lib/session.svelte.js';
 	import { t, relTime } from '#lib/i18n/index.svelte.js';
-	import { iconFor, catColor } from '#lib/node-meta.js';
+	import { catColor } from '#lib/node-meta.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
 	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
 	import * as Empty from '#lib/components/ui/empty/index.js';
 	import type { Credential } from '#lib/types.js';
@@ -59,10 +60,10 @@
 			<ul class="mt-6 divide-y rounded-xl border bg-card">
 				{#each list as c (c.id)}
 					{@const type = ct(c.type)}
-					{@const Icon = iconFor(type?.icon)}
+					{@const tool = session.nodeTypes.find((n) => n.product && n.credentials?.includes(c.type))}
 					<ContextMenu.Root><ContextMenu.Trigger>{#snippet child({ props })}
 					<li {...props} class="flex items-center gap-3 px-4 py-3">
-						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><Icon class="size-4" /></span>
+						<span class="grid size-9 place-items-center rounded-lg" style:background="color-mix(in oklch, {catColor('http')} 13%, var(--card))" style:color={catColor('http')}><StepIcon type={tool ?? { type: c.type, icon: type?.icon ?? '', params: [] }} class="size-4" /></span>
 						<div class="min-w-0 flex-1">
 							<div class="truncate text-sm font-medium">{c.name}</div>
 							<div class="flex gap-3 text-xs text-muted-foreground"><span>{type?.displayName ?? c.type}</span><span>{relTime(c.createdAt)}</span>{#if c.connected === false}<span class="text-destructive">{t('Not connected')}</span>{/if}</div>

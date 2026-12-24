@@ -1,0 +1,23 @@
+{
+ "A # before a word makes a hashtag.": "Un # antes de una palabra crea un hashtag.",
+ "Anyone": "Cualquiera",
+ "Connections only": "Solo contactos",
+ "Delete a post": "Eliminar una publicación",
+ "Deletes a post of the connected person.": "Elimina una publicación de la persona conectada.",
+ "Description of the card": "Descripción de la tarjeta",
+ "In the LinkedIn developer portal, create an app and add the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect. The connection lasts 60 days and is then made again.": "En el portal de desarrolladores de LinkedIn, crea una app y agrega los productos Share on LinkedIn y Sign In with LinkedIn using OpenID Connect. La conexión dura 60 días y luego hay que hacerla de nuevo.",
+ "Its id (urn:li:share:… or urn:li:ugcPost:…), as the publishing steps give it.": "Su id (urn:li:share:… o urn:li:ugcPost:…), tal como lo devuelven los pasos de publicación.",
+ "Link": "Enlace",
+ "LinkedIn account": "Cuenta de LinkedIn",
+ "Post": "Publicación",
+ "Publish a link": "Publicar un enlace",
+ "Publish a text post": "Publicar una publicación de texto",
+ "Publish posts on LinkedIn as the connected person.": "Publica en LinkedIn como la persona conectada.",
+ "Publishes a post with a link shown as a card, with a title and a comment.": "Publica una publicación con un enlace mostrado como tarjeta, con título y comentario.",
+ "Publishes a text post on the feed of the connected person.": "Publica una publicación de texto en el feed de la persona conectada.",
+ "Read my profile": "Leer mi perfil",
+ "Text": "Texto",
+ "The name and picture of the connected person.": "El nombre y la foto de la persona conectada.",
+ "Title of the card": "Título de la tarjeta",
+ "Who sees it": "Quién lo ve"
+}

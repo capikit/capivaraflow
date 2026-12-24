@@ -257,6 +257,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/backups/{name}", s.downloadBackup)
 			r.Delete("/backups/{name}", s.deleteBackup)
 			r.Get("/modules", s.listModules)
+			r.Get("/modules/texts", s.moduleTexts)
+			r.Get("/modules/{module}/icon", s.moduleIcon)
 			r.Post("/modules", s.signedIn(s.installModule))
 			r.Delete("/modules/{module}", s.signedIn(s.removeModule))
 			r.Post("/users", s.signedIn(s.createUser))

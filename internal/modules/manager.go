@@ -40,6 +40,8 @@ type Info struct {
 	Description string   `json:"description,omitempty"`
 	Product     string   `json:"product,omitempty"`
 	Icon        string   `json:"icon,omitempty"`
+	Logo        string   `json:"logo,omitempty"` // where its own logo is served
+	LogoDark    string   `json:"logoDark,omitempty"`
 	Brand       string   `json:"brand,omitempty"`
 	License     string   `json:"license,omitempty"`
 	Hosts       []string `json:"hosts"`
@@ -56,6 +58,7 @@ type installed struct {
 	info  Info
 	types []string
 	creds []string
+	face  face
 }
 
 // Manager loads modules from a directory into the node registry and
@@ -169,7 +172,12 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 		}
 		return nil
 	}
-	in := &installed{info: infoOf(man)}
+	look, err := readFace(fsys, man)
+	if err != nil {
+		return err
+	}
+	man.setLogo(look)
+	in := &installed{info: infoOf(man), face: look}
 	in.info.Included = dir == ""
 	var ns []nodes.Node
 	for _, spec := range man.Nodes {
@@ -223,7 +231,10 @@ func (m *Manager) loadFS(name string, fsys fs.FS, dir string) error {
 
 func infoOf(man Manifest) Info {
 	in := Info{Module: man.Module, Version: man.Version, Name: man.Name, Description: man.Description, Product: man.Product,
-		Icon: man.Icon, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
+		Icon: man.Icon, Logo: man.logo, LogoDark: man.logoDark, Brand: man.Brand, License: man.License, Hosts: man.Hosts, Nodes: []string{}, Triggers: triggerTypes(man), Credentials: []string{}}
+	if isLogo(in.Icon) {
+		in.Icon = "puzzle"
+	}
 	for _, n := range man.Nodes {
 		in.Nodes = append(in.Nodes, man.Module+"."+n.Type)
 	}
@@ -275,6 +286,9 @@ func readFS(root fs.FS) (Manifest, map[string]string, error) {
 			return man, nil, fmt.Errorf("trigger %s: %w", t.Type, err)
 		}
 		code[t.Events] = string(b)
+	}
+	if _, err := readFace(root, man); err != nil {
+		return man, nil, err
 	}
 	return man, code, nil
 }

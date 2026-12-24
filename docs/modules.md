@@ -71,9 +71,9 @@ module: exchange-rates        # id: lowercase letters, digits, dashes; prefixes 
 version: 1.0.0
 name: Exchange rates
 description: Reference exchange rates published by central banks.
-product: Frankfurter          # the outside product (shown in the palette)
-icon: banknote                # see Icons
-brand: stripe                 # optional: the product's logo, a simple-icons slug (see Icons)
+product: Frankfurter          # the outside product (its entry in the step picker)
+icon: icon.svg                # its own logo, a file of the module, or a line icon's name (see Logo)
+iconDark: icon-dark.svg       # optional: the logo for the dark theme
 license: MIT
 hosts: [api.frankfurter.app]  # the only hosts its steps may call (*.example.com for subdomains)
 credentials:                  # optional: kinds of secret, filled in under Connections
@@ -301,24 +301,45 @@ These apply to declarative steps and scripts alike:
 - A module's id cannot be a prefix of capivaraflow's own steps (`http`, `table`, `docker`...).
 - Its step types are always `<module>.<type>`, so two modules never collide.
 
-## Icons
+## Logo
 
-`icon` is a line icon: `banknote`, `bell`, `calendar`, `chart-line`, `cloud`, `database`,
-`file-text`, `git-pull-request`, `puzzle`, `shopping-cart` and `users`, plus the ones the
-built-in steps use (`globe`, `mail`, `send`, `server`, `message-square`...). Unknown names
-show a box.
+A module brings its own logo, so it shows it on any server without capivaraflow
+knowing the product: put an `icon.svg` in the folder and name it in `icon`. Add
+`iconDark` when the drawing does not read on a dark background. The step picker, the
+canvas, the connections and the list of modules draw it in its own colours.
 
-`brand` is the product's logo, named by its [simple-icons](https://simpleicons.org) slug
-(`stripe`, `notion`, `googlesheets`). The canvas, the step picker and the step panel
-draw it instead of `icon`, in the same colour the icon would have (the step's layer or
-category colour), so every mark reads the same way in light and dark mode. The interface
-carries only the logos it imports one by one in `internal/ui/web/src/lib/brands.ts`; a
-slug it does not carry, or a module without `brand`, shows `icon`. `openai` is the one
-logo not from simple-icons (it has none): it comes from the AI providers' logos below. Amazon, LinkedIn,
-Microsoft and Slack come from Ionicons. An official module's
-brand must be in that file (`go test ./internal/modules` checks it). Official modules
-without a logo today, so they show their icon: exchange-rates, monday, openweather and
-pipedrive.
+The file is at most 64 KB and holds a plain drawing. Scripts, event attributes,
+animations, other documents inside it, and anything loaded from an address are refused
+when the module is installed. The interface draws it only as a picture (`<img>`), where
+nothing in it can run, and the server sends it with a policy that allows nothing.
+
+Without a file, `icon` names a line icon: `banknote`, `bell`, `calendar`, `chart-line`,
+`cloud`, `database`, `file-text`, `git-pull-request`, `puzzle`, `shopping-cart` and
+`users`, plus the ones the built-in steps use (`globe`, `mail`, `send`, `server`,
+`message-square`...). Unknown names show a box. A step may name its own line icon, used when
+the module has no logo.
+
+The official modules follow the same rule. Their drawings come from simple-icons (CC0),
+Ionicons (MIT) and lobe-icons (MIT), see [NOTICE](../NOTICE); exchange-rates, monday,
+openweather and pipedrive have none we may use and show a line icon.
+
+## Languages
+
+Write the module's texts in English in `module.yaml`. For the interface's other
+languages, add `locales/pt-BR.json` and `locales/es.json`, each a list of
+`"English text": "translation"`:
+
+```json
+{
+ "List orders": "Listar pedidos",
+ "The latest orders.": "Os pedidos mais recentes."
+}
+```
+
+Names, descriptions, labels, help, options and placeholders can be translated. A text
+without a translation shows in English. A module translates only its own texts, never
+capivaraflow's or another official module's. Official modules must have both languages
+(`TestIncludedModulesTranslated`).
 
 ## Writing one
 
@@ -338,8 +359,7 @@ pipedrive.
    - `go test ./internal/app` loads them next to the built-in steps (a module cannot take
      a name those use: `slack` and `discord` are taken, hence `slack-app`, `discord-bot`)
      and fails while one of their texts has no pt-BR and es version in
-     a file of `internal/ui/web/src/lib/i18n/modules/` (any name; keyed by the English text; texts that
-     `nodes.json` already has need no second entry, product names need none).
+     its `locales/` files (product names need none).
 
 Write names and descriptions in your own words; the rules in
 [conventions.md](conventions.md) apply to modules too.

@@ -1,0 +1,21 @@
+{
+ "Add text to a document": "Adicionar texto a um documento",
+ "An object of the text to look for and the text to put in its place.": "Um objeto com o texto a procurar e o texto a colocar no lugar.",
+ "Create Google Docs documents, read their text and write in them.": "Cria documentos do Google Docs, lê o texto deles e escreve neles.",
+ "Create a document": "Criar um documento",
+ "Creates a document in the account, empty or with a text.": "Cria um documento na conta, vazio ou com um texto.",
+ "Document": "Documento",
+ "Google Docs account": "Conta do Google Docs",
+ "In Google Cloud, enable the Google Docs API and create an OAuth client of type Web application.": "No Google Cloud, ative a Google Docs API e crie um cliente OAuth do tipo Aplicativo da Web.",
+ "Its address or id.": "O endereço ou o id.",
+ "Read a document": "Ler um documento",
+ "Replace text": "Substituir texto",
+ "Replacements": "Substituições",
+ "Start on a new line": "Começar numa linha nova",
+ "Swaps every occurrence of some texts in a document, as when filling in a template.": "Troca todas as ocorrências de alguns textos num documento, como ao preencher um modelo.",
+ "Tell capital letters apart": "Diferenciar maiúsculas",
+ "Text": "Texto",
+ "The text of a document, without its formatting.": "O texto de um documento, sem a formatação.",
+ "Title": "Título",
+ "Writes text at the end of a document.": "Escreve texto no fim de um documento."
+}

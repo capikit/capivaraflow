@@ -3,8 +3,7 @@ version: 1.0.0
 name: Linear
 description: Issues of a Linear workspace.
 product: Linear
-icon: circle-dashed
-brand: linear
+icon: icon.svg
 license: Apache-2.0
 hosts: [api.linear.app]
 credentials:

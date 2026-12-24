@@ -123,6 +123,10 @@ type Descriptor struct {
 	// type has no brand or the logo is not in the interface's set. It only
 	// describes the type: stored workflows do not hold it.
 	Brand string `json:"brand,omitempty"`
+	// Logo and LogoDark are where a module's own logo is served: drawn instead
+	// of Brand and Icon.
+	Logo     string `json:"logo,omitempty"`
+	LogoDark string `json:"logoDark,omitempty"`
 	// BrandBy picks the logo from a parameter's value (a git host).
 	BrandBy *BrandBy `json:"brandBy,omitempty"`
 	Kind    Kind     `json:"kind"`

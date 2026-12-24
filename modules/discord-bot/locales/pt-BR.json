@@ -1,0 +1,15 @@
+{
+ "At most": "No máximo",
+ "Bot token": "Token do bot",
+ "Channel": "Canal",
+ "Discord bot": "Bot do Discord",
+ "In answer to": "Em resposta a",
+ "Messages in Discord channels, sent and read by a bot.": "Mensagens em canais do Discord, enviadas e lidas por um bot.",
+ "Posts a message in a channel as the bot.": "Publica uma mensagem em um canal como o bot.",
+ "Read messages": "Ler mensagens",
+ "Send a message": "Enviar uma mensagem",
+ "Text": "Texto",
+ "The channel's id.": "O id do canal.",
+ "The id of a message.": "O id de uma mensagem.",
+ "The latest messages of a channel, newest first.": "As últimas mensagens de um canal, mais novas primeiro."
+}

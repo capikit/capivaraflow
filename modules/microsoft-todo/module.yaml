@@ -3,8 +3,7 @@ version: 1.0.0
 name: To Do
 description: Lists and tasks of Microsoft To Do.
 product: Microsoft To Do
-icon: badge-check
-brand: microsoft
+icon: icon.svg
 license: Apache-2.0
 hosts: [graph.microsoft.com]
 credentials:

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Puzzle, Trash2, Download, Globe } from '@lucide/svelte';
+	import { Trash2, Download, Globe } from '@lucide/svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { confirmAction } from '#lib/ask/ask.svelte.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import StepIcon from '#lib/components/StepIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 
@@ -18,6 +19,10 @@
 		name: string;
 		description?: string;
 		license?: string;
+		icon?: string;
+		logo?: string;
+		logoDark?: string;
+		brand?: string;
 		hosts: string[];
 		nodes: string[];
 		credentials: string[];
@@ -69,7 +74,7 @@
 		<ul class="max-h-[32rem] divide-y overflow-y-auto rounded-xl border bg-card">
 			{#each mods as m (m.module)}
 				<li class="flex items-start gap-3 px-4 py-3 text-sm">
-					<Puzzle class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+					<StepIcon type={{ type: m.module, icon: m.icon || 'puzzle', logo: m.logo, logoDark: m.logoDark, brand: m.brand, params: [] }} class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-baseline gap-x-2">
 							<span class="font-medium">{m.name}</span>

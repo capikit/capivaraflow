@@ -3,8 +3,7 @@ version: 1.0.0
 name: Google Tasks
 description: Lists and tasks of Google Tasks.
 product: Google Tasks
-icon: clipboard-list
-brand: googletasks
+icon: icon.svg
 license: Apache-2.0
 hosts: [tasks.googleapis.com]
 credentials:

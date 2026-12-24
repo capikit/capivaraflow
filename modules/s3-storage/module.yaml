@@ -3,8 +3,8 @@ version: 1.0.0
 name: Amazon S3
 description: Objects of Amazon S3 buckets, as text.
 product: Amazon S3
-icon: hard-drive
-brand: amazon
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: ["*.amazonaws.com"]
 credentials:

@@ -3,8 +3,7 @@ version: 1.0.0
 name: Slack
 description: Messages and channels of a Slack workspace.
 product: Slack
-icon: message-square
-brand: slack
+icon: icon.svg
 license: Apache-2.0
 hosts: [slack.com]
 credentials:

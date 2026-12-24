@@ -88,6 +88,8 @@ var reference = []endpoint{
 	{"Catalog", "GET", "/node-types", "signedIn", "every node type: parameters, ports, hints"},
 	{"Catalog", "GET", "/provider-kinds", "signedIn", "kinds of AI provider and whether each is available"},
 	{"Modules", "GET", "/modules", "signedIn", "installed node modules"},
+	{"Modules", "GET", "/modules/texts", "signedIn", "the translations modules bring, by English text (?locale=pt-BR or es)"},
+	{"Modules", "GET", "/modules/{module}/icon", "signedIn", "a module's own logo, an SVG (?theme=dark for the dark theme's)"},
 	{"Modules", "POST", "/modules", "person", "install a module {source}: a GitHub repository or a .zip URL"},
 	{"Modules", "DELETE", "/modules/{module}", "person", "remove a module"},
 	{"AI providers", "GET", "/workspaces/{ws}/providers", "view", "AI providers of the workspace"},

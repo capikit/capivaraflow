@@ -19,6 +19,34 @@ func (s *Server) listModules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Modules.List())
 }
 
+// moduleTexts answers the translations modules bring for one language.
+func (s *Server) moduleTexts(w http.ResponseWriter, r *http.Request) {
+	texts := map[string]string{}
+	if s.Modules != nil {
+		texts = s.Modules.Texts(r.URL.Query().Get("locale"))
+	}
+	writeJSON(w, http.StatusOK, texts)
+}
+
+// moduleIcon serves a module's logo. It comes from whoever wrote the module:
+// checked when installed, and here told to run and load nothing even when
+// someone opens its address.
+func (s *Server) moduleIcon(w http.ResponseWriter, r *http.Request) {
+	var b []byte
+	if s.Modules != nil {
+		b = s.Modules.Logo(chi.URLParam(r, "module"), r.URL.Query().Get("theme") == "dark")
+	}
+	if b == nil {
+		writeError(w, http.StatusNotFound, "not_found", "this module has no logo of its own")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/svg+xml")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox")
+	h.Set("Cache-Control", "private, max-age=604800")
+	_, _ = w.Write(b)
+}
+
 // installModule downloads and installs a module for the whole instance.
 func (s *Server) installModule(w http.ResponseWriter, r *http.Request) {
 	if !userFrom(r).IsAdmin {

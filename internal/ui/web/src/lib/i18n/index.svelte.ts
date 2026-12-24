@@ -38,23 +38,21 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 }
 
 // Texts of the step catalog come from the server in English; nodes.json holds
-// their pt-BR and es versions, keyed by the English text, and modules/*.json
-// those of the modules that come with capivaraflow (Go tests keep both
-// complete; modules installed by hand fall back to English).
-// One file per group of modules under ./modules, so groups are written apart.
-const moduleTexts = Object.assign(
-	{},
-	...Object.values(import.meta.glob<Record<string, [string, string]>>('./modules/*.json', { eager: true, import: 'default' }))
-) as Record<string, [string, string]>;
+// the pt-BR and es versions of capivaraflow's own, keyed by the English text (a
+// Go test keeps it complete). Modules bring theirs (setModuleTexts), and a
+// text nobody translated shows in English.
+let moduleTexts = $state.raw<Record<string, string>>({});
+export function setModuleTexts(texts: Record<string, string>) {
+	moduleTexts = texts;
+}
 const nodeDict = {
-	...moduleTexts,
 	...(nodeTexts as unknown as Record<string, [string, string]>),
 	...(infraTexts as unknown as Record<string, [string, string]>)
 };
 export function tn<T extends string | undefined>(s: T): T {
 	const i = idx[i18n.locale];
 	if (!s || !i) return s;
-	return (nodeDict[s]?.[i - 1] ?? s) as T;
+	return (nodeDict[s]?.[i - 1] ?? moduleTexts[s] ?? s) as T;
 }
 
 export function relTime(iso: string | null | undefined): string {

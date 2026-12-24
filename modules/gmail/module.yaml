@@ -3,8 +3,7 @@ version: 1.0.0
 name: Gmail
 description: Send e-mail and read the messages of a Gmail account.
 product: Gmail
-icon: mail
-brand: gmail
+icon: icon.svg
 license: Apache-2.0
 hosts: [gmail.googleapis.com]
 credentials:

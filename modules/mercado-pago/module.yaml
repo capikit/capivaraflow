@@ -3,8 +3,8 @@ version: 1.0.0
 name: Mercado Pago
 description: Payments, payment links, Pix charges and refunds of a Mercado Pago account.
 product: Mercado Pago
-icon: banknote
-brand: mercadopago
+icon: icon.svg
+iconDark: icon-dark.svg
 license: Apache-2.0
 hosts: [api.mercadopago.com]
 credentials:

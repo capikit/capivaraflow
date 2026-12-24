@@ -3,8 +3,7 @@ version: 1.0.0
 name: Dropbox
 description: Files and folders of a Dropbox account.
 product: Dropbox
-icon: cloud
-brand: dropbox
+icon: icon.svg
 license: Apache-2.0
 hosts: [api.dropboxapi.com, content.dropboxapi.com]
 credentials:

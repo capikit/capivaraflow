@@ -116,11 +116,11 @@
 		return g?.tools?.[0]?.id ?? g?.entries?.[0]?.key ?? '';
 	}
 	function focusSearch() {
-		setTimeout(
-			() =>
-				(document.querySelector('[data-slot=command-input]') as HTMLInputElement | null)?.focus(),
-			60
-		);
+		setTimeout(() => {
+			(document.querySelector('[data-slot=command-input]') as HTMLInputElement | null)?.focus();
+			// The list may have mounted without a choice.
+			if (open && !selected) selected = first(groups);
+		}, 60);
 	}
 	function enter(x: Tool) {
 		toolId = x.id;
@@ -162,19 +162,18 @@
 		return 0;
 	}
 
-	const markOf = (x: Tool) =>
-		[...x.steps, ...x.starts].find((n) => brandFor(n)) ?? x.steps[0] ?? x.starts[0];
+	const markOf = (x: Tool) => {
+		const list = [...x.steps, ...x.starts];
+		return list.find((n) => n.logo) ?? list.find((n) => brandFor(n)) ?? list[0];
+	};
 </script>
 
 {#snippet mark(n: NodeType | undefined, preset?: Preset, own = '')}
-	{@const hex = own ? undefined : n?.product ? brandFor(n, preset)?.hex : undefined}
 	{@const Icon = iconFor(ownIcons[own])}
+	{@const colour = own ? (ownColours[own] ?? 'var(--layer-flow)') : stepColor(n)}
 	<span
-		class="grid size-8 shrink-0 place-items-center rounded-[var(--radius)] border bg-card {hex
-			? 'logo-colour'
-			: ''}"
-		style:--logo={hex ? '#' + hex : undefined}
-		style:color={hex ? undefined : own ? (ownColours[own] ?? 'var(--layer-flow)') : stepColor(n)}
+		class="grid size-8 shrink-0 place-items-center rounded-[var(--radius)] border bg-card"
+		style:color={colour}
 	>
 		{#if own}
 			<Icon class="size-4" style="color: inherit" />
@@ -264,15 +263,3 @@
 		{/each}
 	</Command.List>
 </Command.Dialog>
-
-<style>
-	/* A product's own colour, with its lightness kept where it reads on the
-	   theme's background: some logos are black, others almost white. */
-	.logo-colour {
-		color: var(--foreground);
-		color: oklch(from var(--logo) clamp(0.35, l, 0.6) c h);
-	}
-	:global(.dark) .logo-colour {
-		color: oklch(from var(--logo) clamp(0.68, l, 0.88) c h);
-	}
-</style>
