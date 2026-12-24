@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"io/fs"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -372,8 +373,12 @@ func (r *run) docsNext() string {
 	return ""
 }
 
+var docsWord = regexp.MustCompile(`^(docs?|documentation|guide)[-/]`)
+
 // aboutDoc says whether a page's path names a documentation page: the same
-// word, or its beginning (/infra for infrastructure).
+// word, or its beginning (/infra for infrastructure), also after a word that
+// only says it is documentation (/docs-agent, /docs/agent).
 func aboutDoc(path, doc string) bool {
+	path = docsWord.ReplaceAllString(path, "")
 	return path == doc || len(path) >= 3 && strings.HasPrefix(doc, path) || strings.HasPrefix(path, doc+"-")
 }
