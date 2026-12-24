@@ -964,6 +964,15 @@ names a volume that does not exist is refused; a workflow step that names one cr
 implement `container.VolumeStore` (sizes for the built-in engine). A volume's status
 lists who mounts it, and it can be deleted only when nothing does.
 
+With the built-in engine `sizeMb` is held to (`container/volume_limit_linux.go`): every
+few seconds the volumes with a limit that something writes to are measured (the room the
+files take on disk), and what writes to one over its limit is stopped the usual way and
+does not start again until the volume fits: delete files (the volume's *Files*) or raise
+`sizeMb`. An application then comes back by itself and its status says why it is down; a
+job's run fails with the reason; what only reads the volume goes on; an upload that does
+not fit is refused. Between two checks a volume may go over. The server's own database is
+outside every volume.
+
 Files go in and out of a volume without a workflow (inputs for jobs in; their
 results out) through the volume's actions (`files`, `read`,
 `write`, `remove`; `capi infra volume file` in the terminal), `capi infra volume cp` and the page's *Files* window, over

@@ -406,6 +406,7 @@ func (a *App) Run(sig context.Context) error {
 	}
 	defer a.Backups.Stop()
 	a.Infra.StartImageGC(ctx, a.Log)
+	a.Infra.StartVolumeLimits(ctx)
 
 	closing := make(chan struct{})
 	var manifests *autodeploy.Watcher
