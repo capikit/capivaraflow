@@ -14,7 +14,9 @@ git rev-parse --verify --quiet "$head^{commit}" >/dev/null || { echo "unknown re
 
 added=$(git diff --unified=0 --no-color "$base...$head" -- . ':(exclude)go.sum' ':(exclude)**/bun.lock' ':(exclude)**/package-lock.json' |
 	grep '^+' | grep -v '^+++' | grep -v 'private-check: ignore' || true)
-messages=$(git log --format='%B' "$base..$head" | grep -v -i '^co-authored-by:' || true)
+# Dependabot signs its commits with GitHub's support address: that exact line is fine.
+messages=$(git log --format='%B' "$base..$head" | grep -v -i '^co-authored-by:' |
+	grep -v -x -F 'Signed-off-by: dependabot[bot] <support@github.com>' || true) # private-check: ignore
 text=$(printf '%s\n%s\n' "$added" "$messages")
 
 found=0
