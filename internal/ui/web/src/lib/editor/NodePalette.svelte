@@ -3,6 +3,7 @@
 	import { ArrowLeft } from '@lucide/svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import * as Command from '#lib/components/ui/command/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { session } from '#lib/session.svelte.js';
@@ -163,7 +164,10 @@
 	}
 
 	const markOf = (x: Tool) => {
-		const list = [...x.steps, ...x.starts];
+		// A tool shows its official logo when it has one, not a community module's.
+		const list = [...x.steps, ...x.starts].sort(
+			(a, b) => Number(!!a.community) - Number(!!b.community)
+		);
 		return list.find((n) => n.logo) ?? list.find((n) => brandFor(n)) ?? list[0];
 	};
 </script>
@@ -244,7 +248,9 @@
 					>
 						{@render mark(n, e.preset)}
 						<span class="min-w-0 flex-1">
-							<span class="block text-sm font-medium">{e.title}</span>
+							<span class="flex items-center gap-2 text-sm font-medium">
+								{e.title}{#if n.community}<Badge variant="outline">{t('module.badge')}</Badge>{/if}
+							</span>
 							<span class="block truncate text-xs text-muted-foreground">{e.description}</span>
 						</span>
 						{#if n.risk !== 'read'}

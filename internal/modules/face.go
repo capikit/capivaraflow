@@ -207,7 +207,7 @@ func (m *Manifest) dress(d *nodes.Descriptor) {
 	if isLogo(d.Icon) {
 		d.Icon = "puzzle" // the module's logo is drawn instead
 	}
-	d.Logo, d.LogoDark = m.logo, m.logoDark
+	d.Logo, d.LogoDark, d.Community = m.logo, m.logoDark, m.community
 }
 
 func (m *Manifest) setLogo(f face) {

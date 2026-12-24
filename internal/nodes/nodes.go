@@ -127,6 +127,9 @@ type Descriptor struct {
 	// of Brand and Icon.
 	Logo     string `json:"logo,omitempty"`
 	LogoDark string `json:"logoDark,omitempty"`
+	// Community: the step comes from a module capivaraflow's authors did not
+	// check.
+	Community bool `json:"community,omitempty"`
 	// BrandBy picks the logo from a parameter's value (a git host).
 	BrandBy *BrandBy `json:"brandBy,omitempty"`
 	Kind    Kind     `json:"kind"`

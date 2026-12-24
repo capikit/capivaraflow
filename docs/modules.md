@@ -19,27 +19,42 @@ For each new integration, in this order:
 A module only calls web addresses over HTTPS, so what needs another protocol is built in
 whatever the answer to 3.
 
-## Installing
+## Official and community modules
 
-Administrators install modules in **Settings → Modules**, or through the API
-(`POST /api/v1/modules {"source": "..."}`). Sources:
+**Official modules** live in [`modules/`](../modules) of this repository and come with
+capivaraflow: they are embedded in the binary, covered by the release's signature, loaded
+at start, updated with it, and cannot be removed (`included` in the list).
+
+**Community modules** are made by other people and kept in their own repositories.
+capivaraflow does not check or guarantee them. An administrator installs them for the
+whole server in **Settings → Server → Modules**:
+
+1. Turn on **Community modules**. It is off on every server until an administrator turns
+   it on; turning it off later stops new installs and keeps the installed ones.
+2. Give the source and see what it is: name, version, licence, the addresses it reaches,
+   how many steps it adds and whether it asks for a password or key.
+3. Take responsibility for it and install. What is installed is exactly what was shown
+   (the server compares its digest); if the source changed meanwhile, it is refused and
+   the person looks again.
 
 | Source | Installs |
 |---|---|
-| `owner/repo` | the module at the root of a GitHub repository (default branch) |
-| `owner/repo/modules/github@v1.2.0` | the module in a folder of the repository, at a tag, branch or commit |
+| `owner/repo` or `github.com/owner/repo` | the module at the root of a GitHub repository (default branch) |
+| `owner/repo/folder@v1.2.0` | the module in a folder, at a tag, branch or commit |
+| `gitlab.com/group/project@v1.2.0` | the module at the root of a GitLab project (subgroups work) |
+| `gitlab.com/group/project/-/folder@v1.2.0` | the module in a folder of a GitLab project |
+| the address of a folder in the browser (`.../tree/main/folder`) | that folder |
 | `https://example.com/my-module.zip` | the module at the root of a .zip (or its single top folder) |
 
-The official modules live in [`modules/`](../modules) of this repository and **come with
-capivaraflow**: they are embedded in the binary, loaded at start, updated with it, and
-cannot be removed (`included` in the list). Installing a module with the same name takes
-its place only while the installed one has a newer version. Any other module is
-installed for the whole instance into `<data_dir>/modules/<module>/`, and its steps show
-up in the step picker inside their product, together with any built-in steps for it. Installing a newer version
-replaces the old one in place; workflows keep working because step types do not
-change. Removing a module leaves workflows that use its steps failing with an unknown step
-until it is installed again; it is refused while active workflows start with one of its
-triggers. Installs and removals go to the audit trail.
+It lives in `<data_dir>/modules/<module>/`. Its steps show in the step picker inside their
+product with a **Community** mark. It never updates by itself: installing a newer version
+replaces it, and workflows keep working because step types do not change. It cannot use an
+official module's name, nor a prefix of the built-in steps, so nothing made for those
+reaches it. Removing it leaves workflows that use its steps failing with an unknown step until it is
+installed again; it is refused while active workflows start with one of its triggers.
+Installs, removals and the switch go to the audit trail. All of it needs a person signed in
+to the panel: an API key cannot do it (`POST /api/v1/modules/preview`, then
+`POST /api/v1/modules {source, digest}`).
 
 Included today (one folder each in `modules/`):
 

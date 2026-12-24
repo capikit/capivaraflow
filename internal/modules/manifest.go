@@ -39,6 +39,7 @@ type Manifest struct {
 	Triggers []TriggerSpec `json:"triggers,omitempty"`
 
 	logo, logoDark string // where the interface gets the module's own logo
+	community      bool   // not one of the official modules
 }
 
 // CredentialSpec declares a kind of secret the module's steps use.

@@ -299,7 +299,7 @@ leave out the leading `capi`.
 | `settings provider`, `settings provider kinds` | AI providers; the kinds and what each needs | `GET /providers`, `GET /provider-kinds` |
 | `settings provider create KIND`, `settings provider edit NAME` | `--name`, `--base-url`, `--model`, `--api-key-file FILE` (`-` stdin) or `--ask-key`; a required key is asked for | `POST`/`PATCH /providers` |
 | `settings provider models NAME`, `settings provider delete NAME` | the models it offers; remove | `GET /providers/{id}/models`, `DELETE` |
-| `settings module` | node modules: the included ones and those installed | `GET /modules` |
+| `settings module` | node modules: the official ones and those of the community | `GET /modules` |
 
 ### Account and workspace
 
@@ -345,7 +345,7 @@ uses API keys, therefore has no command for them:
 | Action | Where instead |
 |---|---|
 | create or revoke an API key (`POST /api-keys`, `DELETE /api-keys/{id}`) | panel: Settings > API keys |
-| install or remove a node module (`POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Modules |
+| allow, install or remove a community module (`PUT /modules/options`, `POST /modules/preview`, `POST /modules`, `DELETE /modules/{m}`) | panel: Settings > Server > Modules |
 | create an account (`POST /users`) or an invite (`POST /invites`) | panel, or `capi local user create` / `capi local user invite` on the server |
 | change your own name or password, or see the tour again (`PATCH /auth/me`, `welcomed`) | panel, or `capi local user` on the server |
 | install an update (`POST /update`) | panel, `capi admin update` from anywhere (an administrator's key that is not read-only), or `capi local recover` on the server |
@@ -372,7 +372,7 @@ same verbs over `/infra/{kind}`.
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
 | updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
-| modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
+| modules | `GET`/`POST /modules`, `POST /modules/preview`, `GET`/`PUT /modules/options`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |
 | AI providers | `GET`/`POST /providers`, `PATCH`/`DELETE /providers/{id}`, `GET /provider-kinds`, `/providers/{id}/models` | `capi settings provider [kinds\|create\|edit\|models\|delete]` |
