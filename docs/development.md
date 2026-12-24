@@ -537,6 +537,9 @@ are Linux only, where capivaraflow runs as a service. No C toolchain is needed; 
 still build with `make release PLATFORMS="darwin/arm64 windows/amd64"`.
 
 GitHub Actions:
+- every action is named by its full commit, with its version in a comment, so what runs is
+  what was reviewed. `.github/dependabot.yml` proposes the newer ones once a month, in one
+  pull request; a new action is added the same way.
 - `.github/workflows/ci.yml` runs on pushes to `main` and pull requests: gofmt, vet,
   tests with the coverage rule, the race detector on the concurrent packages, `sh -n`
   and shellcheck on the installer, and `make release` (Linux amd64 and arm64) in the

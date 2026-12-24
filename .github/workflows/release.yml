@@ -21,7 +21,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
       - name: Read the version
@@ -41,7 +41,7 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         if: steps.version.outputs.new == 'true'
         with:
           go-version-file: go.mod
@@ -50,7 +50,7 @@ jobs:
       # compiled or tested again.
       - name: Restore the Go caches
         if: steps.version.outputs.new == 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/go-build
@@ -62,11 +62,11 @@ jobs:
       - name: Restore the built web interface
         if: steps.version.outputs.new == 'true'
         id: web-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: internal/ui/web/build
           key: web-${{ hashFiles('internal/ui/web/**') }}
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Build the web interface
         if: steps.version.outputs.new == 'true' && steps.web-cache.outputs.cache-hit != 'true'
         run: make web
