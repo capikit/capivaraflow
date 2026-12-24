@@ -175,7 +175,7 @@ func mcpTools() []mcpTool {
 			Description: "Creates one resource from YAML; refused when the name exists. " + agent.InfraGuide,
 			InputSchema: obj(withWorkspace(map[string]any{"yaml": str("The resource"), "dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "yaml")},
 		{Name: "edit_infra", Title: "Change fields of a resource", Annotations: write, write: true,
-			Description: "Changes the given fields of a resource; the others keep their values (null removes one). Changing replicas or the image is changing that field.",
+			Description: "Changes the given fields of a resource; the others keep their values (null removes one). Changing copies or the image is changing that field.",
 			InputSchema: obj(withWorkspace(map[string]any{"kind": map[string]any{"type": "string", "enum": resource.KindNames()}, "name": str("Its name"), "changes": str("The fields to change, as YAML"),
 				"dry_run": map[string]any{"type": "boolean", "description": "Only check; change nothing"}}), "kind", "name", "changes")},
 		{Name: "delete_infra", Title: "Delete a resource", Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": true}, write: true,

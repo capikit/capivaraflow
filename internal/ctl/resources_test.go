@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -123,7 +124,7 @@ func TestResourcesPrintAction(t *testing.T) {
 		{"runs", map[string]any{"message": "m"}, "json", `"message": "m"`},
 		{"logs", []any{map[string]any{"at": "2026-12-19T04:21:41Z", "ip": "203.0.113.4", "method": "GET", "host": "a.localhost", "path": "/x",
 			"status": 404.0, "bytes": 2048.0, "durationMs": 3.0, "service": "web"}}, "", "203.0.113.4 GET a.localhost/x 404 2.0KB 3ms → web\n"},
-		{"logs", []any{}, "", "no requests\n"},
+		{"logs", []any{}, "", "nobody yet\n"},
 		{"usage", []any{}, "", "no requests in that time\n"},
 		{"usage", []any{map[string]any{"route": "a.example.com", "requests": 5.0, "errors": 1.0, "clientErrors": 2.0, "bytes": 3.0 * (1 << 20), "avgMs": 4.0, "maxMs": 9.0, "last": "bad"}},
 			"", "a.example.com  5         1    2    3.0MB  4ms  9ms  bad"},
@@ -161,7 +162,7 @@ func TestResourcesDescribe(t *testing.T) {
 func TestResourcesCreateExamples(t *testing.T) {
 	for _, k := range resource.Kinds() {
 		ex := createExample(k)
-		if k.Create && !strings.Contains(ex, "capi infra "+k.Name+" create") {
+		if k.Create && !strings.Contains(ex, resource.Command(k.Name)+" "+makes(k.Name)) {
 			t.Errorf("%s: example %q", k.Name, ex)
 		}
 	}
@@ -404,5 +405,67 @@ func TestResourcesTunnel(t *testing.T) {
 	}
 	if err := c.tunnel(ctx, "/plain", remote); err == nil {
 		t.Fatal("a plain error")
+	}
+}
+
+// makes is the verb that creates a kind: a container is run.
+func makes(kind string) string {
+	if kind == "container" {
+		return "run"
+	}
+	return "create"
+}
+
+// A container that was just made is followed until it works, or until it is
+// clear why it does not.
+func TestWaitWorks(t *testing.T) {
+	every, most, failed := waitEvery, waitMost, waitFailed
+	defer func() { waitEvery, waitMost, waitFailed = every, most, failed }()
+	waitEvery, waitMost, waitFailed = time.Millisecond, time.Second, 5*time.Millisecond
+
+	status := func(state, summary, message string) string {
+		return fmt.Sprintf(`{"kind":"container","name":"api","spec":{"port":8080},"status":{"state":%q,"summary":%q,"message":%q}}`, state, summary, message)
+	}
+	for name, c := range map[string]struct {
+		answers  []string // the last one is repeated
+		out, err string
+	}{
+		"works":    {[]string{status("progressing", "0/1 ready", "downloading"), status("failed", "", "once"), status("ready", "1/1 ready", "")}, "waiting: 0/1 ready downloading\nit works: 1/1 ready\ngive it an address: capi domain create shop.example.com --to api\n", ""},
+		"fails":    {[]string{status("failed", "0/1 ready", "there is no image x")}, "", "does not work yet: there is no image x"},
+		"slow":     {[]string{status("progressing", "", "starting")}, "waiting: starting\n", "still starting"},
+		"off":      {[]string{status("stopped", "turned off", "")}, "turned off\n", ""},
+		"gone":     {[]string{`{`}, "", "unexpected"},
+		"no state": {[]string{`{"kind":"container","name":"api"}`}, "waiting: \n", "still starting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			waitMost = time.Second
+			if strings.Contains(c.err, "still") {
+				waitMost = 20 * time.Millisecond
+			}
+			n := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, c.answers[min(n, len(c.answers)-1)])
+				n++
+			}))
+			defer srv.Close()
+			client, err := NewClient(Settings{Server: srv.URL, Token: "tok", Workspace: "w"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := cliStdout(t, func() { err = waitWorks(context.Background(), client, "container", "api") })
+			if name != "no state" && out != c.out {
+				t.Errorf("said %q, want %q", out, c.out)
+			}
+			if (err == nil) != (c.err == "") || (err != nil && !strings.Contains(err.Error(), c.err)) {
+				t.Errorf("error %v, want %q", err, c.err)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	client, _ := NewClient(Settings{Server: "http://127.0.0.1:1", Token: "tok", Workspace: "w"})
+	if err := waitWorks(ctx, client, "container", "api"); err == nil {
+		t.Error("waited with nobody asking")
 	}
 }

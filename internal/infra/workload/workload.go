@@ -358,7 +358,7 @@ func (m *Desk) mountsIn(ctx context.Context, ws string, list []resource.Mount) (
 			ref, err = v.Volume, nil // the dry run would have made it
 		}
 		if errors.Is(err, domain.ErrNotFound) {
-			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi infra volume create %s)", v.Volume, v.Volume))
+			return nil, domain.Invalid("volumes", fmt.Sprintf("there is no volume %q; create it first (capi volume create %s)", v.Volume, v.Volume))
 		}
 		if err != nil {
 			return nil, err
@@ -651,7 +651,7 @@ func (m *Desk) workloadAction(ctx context.Context, ws string, obj *resource.Obje
 	case "pause", "resume", "signal":
 		return m.controlCopies(ctx, s, action, desk.ArgString(args, "copy"), desk.ArgString(args, "signal"), opt)
 	case "shell", "port-forward":
-		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi infra container "+action+" NAME) or the web interface")
+		return nil, domain.Invalid("action", action+" needs a live connection: use the CLI (capi container "+action+" NAME) or the web interface")
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
 }

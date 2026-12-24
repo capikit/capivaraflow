@@ -328,7 +328,7 @@ func listCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Infrastructure has its own commands now.
 			if name, ok := map[string]string{"container": "container", "domain": "domain", "job": "job"}[strings.TrimSuffix(args[0], "s")]; ok {
-				return fmt.Errorf("use: capi infra %s list", name)
+				return fmt.Errorf("use: %s list", resource.Command(name))
 			}
 			c, err := connect()
 			if err != nil {

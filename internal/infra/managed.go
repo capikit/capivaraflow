@@ -106,7 +106,7 @@ func Declarations(g domain.Graph) ([]Declared, error) {
 		if k := resource.KindOf(kind); k != nil {
 			for _, f := range k.Fields {
 				if _, ok := o.Spec[f.Name]; ok && f.WriteOnly {
-					return nil, domain.Invalid("graph", fmt.Sprintf("step %q: a %s's %s is never written in a workflow; set it with capi %s edit %s or on the Infrastructure page", n.Name, kind, f.Name, kind, o.Name))
+					return nil, domain.Invalid("graph", fmt.Sprintf("step %q: a %s's %s is never written in a workflow; set it with %s edit %s or on the Infrastructure page", n.Name, kind, f.Name, resource.Command(kind), o.Name))
 				}
 			}
 		}
@@ -194,8 +194,8 @@ func (m *Manager) declarable(ctx context.Context, ws string, wf WorkflowRef, o r
 	case cur.Meta.Owner != "":
 		return fmt.Errorf("%w: %s %q comes with %s; declare that instead", domain.ErrConflict, o.Kind, o.Name, cur.Meta.Owner)
 	case cur.Meta.ManagedBy == nil:
-		return fmt.Errorf("%w: %s %q already exists and no workflow manages it: attach it to %q first (capi %s attach %s --workflow %q) or give the step another name",
-			domain.ErrConflict, o.Kind, o.Name, wf.Name, o.Kind, o.Name, wf.Name)
+		return fmt.Errorf("%w: %s %q already exists and no workflow manages it: attach it to %q first (%s attach %s --workflow %q) or give the step another name",
+			domain.ErrConflict, o.Kind, o.Name, wf.Name, resource.Command(o.Kind), o.Name, wf.Name)
 	case cur.Meta.ManagedBy.Workflow != wf.ID:
 		return fmt.Errorf("%w: %s %q is managed by the workflow %q", domain.ErrConflict, o.Kind, o.Name, m.workflowName(ctx, ws, cur.Meta.ManagedBy.Workflow))
 	}

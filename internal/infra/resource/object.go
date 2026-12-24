@@ -34,7 +34,7 @@ import (
 //	name: api
 //	project: Web shop
 //	image: api:1.2
-//	replicas: 3
+//	copies: 3
 type Object struct {
 	Kind    string            `json:"kind"`
 	Name    string            `json:"name"`

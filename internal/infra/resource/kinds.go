@@ -467,6 +467,21 @@ var kinds = []*Kind{
 	},
 }
 
+// everyday are the kinds most people need; the rest is for finer control.
+var everyday = []string{"container", "domain", "job", "volume", "secret"}
+
+// Everyday reports whether a kind is one of those most people need.
+func Everyday(kind string) bool { return slices.Contains(everyday, kind) }
+
+// Command is how the command line names a kind: "capi container", and "capi
+// infra network" for one most people never need.
+func Command(kind string) string {
+	if Everyday(kind) {
+		return "capi " + kind
+	}
+	return "capi infra " + kind
+}
+
 // Kinds lists every kind, in the order the interface shows them.
 func Kinds() []Kind {
 	out := make([]Kind, len(kinds))

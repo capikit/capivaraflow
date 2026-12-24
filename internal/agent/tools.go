@@ -152,7 +152,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("its name")}, "kind", "name")},
 		{Name: "create_infra", Description: "Create one resource from YAML (written as for apply_infra); fails when it exists. The user approves.",
 			Schema: obj(map[string]any{"yaml": str("the resource: kind, name, then its fields")}, "yaml")},
-		{Name: "edit_infra", Description: "Change some fields of a resource; the others keep their values (replicas: 3, or image: api:1.3; null removes a field). The user approves.",
+		{Name: "edit_infra", Description: "Change some fields of a resource; the others keep their values (copies: 3, or image: api:1.3; null removes a field). The user approves.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("its name"), "changes": str("the fields to change, as YAML")}, "kind", "name", "changes")},
 		{Name: "delete_infra", Description: "Delete a resource (the user approves). A volume, secret, config or network in use is refused.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("its name")}, "kind", "name")},

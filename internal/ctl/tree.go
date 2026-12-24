@@ -13,6 +13,7 @@ import (
 const (
 	GroupContext = "context"
 	GroupWork    = "work"
+	GroupInfra   = "infra"
 	GroupAccount = "account"
 	GroupFiles   = "files"
 	GroupServer  = "server"
@@ -23,6 +24,7 @@ func HelpGroups() []*cobra.Group {
 	return []*cobra.Group{
 		{ID: GroupContext, Title: "Servers (which server a command acts on: capi status):"},
 		{ID: GroupWork, Title: "Work (the sections of the panel):"},
+		{ID: GroupInfra, Title: "Infrastructure (what keeps running, and the addresses that lead to it):"},
 		{ID: GroupAccount, Title: "Your keys, the workspace and the server:"},
 		{ID: GroupFiles, Title: "Files and reference (any section):"},
 		{ID: GroupServer, Title: "This machine (runs here, not through a context):"},
@@ -30,7 +32,9 @@ func HelpGroups() []*cobra.Group {
 }
 
 // Commands builds the client commands of capi, grouped like the panel:
-// workflow, table, app, infra and room, then workspace (what belongs to one
+// workflow, table, app and room, the kinds of infrastructure most people
+// need (container, domain, job, volume, secret) and infra for the rest, then
+// workspace (what belongs to one
 // workspace) and admin (what is the whole server's),
 // each with the same verbs (list, show, create, edit, delete), and a few
 // that take files of any section (apply, diff, export, explain).
@@ -47,22 +51,26 @@ func Commands(annotations map[string]string) []*cobra.Command {
 	app.Short = "Low-code apps: list them, print one as YAML, who can open it, its pictures"
 	app.AddCommand(cur["media"])
 	infra := cur["infra"]
-	infra.Short = "Infrastructure: every kind (container, domain, job...), the overview, events and usage"
-	infra.Long = `Each kind of infrastructure has the same verbs (list, show, create, edit, delete,
-and its own actions): capi infra container, domain, job, service, volume,
-secret, config, network, addresses, firewall, image, build. Files: capi apply -f, capi diff -f,
-capi export --kind KIND.
+	infra.Short = "The overview of it all, events, CPU and memory, and the finer kinds (network, firewall, image...)"
+	infra.Long = `What most people need is one word away: capi container, domain, job, volume and
+secret. Here is what concerns all of them (capi infra alone shows the overview;
+status, events, top, orphans, running) and the kinds for finer control: service,
+config, network, addresses, firewall, image, build.
 
-capi infra alone shows the overview; status, events, top, orphans and container
-concern all of them.`
+Every kind has the same verbs (list, show, create, edit, delete, and its own
+actions). Files: capi apply -f, capi diff -f, capi export --kind KIND.`
 	infra.Example = `  capi infra
-  capi infra container list
-  capi infra container create api --image nginx:1.27-alpine --copies 2 --port 80
-  capi infra domain create app.example.com --to api
+  capi infra network create backend
+  capi infra firewall create staff --domains admin.example.com --allow office
   capi infra events --kind container --warnings
   capi infra top`
+	var everyday []*cobra.Command
 	for _, k := range resource.Kinds() {
-		infra.AddCommand(cur[k.Name])
+		if resource.Everyday(k.Name) {
+			everyday = append(everyday, rename(cur[k.Name], k.Name, k.Name+"s"))
+		} else {
+			infra.AddCommand(cur[k.Name])
+		}
 	}
 	room := rename(cur["rooms"], "room")
 	ws := cur["workspace"]
@@ -83,7 +91,8 @@ concern all of them.`
 		}
 	}
 	add(GroupContext, cur["login"], cur["logout"], cur["use"], cur["status"])
-	add(GroupWork, workflow, table, app, infra, room)
+	add(GroupWork, workflow, table, app, room)
+	add(GroupInfra, append(everyday, infra)...)
 	add(GroupAccount, rename(cur["keys"], "key", "keys"), ws, admin)
 	add(GroupFiles, cur["apply"], cur["diff"], cur["export"], cur["explain"], cur["api"])
 

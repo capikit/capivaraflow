@@ -20,7 +20,7 @@ import (
 	"capivaraflow/internal/infra/resource"
 )
 
-// Files of volumes: `capi infra volume file` and `capi infra volume cp`,
+// Files of volumes: `capi volume file` and `capi volume cp`,
 // through GET/PUT/DELETE /workspaces/{ws}/volumes/{vol}/files.
 
 type volumeEntry struct {
@@ -93,7 +93,7 @@ func isVolumeDir(ctx context.Context, c *Client, ref volumeRef) (bool, error) {
 }
 
 // volumeFileVerbs are the volume's actions on its files and the verb each
-// has under `capi infra volume file`: "delete" beside "volume delete", which
+// has under `capi volume file`: "delete" beside "volume delete", which
 // takes the whole volume, would be easy to mistake for each other.
 var volumeFileVerbs = map[string]string{"files": "list", "read": "show", "write": "write", "remove": "delete"}
 
@@ -103,14 +103,14 @@ func volumeFileCmd(k resource.Kind) *cobra.Command {
 		Use:     "file",
 		Aliases: []string{"files"},
 		Short:   "The files in a volume: list a folder, show, write and delete a file",
-		Long: `Files and folders inside a volume. "capi infra volume delete" deletes the whole
-volume; "capi infra volume file delete" one file or folder in it. To copy files
-between this machine and a volume: capi infra volume cp.`,
-		Example: `  capi infra volume file list assets
-  capi infra volume file list assets audio
-  capi infra volume file show assets notes.txt
-  capi infra volume file write assets notes.txt --content "hello"
-  capi infra volume file delete assets audio --recursive`,
+		Long: `Files and folders inside a volume. "capi volume delete" deletes the whole
+volume; "capi volume file delete" one file or folder in it. To copy files
+between this machine and a volume: capi volume cp.`,
+		Example: `  capi volume file list assets
+  capi volume file list assets audio
+  capi volume file show assets notes.txt
+  capi volume file write assets notes.txt --content "hello"
+  capi volume file delete assets audio --recursive`,
 	}
 	for _, a := range k.Actions {
 		verb := volumeFileVerbs[a.Name]
@@ -159,12 +159,12 @@ volume and the missing folders, and replaces files that are already there.
 Each file may be up to the server's upload limit
 (containers.volume_upload_max_mb, 512 MB by default). Downloading a file to -
 writes it to standard output. Needs the built-in container engine.`,
-		Example: `  capi infra volume cp ./hero.yaml assets:chars/hero.yaml
-  capi infra volume cp ./backgrounds assets:
-  capi infra volume cp ./sfx assets:audio/
-  capi infra volume cp renders:out/final.mp4 .
-  capi infra volume cp renders:out ./renders
-  capi infra volume cp renders:log.txt -`,
+		Example: `  capi volume cp ./hero.yaml assets:chars/hero.yaml
+  capi volume cp ./backgrounds assets:
+  capi volume cp ./sfx assets:audio/
+  capi volume cp renders:out/final.mp4 .
+  capi volume cp renders:out ./renders
+  capi volume cp renders:log.txt -`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			src, srcRemote := parseVolumeRef(args[0])

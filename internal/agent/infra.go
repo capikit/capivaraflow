@@ -344,7 +344,7 @@ func (r *run) editInfra(in map[string]any) (any, error) {
 		return nil, err
 	}
 	if len(change) != 1 {
-		return nil, errors.New("changes holds the fields to change, as YAML (replicas: 3)")
+		return nil, errors.New("changes holds the fields to change, as YAML (copies: 3)")
 	}
 	k := resource.KindOf(kind)
 	return r.infraWrite(k != nil && k.Name == "secret", func(ctx context.Context, opt infra.Opts) ([]infra.Outcome, error) {

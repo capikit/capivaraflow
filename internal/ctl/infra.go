@@ -22,23 +22,11 @@ import (
 
 // InfraCommand builds `capi infra`: what concerns the infrastructure as a
 // whole (events, use of CPU and memory) and the containers workflows start.
-// Each kind has its own group (capi infra container, capi infra domain…).
+// tree.go puts the finer kinds under it.
 func InfraCommand(annotations map[string]string) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "infra",
-		Short: "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
-		Long: `Each kind of infrastructure has its own commands with the same verbs:
-capi infra container, domain, job, service, volume, secret, config, network,
-addresses, firewall, image, build (list, show, create, edit, delete, and their actions).
-Files: capi apply -f, capi diff -f, capi export --kind KIND.
-
-capi infra has what concerns all of them.`,
-		Example: `  capi infra
-  capi infra status -o json
-  capi infra events --kind container --warnings
-  capi infra top
-  capi infra running
-  capi infra orphans`,
+		Use:          "infra",
+		Short:        "Infrastructure as a whole: the overview, events, CPU and memory, resources with no owner, and the containers",
 		Annotations:  annotations,
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,

@@ -11,7 +11,7 @@ import (
 // Merge applies a change to a spec the way a JSON merge patch (RFC 7386)
 // does: a field the change names replaces the old value (a map is merged
 // key by key), null removes it, and a field it leaves out keeps its value.
-// So `capi infra container edit api --copies 5` and a file without replicas:
+// So `capi container edit api --copies 5` and a file without copies:
 // never undo each other.
 func Merge(base, change map[string]any) map[string]any {
 	out := make(map[string]any, len(base)+len(change))
@@ -121,7 +121,7 @@ func empty(v any) bool {
 	return false
 }
 
-// FormatChanges writes changes as lines: "~ replicas: 3 -> 5".
+// FormatChanges writes changes as lines: "~ copies: 3 -> 5".
 func FormatChanges(changes []Change) string {
 	var b strings.Builder
 	for _, c := range changes {
