@@ -37,7 +37,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout)) }
 func run(args []string, w io.Writer) int {
 	fs := flag.NewFlagSet("covercheck", flag.ContinueOnError)
 	fs.SetOutput(w)
-	profile := fs.String("profile", "cover.out", "cover profile from go test -coverprofile")
+	profile := fs.String("profile", "cover.out", "cover profiles from go test -coverprofile, separated by commas")
 	base := fs.String("base", "", "git revision the change is compared with (empty: only the total)")
 	min := fs.Float64("min", 85, "minimum coverage, in percent, of the statements the change adds or edits")
 	baseline := fs.String("baseline", ".coverage-baseline", "file holding the minimum total coverage, in percent")
@@ -116,15 +116,19 @@ var profileLine = regexp.MustCompile(`^(.+):(\d+)\.\d+,(\d+)\.\d+ (\d+) (\d+)$`)
 
 // readProfile reads a cover profile. A block listed several times (a package
 // tested by several test binaries) counts once, covered if any run covered it.
-func readProfile(path, module string) ([]block, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
+func readProfile(paths, module string) ([]block, error) {
+	var files []io.Reader
+	for _, path := range strings.Split(paths, ",") {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		files = append(files, f)
 	}
-	defer f.Close()
 	seen := map[string]int{}
 	var out []block
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(io.MultiReader(files...))
 	for sc.Scan() {
 		m := profileLine.FindStringSubmatch(sc.Text())
 		if m == nil {

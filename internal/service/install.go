@@ -331,28 +331,45 @@ func (in *Installer) appArmor(ctx context.Context) {
 	}
 }
 
+// installUserTools installs newuidmap and newgidmap with the system's package
+// manager. A new server may have no list of packages yet, or an old one: when
+// the first try fails, the list is brought up to date for a second.
+func installUserTools(has func(name string) bool, run func(args ...string) error) bool {
+	for _, pm := range []struct{ install, refresh []string }{
+		{[]string{"apt-get", "install", "-y", "-qq", "uidmap"}, []string{"apt-get", "update", "-qq"}},
+		{[]string{"dnf", "install", "-y", "-q", "shadow-utils"}, []string{"dnf", "makecache", "-q"}},
+		{[]string{"zypper", "--non-interactive", "install", "shadow"}, []string{"zypper", "--non-interactive", "refresh"}},
+		{[]string{"apk", "add", "-q", "shadow-uidmap"}, []string{"apk", "update", "-q"}},
+	} {
+		if !has(pm.install[0]) {
+			continue
+		}
+		if run(pm.install...) == nil {
+			return true
+		}
+		// Even a refresh that failed in part may have brought what is needed.
+		_ = run(pm.refresh...)
+		return run(pm.install...) == nil
+	}
+	return false
+}
+
 // userRanges gives the service user 65536 subordinate ids (like rootless
 // Podman) and installs newuidmap/newgidmap. Without them containers still
 // run, with a single user.
 func (in *Installer) userRanges(ctx context.Context) {
 	if _, err := exec.LookPath("newuidmap"); err != nil {
 		in.say("Installing newuidmap/newgidmap (user ranges for containers)")
-		installed := false
-		for _, pm := range [][]string{
-			{"apt-get", "install", "-y", "-qq", "uidmap"},
-			{"dnf", "install", "-y", "-q", "shadow-utils"},
-			{"zypper", "--non-interactive", "install", "shadow"},
-			{"apk", "add", "-q", "shadow-uidmap"},
-		} {
-			if _, err := exec.LookPath(pm[0]); err == nil {
-				cmd := exec.CommandContext(ctx, pm[0], pm[1:]...)
-				cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
-				installed = cmd.Run() == nil
-				break
-			}
-		}
+		installed := installUserTools(func(name string) bool {
+			_, err := exec.LookPath(name)
+			return err == nil
+		}, func(args ...string) error {
+			cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+			cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
+			return cmd.Run()
+		})
 		if !installed {
-			in.warn("install newuidmap and newgidmap (package uidmap or shadow) for containers with many users.")
+			in.warn("could not install newuidmap and newgidmap. Without them many images (databases, web servers) do not start: install the package uidmap (or shadow) and run this again.")
 		}
 		in.changed = true
 	}

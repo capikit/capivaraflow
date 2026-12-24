@@ -89,6 +89,7 @@ jobs:
       - name: Test
         if: steps.version.outputs.new == 'true' && steps.tested.outputs.skip != 'true'
         run: |
+          make runc
           go vet ./...
           go test ./...
           cd internal/ui/web && bun install --frozen-lockfile && bun run check

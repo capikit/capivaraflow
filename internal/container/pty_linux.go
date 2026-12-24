@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -45,28 +46,95 @@ func setWinsize(f *os.File, rows, cols uint16) {
 	_ = unix.IoctlSetWinsize(int(f.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: rows, Col: cols})
 }
 
-// execTTY runs the command of raw with a terminal: init makes the terminal's
-// other end the command's stdin, stdout and stderr.
-func (n *Native) execTTY(ctx context.Context, c *native, raw []byte, e ExecSpec) (int, error) {
+// readTTY takes the terminal init hands over, or the line that says why there
+// is none.
+func readTTY(c *net.UnixConn) (*os.File, string, error) {
+	buf, oob := make([]byte, 4096), make([]byte, syscall.CmsgSpace(4))
+	nb, noob, _, _, err := c.ReadMsgUnix(buf, oob)
+	if err != nil {
+		return nil, "", err
+	}
+	if noob == 0 {
+		return nil, string(buf[:nb]), nil
+	}
+	msgs, err := syscall.ParseSocketControlMessage(oob[:noob])
+	if err != nil || len(msgs) == 0 {
+		return nil, "", fmt.Errorf("bad answer from container")
+	}
+	fds, err := syscall.ParseUnixRights(&msgs[0])
+	if err != nil || len(fds) == 0 {
+		return nil, "", fmt.Errorf("bad answer from container")
+	}
+	unix.CloseOnExec(fds[0])
+	return os.NewFile(uintptr(fds[0]), "terminal"), "", nil
+}
+
+// openTTY asks init to run the command of raw with a terminal, and returns the
+// end people type into, or init's answer when the command did not start.
+func (n *Native) openTTY(ctx context.Context, c *native, raw []byte) (*net.UnixConn, *os.File, string, error) {
+	msg := append([]byte("exec "), raw...)
+	dial := func() (*net.UnixConn, error) {
+		conn, err := dialCtl(c.dir)
+		if err != nil {
+			return nil, fmt.Errorf("container %s does not answer: %w", c.Name, err)
+		}
+		return conn.(*net.UnixConn), nil
+	}
+	conn, err := dial()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	_, err = conn.Write(msg)
+	var master *os.File
+	var line string
+	if err == nil {
+		master, line, err = readTTY(conn)
+	}
+	stop()
+	if err == nil && (master != nil || strings.TrimSpace(line) != "error "+badRequest) {
+		return conn, master, line, nil
+	}
+	conn.Close()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	// The init of a container started before runc wants a terminal made here.
+	if conn, err = dial(); err != nil {
+		return nil, nil, "", err
+	}
 	master, slave, err := openPTY()
+	if err == nil {
+		fd := int(slave.Fd())
+		_, _, err = conn.WriteMsgUnix(msg, syscall.UnixRights(fd, fd, fd), nil)
+		slave.Close()
+	}
+	if err != nil {
+		if master != nil {
+			master.Close()
+		}
+		conn.Close()
+		return nil, nil, "", err
+	}
+	return conn, master, "", nil
+}
+
+// execTTY runs the command of raw with a terminal; the engine holds the end
+// people type into.
+func (n *Native) execTTY(ctx context.Context, c *native, raw []byte, e ExecSpec) (int, error) {
+	conn, master, line, err := n.openTTY(ctx, c, raw)
 	if err != nil {
 		return -1, err
-	}
-	defer master.Close()
-	setWinsize(master, e.Rows, e.Cols)
-	conn, err := dialCtl(c.dir)
-	if err != nil {
-		slave.Close()
-		return -1, fmt.Errorf("container %s does not answer: %w", c.Name, err)
 	}
 	defer conn.Close()
-	uc := conn.(*net.UnixConn)
-	fd := int(slave.Fd())
-	_, _, err = uc.WriteMsgUnix(append([]byte("exec "), raw...), syscall.UnixRights(fd, fd, fd), nil)
-	slave.Close()
-	if err != nil {
-		return -1, err
+	if master == nil {
+		return execAnswer(ctx, c, line, nil)
 	}
+	defer master.Close()
+	// Closing the connection makes init stop the command.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	setWinsize(master, e.Rows, e.Cols)
 	out := make(chan struct{})
 	go func() {
 		defer close(out)
@@ -98,10 +166,7 @@ func (n *Native) execTTY(ctx context.Context, c *native, raw []byte, e ExecSpec)
 			}
 		}()
 	}
-	// Closing the connection makes init stop the command.
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	line, rerr := bufio.NewReader(uc).ReadString('\n')
+	line, rerr := bufio.NewReader(conn).ReadString('\n')
 	// What the command wrote last is still on its way through the terminal.
 	select {
 	case <-out:

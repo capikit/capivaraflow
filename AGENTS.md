@@ -197,7 +197,7 @@ is an integration reached through a Docker host connection. The vision and how e
 | Task | Command |
 |---|---|
 | Build everything | `make build` (frontend, then `dist/capi`) |
-| Backend only | `make backend` |
+| Backend only | `make backend` (gets runc first; for a plain `go build` or `go test`, run `make runc` once) |
 | Frontend only | `make web` |
 | Tests | `go test ./...` (`go test -race ./internal/agent` for concurrency) |
 | Coverage rule | `make cover` (85% of what the branch changes, total not below `.coverage-baseline`) |
@@ -237,7 +237,8 @@ internal/gitevent       events of git hosts (GitHub, GitLab, Gitea/Forgejo): sig
 internal/mailbox        reads a mailbox over IMAP (go-imap, go-message): newest, unread or after a known message; for email.read and trigger.email
 internal/media          the workspaces' pictures for apps: uploads checked by their bytes (PNG, JPEG, GIF, WebP), files under data_dir/media, served by id
 internal/userdata       the users' own data: tables in an SQLite file per workspace, apart from capivaraflow's database
-internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks; no Docker) and Docker; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
+internal/runc           the official runc binary inside capivaraflow's: version, sums, unpacking into the data folder; upstream/: a go.mod of its own that only names the version, for Dependabot
+internal/container      container engines: built-in (namespaces, overlayfs, cgroups v2, gVisor netstack networks, isolation by runc; no Docker) and Docker; runc_linux.go: how a pod's init calls runc; usage.go: CPU/memory per container (top); imagegc*.go: unused image collection; default_memory.go: the memory limit of containers that set none; pod_linux.go: helper containers started by the pod's init; native_control_linux.go: signal, pause/resume (cgroup freezer), limits changed while running
 internal/oci            OCI image registry client and layered image store (pull, import, unpack, commit); access.go: which workspaces may use each stored image
 internal/build          image build plans from a Dockerfile or capivaraflow's YAML recipe (run by container.Native.Build)
 internal/orchestrator   keeps pods and deployments (stored as services) in their desired state (replicas, health, restarts, rolling updates, ports); rollout.go: progress deadline, crash loops, automatic rollback to the last complete revision; sleep.go: deployments that sleep when nobody reaches them and wake on the next connection

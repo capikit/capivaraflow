@@ -2,33 +2,27 @@ package container
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	specs "github.com/opencontainers/runtime-spec/specs-go"
 
 	"capivaraflow/internal/oci"
 )
 
-// Helper containers of a pod, the way Podman's pods share an infra
-// container's namespaces: the pod's init is the guardian. Before it moves
-// into the main container's files, it starts each helper as a copy of
-// itself in a mount namespace of its own (and the pod's user, PID, network,
-// UTS and IPC namespaces): the helper builds its own root from its image
-// and waits. Once the engine lets the pod go, init releases the helpers
-// that run once, one after the other, each to its end, then the others and
-// the main container together. Every helper's output goes to the pod's log,
-// each line marked with the helper's name.
-
-// podHelperArg starts a helper: podHelperArg + "<index>|<container dir>".
-const podHelperArg = "pod-helper:"
+// Helper containers of a pod share its user, PID, network, UTS and IPC
+// namespaces, the way Podman's pods share an infra container's: the pod's
+// init is the guardian. It mounts each helper's files and has runc start it:
+// first the helpers that run once, one after the other, each to its end,
+// then the others and the main container together. Every helper's output goes
+// to the pod's log, each line marked with the helper's name.
 
 // helperConfig is what a helper needs from config.json.
 type helperConfig struct {
@@ -129,60 +123,31 @@ func (n *Native) prepareHelpers(ctx context.Context, c *native, s Spec, host str
 	return out, nil
 }
 
-// podHelper is a helper init started.
+// podHelper is a helper ready to start: its files are mounted.
 type podHelper struct {
 	cfg  helperConfig
-	pid  int
-	gate *os.File // closing without a byte tells it to give up
-	done chan int // its exit code, from reap
+	spec *specs.Spec
 }
 
-// startHelpers starts every helper, each waiting on its gate (runInit,
-// before the pod's own root replaces the server's view).
-func startHelpers(dir string, cfg initConfig, logf *logWriter) ([]*podHelper, error) {
-	if len(cfg.Helpers) == 0 {
-		return nil, nil
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	devnull, err := os.Open(os.DevNull)
-	if err != nil {
-		return nil, err
-	}
-	defer devnull.Close()
-	var out []*podHelper
-	for i, hc := range cfg.Helpers {
-		gateR, gateW, err := os.Pipe()
+// prepareHelperRoots mounts every helper's files.
+func prepareHelperRoots(pod initConfig) ([]podHelper, error) {
+	var out []podHelper
+	for _, hc := range pod.Helpers {
+		cfg := pod
+		cfg.Lower, cfg.LowerBase, cfg.Upper, cfg.Work, cfg.Merged = hc.Lower, hc.LowerBase, hc.Upper, hc.Work, hc.Merged
+		cfg.Mounts, cfg.Tmpfs, cfg.ReadOnly, cfg.Args, cfg.Env, cfg.WorkDir, cfg.UID, cfg.GID = hc.Mounts, nil, false, hc.Args, hc.Env, hc.WorkDir, hc.UID, hc.GID
+		spec, err := prepareRoot(cfg)
 		if err != nil {
-			return out, err
+			return nil, fmt.Errorf("helper %s: %w", hc.Name, err)
 		}
-		outR, outW, err := os.Pipe()
-		if err != nil {
-			return out, err
-		}
-		errR, errW, err := os.Pipe()
-		if err != nil {
-			return out, err
-		}
-		proc, err := os.StartProcess(self, []string{self, InitArg, podHelperArg + strconv.Itoa(i) + "|" + dir}, &os.ProcAttr{
-			Files: []*os.File{devnull, outW, errW, gateR},
-			Sys:   &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS, Setpgid: true},
-		})
-		gateR.Close()
-		outW.Close()
-		errW.Close()
-		if err != nil {
-			gateW.Close()
-			return out, fmt.Errorf("helper %s: %w", hc.Name, err)
-		}
-		for stream, r := range map[string]*os.File{"stdout": outR, "stderr": errR} {
-			go copyLines(prefixed{logf, "[" + hc.Name + "] "}, stream, r)
-		}
-		out = append(out, &podHelper{cfg: hc, pid: proc.Pid, gate: gateW, done: make(chan int, 1)})
+		out = append(out, podHelper{cfg: hc, spec: spec})
 	}
 	return out, nil
+}
+
+// start runs a helper, its output marked with its name.
+func (h podHelper) start(pod *runner, logf lineWriter, copying *sync.WaitGroup) (program, error) {
+	return pod.logged(helperPrefix+h.cfg.Name, h.spec, prefixed{logf, "[" + h.cfg.Name + "] "}, copying)
 }
 
 // prefixed marks each line a helper writes with its name.
@@ -193,128 +158,39 @@ type prefixed struct {
 
 func (p prefixed) write(stream, text string) { p.w.write(stream, p.prefix+text) }
 
-// release lets a helper start its program.
-func (h *podHelper) release() {
-	_, _ = h.gate.Write([]byte{1})
-	h.gate.Close()
-}
-
-// runOnce releases the helpers that run once, one after the other, and
-// waits for each to end; signals meanwhile go to the running one. It
-// returns the exit code of the first that failed (and its name).
-func runOnce(helpers []*podHelper) (int, string) {
+// runOnce runs the helpers that run once, one after the other, each to its
+// end; signals meanwhile go to the running one. It returns the exit code of
+// the first that failed (and its name).
+func runOnce(pod *runner, helpers []podHelper, logf lineWriter) (int, string) {
 	for _, h := range helpers {
 		if !h.cfg.Once {
 			continue
 		}
-		h.release()
-		ended := make(chan int, 1)
-		go func(pid int) {
-			for {
-				var ws syscall.WaitStatus
-				_, err := syscall.Wait4(pid, &ws, 0, nil)
-				if err == syscall.EINTR {
-					continue
-				}
-				if err != nil {
-					ended <- 125
-					return
-				}
-				ended <- waitCode(ws)
-				return
-			}
-		}(h.pid)
-		code := -1
-		for code < 0 {
-			select {
-			case code = <-ended:
-			case s := <-initSignals:
-				if sig := s.(syscall.Signal); sig != syscall.SIGCHLD && forwarded(sig) {
-					_ = syscall.Kill(h.pid, sig)
-				}
-			}
+		var copying sync.WaitGroup
+		p, err := h.start(pod, logf, &copying)
+		if err != nil {
+			logf.write("stderr", fmt.Sprintf("capivaraflow: helper %s: %v", h.cfg.Name, err))
+			return startCode(err), h.cfg.Name
 		}
-		h.pid = 0
-		if code != 0 {
+		if code := p.wait(); code != 0 {
 			return code, h.cfg.Name
 		}
 	}
 	return 0, ""
 }
 
-// giveUp tells helpers still waiting that the pod will not start.
-func giveUp(helpers []*podHelper) {
-	for _, h := range helpers {
-		h.gate.Close()
-	}
-}
-
-// runPodHelper is a helper: its own root from its image, then, once init
-// lets it go, its program (it replaces this process).
-func runPodHelper(arg string) error {
-	idx, dir, ok := strings.Cut(arg, "|")
-	i, err := strconv.Atoi(idx)
-	if !ok || err != nil {
-		return fmt.Errorf("bad helper argument %q", arg)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
-	if err != nil {
-		return err
-	}
-	var pod initConfig
-	if err := json.Unmarshal(raw, &pod); err != nil {
-		return err
-	}
-	if i < 0 || i >= len(pod.Helpers) {
-		return fmt.Errorf("no helper %d", i)
-	}
-	hc := pod.Helpers[i]
-	cfg := pod
-	cfg.Lower, cfg.LowerBase, cfg.Upper, cfg.Work, cfg.Merged = hc.Lower, hc.LowerBase, hc.Upper, hc.Work, hc.Merged
-	cfg.Mounts, cfg.Tmpfs, cfg.ReadOnly, cfg.Args, cfg.Env, cfg.WorkDir, cfg.UID, cfg.GID = hc.Mounts, nil, false, hc.Args, hc.Env, hc.WorkDir, hc.UID, hc.GID
-	if err := setupRoot(cfg); err != nil {
-		return err
-	}
-	gate := os.NewFile(3, "gate")
-	b := make([]byte, 1)
-	if n, _ := gate.Read(b); n == 0 {
-		os.Exit(0) // the pod is not starting
-	}
-	gate.Close()
-	if _, err := harden(); err != nil {
-		return fmt.Errorf("harden: %w", err)
-	}
-	for _, kv := range cfg.Env {
-		if k, v, ok := strings.Cut(kv, "="); ok && k == "PATH" {
-			os.Setenv("PATH", v)
-		}
-	}
-	prog, err := exec.LookPath(cfg.Args[0])
-	if err != nil {
-		return err
-	}
-	wd := cfg.WorkDir
-	if wd == "" {
-		wd = "/"
-	}
-	_ = os.MkdirAll(wd, 0o755)
-	if err := os.Chdir(wd); err != nil {
-		return err
-	}
-	if cfg.UID != 0 || cfg.GID != 0 {
-		if cfg.MappedIDs {
-			if err := syscall.Setgroups(nil); err != nil {
-				return err
+// wait passes init's signals to the program until it ends.
+func (p program) wait() int {
+	for {
+		select {
+		case ws := <-p.done:
+			return waitCode(ws)
+		case s := <-initSignals:
+			if sig := s.(syscall.Signal); forwarded(sig) {
+				_ = syscall.Kill(p.pid, sig)
 			}
 		}
-		if err := syscall.Setgid(cfg.GID); err != nil {
-			return err
-		}
-		if err := syscall.Setuid(cfg.UID); err != nil {
-			return err
-		}
 	}
-	return syscall.Exec(prog, cfg.Args, cfg.Env)
 }
 
 // helperEnded is what init does when a helper that runs beside the main

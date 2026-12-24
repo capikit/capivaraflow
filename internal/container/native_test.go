@@ -7,9 +7,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -32,9 +34,43 @@ import (
 // The test binary doubles as the container init, like capivaraflow's main.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == InitArg {
+		if dir := os.Getenv("CAPIVARAFLOW_INIT_COVER"); dir != "" && filepath.IsAbs(os.Args[2]) && testing.CoverMode() != "" {
+			coveredInit(m, dir)
+		}
 		InitMain(os.Args[2])
 	}
 	os.Exit(m.Run())
+}
+
+// coveredInit runs init as if it were a test, so what it ran is counted: init
+// has processes of its own, which the cover profile of the tests does not see.
+// Each leaves a profile in dir (make cover joins them).
+func coveredInit(m *testing.M, dir string) {
+	type ended struct{}
+	code := 0
+	exit = func(c int) { code = c; panic(ended{}) }
+	asInit = func() {
+		defer func() {
+			// What the test framework has to say is not init's output.
+			os.Stdout, _ = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if r := recover(); r != (ended{}) {
+				panic(r)
+			}
+		}()
+		InitMain(os.Args[2])
+	}
+	_ = flag.CommandLine.Parse([]string{"-test.run=^TestAsInit$", "-test.timeout=0", "-test.coverprofile=" + filepath.Join(dir, rand.Text()+".out")})
+	m.Run()
+	os.Exit(code)
+}
+
+var asInit func()
+
+func TestAsInit(t *testing.T) {
+	if asInit == nil {
+		t.Skip("only for init's own processes")
+	}
+	asInit()
 }
 
 // skipOrFail skips what this machine cannot run, unless the environment says
@@ -62,6 +98,13 @@ func engine(t *testing.T) *Native {
 	if err != nil {
 		skipOrFail(t, "engine", fmt.Sprintf("built-in engine unavailable here: %v", err))
 	}
+	// Nothing a test started outlives it.
+	t.Cleanup(func() {
+		all, _ := n.List(context.Background(), nil, true)
+		for _, c := range all {
+			_ = n.Remove(context.Background(), c.ID, true)
+		}
+	})
 	appBytes, _ := os.ReadFile(bin)
 	var layer bytes.Buffer
 	tw := tar.NewWriter(&layer)

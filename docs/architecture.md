@@ -324,21 +324,26 @@ services) through `container.Engine`. Two implementations, picked by `container_
   - the capivaraflow binary re-executed as PID 1 (`__container-init`, see `main.go`) inside
     new user, mount, PID, UTS, IPC and (except with the `host` network) network namespaces;
   - an overlay of the image's layers (read-only lowers, given relative to the layer
-    store to keep mount options short) and a per-container upper directory,
-    then `pivot_root`, fresh `/proc`, a minimal `/dev`; `/etc/hostname`, `hosts` and
-    `resolv.conf` are bind-mounted from the container's directory, so they never land
-    in a layer;
+    store to keep mount options short) and a per-container upper directory, mounted by
+    init; `/etc/hostname`, `hosts` and `resolv.conf` are bind-mounted from the
+    container's directory, so they never land in a layer;
+  - **runc** (`runc_linux.go`), which init calls from inside those namespaces with the
+    container described as an OCI bundle: it makes the mount namespace, `/proc`, `/dev`,
+    the volumes and the folders in memory, applies the hardening, starts the program and
+    leaves. The program is then init's child: init passes it signals, reaps, keeps the log
+    and the exit code, and nothing else stays running for a container. Init itself stays
+    outside the containers' files and cannot be looked into from them. The pod's cgroup
+    is the engine's: runc sees `/sys/fs/cgroup` read-only and makes none;
   - users mapped like rootless Podman: the capivaraflow user is root inside, and, when the
     user has a range in `/etc/subuid` and `/etc/subgid` and `newuidmap`/`newgidmap`
     (package `uidmap`) are installed, container users 1..N are that range. Init starts
     paused, the engine maps the range, then lets it go; init then executes itself once
-    more, since the kernel cleared its capabilities when it first ran unmapped (runc
-    pauses before exec in C instead). Images that switch users
+    more, since the kernel cleared its capabilities when it first ran unmapped. Images that switch users
     (`USER postgres`, apt's `_apt`) then run as those users, layers are unpacked inside the
     namespace so files keep their owners, and trees other users wrote are removed from
     inside it too. Without the range, only root exists inside and a container's `USER` is
     noted and ignored;
-  - hardened before the workload starts, like runc's defaults: the usual capability
+  - hardened before the workload starts (`harden_linux.go`): the usual capability
     set, a seccomp filter refusing mounts, namespaces and kernel interfaces, and kernel
     files in `/proc` and `/sys` hidden or read-only (see security.md);
   - its output kept as JSON lines (`log.jsonl`), its state in `state.json`. Init
@@ -346,11 +351,16 @@ services) through `container.Engine`. Two implementations, picked by `container_
     becomes `log.jsonl.1` (older ones shift to `.2`, the oldest beyond 3 files is
     removed) and a new one starts, so a long-running pod never fills the disk
     (`Spec.LogMaxSizeMB` and `LogMaxFiles` change the limits per container). Init
-    renames and reopens through a descriptor of the container directory opened before
-    `pivot_root` (`renameat`/`openat`). Reading the logs (`--tail`, run output) goes
+    renames and reopens through a descriptor of the container directory
+    (`renameat`/`openat`). Reading the logs (`--tail`, run output) goes
     through every kept file, newest first until enough lines are found; following
     (image builds) keeps the old file open, finishes it after a rotation, then moves to
     the new one (`log_linux.go`).
+  runc comes inside the capivaraflow binary (`internal/runc`, the project's official static
+  build for amd64 and arm64), so nothing is installed for it. When the server starts it is
+  put in `containers/runc/<sum>/runc` in the data folder, checked against its sum every
+  time, and written whole or not at all. A container that kept running across an update
+  goes on with the version it started with; versions no container uses are removed.
   Networks:
   - `none` (isolated, loopback only);
   - `host` (shares the host network);
@@ -380,15 +390,15 @@ services) through `container.Engine`. Two implementations, picked by `container_
   **Exec** (`exec_linux.go`, `POST /containers/{id}/exec`, `POST /infra/{kind}/{name}/exec`,
   `capi infra <kind> exec`, `capi infra containers exec`):
   the engine sends init the command with three pipes (stdin, stdout, stderr) over
-  `ctl.sock`; init, already inside the namespaces and root filesystem, starts it as the
+  `ctl.sock`; init has runc start it in the container (`runc exec`) as the
   container's user (or the one asked for) and reports the exit code. Init's reaper hands
   those children's statuses to the waiting request. Closing the request kills the
   command's process group.
   **Terminal** (`pty_linux.go`, `GET /containers/{id}/shell` or `/infra/{kind}/{name}/shell` over a WebSocket,
   `capi infra <kind> shell`, `capi infra containers exec -it`, the Terminal item of the
-  Infrastructure page): the engine opens a pseudo-terminal, keeps the master and sends
-  init the other end as the command's three files; init starts the command as the leader
-  of a new session with that terminal as its controlling one, so a shell has job control
+  Infrastructure page): runc makes a pseudo-terminal inside the container and starts the
+  command as the leader of a new session with it as its controlling one; init hands the
+  other end to the engine over `ctl.sock`. A shell has job control
   and Ctrl-C reaches what runs in it. The WebSocket carries keys and the screen as binary
   messages and window sizes as text. It needs the edit role, refuses read-only keys and
   pages of another origin, is audited (`infra.container.shell`) and closes after 30

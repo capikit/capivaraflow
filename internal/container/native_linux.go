@@ -25,12 +25,13 @@ import (
 
 	"capivaraflow/internal/container/signals"
 	"capivaraflow/internal/oci"
+	"capivaraflow/internal/runc"
 )
 
 // Native is the built-in engine. Every container is a set of Linux
 // namespaces (user, mount, PID, UTS, IPC and, for NetworkNone, network)
-// around an overlay of the image's root filesystem, with capivaraflow's own
-// binary as PID 1. It needs no root: the capi local user becomes root inside the
+// around an overlay of the image's root filesystem, isolated by runc, with
+// capivaraflow's own binary as PID 1. It needs no root: the capi local user becomes root inside the
 // container only.
 type Native struct {
 	root   string // <data>/containers
@@ -41,6 +42,7 @@ type Native struct {
 	ids    *idMap
 	idNote string // why containers have a single user, when they do
 	nets   *networks
+	runc   string // the runc binary new containers start with
 
 	mu   sync.Mutex
 	ctrs map[string]*native
@@ -117,8 +119,12 @@ func NewNative(root string, log *slog.Logger) (*Native, error) {
 		}
 		images.RemoveTree = n.removeTree
 	}
+	if n.runc, err = runc.Install(filepath.Join(root, "runc")); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)
+	}
 	n.cg = newCgroups(log)
 	n.adopt()
+	n.pruneRunc()
 	return n, nil
 }
 
@@ -387,8 +393,7 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 		a := c.netAddrs
 		cfg.Net = &a
 	}
-	raw, _ := json.MarshalIndent(cfg, "", "  ")
-	if err := os.WriteFile(filepath.Join(c.dir, "config.json"), raw, 0o600); err != nil {
+	if err := cfg.save(c.dir); err != nil {
 		return fail(err)
 	}
 	n.save(c)
@@ -397,6 +402,10 @@ func (n *Native) create(ctx context.Context, s Spec) (*native, error) {
 
 // start launches init for a created or exited container.
 func (n *Native) start(c *native) error {
+	// Whatever runc it had before, it starts with today's.
+	if err := n.useRunc(c.dir); err != nil {
+		return fmt.Errorf("start container: %w", err)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -472,6 +481,43 @@ func (n *Native) start(c *native) error {
 		n.exited(c, cmd.ProcessState)
 	}()
 	return nil
+}
+
+// save writes what init reads.
+func (cfg initConfig) save(dir string) error {
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "config.json"), raw, 0o600)
+}
+
+func readInitConfig(dir string) (cfg initConfig, err error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &cfg)
+	}
+	return cfg, err
+}
+
+func (n *Native) useRunc(dir string) error {
+	cfg, err := readInitConfig(dir)
+	if err != nil || cfg.Runc == n.runc {
+		return err
+	}
+	cfg.Runc = n.runc
+	return cfg.save(dir)
+}
+
+// pruneRunc removes the runc versions no running container uses.
+func (n *Native) pruneRunc() {
+	used := map[string]bool{n.runc: true}
+	for _, c := range n.ctrs {
+		if cfg, err := readInitConfig(c.dir); err == nil && c.Pid != 0 {
+			used[cfg.Runc] = true
+		}
+	}
+	runc.Prune(filepath.Join(n.root, "runc"), used)
 }
 
 // runClosers releases what a running container held (port listeners, its

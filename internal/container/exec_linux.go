@@ -9,18 +9,18 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	specs "github.com/opencontainers/runtime-spec/specs-go"
 )
 
-// Exec runs a command in a running container. The container's init, which
-// is already inside its namespaces and root filesystem, starts it with the
-// pipes the engine passes over ctl.sock and reports how it ended, so no
-// privilege and no setns are needed.
+// Exec runs a command in a running container. The container's init has runc
+// start it, with the pipes the engine passes over ctl.sock (or a terminal
+// runc makes, which init hands back), and reports how it ended.
 
 // execRequest is what the engine asks init to run.
 type execRequest struct {
@@ -29,76 +29,78 @@ type execRequest struct {
 	WorkDir string   `json:"workDir,omitempty"`
 	UID     int      `json:"uid"`
 	GID     int      `json:"gid"`
-	// TTY: the three files are one terminal, which becomes the command's own.
-	TTY bool `json:"tty,omitempty"`
+	// TTY: the command gets a terminal of its own, Rows by Cols.
+	TTY  bool   `json:"tty,omitempty"`
+	Rows uint16 `json:"rows,omitempty"`
+	Cols uint16 `json:"cols,omitempty"`
 }
 
-var (
-	procMu      sync.Mutex
-	execWaiters = map[int]chan syscall.WaitStatus{}
-)
+// badRequest is what init says of a request it does not understand.
+const badRequest = "bad request"
 
-// serveExec runs in init: fds are the command's stdin, stdout and stderr.
-func serveExec(c *net.UnixConn, cfg initConfig, raw string, fds []int) {
+// startWait is how long a command waits for a container that is starting
+// (its helpers that run once may take their time).
+const startWait = 10 * time.Second
+
+// serveExec runs in init: fds are the command's stdin, stdout and stderr
+// (none with a terminal).
+func serveExec(c *net.UnixConn, cfg initConfig, pod *runner, raw string, fds []int) {
 	files := make([]*os.File, 0, 3)
 	for i, fd := range fds {
 		files = append(files, os.NewFile(uintptr(fd), []string{"stdin", "stdout", "stderr"}[min(i, 2)]))
 	}
-	defer func() {
+	closeFiles := func() {
 		for _, f := range files {
 			f.Close()
 		}
-	}()
+	}
 	reply := func(format string, a ...any) { fmt.Fprintf(c, format+"\n", a...) }
 	var req execRequest
-	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &req); err != nil || len(req.Cmd) == 0 || len(files) != 3 {
-		reply("error bad request")
+	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &req); err != nil || len(req.Cmd) == 0 || (!req.TTY && len(files) != 3) {
+		closeFiles()
+		reply("error %s", badRequest)
 		return
 	}
 	env := mergeEnv(cfg.Env, req.Env)
-	prog := req.Cmd[0]
-	if !strings.Contains(prog, "/") {
-		p, err := lookPath(prog, env)
-		if err != nil {
-			reply("exit 127")
-			fmt.Fprintf(files[2], "%s: command not found\n", prog)
-			return
-		}
-		prog = p
+	if req.TTY && !hasEnv(env, "TERM") {
+		env = append(env, "TERM=xterm-256color")
 	}
 	wd := req.WorkDir
 	if wd == "" {
 		wd = cfg.WorkDir
 	}
-	if wd == "" {
-		wd = "/"
+	p := ociProcess(cfg, req.Cmd, env, wd, req.UID, req.GID)
+	if p.Terminal = req.TTY; p.Terminal && req.Rows > 0 && req.Cols > 0 {
+		p.ConsoleSize = &specs.Box{Height: uint(req.Rows), Width: uint(req.Cols)}
 	}
-	attr := &syscall.SysProcAttr{Setpgid: true}
-	if req.TTY {
-		// A session of its own with the terminal as its controlling one, so
-		// the shell has job control and Ctrl-C reaches what runs in it.
-		attr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
-		if !hasEnv(env, "TERM") {
-			env = append(env, "TERM=xterm-256color")
-		}
+	// A command may be asked for while the container is still starting.
+	select {
+	case <-pod.started:
+	case <-time.After(startWait):
+		closeFiles()
+		reply("error the container has not started yet")
+		return
 	}
-	if req.UID != 0 || req.GID != 0 {
-		attr.Credential = &syscall.Credential{Uid: uint32(req.UID), Gid: uint32(req.GID), Groups: []uint32{}, NoSetGroups: !cfg.MappedIDs}
+	prog, tty, err := pod.exec(mainContainer, p, files)
+	var refused *startError
+	if errors.As(err, &refused) && len(files) == 3 {
+		fmt.Fprintln(files[2], refused.msg)
+		closeFiles()
+		reply("exit %d", refused.code)
+		return
 	}
-	ch := make(chan syscall.WaitStatus, 1)
-	procMu.Lock()
-	proc, err := os.StartProcess(prog, req.Cmd, &os.ProcAttr{Dir: wd, Env: env, Files: files, Sys: attr})
-	if err == nil {
-		execWaiters[proc.Pid] = ch
-	}
-	procMu.Unlock()
-	for _, f := range files {
-		f.Close()
-	}
-	files = nil
+	closeFiles()
 	if err != nil {
 		reply("error %s", strings.ReplaceAll(err.Error(), "\n", " "))
 		return
+	}
+	if tty != nil {
+		_, _, err := c.WriteMsgUnix([]byte("t"), syscall.UnixRights(int(tty.Fd())), nil)
+		tty.Close()
+		if err != nil {
+			_ = syscall.Kill(-prog.pid, syscall.SIGKILL)
+			return
+		}
 	}
 	// The engine closing the connection stops the command.
 	gone := make(chan struct{})
@@ -107,14 +109,10 @@ func serveExec(c *net.UnixConn, cfg initConfig, raw string, fds []int) {
 		close(gone)
 	}()
 	select {
-	case ws := <-ch:
-		code := ws.ExitStatus()
-		if ws.Signaled() {
-			code = 128 + int(ws.Signal())
-		}
-		reply("exit %d", code)
+	case ws := <-prog.done:
+		reply("exit %d", waitCode(ws))
 	case <-gone:
-		_ = syscall.Kill(-proc.Pid, syscall.SIGKILL)
+		_ = syscall.Kill(-prog.pid, syscall.SIGKILL)
 	}
 }
 
@@ -146,22 +144,6 @@ func mergeEnv(base, extra []string) []string {
 	return out
 }
 
-func lookPath(prog string, env []string) (string, error) {
-	path := "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-			path = v
-		}
-	}
-	for _, dir := range filepath.SplitList(path) {
-		p := filepath.Join(dir, prog)
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
-			return p, nil
-		}
-	}
-	return "", errors.New("not found")
-}
-
 // Exec runs a command in a running container and waits for it.
 func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	c, err := n.find(id)
@@ -174,7 +156,7 @@ func (n *Native) Exec(ctx context.Context, id string, e ExecSpec) (int, error) {
 	if len(e.Cmd) == 0 {
 		return -1, errors.New("give a command to run")
 	}
-	req := execRequest{Cmd: e.Cmd, WorkDir: e.WorkDir, TTY: e.TTY}
+	req := execRequest{Cmd: e.Cmd, WorkDir: e.WorkDir, TTY: e.TTY, Rows: e.Rows, Cols: e.Cols}
 	for k, v := range e.Env {
 		req.Env = append(req.Env, k+"="+v)
 	}
@@ -282,9 +264,7 @@ func execAnswer(ctx context.Context, c *native, line string, rerr error) (int, e
 // default.
 func (n *Native) execUser(c *native, user string) (int, int, error) {
 	if user == "" {
-		var cfg initConfig
-		raw, err := os.ReadFile(filepath.Join(c.dir, "config.json"))
-		if err == nil && json.Unmarshal(raw, &cfg) == nil {
+		if cfg, err := readInitConfig(c.dir); err == nil {
 			return cfg.UID, cfg.GID, nil
 		}
 		return 0, 0, nil
