@@ -47,8 +47,9 @@ type plan struct {
 	Tools    []llm.Tool
 	MaxIts   int
 	MaxOut   int
-	// Small is the window of a small local model (0 otherwise): its history
-	// is cut to fit.
+	// Small is the most a request may hold, in tokens, when that is little: a
+	// small local model's window, or what the account's plan takes (0
+	// otherwise). The history is cut to fit.
 	Small int
 	// Effort is what the model is asked for; Reasoning what the person chose.
 	Effort, Reasoning string
@@ -74,9 +75,8 @@ func (l *local) Plan() (plan, error) {
 	if r.sub != nil {
 		p.System, p.MaxIts = r.sub.role.system(), 25
 	}
-	if p.Small = r.compactFor(l.provider, l.model); p.Small > 0 {
-		p.Tools, p.System = compactToolList(p.Tools), compactPrompt
-		p.MaxOut = min(2048, p.Small/4)
+	if n := r.compactFor(l.provider, l.model); n > 0 {
+		tighten(&p, n)
 	}
 	l.window = r.contextWindow(l.provider, l.info.Kind, l.model)
 	return p, nil
@@ -130,6 +130,10 @@ const maxStalls = 3
 // of the list began to answer (a hosted queue that is full for a while).
 const maxSilent = 3
 
+// maxShrinks is how many times one turn makes its requests smaller for a
+// provider that refuses them as too large.
+const maxShrinks = 3
+
 // runTurn is the model loop of one turn: ask the model, run the tools it
 // calls, give it the results, until it answers without calling any.
 func runTurn(h host) error {
@@ -140,7 +144,12 @@ func runTurn(h host) error {
 	ctx := h.Ctx()
 	overflowed := false
 	empty := 0
-	stalled, silent := 0, 0
+	stalled, silent, shrunk := 0, 0, 0
+	// The provider said lately that this account's plan takes only small
+	// requests: do not send a large one to hear it again.
+	if n := llm.RequestLimit(p.Provider, p.Model); n > 0 && (p.Small == 0 || n < p.Small) {
+		tighten(&p, n)
+	}
 	// The same call with the same result, counted in this message: a model
 	// that repeats one is told so instead of going round to the step limit.
 	repeats := map[string]int{}
@@ -157,9 +166,7 @@ func runTurn(h host) error {
 			return err
 		}
 		if p.Small > 0 {
-			// Prompt and tools take about a third of a small window; the
-			// answer gets MaxOut; the rest (≈3.5 characters a token) is history.
-			hist = fitHistory(hist, max(2000, (p.Small-p.MaxOut)*3/5*7/2-len(p.System)))
+			hist = fitHistory(hist, smallBudget(p))
 		}
 		// Models send a few characters at a time; batch them so the event bus,
 		// which drops events for slow listeners, never loses text.
@@ -190,6 +197,19 @@ func runTurn(h host) error {
 			if cerr := h.Compact(0, true); cerr != nil {
 				return fmt.Errorf("%w (and summarising the conversation failed: %v)", err, cerr)
 			}
+			it--
+			continue
+		}
+		// More than the account's plan takes at once: send a smaller request,
+		// smaller again if our estimate was off.
+		if limit, large := llm.TooLarge(err); large && shrunk < maxShrinks && ctx.Err() == nil {
+			if p.Small > 0 && limit >= p.Small {
+				limit = p.Small * 3 / 4
+			}
+			shrunk++
+			h.Warn("the request is larger than the provider's plan takes; sending a smaller one", "limit", limit, "error", err)
+			h.Emit("agent.retry", map[string]any{"reason": "smaller", "attempt": shrunk, "max": maxShrinks, "seconds": 0})
+			tighten(&p, limit)
 			it--
 			continue
 		}
@@ -228,7 +248,12 @@ func runTurn(h host) error {
 			it--
 			continue
 		}
-		if err := h.Save("assistant", resp.Message.Parts, p.Kind, p.Model, resp.Usage); err != nil {
+		// The model that answered, not the list it was chosen from.
+		answered := resp.Model
+		if answered == "" {
+			answered = p.Model
+		}
+		if err := h.Save("assistant", resp.Message.Parts, p.Kind, answered, resp.Usage); err != nil {
 			return err
 		}
 		var calls []llm.Part

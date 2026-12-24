@@ -68,6 +68,7 @@ type Usage struct {
 // Response is the final assistant message.
 type Response struct {
 	Message    Message
+	Model      string // the model that answered, when the provider was left to choose or tried several
 	StopReason string // end_turn | tool_use | max_tokens | refusal
 	Usage      Usage
 }

@@ -1,4 +1,4 @@
-import { test, expect, noSidewaysScroll } from './fixtures';
+import { test, expect, noSidewaysScroll, workspace } from './fixtures';
 
 // The hosted services have a type of their own: a key is all they ask for.
 test('a hosted provider asks only for its key', async ({ page }) => {
@@ -14,4 +14,30 @@ test('a hosted provider asks only for its key', async ({ page }) => {
 		await expect(page.getByText('Base URL')).toHaveCount(0);
 	}
 	await noSidewaysScroll(page);
+});
+
+// Each hosted service shows its own logo in the list of providers and in the
+// assistant's model menu.
+test('hosted providers show their logos', async ({ page }) => {
+	const ws = await workspace(page);
+	const headers = { 'X-Requested-With': 'capivaraflow' };
+	const made: string[] = [];
+	const kinds = { groq: 'Groq', gemini: 'Gemini', cerebras: 'Cerebras', openrouter: 'OpenRouter' };
+	try {
+		for (const [kind, name] of Object.entries(kinds)) {
+			const r = await page.request.post(`/api/v1/workspaces/${ws}/providers`, {
+				headers,
+				data: { kind, name: `Logo ${name}`, apiKey: 'example', defaultModel: 'example-model' }
+			});
+			expect(r.ok(), await r.text()).toBeTruthy();
+			made.push((await r.json()).id);
+		}
+		await page.goto('/settings/workspace');
+		for (const name of Object.values(kinds)) {
+			await expect(page.getByRole('img', { name, exact: true }).first()).toBeVisible();
+		}
+		await noSidewaysScroll(page);
+	} finally {
+		for (const id of made) await page.request.delete(`/api/v1/workspaces/${ws}/providers/${id}`, { headers });
+	}
 });

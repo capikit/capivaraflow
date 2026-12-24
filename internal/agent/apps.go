@@ -43,7 +43,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	var a domain.App
 	b, _ := json.Marshal(in["app"])
 	if err := json.Unmarshal(b, &a); err != nil {
-		return nil, fmt.Errorf("app: %w", err)
+		return nil, fmt.Errorf("app: %w (app_guide says how an app is written)", err)
 	}
 	// Replace the app with this id or slug, if there is one.
 	a.WorkspaceID = r.wsID
@@ -70,7 +70,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 	}
 	out, err := r.a.store.SaveApp(r.ctx, a)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (app_guide says how an app is written)", err)
 	}
 	_ = r.a.store.Audit(r.ctx, domain.AuditEvent{WorkspaceID: r.wsID, UserID: r.user.ID, Actor: domain.ActorAgent,
 		Action: action, Target: out.ID, TargetName: out.Name, Via: "assistant", Details: map[string]any{"slug": out.Slug, "access": out.Access}})

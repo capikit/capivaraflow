@@ -388,7 +388,7 @@ func (a *Agent) ContextUsage(ctx context.Context, user domain.User, wf domain.Wo
 	window := r.contextWindow(p, info.Kind, model)
 	small := r.compactFor(p, model) > 0
 	if small {
-		tools, system = compactToolList(tools), compactPrompt
+		system, tools = compactRun(tools)
 	}
 	msgs, err := a.store.Messages(ctx, conv.ID)
 	if err != nil {

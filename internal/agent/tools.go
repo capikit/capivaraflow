@@ -91,8 +91,11 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"startNode": str("optional trigger node id or name to start from"),
 				"check":       map[string]any{"type": "boolean", "description": "check run: change nothing and return a plan"},
 				"triggerData": map[string]any{"type": "object", "description": "optional data for the trigger output item"}})},
-		{Name: "get_execution", Description: "Inspect the items a node received and produced in a past execution (up to 20 items).",
-			Schema: obj(map[string]any{"executionId": str("execution id"), "node": str("node id or name")}, "executionId", "node")},
+		{Name: "list_executions", Description: "Past runs of the workspace's workflows, newest first: id, workflow, status, when, how it started and the error of those that failed. Start here to say whether a workflow runs, when it ran or why it failed.",
+			Schema: obj(map[string]any{"workflow": str("only this workflow, by name or id"), "status": map[string]any{"type": "string", "enum": []string{"success", "error", "running", "waiting", "queued", "canceled"}},
+				"limit": map[string]any{"type": "integer", "description": "how many, up to 50; default 10"}})},
+		{Name: "get_execution", Description: "One past run. Without node: its error and each step's status and error. With node: the items that step received and produced (up to 20).",
+			Schema: obj(map[string]any{"executionId": str("an id from list_executions"), "node": str("a step, by id or name")}, "executionId")},
 		{Name: "ask_user", Description: "Ask the user one or more clarifying questions shown as a form, and wait for the answers (nothing else happens until then). Each question is one short sentence (at most 200 characters) with 2-4 options to click whenever there are choices; the user can still type another answer. Say why you ask (what failed, what you found) in your message before calling, not in the questions.",
 			Schema: obj(map[string]any{"questions": map[string]any{"type": "array", "items": map[string]any{
 				"type": "object",
@@ -127,7 +130,9 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{})},
 		{Name: "get_app", Description: "Read an app in full (pages and blocks with their settings), before changing it with save_app.",
 			Schema: obj(map[string]any{"app": str("the app's slug or id")}, "app")},
-		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. " + AppGuide,
+		{Name: "app_guide", Description: "How to write an app: the pages, the grid, every type of block with its settings, and examples.",
+			Schema: obj(map[string]any{})},
+		{Name: "save_app", Description: "Create an app, or replace one (same id or slug), from its full definition. Read app_guide once before the first save: it has the blocks and their settings.",
 			Schema: obj(map[string]any{"app": map[string]any{"type": "object", "description": "the whole app: name, slug, access, description, pages[{title, path, blocks[{type, x, y, w, h, props}]}]"},
 				"project": str("the project it goes into, by name (optional; an app that exists stays where it is when left out)")}, "app")},
 		{Name: "product_docs", Description: "capivaraflow's own documentation, the pages that come with this server. Without a page: the list of pages. With one: its text when short, else its sections, read one at a time. Read it before explaining how capivaraflow works or writing anything about it (a guide, a documentation site): never describe capivaraflow from memory.",
@@ -142,7 +147,7 @@ func (r *run) baseTools() []llm.Tool {
 			Schema: obj(map[string]any{"kind": str("only this kind")})},
 		{Name: "get_infra", Description: "Read a resource: its YAML (to change with edit_infra or apply_infra) and its status.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("its name")}, "kind", "name")},
-		{Name: "create_infra", Description: "Create one resource from YAML. The user approves. " + InfraGuide,
+		{Name: "create_infra", Description: "Create one resource from YAML (written as for apply_infra); fails when it exists. The user approves.",
 			Schema: obj(map[string]any{"yaml": str("the resource: kind, name, then its fields")}, "yaml")},
 		{Name: "edit_infra", Description: "Change some fields of a resource; the others keep their values (replicas: 3, or image: api:1.3; null removes a field). The user approves.",
 			Schema: obj(map[string]any{"kind": kindEnum(), "name": str("its name"), "changes": str("the fields to change, as YAML")}, "kind", "name", "changes")},
@@ -196,7 +201,9 @@ func (r *run) allHandlers() map[string]handler {
 		"set_workflow_info":  r.setInfo,
 		"pin_data":           r.pinData,
 		"run_workflow":       r.runWorkflow,
+		"list_executions":    r.listExecutions,
 		"get_execution":      r.getExecution,
+		"app_guide":          r.appGuide,
 		"ask_user":           r.askUser,
 		"list_credentials":   r.listCredentials,
 		"list_workflows":     r.listWorkflows,
@@ -719,12 +726,73 @@ func summarizeExecution(ex domain.Execution) map[string]any {
 	return out
 }
 
+// listExecutions tells what ran and why it failed. A workflow is found by
+// id, by its exact name or, when only one fits, by words of it.
+func (r *run) listExecutions(in map[string]any) (any, error) {
+	f := store.ExecutionFilter{WorkspaceID: r.wsID, Status: s(in, "status"), Limit: 10}
+	if n, ok := in["limit"].(float64); ok && n >= 1 {
+		f.Limit = min(int(n), 50)
+	}
+	if want := strings.TrimSpace(s(in, "workflow")); want != "" {
+		ws, err := r.a.store.ListWorkflows(r.ctx, r.wsID, "")
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range ws {
+			if w.ID == want || strings.EqualFold(w.Name, want) {
+				f.WorkflowID = w.ID
+				break
+			}
+		}
+		if f.WorkflowID == "" {
+			found := rankByWords(ws, want, func(w store.WorkflowSummary) string { return w.Name })
+			if len(found) != 1 {
+				names := make([]string, 0, len(ws))
+				for _, w := range ws[:min(len(ws), 50)] {
+					names = append(names, w.Name)
+				}
+				return nil, fmt.Errorf("no single workflow is called %q; the workflows: %s", want, strings.Join(names, "; "))
+			}
+			f.WorkflowID = found[0].ID
+		}
+	}
+	list, err := r.a.store.ListExecutions(r.ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, e := range list {
+		row := map[string]any{"id": e.ID, "workflow": e.WorkflowName, "status": e.Status, "startedBy": e.Mode, "at": e.CreatedAt.Format(time.RFC3339)}
+		if e.Error != "" {
+			row["error"] = clip(e.Error, 500)
+		}
+		out = append(out, row)
+	}
+	return map[string]any{"executions": out}, nil
+}
+
+func (r *run) appGuide(map[string]any) (any, error) { return map[string]any{"guide": AppGuide}, nil }
+
 func (r *run) getExecution(in map[string]any) (any, error) {
 	ex, err := r.a.store.Execution(r.ctx, r.wsID, s(in, "executionId"))
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, fmt.Errorf("no execution has the id %q; list_executions gives the ids", s(in, "executionId"))
+	}
 	if err != nil {
 		return nil, err
 	}
 	want := s(in, "node")
+	if want == "" || want == "*" {
+		steps := make([]map[string]any, 0, len(ex.NodeRuns))
+		for _, nr := range ex.NodeRuns {
+			step := map[string]any{"node": nr.NodeName, "status": nr.Status}
+			if nr.Error != "" {
+				step["error"] = nr.Error
+			}
+			steps = append(steps, step)
+		}
+		return map[string]any{"id": ex.ID, "status": ex.Status, "error": ex.Error, "steps": steps}, nil
+	}
 	for _, nr := range ex.NodeRuns {
 		if nr.NodeID == want || nr.NodeName == want {
 			lim := func(items []domain.Item) []domain.Item {

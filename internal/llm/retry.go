@@ -26,14 +26,22 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("%s: HTTP %d: %s", e.Provider, e.Status, e.Body)
+	return fmt.Sprintf("%s: HTTP %d: %s", e.Provider, e.Status, said(e.Body))
 }
 
 // httpError reads a failed answer.
 func httpError(provider string, resp *http.Response) *HTTPError {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4000))
-	return &HTTPError{Provider: provider, Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header), Body: string(b)}
+	wait := retryAfter(resp.Header)
+	if m := retryDelay.FindSubmatch(b); wait == 0 && m != nil { // Google says it in the body
+		if s, err := strconv.ParseFloat(string(m[1]), 64); err == nil {
+			wait = min(time.Duration(s*float64(time.Second)), 2*time.Minute)
+		}
+	}
+	return &HTTPError{Provider: provider, Status: resp.StatusCode, RetryAfter: wait, Body: string(b)}
 }
+
+var retryDelay = regexp.MustCompile(`"retryDelay":\s*"([0-9.]+)s"`)
 
 // retryAfter reads Retry-After (seconds or a date), capped at two minutes.
 func retryAfter(h http.Header) time.Duration {
@@ -82,6 +90,9 @@ func Retryable(err error) (bool, time.Duration) {
 	}
 	var he *HTTPError
 	if errors.As(err, &he) {
+		if _, large := TooLarge(err); large {
+			return false, 0
+		}
 		return retryStatus(he.Status), he.RetryAfter
 	}
 	var ae *anthropic.Error
@@ -110,18 +121,21 @@ func ContextOverflow(err error) bool {
 	if err == nil {
 		return false
 	}
-	status := 0
+	if _, large := TooLarge(err); large {
+		return false
+	}
+	status, text := 0, err.Error()
 	var he *HTTPError
 	var ae *anthropic.Error
 	switch {
 	case errors.As(err, &he):
-		status = he.Status
+		status, text = he.Status, he.Body
 	case errors.As(err, &ae):
 		status = ae.StatusCode
 	default:
 		return false
 	}
-	return (status == 400 || status == 413) && overflowText.MatchString(err.Error())
+	return (status == 400 || status == 413) && overflowText.MatchString(text)
 }
 
 // Backoff is how long to wait before attempt n (1-based) when the provider

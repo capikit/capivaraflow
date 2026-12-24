@@ -12,7 +12,7 @@ embedded into the binary by `internal/ui`. Stack:
 - simple-icons (CC0) for the logos of the products integration steps talk to, imported
   one by one in `lib/brands.ts`;
 - the logos of AI providers and coding tools (Claude, OpenAI, Codex, Antigravity,
-  NVIDIA, Ollama, OpenCode) from lobe-icons (MIT, LobeHub), copied into `lib/ai-brands.ts`
+  NVIDIA, Groq, Gemini, Cerebras, OpenRouter, Ollama, OpenCode) from lobe-icons (MIT, LobeHub), copied into `lib/ai-brands.ts`
   by provider kind and drawn by `ProviderIcon`: agents in rooms, the model picker, the
   assistant's model button and the providers list. A kind without a logo (an
   OpenAI-compatible server) shows a generic icon.

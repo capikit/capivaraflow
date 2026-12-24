@@ -39,6 +39,7 @@ type Store interface {
 	ListWorkflows(ctx context.Context, workspaceID, projectID string) ([]store.WorkflowSummary, error)
 	Credential(ctx context.Context, workspaceID, id string) (domain.Credential, error)
 	Execution(ctx context.Context, workspaceID, id string) (domain.Execution, error)
+	ListExecutions(ctx context.Context, f store.ExecutionFilter) ([]store.ExecutionSummary, error)
 	Audit(ctx context.Context, ev domain.AuditEvent) error
 	ListApps(ctx context.Context, workspaceID string) ([]domain.App, error)
 	App(ctx context.Context, workspaceID, idOrSlug string) (domain.App, error)
