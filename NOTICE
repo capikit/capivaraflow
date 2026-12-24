@@ -13,3 +13,7 @@ Its build includes libseccomp (https://github.com/seccomp/libseccomp, LGPL-2.1) 
 libpathrs (https://github.com/cyphar/libpathrs, MPL-2.0 or LGPL-3.0-or-later). The
 source of the exact versions is published beside the binaries:
 https://github.com/opencontainers/runc/releases
+
+The Go modules linked into the binaries and the packages of the web interface
+are listed with their licences in THIRD_PARTY_NOTICES.txt, published beside the
+binaries of each release (made by scripts/licenses).

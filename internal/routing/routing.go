@@ -286,6 +286,8 @@ func (r *Router) serveApp(w http.ResponseWriter, req *http.Request, rt domain.Ro
 	}
 	p := req.URL.Path
 	switch {
+	case strings.Contains(p+"/", "/../"): // names one address and means another
+		http.NotFound(w, req)
 	case p == "/apps/"+rt.AppID+"/edit" || strings.HasPrefix(p, "/apps/"+rt.AppID+"/edit/"):
 		// The editor is part of the panel, which does not exist here: the
 		// address shows the app instead of an editor that cannot load.

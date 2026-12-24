@@ -296,6 +296,15 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		Containers: ctrs, Orchestrator: orch, Jobs: runner, Routes: routes, Access: access, UserData: udata, Infra: im, Modules: mods, OAuth: oauth, Events: rec, Backups: backups}, nil
 }
 
+// aboutApp is the name and description of an app anyone may open.
+func (a *App) aboutApp(ctx context.Context, id string) (name, description string) {
+	app, err := a.Store.AppByID(ctx, id)
+	if err != nil || app.Access != "public" {
+		return "", ""
+	}
+	return app.Name, app.Description
+}
+
 // Run starts workers, triggers and the HTTP server until ctx is canceled.
 func (a *App) Run(sig context.Context) error {
 	// sig ends when the server is asked to stop. Its parts run on a context
@@ -309,7 +318,7 @@ func (a *App) Run(sig context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.Routes.AppPage = spa.ServeApp
+	spa.About = a.aboutApp
 	engCtx, stopEngine := context.WithCancel(context.Background())
 	a.Engine.Start(engCtx)
 	if a.Cfg.WorkerMode == "process" {
@@ -408,6 +417,9 @@ func (a *App) Run(sig context.Context) error {
 		LegalOperator: a.Cfg.LegalOperator, LegalContact: a.Cfg.LegalContact})
 	// The visitor's address (from a trusted proxy's X-Forwarded-For) is
 	// known before routes: their access log and applications see it.
+	a.Routes.AppPage = func(w http.ResponseWriter, r *http.Request, appID, base string) {
+		apiSrv.PageHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spa.ServeApp(w, r, appID, base) })).ServeHTTP(w, r)
+	}
 	handler := apiSrv.RealIP(a.Routes.Wrap(apiSrv.Handler()))
 	if manifests != nil {
 		go manifests.Run(ctx) // after Handler: it applies files through the API

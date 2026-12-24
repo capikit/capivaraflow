@@ -68,7 +68,7 @@ The endpoint speaks MCP over streamable HTTP (protocol versions 2024-11-05 to
 | `plan_workflow` | yes | what publishing a workflow's draft would change in the infrastructure, without changing it |
 | `explain` | yes | the workflow, app, table and infrastructure (`infrastructure`) formats, the step types, one type's settings (a module trigger also shows its address and the fields of its events) |
 | `api_reference` | yes | the REST routes (method, path, access, what each does), optionally filtered |
-| `apply_workflow` | no | create or update from YAML; `dry_run`, `publish` |
+| `apply_workflow` | no | create or update from YAML; `dry_run` (what would change, field by field), `publish` |
 | `run_workflow` | no | runs the draft, waits up to 60 s, returns each step and the last result |
 | `stop_execution` | no | stops a run |
 | `list_rooms`, `read_room` | yes | the workspace's agent rooms; one room's agents, decisions and latest messages |

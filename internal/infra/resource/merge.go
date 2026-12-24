@@ -131,17 +131,41 @@ func FormatChanges(changes []Change) string {
 		case c.After == nil:
 			fmt.Fprintf(&b, "- %s: %s\n", c.Field, short(c.Before))
 		default:
-			fmt.Fprintf(&b, "~ %s: %s -> %s\n", c.Field, short(c.Before), short(c.After))
+			before, after := pair(c.Before, c.After)
+			fmt.Fprintf(&b, "~ %s: %s -> %s\n", c.Field, before, after)
 		}
 	}
 	return b.String()
 }
 
-func short(v any) string {
-	b, _ := json.Marshal(v)
-	s := string(b)
-	if len(s) > 80 {
-		s = s[:77] + "..."
+func short(v any) string { return cut([]rune(text(v))) }
+
+// text is a value as JSON, with <, > and & as they are.
+func text(v any) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func cut(r []rune) string {
+	if len(r) > 80 {
+		return string(r[:77]) + "..."
 	}
-	return s
+	return string(r)
+}
+
+// pair is two values that differ; long ones (code, a text) start a little
+// before the first difference, so what changed is what is seen.
+func pair(before, after any) (string, string) {
+	a, b := []rune(text(before)), []rune(text(after))
+	same := 0
+	for same < len(a) && same < len(b) && a[same] == b[same] {
+		same++
+	}
+	if from := same - 20; from > 0 && (len(a) > 80 || len(b) > 80) {
+		return "..." + cut(a[from:]), "..." + cut(b[from:])
+	}
+	return cut(a), cut(b)
 }

@@ -36,8 +36,10 @@ func TestImageBuilderContextVolumeCov(t *testing.T) {
 	if _, err := b.BuildImage(ctx, def, false, nil); err == nil || !strings.Contains(err.Error(), "not one of this workspace's volumes") {
 		t.Fatalf("another workspace's volume: %v", err)
 	}
+	// One nothing used yet is made, empty: what is missing is the Dockerfile.
+	t.Chdir(t.TempDir())
 	def.WorkspaceID = "w1"
-	if _, err := b.BuildImage(ctx, def, false, nil); err == nil || !strings.Contains(err.Error(), "does not exist yet") {
+	if _, err := b.BuildImage(ctx, def, false, nil); err == nil || !strings.Contains(err.Error(), "Dockerfile is not among the files of volume data yet") {
 		t.Fatalf("volume with no folder: %v", err)
 	}
 }

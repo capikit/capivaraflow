@@ -345,7 +345,10 @@ Checked in a review with attacks against a lab server (2026-12); each point has 
   `capivaraflow_session` cookie. An app (pages of blocks, capivaraflow's own code) at a route's address
   may ask a member to sign in there: the session cookie it gets is of that address alone, where
   only the app's own data, signing in and signing out exist, and it is dropped again if the
-  address is later pointed at an application. A workspace cannot route an address of capivaraflow itself (an IP,
+  address is later pointed at an application. Its page carries the same security headers as
+  the panel's, and a path with `..` in it is a 404 there. The page names the app and its
+  description, for search engines and link previews, only when anyone may open it.
+  A workspace cannot route an address of capivaraflow itself (an IP,
   a single-label name, the machine's hostname, `public_host`, the name of the DNS
   certificate); names under the DNS certificate's (`shop.name`) are free to use.
 
@@ -451,7 +454,7 @@ The choices that matter for safety:
   pages and API answer only under `public_host`; requests for other names are a 404.
   `address:port` keeps serving everything as before.
 - **Redirects** from HTTP to HTTPS use 308. Applications behind routes get no HSTS header
-  from capivaraflow (they can send their own); capivaraflow's own pages do, as below.
+  from capivaraflow (they can send their own); capivaraflow's own pages and apps do, as below.
 - **Low ports.** Binding :80/:443 needs `CAP_NET_BIND_SERVICE`, which the installer adds
   to the unit only with `--public-ports`. It is the only capability granted, and the
   service still runs as the `capivaraflow` user. Processes capivaraflow starts inherit it.
@@ -677,6 +680,9 @@ the step's *Logs* tab.
 - There is no step that runs commands on the capivaraflow host: commands go through the SSH
   step, with a connection the user creates (also for `localhost`). Code in any language
   other than JavaScript runs in a container, never on the host.
+- A script or expression has a time limit and a memory limit (`internal/script/memory.go`):
+  it stops with an error when the server's memory grew 512 MB while it ran, or when it
+  asks for more than 64 million characters, bytes or items in one call.
 - Docker steps use a *Docker host* connection, or the local socket when the operating
   system lets the capivaraflow user reach it (the installer's `--docker` adds it to the
   `docker` group). Access to a Docker daemon is root-equivalent on that host, so give it

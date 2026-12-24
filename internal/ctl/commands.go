@@ -416,12 +416,8 @@ func listCmd() *cobra.Command {
 				return render(output, list, func(t *table) {
 					t.head("NAME", "PROJECT", "FOLDER", "ROWS", "COLUMNS", "UPDATED")
 					for _, x := range list {
-						cols := make([]string, len(x.Columns))
-						for i, c := range x.Columns {
-							cols[i] = c.Name + ":" + c.Type
-						}
 						p, f := places(x)
-						t.row(x.Name, p, f, fmt.Sprint(x.Rows), strings.Join(cols, " "), ago(x.UpdatedAt))
+						t.row(x.Name, p, f, fmt.Sprint(x.Rows), fmt.Sprint(len(x.Columns)), ago(x.UpdatedAt))
 					}
 				})
 			case "project":
@@ -550,7 +546,7 @@ func showCmd() *cobra.Command {
 		Short: "Show the details of a workflow or an execution, or the rows of a data table",
 		Example: `  capi workflow show "Daily report"
   capi workflow execution show 0193a7c2-...
-  capi data table show quotes -o json`,
+  capi table show quotes -o json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := connect()
@@ -1128,22 +1124,9 @@ func exportInfra(ctx context.Context, c *Client, kind, name string) ([]byte, err
 func applyResource(ctx context.Context, c *Client, kind string, data []byte, dryRun bool) (string, error) {
 	switch kind {
 	case "app":
-		a, err := manifest.ParseApp(data)
+		a, err := appOfFile(ctx, c, data)
 		if err != nil {
 			return "", err
-		}
-		// project: NAME puts the app there; without it the app stays where
-		// it is (a new one is in no project).
-		if name := manifest.FileProject(data); name != "" {
-			ps, err := c.projects(ctx)
-			if err != nil {
-				return "", err
-			}
-			p, err := findProject(ps, name)
-			if err != nil {
-				return "", err
-			}
-			a.ProjectID = p.ID
 		}
 		var cur domain.App
 		exists := c.Do(ctx, "GET", c.ws("/apps/"+url.PathEscape(a.Slug)), nil, &cur) == nil
@@ -1184,6 +1167,26 @@ func applyResource(ctx context.Context, c *Client, kind string, data []byte, dry
 	return "", fmt.Errorf("unknown kind %q", kind)
 }
 
+// appOfFile reads an app file. project: NAME puts the app there; without it
+// the app stays where it is (a new one is in no project).
+func appOfFile(ctx context.Context, c *Client, data []byte) (domain.App, error) {
+	a, err := manifest.ParseApp(data)
+	if err != nil {
+		return a, err
+	}
+	name := manifest.FileProject(data)
+	if name == "" {
+		return a, nil
+	}
+	ps, err := c.projects(ctx)
+	if err != nil {
+		return a, err
+	}
+	p, err := findProject(ps, name)
+	a.ProjectID = p.ID
+	return a, err
+}
+
 type applyResult struct {
 	Workflow *struct {
 		ID   string `json:"id"`
@@ -1193,6 +1196,7 @@ type applyResult struct {
 	Changed   bool                  `json:"changed"`
 	DryRun    bool                  `json:"dryRun"`
 	Published *struct{ Number int } `json:"published"`
+	Changes   []resource.Change     `json:"changes"`
 	Problems  []manifest.Problem    `json:"problems"`
 }
 
@@ -1218,14 +1222,18 @@ value, and capi diff -f shows what would change. See: capi explain
 app|table|infrastructure`,
 		Example: `  capi apply -f daily-report.yaml
   capi apply -f workflows/*.yaml --publish
-  capi apply -f daily-report.yaml --dry-run      # only check it
+  capi diff -f daily-report.yaml                 # what would change, first
   capi apply -f workflows/*.yaml --strict        # warnings are errors (CI)
   capi apply -f api.yaml                         # kind: deployment, route…
   cat daily-report.yaml | capi apply -f -`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(files) == 0 {
 				return errors.New("name a file with -f (or -f - for standard input)")
+			}
+			// -f workflows/*.yaml: the shell turns it into several names.
+			files := append(files, args...)
+			if dryRun {
+				return diffFiles(cmd.Context(), files, strict, "")
 			}
 			c, err := connect()
 			if err != nil {
@@ -1237,7 +1245,7 @@ app|table|infrastructure`,
 				if err != nil {
 					return err
 				}
-				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, DryRun: dryRun, Strict: strict})
+				res, err := ApplyWith(cmd.Context(), c, data, ApplyOptions{Publish: publish, Strict: strict})
 				for _, n := range res.Notes {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", f, n)
 				}
@@ -1261,7 +1269,7 @@ app|table|infrastructure`,
 	}
 	cmd.Flags().StringSliceVarP(&files, "file", "f", nil, "workflow, app, table or infrastructure file (repeat for several; - for standard input)")
 	cmd.Flags().BoolVar(&publish, "publish", false, "publish after applying and turn its triggers on")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only check the file; change nothing")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only show what would change (the same as capi diff)")
 	cmd.Flags().BoolVar(&strict, "strict", false, "refuse workflow files that have warnings (an unknown setting)")
 	return cmd
 }
@@ -1502,39 +1510,4 @@ func readInput(name string) ([]byte, error) {
 		return io.ReadAll(io.LimitReader(os.Stdin, 8<<20))
 	}
 	return os.ReadFile(name)
-}
-
-func apiCmd() *cobra.Command {
-	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "api [FILTER]",
-		Short: "List the REST API's routes: what each does and who may call it",
-		Long: `Prints the server's API reference (GET /api/v1/reference). A filter keeps
-the routes whose group, path or description contains it.`,
-		Example: `  capi api
-  capi api tables
-  capi api --json`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := connect()
-			if err != nil {
-				return err
-			}
-			q := url.Values{}
-			if len(args) == 1 {
-				q.Set("q", args[0])
-			}
-			if !asJSON {
-				q.Set("format", "markdown")
-			}
-			var out []byte
-			if err := c.Do(cmd.Context(), "GET", "/reference?"+q.Encode(), nil, &out); err != nil {
-				return err
-			}
-			_, err = os.Stdout.Write(out)
-			return err
-		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of Markdown")
-	return cmd
 }

@@ -20,9 +20,9 @@ func TestCSVExportNeutralisesFormulas(t *testing.T) {
 	}
 	ctlOK(t, "apply", "-f", p)
 	ctlIn(t, `[{"note":"=1+1","n":-5},{"note":"+SUM(A1)"},{"note":"-2+3"},{"note":"@cmd"},{"note":"\tx"},{"note":"\rx"},{"note":"plain"}]`,
-		"data", "table", "rows", "insert", "notes", "-f", "-")
+		"table", "rows", "insert", "notes", "-f", "-")
 	out := filepath.Join(dir, "out.csv")
-	ctlOK(t, "data", "table", "export", "notes", "-o", out)
+	ctlOK(t, "table", "export", "notes", "-o", out)
 	b, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +42,6 @@ func TestCSVExportNeutralisesFormulas(t *testing.T) {
 	if nums[0] != "-5" {
 		t.Errorf("a negative number was changed: %q", nums[0])
 	}
-	ctlOK(t, "data", "table", "import", "back", out, "--create")
-	has(t, ctlOK(t, "data", "table", "rows", "ls", "back", "-o", "json"), `"note": "=1+1"`, `"note": "@cmd"`)
+	ctlOK(t, "table", "import", "back", out, "--create")
+	has(t, ctlOK(t, "table", "rows", "ls", "back", "-o", "json"), `"note": "=1+1"`, `"note": "@cmd"`)
 }

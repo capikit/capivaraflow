@@ -196,7 +196,7 @@ capi's own version, on this machine.`,
 				t.flush()
 				line := "capi " + Version + " (this machine)"
 				if olderThan(Version, newest) {
-					line += fmt.Sprintf(": older than the server's %s. Run: capi self-update", newest)
+					line += fmt.Sprintf(": older than the server's %s. Run: capi local update", newest)
 				}
 				fmt.Println()
 				fmt.Println(line)

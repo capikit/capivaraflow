@@ -585,6 +585,8 @@ export const dict: Record<string, [string, string, string]> = {
 	'node.continue': ['Go on if it still fails', 'Continuar se ainda falhar', 'Continuar si aún falla'],
 	'node.continue.d': ['The workflow does not stop: the next step receives the error in the "error" field. In steps that work item by item, only the item that failed gets it; the others keep their results.', 'O fluxo não para: a próxima etapa recebe o erro no campo "error". Nas etapas que trabalham item a item, só o item que falhou o recebe; os outros mantêm seus resultados.', 'El flujo no se detiene: el siguiente paso recibe el error en el campo "error". En los pasos que trabajan elemento por elemento, solo el elemento que falló lo recibe; los demás conservan sus resultados.'],
 	'error.restarting': ['The server is restarting. Try again in a moment.', 'O servidor está reiniciando. Tente de novo em instantes.', 'El servidor se está reiniciando. Inténtalo de nuevo en un momento.'],
+	'error.offline': ['The server did not answer. Check your connection and try again.', 'O servidor não respondeu. Verifique sua conexão e tente de novo.', 'El servidor no respondió. Revisa tu conexión e inténtalo de nuevo.'],
+	'load.failed': ['Part of this page could not be loaded', 'Parte desta página não pôde ser carregada', 'No se pudo cargar parte de esta página'],
 	'error.generic': ['Something went wrong. Check the server logs.', 'Algo deu errado. Verifique os logs do servidor.', 'Algo salió mal. Revisa los registros del servidor.'],
 	'Agent stopped': ['Stopped by you', 'Interrompido por você', 'Detenido por ti'],
 	'tool.search_node_types': ['Looked up nodes', 'Consultou os nós', 'Consultó nodos'],

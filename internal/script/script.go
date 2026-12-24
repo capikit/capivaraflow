@@ -55,6 +55,7 @@ func newRuntime() *goja.Runtime {
 	for _, name := range []string{"require", "process", "eval"} {
 		_ = rt.GlobalObject().Delete(name)
 	}
+	guardMemory(rt)
 	installHelpers(rt)
 	return rt
 }
@@ -452,23 +453,35 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// watch interrupts rt on timeout or context cancellation. The returned
+// watch interrupts rt on timeout, context cancellation or when the memory
+// grew too much while it ran. The returned
 // release stops the watchers, waits for them to exit and only then clears
 // any interrupt, so a pooled runtime never carries a stale interrupt into
 // its next use.
 func watch(ctx context.Context, rt *goja.Runtime, timeout time.Duration) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
+	before := heapInUse()
 	go func() {
 		defer close(done)
 		t := time.NewTimer(timeout)
 		defer t.Stop()
-		select {
-		case <-ctx.Done():
-			rt.Interrupt("canceled")
-		case <-t.C:
-			rt.Interrupt("timeout")
-		case <-stop:
+		tick := time.NewTicker(10 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				rt.Interrupt("canceled")
+			case <-t.C:
+				rt.Interrupt("timeout")
+			case <-tick.C:
+				if now := heapInUse(); now <= before+maxGrowth {
+					continue
+				}
+				rt.Interrupt(tooMuchMemory)
+			case <-stop:
+			}
+			return
 		}
 	}()
 	return func() {

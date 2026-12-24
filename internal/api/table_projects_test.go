@@ -32,23 +32,23 @@ func TestTablesInProjects(t *testing.T) {
 	if _, err := f.api.UserData.CreateTable(ctx, f.ws, "legacy", nil); err != nil {
 		t.Fatal(err)
 	}
-	ctlOK(t, "data", "table", "create", "invoices", "--column", "total:number", "--project", "Finance", "--folder", "Reports/Daily")
-	ctlOK(t, "data", "table", "create", "incidents", "--project", "Ops")
+	ctlOK(t, "table", "create", "invoices", "--column", "total:number", "--project", "Finance", "--folder", "Reports/Daily")
+	ctlOK(t, "table", "create", "incidents", "--project", "Ops")
 
-	list := ctlOK(t, "data", "table")
+	list := ctlOK(t, "table")
 	has(t, list, "PROJECT", "FOLDER", "legacy", "invoices", "Finance", "Reports/Daily", "incidents", "Ops")
-	fin := ctlOK(t, "data", "table", "--project", "Finance")
+	fin := ctlOK(t, "table", "--project", "Finance")
 	has(t, fin, "invoices")
 	if strings.Contains(fin, "incidents") || strings.Contains(fin, "legacy") {
 		t.Fatalf("--project Finance:\n%s", fin)
 	}
-	if none := ctlOK(t, "data", "table", "--project", "none"); !strings.Contains(none, "legacy") || strings.Contains(none, "invoices") {
+	if none := ctlOK(t, "table", "--project", "none"); !strings.Contains(none, "legacy") || strings.Contains(none, "invoices") {
 		t.Fatalf("--project none:\n%s", none)
 	}
-	ctlFails(t, "no project", "data", "table", "--project", "Nope")
+	ctlFails(t, "no project", "table", "--project", "Nope")
 
 	// Names stay unique in the workspace, whatever the project.
-	ctlFails(t, "already exists", "data", "table", "create", "invoices", "--project", "Ops")
+	ctlFails(t, "already exists", "table", "create", "invoices", "--project", "Ops")
 
 	// The place is checked: a folder of another project, a project of
 	// another workspace, a folder without a project.
@@ -98,16 +98,16 @@ func TestTablesInProjects(t *testing.T) {
 	if _, err := f.api.UserData.Insert(ctx, f.ws, "invoices", []map[string]any{{"total": 10}}); err != nil {
 		t.Fatal(err)
 	}
-	ctlOK(t, "data", "table", "move", "invoices", "--project", "Ops", "--folder", "Logs")
+	ctlOK(t, "table", "move", "invoices", "--project", "Ops", "--folder", "Logs")
 	tb, _ := f.api.UserData.GetTable(ctx, f.ws, "invoices")
 	if tb.ProjectID != pid("Ops") || tb.FolderID != folderID("Ops", "Logs") || tb.Rows != 1 {
 		t.Fatalf("moved: %+v", tb)
 	}
-	ctlOK(t, "data", "table", "move", "invoices", "--root")
+	ctlOK(t, "table", "move", "invoices", "--root")
 	if tb, _ = f.api.UserData.GetTable(ctx, f.ws, "invoices"); tb.ProjectID != pid("Ops") || tb.FolderID != "" {
 		t.Fatalf("to root: %+v", tb)
 	}
-	ctlOK(t, "data", "table", "move", "legacy", "--project", "Finance", "--folder", "Daily")
+	ctlOK(t, "table", "move", "legacy", "--project", "Finance", "--folder", "Daily")
 	if _, err := f.api.UserData.Insert(ctx, f.ws, "legacy", []map[string]any{}); err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +125,8 @@ func TestTablesInProjects(t *testing.T) {
 	// A project or folder with tables is not deleted; the tables are not lost.
 	ctlFails(t, "tables first", "workspace", "project", "rm", "Ops", "--yes")
 	ctlFails(t, "not empty", "workspace", "folder", "rm", "Daily", "--project", "Finance")
-	ctlOK(t, "data", "table", "move", "invoices", "--no-project")
-	ctlOK(t, "data", "table", "move", "incidents", "--no-project")
+	ctlOK(t, "table", "move", "invoices", "--no-project")
+	ctlOK(t, "table", "move", "incidents", "--no-project")
 	ctlOK(t, "workspace", "folder", "rm", "Logs", "--project", "Ops")
 	ctlOK(t, "workspace", "project", "rm", "Ops", "--yes")
 	if l, _ := f.api.UserData.ListTables(ctx, f.ws); len(l) != 3 {
@@ -150,8 +150,8 @@ func TestTableFileWithProject(t *testing.T) {
 	has(t, ctlOK(t, "apply", "-f", p), "unchanged")
 
 	// Moved elsewhere, the file brings it back; without project: it stays.
-	ctlOK(t, "data", "table", "move", "quotes", "--no-project")
-	has(t, ctlOK(t, "apply", "-f", p, "--dry-run"), "would change", "moved to project Finance")
+	ctlOK(t, "table", "move", "quotes", "--no-project")
+	has(t, ctlOK(t, "apply", "-f", p, "--dry-run"), "table/quotes would be updated", "project: \"Finance/Reports\"")
 	has(t, ctlOK(t, "apply", "-f", p), "moved to project Finance")
 	tb, _ := f.api.UserData.GetTable(context.Background(), f.ws, "quotes")
 	if tb.ProjectID == "" || tb.FolderID == "" {
@@ -176,8 +176,8 @@ func TestMCPListTablesByProject(t *testing.T) {
 	f := ctlServer(t)
 	ctlOK(t, "workspace", "project", "create", "Finance")
 	ctlOK(t, "workspace", "folder", "create", "Reports", "--project", "Finance")
-	ctlOK(t, "data", "table", "create", "invoices", "--project", "Finance", "--folder", "Reports")
-	ctlOK(t, "data", "table", "create", "loose")
+	ctlOK(t, "table", "create", "invoices", "--project", "Finance", "--folder", "Reports")
+	ctlOK(t, "table", "create", "loose")
 	token, hash, err := auth.NewToken("lf_")
 	if err != nil {
 		t.Fatal(err)

@@ -266,7 +266,11 @@ func tidyBlocks(bs []domain.AppBlock) {
 // realBreaks turns \n written as two characters into line breaks, when the
 // text has no real one (a text about code that shows \n has).
 func realBreaks(v string) string {
-	if strings.Contains(v, "\n") || !strings.Contains(v, `\n`) {
+	if strings.Contains(v, "\n") {
+		// Between two rows of a table it can only be a break.
+		return strings.ReplaceAll(v, `|\n|`, "|\n|")
+	}
+	if !strings.Contains(v, `\n`) {
 		return v
 	}
 	return strings.ReplaceAll(strings.ReplaceAll(v, `\r`, ""), `\n`, "\n")

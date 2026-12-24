@@ -28,8 +28,8 @@ func TestEditableTableBlock(t *testing.T) {
 		return p
 	}
 	ctlOK(t, "apply", "-f", write("t.yaml", "table: products\ncolumns:\n  - { name: name, type: text }\n  - { name: price, type: number }\n  - { name: cost, type: number }\n"))
-	ctlOK(t, "data", "table", "rows", "insert", "products", "--set", "name=Chair", "--set", "price=120", "--set", "cost=70")
-	ctlOK(t, "data", "table", "rows", "insert", "products", "--set", "name=Hidden", "--set", "price=-5")
+	ctlOK(t, "table", "rows", "insert", "products", "--set", "name=Chair", "--set", "price=120", "--set", "cost=70")
+	ctlOK(t, "table", "rows", "insert", "products", "--set", "name=Hidden", "--set", "price=-5")
 	ctlOK(t, "apply", "-f", write("a.yaml", `app: Stock
 slug: stock
 access: public
@@ -114,7 +114,7 @@ pages:
 	if code, body := call(member, "POST", "/rows", `{"values":{"name":"No price"}}`); code != http.StatusCreated || !strings.Contains(body, `"shown":false`) {
 		t.Errorf("a row outside the conditions: %d %s", code, body)
 	}
-	out := ctlOK(t, "data", "table", "rows", "ls", "products")
+	out := ctlOK(t, "table", "rows", "ls", "products")
 	has(t, out, "Chair", "150", "70", "Hidden", "-5", "Table", "300")
 }
 
@@ -173,7 +173,7 @@ func TestReadOnlyKeyCannotWriteThroughApps(t *testing.T) {
 		return p
 	}
 	ctlOK(t, "apply", "-f", write("t.yaml", "table: notes\ncolumns:\n  - { name: name, type: text }\n"))
-	ctlOK(t, "data", "table", "rows", "insert", "notes", "--set", "name=Keep")
+	ctlOK(t, "table", "rows", "insert", "notes", "--set", "name=Keep")
 	ctlOK(t, "apply", "-f", write("a.yaml", `app: Notes
 slug: notes
 access: public
@@ -222,5 +222,5 @@ pages:
 			t.Errorf("%s %s with a read-only key: %d, want 403", c[0], c[1], code)
 		}
 	}
-	has(t, ctlOK(t, "data", "table", "rows", "ls", "notes"), "Keep")
+	has(t, ctlOK(t, "table", "rows", "ls", "notes"), "Keep")
 }

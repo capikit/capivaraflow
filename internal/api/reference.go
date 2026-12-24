@@ -113,7 +113,7 @@ var reference = []endpoint{
 	{"Projects", "DELETE", "/workspaces/{ws}/projects/{pid}/folders/{fid}", "edit", "delete an empty folder (no subfolders, workflows or tables)"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows", "view", "workflows (filter by project or folder)"},
 	{"Workflows", "POST", "/workspaces/{ws}/workflows", "edit", "create a workflow {name, description, projectId, folderId, graph}"},
-	{"Workflows", "POST", "/workspaces/{ws}/workflows/apply", "edit", "create or update a workflow from its YAML (?dry_run=1, ?publish=1, ?strict=1: warnings are errors)"},
+	{"Workflows", "POST", "/workspaces/{ws}/workflows/apply", "edit", "create or update a workflow from its YAML (?dry_run=1: only check it and say what would change, field by field; ?publish=1, ?strict=1: warnings are errors)"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}", "view", "a workflow with its draft graph"},
 	{"Workflows", "GET", "/workspaces/{ws}/workflows/{id}/resources", "view", "what the workflow is tied to {tables, apps, infra}: tables and infrastructure its steps name, apps whose blocks call it, and what the assistant created in its conversation; each {kind, name, id (apps), exists, state (infrastructure), rows (tables), via [steps|app|assistant], steps}"},
 	{"Workflows", "PATCH", "/workspaces/{ws}/workflows/{id}", "edit", "rename, move or change settings"},

@@ -278,7 +278,7 @@ func TestTargetLineAndVersionWarning(t *testing.T) {
 	if strings.Count(errOut, "→") != 1 || !strings.Contains(errOut, want) {
 		t.Fatalf("target line: %q", errOut)
 	}
-	if strings.Count(errOut, "Warning: your capi is v1.1.0 and the server is v1.2.0. Run: capi self-update") != 1 {
+	if strings.Count(errOut, "Warning: your capi is v1.1.0 and the server is v1.2.0. Run: capi local update") != 1 {
 		t.Fatalf("version warning: %q", errOut)
 	}
 	// -o json or yaml: nothing but the data.

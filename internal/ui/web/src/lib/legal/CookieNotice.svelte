@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { show } from '#lib/motion.js';
+	import { mounted } from '#lib/apps/mount.js';
 	import { LEGAL_VERSION } from './texts.js';
 
 	// Shown once per browser, and again when the notice changes. It informs:
@@ -12,8 +13,9 @@
 	let open = $state(false);
 	onMount(() => (open = localStorage.getItem(KEY) !== LEGAL_VERSION));
 	const ok = () => (localStorage.setItem(KEY, LEGAL_VERSION), (open = false));
-	// Public pages built by users (apps, forms) are theirs, not the panel's.
-	const panel = $derived(!/^\/(apps|form|approval)(\/|$)/.test(page.url.pathname));
+	// Public pages built by users (apps, forms) are theirs, not the panel's,
+	// also when an app has an address of its own.
+	const panel = $derived(!mounted && !/^\/(apps|form|approval)(\/|$)/.test(page.url.pathname));
 </script>
 
 {#if open && panel}

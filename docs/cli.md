@@ -5,18 +5,17 @@ controls servers. **Every command says what it acts on**:
 
 - most commands act on **the server of the current context** (a saved login, below), through
   its REST API, from any machine;
-- `capi self-update` and `capi local ...` act on **this machine**, and never through a
-  context.
+- `capi local ...` acts on **this machine**, and never through a context.
 
 `capi --help` shows the commands under these headings:
 
 | Heading | Commands | Acts on |
 |---|---|---|
-| Servers | `login`, `logout`, `use`, `status`, `self-update` (this machine's capi) | contexts; a server's REST API; this machine's capi file |
-| Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `data` (`table`), `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
+| Servers | `login`, `logout`, `use`, `status` | contexts; a server's REST API |
+| Work (the sections of the panel) | `workflow` (with `execution` and `assistant`), `table`, `app` (with `links` and `media`), `infra` (one group per kind, plus `status`, `events`, `top`, `orphans`, `containers`), `room` | the current context's server, with its API key |
 | Settings, workspace and administration | `settings` (`connection`, `provider`, `module`), `workspace` (`member`, `key`, `project`, `folder`, `quota`, `audit`), `admin` (`update`, `user`, `invite`, `backup`, `https`, `manifest`) | the current context's server |
 | Files and reference | `apply`, `diff`, `export`, `explain`, `api` | the current context's server |
-| This machine | `local`: the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
+| This machine | `local`: `update`, the service (`install`, `uninstall`, `start`, `stop`, `restart`, `enable`, `disable`, `status`, `logs`), `run` (in the foreground), `config`, `migrate`, `user`, `keygen`, `rotate-master-key`, `recover`, `restore` | this machine: its config file and database |
 
 `capi version` prints this capi's version and the server's.
 
@@ -74,7 +73,7 @@ Reading prints nothing extra, and with `-o json` or `-o yaml` nothing but the da
 **Version warning.** A server tells signed-in callers its version (the
 `X-Capivaraflow-Version` header on authenticated `/api/v1` answers; anonymous callers never
 get it). When this capi is older than the server, a command prints, once:
-`Warning: your capi is vX and the server is vY. Run: capi self-update` (never with
+`Warning: your capi is vX and the server is vY. Run: capi local update` (never with
 `-o json`/`yaml`). `capi version` prints this capi's version on the first line and, when there
 is a context, its server's version on the second.
 
@@ -127,7 +126,7 @@ root or as the service's user: `sudo capi ...`). The key is listed in Settings >
 as "This server's ctl.yaml"; a revoked one is replaced at the next start, unless
 `ctl_file: false`.
 
-## Updates: `capi admin update` (a server) and `capi self-update` (this machine)
+## Updates: `capi admin update` (a server) and `capi local update` (this machine)
 
 The client and the server are the same release, so they stay compatible; the CLI only
 warns when it is older than the server.
@@ -157,7 +156,7 @@ Backing up and asking for v0.1.29...
 backup: capivaraflow-2026-12-17T10-00-00-update.tar.gz
 Installing and restarting; waiting for v0.1.29 to answer...
 The server runs v0.1.29.
-This machine's capi is v0.1.28, older than the server now: capi self-update
+This machine's capi is v0.1.28, older than the server now: capi local update
 ```
 
 `--yes` skips the question; without a terminal and without `--yes` it refuses. The server
@@ -167,7 +166,7 @@ lets running work finish); if it does not come up, the
 server puts the previous binary back and the command says so. Only newer published releases
 are accepted. It needs an instance administrator's API key that is not read-only, and a
 server installed as a service. Afterwards, when this machine's capi is older and this
-machine is not a server, it suggests `capi self-update`.
+machine is not a server, it suggests `capi local update`.
 
 Before it restarts, the server lets running executions and assistant answers finish (up
 to `exec.drain_timeout`, 10 minutes; one waiting for a person's answer is not waited
@@ -177,15 +176,20 @@ update --now`** restarts at once and cuts them; on a server that is already rest
 (an update asked for in the panel) it only stops that wait (`POST /restart/now`). On the
 server's machine the same is `sudo capi local restart --now`.
 
-**`capi self-update`, `capi self-update VERSION`, `capi self-update list`** act on **only this
-machine's capi file**, and talk to no server: they download the release from GitHub
-releases, check its SHA-256 and that it runs, and replace the running executable (symlinks
-resolved), keeping the old one as `.previous`. When the file is not writable by you, it
-says so (`sudo capi self-update`, or reinstall with `deploy/install.sh`); it never asks for
-more rights by itself.
+**`capi local update`, `capi local update VERSION`, `capi local update list`** act on **this
+machine**, whatever the current context is (a `--context` is refused):
 
-On **a machine that runs a server** self-update refuses with "This machine is a server: use
-capi admin update (backs up and restarts safely)." The machine counts as a server when the running
+- on a computer that only has the command, it downloads the release from GitHub releases,
+  checks its SHA-256 and that it runs, and replaces the running executable (symlinks
+  resolved), keeping the old one as `.previous`. When the file is not writable by you, it
+  says so (`sudo capi local update`, or reinstall with `deploy/install.sh`); it never asks for
+  more rights by itself;
+- on a machine that runs a server, it updates that server through its API, as `capi admin
+  update` does: the question (`--yes`), the backup, the restart (`--now`, `--timeout`) and
+  the way back. It reads the server's key, so there it is `sudo capi local update`. With the
+  server down it points to `capi local recover`.
+
+The machine counts as a server when the running
 binary is the service's (`/opt/capivaraflow/bin/capi`), a `capivaraflow.service`
 unit is installed (`/etc/systemd/system`, `/lib/systemd/system`, `/usr/lib/systemd/system`),
 or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
@@ -197,6 +201,7 @@ or a server's database (`capivaraflow.db`) is in `/opt/capivaraflow/data`, in
 
 | Command | Does |
 |---|---|
+| `capi local update [VERSION]`, `capi local update list [--all]` | this machine's capi, or its server when it runs one (above) |
 | `sudo capi local install` | turns this machine into a server: a systemd service under `/opt/capivaraflow` (what `deploy/install.sh --server` runs); run it again after replacing the binary. `--address` and `--port` (first install), `--public-ports`, `--docker`, `--no-start` |
 | `sudo capi local uninstall` | removes the service and the binary and keeps the data; `--purge` deletes everything (`--yes`) |
 | `sudo capi local start\|stop\|restart`, `capi local enable\|disable` | the service; `restart --now` does not wait for running work, also when a restart is already waiting |
@@ -225,7 +230,6 @@ leave out the leading `capi`.
 | `status` | every context: current, name, address, account, server version, update available; unreachable ones too; then this capi's version; `-o json\|yaml` | `GET /auth/me`, `GET /update` (administrators) |
 | `admin update [VERSION]` | update the current context's server to the latest or a newer release, after a question naming the target (`--yes`, `--timeout`, `--now`); `--auto` (with `--days`) sets or shows the schedule of automatic updates | `GET /update`, `GET /update/releases`, `POST /update` |
 | `admin update list` | the releases that server can install, newest first (installed and newer marked): the newer ones, the installed one and the 3 before it; `--all` lists every one; `-o json\|yaml` always lists every one | `GET /update/releases` |
-| `self-update [VERSION]`, `self-update list [--all]` | replace only this machine's capi with a release from GitHub (SHA-256 checked, `.previous` kept); refused on a server machine | none (GitHub releases) |
 | `version` | this capi's version, and the current context's server's | `GET /auth/me` |
 | `--context NAME` | global flag: one command against another context, without switching | |
 
@@ -268,16 +272,16 @@ leave out the leading `capi`.
 
 | Command | Does | REST |
 |---|---|---|
-| `data table`, `data table show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
-| `data table create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
-| `data table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
-| `data table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
-| `data table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
-| `data table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
-| `data table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
-| `data table rows update TABLE ID`, `data table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
-| `data table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
-| `data table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
+| `table`, `table show NAME` | list with each table's project and folder (`--project NAME`, `--project none` for those in no project); columns of one | `GET /tables[?project=]`, `GET /tables/{t}` |
+| `table create NAME` | `--column NAME[:TYPE]` (repeat), `--project`, `--folder` (name or path); no project by default | `POST /tables` |
+| `table move NAME` | `--project`, `--folder`, `--root`, `--no-project`; the name, columns and rows stay, so steps and apps keep finding it | `PATCH /tables/{t}` (`projectId`, `folderId`) |
+| `table alter NAME` | `--add NAME[:TYPE]`, `--rename OLD=NEW`, `--drop COL` | `PATCH /tables/{t}` |
+| `table delete NAME` | drop the table and its rows | `DELETE /tables/{t}` |
+| `table rows ls TABLE` | `--where JSON`, `--sort col,-col`, `--limit`, `--offset` | `GET /tables/{t}/rows` |
+| `table rows insert TABLE` | `--set COL=VALUE` (JSON values), or an object or list with `--data`/`-f FILE` (`-` stdin) | `POST /tables/{t}/rows` |
+| `table rows update TABLE ID`, `table rows delete TABLE ID...` | change columns of a row; delete rows | `PATCH`/`DELETE /tables/{t}/rows/{id}` |
+| `table import TABLE FILE.csv` | add CSV rows (header names the columns; missing ones added as text); `--create`; `-` stdin | `POST /tables/{t}/import` |
+| `table export TABLE` | every row as CSV; `-o FILE` | `GET /tables/{t}/export.csv` |
 | `app`, `app show SLUG`, `app access SLUG internal\|restricted\|public`, `app delete SLUG` | low-code apps: list with each app's project (`--project NAME`, `--project none`); the `app:` file; who can open it; delete | `GET /apps[?project=]`, `GET`/`PUT`/`DELETE /apps/{id}` |
 | `app move SLUG` | `--project NAME` or `--no-project`; the slug, address and links stay | `POST /apps/{id}/move` (`projectId`) |
 | `app links APP`, `app links create APP --for NAME`, `app links delete APP ID` | personal links to a restricted app: list; make one (printed once); take one back | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` |
@@ -323,10 +327,10 @@ leave out the leading `capi`.
 | Command | Does |
 |---|---|
 | `apply -f FILE` | create or update workflows, apps (`app:`), tables (`table:`) and infrastructure (documents with `kind:`) from YAML; `--dry-run`, `--publish`, `--strict` (warnings are errors); several `-f`, or `-f -` |
-| `diff -f FILE` | what `apply` would change in the infrastructure, field by field, changing nothing |
+| `diff -f FILE` | what `apply` would change, field by field, changing nothing: workflows (their draft), apps, tables and infrastructure; it also checks the files (`--strict`: warnings are errors), `-o json` |
 | `export WORKFLOW`, `export --app SLUG`, `export --kind table\|KIND [NAME]`, `export --kind infra` | the workflow, app, table or infrastructure resources as a YAML file (`-o file`); secrets without values |
 | `explain workflow\|app\|table\|infrastructure\|KIND\|types\|TYPE` | the file format, one infrastructure kind's fields (`explain firewall`), the step types, one type's settings with an example |
-| `api [FILTER]` | the REST API reference: every route, who may call it and what it does (`--json`) |
+| `api [SECTION \| WORD \| PATH]` | the REST API: alone, its sections; a section's routes, or those about a word, a line each; up to 5 in full, with who may call them (`-o json`, `-o markdown` for the whole reference) |
 
 Secrets: the client never prints a secret value back (connections, provider keys). Give
 them in a file, on standard input or at the prompt; `--set` with a secret field works
@@ -367,7 +371,7 @@ same verbs over `/infra/{kind}`.
 | API keys | `GET`/`POST /api-keys`, `DELETE /api-keys/{id}` | `capi workspace key`; create/revoke: panel only |
 | users | `GET`/`POST /users`, `GET`/`PATCH /users/{id}`, `POST /users/{id}/password`, `/signout` | `capi admin user` (list, show, edit, disable, enable, signout); create, new password and the administrator role: panel, or `capi local user` on the server |
 | restart now (a restart waiting for running work) | `POST /restart/now`, `GET /health` | `capi admin update --now`, `sudo capi local restart --now` on the server |
-| updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi self-update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
+| updates | `GET`/`POST /update`, `GET /update/releases` | `capi admin update [VERSION]`, `capi admin update list`, `capi admin update --auto HH:MM [--days mon-fri]|"CRON"|off|show` (the current context's server; `GET`/`PUT /update/auto`), `capi local update` (this machine's capi), `capi local recover` (recovery on the server's machine) |
 | modules | `GET`/`POST /modules`, `DELETE /modules/{m}` | `capi settings module`; install/remove: panel only |
 | workspaces | `GET`/`POST /workspaces` | `capi workspace [create]` |
 | members | `GET`/`POST /members`, `PATCH`/`DELETE /members/{u}` | `capi workspace member [add\|set-role\|delete]` |
@@ -390,16 +394,16 @@ same verbs over `/infra/{kind}`.
 | editor: approve, answer the assistant | `POST /interactions/{id}` | `capi workflow assistant interactions [approve\|reject\|answer]` |
 | rooms: list, create, open, post | `GET`/`POST /rooms`, `GET /rooms/{id}`, `GET`/`POST /rooms/{id}/messages` | `capi room [show\|create\|say\|log]` |
 | rooms: agents, settings, delete, comment, stop, retry, decisions, tasks | `PATCH`/`DELETE /rooms/{id}`, `POST`/`PATCH`/`DELETE /rooms/{id}/participants[/{p}]`, `POST /rooms/{id}/comment\|stop`, `POST /messages/{m}/retry\|decision`, `GET`/`POST /rooms/{id}/tasks`, `POST /tasks/{t}/approve` | REST (`capi api`); panel |
-| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `capi data table [show\|create\|move\|alter\|delete]`, `capi apply` (`table:`), `capi export --kind table` |
-| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `capi data table rows [ls\|insert\|update\|delete]` |
-| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi data table import\|export` |
+| data tables | `GET`/`POST /tables`, `GET`/`PATCH`/`DELETE /tables/{t}` | `capi table [show\|create\|move\|alter\|delete]`, `capi apply` (`table:`), `capi export --kind table` |
+| table rows | `GET`/`POST /tables/{t}/rows`, `PATCH`/`DELETE /rows/{id}` | `capi table rows [ls\|insert\|update\|delete]` |
+| CSV import, export | `POST /tables/{t}/import`, `GET /export.csv` | `capi table import\|export` |
 | apps: list, open the editor, save | `GET`/`POST /apps`, `GET`/`PUT /apps/{id}` | `capi app [show]`, `capi apply` (`app:`) |
 | apps: delete | `DELETE /apps/{id}` | `capi app delete` |
 | apps and infrastructure: "Move to…" (another project) | `POST /apps/{id}/move`, `PATCH /infra/{kind}/{name}` (`project`) | `capi app move`, `capi infra <kind> edit NAME --project NAME`, `project:` in a file |
 | the project selector (what the panel shows) | `?projectId=ID` on `GET /workflows`; `?project=ID\|NAME\|none` on `GET /tables`, `/apps`, `/infra/{kind}` | `--project` on the matching list command |
 | apps: personal links (restricted access) | `GET`/`POST /apps/{id}/links`, `DELETE /apps/{id}/links/{link}` | `capi app links [create\|delete]` |
 | apps: pictures (media library) | `GET`/`POST /media`, `DELETE /media/{id}` | `capi app media [upload\|delete]` |
-| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi data table rows insert\|update\|delete` (the table itself) |
+| apps: change rows in an editable table | `POST /apps/{id}/blocks/{b}/rows`, `PATCH`/`DELETE …/rows/{row}` | `capi table rows insert\|update\|delete` (the table itself) |
 | activity log, CSV | `GET /audit[?format=csv]` | `capi workspace audit [-o csv]` |
 | live editor events | `GET /workflows/{id}/events` (SSE) | `capi workflow execution logs -f`, `capi workflow assistant ask` (polling) |
 
@@ -638,7 +642,7 @@ successor when possible, otherwise the canvas order (left to right, then top to 
 
 API: `GET /api/v1/workspaces/{ws}/workflows/{id}/export` returns the YAML;
 `POST /api/v1/workspaces/{ws}/workflows/apply` takes it as the body
-(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, published,
-problems}`, with status 422 when the file has errors. The workflow is matched by name
+(`?dry_run=1`, `?publish=1`, `?strict=1`) and answers `{workflow, created, changed, changes, published,
+problems}` (`changes`: what differs, field by field, with `dry_run`), with status 422 when the file has errors. The workflow is matched by name
 inside its project (`project:`, default the first project). Applying is recorded in
 the audit log as `workflow.apply`.

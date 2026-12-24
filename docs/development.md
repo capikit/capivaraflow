@@ -243,7 +243,7 @@ export CAPIVARAFLOW_CTL_CONFIG=/tmp/shots-ctl.yaml
 ./dist/capi login http://127.0.0.1:7814 --name shots   # choose Harbor Coffee when authorizing
 cd internal/ui/web/screenshots/seed
 capi="../../../../../dist/capi"
-$capi apply -f orders.yaml && $capi data table import orders orders.csv
+$capi apply -f orders.yaml && $capi table import orders orders.csv
 $capi settings connection create smtp --name "Team mailbox" --from-file mailbox.yaml --set password=example
 $capi apply -f sales.yaml -f order.yaml -f stack.yaml --publish
 $capi apply -f fw.yaml        # after the stack's routes exist
@@ -470,8 +470,8 @@ From any machine, `capi admin update` asks the server of the current context to 
 above (after a question naming the target; `capi admin update list` shows the releases it can
 install). On the server's machine, for recovery with the server down: `capi local recover`
 prints the installed and latest release; `sudo capi local recover --install latest`
-installs it over this machine's binary. `capi self-update` replaces only the capi of a
-machine that is not a server.
+installs it over this machine's binary. `capi local update` updates
+this machine: its server the same way, or, when it runs none, the capi file.
 It prints each step as it runs (latest release, checksums, download, SHA-256, a trial
 run of the new binary, the replacement, and with `--restart` the restart and the health
 check): on a terminal the download is a bar redrawn in place with its speed, elsewhere
