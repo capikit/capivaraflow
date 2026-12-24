@@ -295,6 +295,12 @@ silent) and has sent nothing yet. Context windows are read for the first.
 | OpenAI, NVIDIA and the other hosted services (`llm.Hosted`) | `reasoning_effort` (`off` is `none`, `max` is `high`) |
 | llama.cpp and Ollama | the same, plus `chat_template_kwargs.enable_thinking=false` when off (Qwen3 and similar), which makes small local models much faster |
 
+Google signs the tool calls of its models (`extra_content.google.thought_signature`) and
+refuses the next request when the signature does not come back with the call. It is kept
+in the call's part (`Part.Signature`, with the provider kind in `Origin`) and returned only
+to that kind; a call another provider made goes to Gemini with the value Google documents
+for unsigned calls.
+
 OpenAI-compatible providers get no reasoning field unless the user picks a level. So
 models that cannot reason never receive a field they would reject.
 

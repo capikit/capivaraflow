@@ -155,9 +155,31 @@ type oaToolCall struct {
 		Name      string `json:"name,omitempty"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+	Extra *oaExtra `json:"extra_content,omitempty"`
 }
 
-func toOpenAIMessages(system string, msgs []Message) []oaMessage {
+// oaExtra carries what Google adds to a tool call: a signature of the
+// model's reasoning, which it demands back with the call in the next
+// request (HTTP 400 without it).
+type oaExtra struct {
+	Google struct {
+		ThoughtSignature string `json:"thought_signature,omitempty"`
+	} `json:"google"`
+}
+
+func signed(signature string) *oaExtra {
+	x := &oaExtra{}
+	x.Google.ThoughtSignature = signature
+	return x
+}
+
+// unsignedCall is what Google documents for a tool call its models did not
+// make (a conversation that began with another provider).
+const unsignedCall = "skip_thought_signature_validator"
+
+// toOpenAIMessages writes a conversation for the provider kind it goes to:
+// a tool call's signature returns only to the kind that made it.
+func toOpenAIMessages(kind, system string, msgs []Message) []oaMessage {
 	out := []oaMessage{}
 	if system != "" {
 		out = append(out, oaMessage{Role: "system", Content: system})
@@ -166,6 +188,7 @@ func toOpenAIMessages(system string, msgs []Message) []oaMessage {
 		if m.Role == "assistant" {
 			am := oaMessage{Role: "assistant"}
 			text := ""
+			hasSignature := false
 			for _, p := range m.Parts {
 				switch p.Type {
 				case "text":
@@ -177,8 +200,15 @@ func toOpenAIMessages(system string, msgs []Message) []oaMessage {
 					if tc.Function.Arguments == "" {
 						tc.Function.Arguments = "{}"
 					}
+					if p.Signature != "" && p.Origin == kind {
+						tc.Extra, hasSignature = signed(p.Signature), true
+					}
 					am.ToolCalls = append(am.ToolCalls, tc)
 				}
+			}
+			// Calls made at once share the signature of the first.
+			if kind == "gemini" && len(am.ToolCalls) > 0 && !hasSignature {
+				am.ToolCalls[0].Extra = signed(unsignedCall)
 			}
 			if text != "" {
 				am.Content = text
@@ -222,7 +252,7 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 	}
 	body := map[string]any{
 		"model":          model,
-		"messages":       toOpenAIMessages(req.System, req.Messages),
+		"messages":       toOpenAIMessages(o.kind, req.System, req.Messages),
 		"stream":         true,
 		"stream_options": map[string]any{"include_usage": true},
 	}
@@ -349,6 +379,9 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 					cur.Function.Name += tc.Function.Name
 				}
 				cur.Function.Arguments += tc.Function.Arguments
+				if tc.Extra != nil && tc.Extra.Google.ThoughtSignature != "" {
+					cur.Extra = tc.Extra
+				}
 			}
 			if ch.FinishReason != nil {
 				finish = *ch.FinishReason
@@ -380,7 +413,11 @@ func (o *OpenAICompat) Stream(ctx context.Context, req Request, onEvent func(Eve
 		if strings.TrimSpace(args) == "" {
 			args = "{}"
 		}
-		out.Message.Parts = append(out.Message.Parts, Part{Type: "tool_call", ID: id, Name: c.Function.Name, Input: json.RawMessage(args)})
+		part := Part{Type: "tool_call", ID: id, Name: c.Function.Name, Input: json.RawMessage(args)}
+		if c.Extra != nil {
+			part.Signature, part.Origin = c.Extra.Google.ThoughtSignature, o.kind
+		}
+		out.Message.Parts = append(out.Message.Parts, part)
 	}
 	switch {
 	case len(calls) > 0:

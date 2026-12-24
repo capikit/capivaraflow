@@ -61,6 +61,13 @@ func TestPickModel(t *testing.T) {
 	if got := PickModel([]string{"text-embedding-3-large", "whisper-1", "o9-mini", "gpt-5-mini"}); got != "gpt-5-mini" {
 		t.Errorf("picked %q", got)
 	}
+	google := []string{"models/gemini-2.5-computer-use-preview", "models/gemini-3.5-flash", "models/gemini-flash-latest", "models/gemini-live-1", "models/gemma-4-26b", "models/lyria-4"}
+	if got := PickModel(google); got != "models/gemini-flash-latest" {
+		t.Fatalf("Google's catalogue: %q", got)
+	}
+	if got := ChatModels(google); len(got) != 3 {
+		t.Fatalf("models that hold no conversation are left out: %v", got)
+	}
 	if got := PickModel([]string{"acme/embed-1", "acme/talker-1"}); got != "acme/talker-1" {
 		t.Errorf("picked %q", got)
 	}
