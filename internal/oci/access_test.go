@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/google/go-containerregistry/pkg/v1/types"
 )
 
 // fakeRegistry serves one image; with user set, only to that login.
@@ -37,7 +39,7 @@ func newFakeRegistry(t *testing.T, user, content string) *fakeRegistry {
 	zw.Close()
 	cfg, _ := json.Marshal(map[string]any{"architecture": runtimeArch(), "os": "linux",
 		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{digestOf(plain)}}})
-	man, _ := json.Marshal(Manifest{SchemaVersion: 2, MediaType: mtOCIManifest,
+	man, _ := json.Marshal(Manifest{SchemaVersion: 2, MediaType: string(types.OCIManifestSchema1),
 		Config: Descriptor{MediaType: "application/vnd.oci.image.config.v1+json", Digest: digestOf(cfg), Size: int64(len(cfg))},
 		Layers: []Descriptor{{MediaType: "application/vnd.oci.image.layer.v1.tar+gzip", Digest: digestOf(gz.Bytes()), Size: int64(gz.Len())}}})
 	f := &fakeRegistry{user: user}
@@ -50,9 +52,10 @@ func newFakeRegistry(t *testing.T, user, content string) *fakeRegistry {
 			}
 		}
 		switch {
+		case r.URL.Path == "/v2/":
 		case strings.Contains(r.URL.Path, "/manifests/"):
 			f.manifests.Add(1)
-			w.Header().Set("Content-Type", mtOCIManifest)
+			w.Header().Set("Content-Type", string(types.OCIManifestSchema1))
 			w.Write(man)
 		case strings.HasSuffix(r.URL.Path, digestOf(cfg)):
 			w.Write(cfg)

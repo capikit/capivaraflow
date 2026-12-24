@@ -280,7 +280,7 @@ One assistant builds all three on the same canvas.
 7. **Own container runtime:** capivaraflow orchestrates its own containers the way k3s
    does, without depending on Docker being installed: the binary keeps working with no
    external software, as SQLite keeps it free of system libraries. Implemented as the
-   built-in engine (Linux namespaces, overlayfs, cgroups v2, own OCI registry client);
+   built-in engine (Linux namespaces, overlayfs, cgroups v2, runc for isolation, go-containerregistry for pulls);
    Docker is an optional engine.
 8. **Audit:** detailed logs and an audit trail per project, beyond executions: who
    changed, ran or published what, and every infrastructure change.
