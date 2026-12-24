@@ -15,22 +15,43 @@ sees the whole path and where it stops.
 | `job` | a program that runs to the end: when asked, on a schedule, from a workflow |
 | `volume` | files that outlive the containers |
 | `secret` | passwords and keys |
+| `domain` | an address on the internet: where it leads and who may come in |
 
-Everything else is *advanced*: `route`, `network`, `firewall`, `addresses`, `domain`,
-`config`, `image`, `build`, and a `service` of one's own. The kinds `pod` and `deployment`
-go: both are a container.
+Everything else is *advanced*: `network`, `firewall`, `addresses`, `config`, `image`,
+`build`, and a `service` of one's own. The kinds `pod` and `deployment` go: both are a
+container. The kind `route` goes: what it said is said by the domain.
+
+**Each thing knows only its own part.** A request goes this way:
+
+```
+domain  ->  firewall: may they come in?  ->  service  ->  app or container
+```
+
+A container runs a program and knows nothing of the internet: a database has no field for
+a domain to be left empty. A domain says where it leads. The service is what it leads to:
+the server makes one for every container, and it hands the request to a copy that works.
 
 A container carries what it usually needs:
 
 - `copies` (1): how many run at once.
 - `port`: where the program listens. Others reach it at `NAME:PORT`; empty: what the image
   declares, when it declares one.
-- `domain`: its address on the internet, with HTTPS. Empty: private.
 - `volumes`: files to keep, `NAME:/path`, or `{path, sizeMb}` for one of its own.
 - `template`: a ready structure that fills in the fields (below).
 
-The route and the service this makes belong to the container: shown inside it, changed
-and deleted with it.
+The service this makes belongs to the container: shown inside it, changed and deleted
+with it. With no domain leading to it, a container is private.
+
+A domain has:
+
+- `to`: a container or an app by name, or a path for each (`{/: site, /api: api}`). When
+  a container and an app have the same name: `container/site`, `app/site`.
+- `allow`, `deny`: lists of addresses; empty: everyone. Longer rules, or one rule for many
+  domains, are a `firewall`.
+- `tls`: `auto` by default.
+
+Deleting a container a domain leads to is allowed after a warning that names the domain;
+the domain stays and says that what it leads to is gone.
 
 ## Five cases, today and then
 
@@ -41,7 +62,10 @@ kind: container
 name: site
 image: example.com/shop:1.0
 port: 80
-domain: shop.example.com
+---
+kind: domain
+name: shop.example.com
+to: site
 ```
 
 **2. A PostgreSQL.** Today a volume, a secret and a deployment.
@@ -64,8 +88,11 @@ template: mariadb
 kind: container
 name: blog
 template: wordpress
-domain: blog.example.com
 with: {database: db}
+---
+kind: domain
+name: blog.example.com
+to: blog
 ```
 
 `with` answers what a template asks for: here, which container is its database. The
@@ -81,25 +108,24 @@ image: example.com/api:1.4
 port: 8080
 copies: 3
 health: /health
-domain: api.example.com
+---
+kind: domain
+name: api.example.com
+to: api
 ```
 
 `health: /health` is short for a readiness check on the container's port; the long form
 stays.
 
-**5. One domain, two containers.** The domain belongs to no container alone, so it is a
-route (advanced), as today. Neither container has a `domain`.
+**5. One domain, two containers.** The same kind, with a path for each.
 
 ```yaml
-kind: route
-name: shop
-host: shop.example.com
-paths:
+kind: domain
+name: shop.example.com
+to:
   /: site
   /api: api
 ```
-
-A `domain` in a container that a route already uses is refused, and names the route.
 
 ## Templates
 
@@ -143,6 +169,7 @@ same with a button for what solves it.
 
 ## Commands
 
+`capi domain create shop.example.com --to site`, and list, show, edit and delete.
 `capi container run|list|show|edit|delete|logs|shell|exec|cp|start|stop|restart|rollback`,
 and the same for `capi job`, `capi volume` and `capi secret`. The advanced kinds stay
 under `capi infra KIND`.
@@ -150,7 +177,7 @@ under `capi infra KIND`.
 ## What is stored
 
 What runs today is converted when the server is updated: a pod or a deployment becomes a
-container of the same name, with its volumes, secrets, versions and routes. A route to a
-whole domain that leads to one container becomes its `domain`; any other stays a route.
-Files that say `kind: deployment` or `kind: pod` are refused with the new way to write
+container of the same name, with its volumes, secrets, versions and routes. The
+routes of a host become one domain with their paths, their firewalls kept.
+Files that say `kind: deployment`, `pod` or `route` are refused with the new way to write
 them.
