@@ -42,6 +42,7 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 		return nil, err
 	}
 	var a domain.App
+	eachPage(in["app"], shapePage)
 	b, _ := json.Marshal(in["app"])
 	if err := json.Unmarshal(b, &a); err != nil {
 		return nil, fmt.Errorf("app: %w (app_guide says how an app is written)", err)
@@ -75,6 +76,9 @@ func (r *run) saveApp(in map[string]any) (any, error) {
 			return nil, errors.New("nothing was saved yet: this is how apps are written. Read it, then call save_app again with the app written this way.\n\n" + AppGuide)
 		}
 		a.ID, a.CreatedBy = "", r.user.ID
+	}
+	if err := wordless(a.Pages); err != nil {
+		return nil, err
 	}
 	tidyApp(&a)
 	return r.storeApp(a, action)

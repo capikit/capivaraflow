@@ -174,9 +174,11 @@ type run struct {
 	opts      Options
 	topic     string
 	inspected map[string]bool
-	guideRead atomic.Bool // the app guide was given in this turn
-	asked     []string    // what the person asked so far, while the workflow is unnamed
-	sub       *subState   // set when this run is a subagent
+	docsMu    sync.Mutex
+	docsRead  map[string]map[string]bool // product_docs pages read in this turn -> their sections
+	guideRead atomic.Bool                // the app guide was given in this turn
+	asked     []string                   // what the person asked so far, while the workflow is unnamed
+	sub       *subState                  // set when this run is a subagent
 	subMu     sync.Mutex
 	subMeta   map[string]json.RawMessage // delegate_task call id -> subagent record
 }
