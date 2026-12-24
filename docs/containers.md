@@ -181,3 +181,29 @@ container of the same name, with its volumes, secrets, versions and routes. The
 routes of a host become one domain with their paths, their firewalls kept.
 Files that say `kind: deployment`, `pod` or `route` are refused with the new way to write
 them.
+
+## What the route did that a domain must not lose
+
+- A path taken off before the request goes on, and traffic shared between versions: the
+  long form of a path, `{to: api, stripPath: true}` and `{to: {api: 90, api-next: 10}}`.
+- capivaraflow's own pages at a domain: `to: panel`.
+- A port of the server passed to a container, for a program that is not a site: a kind of
+  its own, advanced: `kind: port`, `port: 5432`, `to: db`. The firewall covers it too.
+- The log of requests, the usage and the check: actions of the domain.
+- Who owns a domain: as today, the first workspace to use it, and no other can.
+
+## Building it
+
+The engine, the loop that keeps copies running and the router stay as they are: what
+changes is what people write and see. In this order, on one branch, released whole:
+
+1. The kinds `container`, `domain` (with `to` and `allow`) and `port` over what is stored
+   today; `pod`, `deployment` and `route` go from the API.
+2. The conversion of what is stored, tested with a copy of a server of the version before.
+3. The commands, the MCP tools and the assistant.
+4. The step of workflows, and leaving a container running when its step goes.
+5. Templates: the folder, the signed list, `with`, and query steps that use a database by
+   its name.
+6. `show` with the path, the cause and what solves it.
+7. The panel, on desktop and phone.
+8. The documentation, the pictures and the examples.
