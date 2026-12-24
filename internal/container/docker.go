@@ -1,7 +1,7 @@
 package container
 
 import (
-	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/signals"
 	"context"
 	"errors"
 	"fmt"

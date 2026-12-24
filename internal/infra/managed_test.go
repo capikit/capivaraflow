@@ -43,7 +43,7 @@ func managedManager(t *testing.T) *Manager {
 	m, st := objSetup(t)
 	m.Orch = orchestrator.New(st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	m.Config = runconfig.New(st, m.Vault.(runconfig.Vault))
-	m.Config.UseSources(m)
+	m.Config.UseSources(m.Workloads())
 	return m
 }
 

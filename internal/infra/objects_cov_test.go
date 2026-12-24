@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/store"
@@ -21,7 +20,7 @@ func TestObjectsWithoutOrchestrator(t *testing.T) {
 	if _, err := m.Apply(ctx, "ws", []resource.Object{{Kind: "service", Name: "web", Spec: map[string]any{"match": map[string]any{"app": "web"}, "ports": []any{80}}}}, Opts{}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("apply a service: %v", err)
 	}
-	if _, err := m.DialService(ctx, "ws", "web", 80); !errors.Is(err, ErrUnavailable) {
+	if _, err := m.Workloads().DialService(ctx, "ws", "web", 80); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("dial: %v", err)
 	}
 	if _, err := m.Create(ctx, "ws", objOf("config", "cfg", map[string]any{"data": map[string]any{"A": "1"}}), Opts{}); err != nil {
@@ -64,7 +63,7 @@ func TestLabelServiceOffline(t *testing.T) {
 	m := offlineManager(t)
 	ctx := context.Background()
 	ws := "ws"
-	if a := m.ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "x", Kind: domain.KindPod}); a != nil {
+	if a := m.Workloads().ServiceAliases(ctx, domain.Service{WorkspaceID: ws, Name: "x", Kind: domain.KindPod}); a != nil {
 		t.Fatalf("aliases with no services: %v", a)
 	}
 	// A pod with no ports: its name is taken, and it cannot be routed to.
@@ -92,7 +91,7 @@ func TestLabelServiceOffline(t *testing.T) {
 	if err != nil || o.Status.Reason != "NoReadyPods" || !strings.Contains(o.Status.Message, "pod/web-1") {
 		t.Fatalf("status: %+v %v", o.Status, err)
 	}
-	if _, err := m.DialService(ctx, ws, "web", 80); err == nil || !strings.Contains(err.Error(), "no pod that service web reaches is ready") {
+	if _, err := m.Workloads().DialService(ctx, ws, "web", 80); err == nil || !strings.Contains(err.Error(), "no pod that service web reaches is ready") {
 		t.Fatalf("dial: %v", err)
 	}
 	list, err := m.List(ctx, ws, "service", "")
@@ -155,23 +154,6 @@ func TestHelperVolumesAreInUse(t *testing.T) {
 	}
 	if _, err := m.Delete(ctx, ws, "network", "back", Opts{}); !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "pod/app") {
 		t.Fatalf("delete a network in use: %v", err)
-	}
-	vols := []domain.ServiceVolume{{Source: "a", Target: "/a"}}
-	got := withHelperVolumes(vols, []domain.Helper{{Volumes: []domain.ServiceVolume{{Source: "b", Target: "/b"}}}})
-	if len(got) != 2 || got[1].Source != "b" || len(vols) != 1 {
-		t.Fatalf("with helper volumes: %+v", got)
-	}
-}
-
-// noExec is an engine that cannot run commands in containers.
-type noExec struct{ container.Engine }
-
-func TestExecNeedsAnExecer(t *testing.T) {
-	m := offlineManager(t)
-	m.Engine = noExec{}
-	_, err := m.execIn(context.Background(), domain.Service{WorkspaceID: "ws", Name: "x"}, "", []string{"ls"})
-	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "cannot run commands") {
-		t.Fatalf("exec: %v", err)
 	}
 }
 

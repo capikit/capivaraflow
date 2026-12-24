@@ -1,4 +1,4 @@
-package infra
+package gateway
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/routing"
 )
@@ -20,8 +21,6 @@ import (
 // or only its own name when the domain is capivaraflow's (the panel's
 // domain is shared: each workspace gets the names it uses under it) or
 // already partly someone else's. The panel's own address is nobody's.
-
-type domainKind struct{ m *Manager }
 
 // claims serializes claims across workspaces, so two cannot take the same
 // domain at once.
@@ -36,18 +35,18 @@ func under(name, d string) bool {
 func routeName(host string) string { return strings.TrimPrefix(host, "*.") }
 
 // panelNames are the addresses capivaraflow's own pages answer at.
-func (m *Manager) panelNames() []string {
-	if m.Routes == nil {
+func (g *Desk) panelNames() []string {
+	if g.router == nil {
 		return nil
 	}
-	return m.Routes.PanelNames()
+	return g.router.PanelNames()
 }
 
 // panelDomains are the registrable domains of the panel's addresses: shared
 // between workspaces name by name.
-func (m *Manager) panelDomains() []string {
+func (g *Desk) panelDomains() []string {
 	var out []string
-	for _, h := range m.panelNames() {
+	for _, h := range g.panelNames() {
 		if d, err := publicsuffix.EffectiveTLDPlusOne(h); err == nil {
 			out = append(out, d)
 		}
@@ -56,7 +55,7 @@ func (m *Manager) panelDomains() []string {
 }
 
 // checkClaim says why ws may not own d (nil when it may).
-func (m *Manager) checkClaim(ctx context.Context, ws, d string) error {
+func (g *Desk) checkClaim(ctx context.Context, ws, d string) error {
 	if routing.OwnHost(d) {
 		return domain.Invalid("name", d+" is a name of this server itself")
 	}
@@ -66,18 +65,18 @@ func (m *Manager) checkClaim(ctx context.Context, ws, d string) error {
 		}
 	}
 	if ws != domain.SystemWorkspaceID {
-		for _, p := range m.panelNames() {
+		for _, p := range g.panelNames() {
 			if under(p, d) {
 				return domain.Invalid("name", fmt.Sprintf("%s holds %s, capivaraflow's own address; claim a name under it, like shop.%s", d, p, p))
 			}
 		}
-		for _, p := range m.panelDomains() {
+		for _, p := range g.panelDomains() {
 			if p == d {
 				return domain.Invalid("name", fmt.Sprintf("%s is capivaraflow's domain, shared name by name; claim a name under it, like shop.%s", d, d))
 			}
 		}
 	}
-	others, err := m.Store.InfraResourcesOfKind(ctx, "domain")
+	others, err := g.records.Everywhere(ctx, "domain")
 	if err != nil {
 		return err
 	}
@@ -86,7 +85,7 @@ func (m *Manager) checkClaim(ctx context.Context, ws, d string) error {
 			return domain.Invalid("name", fmt.Sprintf("%s overlaps %s, which another workspace owns", d, o.Name))
 		}
 	}
-	routes, err := m.Store.Routes(ctx, "")
+	routes, err := g.store.Routes(ctx, "")
 	if err != nil {
 		return err
 	}
@@ -99,8 +98,8 @@ func (m *Manager) checkClaim(ctx context.Context, ws, d string) error {
 }
 
 // owner finds the claim that covers name: the workspace and the domain.
-func (m *Manager) owner(ctx context.Context, name string) (string, string, error) {
-	list, err := m.Store.InfraResourcesOfKind(ctx, "domain")
+func (g *Desk) owner(ctx context.Context, name string) (string, string, error) {
+	list, err := g.records.Everywhere(ctx, "domain")
 	if err != nil {
 		return "", "", err
 	}
@@ -116,7 +115,7 @@ func (m *Manager) owner(ctx context.Context, name string) (string, string, error
 // claimFor is the domain a route's first save claims: the registrable
 // domain, or the route's own name under capivaraflow's domain or under
 // .localhost.
-func (m *Manager) claimFor(host string) string {
+func (g *Desk) claimFor(host string) string {
 	name := routeName(host)
 	if strings.HasSuffix(name, ".localhost") {
 		return name
@@ -125,7 +124,7 @@ func (m *Manager) claimFor(host string) string {
 	if err != nil {
 		return name
 	}
-	for _, p := range m.panelDomains() {
+	for _, p := range g.panelDomains() {
 		if reg == p {
 			return name
 		}
@@ -135,14 +134,14 @@ func (m *Manager) claimFor(host string) string {
 
 // routeDomain checks that a route of ws may use its host, and claims the
 // domain when nobody has (unless dryRun).
-func (m *Manager) routeDomain(ctx context.Context, rt domain.Route, dryRun bool) error {
+func (g *Desk) routeDomain(ctx context.Context, rt domain.Route, dryRun bool) error {
 	if rt.Panel || rt.Host == "" {
 		return nil
 	}
 	claims.Lock()
 	defer claims.Unlock()
 	name := routeName(rt.Host)
-	ws, d, err := m.owner(ctx, name)
+	ws, d, err := g.owner(ctx, name)
 	if err != nil {
 		return err
 	}
@@ -154,26 +153,26 @@ func (m *Manager) routeDomain(ctx context.Context, rt domain.Route, dryRun bool)
 	}
 	// Nobody owns it: the registrable domain, or the name alone when
 	// part of the domain is someone else's.
-	want := m.claimFor(rt.Host)
-	if err := m.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
+	want := g.claimFor(rt.Host)
+	if err := g.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
 		if want == name {
 			return domain.Invalid("host", strings.TrimPrefix(err.Error(), "invalid name: "))
 		}
 		want = name
-		if err := m.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
+		if err := g.checkClaim(ctx, rt.WorkspaceID, want); err != nil {
 			return domain.Invalid("host", strings.TrimPrefix(err.Error(), "invalid name: "))
 		}
 	}
 	if dryRun {
 		return nil
 	}
-	_, err = m.saveRow(ctx, rt.WorkspaceID, resource.Object{Kind: "domain", Name: want}, resource.DomainSpec{}, nil, "", Opts{UserID: rt.CreatedBy})
+	_, err = g.records.Save(ctx, rt.WorkspaceID, resource.Object{Kind: "domain", Name: want}, resource.DomainSpec{}, nil, "", desk.Opts{UserID: rt.CreatedBy})
 	return err
 }
 
 // domainRoutes are the routes of ws under d.
-func (m *Manager) domainRoutes(ctx context.Context, ws, d string) ([]domain.Route, error) {
-	list, err := m.Store.Routes(ctx, ws)
+func (g *Desk) domainRoutes(ctx context.Context, ws, d string) ([]domain.Route, error) {
+	list, err := g.store.Routes(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +186,7 @@ func (m *Manager) domainRoutes(ctx context.Context, ws, d string) ([]domain.Rout
 }
 
 func (k domainKind) object(ctx context.Context, ws string, o resource.Object) resource.Object {
-	routes, _ := k.m.domainRoutes(ctx, ws, o.Name)
+	routes, _ := k.d.domainRoutes(ctx, ws, o.Name)
 	names := make([]string, 0, len(routes))
 	for _, rt := range routes {
 		names = append(names, rt.Host+rt.Path)
@@ -201,48 +200,48 @@ func (k domainKind) object(ctx context.Context, ws string, o resource.Object) re
 	return o
 }
 
-func (k domainKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
-	rows, err := k.m.rows(ctx, ws, "domain")
+func (k domainKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
+	rows, err := k.d.records.Rows(ctx, ws, "domain")
 	if err != nil {
 		return nil, err
 	}
 	out := make([]resource.Object, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, k.object(ctx, ws, k.m.rowObject(ctx, r)))
+		out = append(out, k.object(ctx, ws, k.d.records.Object(ctx, r)))
 	}
 	return out, nil
 }
 
-func (k domainKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
-	r, err := k.m.row(ctx, ws, "domain", name)
+func (k domainKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
+	r, err := k.d.records.Row(ctx, ws, "domain", name)
 	if err != nil {
 		return resource.Object{}, err
 	}
-	return k.object(ctx, ws, k.m.rowObject(ctx, r)), nil
+	return k.object(ctx, ws, k.d.records.Object(ctx, r)), nil
 }
 
-func (k domainKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k domainKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	claims.Lock()
 	defer claims.Unlock()
-	if err := k.m.checkClaim(ctx, ws, obj.Name); err != nil {
+	if err := k.d.checkClaim(ctx, ws, obj.Name); err != nil {
 		return err
 	}
 	if opt.DryRun {
-		_, err := k.m.ProjectRef(ctx, ws, obj.Project)
+		_, err := k.d.records.ProjectRef(ctx, ws, obj.Project)
 		return err
 	}
-	_, err := k.m.saveRow(ctx, ws, obj, resource.DomainSpec{}, nil, "", opt)
+	_, err := k.d.records.Save(ctx, ws, obj, resource.DomainSpec{}, nil, "", opt)
 	return err
 }
 
-func (k domainKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	routes, err := k.m.domainRoutes(ctx, ws, obj.Name)
+func (k domainKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
+	routes, err := k.d.domainRoutes(ctx, ws, obj.Name)
 	if err != nil {
 		return err
 	}
 	// A route under it keeps it unless another claim of the workspace
 	// covers the route too.
-	rows, err := k.m.rows(ctx, ws, "domain")
+	rows, err := k.d.records.Rows(ctx, ws, "domain")
 	if err != nil {
 		return err
 	}
@@ -257,10 +256,10 @@ func (k domainKind) remove(ctx context.Context, ws string, obj resource.Object, 
 		}
 	}
 	if len(by) > 0 {
-		return inUse("domain", obj.Name, by)
+		return desk.InUse("domain", obj.Name, by)
 	}
 	if opt.DryRun {
 		return nil
 	}
-	return k.m.Store.DeleteInfraResource(ctx, ws, "domain", obj.Name)
+	return k.d.records.Delete(ctx, ws, "domain", obj.Name)
 }

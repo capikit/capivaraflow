@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 )
 
@@ -27,7 +28,7 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 		if len(own) == 0 {
 			continue
 		}
-		ac, ok := ops.(actor)
+		ac, ok := ops.(desk.Actor)
 		if !ok {
 			t.Fatalf("%s lists actions but has none", k.Name)
 		}
@@ -49,6 +50,8 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 	// behind them: their code must still name every action in a case.
 	var src strings.Builder
 	files, _ := filepath.Glob("kind_*.go")
+	parts, _ := filepath.Glob("*/*.go") // the kinds each part keeps
+	files = append(files, parts...)
 	for _, f := range files {
 		if !strings.HasSuffix(f, "_test.go") {
 			b, _ := os.ReadFile(f)
@@ -61,7 +64,7 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 				continue
 			}
 			if !regexp.MustCompile(`case [^\n]*"` + regexp.QuoteMeta(a.Name) + `"`).MatchString(src.String()) {
-				t.Errorf("%s %s: no case for it in kind_*.go", k.Name, a.Name)
+				t.Errorf("%s %s: no case for it in the code of the kinds", k.Name, a.Name)
 			}
 		}
 	}
@@ -69,13 +72,13 @@ func TestEveryCatalogActionIsImplemented(t *testing.T) {
 
 // tryAct runs an action on a manager with nothing behind it: reaching a
 // branch that then fails (or panics on a missing engine) is enough.
-func tryAct(ac actor, obj *resource.Object, action string) (err error) {
+func tryAct(ac desk.Actor, obj *resource.Object, action string) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("reached: %v", r)
 		}
 	}()
-	_, err = ac.act(context.Background(), "ws", obj, action, map[string]any{}, Opts{DryRun: true})
+	_, err = ac.Act(context.Background(), "ws", obj, action, map[string]any{}, Opts{DryRun: true})
 	return err
 }
 

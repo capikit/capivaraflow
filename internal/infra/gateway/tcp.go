@@ -1,24 +1,24 @@
-package infra
+package gateway
 
 import (
 	"context"
 	"fmt"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
-	"capivaraflow/internal/orchestrator"
 )
 
 // tcpPortFree checks the server port a tcp route takes: within the ports
 // this server lets tcp routes use, and no other route's.
-func (m *Manager) tcpPortFree(ctx context.Context, rt domain.Route) error {
-	if m.TCPPorts.Min == 0 {
+func (g *Desk) tcpPortFree(ctx context.Context, rt domain.Route) error {
+	if g.tcpPorts.Min == 0 {
 		return domain.Invalid("protocol", "this server has no ports for tcp routes (routes.tcp_ports)")
 	}
-	if !m.TCPPorts.Allows(rt.ListenPort) {
-		return domain.Invalid("listenPort", fmt.Sprintf("tcp routes take a port from %s on this server", m.TCPPorts))
+	if !g.tcpPorts.Allows(rt.ListenPort) {
+		return domain.Invalid("listenPort", fmt.Sprintf("tcp routes take a port from %s on this server", g.tcpPorts))
 	}
-	all, err := m.Store.Routes(ctx, "")
+	all, err := g.store.Routes(ctx, "")
 	if err != nil {
 		return err
 	}
@@ -32,22 +32,22 @@ func (m *Manager) tcpPortFree(ctx context.Context, rt domain.Route) error {
 
 // checkTCP connects to the service the way the route does and says whether
 // it answered.
-func (m *Manager) checkTCP(ctx context.Context, rt domain.Route) (Check, error) {
+func (g *Desk) checkTCP(ctx context.Context, rt domain.Route) (Check, error) {
 	c := Check{URL: fmt.Sprintf("tcp://<server>:%d", rt.ListenPort)}
-	if m.Orch == nil {
-		return c, ErrUnavailable
+	if g.services == nil {
+		return c, desk.ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, orchestrator.WakeTimeout) // a sleeping one wakes first
+	ctx, cancel := context.WithTimeout(ctx, g.wakeTimeout) // a sleeping one wakes first
 	defer cancel()
-	conn, err := m.DialService(ctx, rt.WorkspaceID, rt.Service, rt.Port)
+	conn, err := g.services.DialService(ctx, rt.WorkspaceID, rt.Service, rt.Port)
 	if err != nil {
 		c.Status, c.Note = 502, fmt.Sprintf("the service %s did not take the connection on port %d: %v", rt.Service, rt.Port, err)
 		return c, nil
 	}
 	conn.Close()
 	c.Status, c.Note = 200, fmt.Sprintf("the service %s took a connection on port %d", rt.Service, rt.Port)
-	if m.Routes != nil {
-		if open, n, problem := m.Routes.TCPState(rt.WorkspaceID, rt.Name); open {
+	if g.router != nil {
+		if open, n, problem := g.router.TCPState(rt.WorkspaceID, rt.Name); open {
 			c.Note += fmt.Sprintf("; port %d of the server is open (%d connections now)", rt.ListenPort, n)
 		} else if problem != "" {
 			c.Note += "; but " + problem
@@ -58,13 +58,13 @@ func (m *Manager) checkTCP(ctx context.Context, rt domain.Route) (Check, error) 
 
 // tcpRouteObject is a tcp route as the catalog shows it: ready when its
 // port is open and the service has a ready pod.
-func (m *Manager) tcpRouteObject(ctx context.Context, rt domain.Route, spec resource.RouteSpec) resource.Object {
+func (g *Desk) tcpRouteObject(ctx context.Context, rt domain.Route, spec resource.RouteSpec) resource.Object {
 	status := &resource.Status{State: resource.StateReady, Summary: fmt.Sprintf(":%d → %s:%d", rt.ListenPort, rt.Service, rt.Port)}
-	if m.Orch != nil {
-		m.backendStatus(ctx, rt, status)
+	if g.services != nil {
+		g.backendStatus(ctx, rt, status)
 	}
-	if m.Routes != nil && status.State == resource.StateReady {
-		open, n, problem := m.Routes.TCPState(rt.WorkspaceID, rt.Name)
+	if g.router != nil && status.State == resource.StateReady {
+		open, n, problem := g.router.TCPState(rt.WorkspaceID, rt.Name)
 		switch {
 		case open:
 			status.Details = map[string]any{"connections": n}
@@ -72,7 +72,7 @@ func (m *Manager) tcpRouteObject(ctx context.Context, rt domain.Route, spec reso
 			status.State, status.Reason, status.Message = resource.StateFailed, "PortClosed", problem
 		}
 	}
-	return resource.Object{Kind: "route", Name: rt.Name, Project: m.ProjectName(ctx, rt.WorkspaceID, rt.ProjectID),
+	return resource.Object{Kind: "route", Name: rt.Name, Project: g.records.ProjectName(ctx, rt.WorkspaceID, rt.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: status,
 		Meta: &resource.Meta{CreatedAt: rt.CreatedAt, UpdatedAt: rt.UpdatedAt, CreatedBy: rt.CreatedBy}}
 }

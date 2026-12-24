@@ -68,7 +68,7 @@ func TestLabelServiceDialTriesEveryWorkload(t *testing.T) {
 	waitState(t, m, ws, "pod", "a", resource.StateReady)
 	waitState(t, m, ws, "pod", "b", resource.StateReady)
 	for range 20 {
-		conn, err := m.DialService(ctx, ws, "web", 80)
+		conn, err := m.Workloads().DialService(ctx, ws, "web", 80)
 		if err == nil {
 			conn.Close()
 			t.Fatal("dialled a port nothing listens on")

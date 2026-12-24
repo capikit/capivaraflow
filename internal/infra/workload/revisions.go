@@ -1,6 +1,7 @@
-package infra
+package workload
 
 import (
+	"capivaraflow/internal/infra/desk"
 	"context"
 	"fmt"
 
@@ -8,12 +9,12 @@ import (
 )
 
 // Revisions lists an application's kept revisions, newest first.
-func (m *Manager) Revisions(ctx context.Context, ws, name string) ([]domain.ServiceRevision, error) {
-	svc, err := m.Store.Service(ctx, ws, name)
+func (m *Desk) Revisions(ctx context.Context, ws, name string) ([]domain.ServiceRevision, error) {
+	svc, err := m.store.Service(ctx, ws, name)
 	if err != nil {
 		return nil, err
 	}
-	return m.Store.ServiceRevisions(ctx, svc.ID)
+	return m.store.ServiceRevisions(ctx, svc.ID)
 }
 
 // Rollback brings back the definition of an older revision of an
@@ -21,15 +22,15 @@ func (m *Manager) Revisions(ctx context.Context, ws, name string) ([]domain.Serv
 // undo` does: it becomes a new revision, replicas and the stopped state stay
 // as they are, and the change rolls out like any other. The caller's
 // revision info (who) is kept; the source becomes rollback.
-func (m *Manager) Rollback(ctx context.Context, ws, name string, to int) (domain.Service, domain.ServiceRevision, error) {
-	if m.Orch == nil {
-		return domain.Service{}, domain.ServiceRevision{}, ErrUnavailable
+func (m *Desk) Rollback(ctx context.Context, ws, name string, to int) (domain.Service, domain.ServiceRevision, error) {
+	if m.orch == nil {
+		return domain.Service{}, domain.ServiceRevision{}, desk.ErrUnavailable
 	}
-	svc, err := m.Store.Service(ctx, ws, name)
+	svc, err := m.store.Service(ctx, ws, name)
 	if err != nil {
 		return svc, domain.ServiceRevision{}, err
 	}
-	list, err := m.Store.ServiceRevisions(ctx, svc.ID)
+	list, err := m.store.ServiceRevisions(ctx, svc.ID)
 	if err != nil {
 		return svc, domain.ServiceRevision{}, err
 	}

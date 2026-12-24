@@ -21,6 +21,7 @@ import (
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/events"
+	"capivaraflow/internal/imagepull"
 	"capivaraflow/internal/runconfig"
 )
 
@@ -380,7 +381,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 		if err != nil {
 			return fmt.Errorf("registry login: %w", err)
 		}
-		if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), svc.Image, login); err != nil {
+		if err := imagepull.Ensure(ctx, o.events, o.eng, o.obj(st), svc.Image, login); err != nil {
 			return err
 		}
 		// Helpers' images are the workspace's to use, like the main one's.
@@ -389,7 +390,7 @@ func (o *Orchestrator) reconcileOne(ctx context.Context, st *state, ctrs []conta
 			if err != nil {
 				return fmt.Errorf("helper %s: registry login: %w", h.Name, err)
 			}
-			if err := o.events.EnsureImage(ctx, o.eng, o.obj(st), h.Image, hl); err != nil {
+			if err := imagepull.Ensure(ctx, o.events, o.eng, o.obj(st), h.Image, hl); err != nil {
 				return fmt.Errorf("helper %s: %w", h.Name, err)
 			}
 		}

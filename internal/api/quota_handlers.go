@@ -16,7 +16,7 @@ func (s *Server) getQuota(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"quota": domain.Quota{}, "used": domain.Usage{}})
 		return
 	}
-	v, err := s.Infra.Quota(r.Context(), wsID(r))
+	v, err := s.Infra.Workloads().Quota(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -37,7 +37,7 @@ func (s *Server) setQuota(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.UpdatedAt = nil
-	v, err := s.Infra.SetQuota(r.Context(), wsID(r), q)
+	v, err := s.Infra.Workloads().SetQuota(r.Context(), wsID(r), q)
 	if err != nil {
 		s.fail(w, r, err)
 		return

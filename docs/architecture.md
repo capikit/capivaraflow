@@ -547,12 +547,8 @@ reads (`kinds.go`: each kind's fields, verbs and actions; `object.go`: the one s
 resource with `status` and `meta`; `merge.go`: the JSON-merge of edits and applies and
 the field diff; `reference.go`: `capi explain infrastructure`). `internal/infra.Manager`
 is the one place that changes anything: `List`, `Get`, `Create`, `Edit`, `Delete`,
-`Apply`, `Diff`, `Act` and `Export` work over the catalog and hand each kind to its
-implementation (`kind_workload.go` and `kind_workload_control.go`: pods and deployments
-and what is done to them while they run; `kind_service.go`: services, those that reach
-pods by labels included; `kind_route_job.go`: routes and jobs; `kind_domain.go`: domains;
-`kind_firewall.go`: firewalls and addresses lists; `kind_store.go`: volumes, secrets,
-configs and networks; `kind_image.go`: images and builds). `resource/intent.go` holds the
+`Apply`, `Diff`, `Act` and `Export` work over the catalog and hand each kind to the part
+that keeps it (see "The four parts" below). `resource/intent.go` holds the
 intent steps (`run.api`, `run.site`, `run.database`, `run.task`): each turns a few
 settings into the resources that do it. The page, the generic REST routes
 (`/infra/{kind}…`), `capi infra <kind> <verb>`, `capi apply`, MCP and the assistant all call
@@ -565,6 +561,26 @@ one keeps its project, and `project:` changes it without touching running contai
 what uses them, routes last). Volumes, secrets, configs and networks must exist before a
 workload names them; workflow steps that name a volume create it when missing
 (`Store.EnsureVolumes`).
+
+### The four parts
+
+The infrastructure is one binary and four parts, each with one job. A part asks another
+through a small interface it declares itself, never reads the other's records, and is
+tested alone with a stand-in for the others.
+
+| Part | Its job | Packages | What it asks of the others |
+|---|---|---|---|
+| Engine | run containers, and what they are made of: images, builds, volumes, networks | `container`, `oci`, `runc`, `docker`, `build`, `runconfig`, `infra/supply` | who uses a volume, a network or an image (`supply.Users`) |
+| Manager | keep them running as asked: copies, versions, services, jobs, secrets and configs | `orchestrator`, `jobs`, `imagepull`, `infra/workload` | the engine; which routes lead to a service (`workload.Routes`) |
+| Gateway | receive visitors: domains, routes, HTTPS | `routing`, `dnscert`, `infra/gateway` | how many copies of a service answer, and a connection to one (`gateway.Services`) |
+| Access | say who may come in: firewalls and addresses lists, sign-in | `firewall`, `auth`, `infra/access` | whether a route exists |
+
+`internal/infra` is the front desk: it checks what every kind shares, finds the part and
+passes the request on; it also puts the parts together (`infra.go`). `infra/desk` is what
+the parts share: the verbs a kind implements (`desk.Ops`), the plan of a dry run and
+`desk.Records`, which opens the generic table for a part's own kinds only and refuses the
+others. `internal/parts` has the test that fails when a part reaches another it may not,
+directly or through any other package: to let one in, change the table there, on purpose.
 
 ### Pods and deployments (`internal/orchestrator`)
 
@@ -854,7 +870,7 @@ Failures and overlaps follow the Kubernetes Job and CronJob ideas, in a smaller 
 ### Configuration and secrets (`internal/runconfig`)
 
 Secrets and configs are resources of their own (`kind: secret`, `kind: config`), kept
-in the generic table `infra_resources` with volumes and networks (`infra/kind_store.go`);
+in the generic table `infra_resources` with volumes and networks (`infra/workload/sources.go`);
 a secret's `data` is sealed by the vault and never shown back, only its keys. Pods,
 deployments and jobs carry `secretEnv` (variable → `{secret|config, key}`) and `files`
 (`{path, content | secret|config + key, mode}`), defined in `domain/config.go`. Only

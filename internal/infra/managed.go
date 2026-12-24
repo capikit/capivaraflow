@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/store"
 )
@@ -127,7 +128,7 @@ func (m *Manager) Declare(ctx context.Context, ws string, wf WorkflowRef, decl [
 	opt.Workflow = wf.ID
 	if opt.DryRun {
 		// What it would delete is gone for the checks that follow.
-		ctx, _ = withPlan(ctx)
+		ctx, _ = desk.WithPlan(ctx)
 	}
 	want := map[string]bool{}
 	var objs []resource.Object
@@ -218,14 +219,14 @@ func (m *Manager) letGo(ctx context.Context, ws string, wf WorkflowRef, r store.
 	}
 	o, err := m.Delete(ctx, ws, r.Kind, r.Name, opt)
 	if err == nil && opt.DryRun {
-		drop(ctx, r.Kind, r.Name)
+		desk.Drop(ctx, r.Kind, r.Name)
 	}
 	if errors.Is(err, domain.ErrNotFound) {
 		// Gone already: forget that the workflow had it.
 		if !opt.DryRun {
 			_ = m.Store.DeleteInfraResource(ctx, ws, r.Kind, r.Name)
 		}
-		return done(*k, resource.Object{Kind: r.Kind, Name: r.Name}, ActDeleted, nil, opt), nil
+		return desk.Done(*k, resource.Object{Kind: r.Kind, Name: r.Name}, ActDeleted, nil, opt), nil
 	}
 	return o, err
 }

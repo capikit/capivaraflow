@@ -214,7 +214,7 @@ func TestLoadFirewallFailsClosed(t *testing.T) {
 		t.Fatalf("a failed load left the routes open (%v)", said)
 	}
 	// Read again later, it opens.
-	if err := m.ReloadFirewall(context.Background()); err != nil || m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
+	if err := m.access().Reload(context.Background()); err != nil || m.Firewall.Refuses("ws", "shop", "203.0.113.9:1", "") {
 		t.Fatalf("after a good reload: %v", err)
 	}
 }

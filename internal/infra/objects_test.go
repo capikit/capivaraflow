@@ -9,6 +9,7 @@ import (
 
 	"capivaraflow/internal/crypto"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/orchestrator"
 	"capivaraflow/internal/store"
@@ -579,21 +580,21 @@ func TestArgHelpers(t *testing.T) {
 	args := map[string]any{"s": "x", "num": json.Number("42"), "f": 3.9, "i": 7, "i64": int64(8), "str": "12", "bad": "x1",
 		"b": true, "bs": "yes", "bf": "no", "other": []int{1}}
 	for k, want := range map[string]string{"s": "x", "nil": "", "num": "42", "i": "7", "f": "3.9"} {
-		if got := argString(args, k); got != want {
+		if got := desk.ArgString(args, k); got != want {
 			t.Errorf("argString %s = %q, want %q", k, got, want)
 		}
 	}
 	for k, want := range map[string]int{"f": 3, "i": 7, "i64": 8, "num": 42, "str": 12, "bad": 0, "b": 0, "nil": 0} {
-		if got := argInt(args, k); got != want {
+		if got := desk.ArgInt(args, k); got != want {
 			t.Errorf("argInt %s = %d, want %d", k, got, want)
 		}
 	}
 	for k, want := range map[string]bool{"b": true, "bs": true, "bf": false, "i": false, "nil": false} {
-		if got := argBool(args, k); got != want {
+		if got := desk.ArgBool(args, k); got != want {
 			t.Errorf("argBool %s = %v, want %v", k, got, want)
 		}
 	}
-	if argBool(map[string]any{"x": "1"}, "x") != true || argBool(map[string]any{"x": "true"}, "x") != true {
+	if desk.ArgBool(map[string]any{"x": "1"}, "x") != true || desk.ArgBool(map[string]any{"x": "true"}, "x") != true {
 		t.Error("argBool of 1/true")
 	}
 }

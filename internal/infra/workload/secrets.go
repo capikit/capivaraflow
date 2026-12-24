@@ -1,4 +1,4 @@
-package infra
+package workload
 
 import (
 	"context"
@@ -46,7 +46,7 @@ func secretsAllowed(ctx context.Context) bool {
 
 // checkSecrets refuses new references without the permission and checks
 // that every reference resolves.
-func (m *Manager) checkSecrets(ctx context.Context, ws string, before, after []string, c runconfig.Config) error {
+func (m *Desk) checkSecrets(ctx context.Context, ws string, before, after []string, c runconfig.Config) error {
 	had := map[string]bool{}
 	for _, n := range before {
 		had[n] = true
@@ -63,22 +63,12 @@ func (m *Manager) checkSecrets(ctx context.Context, ws string, before, after []s
 	if len(after) == 0 {
 		return nil
 	}
-	if m.Config == nil {
+	if m.refs == nil {
 		return domain.Invalid("env", "secrets and configs are unavailable on this server")
 	}
-	return m.Config.Check(ctx, ws, c)
+	return m.refs.Check(ctx, ws, c)
 }
 
-// checkRegistry verifies an explicit registry connection: it exists, is a
-// container registry login and is for the image's registry (a login is
-// never sent to another registry). Empty needs no check: the pull picks
-// the connection for the image's registry by itself.
-func (m *Manager) checkRegistry(ctx context.Context, ws, image, name string) error {
-	if name == "" {
-		return nil
-	}
-	if m.Config == nil {
-		return domain.Invalid("registry", "connections are unavailable on this server")
-	}
-	return m.Config.CheckRegistry(ctx, ws, image, name)
+func (m *Desk) checkRegistry(ctx context.Context, ws, image, name string) error {
+	return runconfig.CheckRegistry(ctx, m.refs, ws, image, name)
 }

@@ -13,6 +13,7 @@ import (
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/eventbus"
 	"capivaraflow/internal/infra"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/store"
 )
@@ -82,7 +83,7 @@ func (f *fakeInfra) write(ctx context.Context, verb string, opt infra.Opts) ([]i
 	f.record(fmt.Sprintf("%s dry=%v", verb, opt.DryRun))
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.project = infra.ProjectFrom(ctx)
+	f.project = desk.ProjectFrom(ctx)
 	if opt.DryRun {
 		f.dryCount++
 		if len(f.need) > 0 && !infra.SecretsAllowed(ctx) {
@@ -696,7 +697,7 @@ func TestDiffInfra(t *testing.T) {
 	if err != nil || len(out.(map[string]any)["results"].([]infra.Outcome)) != 1 {
 		t.Fatalf("diff %v %v", out, err)
 	}
-	if !infra.SecretsAllowed(f.diffCtx) || infra.ProjectFrom(f.diffCtx) != e.proj {
+	if !infra.SecretsAllowed(f.diffCtx) || desk.ProjectFrom(f.diffCtx) != e.proj {
 		t.Fatal("the diff is not done as the change would be")
 	}
 	if _, err := r.diffInfra(map[string]any{"yaml": ""}); err == nil {

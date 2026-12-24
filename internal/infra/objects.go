@@ -2,15 +2,14 @@ package infra
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
-	"capivaraflow/internal/store"
 )
 
 // The verbs every kind takes: list, show, create, edit, delete, apply and
@@ -19,96 +18,53 @@ import (
 // only converts between its spec and what runs it.
 
 // Opts are the options of a change.
-type Opts struct {
-	// DryRun checks the change and says what it would do, changing nothing.
-	DryRun bool
-	// UserID is who asks (kept as the creator of what is created).
-	UserID string
-	// Workflow is the workflow applying the change (a managed resource
-	// may only be changed by its own workflow).
-	Workflow string
-	// Admin: an instance administrator asks (removing images, which every
-	// workspace shares).
-	Admin bool
-}
+type Opts = desk.Opts
 
 // Outcome is what a change did (or, in a dry run, would do).
-type Outcome struct {
-	Kind    string            `json:"kind"`
-	Name    string            `json:"name"`
-	Action  string            `json:"action"` // created | updated | unchanged | deleted
-	DryRun  bool              `json:"dryRun,omitempty"`
-	Changes []resource.Change `json:"changes,omitempty"`
-	Message string            `json:"message"`
-	Object  *resource.Object  `json:"object,omitempty"`
-}
+type Outcome = desk.Outcome
 
 // Outcome actions.
 const (
-	ActCreated   = "created"
-	ActUpdated   = "updated"
-	ActUnchanged = "unchanged"
-	ActDeleted   = "deleted"
+	ActCreated   = desk.ActCreated
+	ActUpdated   = desk.ActUpdated
+	ActUnchanged = desk.ActUnchanged
+	ActDeleted   = desk.ActDeleted
 )
 
-// kindOps is one kind's part.
-type kindOps interface {
-	// list returns the workspace's objects of the kind, with status.
-	list(ctx context.Context, ws string) ([]resource.Object, error)
-	// get returns one, with status; domain.ErrNotFound when it is not there.
-	get(ctx context.Context, ws, name string) (resource.Object, error)
-	// save checks obj (the whole desired spec) and, unless dry, stores it
-	// and makes it so. cur is the object as it is (nil when new).
-	save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error
-	// remove deletes it and what it owns.
-	remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error
-}
-
-// comparer lets a kind compare by something else than its spec (a secret
-// compares by fingerprints of its values).
-type comparer interface {
-	comparable(ctx context.Context, ws string, obj resource.Object) (map[string]any, error)
-}
-
-// actor is a kind with actions.
-type actor interface {
-	act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error)
-}
-
-func (m *Manager) ops(kind string) (kindOps, *resource.Kind, error) {
+func (m *Manager) ops(kind string) (desk.Ops, *resource.Kind, error) {
 	k := resource.KindOf(kind)
 	if k == nil {
 		return nil, nil, domain.Invalid("kind", fmt.Sprintf("unknown kind %q; use one of %s", kind, strings.Join(resource.KindNames(), ", ")))
 	}
 	switch k.Name {
 	case "pod":
-		return podKind{m}, k, nil
+		return m.Workloads().Pods(), k, nil
 	case "deployment":
-		return deploymentKind{m}, k, nil
+		return m.Workloads().Deployments(), k, nil
 	case "service":
-		return serviceKind{m}, k, nil
+		return m.Workloads().Services(), k, nil
 	case "route":
-		return routeKind{m}, k, nil
+		return m.gateway().Routes(), k, nil
 	case "job":
-		return jobKind{m}, k, nil
+		return m.Workloads().Jobs(), k, nil
 	case "volume":
-		return volumeKind{m}, k, nil
+		return m.Supply().VolumeOps(), k, nil
 	case "secret":
-		return secretKind{m}, k, nil
+		return m.Workloads().Secrets(), k, nil
 	case "config":
-		return configKind{m}, k, nil
+		return m.Workloads().Configs(), k, nil
 	case "network":
-		return networkKind{m}, k, nil
+		return m.Supply().NetworkOps(), k, nil
 	case "addresses":
-		return addressesKind{m}, k, nil
+		return m.access().Addresses(), k, nil
 	case "firewall":
-		return firewallKind{m}, k, nil
+		return m.access().Firewalls(), k, nil
 	case "domain":
-		return domainKind{m}, k, nil
+		return m.gateway().Domains(), k, nil
 	case "image":
-		return imageKind{m}, k, nil
+		return m.Supply().ImageOps(), k, nil
 	case "build":
-		return buildKind{m}, k, nil
+		return m.Supply().BuildOps(), k, nil
 	}
 	return nil, nil, fmt.Errorf("kind %q has no implementation", k.Name)
 }
@@ -123,7 +79,7 @@ func (m *Manager) List(ctx context.Context, ws, kind, project string) ([]resourc
 	if err != nil {
 		return nil, err
 	}
-	list, err := ops.list(ctx, ws)
+	list, err := ops.List(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +106,7 @@ func (m *Manager) Get(ctx context.Context, ws, kind, name string) (resource.Obje
 	if err != nil {
 		return resource.Object{}, err
 	}
-	o, err := ops.get(ctx, ws, name)
+	o, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return o, err
 	}
@@ -166,7 +122,7 @@ func (m *Manager) withMeta(ctx context.Context, ws string, k resource.Kind, o re
 	}
 	if !ownTable(k.Name) {
 		if r, err := m.Store.InfraResource(ctx, ws, k.Name, o.Name); err == nil {
-			applyRow(&o, r)
+			desk.ApplyRow(&o, r)
 		}
 	}
 	for _, f := range k.Fields {
@@ -178,19 +134,6 @@ func (m *Manager) withMeta(ctx context.Context, ws string, k resource.Kind, o re
 		mb.WorkflowName = m.workflowName(ctx, ws, mb.Workflow)
 	}
 	return o
-}
-
-func applyRow(o *resource.Object, r store.InfraResource) {
-	if len(r.Labels) > 0 {
-		o.Labels = r.Labels
-	}
-	if r.Owner != "" {
-		o.Meta.Owner = r.Owner
-	}
-	if r.ManagedWorkflow != "" {
-		o.Meta.ManagedBy = &resource.Managed{Workflow: r.ManagedWorkflow, Node: r.ManagedNode}
-	}
-	o.Meta.ReleasedFrom = r.ReleasedFrom
 }
 
 // ownTable reports whether the kind is kept in the generic table itself
@@ -218,7 +161,7 @@ func (m *Manager) Create(ctx context.Context, ws string, obj resource.Object, op
 	if err := checkObject(*k, &obj); err != nil {
 		return Outcome{}, err
 	}
-	if _, err := ops.get(ctx, ws, obj.Name); err == nil {
+	if _, err := ops.Get(ctx, ws, obj.Name); err == nil {
 		return Outcome{}, fmt.Errorf("%w: %s %q exists; change it with edit or apply", domain.ErrConflict, k.Name, obj.Name)
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return Outcome{}, err
@@ -234,7 +177,7 @@ func (m *Manager) Edit(ctx context.Context, ws, kind, name string, change resour
 	if err != nil {
 		return Outcome{}, err
 	}
-	cur, err := ops.get(ctx, ws, name)
+	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -296,9 +239,9 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 	sorted := append([]resource.Object{}, objs...)
 	sort.SliceStable(sorted, func(i, j int) bool { return applyOrder(sorted[i].Kind) < applyOrder(sorted[j].Kind) })
 	var out []Outcome
-	var p plan
+	var p desk.Plan
 	if opt.DryRun {
-		ctx, p = withPlan(ctx)
+		ctx, p = desk.WithPlan(ctx)
 	}
 	for _, o := range sorted {
 		res, err := m.applyOne(ctx, ws, o, opt)
@@ -306,7 +249,7 @@ func (m *Manager) Apply(ctx context.Context, ws string, objs []resource.Object, 
 			return out, fmt.Errorf("%s/%s: %w", strings.ToLower(o.Kind), o.Name, err)
 		}
 		if p != nil {
-			p.add(o)
+			p.Add(o)
 		}
 		out = append(out, res)
 	}
@@ -319,7 +262,7 @@ func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, 
 		return Outcome{}, err
 	}
 	obj.Kind = k.Name
-	cur, err := ops.get(ctx, ws, obj.Name)
+	cur, err := ops.Get(ctx, ws, obj.Name)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return m.Create(ctx, ws, obj, opt)
@@ -333,7 +276,7 @@ func (m *Manager) applyOne(ctx context.Context, ws string, obj resource.Object, 
 	}
 	if !k.Edit {
 		if m.sameAs(ctx, ws, cur, next) {
-			return done(*k, next, ActUnchanged, nil, opt), nil
+			return desk.Done(*k, next, ActUnchanged, nil, opt), nil
 		}
 		return Outcome{}, domain.Invalid("kind", fmt.Sprintf("a %s cannot be changed; delete it and create another", k.Name))
 	}
@@ -387,7 +330,7 @@ func checkObject(k resource.Kind, o *resource.Object) error {
 }
 
 // write stores next (cur is the object before, nil for a new one).
-func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.Kind, next resource.Object, cur *resource.Object, opt Opts) (Outcome, error) {
+func (m *Manager) write(ctx context.Context, ws string, ops desk.Ops, k resource.Kind, next resource.Object, cur *resource.Object, opt Opts) (Outcome, error) {
 	var changes []resource.Change
 	if cur != nil {
 		before, err := m.compareSpec(ctx, ws, *cur)
@@ -406,7 +349,7 @@ func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.
 			changes = append(changes, resource.Change{Field: "project", Before: cur.Project, After: next.Project})
 		}
 		if len(changes) == 0 {
-			return done(k, next, ActUnchanged, nil, opt), nil
+			return desk.Done(k, next, ActUnchanged, nil, opt), nil
 		}
 		// A managed secret's values are set by hand: they never sit in
 		// the workflow (whose steps are not encrypted).
@@ -416,7 +359,7 @@ func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.
 			}
 		}
 	}
-	if err := ops.save(ctx, ws, next, cur, opt); err != nil {
+	if err := ops.Save(ctx, ws, next, cur, opt); err != nil {
 		return Outcome{}, err
 	}
 	if !opt.DryRun && opt.Workflow == "" && cur != nil && cur.Meta != nil && cur.Meta.ReleasedFrom != "" {
@@ -434,16 +377,7 @@ func (m *Manager) write(ctx context.Context, ws string, ops kindOps, k resource.
 	if cur != nil {
 		action = ActUpdated
 	}
-	return done(k, next, action, changes, opt), nil
-}
-
-func done(k resource.Kind, o resource.Object, action string, changes []resource.Change, opt Opts) Outcome {
-	verb := action
-	if opt.DryRun && action != ActUnchanged {
-		verb = "would be " + action
-	}
-	return Outcome{Kind: k.Name, Name: o.Name, Action: action, DryRun: opt.DryRun, Changes: changes,
-		Message: fmt.Sprintf("%s %q %s", k.Name, o.Name, verb)}
+	return desk.Done(k, next, action, changes, opt), nil
 }
 
 // compareSpec is what changes are measured on: the spec, or what the kind
@@ -453,8 +387,8 @@ func (m *Manager) compareSpec(ctx context.Context, ws string, o resource.Object)
 	if err != nil {
 		return nil, err
 	}
-	if c, ok := ops.(comparer); ok {
-		return c.comparable(ctx, ws, o)
+	if c, ok := ops.(desk.Comparer); ok {
+		return c.Comparable(ctx, ws, o)
 	}
 	return o.Spec, nil
 }
@@ -541,7 +475,7 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	if err != nil {
 		return Outcome{}, err
 	}
-	cur, err := ops.get(ctx, ws, name)
+	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -557,13 +491,13 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 	}
 	if opt.DryRun {
 		// Kinds that refuse while in use say so in a dry run too.
-		if c, ok := ops.(checksRemove); ok {
-			if err := c.remove(ctx, ws, cur, opt); err != nil {
+		if c, ok := ops.(desk.ChecksRemove); ok {
+			if err := c.Remove(ctx, ws, cur, opt); err != nil {
 				return Outcome{}, err
 			}
 		}
 	} else {
-		if err := ops.remove(ctx, ws, cur, opt); err != nil {
+		if err := ops.Remove(ctx, ws, cur, opt); err != nil {
 			return Outcome{}, err
 		}
 		if !ownTable(k.Name) {
@@ -572,7 +506,7 @@ func (m *Manager) Delete(ctx context.Context, ws, kind, name string, opt Opts) (
 			}
 		}
 	}
-	return done(*k, cur, ActDeleted, nil, opt), nil
+	return desk.Done(*k, cur, ActDeleted, nil, opt), nil
 }
 
 // Act does one of a kind's actions to an object (name is empty for an
@@ -595,7 +529,7 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 	}
 	switch action {
 	case "attach":
-		wf, err := m.findWorkflow(ctx, ws, argString(args, "workflow"))
+		wf, err := m.findWorkflow(ctx, ws, desk.ArgString(args, "workflow"))
 		if err != nil {
 			return nil, err
 		}
@@ -616,19 +550,19 @@ func (m *Manager) Act(ctx context.Context, ws, kind, name, action string, args m
 		}
 		return map[string]any{"message": msg}, nil
 	}
-	ac, ok := ops.(actor)
+	ac, ok := ops.(desk.Actor)
 	if !ok {
 		return nil, fmt.Errorf("kind %s has no actions", k.Name)
 	}
 	if a.Scope == resource.ScopeKind {
-		return ac.act(ctx, ws, nil, action, args, opt)
+		return ac.Act(ctx, ws, nil, action, args, opt)
 	}
-	cur, err := ops.get(ctx, ws, name)
+	cur, err := ops.Get(ctx, ws, name)
 	if err != nil {
 		return nil, err
 	}
 	cur = m.withMeta(ctx, ws, *k, cur)
-	return ac.act(ctx, ws, &cur, action, args, opt)
+	return ac.Act(ctx, ws, &cur, action, args, opt)
 }
 
 // findWorkflow finds a workflow of the workspace by id or name.
@@ -734,61 +668,3 @@ func (m *Manager) Export(ctx context.Context, ws, kind, name string) ([]byte, er
 	}
 	return resource.EncodeYAML(objs...)
 }
-
-// argString reads a text argument.
-func argString(args map[string]any, k string) string {
-	switch v := args[k].(type) {
-	case string:
-		return v
-	case nil:
-		return ""
-	case json.Number:
-		return v.String()
-	}
-	return fmt.Sprint(args[k])
-}
-
-// argInt reads a number argument.
-func argInt(args map[string]any, k string) int {
-	switch v := args[k].(type) {
-	case float64:
-		return int(v)
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case json.Number:
-		n, _ := v.Int64()
-		return int(n)
-	case string:
-		var n int
-		_, _ = fmt.Sscan(v, &n)
-		return n
-	}
-	return 0
-}
-
-// argBool reads a true/false argument.
-func argBool(args map[string]any, k string) bool {
-	switch v := args[k].(type) {
-	case bool:
-		return v
-	case string:
-		return v == "true" || v == "1" || v == "yes"
-	}
-	return false
-}
-
-// checksRemove is a kind whose remove, in a dry run, only checks that
-// nothing uses the resource (and changes nothing).
-type checksRemove interface {
-	kindOps
-	dryRemove()
-}
-
-func (volumeKind) dryRemove()  {}
-func (secretKind) dryRemove()  {}
-func (configKind) dryRemove()  {}
-func (networkKind) dryRemove() {}
-func (serviceKind) dryRemove() {}
-func (domainKind) dryRemove()  {}

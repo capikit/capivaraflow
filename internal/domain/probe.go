@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/signals"
 )
 
 // Probe is one health check of an application's replicas, the way a

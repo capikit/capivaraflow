@@ -24,7 +24,7 @@ func (s *Server) infraStatus(w http.ResponseWriter, r *http.Request) {
 // infraUsage measures the workspace's running containers and sums them per
 // application ("kubectl top").
 func (s *Server) infraUsage(w http.ResponseWriter, r *http.Request) {
-	rep, err := s.Infra.Usage(r.Context(), wsID(r))
+	rep, err := s.Infra.Workloads().Usage(r.Context(), wsID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"capivaraflow/internal/build"
-	"capivaraflow/internal/container/signals"
 	"capivaraflow/internal/oci"
+	"capivaraflow/internal/signals"
 )
 
 // stageState is what a stage has built so far.

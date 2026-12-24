@@ -12,7 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/signals"
 )
 
 // Recipe is capivaraflow's image recipe: what an image needs, not how to

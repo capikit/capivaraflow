@@ -1,4 +1,4 @@
-package infra
+package supply
 
 import (
 	"context"
@@ -43,26 +43,16 @@ type imageGCState struct {
 // applications and jobs, the images built from definitions and their base
 // images, in every workspace (images are shared by all). It also returns
 // the workspaces with infrastructure, which hear about removals.
-func (m *Manager) referencedImages(ctx context.Context) ([]string, []string, error) {
-	var keep []string
+func (d *Desk) referencedImages(ctx context.Context) ([]string, []string, error) {
+	keep, in, err := d.users.ImagesInUse(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	wss := map[string]bool{}
-	svcs, err := m.Store.Services(ctx, "", "")
-	if err != nil {
-		return nil, nil, err
+	for _, ws := range in {
+		wss[ws] = true
 	}
-	for _, s := range svcs {
-		keep = append(keep, s.Image)
-		wss[s.WorkspaceID] = true
-	}
-	jobs, err := m.Store.Jobs(ctx, "")
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, j := range jobs {
-		keep = append(keep, j.Image)
-		wss[j.WorkspaceID] = true
-	}
-	defs, err := m.Store.ImageBuilds(ctx, "")
+	defs, err := d.store.ImageBuilds(ctx, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,19 +97,19 @@ func baseImages(b domain.ImageBuild) []string {
 // action), else the automatic collection by the policy. It records an
 // event per removed image in each workspace with infrastructure, and an
 // audit entry when the system did it on its own.
-func (m *Manager) PruneImages(ctx context.Context, all bool) (container.PruneResult, error) {
-	pr, ok := m.Engine.(container.ImagePruner)
-	if !ok || m.Engine == nil {
+func (d *Desk) PruneImages(ctx context.Context, all bool) (container.PruneResult, error) {
+	pr, ok := d.engine.(container.ImagePruner)
+	if !ok || d.engine == nil {
 		return container.PruneResult{}, ErrNoImageGC
 	}
-	if !all && m.buildsRunning() {
+	if !all && d.buildsRunning() {
 		return container.PruneResult{Removed: []container.RemovedImage{}, Skipped: "an image is being built"}, nil
 	}
-	keep, wss, err := m.referencedImages(ctx)
+	keep, wss, err := d.referencedImages(ctx)
 	if err != nil {
 		return container.PruneResult{}, err
 	}
-	p := container.ImagePrune{Keep: keep, All: all, HighPercent: m.ImageGC.HighPercent, LowPercent: m.ImageGC.LowPercent}
+	p := container.ImagePrune{Keep: keep, All: all, HighPercent: d.gc.HighPercent, LowPercent: d.gc.LowPercent}
 	if !all {
 		p.MinAge = imageGCMinAge
 	}
@@ -130,10 +120,10 @@ func (m *Manager) PruneImages(ctx context.Context, all bool) (container.PruneRes
 	for _, im := range res.Removed {
 		name := imageName(im)
 		for _, ws := range wss {
-			m.Recorder.Normal(events.Object{WorkspaceID: ws, Kind: domain.EventKindImage, ID: im.ID, Name: name},
+			d.events.Normal(events.Object{WorkspaceID: ws, Kind: domain.EventKindImage, ID: im.ID, Name: name},
 				domain.ReasonImageRemoved, "removed unused image %s (%.0f MB, last used %s)", name, im.SizeMB, im.LastUsed.Format(time.RFC3339))
 			if !all {
-				_ = m.Store.Audit(ctx, domain.AuditEvent{WorkspaceID: ws, Actor: domain.ActorSystem, Action: "image.gc",
+				_ = d.store.Audit(ctx, domain.AuditEvent{WorkspaceID: ws, Actor: domain.ActorSystem, Action: "image.gc",
 					Target: im.ID, TargetName: name, Details: map[string]any{"sizeMb": im.SizeMB, "diskBefore": res.DiskBefore}})
 			}
 		}
@@ -148,24 +138,24 @@ func imageName(im container.RemovedImage) string {
 	return strings.TrimPrefix(im.ID, "sha256:")[:12]
 }
 
-func (m *Manager) buildsRunning() bool {
-	m.builds.init()
-	m.builds.mu.Lock()
-	defer m.builds.mu.Unlock()
-	return len(m.builds.running) > 0
+func (d *Desk) buildsRunning() bool {
+	d.state.builds.init()
+	d.state.builds.mu.Lock()
+	defer d.state.builds.mu.Unlock()
+	return len(d.state.builds.running) > 0
 }
 
 // collectIfFull runs the automatic collection when the disk is above the
 // high threshold.
-func (m *Manager) collectIfFull(ctx context.Context, log *slog.Logger) {
-	pr, ok := m.Engine.(container.ImagePruner)
-	if !ok || m.ImageGC.HighPercent <= 0 {
+func (d *Desk) collectIfFull(ctx context.Context, log *slog.Logger) {
+	pr, ok := d.engine.(container.ImagePruner)
+	if !ok || d.gc.HighPercent <= 0 {
 		return
 	}
-	if d, err := pr.ImageDisk(); err != nil || !d.AboveHigh(m.ImageGC.HighPercent) {
+	if disk, err := pr.ImageDisk(); err != nil || !disk.AboveHigh(d.gc.HighPercent) {
 		return
 	}
-	res, err := m.PruneImages(ctx, false)
+	res, err := d.PruneImages(ctx, false)
 	switch {
 	case err != nil:
 		log.Warn("image collection", "error", err)
@@ -174,30 +164,30 @@ func (m *Manager) collectIfFull(ctx context.Context, log *slog.Logger) {
 			"diskBefore", fmt.Sprintf("%.0f%%", res.DiskBefore), "diskAfter", fmt.Sprintf("%.0f%%", res.DiskAfter))
 	case res.Skipped == "":
 		log.Warn("the disk holding images is full and no unused image is left to remove",
-			"disk", fmt.Sprintf("%.0f%%", res.DiskAfter), "high", m.ImageGC.HighPercent)
+			"disk", fmt.Sprintf("%.0f%%", res.DiskAfter), "high", d.gc.HighPercent)
 	}
 }
 
 // BeforePull frees disk before a download, at most every beforePullEvery.
-func (m *Manager) BeforePull(log *slog.Logger) func(ctx context.Context) {
+func (d *Desk) BeforePull(log *slog.Logger) func(ctx context.Context) {
 	return func(ctx context.Context) {
-		m.imageGC.mu.Lock()
-		if time.Since(m.imageGC.lastCheck) < beforePullEvery {
-			m.imageGC.mu.Unlock()
+		d.state.gc.mu.Lock()
+		if time.Since(d.state.gc.lastCheck) < beforePullEvery {
+			d.state.gc.mu.Unlock()
 			return
 		}
-		m.imageGC.lastCheck = time.Now()
-		m.imageGC.mu.Unlock()
-		m.collectIfFull(ctx, log)
+		d.state.gc.lastCheck = time.Now()
+		d.state.gc.mu.Unlock()
+		d.collectIfFull(ctx, log)
 	}
 }
 
 // StartImageGC checks the disk every ImageGC.Every until ctx ends.
-func (m *Manager) StartImageGC(ctx context.Context, log *slog.Logger) {
-	if _, ok := m.Engine.(container.ImagePruner); !ok || m.ImageGC.HighPercent <= 0 {
+func (d *Desk) StartImageGC(ctx context.Context, log *slog.Logger) {
+	if _, ok := d.engine.(container.ImagePruner); !ok || d.gc.HighPercent <= 0 {
 		return
 	}
-	every := m.ImageGC.Every
+	every := d.gc.Every
 	if every <= 0 {
 		every = 5 * time.Minute
 	}
@@ -209,7 +199,7 @@ func (m *Manager) StartImageGC(ctx context.Context, log *slog.Logger) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				m.collectIfFull(ctx, log)
+				d.collectIfFull(ctx, log)
 			}
 		}
 	}()

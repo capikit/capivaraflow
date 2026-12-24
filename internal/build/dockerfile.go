@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"capivaraflow/internal/container/signals"
+	"capivaraflow/internal/signals"
 )
 
 var known = map[string]bool{"FROM": true, "RUN": true, "COPY": true, "ADD": true, "ENV": true, "WORKDIR": true, "USER": true,

@@ -1,4 +1,4 @@
-package infra
+package supply
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 
 	"capivaraflow/internal/container"
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/runconfig"
 )
@@ -15,20 +16,20 @@ import (
 // Images live in the server's image store, which every workspace shares:
 // a workspace sees the images it may use (public ones, and those it pulled
 // with its own login or built). Removing one is for instance
-// administrators (Opts.Admin).
+// administrators (desk.Opts.Admin).
 
-type imageKind struct{ m *Manager }
-type buildKind struct{ m *Manager }
+type imageKind struct{ d *Desk }
+type buildKind struct{ d *Desk }
 
 func (k imageKind) visible(ctx context.Context, ws string) ([]container.ImageInfo, error) {
-	if k.m.Engine == nil {
+	if k.d.engine == nil {
 		return nil, nil
 	}
-	list, err := k.m.Engine.Images(ctx)
+	list, err := k.d.engine.Images(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return container.VisibleImages(k.m.Engine, list, ws), nil
+	return container.VisibleImages(k.d.engine, list, ws), nil
 }
 
 func imageObject(name string, im container.ImageInfo) resource.Object {
@@ -45,7 +46,7 @@ func imageObject(name string, im container.ImageInfo) resource.Object {
 		Meta:   &resource.Meta{CreatedAt: im.Created, UpdatedAt: im.Created}}
 }
 
-func (k imageKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
+func (k imageKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
 	list, err := k.visible(ctx, ws)
 	if err != nil {
 		return nil, err
@@ -66,7 +67,7 @@ func (k imageKind) list(ctx context.Context, ws string) ([]resource.Object, erro
 	return out, nil
 }
 
-func (k imageKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
+func (k imageKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
 	list, err := k.visible(ctx, ws)
 	if err != nil {
 		return resource.Object{}, err
@@ -86,48 +87,48 @@ func (k imageKind) get(ctx context.Context, ws, name string) (resource.Object, e
 }
 
 // save pulls the image.
-func (k imageKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k imageKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.ImageSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
 	}
-	if k.m.Engine == nil {
-		return ErrUnavailable
+	if k.d.engine == nil {
+		return desk.ErrUnavailable
 	}
-	if err := k.m.checkRegistry(ctx, ws, obj.Name, spec.Registry); err != nil {
+	if err := k.d.checkRegistry(ctx, ws, obj.Name, spec.Registry); err != nil {
 		return err
 	}
 	if opt.DryRun {
 		return nil
 	}
-	login, err := k.m.Config.RegistryLogin(ctx, ws, obj.Name, spec.Registry)
+	login, err := k.d.config.RegistryLogin(ctx, ws, obj.Name, spec.Registry)
 	if err != nil {
 		return err
 	}
-	if err := k.m.Engine.EnsureImage(ctx, obj.Name, login.Auth, true, nil); err != nil {
+	if err := k.d.engine.EnsureImage(ctx, obj.Name, login.Auth, true, nil); err != nil {
 		return domain.Invalid("name", runconfig.ExplainPull(err, login).Error())
 	}
 	return nil
 }
 
-func (k imageKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
+func (k imageKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
 	if !opt.Admin {
 		return fmt.Errorf("%w: only instance administrators remove images: every workspace shares them", domain.ErrForbidden)
 	}
-	if err := k.m.Engine.RemoveImage(ctx, obj.Name); err != nil {
+	if err := k.d.engine.RemoveImage(ctx, obj.Name); err != nil {
 		return domain.Invalid("name", err.Error())
 	}
 	return nil
 }
 
-func (k imageKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k imageKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	switch action {
 	case "tag":
-		as := strings.TrimSpace(argString(args, "as"))
+		as := strings.TrimSpace(desk.ArgString(args, "as"))
 		if err := resource.ValidImageName(as); err != nil {
 			return nil, domain.Invalid("as", "the new name is an image reference, like myapp:stable")
 		}
-		t, ok := k.m.Engine.(interface {
+		t, ok := k.d.engine.(interface {
 			TagImage(src, dst, scope string) error
 		})
 		if !ok {
@@ -147,14 +148,14 @@ func (k imageKind) act(ctx context.Context, ws string, obj *resource.Object, act
 		if opt.DryRun {
 			return map[string]any{"message": "unused images would be removed"}, nil
 		}
-		return k.m.PruneImages(ctx, argBool(args, "all"))
+		return k.d.PruneImages(ctx, desk.ArgBool(args, "all"))
 	}
 	return nil, domain.Invalid("action", "unknown action "+action)
 }
 
 // Builds.
 
-func (m *Manager) buildObject(ctx context.Context, b domain.ImageBuild) resource.Object {
+func (d *Desk) buildObject(ctx context.Context, b domain.ImageBuild) resource.Object {
 	spec := resource.BuildSpec{Dockerfile: b.Dockerfile, Recipe: b.Recipe, Args: b.Args}
 	if c := b.Context; c != nil {
 		spec.Context = &resource.BuildContext{Volume: c.Volume, Path: c.Path, Dockerfile: c.Dockerfile}
@@ -171,78 +172,78 @@ func (m *Manager) buildObject(ctx context.Context, b domain.ImageBuild) resource
 	default:
 		st.State, st.Summary = resource.StateIdle, "not built yet"
 	}
-	return resource.Object{Kind: "build", Name: b.Name, Project: m.ProjectName(ctx, b.WorkspaceID, b.ProjectID),
+	return resource.Object{Kind: "build", Name: b.Name, Project: d.records.ProjectName(ctx, b.WorkspaceID, b.ProjectID),
 		Spec: resource.EncodeSpec(spec), Status: st, Meta: &resource.Meta{CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, CreatedBy: b.CreatedBy}}
 }
 
-func (k buildKind) list(ctx context.Context, ws string) ([]resource.Object, error) {
-	list, err := k.m.Images(ctx, ws)
+func (k buildKind) List(ctx context.Context, ws string) ([]resource.Object, error) {
+	list, err := k.d.Images(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]resource.Object, 0, len(list))
 	for _, b := range list {
-		out = append(out, k.m.buildObject(ctx, b))
+		out = append(out, k.d.buildObject(ctx, b))
 	}
 	return out, nil
 }
 
-func (k buildKind) get(ctx context.Context, ws, name string) (resource.Object, error) {
-	b, err := k.m.Image(ctx, ws, name)
+func (k buildKind) Get(ctx context.Context, ws, name string) (resource.Object, error) {
+	b, err := k.d.Image(ctx, ws, name)
 	if err != nil || b.Name != name {
 		return resource.Object{}, fmt.Errorf("%w: build %q", domain.ErrNotFound, name)
 	}
-	return k.m.buildObject(ctx, b), nil
+	return k.d.buildObject(ctx, b), nil
 }
 
-func (k buildKind) save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt Opts) error {
+func (k buildKind) Save(ctx context.Context, ws string, obj resource.Object, cur *resource.Object, opt desk.Opts) error {
 	var spec resource.BuildSpec
 	if err := resource.DecodeSpec(obj, &spec); err != nil {
 		return err
 	}
 	b := domain.ImageBuild{WorkspaceID: ws, Name: obj.Name, Dockerfile: spec.Dockerfile, Recipe: spec.Recipe, Args: spec.Args, CreatedBy: opt.UserID}
 	if c := spec.Context; c != nil {
-		if _, err := k.m.Store.InfraResource(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) && !isPlanned(ctx, "volume", c.Volume) {
+		if _, err := k.d.records.Row(ctx, ws, "volume", c.Volume); errors.Is(err, domain.ErrNotFound) && !desk.IsPlanned(ctx, "volume", c.Volume) {
 			return domain.Invalid("context", fmt.Sprintf("there is no volume %q", c.Volume))
 		}
 		b.Context = &domain.BuildContext{Volume: c.Volume, Path: c.Path, Dockerfile: c.Dockerfile}
 	}
 	var err error
-	if b.ProjectID, err = k.m.ProjectRef(ctx, ws, obj.Project); err != nil {
+	if b.ProjectID, err = k.d.records.ProjectRef(ctx, ws, obj.Project); err != nil {
 		return err
 	}
 	if opt.DryRun {
 		return b.Normalize()
 	}
-	_, err = k.m.SaveImage(ctx, b)
+	_, err = k.d.SaveImage(ctx, b)
 	return err
 }
 
-func (k buildKind) remove(ctx context.Context, ws string, obj resource.Object, opt Opts) error {
-	return k.m.DeleteImage(ctx, ws, obj.Name)
+func (k buildKind) Remove(ctx context.Context, ws string, obj resource.Object, opt desk.Opts) error {
+	return k.d.DeleteImage(ctx, ws, obj.Name)
 }
 
-func (k buildKind) act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt Opts) (any, error) {
+func (k buildKind) Act(ctx context.Context, ws string, obj *resource.Object, action string, args map[string]any, opt desk.Opts) (any, error) {
 	switch action {
 	case "run":
 		if opt.DryRun {
 			return map[string]any{"message": "build " + obj.Name + " would start"}, nil
 		}
-		b, err := k.m.StartBuild(ctx, ws, obj.Name, argBool(args, "noCache"))
+		b, err := k.d.StartBuild(ctx, ws, obj.Name, desk.ArgBool(args, "noCache"))
 		if err != nil {
 			return nil, domain.Invalid("name", err.Error())
 		}
-		return k.m.buildObject(ctx, b), nil
+		return k.d.buildObject(ctx, b), nil
 	case "stop":
 		if opt.DryRun {
 			return map[string]any{"message": "build " + obj.Name + " would stop"}, nil
 		}
-		if err := k.m.StopBuild(ctx, ws, obj.Name); err != nil {
+		if err := k.d.StopBuild(ctx, ws, obj.Name); err != nil {
 			return nil, domain.Invalid("name", err.Error())
 		}
 		return map[string]any{"message": "stopping"}, nil
 	case "logs":
-		b, err := k.m.Image(ctx, ws, obj.Name)
+		b, err := k.d.Image(ctx, ws, obj.Name)
 		if err != nil {
 			return nil, err
 		}

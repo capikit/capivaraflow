@@ -265,6 +265,7 @@ func (t *Table) Stats(workspace, name string) (Stats, bool) {
 // Guard is the firewalls and the lists they name, kept together: Load takes
 // what is declared, and a list that changes compiles the rules again.
 type Guard struct {
+	updating sync.Mutex // one Update at a time
 	Table
 	Keeper *Keeper
 
@@ -292,6 +293,20 @@ func NewGuard(k *Keeper) *Guard {
 	g := &Guard{Keeper: k}
 	k.Changed = g.recompile
 	return g
+}
+
+// Update loads what read returns, one update at a time: reading and loading
+// go together, so that of two changes at once the older reading is never the
+// one loaded last. A reading that fails changes nothing.
+func (g *Guard) Update(read func() ([]Rule, []List, error)) error {
+	g.updating.Lock()
+	defer g.updating.Unlock()
+	rules, lists, err := read()
+	if err != nil {
+		return err
+	}
+	g.Load(rules, lists)
+	return nil
 }
 
 // Load replaces what is declared.

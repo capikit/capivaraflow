@@ -8,6 +8,7 @@ import (
 	"capivaraflow/internal/dnscert"
 	"capivaraflow/internal/domain"
 	"capivaraflow/internal/firewall"
+	"capivaraflow/internal/infra/supply"
 	"capivaraflow/internal/netguard"
 	"context"
 	"crypto/tls"
@@ -260,7 +261,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	access := routing.NewAccessLog(st, time.Duration(cfg.AccessLogDays)*24*time.Hour)
 	routes.UseAccessLog(access)
 	im := &infra.Manager{Store: st, Orch: orch, Jobs: runner, Routes: routes, Builder: builderFor(ctrs, st, runCfg), Config: runCfg, Recorder: rec,
-		Engine: ctrs, ImageGC: infra.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
+		Engine: ctrs, ImageGC: supply.ImageGC{HighPercent: cfg.ImageGCHigh, LowPercent: cfg.ImageGCLow, Every: cfg.ImageGCInterval},
 		VolumeUploadMax: int64(max(cfg.VolumeUploadMaxMB, 0)) << 20, BuildContextMax: int64(max(cfg.BuildContextMaxMB, 0)) << 20}
 	// The firewalls of the routes: lists fetched through the outbound guard,
 	// kept on disk between runs.
@@ -274,19 +275,19 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		im.TCPPorts = ports
 	}
 	// Pods and jobs read secrets and configs through the manager.
-	runCfg.UseSources(im)
+	runCfg.UseSources(im.Workloads())
 	if orch != nil {
 		// Routes reach services of one's own (chosen by label) through the
 		// manager, and new pods are found by those services' names.
-		routes.SetDialer(im)
-		orch.UseAliases(func(s domain.Service) []string { return im.ServiceAliases(context.Background(), s) })
+		routes.SetDialer(im.Workloads())
+		orch.UseAliases(func(s domain.Service) []string { return im.Workloads().ServiceAliases(context.Background(), s) })
 	}
 	if im.Builder != nil {
-		eng.SetImages(im)
+		eng.SetImages(im.Supply())
 	}
 	eng.SetInfra(stepInfra{im})
 	if n, ok := ctrs.(*container.Native); ok && n != nil {
-		n.BeforePull = im.BeforePull(log)
+		n.BeforePull = im.Supply().BeforePull(log)
 	}
 	if err := st.FailBuildingImages(context.Background()); err != nil {
 		log.Warn("image builds", "err", err)
@@ -405,8 +406,8 @@ func (a *App) Run(sig context.Context) error {
 		a.Log.Warn("backups are not scheduled", "error", err)
 	}
 	defer a.Backups.Stop()
-	a.Infra.StartImageGC(ctx, a.Log)
-	a.Infra.StartVolumeLimits(ctx)
+	a.Infra.Supply().StartImageGC(ctx, a.Log)
+	a.Infra.Supply().StartVolumeLimits(ctx)
 
 	closing := make(chan struct{})
 	var manifests *autodeploy.Watcher

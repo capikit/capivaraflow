@@ -1,6 +1,7 @@
 package api
 
 import (
+	"capivaraflow/internal/infra/supply"
 	"errors"
 	"fmt"
 	"mime"
@@ -64,14 +65,14 @@ func (s *Server) volumeFiles(w http.ResponseWriter) (*infra.Manager, bool) {
 // failVolumeFiles answers an error of a volume file operation.
 func (s *Server) failVolumeFiles(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, infra.ErrVolumeFilesUnsupported):
+	case errors.Is(err, supply.ErrVolumeFilesUnsupported):
 		writeError(w, http.StatusNotImplemented, "unsupported", err.Error())
-	case errors.Is(err, infra.ErrVolumeFileTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("%s (%d MB)", err.Error(), s.Infra.VolumeUploadLimit()>>20))
+	case errors.Is(err, supply.ErrVolumeFileTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("%s (%d MB)", err.Error(), s.Infra.Supply().VolumeUploadLimit()>>20))
 	default:
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			writeError(w, http.StatusRequestEntityTooLarge, "too_large", infra.ErrVolumeFileTooLarge.Error())
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", supply.ErrVolumeFileTooLarge.Error())
 			return
 		}
 		s.fail(w, r, err)
@@ -84,7 +85,7 @@ func (s *Server) listVolumeFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := m.ListVolumeFiles(r.Context(), wsID(r), chi.URLParam(r, "vol"), r.URL.Query().Get("path"))
+	list, err := m.Supply().ListVolumeFiles(r.Context(), wsID(r), chi.URLParam(r, "vol"), r.URL.Query().Get("path"))
 	if err != nil {
 		s.failVolumeFiles(w, r, err)
 		return
@@ -99,7 +100,7 @@ func (s *Server) downloadVolumeFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f, fi, err := m.OpenVolumeFile(r.Context(), wsID(r), chi.URLParam(r, "vol"), r.URL.Query().Get("path"))
+	f, fi, err := m.Supply().OpenVolumeFile(r.Context(), wsID(r), chi.URLParam(r, "vol"), r.URL.Query().Get("path"))
 	if err != nil {
 		s.failVolumeFiles(w, r, err)
 		return
@@ -123,18 +124,18 @@ func (s *Server) uploadVolumeFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vol, p := chi.URLParam(r, "vol"), r.URL.Query().Get("path")
-	limit := m.VolumeUploadLimit()
+	limit := m.Supply().VolumeUploadLimit()
 	if r.ContentLength > limit {
-		s.failVolumeFiles(w, r, infra.ErrVolumeFileTooLarge)
+		s.failVolumeFiles(w, r, supply.ErrVolumeFileTooLarge)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit+1)
-	n, err := m.WriteVolumeFile(r.Context(), wsID(r), vol, p, r.Body)
+	n, err := m.Supply().WriteVolumeFile(r.Context(), wsID(r), vol, p, r.Body)
 	if err != nil {
 		s.failVolumeFiles(w, r, err)
 		return
 	}
-	rel, _ := infra.CleanVolumePath(p, false)
+	rel, _ := supply.CleanVolumePath(p, false)
 	s.auditEvent(r, domain.AuditEvent{Action: "infra.volume.file.write", Target: vol, TargetName: vol + ":" + rel,
 		Details: map[string]any{"path": rel, "size": n}})
 	writeJSON(w, http.StatusOK, map[string]any{"volume": vol, "path": rel, "size": n})
@@ -149,11 +150,11 @@ func (s *Server) deleteVolumePath(w http.ResponseWriter, r *http.Request) {
 	}
 	vol, p := chi.URLParam(r, "vol"), r.URL.Query().Get("path")
 	recursive := r.URL.Query().Get("recursive") == "true"
-	if err := m.RemoveVolumePath(r.Context(), wsID(r), vol, p, recursive); err != nil {
+	if err := m.Supply().RemoveVolumePath(r.Context(), wsID(r), vol, p, recursive); err != nil {
 		s.failVolumeFiles(w, r, err)
 		return
 	}
-	rel, _ := infra.CleanVolumePath(p, false)
+	rel, _ := supply.CleanVolumePath(p, false)
 	s.auditEvent(r, domain.AuditEvent{Action: "infra.volume.file.delete", Target: vol, TargetName: vol + ":" + rel,
 		Details: map[string]any{"path": rel, "recursive": recursive}})
 	w.WriteHeader(http.StatusNoContent)

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
+	"capivaraflow/internal/infra/gateway"
 	"capivaraflow/internal/infra/resource"
 	"capivaraflow/internal/jobs"
 	"capivaraflow/internal/orchestrator"
@@ -85,14 +87,14 @@ func TestRouteToApp(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/cart"}, Opts{})
-		if c, ok := res.(Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
+		if c, ok := res.(gateway.Check); err != nil || !ok || c.Status != want.status || !strings.Contains(c.Note, want.note) || c.URL != "http://shop.localhost/shop/cart" {
 			t.Fatalf("check of an app that is %s: %+v %v", access, res, err)
 		}
 	}
 	if _, err := m.Act(ctx, "ws", "route", "site", "events", nil, Opts{}); err != nil {
 		t.Fatalf("events: %v", err)
 	}
-	if _, err := (routeKind{m}).act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.gateway().Routes().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "site"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
 
@@ -104,7 +106,7 @@ func TestRouteToApp(t *testing.T) {
 	if list, _ := m.List(ctx, "ws", "route", ""); len(list) != 1 || list[0].Status.Reason != "NoApp" {
 		t.Fatalf("app gone: %+v", list)
 	}
-	if c, err := m.CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
+	if c, err := m.gateway().CheckRoute(ctx, "ws", "site", "/"); err != nil || c.Status != 404 {
 		t.Fatalf("check without the app: %+v %v", c, err)
 	}
 
@@ -113,7 +115,7 @@ func TestRouteToApp(t *testing.T) {
 	if _, err := m.Get(ctx, "ws", "route", "site"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("still there: %v", err)
 	}
-	if err := (routeKind{m}).remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
+	if err := m.gateway().Routes().Remove(ctx, "ws", objOf("route", "site", nil), Opts{}); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
 	}
 }
@@ -143,7 +145,7 @@ func TestRouteTargets(t *testing.T) {
 		t.Fatalf("panel in the system workspace: %v", err)
 	}
 	res, err := m.Act(ctx, domain.SystemWorkspaceID, "route", "site", "check", nil, Opts{})
-	if c, _ := res.(Check); err != nil || c.Status != 200 || !strings.Contains(c.Note, "panel") {
+	if c, _ := res.(gateway.Check); err != nil || c.Status != 200 || !strings.Contains(c.Note, "panel") {
 		t.Fatalf("check panel: %+v %v", res, err)
 	}
 	// A domain another workspace routes is refused, dry or not.
@@ -351,13 +353,13 @@ func TestJobActionsWithoutRunner(t *testing.T) {
 	if res, _ := act("runs", nil, Opts{}); len(res.([]domain.JobRun)) != 2 {
 		t.Fatalf("runs: %v", res)
 	}
-	if _, err := (jobKind{m}).act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := m.Workloads().Jobs().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "backup"}, "explode", nil, Opts{}); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("unknown action: %v", err)
 	}
-	if _, err := (jobKind{m}).act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
+	if _, err := m.Workloads().Jobs().(desk.Actor).Act(ctx, "ws", &resource.Object{Name: "gone"}, "runs", nil, Opts{}); err == nil {
 		t.Fatal("action on a missing job")
 	}
-	if err := (jobKind{m}).remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
+	if err := m.Workloads().Jobs().Remove(ctx, "ws", objOf("job", "gone", nil), Opts{}); err == nil {
 		t.Fatal("remove a missing job")
 	}
 }
@@ -417,7 +419,7 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	}
 
 	m.Config = runconfig.New(st, m.Vault.(runconfig.Vault))
-	m.Config.UseSources(m)
+	m.Config.UseSources(m.Workloads())
 	if _, err := m.Create(ctx, "ws", withConfig, Opts{DryRun: true}); err != nil {
 		t.Fatalf("config, dry run: %v", err)
 	}
@@ -439,13 +441,6 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	if _, err := m.Edit(ctx, "ws", "job", "reader", keep, Opts{}); err != nil {
 		t.Fatalf("keep reference: %v", err)
 	}
-	// A secret that names no "secret/" prefix (a config) never asks.
-	if err := m.checkSecrets(ctx, "ws", nil, []string{"config/web"}, runconfig.Config{}); err != nil {
-		t.Fatalf("config reference: %v", err)
-	}
-	if err := m.checkSecrets(ctx, "ws", nil, nil, runconfig.Config{}); err != nil {
-		t.Fatalf("no reference: %v", err)
-	}
 	if e := (&SecretsNeeded{Secrets: []string{"a", "b"}}).Error(); !strings.Contains(e, "a, b") {
 		t.Fatalf("message: %q", e)
 	}
@@ -458,9 +453,6 @@ func TestJobSecretsAndRegistry(t *testing.T) {
 	m.Config = nil
 	if _, err := m.Create(ctx, "ws", withReg, Opts{DryRun: true}); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "unavailable") {
 		t.Fatalf("registry without connections: %v", err)
-	}
-	if err := m.checkRegistry(ctx, "ws", "alpine:3", ""); err != nil {
-		t.Fatalf("no registry named: %v", err)
 	}
 }
 
@@ -557,7 +549,7 @@ func TestRouteCheckRefusesABrokenPath(t *testing.T) {
 func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
 	m, st := objSetup(t)
 	ctx := context.Background()
-	m.Routes = routing.New(st, m, quietLog())
+	m.Routes = routing.New(st, m.Workloads(), quietLog())
 	// Straight into the store: the service behind it is not what is checked.
 	if _, err := st.SaveRoute(ctx, domain.Route{WorkspaceID: "ws", Name: "site", Host: "shop.example.com", Service: "web", Port: 80}); err != nil {
 		t.Fatal(err)
@@ -567,7 +559,7 @@ func TestRouteCheckGoesThroughTheRouter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if c, ok := res.(Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
+	if c, ok := res.(gateway.Check); !ok || c.Status == 0 || c.URL != "http://shop.example.com/cart?x=1" {
 		t.Fatalf("check answer: %+v", res)
 	}
 	if _, err := m.Act(ctx, "ws", "route", "site", "check", map[string]any{"path": "/a b"}, Opts{}); err == nil {

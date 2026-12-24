@@ -1,4 +1,4 @@
-package infra
+package supply
 
 import (
 	"context"
@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"capivaraflow/internal/domain"
+	"capivaraflow/internal/infra/desk"
 )
 
 // ImageBuilder builds an image definition into local/<name>.
@@ -70,128 +71,128 @@ func (b *builds) init() {
 
 // SaveImage creates or replaces an image definition and builds it when the
 // definition is new or changed.
-func (m *Manager) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.ImageBuild, error) {
-	cur, err := m.Store.ImageBuild(ctx, b.WorkspaceID, b.Name)
+func (d *Desk) SaveImage(ctx context.Context, b domain.ImageBuild) (domain.ImageBuild, error) {
+	cur, err := d.store.ImageBuild(ctx, b.WorkspaceID, b.Name)
 	exists := err == nil
 	if exists {
 		b.CreatedBy = cur.CreatedBy
 		b.Status, b.ImageID, b.BuiltAt, b.BuiltHash, b.Error, b.Log, b.Cached, b.Steps =
 			cur.Status, cur.ImageID, cur.BuiltAt, cur.BuiltHash, cur.Error, cur.Log, cur.Cached, cur.Steps
 	}
-	pid, err := m.placeNew(ctx, b.WorkspaceID, b.ProjectID, exists)
+	pid, err := d.records.PlaceNew(ctx, b.WorkspaceID, b.ProjectID, exists)
 	if err != nil {
 		return b, err
 	}
 	b.ID, b.ProjectID = "", pid
-	saved, err := m.Store.SaveImageBuild(ctx, b)
+	saved, err := d.store.SaveImageBuild(ctx, b)
 	if err != nil {
 		return saved, err
 	}
 	// A definition that reads its Dockerfile from a volume is built when the
 	// files are there: by the Build image step or by hand.
-	if m.Builder != nil && !saved.FromContext() && saved.BuiltHash != saved.DefinitionHash() && !m.isBuilding(saved.Name) {
-		return m.StartBuild(ctx, saved.WorkspaceID, saved.Name, false)
+	if d.builder != nil && !saved.FromContext() && saved.BuiltHash != saved.DefinitionHash() && !d.isBuilding(saved.Name) {
+		return d.StartBuild(ctx, saved.WorkspaceID, saved.Name, false)
 	}
 	return saved, nil
 }
 
 // Images lists a workspace's image definitions, with the live log of
 // those being built.
-func (m *Manager) Images(ctx context.Context, ws string) ([]domain.ImageBuild, error) {
-	list, err := m.Store.ImageBuilds(ctx, ws)
+func (d *Desk) Images(ctx context.Context, ws string) ([]domain.ImageBuild, error) {
+	list, err := d.store.ImageBuilds(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
 	for i := range list {
-		m.withLive(&list[i])
+		d.withLive(&list[i])
 	}
 	return list, nil
 }
 
 // Image finds one image definition by name or id.
-func (m *Manager) Image(ctx context.Context, ws, name string) (domain.ImageBuild, error) {
-	b, err := m.Store.ImageBuild(ctx, ws, name)
+func (d *Desk) Image(ctx context.Context, ws, name string) (domain.ImageBuild, error) {
+	b, err := d.store.ImageBuild(ctx, ws, name)
 	if err != nil {
 		return b, err
 	}
-	m.withLive(&b)
+	d.withLive(&b)
 	return b, nil
 }
 
-func (m *Manager) withLive(b *domain.ImageBuild) {
-	m.builds.init()
-	m.builds.mu.Lock()
-	l := m.builds.running[b.Name]
-	m.builds.mu.Unlock()
+func (d *Desk) withLive(b *domain.ImageBuild) {
+	d.state.builds.init()
+	d.state.builds.mu.Lock()
+	l := d.state.builds.running[b.Name]
+	d.state.builds.mu.Unlock()
 	if l != nil {
 		b.Status, b.Log = "building", l.tail()
 	}
 }
 
-func (m *Manager) isBuilding(name string) bool {
-	m.builds.init()
-	m.builds.mu.Lock()
-	defer m.builds.mu.Unlock()
-	return m.builds.running[name] != nil
+func (d *Desk) isBuilding(name string) bool {
+	d.state.builds.init()
+	d.state.builds.mu.Lock()
+	defer d.state.builds.mu.Unlock()
+	return d.state.builds.running[name] != nil
 }
 
 // StartBuild builds an image in the background. noCache runs every step.
-func (m *Manager) StartBuild(ctx context.Context, ws, name string, noCache bool) (domain.ImageBuild, error) {
-	if m.Builder == nil {
-		return domain.ImageBuild{}, ErrUnavailable
+func (d *Desk) StartBuild(ctx context.Context, ws, name string, noCache bool) (domain.ImageBuild, error) {
+	if d.builder == nil {
+		return domain.ImageBuild{}, desk.ErrUnavailable
 	}
-	b, err := m.Store.ImageBuild(ctx, ws, name)
+	b, err := d.store.ImageBuild(ctx, ws, name)
 	if err != nil {
 		return b, err
 	}
-	m.builds.init()
-	m.builds.mu.Lock()
-	if m.builds.running[b.Name] != nil {
-		m.builds.mu.Unlock()
+	d.state.builds.init()
+	d.state.builds.mu.Lock()
+	if d.state.builds.running[b.Name] != nil {
+		d.state.builds.mu.Unlock()
 		return b, fmt.Errorf("%s is already being built", b.Name)
 	}
 	bctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	live := &liveBuild{cancel: cancel}
-	m.builds.running[b.Name] = live
-	m.builds.mu.Unlock()
+	d.state.builds.running[b.Name] = live
+	d.state.builds.mu.Unlock()
 
 	b.Status, b.Error, b.Log = "building", "", ""
-	if b, err = m.Store.SaveImageBuild(ctx, b); err != nil {
-		m.finishLive(b.Name)
+	if b, err = d.store.SaveImageBuild(ctx, b); err != nil {
+		d.finishLive(b.Name)
 		cancel()
 		return b, err
 	}
-	go m.runBuild(bctx, cancel, live, b, noCache)
+	go d.runBuild(bctx, cancel, live, b, noCache)
 	return b, nil
 }
 
-func (m *Manager) runBuild(ctx context.Context, cancel context.CancelFunc, live *liveBuild, b domain.ImageBuild, noCache bool) {
+func (d *Desk) runBuild(ctx context.Context, cancel context.CancelFunc, live *liveBuild, b domain.ImageBuild, noCache bool) {
 	defer cancel()
-	defer m.finishLive(b.Name)
+	defer d.finishLive(b.Name)
 	select {
-	case m.builds.slot <- struct{}{}:
+	case d.state.builds.slot <- struct{}{}:
 	default:
 		live.write("waiting for another build to finish…")
 		select {
-		case m.builds.slot <- struct{}{}:
+		case d.state.builds.slot <- struct{}{}:
 		case <-ctx.Done():
-			m.saveOutcome(b, BuildOutcome{}, live, ctx.Err())
+			d.saveOutcome(b, BuildOutcome{}, live, ctx.Err())
 			return
 		}
 	}
-	defer func() { <-m.builds.slot }()
-	out, err := m.Builder.BuildImage(ctx, b, noCache, live.write)
+	defer func() { <-d.state.builds.slot }()
+	out, err := d.builder.BuildImage(ctx, b, noCache, live.write)
 	if err != nil {
 		live.write("error: " + err.Error())
 	}
-	m.saveOutcome(b, out, live, err)
+	d.saveOutcome(b, out, live, err)
 }
 
-func (m *Manager) saveOutcome(b domain.ImageBuild, out BuildOutcome, live *liveBuild, err error) {
+func (d *Desk) saveOutcome(b domain.ImageBuild, out BuildOutcome, live *liveBuild, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// The definition may have changed meanwhile; keep it, record the outcome.
-	if cur, e := m.Store.ImageBuild(ctx, b.WorkspaceID, b.Name); e == nil {
+	if cur, e := d.store.ImageBuild(ctx, b.WorkspaceID, b.Name); e == nil {
 		cur.Log = live.tail()
 		now := time.Now().UTC()
 		if err != nil {
@@ -200,7 +201,7 @@ func (m *Manager) saveOutcome(b domain.ImageBuild, out BuildOutcome, live *liveB
 			cur.Status, cur.Error, cur.ImageID, cur.BuiltAt = "ready", "", out.ImageID, &now
 			cur.BuiltHash, cur.Steps, cur.Cached = b.DefinitionHash(), out.Steps, out.Cached
 		}
-		_, _ = m.Store.SaveImageBuild(ctx, cur)
+		_, _ = d.store.SaveImageBuild(ctx, cur)
 	}
 }
 
@@ -218,22 +219,22 @@ func errMessage(err error) string {
 	return msg
 }
 
-func (m *Manager) finishLive(name string) {
-	m.builds.mu.Lock()
-	delete(m.builds.running, name)
-	m.builds.mu.Unlock()
+func (d *Desk) finishLive(name string) {
+	d.state.builds.mu.Lock()
+	delete(d.state.builds.running, name)
+	d.state.builds.mu.Unlock()
 }
 
 // StopBuild stops a build in progress.
-func (m *Manager) StopBuild(ctx context.Context, ws, name string) error {
-	b, err := m.Store.ImageBuild(ctx, ws, name)
+func (d *Desk) StopBuild(ctx context.Context, ws, name string) error {
+	b, err := d.store.ImageBuild(ctx, ws, name)
 	if err != nil {
 		return err
 	}
-	m.builds.init()
-	m.builds.mu.Lock()
-	l := m.builds.running[b.Name]
-	m.builds.mu.Unlock()
+	d.state.builds.init()
+	d.state.builds.mu.Lock()
+	l := d.state.builds.running[b.Name]
+	d.state.builds.mu.Unlock()
 	if l == nil {
 		return fmt.Errorf("%s is not being built", b.Name)
 	}
@@ -243,11 +244,11 @@ func (m *Manager) StopBuild(ctx context.Context, ws, name string) error {
 
 // DeleteImage removes an image definition (stopping its build). The image
 // itself stays in the image list until removed there.
-func (m *Manager) DeleteImage(ctx context.Context, ws, name string) error {
-	b, err := m.Store.ImageBuild(ctx, ws, name)
+func (d *Desk) DeleteImage(ctx context.Context, ws, name string) error {
+	b, err := d.store.ImageBuild(ctx, ws, name)
 	if err != nil {
 		return err
 	}
-	_ = m.StopBuild(ctx, ws, name)
-	return m.Store.DeleteImageBuild(ctx, ws, b.ID)
+	_ = d.StopBuild(ctx, ws, name)
+	return d.store.DeleteImageBuild(ctx, ws, b.ID)
 }

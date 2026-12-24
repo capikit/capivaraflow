@@ -327,7 +327,7 @@ func (s *Server) followResourceLogs(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 		}
 	}
-	err := s.Infra.FollowLogs(ctx, wsID(r), k.Name, resourceName(r), q.Get("pod"), tail, follow, w, flush)
+	err := s.Infra.Workloads().FollowLogs(ctx, wsID(r), k.Name, resourceName(r), q.Get("pod"), tail, follow, w, flush)
 	if err != nil && ctx.Err() == nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			s.fail(w, r, err)
@@ -344,7 +344,7 @@ func (s *Server) resourceExec(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	id, err := s.Infra.PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
+	id, err := s.Infra.Workloads().PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -358,7 +358,7 @@ func (s *Server) resourceShell(w http.ResponseWriter, r *http.Request) {
 	if !ok || readOnlyKey(w, r) || !s.canWrite(w, r, k.Name) {
 		return
 	}
-	id, err := s.Infra.PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
+	id, err := s.Infra.Workloads().PodContainer(r.Context(), wsID(r), k.Name, resourceName(r), r.URL.Query().Get("pod"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -394,7 +394,7 @@ func (s *Server) resourcePortForward(w http.ResponseWriter, r *http.Request) {
 			_, name, _ = strings.Cut(o.Meta.Owner, "/")
 		}
 	}
-	target, err := s.Infra.Dial(r.Context(), wsID(r), name, port)
+	target, err := s.Infra.Workloads().Dial(r.Context(), wsID(r), name, port)
 	if err != nil {
 		s.fail(w, r, err)
 		return

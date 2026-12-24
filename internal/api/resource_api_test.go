@@ -43,7 +43,7 @@ func restServer(t *testing.T) *restSetup {
 	}
 	f.api.Infra.Vault = vault
 	f.api.Infra.Config = runconfig.New(f.st, vault)
-	f.api.Infra.Config.UseSources(f.api.Infra)
+	f.api.Infra.Config.UseSources(f.api.Infra.Workloads())
 	ctx := context.Background()
 	s := &restSetup{ctlFixture: f, admin: os.Getenv("CAPIVARAFLOW_TOKEN")}
 	for _, m := range []struct {
